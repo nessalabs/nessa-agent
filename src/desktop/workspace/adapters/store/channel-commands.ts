@@ -192,6 +192,21 @@ export function setChannelDefaults({
   }
 }
 
+export function setOwnBranches({
+  channelId,
+  on,
+}: {
+  channelId: string
+  on: boolean
+}): WorkspaceCommand<Promise<void>> {
+  return async (dispatch, _getState, { channels, newId }) => {
+    if (!channels?.setOwnBranches) throw new ChannelCreationError("unavailable")
+    const channel = await channels.setOwnBranches(channelId, on, newId())
+    dispatch(channelPlaced({ channel }))
+    void dispatch(loadWorkspace())
+  }
+}
+
 export function readStepAgents(
   channelId: string,
 ): WorkspaceCommand<Promise<readonly StepAgent[]>> {

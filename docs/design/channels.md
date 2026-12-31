@@ -128,6 +128,13 @@ action and audits each switch as
 `channel_coordinator`, from what it was to what it became. Switches are taken
 one at a time, so each record names the state it replaced.
 
+A channel also has "New branch for each task" (`projects.setOwnBranches`,
+`ownBranches`), on at first: a thread an agent starts there works in a Git
+worktree and on a branch of its own when it can. The window offers it in
+Advanced mode. It is checked and taken the same way, and audited as
+`own_branches`. The rules are THREADBRANCH-001 to 006 in
+[thread branches](../../design/features/gateway/thread-branches.md).
+
 Off keeps the coordinator's chat and every thread. The channel still names
 its main chat (`coordinatorSessionId`) and says `coordinatorOn: false`;
 the desktop keeps that id (the chat still runs where the main agent runs) but

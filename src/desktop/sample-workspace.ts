@@ -193,6 +193,7 @@ function sampleParts(
     sharing: inMemorySharing({ now }),
     channels: inMemoryChannels({
       add: (channel) => source.addChannel(channel),
+      change: (channelId, next) => source.changeChannel(channelId, next),
       icons: { "desktop-app": nessaMark },
       branches: {
         "desktop-app": {

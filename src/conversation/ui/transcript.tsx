@@ -15,6 +15,7 @@ import {
 import { ConversationControls } from "./conversation-controls"
 import { ConversationViews } from "./conversation-views"
 import { PlanCard } from "./plan-card"
+import { planAnswer } from "./plan-words"
 import { QuoteSelection } from "./quote-selection"
 import type { QuoteRefusal } from "./use-quoted-words"
 import * as React from "react"
@@ -40,6 +41,7 @@ import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
 import {
   placeNotes,
   placePublished,
+  endsInWords,
   type AssistantTurn,
   type Conversation,
   type Note,
@@ -154,7 +156,7 @@ export const Transcript = React.memo(function Transcript({
   )
   const lastRow = rows.at(-1)
   const lastTurn = conversation.turns.filter((turn) => turn.from === "assistant").at(-1)
-  const isWriting = lastTurn?.parts?.at(-1)?.kind === "text"
+  const isWriting = endsInWords(lastTurn?.parts)
   const isBusy =
     conversation.phase === "thinking" ||
     (conversation.phase === "streaming" && !isWriting)
@@ -526,16 +528,19 @@ function TurnCards({
   turns: readonly AssistantTurn[] | undefined
   gatewayAvailable: boolean
 }) {
-  return turns?.map((turn) => (
-    <React.Fragment key={turn.id}>
-      <PlanCard plan={turn.plan} />
-      <ConversationViews
-        conversation={conversation}
-        views={turn.views}
-        gatewayAvailable={gatewayAvailable}
-      />
-    </React.Fragment>
-  ))
+  return turns?.map((turn) => {
+    const answer = planAnswer(turn.plan, turn.views)
+    return (
+      <React.Fragment key={turn.id}>
+        <PlanCard plan={turn.plan} answer={answer} />
+        <ConversationViews
+          conversation={conversation}
+          views={answer ? turn.views?.filter((view) => view !== answer) : turn.views}
+          gatewayAvailable={gatewayAvailable}
+        />
+      </React.Fragment>
+    )
+  })
 }
 
 function Notice({ text, answered }: { text: string; answered: AnsweredAsk | undefined }) {

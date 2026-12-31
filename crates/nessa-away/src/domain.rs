@@ -133,6 +133,7 @@ pub struct Placed {
 pub struct OwnCopy {
     pub chat: String,
     pub project: PathBuf,
+    pub begun_in: Option<PathBuf>,
     pub within: PathBuf,
     pub from: String,
     pub branch: String,
@@ -237,8 +238,11 @@ pub fn branch_of(thread: &str) -> String {
     format!("nessa/{}", short(thread))
 }
 
-pub fn own_branch_of(chat: &str) -> String {
-    format!("nessa/chat-{chat}")
+pub fn own_branch_of(chat: &str, about: Option<&str>) -> String {
+    match about {
+        Some(words) => format!("nessa/{words}-{}", short(chat)),
+        None => format!("nessa/chat-{chat}"),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

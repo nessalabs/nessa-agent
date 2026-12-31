@@ -102,6 +102,7 @@ export type AreaShapeName =
   | "ProjectsSetCoordinatorResult"
   | "ProjectsSetDefaultsResult"
   | "ProjectsSetHomeResult"
+  | "ProjectsSetOwnBranchesResult"
   | "ProjectsWriteFolderPackResult"
   | "PullGuidesGetResult"
   | "QuestionsReadResult"
@@ -147,6 +148,7 @@ export type AreaShapeName =
   | "SessionEvent"
   | "SessionEventKind"
   | "SessionExpectedSelection"
+  | "SessionFigureFacts"
   | "SessionHandoff"
   | "SessionHandoffAgent"
   | "SessionIdentity"
@@ -409,7 +411,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   PreToolPolicySupport:
     '{"type":["string"],"enum":["unknown","unsupported_not_implemented","supported_at_permission_gate"]}',
   Project:
-    '{"type":["object"],"additionalProperties":false,"properties":{"owner":{"$ref":"WorkOwner"},"projectId":{"type":["string"],"minLength":7,"maxLength":13,"pattern":"^(default|ch_[a-z2-7]{10})$"},"name":{"type":["string"],"minLength":1,"maxLength":80,"x-utf8MaxBytes":320},"folder":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"folderMade":{"type":["boolean"]},"agent":{"type":["string","null"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string","null"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"approvalMode":{"$ref":"ApprovalMode"},"notes":{"type":["string"],"maxLength":8192,"x-utf8MaxBytes":8192},"createdAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"coordinatorSessionId":{"type":["string","null"]},"coordinatorOn":{"type":["boolean"]},"place":{"$ref":"ProjectPlace"},"twinOf":{"anyOf":[{"$ref":"ProjectTwinOf"},{"type":["null"]}]}},"required":["projectId","name","folder","folderMade","agent","model","approvalMode","notes","createdAtMs","coordinatorSessionId","coordinatorOn","place","twinOf","owner"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"owner":{"$ref":"WorkOwner"},"projectId":{"type":["string"],"minLength":7,"maxLength":13,"pattern":"^(default|ch_[a-z2-7]{10})$"},"name":{"type":["string"],"minLength":1,"maxLength":80,"x-utf8MaxBytes":320},"folder":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"folderMade":{"type":["boolean"]},"agent":{"type":["string","null"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string","null"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"approvalMode":{"$ref":"ApprovalMode"},"notes":{"type":["string"],"maxLength":8192,"x-utf8MaxBytes":8192},"createdAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"coordinatorSessionId":{"type":["string","null"]},"coordinatorOn":{"type":["boolean"]},"ownBranches":{"type":["boolean"]},"place":{"$ref":"ProjectPlace"},"twinOf":{"anyOf":[{"$ref":"ProjectTwinOf"},{"type":["null"]}]}},"required":["projectId","name","folder","folderMade","agent","model","approvalMode","notes","createdAtMs","coordinatorSessionId","coordinatorOn","ownBranches","place","twinOf","owner"]}',
   ProjectFile:
     '{"type":["object"],"additionalProperties":false,"properties":{"path":{"$ref":"ProjectFilePath"},"kind":{"type":["string"],"enum":["folder","file"]},"size":{"type":["integer"],"minimum":0},"change":{"type":["string"],"enum":["added","modified","deleted"]}},"required":["path","kind"]}',
   ProjectFileMatch:
@@ -464,6 +466,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"project":{"$ref":"Project"}},"required":["project"]}',
   ProjectsSetHomeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"project":{"$ref":"Project"}},"required":["project"]}',
+  ProjectsSetOwnBranchesResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"project":{"$ref":"Project"}},"required":["project"]}',
   ProjectsWriteFolderPackResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"received":{"type":["integer"],"minimum":0,"maximum":67108864},"seeded":{"type":["boolean"]}},"required":["received","seeded"]}',
   PullGuidesGetResult:
@@ -500,7 +504,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   SessionAgentSource:
     '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"turnId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["sessionId","turnId"]}',
   SessionAgentView:
-    '{"type":["object"],"additionalProperties":false,"properties":{"viewId":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"},"version":{"type":["string"],"minLength":3,"maxLength":21,"pattern":"^[1-9][0-9]{0,9}\\\\.(0|[1-9][0-9]{0,9})$"},"state":{"type":["string"],"enum":["open","answered","ended"]},"pressed":{"type":["string"],"minLength":1,"maxLength":32,"pattern":"^[a-z0-9_-]{1,32}$"},"words":{"type":["string"],"minLength":1,"maxLength":4000,"x-utf8MaxBytes":16000},"kind":{"type":["string"],"enum":["message","timer","key","page"]},"message":{"$ref":"SessionMessageDraft"},"timer":{"$ref":"SessionTimerFacts"},"clock":{"$ref":"SessionViewClock"},"key":{"$ref":"SessionKeyAsk"},"page":{"$ref":"SessionPageAsk"},"actions":{"type":["array"],"items":{"$ref":"SessionViewAction"},"maxItems":3},"fallback":{"type":["string"],"minLength":1,"maxLength":400,"x-utf8MaxBytes":1600}},"required":["viewId","version","state","kind","fallback"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"viewId":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"},"version":{"type":["string"],"minLength":3,"maxLength":21,"pattern":"^[1-9][0-9]{0,9}\\\\.(0|[1-9][0-9]{0,9})$"},"state":{"type":["string"],"enum":["open","answered","ended"]},"pressed":{"type":["string"],"minLength":1,"maxLength":32,"pattern":"^[a-z0-9_-]{1,32}$"},"words":{"type":["string"],"minLength":1,"maxLength":4000,"x-utf8MaxBytes":16000},"kind":{"type":["string"],"enum":["message","timer","key","page","figure"]},"message":{"$ref":"SessionMessageDraft"},"timer":{"$ref":"SessionTimerFacts"},"clock":{"$ref":"SessionViewClock"},"key":{"$ref":"SessionKeyAsk"},"page":{"$ref":"SessionPageAsk"},"figure":{"$ref":"SessionFigureFacts"},"actions":{"type":["array"],"items":{"$ref":"SessionViewAction"},"maxItems":3},"fallback":{"type":["string"],"minLength":1,"maxLength":400,"x-utf8MaxBytes":1600}},"required":["viewId","version","state","kind","fallback"]}',
   SessionAnswerOption:
     '{"type":["object"],"additionalProperties":false,"properties":{"value":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":1024},"label":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":1024},"description":{"type":["string","null"],"maxLength":1024,"x-utf8MaxBytes":1024}},"required":["value","label"]}',
   SessionAnsweredAsk:
@@ -552,6 +556,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["string"],"enum":["turn.accepted","turn.started","turn.ended","tool.updated","state.changed"]}',
   SessionExpectedSelection:
     '{"type":["object"],"additionalProperties":false,"properties":{"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["agent","model"]}',
+  SessionFigureFacts:
+    '{"type":["object"],"additionalProperties":false,"properties":{"value":{"type":["string"],"minLength":1,"maxLength":24,"x-utf8MaxBytes":96},"label":{"type":["string"],"minLength":1,"maxLength":60,"x-utf8MaxBytes":240},"period":{"type":["string"],"minLength":1,"maxLength":60,"x-utf8MaxBytes":240},"source":{"type":["string"],"minLength":1,"maxLength":60,"x-utf8MaxBytes":240}},"required":["value","label"]}',
   SessionHandoff:
     '{"type":["object"],"additionalProperties":false,"properties":{"handoffId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"kind":{"type":["string"],"enum":["switch","restart","fork"]},"atMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"afterTurnId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"from":{"$ref":"SessionHandoffAgent"},"to":{"$ref":"SessionHandoffAgent"},"turns":{"type":["array"],"items":{"$ref":"SessionCarriedTurn"},"maxItems":256},"omittedTurns":{"type":["integer"],"minimum":0,"maximum":4294967295}},"required":["handoffId","kind","atMs"]}',
   SessionHandoffAgent:
@@ -841,6 +847,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "projects.create": ["ProjectsCreateResult"],
   "projects.list": ["ProjectsListResult"],
   "projects.setCoordinator": ["ProjectsSetCoordinatorResult"],
+  "projects.setOwnBranches": ["ProjectsSetOwnBranchesResult"],
   "projects.setDefaults": ["ProjectsSetDefaultsResult"],
   "projects.setHome": ["ProjectsSetHomeResult"],
   "projects.packFolder": ["ProjectsPackFolderResult"],

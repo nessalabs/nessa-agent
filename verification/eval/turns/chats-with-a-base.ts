@@ -73,10 +73,21 @@ export async function chatThatSaysItsFolder(
   abort: AbortSignal,
 ): Promise<{ sessionId: string; folder: string }> {
   const { sessionId } = await newChat(client, asked)
+  const folder = await folderSaidBy(client, claude, sessionId, abort)
+  assert.ok(folder, "the agent says its folder")
+  return { sessionId, folder }
+}
+
+export async function folderSaidBy(
+  client: PersonClient,
+  claude: AgentHandle,
+  sessionId: string,
+  abort: AbortSignal,
+  text = "where are you?",
+): Promise<string | undefined> {
   await claude.queueTurn({
     steps: [{ do: "text", chunks: ["cwd=${session.cwd}"] }, { do: "end" }],
   })
-  const text = "where are you?"
   await client.chat.send(await preparedMessage(sessionId, text))
   const { turn } = await waitForTurn(
     client,
@@ -87,7 +98,5 @@ export async function chatThatSaysItsFolder(
     "the turn that says its folder",
   )
   assert.equal(turn.status, "completed")
-  const folder = /cwd=(.+)/.exec(replyText(turn))?.[1]
-  assert.ok(folder, "the agent says its folder")
-  return { sessionId, folder }
+  return /cwd=(.+)/.exec(replyText(turn))?.[1]
 }

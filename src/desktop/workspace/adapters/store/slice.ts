@@ -879,6 +879,9 @@ const workspaceSlice = createSlice({
           ...(payload.channel.coordinatorOn === undefined
             ? {}
             : { coordinatorOn: payload.channel.coordinatorOn }),
+          ...(payload.channel.ownBranches === undefined
+            ? {}
+            : { ownBranches: payload.channel.ownBranches }),
           ...(main ? { coordinatorConversationId: main } : {}),
           ...(payload.channel.defaults ? { defaults: payload.channel.defaults } : {}),
         }

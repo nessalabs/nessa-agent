@@ -195,6 +195,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "projects.setOwnBranches": {
+    "readOnly": false,
+    "destructive": false
+  },
   "projects.setDefaults": {
     "readOnly": false,
     "destructive": false

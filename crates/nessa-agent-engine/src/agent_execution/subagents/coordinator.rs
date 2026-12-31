@@ -333,14 +333,17 @@ impl OwnershipCoordinator {
         })
     }
 
-    /// Read the session at the top of `session`'s ownership tree: `session`
-    /// itself when nothing owns it. A child keeps its ancestry after it closes,
-    /// so the answer for a prepared child never changes. A closed reservation
-    /// with validated absence has no ancestry. This grants no authority.
-    /// `O(lifetimes + spawns)` for each level of the tree.
+    /// Read the top of `session`'s ownership tree. This grants no authority.
     pub fn root_session(&self, session: &SessionId) -> SessionId {
+        self.session_line(session).pop().expect("holds itself")
+    }
+
+    /// Read `session` and each session above it, `O(lifetimes + spawns)` a level.
+    /// A closed child keeps its ancestry, but not one with validated absence.
+    pub fn session_line(&self, session: &SessionId) -> Vec<SessionId> {
+        let mut line = vec![session.clone()];
         let Some(mut lifetime) = self.child_lifetime_for_session(session) else {
-            return session.clone();
+            return line;
         };
         let snapshot = self.inner.with_graph(|graph| graph.snapshot());
         for _ in 0..snapshot.spawns.len() {
@@ -352,12 +355,9 @@ impl OwnershipCoordinator {
                 break;
             };
             lifetime = spawn.binding.parent_lifetime.clone();
+            line.push(spawn.binding.parent_session.clone());
         }
-        snapshot
-            .lifetimes
-            .into_iter()
-            .find(|row| row.lifetime_id == lifetime)
-            .map_or_else(|| session.clone(), |row| row.session_id)
+        line
     }
 
     /// Read the original spawn binding for a child lifetime, including retained

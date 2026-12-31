@@ -175,7 +175,8 @@ pub use tools::agent_tools::{
     LIST_THREADS_TOOL, LOAD_SKILL_TOOL, PLACE_REFUSED, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL,
     READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL,
     REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_TOOLS, SET_CHANGE_GUIDE_TOOL,
-    SET_TIMER_TOOL, SHOW_CARD_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
+    SET_TIMER_TOOL, SHOW_CARD_TOOL, SHOW_NUMBER_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL,
+    UPDATE_PLAN_TOOL,
 };
 pub use tools::directory_tools::{
     DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
@@ -300,6 +301,8 @@ pub struct RequestedConversation {
     pub fork: bool,
     pub side_of: Option<ConversationId>,
     pub base: Option<crate::application::Base>,
+    pub is_placed: bool,
+    pub about: Option<crate::domain::BranchWords>,
     pub starts_with: Option<crate::application::AskedStart>,
 }
 

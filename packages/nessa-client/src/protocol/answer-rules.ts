@@ -175,6 +175,7 @@ export const answerRules: AnswerRules = {
 
   "projects.create": (answer) => channel(answer.project),
   "projects.setCoordinator": (answer) => channel(answer.project),
+  "projects.setOwnBranches": (answer) => channel(answer.project),
   "projects.setDefaults": (answer) => channel(answer.project),
   "projects.setHome": (answer) => channel(answer.project),
   "projects.list": (answer, sent) => channelPage(answer, sent.after),

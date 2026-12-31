@@ -8,6 +8,7 @@ import {
   type Transcript,
   type TranscriptAsked,
 } from "../../model/transcript"
+import { inMemoryChannels } from "./in-memory-channels"
 import { inMemorySource, type Schedule } from "./in-memory-source"
 import { sampleWorkspace } from "./sample-workspace"
 import { scriptTiming } from "./scripted-replies"
@@ -94,6 +95,18 @@ describe("the in-memory source", () => {
     expect(index.sessions.length).toBeGreaterThan(10)
     const transcript = await source.transcript(index.sessions[0].id)
     expect(transcript.messages.length).toBeGreaterThan(0)
+  })
+
+  it("keeps a changed switch in its index", async () => {
+    const { source } = started()
+    const channels = inMemoryChannels({
+      add: (channel) => source.addChannel(channel),
+      change: (channelId, next) => source.changeChannel(channelId, next),
+    })
+    const changed = await channels.setOwnBranches?.("desktop-app", false, "off")
+    expect(changed?.ownBranches).toBe(false)
+    const { channels: listed } = await source.index()
+    expect(listed.find(({ id }) => id === "desktop-app")).toEqual(changed)
   })
 
   it("refuses a session it does not have, by type", async () => {

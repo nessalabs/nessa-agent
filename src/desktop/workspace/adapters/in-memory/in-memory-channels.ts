@@ -18,14 +18,18 @@ export interface InMemoryChannels extends ChannelSource {
   refuse(failure: ChannelFailure): void
 }
 
+export type ChannelChange = (held: Channel) => Partial<Channel> | undefined
+
 export function inMemoryChannels({
   add,
+  change = () => undefined,
   icons = {},
   suggested = [],
   branches = {},
   owners,
 }: {
   add: (channel: Omit<Channel, "sectionId">) => Channel
+  change?: (channelId: string, next: ChannelChange) => Channel | undefined
   icons?: Readonly<Record<string, string>>
   suggested?: readonly StepAgent[]
   branches?: Readonly<Record<string, ProjectBranches>>
@@ -35,6 +39,11 @@ export function inMemoryChannels({
   const made = new Map<string, Channel>()
   let refusal: ChannelFailure | null = null
   const steps = new Map<string, readonly StepAgent[]>()
+  const changed = (channelId: string, next: ChannelChange): Promise<Channel> => {
+    const kept = change(channelId, next)
+    if (kept) return Promise.resolve(kept)
+    return Promise.reject(new ChannelCreationError("not_allowed"))
+  }
   return {
     calls,
     refuse(failure) {
@@ -71,6 +80,7 @@ export function inMemoryChannels({
         defaults: { model: draft.model, access: draft.access },
         coordinatorConversationId: main,
         coordinatorOn: draft.coordinator,
+        ownBranches: true,
       })
       made.set(requestId, channel)
       return Promise.resolve(channel)
@@ -83,7 +93,7 @@ export function inMemoryChannels({
       return Promise.resolve(steps.get(channelId) ?? suggested)
     },
     setStepAgents(channelId, change) {
-      const changed = (steps.get(channelId) ?? suggested).map((agent) => {
+      const picked = (steps.get(channelId) ?? suggested).map((agent) => {
         if (!change.steps.includes(agent.step)) return agent
         const { step, suggested: usual } = agent
         const used = change.pick ?? usual
@@ -94,17 +104,14 @@ export function inMemoryChannels({
           ...(used && { used }),
         }
       })
-      steps.set(channelId, changed)
-      return Promise.resolve(changed)
+      steps.set(channelId, picked)
+      return Promise.resolve(picked)
     },
-    setDefaults(channelId, model) {
-      for (const [requestId, channel] of made) {
-        if (channel.id !== channelId || !channel.defaults) continue
-        const changed: Channel = { ...channel, defaults: { ...channel.defaults, model } }
-        made.set(requestId, changed)
-        return Promise.resolve(changed)
-      }
-      return Promise.reject(new ChannelCreationError("not_allowed"))
-    },
+    setDefaults: (channelId, model) =>
+      changed(channelId, ({ defaults }) =>
+        defaults ? { defaults: { ...defaults, model } } : undefined,
+      ),
+    setOwnBranches: (channelId, ownBranches) =>
+      changed(channelId, () => ({ ownBranches })),
   }
 }

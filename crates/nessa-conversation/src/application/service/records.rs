@@ -245,6 +245,10 @@ impl Gates<'_> {
         self.records.gate_lock(id, self.gate)
     }
 
+    pub(super) fn hold(&self, id: &ConversationId) -> Arc<Mutex<()>> {
+        self.entry(id)
+    }
+
     pub(super) fn is_taken(&self, id: &ConversationId) -> bool {
         self.holders_and_waiters(id) > 0
     }

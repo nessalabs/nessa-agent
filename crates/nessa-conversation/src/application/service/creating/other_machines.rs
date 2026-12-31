@@ -1,8 +1,15 @@
 use super::super::{ConversationCaller, ConversationError, ConversationId, ConversationService};
 use crate::application::{AskForBase, AskForPlace, Base, PlaceRefused, PlacedThread};
-use crate::domain::Channel;
+use crate::domain::{BranchWords, Channel};
 use nessa_types::agents::AgentId;
 use std::path::PathBuf;
+
+pub(super) struct PlaceOfChat<'a> {
+    pub base: Option<Base>,
+    pub channel: Option<&'a Channel>,
+    pub started_by: Option<&'a ConversationId>,
+    pub about: Option<BranchWords>,
+}
 
 impl ConversationService {
     pub(super) async fn place_on_a_machine(
@@ -33,15 +40,24 @@ impl ConversationService {
     pub(super) async fn start_from(
         &self,
         id: &ConversationId,
-        base: Option<Base>,
-        channel: Option<&Channel>,
+        ask: PlaceOfChat<'_>,
         caller: &ConversationCaller,
     ) -> Result<(), ConversationError> {
+        let PlaceOfChat {
+            base,
+            channel,
+            started_by,
+            about,
+        } = ask;
         let Some(copies) = self.inner.environment.working_copies() else {
             return match base {
                 Some(Base::ByItself) => Ok(()),
                 _ => Err(ConversationError::EnvironmentNotConfigured),
             };
+        };
+        let folder = match started_by {
+            Some(starter) => self.own_folder(starter)?,
+            None => None,
         };
         let is_a_task = channel
             .is_some_and(|channel| !channel.id().is_default() && channel.coordinator_id() != *id);
@@ -49,8 +65,9 @@ impl ConversationService {
         copies
             .start(AskForBase {
                 chat: id.clone(),
-                folder: self.start_folder(channel),
+                folder: folder.or_else(|| self.start_folder(channel)),
                 base,
+                about,
                 initiator: caller.principal_id.as_str().to_owned(),
             })
             .await
@@ -94,9 +111,9 @@ impl ConversationService {
         let Some(copies) = self.inner.environment.working_copies() else {
             return Ok(None);
         };
-        let family = self.thread_family(id);
-        match copies.folder(&family)? {
-            Some(copy) => Ok(Some(returned(&family)?.unwrap_or(copy))),
+        let holder = self.copy_holder(id)?;
+        match copies.folder(&holder)? {
+            Some(copy) => Ok(Some(returned(&holder)?.unwrap_or(copy))),
             None => Ok(None),
         }
     }

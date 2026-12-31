@@ -22,6 +22,7 @@ const made: WireChannel = {
   model: "gpt-5.6-terra",
   approvalMode: "auto",
   notes: "",
+  ownBranches: true,
   coordinatorSessionId: null,
   coordinatorOn: false,
   place: { revision: 0, homeBox: null, twins: [] },

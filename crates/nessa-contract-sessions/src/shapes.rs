@@ -1284,6 +1284,8 @@ pub struct SessionBase {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
     pub own_copy: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3162,8 +3164,20 @@ pub struct SessionAgentView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<SessionPageAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub figure: Option<SessionFigureFacts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<SessionViewAction>>,
     pub fallback: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionFigureFacts {
+    pub value: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3787,6 +3801,7 @@ pub struct Project {
     #[serde(deserialize_with = "Option::deserialize")]
     pub coordinator_session_id: Option<String>,
     pub coordinator_on: bool,
+    pub own_branches: bool,
     pub place: ProjectPlace,
     #[serde(deserialize_with = "Option::deserialize")]
     pub twin_of: Option<ProjectTwinOf>,
@@ -3856,6 +3871,18 @@ pub struct ProjectsSetCoordinatorParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectsSetCoordinatorResult {
+    pub project: Project,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectsSetOwnBranchesParams {
+    pub request_id: String,
+    pub project_id: String,
+    pub on: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectsSetOwnBranchesResult {
     pub project: Project,
 }
 #[derive(Deserialize, Serialize)]

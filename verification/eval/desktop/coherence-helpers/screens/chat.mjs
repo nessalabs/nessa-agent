@@ -1408,6 +1408,40 @@ export const screens = [
       "src/dictation/ui/speak-button.",
     ],
   })),
+  {
+    name: "panel-work-list",
+    page: "/tray-preview.html?work",
+    ready: "[data-slot='chat-bubble']",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.getByRole("button", { name: /^Ran/ }).click()
+      await page.getByText("Checked browser availability").waitFor()
+    },
+    sources: [
+      "src/panel/fixture/work-preview.tsx",
+      "src/conversation/ui/work-",
+      "src/conversation/model/answer-markers.ts",
+      "src/conversation/model/tool-input.ts",
+    ],
+  },
+  ...["number", "alone", "longest"].map((state) => ({
+    name: `panel-number-${state}`,
+    page: `/tray-preview.html?plan=${state}`,
+    ready: state === "alone" ? "[data-view]" : "[data-plan]",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      if (state === "alone") return
+      await page.locator("[data-finish]").click()
+      await page.locator('[data-plan-state="answered"]').waitFor()
+      await page.waitForTimeout(500)
+    },
+    sources: [
+      "src/panel/fixture/plan-preview.tsx",
+      "src/panel/fixture/chat-preview.tsx",
+      "src/conversation/ui/number-card.",
+      "src/conversation/ui/plan-card.",
+    ],
+  })),
   ...["running", "done", "failed", "long"].map((state) => ({
     name: `panel-plan-${state}`,
     page: `/tray-preview.html?plan=${state}`,

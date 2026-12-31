@@ -1,20 +1,49 @@
-.plan-card {
-  width: 100%;
-  max-width: 26rem;
+.plan-card-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 21rem;
+  padding-inline-start: 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 20px;
 }
 
-.plan-card-open {
-  gap: 14px;
+.plan-card-line > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.plan-card-line > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.plan-card [data-slot="mini-view-note-detail"] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.plan-card-glyph {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  height: 20px;
 }
 
 .plan-card-marks {
   display: flex;
-  gap: 5px;
+  gap: 4px;
 }
 
 .plan-card-mark {
   flex: 1;
-  height: 5px;
+  height: 4px;
   overflow: hidden;
   border-radius: 999px;
   background: var(--secondary);
@@ -48,26 +77,26 @@
 .plan-card-head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .plan-card-now {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
   min-width: 0;
 }
 
 .plan-card-step {
-  font-size: 17px;
-  line-height: 23px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
-  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
 .plan-card-place {
+  font-size: 13px;
+  line-height: 18px;
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -75,11 +104,16 @@
 
 .plan-card-toggle {
   flex: none;
+  height: 30px;
   margin-inline-end: -8px;
+  padding-inline: 10px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.plan-card-open .plan-card-toggle {
-  margin-inline-end: -14px;
+.plan-card-line > .plan-card-toggle {
+  margin-inline: -4px 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

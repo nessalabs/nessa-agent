@@ -298,6 +298,8 @@ impl ConversationService {
                 side_of: None,
                 effort: requested.effort.clone(),
                 base: None,
+                is_placed: false,
+                about: None,
                 starts_with: None,
             },
         )

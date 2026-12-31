@@ -5,6 +5,7 @@ use super::super::{
     supervised, ConversationCaller, ConversationService, Halt, LiveConversation, RequestedAgent,
     RequestedConversation, Slot,
 };
+use super::other_machines::PlaceOfChat;
 use crate::application::environment::AgentEnd;
 use crate::application::mcp_apps::{McpAppError, McpAppInitiator};
 use crate::application::metadata_target::{load_conversation, validate_target};
@@ -280,11 +281,16 @@ impl ConversationService {
                 .map_err(ConversationError::from)?;
             Ok::<_, ConversationError>((proposed, steady))
         };
-        if requested.base.is_some() || service.has_own_copy(&id)? {
+        let base = requested.base.clone();
+        if !requested.is_placed && (base.is_some() || service.has_own_copy(&id)?) {
             drop(admitted().await?);
-            service
-                .start_from(&id, requested.base.clone(), channel.as_ref(), &caller)
-                .await?;
+            let ask = PlaceOfChat {
+                base,
+                channel: channel.as_ref(),
+                started_by: None,
+                about: requested.about.clone(),
+            };
+            service.start_from(&id, ask, &caller).await?;
         }
         let (proposed, steady) = admitted().await?;
         let beside = match &requested.side_of {

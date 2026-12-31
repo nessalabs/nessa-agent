@@ -66,6 +66,8 @@ import type {
   ProjectsSetDefaultsResult,
   ProjectsSetHomeParams,
   ProjectsSetHomeResult,
+  ProjectsSetOwnBranchesParams,
+  ProjectsSetOwnBranchesResult,
   ProjectsWriteFolderPackParams,
   ProjectsWriteFolderPackResult,
   PullGuidesGetParams,
@@ -1031,6 +1033,12 @@ export interface AreaMethods {
     requestId: true
     errors: "owner_required"
   }
+  "projects.setOwnBranches": {
+    params: Omit<ProjectsSetOwnBranchesParams, "requestId">
+    result: ProjectsSetOwnBranchesResult
+    requestId: true
+    errors: "owner_required"
+  }
   "projects.setDefaults": {
     params: Omit<ProjectsSetDefaultsParams, "requestId">
     result: ProjectsSetDefaultsResult
@@ -1657,6 +1665,7 @@ export const areaMethodNames = {
   ProjectsCreate: "projects.create",
   ProjectsList: "projects.list",
   ProjectsSetCoordinator: "projects.setCoordinator",
+  ProjectsSetOwnBranches: "projects.setOwnBranches",
   ProjectsSetDefaults: "projects.setDefaults",
   ProjectsSetHome: "projects.setHome",
   ProjectsPackFolder: "projects.packFolder",
@@ -1761,6 +1770,7 @@ export const areaReadyMethods = [
   "projects.create",
   "projects.list",
   "projects.setCoordinator",
+  "projects.setOwnBranches",
   "projects.setDefaults",
   "projects.setHome",
   "projects.packFolder",
@@ -1865,6 +1875,7 @@ export const areaMethodGrants = {
   "projects.create": "projects.change",
   "projects.list": "projects.read",
   "projects.setCoordinator": "projects.change",
+  "projects.setOwnBranches": "projects.change",
   "projects.setDefaults": "projects.change",
   "projects.setHome": "projects.change",
   "projects.packFolder": "projects.change",
