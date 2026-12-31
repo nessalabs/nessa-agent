@@ -61,6 +61,7 @@ async function open(standing: readonly Companion[], isPadOn = false) {
               draw: () => ({
                 draw: async () => {},
                 photo: async () => undefined,
+                film: () => undefined,
                 close: () => {},
               }),
             }}

@@ -20,11 +20,15 @@ let root: Root
 let host: HTMLDivElement
 let now = 0
 let drawing: Parameters<DrawPictures>[1] | undefined
+const films: { turns: number[]; isEnded: boolean; onFull: () => void }[] = []
+let canFilm = true
 
 beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   now = 0
+  films.length = 0
+  canFilm = true
   host = document.body.appendChild(document.createElement("div"))
   root = createRoot(host)
 })
@@ -93,6 +97,18 @@ async function show(
                 return {
                   draw: async () => {},
                   photo: async () => new Blob(["png"], { type: "image/png" }),
+                  film: (turn, _, onFull) => {
+                    if (!canFilm) return undefined
+                    const film = { turns: [turn], isEnded: false, onFull }
+                    films.push(film)
+                    return {
+                      draw: (next) => void film.turns.push(next),
+                      end: async () => {
+                        film.isEnded = true
+                        return new Blob(["mp4"], { type: "video/mp4" })
+                      },
+                    }
+                  },
                   close: () => {},
                 }
               },
@@ -833,6 +849,74 @@ it("[SIMVIEW-016|test|added,refused] puts a picture of the phone in the message 
   expect(host.querySelector(".phone-trouble")?.textContent).toBe(
     "An image can be 5 MiB at most.",
   )
+})
+
+it("[SIMVIEW-022|test|added,refused] records the phone until it is stopped and puts the video in the message", async () => {
+  const { source, readers } = phones(on("17"))
+  const onPhoto = vi.fn((_: File) => "Added to your message")
+  await show(source, "17", true, onPhoto)
+  const name = "Record a video for the message"
+  expect(the(name)).toHaveProperty("disabled", true)
+  await act(async () => readers[0]?.reader.draw(still))
+  await press(name)
+  now = 7_000
+  await pass(100)
+  expect(host.querySelector(".phone-recording")?.textContent).toBe("Recording 0:07")
+  expect(films[0]?.turns.length).toBeGreaterThan(2)
+  expect(onPhoto).not.toHaveBeenCalled()
+  await press("Stop recording")
+  await pass(0)
+  expect(onPhoto.mock.lastCall?.[0]).toMatchObject({
+    name: "iPhone 17.mp4",
+    type: "video/mp4",
+  })
+  expect(host.querySelector(".phone-trouble")?.textContent).toBe("Added to your message")
+  expect(the(name)).toBeDefined()
+  await press(name)
+  expect(host.querySelector(".phone-recording")?.textContent).toBe("Recording 0:00")
+  await press("Stop recording")
+  await pass(0)
+  onPhoto.mockClear()
+  canFilm = false
+  await press(name)
+  expect(host.querySelector(".phone-trouble")?.textContent).toBe(
+    "Couldn’t record the phone",
+  )
+  expect(onPhoto).not.toHaveBeenCalled()
+})
+
+it("[SIMVIEW-022|test|ends-by-itself] ends after three minutes, also while the window is hidden, and keeps what it has when the phone goes away", async () => {
+  const { source, readers } = phones(on("17"))
+  const onPhoto = vi.fn((_: File) => "Added to your message")
+  await show(source, "17", true, onPhoto)
+  await act(async () => readers[0]?.reader.draw(still))
+  await press("Record a video for the message")
+  const visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+  document.dispatchEvent(new Event("visibilitychange"))
+  await pass(179_000)
+  expect(films[0]?.isEnded).toBe(false)
+  await pass(1_000)
+  expect(films[0]?.isEnded).toBe(true)
+  visible.mockRestore()
+  document.dispatchEvent(new Event("visibilitychange"))
+  expect(onPhoto).toHaveBeenCalledTimes(1)
+  await press("Record a video for the message")
+  await act(async () => root.render(null))
+  await pass(0)
+  expect(films[1]?.isEnded).toBe(true)
+  expect(onPhoto).toHaveBeenCalledTimes(2)
+})
+
+it("[SIMVIEW-022|test|fits-a-message] ends sooner when the video is as large as a message can carry", async () => {
+  const { source, readers } = phones(on("17"))
+  const onPhoto = vi.fn((_: File) => "Added to your message")
+  await show(source, "17", true, onPhoto)
+  await act(async () => readers[0]?.reader.draw(still))
+  await press("Record a video for the message")
+  await act(async () => films[0]?.onFull())
+  expect(films[0]?.isEnded).toBe(true)
+  expect(onPhoto).toHaveBeenCalledTimes(1)
+  expect(the("Record a video for the message")).toBeDefined()
 })
 
 it("[SIMVIEW-018|test|reads,marks,refused] marks how the phone looks each time the menu opens, and says a change it didn't take", async () => {
