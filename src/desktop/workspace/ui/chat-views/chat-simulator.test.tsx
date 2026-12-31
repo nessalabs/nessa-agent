@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../../clock"
+import type { SimulatorsSource } from "../../../simulators/application/ports"
 import { sampleSimulators } from "../../../simulators/testing"
 import {
   followWorkspace,
@@ -12,6 +13,7 @@ import {
 } from "../../adapters/store/commands"
 import type { Companion } from "../../model/companion"
 import { emptyTranscript } from "../../model/transcript"
+import { selectComposerQuotes } from "../../adapters/store/selectors"
 import { fakeSource, settle, testStore } from "../../testing"
 import { ChatSimulator } from "./chat-simulator"
 
@@ -38,7 +40,13 @@ const companion = { appId: null, view: "simulator" }
 const iphone: Companion = { ...companion, at: "17", title: "iPhone 17" }
 
 async function open(standing: readonly Companion[], isPadOn = false) {
-  const source = sampleSimulators({ after: (_, run) => run() })
+  const source: SimulatorsSource = {
+    ...sampleSimulators({ after: (_, run) => run() }),
+    watch: (_, reader) => {
+      void reader.draw({ kind: "still", bytes: Uint8Array.of(1) })
+      return { close: () => {} }
+    },
+  }
   if (standing.length > 0) await source.start("17")
   if (isPadOn) await source.start("pad")
   const fake = fakeSource()
@@ -61,6 +69,7 @@ async function open(standing: readonly Companion[], isPadOn = false) {
               draw: () => ({
                 draw: async () => {},
                 photo: async () => undefined,
+                film: () => undefined,
                 close: () => {},
               }),
             }}
@@ -83,7 +92,7 @@ async function open(standing: readonly Companion[], isPadOn = false) {
       fake.emit({ kind: "transcript", transcript })
       await settle()
     })
-  return Object.assign(fake, { stands })
+  return Object.assign(fake, { stands, store })
 }
 
 function heldWrites(fake: Awaited<ReturnType<typeof open>>) {
@@ -96,6 +105,34 @@ function heldWrites(fake: Awaited<ReturnType<typeof open>>) {
   )
   return writes
 }
+
+it("[SIMVIEW-023|test|added,no-room] puts what was pointed at in the message as a quote, and says when there is no room", async () => {
+  const { store } = await open([iphone])
+  const point = async () => {
+    await act(async () =>
+      document
+        .querySelector<HTMLElement>("[aria-label='Point at something for the message']")
+        ?.click(),
+    )
+    await act(settle)
+    for (const key of ["ArrowDown", "Enter"])
+      await act(async () =>
+        document
+          .querySelector("[data-pointing]")
+          ?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })),
+      )
+  }
+  const quotes = () => selectComposerQuotes(store.getState(), "a")
+  const told = () => document.querySelector(".phone-trouble")?.textContent
+  await point()
+  expect(quotes().map(({ quote, comment }) => [quote.split("\n")[0], comment])).toEqual([
+    ["“Low Tide” heading on the iPhone 17 simulator", ""],
+  ])
+  expect(told()).toBe("Added to your message")
+  for (let more = 0; more < 8; more += 1) await point()
+  expect(quotes()).toHaveLength(8)
+  expect(told()).toBe("The message has no room for it")
+})
 
 const icon = () => document.querySelector<HTMLElement>("[data-agent-may]")
 const choices = async () => {

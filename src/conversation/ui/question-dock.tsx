@@ -200,3 +200,37 @@ export function QuestionDock({
     </div>
   )
 }
+
+export function LoadingDock({
+  label,
+  failed,
+  gatewayAvailable,
+  onTryAgain,
+}: {
+  label: string
+  failed: boolean
+  gatewayAvailable: boolean
+  onTryAgain: () => void
+}) {
+  return (
+    <div className="question-dock" role="group" aria-label={label}>
+      <div className="question-dock-head">
+        <p className="question-dock-title" role="status">
+          {failed ? "Couldn’t load this question" : "Loading this question"}
+        </p>
+      </div>
+      <div className="question-dock-row">
+        {failed ? (
+          <button
+            type="button"
+            className="question-dock-deny"
+            disabled={!gatewayAvailable}
+            onClick={onTryAgain}
+          >
+            Try again
+          </button>
+        ) : null}
+      </div>
+    </div>
+  )
+}

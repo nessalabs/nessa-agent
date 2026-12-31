@@ -45,6 +45,13 @@ import {
   type GetThunkAPI,
   type PayloadAction,
 } from "@reduxjs/toolkit"
+import {
+  heldWork,
+  restoreHeldWork,
+  stoppedTurns,
+  type HeldWork,
+} from "../../application/held-work"
+import type { HeldEdits } from "../../application/message-edits"
 import type { LocalTabs } from "../../application/local-tabs"
 import { emptyLocalTabs } from "../../application/local-tabs"
 import {
@@ -137,6 +144,19 @@ async function givePermissionAnswer(
     else await effects.answer(target, optionId)
   } catch (error) {
     if (error instanceof ControlFailedError && error.outcome === "settled") return
+    throw error
+  }
+}
+
+async function giveQuestionAnswer(
+  effects: ConversationEffects,
+  { target, choices }: Extract<Control, { kind: "answerQuestion" }>,
+): Promise<boolean> {
+  try {
+    await effects.answerQuestion(target, choices)
+    return true
+  } catch (error) {
+    if (error instanceof ControlFailedError && error.outcome === "settled") return false
     throw error
   }
 }
@@ -328,6 +348,50 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     } finally {
       if (turn?.end()) dispatch(controlFinished(id))
     }
+  },
+)
+
+export const workToHold =
+  (edits: HeldEdits) =>
+  (
+    _: unknown,
+    getState: () => ThunkConfig["state"],
+    extra: ThunkConfig["extra"],
+  ): HeldWork =>
+    heldWork(
+      getState().conversation,
+      edits,
+      (id, turnId) => extra.preparedOperations.get(id, turnId)?.stopRequested ?? false,
+    )
+
+export const takeBackWork = createAsyncThunk<void, HeldWork, ThunkConfig>(
+  "conversation/takeBackWork",
+  (held, { dispatch, getState, extra }) => {
+    dispatch(workHandedBack(held))
+    const stopped = stoppedTurns(held)
+    for (const chat of getState().conversation.conversations)
+      for (const turn of chat.turns) {
+        const { serverConversationId: sessionId } = chat
+        if (turn.from !== "user" || turn.receipt !== "unknown") continue
+        if (!sessionId || !turn.turnId || !turn.actionId) continue
+        if (extra.preparedOperations.get(chat.id, turn.turnId)) continue
+        const prepared = prepareSubmission({
+          sessionId,
+          turnId: turn.turnId,
+          requestId: turn.actionId,
+          mode: turn.mode ?? "queued",
+          text: contentMessage(turn.content),
+          attachments: storedImages(turn.content),
+          files: messageFiles(turn.content),
+          ...(turn.answersAsk === undefined ? {} : { ifAskId: turn.answersAsk }),
+          ...(turn.press === undefined ? {} : { press: turn.press }),
+        })
+        extra.preparedOperations.set(chat.id, turn.turnId, {
+          prepared,
+          stopRequested: stopped.has(turn.turnId),
+          inflight: false,
+        })
+      }
   },
 )
 
@@ -800,7 +864,12 @@ export const controlConversation = createAsyncThunk<
           }
           break
         case "answerQuestion":
-          await extra.conversation.answerQuestion(control.target, control.choices)
+          if (!(await giveQuestionAnswer(extra.conversation, control))) {
+            const words = (control.choices ?? []).flatMap(
+              ({ ownWords }) => ownWords ?? [],
+            )
+            if (words.length > 0) dispatch(wordsKept({ id, words: words.join("\n\n") }))
+          }
           break
         case "retry": {
           const executionId = control.target.turnId
@@ -912,6 +981,9 @@ const conversationSlice = createSlice({
   reducers: {
     restoreConversations(state, action: PayloadAction<SavedConversationTabs>) {
       return restoreConversationTabs(state, action.payload)
+    },
+    workHandedBack(state, action: PayloadAction<HeldWork>) {
+      return restoreHeldWork(state, action.payload)
     },
     cancellationChanged(
       state,
@@ -1173,6 +1245,7 @@ const conversationSlice = createSlice({
 })
 export const {
   restoreConversations,
+  workHandedBack,
   cancellationChanged,
   renameConversation,
   attachFiles,

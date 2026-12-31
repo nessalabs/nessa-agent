@@ -203,7 +203,7 @@ the distinction between captured intent and server-owned authorization.
 the person's logical remember choice from the mapped provider wire option and
 records the settled-answer publication contract.
 Question answers use the adjacent `domain/question-target.ts`, including
-the immutable published ask rendered by `src/conversation/ui/conversation-questions.tsx`.
+the immutable published ask rendered by `src/conversation/ui/ask-card.tsx`.
 Client regressions sit beside the factory and panel routing tests live in
 `src/conversation/adapters/store/question-targets.test.ts`; see
 [question targets](../design/question-targets.md) for ownership and orderings.
@@ -669,8 +669,16 @@ program of its own. `crates/nessa-databases-core/` reads an address and writes w
 SQL, with no I/O. `crates/nessa-databases-talk/` is what the gateway and the program say to each
 other, and the limits both keep. `crates/nessa-databases/` is the program: one question, one answer, and it ends.
 `crates/nessa-gateway-databases/` answers the `databases.*` calls and gives agents the built-in
-`nessa-databases` tools. It starts the program through Shepherd, five at most, and keeps the
+`nessa-databases` tools. It starts the program through `nessa-gateway-readers`, five at most, and keeps the
 record. `nessa-server/src/composition/project_tools.rs` wires it, together with services.
+
+A project's HTTP requests ([requests](../../design/features/gateway/project-requests.md)) are read the
+same way. `crates/nessa-apis-core/` says what the text of a `.http` file means, with no I/O.
+`crates/nessa-apis-talk/` is what the gateway and the program say to each other, and
+`crates/nessa-apis/` is the program. `crates/nessa-gateway-apis/` answers the `apiRequests.*` calls.
+What both programs need is in `crates/nessa-folder-reader/`: the end of their own, and the way through
+a folder. `crates/nessa-gateway-readers/` is the gateway's side: it runs such a program and
+gives it the folder of a chat. A request is sent by `crates/nessa-local-pages/`.
 
 A chat's services ([services](../../design/features/gateway/running-services.md)) are
 servers its agent starts. `crates/nessa-services-core/` decides each step, with no I/O and
@@ -702,6 +710,16 @@ its `src/cedar/` holds the policy for who may use them. `nessa-gateway-desk/src/
 answers `bookmarks.list`, `bookmarks.change` and `bookmarks.follow`, and
 `nessa-server/src/composition/bookmark_tools.rs` gives agents the same steps as the
 built-in `nessa-bookmarks` tools.
+
+A person's saved agents and skills ([definitions](../../design/features/gateway/definitions.md)).
+`crates/nessa-definitions-core/` decides which version is newest and in use, with no
+I/O and Kani proofs. `crates/nessa-definitions/` says what an `AGENT.md` and a
+`SKILL.md` may hold, turns an agent into Claude's or Codex's file and back
+(`src/domain/convert/vendors/`, one file for each tool), and owns the ports `DefinitionStore`
+and `DefinitionPolicyEvaluator`. `crates/nessa-definitions-store/` keeps every version
+and the record of changes in `definitions.sqlite3`, and its `src/cedar/` holds the
+policy for who may use them. `crates/nessa-gateway-definitions/` answers `definitions.*`,
+and `nessa-server/src/composition/definitions.rs` opens the store.
 
 An app's records ([plugin records](../../design/features/gateway/plugin-records.md))
 follow the same layers: `nessa-apps-core/src/record.rs` decides revisions, limits

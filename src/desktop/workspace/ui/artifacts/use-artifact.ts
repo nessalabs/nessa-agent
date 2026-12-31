@@ -74,18 +74,23 @@ export function useArtifactText(
     read(version, controller.signal)
       .then(async (blob) => artifactTextOf(await blob.arrayBuffer()))
       .then((text) => {
-        if (!controller.signal.aborted) setHeld({ version, text })
+        if (!controller.signal.aborted) {
+          setFailedDigest(undefined)
+          setHeld({ version, text })
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailedDigest(version.digest)
       })
     return () => controller.abort()
   }, [version, read])
-  const shown = held && held.version.artifactId === version?.artifactId ? held : undefined
+  const failed = digest !== undefined && failedDigest === digest
+  const shown =
+    !failed && held && held.version.artifactId === version?.artifactId ? held : undefined
   return {
     text: shown?.text,
     heldVersion: shown?.version,
-    failed: digest !== undefined && failedDigest === digest && shown === undefined,
+    failed,
   }
 }
 

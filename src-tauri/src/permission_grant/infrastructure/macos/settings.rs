@@ -9,7 +9,7 @@ use tauri::AppHandle;
 
 use super::main_thread::{on_main, primary_height};
 use crate::permission_grant::application::{SettingsFailure, SystemSettings};
-use crate::permission_grant::domain::{display_holding, Display, Permission, Rect, SettingsWindow};
+use nessa_permission_grant_core::{display_holding, Display, Permission, Rect, SettingsWindow};
 
 const SETTINGS_BUNDLE: &str = "com.apple.systempreferences";
 const ON_SCREEN_ONLY: u32 = 1;

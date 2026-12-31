@@ -1,0 +1,17 @@
+{
+  "methods": {
+    "apiRequests.list": {
+      "params": "ApiRequestsListParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "ApiRequestsListResult"
+    },
+    "apiRequests.get": {
+      "params": "ApiRequestsGetParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "ApiRequestsGetResult"
+    }
+  },
+  "events": {}
+}

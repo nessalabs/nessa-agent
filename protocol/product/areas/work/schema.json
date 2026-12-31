@@ -9063,6 +9063,523 @@
         "workflow_session_refused"
       ],
       "description": "Why the gateway refused a workflow method. workflow_not_found, workflow_run_not_found: no such one of this person's. workflow_invalid: its steps and links can't be drawn; details say why. workflow_unfinished: it misses something, so it doesn't run; workflows.get says what. workflow_running: a run of it has not ended, so it can't be deleted. workflow_limit_reached: 200 workflows. workflow_run_limit_reached: 20 runs that have not ended. workflow_run_ended: the run had already ended. workflow_run_not_failed: only a failed run is tried again. workflow_not_asked: that step asks nothing now. workflow_answered: it was already answered the other way. workflow_session_refused: a step asks in a chat that is gone, or that the caller may not write in."
+    },
+    "DefinitionKind": {
+      "type": "string",
+      "enum": ["agent", "skill"],
+      "description": "What a definition is."
+    },
+    "DefinitionFormat": {
+      "type": "string",
+      "enum": ["nessa", "claude", "codex"],
+      "description": "Whose agent file it is. nessa: an AGENT.md. claude: a file of .claude/agents. codex: a file of .codex/agents."
+    },
+    "DefinitionFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One text file of an agent or a skill.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "Where it is inside the agent or skill, with forward slashes."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 55296,
+          "description": "What it says."
+        }
+      },
+      "required": ["path", "text"]
+    },
+    "DefinitionSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A saved agent or skill.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Its name, which never changes. An agent and a skill may have the same one."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "What the version in use says it is for."
+        },
+        "latest": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Its newest version. Versions go 1, 2, 3 and none is left out."
+        },
+        "inUse": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "The version a chat gets when it names none."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Put away: it is kept, takes no change, and no new chat starts with it."
+        },
+        "changedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it last changed."
+        }
+      },
+      "required": ["name", "description", "latest", "inUse", "archived", "changedAtMs"]
+    },
+    "DefinitionVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One version. It never changes.",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Its number."
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The SHA-256 of its files. The same files have the same digest."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "What its maker said about it."
+        },
+        "savedBy": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Who saved it."
+        },
+        "savedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was saved."
+        }
+      },
+      "required": ["version", "digest", "note", "savedBy", "savedAtMs"]
+    },
+    "DefinitionsListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the caller's saved agents or skills by name (definitions.list), a page at a time. Archived ones are listed too.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/DefinitionKind",
+          "description": "Whether it is an agent or a skill."
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Start after this name: the last one of the page before."
+        }
+      },
+      "required": ["kind"]
+    },
+    "DefinitionsListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A page of saved agents or skills.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/DefinitionSummary"
+          },
+          "description": "In the order of their names."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether there are more after the last one here."
+        }
+      },
+      "required": ["items", "more"]
+    },
+    "DefinitionsGetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read one version of a saved agent or skill with its files (definitions.get).",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/DefinitionKind",
+          "description": "Whether it is an agent or a skill."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Its name, which never changes. An agent and a skill may have the same one."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Which version. Left out, the one in use."
+        }
+      },
+      "required": ["kind", "name"]
+    },
+    "DefinitionsGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One version and its files.",
+      "properties": {
+        "latest": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "The newest version."
+        },
+        "inUse": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "The version in use."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether it is put away."
+        },
+        "version": {
+          "$ref": "#/$defs/DefinitionVersion",
+          "description": "The version that was read."
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/DefinitionFile"
+          },
+          "x-whole": "crates/nessa-definitions/src/domain/files.rs#MAX_FILES",
+          "description": "All its files, in the order of their paths."
+        }
+      },
+      "required": ["latest", "inUse", "archived", "version", "files"]
+    },
+    "DefinitionsListVersionsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the versions of a saved agent or skill, the newest first (definitions.listVersions), a page at a time.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/DefinitionKind",
+          "description": "Whether it is an agent or a skill."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Its name, which never changes. An agent and a skill may have the same one."
+        },
+        "before": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "Only versions older than this one: the last one of the page before."
+        }
+      },
+      "required": ["kind", "name"]
+    },
+    "DefinitionsListVersionsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A page of versions, without their files.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/DefinitionVersion"
+          },
+          "description": "The newest first."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether there are older ones than the last one here."
+        }
+      },
+      "required": ["items", "more"]
+    },
+    "DefinitionsSaveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Save a new version of an agent or a skill, or its first (definitions.save). The first version is in use at once. A later one is used once definitions.setInUse says so. Files that are the same as the newest version's make no new version.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "kind": {
+          "$ref": "#/$defs/DefinitionKind",
+          "description": "Whether it is an agent or a skill."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Its name, which never changes. An agent and a skill may have the same one."
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/DefinitionFile"
+          },
+          "description": "All its files: a skill has a SKILL.md and may have more, an agent has only an AGENT.md. Together at most 55,296 bytes as JSON. The name in the file is the name given here."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "What changed and why, for people."
+        },
+        "ifLatest": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "The newest version the caller knows, 0 for a new one. Refused definition_changed when there is a newer one."
+        }
+      },
+      "required": ["requestId", "kind", "name", "files", "ifLatest"]
+    },
+    "DefinitionsSetInUseParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Say which version of an agent or a skill is in use (definitions.setInUse). Older ones can be used again. Chats that started with another version keep it.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "kind": {
+          "$ref": "#/$defs/DefinitionKind",
+          "description": "Whether it is an agent or a skill."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Its name, which never changes. An agent and a skill may have the same one."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "The version to use from now on."
+        },
+        "ifInUse": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "The version in use the caller knows. Refused definition_changed when it is another by now."
+        }
+      },
+      "required": ["requestId", "kind", "name", "version", "ifInUse"]
+    },
+    "DefinitionsSetArchivedParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Put an agent or a skill away, or take it back (definitions.setArchived). Nothing of it is deleted.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "kind": {
+          "$ref": "#/$defs/DefinitionKind",
+          "description": "Whether it is an agent or a skill."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "Its name, which never changes. An agent and a skill may have the same one."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "True to put it away, false to take it back."
+        }
+      },
+      "required": ["requestId", "kind", "name", "archived"]
+    },
+    "DefinitionChanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The agent or skill as the change left it.",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "The version the change was about. For definitions.setArchived, the one in use."
+        },
+        "latest": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "The newest version."
+        },
+        "inUse": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "The version in use."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether it is put away."
+        }
+      },
+      "required": ["version", "latest", "inUse", "archived"]
+    },
+    "DefinitionFieldFate": {
+      "type": "string",
+      "enum": ["same", "changed", "kept_aside", "dropped"],
+      "description": "What became of a field. same: it says the same. changed: it had to say it another way. kept_aside: Nessa has no such field, and keeps it to give it back to the tool it came from. dropped: the other tool has no place for it."
+    },
+    "DefinitionFieldReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What became of one field.",
+      "properties": {
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The field's name in the file that was sent. The text below the header, and Codex's developer_instructions, are called instructions; Codex's model_reasoning_effort is called effort."
+        },
+        "fate": {
+          "$ref": "#/$defs/DefinitionFieldFate",
+          "description": "What became of it."
+        }
+      },
+      "required": ["field", "fate"]
+    },
+    "DefinitionsConvertParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Turn an agent's file into another tool's (definitions.convert). Nothing is saved: send the text to definitions.save to keep it. Skills need no turning, because every tool reads the same SKILL.md.",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/DefinitionFormat",
+          "description": "Whose file it is."
+        },
+        "to": {
+          "$ref": "#/$defs/DefinitionFormat",
+          "description": "Whose file to make of it."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 55296,
+          "description": "The file."
+        }
+      },
+      "required": ["from", "to", "text"]
+    },
+    "DefinitionsConvertResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The file, turned.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 55296,
+          "description": "The other tool's file."
+        },
+        "fields": {
+          "x-whole": "crates/nessa-definitions/src/domain/convert/mod.rs#MAX_REPORTED",
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/DefinitionFieldReport"
+          },
+          "description": "What became of every field. Comments are not fields: they may be gone without a word."
+        }
+      },
+      "required": ["text", "fields"]
+    },
+    "DefinitionProblem": {
+      "type": "string",
+      "enum": [
+        "missing",
+        "unreadable",
+        "unknown_field",
+        "path",
+        "twice",
+        "too_many",
+        "too_large",
+        "other_name"
+      ],
+      "description": "What is wrong with a file. missing: it, or the field, is not there. unreadable: it can't be read as what it should be. unknown_field: an AGENT.md has no such field, or an agent no such file. path: the path leaves the folder, or can't be a path everywhere. twice: it is there two times. too_many: more files, fields or skills than fit. too_large: too long. other_name: the file says another name than the one it is saved under."
+    },
+    "DefinitionInvalidDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Attached to a refusal coded definition_invalid.",
+      "properties": {
+        "problem": {
+          "$ref": "#/$defs/DefinitionProblem",
+          "description": "What is wrong."
+        },
+        "file": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "The file it is about."
+        },
+        "field": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The field it is about."
+        }
+      },
+      "required": ["problem", "file"]
+    },
+    "DefinitionErrorCode": {
+      "type": "string",
+      "enum": [
+        "definition_not_found",
+        "definition_version_not_found",
+        "definition_skill_not_found",
+        "definition_invalid",
+        "definition_changed",
+        "definition_archived",
+        "definitions_full",
+        "definition_versions_full"
+      ],
+      "description": "Why the gateway refused a definitions method. definition_not_found: no agent or skill of the caller has that name. definition_version_not_found: it has no such version. definition_skill_not_found: the agent names a skill, or a version of one, that is not saved. definition_invalid: a file can't be used; details say why. definition_changed: there is a newer version, or another one is in use; read it again. definition_archived: it is put away; take it back first. definitions_full: 500 agents and skills. definition_versions_full: 1,000 versions."
     }
   }
 }

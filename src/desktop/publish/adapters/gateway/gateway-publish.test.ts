@@ -661,4 +661,15 @@ describe("what only a gateway can answer", () => {
     stop()
     expect(isFollowed).toBe(false)
   })
+
+  it("populates publishedAt from the last live release when a page is taken down", async () => {
+    const { source, pageId } = gatewayWorld()
+    const live = await source.page(pageId)
+    expect(live.publishedAt).toBeDefined()
+    await source.change("press-1", { kind: "take_down", pageId, over: live.change })
+    const down = await source.page(pageId)
+    expect(down.state).toBe("down")
+    expect(down.publishedAt).toBe(testNow)
+    expect("publishedAtMs" in down).toBe(false)
+  })
 })

@@ -1,0 +1,13 @@
+{
+  "excluded": [
+    {
+      "method": "apiRequests.list",
+      "reason": "The person's own window. An agent reads the files of its own session, and an agent with a command line could otherwise reach another session's."
+    },
+    {
+      "method": "apiRequests.get",
+      "reason": "The person's own window. An agent reads the files of its own session, and an agent with a command line could otherwise reach another session's."
+    }
+  ],
+  "methods": []
+}

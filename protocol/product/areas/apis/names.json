@@ -1,0 +1,26 @@
+{
+  "nouns": {
+    "apiRequests": {
+      "one": "apiRequest",
+      "many": "apiRequests",
+      "area": "apis",
+      "client": "apiRequests",
+      "permission": "terminals"
+    }
+  },
+  "methods": {
+    "apiRequests.list": {
+      "area": "apis",
+      "client": "apiRequests.list",
+      "permission": "terminals.manage",
+      "right": null
+    },
+    "apiRequests.get": {
+      "area": "apis",
+      "client": "apiRequests.get",
+      "permission": "terminals.manage",
+      "right": null
+    }
+  },
+  "events": {}
+}

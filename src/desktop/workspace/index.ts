@@ -79,7 +79,7 @@ export { workspaceEffects } from "./adapters/store/effects"
 export { initialWorkspaceFrom, workspaceReducer } from "./adapters/store/slice"
 export { rememberedFilter } from "./adapters/storage/remembered-filter"
 export { rememberedPins } from "./adapters/storage/remembered-pins"
-export { heldFilesGateway } from "./adapters/gateway/held-files-gateway"
+export { heldFilesGateway, pageReader } from "./adapters/gateway/held-files-gateway"
 export { outputsGateway } from "./adapters/gateway/outputs-gateway"
 export {
   artifactsGateway,

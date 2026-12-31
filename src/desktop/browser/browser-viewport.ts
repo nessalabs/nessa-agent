@@ -13,7 +13,9 @@ export function browserViewport(slot: HTMLElement): PreviewBounds | null {
 }
 
 function wholeOverlay(overlay: Element, slot: Element): Element {
-  const whole = overlay.closest('[data-slot="dialog-overlay"]')
+  const whole = overlay.closest(
+    '[data-slot="dialog-overlay"], [data-slot="focus-view-overlay"]',
+  )
   return whole && !whole.contains(slot) ? whole : overlay
 }
 

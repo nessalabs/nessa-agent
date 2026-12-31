@@ -10,6 +10,7 @@ pub struct MenuShortcut {
     pub shift: bool,
 }
 pub const FOCUS_COMPOSER: &str = "nessa://focus-composer";
+pub const PANEL_ASK: &str = "nessa://panel-ask";
 pub const SUMMONED: &str = "nessa://summoned";
 pub const PANEL_SIZED: &str = "nessa://panel-sized";
 #[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]

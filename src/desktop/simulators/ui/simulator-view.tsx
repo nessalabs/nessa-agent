@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useElapsed, useNow, useVisibilityPoll } from "../../../clock"
 import type { AgentUse } from "../model/agent-touch"
+import { elapsedText } from "../../model/elapsed"
+import { filmEnding } from "../model/film"
 import type { Trouble } from "../model/phone-session"
 import type { Phone } from "../model/phones"
 import { setupOf } from "../model/setup-steps"
+import { nameOf, wordsOf } from "../model/things"
 import { pictureNote } from "../model/words"
 import { LivePhone } from "./live-phone"
 import { LookMenu } from "./look-menu"
@@ -14,7 +17,9 @@ import { PhoneMenu } from "./phone-menu"
 import { SetupSteps } from "./setup-steps"
 import type { SimulatorsHere } from "./simulators-context"
 import "./simulator-view.css"
+import { useFilm } from "./use-film"
 import { useInputs } from "./use-inputs"
+import { usePointing } from "./use-pointing"
 import { useLivePhone } from "./use-live-phone"
 import type { LivePicture } from "./use-picture"
 import { usePhone } from "./use-phone"
@@ -44,6 +49,10 @@ function PhoneOn({
   onWorked,
   onPicture,
   onPhoto,
+  onFilm,
+  onFilming,
+  onPointed,
+  onPointing,
 }: {
   here: SimulatorsHere
   phone: Phone
@@ -53,6 +62,10 @@ function PhoneOn({
   onWorked: (isTouchOn: boolean) => void
   onPicture: (picture: ShownPicture | undefined) => void
   onPhoto: ((photo: Blob) => void) | undefined
+  onFilm: ((video: Blob | undefined) => void) | undefined
+  onFilming: (ms: number | undefined) => void
+  onPointed: ((words: string) => void) | undefined
+  onPointing: (hint: string | undefined) => void
 }) {
   const { press, paste } = useInputs({
     source: here.source,
@@ -66,7 +79,23 @@ function PhoneOn({
     onEnded,
     onFold: (degrees) => press({ kind: "fold", degrees }),
   })
-  const { state, again, held, photo } = picture
+  const { state, again, held, photo, film } = picture
+  const filming = useFilm({ roll, begin: film, onFilm: (video) => onFilm?.(video) })
+  useEffect(() => onFilming(filming.ms), [filming.ms, onFilming])
+  useEffect(() => () => onFilming(undefined), [onFilming])
+  const pointing = usePointing({
+    source: here.source,
+    phoneId: phone.phoneId,
+    drawnAs: `${roll} ${picture.size?.width} ${picture.size?.height}`,
+    onPicked: (pointed) => onPointed?.(wordsOf(pointed, phone.name)),
+  })
+  const hint = pointing.isOn
+    ? pointing.pointed
+      ? nameOf(pointing.pointed)
+      : "Click something"
+    : undefined
+  useEffect(() => onPointing(hint), [hint, onPointing])
+  useEffect(() => () => onPointing(undefined), [onPointing])
   useEffect(() => onPicture({ state, again }), [state, again, onPicture])
   useEffect(() => () => onPicture(undefined), [onPicture])
   return (
@@ -78,6 +107,7 @@ function PhoneOn({
         onInput={press}
         onPasted={paste}
         picture={picture}
+        pointing={pointing}
         roll={roll}
         fold={seen}
       />
@@ -92,6 +122,8 @@ function PhoneOn({
         onPhoto={
           onPhoto && (() => void photo(roll).then((made) => made && onPhoto(made)))
         }
+        filming={onFilm && filming}
+        pointing={onPointed && pointing}
       />
     </>
   )
@@ -124,6 +156,7 @@ export function SimulatorView({
   onBeside,
   onTurnedOff,
   onPhoto,
+  onPointed,
   children,
 }: {
   here: SimulatorsHere
@@ -133,6 +166,7 @@ export function SimulatorView({
   onBeside: (phone: Phone) => Promise<boolean>
   onTurnedOff: (phoneId: string) => void
   onPhoto?: (photo: File) => string
+  onPointed?: (words: string) => string
   children: (parts: { toolbar: ReactNode; page: ReactNode }) => ReactNode
 }) {
   const phone = usePhone({
@@ -145,7 +179,17 @@ export function SimulatorView({
   const { shown, trouble, touchOff } = phone
   const [picture, setPicture] = useState<ShownPicture>()
   const [photoTold, setPhotoTold] = useState<string>()
-  const note = (picture ? pictureNote(picture.state) : undefined) ?? photoTold
+  const [filmedMs, setFilmedMs] = useState<number>()
+  const onFilming = useCallback((ms: number | undefined) => {
+    setFilmedMs(ms)
+    if (ms === 0) setPhotoTold(undefined)
+  }, [])
+  const [hint, setHint] = useState<string>()
+  const isPointing = hint !== undefined
+  useEffect(() => {
+    if (isPointing) setPhotoTold(undefined)
+  }, [isPointing])
+  const note = (picture ? pictureNote(picture.state) : undefined) ?? hint ?? photoTold
   const isSlow = useIsSlow(shown.kind === "phone" && shown.power === "starting")
   useVisibilityPoll({
     enabled: photoTold !== undefined,
@@ -180,6 +224,9 @@ export function SimulatorView({
         >
           {note ?? trouble?.words}
         </span>
+        {filmedMs === undefined || note || trouble ? null : (
+          <span className="phone-recording">Recording {elapsedText(0, filmedMs)}</span>
+        )}
         {picture?.state.is === "lost" ? (
           <Button type="button" variant="tinted" size="sm" onClick={picture.again}>
             Try again
@@ -274,6 +321,22 @@ export function SimulatorView({
               ((photo) =>
                 setPhotoTold(
                   onPhoto(new File([photo], `${name}.png`, { type: photo.type })),
+                ))
+            }
+            onFilming={onFilming}
+            onPointing={setHint}
+            onPointed={onPointed && ((words) => setPhotoTold(onPointed(words)))}
+            onFilm={
+              onPhoto &&
+              ((video) =>
+                setPhotoTold(
+                  video
+                    ? onPhoto(
+                        new File([video], `${name}.${filmEnding(video.type)}`, {
+                          type: video.type,
+                        }),
+                      )
+                    : "Couldn’t record the phone",
                 ))
             }
           />

@@ -26,6 +26,7 @@ import {
   servicesScreens,
   keysScreens,
   databaseScreens,
+  requestsScreens,
   simulatorScreens,
   reloadedInTheme,
   advancedMode,
@@ -48,6 +49,21 @@ async function openMessageCards(page) {
   await page.getByRole("option", { name: /Back up the NAS to B2/ }).click()
   await page.locator('[data-view-state="open"]').waitFor()
   await page.waitForTimeout(400)
+}
+
+const pageCardSources = [
+  "src/conversation/ui/page-card.",
+  "src/conversation/ui/view-actions.",
+  "src/desktop/widgets/app/ui/agent-page",
+]
+
+async function openPageCards(page) {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.locator(".workspace-switcher input").fill("Move zsh")
+  await page.getByRole("option", { name: /Move zsh config to XDG/ }).click()
+  await page.locator('[data-page="closed"]').waitFor()
+  await page.locator('[data-page="shown"] iframe').waitFor()
+  await page.waitForTimeout(1200)
 }
 
 async function openTimers(page) {
@@ -307,6 +323,15 @@ export const screens = [
     sources: messageCardSources,
   },
   {
+    name: "page-cards",
+    page: "/desktop.html",
+    ready: css.workspace,
+    scope: ".workspace-pane",
+    size: { width: 1280, height: 900 },
+    open: openPageCards,
+    sources: [...messageCardSources, ...pageCardSources],
+  },
+  {
     name: "timer-cards",
     page: "/desktop.html",
     ready: css.workspace,
@@ -438,6 +463,7 @@ export const screens = [
   ...servicesScreens,
   ...keysScreens,
   ...databaseScreens,
+  ...requestsScreens,
   ...simulatorScreens,
   {
     name: "chat-image-tile",
@@ -1129,6 +1155,26 @@ export const screens = [
       "src/conversation/ui/access-question.tsx",
     ],
   })),
+  ...["one", "three", "many", "long", "loading", "failed"].map((kind) => ({
+    name: `panel-ask-${kind}`,
+    page: `/tray-preview.html?question=${kind}`,
+    ready: ".question-dock",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      if (kind !== "loading" && kind !== "failed")
+        await page.locator(".ask-card-option[aria-disabled=false]").first().waitFor()
+    },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/fixture/question-preview.tsx",
+      "src/panel/fixture/question-samples.ts",
+      "src/conversation/ui/question-dock.tsx",
+      "src/conversation/ui/question-dock.css",
+      "src/conversation/ui/ask-card.tsx",
+      "src/conversation/ui/ask-card.css",
+    ],
+  })),
   ...["short", "long", "two"].map((kind) => ({
     name: `panel-missed-${kind}`,
     page: `/tray-preview.html?missed=${kind}`,
@@ -1276,6 +1322,17 @@ export const screens = [
       "src/panel/fixture/chat-preview.tsx",
       "src/conversation/ui/timer-card.",
       "src/conversation/model/view-timer.ts",
+    ],
+  })),
+  ...["shown", "long", "stopped", "refused", "took-keys", "answered"].map((state) => ({
+    name: `panel-page-${state}`,
+    page: `/tray-preview.html?page=${state}`,
+    ready: "[data-view]",
+    size: { width: 420, height: 520 },
+    sources: [
+      "src/panel/fixture/page-preview.tsx",
+      "src/panel/fixture/chat-preview.tsx",
+      ...pageCardSources,
     ],
   })),
   ...["waiting", "screening"].map((state) => ({

@@ -51,11 +51,12 @@ struct Held {
 impl ArtifactVersions for Held {
     async fn version(
         &self,
-        _caller: &Caller,
+        caller: &Caller,
         artifact: &str,
         version: u32,
     ) -> Result<ArtifactVersion, ArtifactProblem> {
-        if self.is_gone.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.is_gone.load(std::sync::atomic::Ordering::SeqCst) || caller.principal == "colleague"
+        {
             return Err(ArtifactProblem::NotFound);
         }
         let (title, media_type) = match artifact {
@@ -892,4 +893,84 @@ async fn spec_pagepub_014_an_agent_whose_turn_ended_after_the_answer_publishes_n
         Err("lease_ended".into())
     );
     assert_eq!(publishing.cloud.created(), 0);
+}
+
+#[tokio::test]
+async fn another_admin_cannot_open_options_and_owner_can_delete_after_artifact_removed() {
+    let publishing = Publishing::new().await;
+    let page = publishing.published().await;
+    let colleague = signed_in("colleague");
+
+    let open_copies = json!({
+        "requestId": "request-open-copies",
+        "pageId": page["summary"]["pageId"],
+        "ifRevision": page["summary"]["revision"],
+        "options": { "copies": true, "searchable": false },
+    });
+    let refused = publishing
+        .front
+        .answers(&colleague, "pages.setOptions", open_copies)
+        .await;
+    assert_eq!(refused["error"]["code"], "page_role_too_low");
+
+    let open_search = json!({
+        "requestId": "request-open-search",
+        "pageId": page["summary"]["pageId"],
+        "ifRevision": page["summary"]["revision"],
+        "options": { "copies": false, "searchable": true },
+    });
+    let refused = publishing
+        .front
+        .answers(&colleague, "pages.setOptions", open_search)
+        .await;
+    assert_eq!(refused["error"]["code"], "page_role_too_low");
+
+    let close_options = json!({
+        "requestId": "request-close-options",
+        "pageId": page["summary"]["pageId"],
+        "ifRevision": page["summary"]["revision"],
+        "options": { "copies": false, "searchable": false },
+    });
+    let closed = publishing
+        .front
+        .answers(&colleague, "pages.setOptions", close_options)
+        .await;
+    assert!(closed["ok"].as_bool().unwrap(), "{closed}");
+    let page = closed["payload"]["page"].clone();
+
+    let down = publishing
+        .front
+        .answers(&colleague, "pages.unpublish", on(&page, "request-down"))
+        .await;
+    assert!(down["ok"].as_bool().unwrap(), "{down}");
+    let page = down["payload"]["page"].clone();
+
+    publishing
+        .held
+        .is_gone
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let deleted = publishing
+        .told("pages.delete", on(&page, "request-delete"))
+        .await;
+    assert_eq!(deleted["pageId"], page["summary"]["pageId"]);
+
+    let audit = publishing.audit.0.lock().unwrap();
+    for operation in ["request-open-copies", "request-open-search"] {
+        let records: Vec<_> = audit
+            .iter()
+            .filter(|record| record.operation == operation)
+            .collect();
+        assert_eq!(records.len(), 2, "{operation}: {records:?}");
+        assert_eq!(records[0].caller.principal, "colleague");
+        assert!(matches!(
+            records[0].outcome,
+            nessa_publish::application::Outcome::Requested
+        ));
+        assert!(matches!(
+            records[1].outcome,
+            nessa_publish::application::Outcome::Failed {
+                cause: "page_role_too_low"
+            }
+        ));
+    }
 }

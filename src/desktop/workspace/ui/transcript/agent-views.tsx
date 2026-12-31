@@ -1,5 +1,6 @@
 import {
   AgentViewCard,
+  newestPage,
   pressOn,
   pressOnItsWay,
   useArrival,
@@ -49,6 +50,9 @@ export function AgentViews({
     ),
     arrived,
   )
+  const newest = useWorkspaceSelector((state) =>
+    newestPage(viewsShown(selectTranscript(state, sessionId)?.messages ?? [])),
+  )
   const sent = onTheirWay(outbox)
   const press = (
     view: AgentView,
@@ -92,6 +96,8 @@ export function AgentViews({
           <AgentViewCard
             key={view.viewId}
             view={view}
+            sessionId={sessionId}
+            opensPage={view.viewId === newest}
             pressing={pressOnItsWay(view, sent)}
             disabled={waits || !maySend}
             editable={maySend}

@@ -7,7 +7,7 @@ fn parts(length: usize) -> Parts {
     let body = vec![7; length].into();
     PageAnswer::new(StatusCode::OK, HeaderMap::new(), body, false)
         .unwrap()
-        .into_parts(&[])
+        .into_parts(&[], &[])
 }
 
 const THREE_PARTS: usize = 130 * 1024;

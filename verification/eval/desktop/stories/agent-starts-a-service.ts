@@ -46,8 +46,10 @@ export default story(
     }
     await runTurn(owner, codex, sessionId, "Run it.", [start], "It runs.", abort)
 
-    const opens = page.locator('[data-companion="/services"]').first()
-    await opens.click()
+    const beside = page.locator("[data-companion], [data-companions]")
+    await page.locator("[data-companions]").first().click()
+    await page.locator('[role=menu] [data-companion="/requests"]').waitFor()
+    await page.locator('[role=menu] [data-companion="/services"]').click()
     const big = page.locator('[data-companion-view="services"]')
     const shop = big.locator('[data-service="Shop"]')
     const link = shop.getByRole("link", { name: `Open Shop at localhost:${port}` })
@@ -86,7 +88,7 @@ export default story(
 
     await shop.getByRole("button", { name: "Remove Shop" }).click()
     await big.getByText("No services", { exact: true }).waitFor()
-    await opens.waitFor({ state: "detached" })
+    await beside.first().waitFor({ state: "detached" })
     const whileAway = (error: string) => /ERR_CONNECTION_(REFUSED|RESET)/.test(error)
     assert.deepEqual(
       errors().filter((error) => !whileAway(error)),

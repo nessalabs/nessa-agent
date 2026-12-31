@@ -474,6 +474,13 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "workflowRuns.answer",
     "workflowRuns.stop",
     "workflowRuns.retry",
+    "definitions.list",
+    "definitions.get",
+    "definitions.listVersions",
+    "definitions.convert",
+    "definitions.save",
+    "definitions.setInUse",
+    "definitions.setArchived",
     "cloud.getStatus",
     "cloud.signIn",
     "cloud.cancelSignIn",
@@ -573,6 +580,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "databases.list",
     "databases.listTables",
     "databases.listRows",
+    "apiRequests.list",
+    "apiRequests.get",
 ];
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {
@@ -2510,6 +2519,13 @@ const META: &[MethodMeta] = &[
         false,
         true,
     ),
+    meta::<nessa_contract_work::methods::DefinitionsList>(None, false, false, false),
+    meta::<nessa_contract_work::methods::DefinitionsGet>(None, false, false, false),
+    meta::<nessa_contract_work::methods::DefinitionsListVersions>(None, false, false, false),
+    meta::<nessa_contract_work::methods::DefinitionsConvert>(None, false, false, false),
+    meta::<nessa_contract_work::methods::DefinitionsSave>(None, false, false, true),
+    meta::<nessa_contract_work::methods::DefinitionsSetInUse>(None, false, false, true),
+    meta::<nessa_contract_work::methods::DefinitionsSetArchived>(None, false, false, true),
     meta::<nessa_contract_cloud::methods::CloudGetStatus>(None, false, false, false),
     meta::<nessa_contract_cloud::methods::CloudSignIn>(None, false, false, false),
     meta::<nessa_contract_cloud::methods::CloudCancelSignIn>(None, false, false, false),
@@ -2736,6 +2752,8 @@ const META: &[MethodMeta] = &[
     meta::<nessa_contract_databases::methods::DatabasesList>(None, false, false, false),
     meta::<nessa_contract_databases::methods::DatabasesListTables>(None, false, false, false),
     meta::<nessa_contract_databases::methods::DatabasesListRows>(None, false, false, false),
+    meta::<nessa_contract_apis::methods::ApiRequestsList>(None, false, false, false),
+    meta::<nessa_contract_apis::methods::ApiRequestsGet>(None, false, false, false),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -3212,6 +3230,13 @@ pub enum ProductMethod {
     WorkflowRunsAnswer,
     WorkflowRunsStop,
     WorkflowRunsRetry,
+    DefinitionsList,
+    DefinitionsGet,
+    DefinitionsListVersions,
+    DefinitionsConvert,
+    DefinitionsSave,
+    DefinitionsSetInUse,
+    DefinitionsSetArchived,
     CloudGetStatus,
     CloudSignIn,
     CloudCancelSignIn,
@@ -3312,6 +3337,8 @@ pub enum ProductMethod {
     DatabasesList,
     DatabasesListTables,
     DatabasesListRows,
+    ApiRequestsList,
+    ApiRequestsGet,
 }
 
 const _: () = assert!(META.len() == ProductMethod::ALL.len());
@@ -3790,6 +3817,13 @@ impl ProductMethod {
         ProductMethod::WorkflowRunsAnswer,
         ProductMethod::WorkflowRunsStop,
         ProductMethod::WorkflowRunsRetry,
+        ProductMethod::DefinitionsList,
+        ProductMethod::DefinitionsGet,
+        ProductMethod::DefinitionsListVersions,
+        ProductMethod::DefinitionsConvert,
+        ProductMethod::DefinitionsSave,
+        ProductMethod::DefinitionsSetInUse,
+        ProductMethod::DefinitionsSetArchived,
         ProductMethod::CloudGetStatus,
         ProductMethod::CloudSignIn,
         ProductMethod::CloudCancelSignIn,
@@ -3890,6 +3924,8 @@ impl ProductMethod {
         ProductMethod::DatabasesList,
         ProductMethod::DatabasesListTables,
         ProductMethod::DatabasesListRows,
+        ProductMethod::ApiRequestsList,
+        ProductMethod::ApiRequestsGet,
     ];
 
     pub fn parse(method: &str) -> Option<Self> {
@@ -4368,6 +4404,13 @@ impl ProductMethod {
             "workflowRuns.answer" => Some(ProductMethod::WorkflowRunsAnswer),
             "workflowRuns.stop" => Some(ProductMethod::WorkflowRunsStop),
             "workflowRuns.retry" => Some(ProductMethod::WorkflowRunsRetry),
+            "definitions.list" => Some(ProductMethod::DefinitionsList),
+            "definitions.get" => Some(ProductMethod::DefinitionsGet),
+            "definitions.listVersions" => Some(ProductMethod::DefinitionsListVersions),
+            "definitions.convert" => Some(ProductMethod::DefinitionsConvert),
+            "definitions.save" => Some(ProductMethod::DefinitionsSave),
+            "definitions.setInUse" => Some(ProductMethod::DefinitionsSetInUse),
+            "definitions.setArchived" => Some(ProductMethod::DefinitionsSetArchived),
             "cloud.getStatus" => Some(ProductMethod::CloudGetStatus),
             "cloud.signIn" => Some(ProductMethod::CloudSignIn),
             "cloud.cancelSignIn" => Some(ProductMethod::CloudCancelSignIn),
@@ -4468,6 +4511,8 @@ impl ProductMethod {
             "databases.list" => Some(ProductMethod::DatabasesList),
             "databases.listTables" => Some(ProductMethod::DatabasesListTables),
             "databases.listRows" => Some(ProductMethod::DatabasesListRows),
+            "apiRequests.list" => Some(ProductMethod::ApiRequestsList),
+            "apiRequests.get" => Some(ProductMethod::ApiRequestsGet),
             _ => None,
         }
     }

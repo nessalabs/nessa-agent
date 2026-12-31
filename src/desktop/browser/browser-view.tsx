@@ -12,6 +12,7 @@ import type { LeftPage } from "./model/left-page"
 import type { ChordEvent } from "../model/keyboard"
 import { BrowserForwards, type BrowserForwardSource } from "./browser-forwards"
 import { BrowserBoundary } from "./browser-failure"
+import type { ElementTarget } from "./element-target"
 import { BrowserResidency, type PageUse } from "./browser-residency"
 import { useBrowserRuntime } from "./browser-runtime"
 import {
@@ -57,6 +58,7 @@ export type BrowserProps = HTMLAttributes<HTMLElement> & {
   onOpenBookmarks?: () => void
   onAsk?: (query: string) => void
   pageAsk?: ReactNode
+  elementTarget?: ElementTarget
 }
 
 export function BrowserView({
@@ -81,6 +83,7 @@ export function BrowserView({
   onOpenBookmarks,
   onAsk,
   pageAsk,
+  elementTarget,
   active = true,
   ...region
 }: BrowserProps) {
@@ -135,6 +138,7 @@ export function BrowserView({
           onOpenBookmarks={onOpenBookmarks}
           onAsk={onAsk}
           pageAsk={pageAsk}
+          elementTarget={elementTarget}
           active={active}
         />
       )}
@@ -165,6 +169,7 @@ function OwnedBrowser({
   onOpenBookmarks,
   onAsk,
   pageAsk,
+  elementTarget,
   ...region
 }: Omit<BrowserProps, "onPrivateChange"> & { onPrivate: (url: string) => void }) {
   const [disconnect, setDisconnect] = useState(0)
@@ -315,6 +320,7 @@ function OwnedBrowser({
             onOpenBookmarks={onOpenBookmarks}
             {...(onAsk ? { onAsk } : {})}
             pageAsk={pageAsk}
+            elementTarget={elementTarget}
             resolveAddress={resolveAddress}
             onAttach={attach}
             onUse={weigh}

@@ -44,6 +44,7 @@ function Shown({
       }}
       onTurnedOff={() => setAt(undefined)}
       onPhoto={() => "Added to your message"}
+      onPointed={() => "Added to your message"}
     >
       {({ toolbar, page }) => (
         <div style={{ height: 720, display: "flex", flexDirection: "column" }}>
@@ -101,6 +102,32 @@ export const AgentTapped: State = {
     await find(".agent-arrow")
   },
 }
+const records = async ({ find }: PlayContext) => {
+  const button = await find("[aria-label='Record a video for the message']:enabled")
+  button.click()
+  await find(".phone-recording")
+}
+export const Recording: State = {
+  ...showing(withPower("on"), {}, "17"),
+  play: records,
+}
+const points = async ({ find }: PlayContext) => {
+  const button = await find("[aria-label='Point at something for the message']:enabled")
+  button.click()
+  const screen = await find("[data-pointing]")
+  await new Promise((done) => setTimeout(done, 100))
+  for (let steps = 0; steps < 4; steps += 1) {
+    screen.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+    )
+    await new Promise((done) => setTimeout(done, 30))
+  }
+  await find(".phone-pointed")
+}
+export const Pointing: State = {
+  ...showing(withPower("on"), {}, "17"),
+  play: points,
+}
 export const Look: State = {
   ...showing(withPower("on"), {}, "17"),
   play: async ({ find }) => {
@@ -135,6 +162,14 @@ export const FoldSlid: State = {
     await find(".phone-fold-slider")
     canvas.querySelector<HTMLElement>("[aria-label='Closed']")?.click()
   },
+}
+export const FoldRecording: State = {
+  ...heldAs("duo", { hinge: 180 }),
+  play: records,
+}
+export const FoldPointing: State = {
+  ...heldAs("duo", { hinge: 130 }),
+  play: points,
 }
 export const FoldAjar = heldAs("duo", { hinge: 32 })
 export const FoldHalf = heldAs("duo", { hinge: 92 })

@@ -42,6 +42,7 @@ export const methodErrorEnums = {
   PluginRecordErrorCode: ["records."],
   SimulatorErrorCode: ["simulators."],
   WorkflowErrorCode: ["workflows.", "workflowRuns."],
+  DefinitionErrorCode: ["definitions."],
   ArtifactErrorCode: [
     "artifacts.read",
     "artifacts.get",
@@ -315,6 +316,7 @@ export const methodErrorEnums = {
   LocalPageErrorCode: ["localPages."],
   ServiceErrorCode: ["services."],
   DatabaseErrorCode: ["databases."],
+  ApiRequestErrorCode: ["apiRequests."],
   BookmarkErrorCode: ["bookmarks.change"],
   BrowserPageErrorCode: ["browserPages."],
   PreviewErrorCode: ["previews."],

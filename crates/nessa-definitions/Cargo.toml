@@ -1,0 +1,19 @@
+[package]
+name = "nessa-definitions"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Saved agents and skills: what their files may say, their fixed versions and the one in use, and turning an agent into another tool's file and back"
+
+[dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-definitions-core = { path = "../nessa-definitions-core" }
+nessa-product-values = { path = "../nessa-product-values" }
+async-trait = "0.1"
+serde_json = "1"
+sha2 = "0.10"
+toml = "0.8"
+
+[lints]
+workspace = true

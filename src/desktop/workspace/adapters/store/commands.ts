@@ -67,6 +67,7 @@ export type WorkspaceCommand<Result = void> = ThunkAction<
   UnknownAction
 >
 
+export { DRAFT_IMAGE_LIMITS } from "./draft-image-limits"
 export { followWorkspace, loadWorkspace } from "./index-commands"
 export {
   acceptHandover,
@@ -107,7 +108,7 @@ export {
   openWidget,
 } from "./pane-commands"
 export {
-  DRAFT_IMAGE_LIMITS,
+  addComposerElement,
   addComposerImages,
   addComposerQuote,
   editComposerQuote,
@@ -146,6 +147,7 @@ export {
   type AnswerOutcome,
   type ChangeOutcome,
   type QuestionOutcome,
+  type ComposerElementAdded,
   type SendOutcome,
 } from "./session-commands"
 export {

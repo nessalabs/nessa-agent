@@ -1,4 +1,4 @@
-use super::{QuotedMessage, QuotedPassage};
+use super::{PassageKind, QuotedMessage, QuotedPassage};
 use crate::domain::{ConversationPreview, ConversationTitle};
 
 #[derive(serde::Deserialize)]
@@ -18,6 +18,7 @@ struct Case {
 struct Passage {
     quote: String,
     comment: String,
+    kind: Option<String>,
 }
 
 fn shared() -> Shared {
@@ -34,6 +35,11 @@ fn reads_each_quoted_message_as_the_desktop_wrote_it() {
             passages
                 .into_iter()
                 .map(|passage| QuotedPassage {
+                    kind: match passage.kind.as_deref() {
+                        None => PassageKind::Quote,
+                        Some("element") => PassageKind::Element,
+                        Some(other) => panic!("no passage of kind {other}"),
+                    },
                     quote: passage.quote,
                     comment: passage.comment,
                 })

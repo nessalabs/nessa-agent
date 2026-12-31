@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { ArtifactComment } from "../../model/artifacts"
 import { namesAgent, threadsShown } from "./artifact-comments"
+import { headingsOf } from "./artifact-document"
 
 describe("typing the agent's name in a comment", () => {
   it("[ARTIFACT-012] finds @ and the agent's name, whatever its case", () => {
@@ -34,6 +35,21 @@ describe("which threads the rail lists", () => {
     expect(threadsShown(comments, "done").map((t) => t.commentId)).toEqual([
       "open",
       "done",
+    ])
+  })
+})
+
+describe("outline headings", () => {
+  it("strips inline markdown formatting so outline labels match rendered heading text", () => {
+    const markdown = [
+      "# **Overview** & `config`",
+      "## See [the guide](https://example.com) for *details*",
+      "### ~~Deprecated~~ _steps_ ###",
+    ].join("\n")
+    expect(headingsOf(markdown)).toEqual([
+      { level: 1, text: "Overview & config" },
+      { level: 2, text: "See the guide for details" },
+      { level: 3, text: "Deprecated steps" },
     ])
   })
 })

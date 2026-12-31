@@ -33,6 +33,7 @@ export const simulatorView = "simulator"
 export const servicesView = "services"
 export const keysView = "keys"
 export const databaseView = "database"
+export const requestsView = "requests"
 
 export const isServices = ({ appId, view }: CompanionRef) =>
   appId === null && view === servicesView
@@ -42,6 +43,9 @@ export const isKeys = ({ appId, view }: CompanionRef) =>
 
 export const isDatabase = ({ appId, view }: CompanionRef) =>
   appId === null && view === databaseView
+
+export const isRequests = ({ appId, view }: CompanionRef) =>
+  appId === null && view === requestsView
 
 export function companionKey({ appId, view }: CompanionRef): string {
   return `${appId ?? ""}/${view}`
@@ -76,3 +80,7 @@ export function opensFrom(
 ): readonly Companion[] {
   return companions.filter((each) => (isServices(each) ? services : isHere))
 }
+
+export const servicesAt = (
+  companions: readonly Companion[] | undefined,
+): string | undefined => companions?.find(isServices)?.at

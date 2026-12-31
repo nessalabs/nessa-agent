@@ -1,9 +1,10 @@
 import { FocusView } from "@nessa-ui/react/focus-view"
 import { useState } from "react"
+import { composerFieldAttribute } from "../../../model/composer-field"
 import { AgentAccess } from "../../../simulators/ui/agent-access"
 import type { SimulatorsHere } from "../../../simulators/ui/simulators-context"
 import { SimulatorView } from "../../../simulators/ui/simulator-view"
-import { addComposerImages } from "../../adapters/store/commands"
+import { addComposerImages, addComposerQuote } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { companionNamed, type CompanionRef } from "../../model/companion"
@@ -12,6 +13,13 @@ import { RemoveFromChat } from "./remove-from-chat"
 import { usePlaceBeside } from "./use-place-beside"
 import { useRemoveCompanion } from "./use-remove-companion"
 import type { ViewFrame } from "./view-frame"
+
+const focusMessage = () =>
+  document
+    .querySelector<HTMLElement>(
+      `[data-companion-view="simulator"] [${composerFieldAttribute}]`,
+    )
+    ?.focus()
 
 export function ChatSimulator({
   sessionId,
@@ -60,6 +68,12 @@ export function ChatSimulator({
       onPhoto={(photo) => {
         const refusal = dispatch(addComposerImages({ sessionId, files: [photo] }))
         return refusal ? draftImageRefusalCopy(refusal) : "Added to your message"
+      }}
+      onPointed={(words) => {
+        if (dispatch(addComposerQuote({ sessionId, quote: words, comment: "" })))
+          return "The message has no room for it"
+        requestAnimationFrame(focusMessage)
+        return "Added to your message"
       }}
     >
       {({ toolbar, page }) => (

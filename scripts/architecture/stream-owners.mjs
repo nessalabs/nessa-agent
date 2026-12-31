@@ -69,6 +69,27 @@ export const streamOwners = [
     ],
   },
   {
+    stream: "the requests in a project's files",
+    owners: {
+      "src/desktop/": "src/desktop/requests/adapters/requests-gateway.ts",
+      "src/": null,
+    },
+    fakes: [],
+    patterns: [...callsOf(["apiRequests.list", "apiRequests.get"])],
+  },
+  {
+    stream: "a request to a server on this computer and the rest of its answer",
+    owners: {
+      "src/desktop/": "src/desktop/requests/adapters/requests-gateway.ts",
+      "src/": null,
+    },
+    fakes: [],
+    patterns: [
+      ...callsOf(["localPages.request", "localPages.read"]),
+      /\b(?:requestLocalPage|readLocalPage)\b\s*\(/,
+    ],
+  },
+  {
     stream:
       "a session's artifact reads and writes, their versions and comments, and the Library's listing",
     owners: {

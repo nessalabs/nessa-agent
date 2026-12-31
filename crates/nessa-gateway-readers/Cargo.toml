@@ -1,0 +1,19 @@
+[package]
+name = "nessa-gateway-readers"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "How the gateway asks a program of its own about the folder of a chat: the port that gives the folder, and the program that is ended when it is late"
+
+[dependencies]
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+async-trait = "0.1"
+serde = "1"
+serde_json = "1"
+shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "f3a1a65af2b89997e6ba7ba4ff5d398514590aa8" }
+tokio = { version = "1", features = ["sync"] }
+
+[lints]
+workspace = true
