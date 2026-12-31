@@ -5,7 +5,7 @@ use nessa_publish::{
     domain::{
         Access, Asked, Making, Moving, PageRecord, PageSlot, ReleaseNote, RequestRecord, SwitchCall,
     },
-    infrastructure::{SqlLedger, SCHEMA},
+    infrastructure::{migrate_legacy_sqlite, SqlLedger, SqliteLedger, SCHEMA},
 };
 
 const ACCOUNT_A: &str = "account_a";
@@ -286,6 +286,100 @@ async fn deposed_epoch_blocks_writes(store: SqlStore) {
     assert_eq!(ledger.next_seen(ACCOUNT_A).await, Err(LedgerUnavailable));
 }
 
+async fn import_legacy_sqlite_preserves_all_tables_and_is_idempotent(store: SqlStore) {
+    let dir = tempfile::tempdir().unwrap();
+    let legacy_dir = dir.path().join("legacy");
+    nessa_local_storage::create_directory(&legacy_dir).unwrap();
+    let target_place = dir.path().join("auth").join("pages.sqlite3");
+    let missing = legacy_dir.join("missing.sqlite3");
+    assert!(!migrate_legacy_sqlite(&store, &missing, &target_place).unwrap());
+
+    let legacy_path = legacy_dir.join("pages.sqlite3");
+    let legacy = SqliteLedger::open(&legacy_path).unwrap();
+    let making = Making {
+        request: "req_making".to_owned(),
+        kind: PageKind::Doc,
+        access: Access::Private,
+    };
+    legacy
+        .save_making(ACCOUNT_A, "art_making", &making)
+        .await
+        .unwrap();
+    let page = sample_page("art_live", "page_live");
+    legacy.save_page(ACCOUNT_A, &page).await.unwrap();
+    let release = ReleaseNote {
+        release: "rel_1".to_owned(),
+        artifact: "art_live".to_owned(),
+        version: 2,
+        note: Some("legacy note".to_owned()),
+    };
+    legacy
+        .save_release(ACCOUNT_A, "page_live", &release)
+        .await
+        .unwrap();
+    let req = RequestRecord {
+        account: ACCOUNT_A.to_owned(),
+        input: "hash_legacy".to_owned(),
+        state: Asked::New,
+        version: Some(2),
+        live_before: Some(1),
+        moved: Some(2),
+        again: false,
+    };
+    assert!(legacy.claim("req_legacy", &req).await.unwrap());
+    let published = RequestRecord {
+        state: Asked::Published(SwitchCall {
+            page: "page_live".to_owned(),
+            revision: 5,
+            release: "rel_1".to_owned(),
+            from_draft: true,
+        }),
+        again: true,
+        ..req
+    };
+    legacy.save_request("req_legacy", &published).await.unwrap();
+    assert_eq!(legacy.next_seen(ACCOUNT_A).await.unwrap(), 1);
+    assert_eq!(legacy.next_seen(ACCOUNT_A).await.unwrap(), 2);
+    drop(legacy);
+
+    assert!(!migrate_legacy_sqlite(&store, &legacy_path, &legacy_path).unwrap());
+    assert!(legacy_path.exists());
+
+    assert!(migrate_legacy_sqlite(&store, &legacy_path, &target_place).unwrap());
+    let archived = legacy_dir.join("pages.sqlite3.migrated");
+    assert!(!legacy_path.exists());
+    assert!(archived.exists());
+
+    let ledger = SqlLedger::new(store.clone());
+    assert_eq!(
+        ledger.slot(ACCOUNT_A, "art_making").await.unwrap(),
+        PageSlot::Making(making)
+    );
+    assert_eq!(
+        ledger.page(ACCOUNT_A, "page_live").await.unwrap(),
+        Some(page.clone())
+    );
+    assert_eq!(
+        ledger.releases(ACCOUNT_A, "page_live").await.unwrap(),
+        vec![release]
+    );
+    assert_eq!(ledger.request("req_legacy").await.unwrap(), Some(published));
+    assert_eq!(ledger.next_seen(ACCOUNT_A).await.unwrap(), 3);
+
+    std::fs::copy(&archived, &legacy_path).unwrap();
+    assert!(migrate_legacy_sqlite(&store, &legacy_path, &target_place).unwrap());
+    assert_eq!(ledger.next_seen(ACCOUNT_A).await.unwrap(), 4);
+    assert_eq!(
+        ledger.page(ACCOUNT_A, "page_live").await.unwrap(),
+        Some(page)
+    );
+
+    let corrupt = legacy_dir.join("corrupt.sqlite3");
+    std::fs::write(&corrupt, vec![9_u8; 4096]).unwrap();
+    assert!(migrate_legacy_sqlite(&store, &corrupt, &target_place).is_err());
+    assert!(corrupt.exists());
+}
+
 fn sqlite() -> (tempfile::TempDir, SqlStore) {
     let dir = tempfile::tempdir().unwrap();
     let private = dir.path().join("private");
@@ -334,6 +428,12 @@ macro_rules! rules {
                 let (_dir, store) = sqlite();
                 super::deposed_epoch_blocks_writes(store).await;
             }
+
+            #[tokio::test]
+            async fn import_legacy_sqlite_preserves_all_tables_and_is_idempotent() {
+                let (_dir, store) = sqlite();
+                super::import_legacy_sqlite_preserves_all_tables_and_is_idempotent(store).await;
+            }
         }
 
         #[tokio::test]
@@ -341,6 +441,11 @@ macro_rules! rules {
             let Some(database) = postgres() else { return };
             $($rule(&SqlLedger::new(on_postgres(&database, stringify!($rule)))).await;)*
             deposed_epoch_blocks_writes(on_postgres(&database, "deposed_epoch_blocks_writes")).await;
+            import_legacy_sqlite_preserves_all_tables_and_is_idempotent(on_postgres(
+                &database,
+                "import_legacy_sqlite",
+            ))
+            .await;
         }
     };
 }

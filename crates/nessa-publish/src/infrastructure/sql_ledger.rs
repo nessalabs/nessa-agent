@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use async_trait::async_trait;
 use nessa_cloud_contract::PageReach;
 use nessa_data::{params, Row, SqlError, SqlSchema, SqlStore};
@@ -480,4 +482,103 @@ impl Ledger for SqlLedger {
         })
         .await
     }
+}
+
+fn same_path(left: &Path, right: &Path) -> bool {
+    left == right
+        || matches!(
+            (std::fs::canonicalize(left), std::fs::canonicalize(right)),
+            (Ok(a), Ok(b)) if a == b
+        )
+}
+
+pub fn migrate_legacy_sqlite(
+    store: &SqlStore,
+    legacy_path: &Path,
+    store_place: &Path,
+) -> Result<bool, SqlError> {
+    if !legacy_path.exists() || same_path(legacy_path, store_place) {
+        return Ok(false);
+    }
+    let rows = super::ledger::read_legacy_rows(legacy_path)?;
+    store.write(|tx| {
+        for row in &rows.pages {
+            tx.execute(
+                "INSERT INTO pages \
+                 (account, artifact, making, page, kind, access, moving, chosen_by, \
+                  was_public, owner, role) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
+                 ON CONFLICT DO NOTHING",
+                params![
+                    row.account,
+                    row.artifact,
+                    row.making,
+                    row.page,
+                    row.kind,
+                    row.access,
+                    row.moving,
+                    row.chosen_by,
+                    row.was_public,
+                    row.owner,
+                    row.role
+                ],
+            )?;
+        }
+        for row in &rows.requests {
+            tx.execute(
+                "INSERT INTO requests \
+                 (request, account, input, state, page, revision, release, from_draft, \
+                  version, live_before, moved) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
+                 ON CONFLICT (request) DO NOTHING",
+                params![
+                    row.request,
+                    row.account,
+                    row.input,
+                    row.state,
+                    row.page,
+                    row.revision,
+                    row.release,
+                    row.from_draft,
+                    row.version,
+                    row.live_before,
+                    row.moved
+                ],
+            )?;
+        }
+        for row in &rows.releases {
+            tx.execute(
+                "INSERT INTO releases (account, page, release, artifact, version, note) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+                 ON CONFLICT (account, page, release) DO NOTHING",
+                params![
+                    row.account,
+                    row.page,
+                    row.release,
+                    row.artifact,
+                    row.version,
+                    row.note
+                ],
+            )?;
+        }
+        for (account, count) in &rows.seen {
+            tx.execute(
+                "INSERT INTO seen (account, count) VALUES (?1, ?2) \
+                 ON CONFLICT (account) DO UPDATE SET count = CASE \
+                 WHEN excluded.count > seen.count THEN excluded.count \
+                 ELSE seen.count END",
+                params![account, count],
+            )?;
+        }
+        Ok::<(), SqlError>(())
+    })?;
+    let archived = legacy_path.with_extension("sqlite3.migrated");
+    if let Err(error) = std::fs::rename(legacy_path, &archived) {
+        tracing::warn!(
+            %error,
+            path = %legacy_path.display(),
+            "migrated legacy pages ledger, but could not archive the old file"
+        );
+    }
+    Ok(true)
 }

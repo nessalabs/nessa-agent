@@ -130,6 +130,55 @@ async fn live_docs_cell_worker_claims_fences_and_releases_room_leases() {
     );
 }
 
+#[tokio::test]
+async fn live_docs_stale_epoch_eviction_does_not_evict_reopened_room() {
+    let doc = DocId::new("doc-stale-evict");
+    let ana = PersonId::new("ana");
+    let log = Arc::new(MemoryDocLog::default());
+    let versions = Arc::new(MemoryVersions::new(200));
+    versions.publish(&doc, "initial");
+    let access = Arc::new(MemoryAccess::default());
+    access.allow(&doc, &ana, Some(AccessAsk::Write));
+    let clock = Arc::new(ManualClock::default());
+    let leases = Arc::new(MemoryDocLeases::new());
+
+    let worker = Arc::new(
+        CellWorker::new(
+            WorkerId::new("pod-a").unwrap(),
+            0,
+            1,
+            10_000,
+            leases,
+            clock.clone(),
+        )
+        .unwrap(),
+    );
+    let docs = Arc::new(
+        LiveDocs::new(ports(log, versions, access, clock)).with_cell_worker(worker.clone()),
+    );
+
+    let first = docs.join(&doc, caller("ana"), None).await.unwrap();
+    let epoch1 = worker.verify_held(&doc).await.unwrap();
+    docs.leave(&first.live).await;
+    assert_eq!(worker.held_count(), 0);
+
+    let second = docs.join(&doc, caller("ana"), None).await.unwrap();
+    let epoch2 = worker.verify_held(&doc).await.unwrap();
+    assert!(epoch2 > epoch1);
+
+    docs.evict_room_if_epoch(&doc, epoch1).await;
+    assert_eq!(worker.held_count(), 1);
+    assert_eq!(worker.verify_held(&doc).await, Ok(epoch2));
+    assert!(docs.presence(&second.live, None).await.is_ok());
+
+    docs.evict_room_if_epoch(&doc, epoch2).await;
+    assert_eq!(worker.held_count(), 0);
+    assert_eq!(
+        docs.presence(&second.live, None).await,
+        Err(DocRefusal::Ended)
+    );
+}
+
 async fn assert_live_docs_checkpoint_compact_and_recover(
     checkpoints: Arc<dyn DocCheckpoints>,
     doc_name: &str,

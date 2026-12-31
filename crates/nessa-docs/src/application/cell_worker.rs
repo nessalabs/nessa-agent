@@ -203,6 +203,11 @@ impl CellWorker {
     }
 
     pub async fn renew_all(&self) -> (usize, Vec<DocId>) {
+        let (renewed, evicted) = self.renew_all_with_epochs().await;
+        (renewed, evicted.into_iter().map(|(doc, _)| doc).collect())
+    }
+
+    pub async fn renew_all_with_epochs(&self) -> (usize, Vec<(DocId, LeaseEpoch)>) {
         let snapshot: Vec<(DocId, LeaseEpoch)> = self
             .held
             .lock()
@@ -230,7 +235,7 @@ impl CellWorker {
                 }
                 Err(LeaseRefusal::Fenced) => {
                     self.evict_if_epoch(&doc, epoch);
-                    evicted.push(doc);
+                    evicted.push((doc, epoch));
                 }
                 Err(_) => {}
             }
@@ -239,6 +244,22 @@ impl CellWorker {
     }
 
     pub async fn release_room(&self, doc: &DocId) -> Result<(), CellRouteError> {
+        self.release_room_inner(doc, None).await
+    }
+
+    pub async fn release_room_epoch(
+        &self,
+        doc: &DocId,
+        expected: LeaseEpoch,
+    ) -> Result<(), CellRouteError> {
+        self.release_room_inner(doc, Some(expected)).await
+    }
+
+    async fn release_room_inner(
+        &self,
+        doc: &DocId,
+        expected: Option<LeaseEpoch>,
+    ) -> Result<(), CellRouteError> {
         let gate = {
             let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
             held.get(doc).map(|slot| slot.gate.clone())
@@ -264,6 +285,9 @@ impl CellWorker {
             }
             return Ok(());
         };
+        if expected.is_some_and(|want| want != epoch) {
+            return Ok(());
+        }
         match self.leases.release(doc, &self.worker_id, epoch).await {
             Ok(()) | Err(LeaseRefusal::Fenced | LeaseRefusal::HeldByOther { .. }) => {
                 let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);

@@ -18,7 +18,7 @@ use nessa_gateway_cloud::nessa_cloud::{
 use nessa_gateway_cloud::{PageBuilding, SignedInBuilding};
 use nessa_publish::{
     application::{AccountProblem, Ledger, Pages, SharedContent, World},
-    infrastructure::{SqlLedger, SqliteLedger},
+    infrastructure::{migrate_legacy_sqlite, SqlLedger, SqliteLedger},
 };
 use nessa_sdk::sessions::PublishedFile;
 use url::Url;
@@ -49,15 +49,26 @@ pub(in super::super) fn compose(
         stores,
         signed_in,
     } = inputs;
+    let legacy_path = directory.join("pages").join("pages.sqlite3");
     let ledger: Arc<dyn Ledger> = match stores.pages {
-        Some(store) => Arc::new(SqlLedger::new(store)),
+        Some((store, place)) => {
+            if let Err(error) = migrate_legacy_sqlite(&store, &legacy_path, &place) {
+                tracing::error!(
+                    ?error,
+                    path = %legacy_path.display(),
+                    "publishing is off this run: existing records could not be migrated"
+                );
+                return None;
+            }
+            Arc::new(SqlLedger::new(store))
+        }
         None => {
             let folder = directory.join("pages");
             if let Err(error) = nessa_local_storage::create_directory(&folder) {
                 tracing::error!(%error, "publishing is off this run: its folder could not be made");
                 return None;
             }
-            match SqliteLedger::open(&folder.join("pages.sqlite3")) {
+            match SqliteLedger::open(&legacy_path) {
                 Ok(ledger) => Arc::new(ledger),
                 Err(error) => {
                     tracing::error!(

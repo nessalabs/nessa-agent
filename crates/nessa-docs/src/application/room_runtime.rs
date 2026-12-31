@@ -4,7 +4,8 @@ use super::ports::{compact_and_prune, DocCheckpoints, DocPorts, Receipt, Version
 use super::service::Slot;
 use super::session::Session;
 use crate::domain::{
-    CheckpointPolicy, CheckpointRecord, ConnectionEnd, DocId, DocRefusal, PersonId, Request,
+    CheckpointPolicy, CheckpointRecord, ConnectionEnd, DocId, DocRefusal, LeaseEpoch, PersonId,
+    Request,
 };
 use nessa_docs_core::admission::{
     CHANGE_PER_DOCUMENT, MAX_CONNECTIONS, MAX_NEW_OUTSIDE_WRITERS, MAX_OUTSIDE_SHOWN,
@@ -84,22 +85,30 @@ pub(super) struct RoomRuntime {
 }
 
 impl RoomRuntime {
-    pub(super) async fn claim_room(&self, doc: &DocId) -> Result<(), DocRefusal> {
+    pub(super) async fn claim_room(&self, doc: &DocId) -> Result<Option<LeaseEpoch>, DocRefusal> {
         let Some(worker) = &self.worker else {
-            return Ok(());
+            return Ok(None);
         };
-        worker.claim_room(doc).await.map(|_| ()).map_err(|error| {
-            tracing::warn!(%doc, ?error, "live_docs room lease claim rejected");
-            DocRefusal::Unavailable
-        })
+        worker
+            .claim_room(doc)
+            .await
+            .map(|grant| Some(grant.epoch()))
+            .map_err(|error| {
+                tracing::warn!(%doc, ?error, "live_docs room lease claim rejected");
+                DocRefusal::Unavailable
+            })
     }
 
-    pub(super) async fn release_room(&self, doc: &DocId) {
+    pub(super) async fn release_room_epoch(&self, doc: &DocId, epoch: Option<LeaseEpoch>) {
         let Some(worker) = &self.worker else {
             return;
         };
-        if let Err(error) = worker.release_room(doc).await {
-            tracing::warn!(%doc, ?error, "live_docs room lease release failed");
+        let released = match epoch {
+            Some(epoch) => worker.release_room_epoch(doc, epoch).await,
+            None => worker.release_room(doc).await,
+        };
+        if let Err(error) = released {
+            tracing::warn!(%doc, ?epoch, ?error, "live_docs room lease release failed");
         }
     }
 
@@ -168,11 +177,11 @@ pub(super) async fn opened<'a>(
     match session {
         Some(open) => Ok(open),
         None => {
-            runtime.claim_room(doc).await?;
-            match Session::open(ports, runtime, doc).await {
+            let epoch = runtime.claim_room(doc).await?;
+            match Session::open(ports, runtime, doc, epoch).await {
                 Ok(open) => Ok(session.insert(open)),
                 Err(refusal) => {
-                    runtime.release_room(doc).await;
+                    runtime.release_room_epoch(doc, epoch).await;
                     if refusal == DocRefusal::NotFound {
                         forget(ports, doc, slot).await?;
                     }
@@ -191,11 +200,14 @@ pub(super) async fn close(
     session: &mut Option<Session>,
 ) -> Result<(), DocRefusal> {
     let taken = session.take();
-    let had_session = taken.is_some();
-    let ended = taken.and_then(|open| open.ended());
-    if had_session {
-        runtime.release_room(doc).await;
-    }
+    let ended = if let Some(open) = taken {
+        let epoch = open.lease_epoch();
+        let ended = open.ended();
+        runtime.release_room_epoch(doc, epoch).await;
+        ended
+    } else {
+        None
+    };
     match ended {
         None => Ok(()),
         Some(ConnectionEnd::Idle) => {

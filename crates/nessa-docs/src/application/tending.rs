@@ -13,9 +13,9 @@ pub async fn keep_tended(docs: Arc<LiveDocs>) {
 pub async fn keep_cell_leases(docs: Arc<LiveDocs>, worker: Arc<CellWorker>, every: Duration) {
     loop {
         clock::sleep(every).await;
-        let (_, evicted) = worker.renew_all().await;
-        for doc in evicted {
-            docs.evict_room(&doc).await;
+        let (_, evicted) = worker.renew_all_with_epochs().await;
+        for (doc, epoch) in evicted {
+            docs.evict_room_if_epoch(&doc, epoch).await;
         }
     }
 }

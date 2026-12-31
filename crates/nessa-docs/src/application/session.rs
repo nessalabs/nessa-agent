@@ -6,8 +6,8 @@ use super::ports::{
 use super::room_runtime::{asked_by, session_limits, CheckpointTracker, RoomRuntime};
 use super::service::{NewText, Outside, OutsidePresence, Save, LOOK_AGAIN};
 use crate::domain::{
-    Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, NoRoom, PersonId, Request,
-    SessionNumber, ThreadId, WriterId,
+    Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, LeaseEpoch, NoRoom, PersonId,
+    Request, SessionNumber, ThreadId, WriterId,
 };
 use nessa_docs_core::admission::{copy_is_due, fits, is_person_number};
 use nessa_docs_core::edits::{locate, replacement, LocatedEdits, Splice};
@@ -42,6 +42,7 @@ pub(super) struct Session {
     doc: DocId,
     log: LogSession<MarkdownHost>,
     checkpoints: CheckpointTracker,
+    lease_epoch: Option<LeaseEpoch>,
     ledger: VersionLedger,
     timer: VersionTimer,
     version: u32,
@@ -74,6 +75,7 @@ impl Session {
         ports: &DocPorts,
         runtime: &RoomRuntime,
         doc: &DocId,
+        lease_epoch: Option<LeaseEpoch>,
     ) -> Result<Self, DocRefusal> {
         ports.versions.newest(doc).await?;
         let mut texts = HashMap::new();
@@ -97,6 +99,7 @@ impl Session {
             doc,
             log,
             runtime.checkpoint_tracker(),
+            lease_epoch,
             versions,
             texts,
         );
@@ -108,11 +111,16 @@ impl Session {
         Ok(session)
     }
 
+    pub(super) fn lease_epoch(&self) -> Option<LeaseEpoch> {
+        self.lease_epoch
+    }
+
     fn with_versions(
         ports: &DocPorts,
         doc: &DocId,
         log: LogSession<MarkdownHost>,
         checkpoints: CheckpointTracker,
+        lease_epoch: Option<LeaseEpoch>,
         versions: Versions,
         mut texts: HashMap<u64, String>,
     ) -> Option<Self> {
@@ -138,6 +146,7 @@ impl Session {
             doc: doc.clone(),
             log,
             checkpoints,
+            lease_epoch,
             ledger,
             timer: VersionTimer::since(None),
             version,

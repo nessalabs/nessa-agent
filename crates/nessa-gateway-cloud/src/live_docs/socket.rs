@@ -113,16 +113,37 @@ struct RedeemedTicket {
     session_expires_at: Option<u64>,
 }
 
+#[async_trait]
+pub trait TicketRedemptions: Send + Sync {
+    async fn consume(&self, nonce: Uuid, expires_at_ms: u64, now_ms: u64) -> bool;
+}
+
 #[derive(Default)]
-struct TicketLedger {
-    local_sessions: HashMap<Uuid, (AuthenticatedSession, u64)>,
-    used_nonces: HashMap<Uuid, u64>,
+pub struct MemoryTicketRedemptions {
+    used_nonces: Mutex<HashMap<Uuid, u64>>,
+}
+
+#[async_trait]
+impl TicketRedemptions for MemoryTicketRedemptions {
+    async fn consume(&self, nonce: Uuid, expires_at_ms: u64, now_ms: u64) -> bool {
+        let mut used = self
+            .used_nonces
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        used.retain(|_, exp| *exp > now_ms);
+        if used.contains_key(&nonce) || used.len() >= MAX_TRACKED_NONCES {
+            return false;
+        }
+        used.insert(nonce, expires_at_ms);
+        true
+    }
 }
 
 pub struct BinaryDocTickets {
     key: hmac::Key,
     ttl: Duration,
-    ledger: Mutex<TicketLedger>,
+    redemptions: Arc<dyn TicketRedemptions>,
+    local_sessions: Mutex<HashMap<Uuid, (AuthenticatedSession, u64)>>,
 }
 
 impl Default for BinaryDocTickets {
@@ -135,12 +156,12 @@ impl BinaryDocTickets {
     pub fn new() -> Self {
         let mut secret = [0u8; 32];
         getrandom::fill(&mut secret).expect("os randomness for live docs ticket secret");
-        let tickets = Self::with_secret(&secret);
+        let tickets = Self::with_secret(&secret, Arc::new(MemoryTicketRedemptions::default()));
         secret.zeroize();
         tickets
     }
 
-    pub fn with_secret(secret: &[u8]) -> Self {
+    pub fn with_secret(secret: &[u8], redemptions: Arc<dyn TicketRedemptions>) -> Self {
         assert!(
             !secret.is_empty(),
             "ticket signing secret must not be empty"
@@ -148,7 +169,8 @@ impl BinaryDocTickets {
         Self {
             key: hmac::Key::new(hmac::HMAC_SHA256, secret),
             ttl: TICKET_TTL,
-            ledger: Mutex::new(TicketLedger::default()),
+            redemptions,
+            local_sessions: Mutex::new(HashMap::new()),
         }
     }
 
@@ -209,24 +231,26 @@ impl BinaryDocTickets {
             return None;
         }
         if let Some(session) = session {
-            let mut ledger = self.ledger.lock().unwrap_or_else(PoisonError::into_inner);
-            ledger.local_sessions.retain(|_, (_, exp)| *exp > now);
-            if ledger.local_sessions.len() >= MAX_PENDING_TICKETS {
+            let mut local = self
+                .local_sessions
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            local.retain(|_, (_, exp)| *exp > now);
+            if local.len() >= MAX_PENDING_TICKETS {
                 return None;
             }
-            ledger
-                .local_sessions
-                .insert(nonce, (session, expires_at_ms));
+            local.insert(nonce, (session, expires_at_ms));
         }
         Some(encoded)
     }
 
-    pub fn take(&self, ticket: &str) -> Option<(DocOwner, Option<AuthenticatedSession>)> {
+    pub async fn take(&self, ticket: &str) -> Option<(DocOwner, Option<AuthenticatedSession>)> {
         self.take_redeemed(ticket)
+            .await
             .map(|redeemed| (redeemed.owner, redeemed.session))
     }
 
-    fn take_redeemed(&self, ticket: &str) -> Option<RedeemedTicket> {
+    async fn take_redeemed(&self, ticket: &str) -> Option<RedeemedTicket> {
         if ticket.is_empty() || ticket.len() > MAX_TICKET_BYTES {
             return None;
         }
@@ -254,18 +278,17 @@ impl BinaryDocTickets {
             Some(id) => Some(CredentialId::new(id).ok()?),
             None => None,
         };
-        let mut ledger = self.ledger.lock().unwrap_or_else(PoisonError::into_inner);
-        ledger.used_nonces.retain(|_, exp| *exp > now);
-        ledger.local_sessions.retain(|_, (_, exp)| *exp > now);
-        if ledger.used_nonces.contains_key(&nonce) || ledger.used_nonces.len() >= MAX_TRACKED_NONCES
-        {
+        if !self.redemptions.consume(nonce, claims.e, now).await {
             return None;
         }
-        ledger.used_nonces.insert(nonce, claims.e);
-        let session = ledger
-            .local_sessions
-            .remove(&nonce)
-            .map(|(session, _)| session);
+        let session = {
+            let mut local = self
+                .local_sessions
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            local.retain(|_, (_, exp)| *exp > now);
+            local.remove(&nonce).map(|(session, _)| session)
+        };
         Some(RedeemedTicket {
             owner,
             session,
@@ -629,7 +652,11 @@ async fn serve(mut socket: WebSocket, state: LiveDocsWsState) {
         .await
         .ok()
         .flatten();
-    let Some(redeemed) = ticket.and_then(|raw| state.tickets.take_redeemed(&raw)) else {
+    let redeemed = match ticket {
+        Some(raw) => state.tickets.take_redeemed(&raw).await,
+        None => None,
+    };
+    let Some(redeemed) = redeemed else {
         close_with_reason(&mut socket, "unauthorized").await;
         return;
     };

@@ -4,8 +4,8 @@ use super::ports::{AccessAsk, DocCheckpoints, DocPorts, LiveEvents, LoggedDoc, V
 use super::room_runtime::{close, forget, opened, receipt, RoomRuntime};
 use super::session::Session;
 use crate::domain::{
-    Author, Caller, CheckpointPolicy, ConnectionEnd, DocId, DocRefusal, PersonId, Request,
-    ThreadId, WriterId,
+    Author, Caller, CheckpointPolicy, ConnectionEnd, DocId, DocRefusal, LeaseEpoch, PersonId,
+    Request, ThreadId, WriterId,
 };
 use nessa_docs_core::edits::TextEdit;
 use nessa_sync::shared_log::application::{Carry, CarryProblem, MergeProblem, Outside as Whose};
@@ -199,15 +199,34 @@ impl LiveDocs {
     }
 
     pub async fn evict_room(&self, doc: &DocId) {
-        let slot = self.slots().get(doc).cloned();
-        let Some(slot) = slot else {
+        self.evict_room_inner(doc, None).await;
+    }
+
+    pub async fn evict_room_if_epoch(&self, doc: &DocId, epoch: LeaseEpoch) {
+        self.evict_room_inner(doc, Some(epoch)).await;
+    }
+
+    async fn evict_room_inner(&self, doc: &DocId, expected: Option<LeaseEpoch>) {
+        let Some(slot) = self.slots().get(doc).cloned() else {
             return;
         };
         let mut session = slot.session.lock().await;
-        if let Some(mut open) = session.take() {
-            open.end(ConnectionEnd::Reload);
+        if let Some(want) = expected {
+            if session
+                .as_ref()
+                .is_none_or(|open| open.lease_epoch() != Some(want))
+            {
+                return;
+            }
         }
-        self.runtime.release_room(doc).await;
+        let epoch = session.take().and_then(|mut open| {
+            let epoch = open.lease_epoch();
+            open.end(ConnectionEnd::Reload);
+            epoch
+        });
+        self.runtime
+            .release_room_epoch(doc, expected.or(epoch))
+            .await;
     }
 
     pub fn versions_made(&self) -> broadcast::Receiver<DocId> {
@@ -503,8 +522,9 @@ impl LiveDocs {
         let slot = self.slot(doc);
         let mut session = slot.session.lock().await;
         if let Some(mut open) = session.take() {
+            let epoch = open.lease_epoch();
             open.end(ConnectionEnd::Removed);
-            self.runtime.release_room(doc).await;
+            self.runtime.release_room_epoch(doc, epoch).await;
         }
         forget(&self.ports, doc, &slot).await
     }

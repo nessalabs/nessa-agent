@@ -29,7 +29,7 @@ use nessa_docs::{
 use nessa_docs_core::binary_sync::{SyncErrorCode, SyncFrame, SyncMessage};
 use nessa_gateway_cloud::live_docs::{
     binary_ws_router, BinaryDocTickets, BinaryLibraryDoor, BinaryWsAuth, DocHub, DocOwner,
-    LIVE_DOCS_TICKET_PATH, LIVE_DOCS_WS_PATH,
+    MemoryTicketRedemptions, LIVE_DOCS_TICKET_PATH, LIVE_DOCS_WS_PATH,
 };
 use nessa_product_values::SharedRefusal;
 use nessa_timer::clock;
@@ -426,7 +426,7 @@ async fn issue_ticket_enforces_expiry_cedar_library_door_and_preserves_identity(
     assert_eq!(status, StatusCode::OK.as_u16());
     let parsed: Value = serde_json::from_str(&body).unwrap();
     let ticket = parsed["ticket"].as_str().unwrap();
-    let (minted_owner, _) = tickets.take(ticket).unwrap();
+    let (minted_owner, _) = tickets.take(ticket).await.unwrap();
     assert_eq!(minted_owner.app, AppNamespace::DEFAULT);
     assert_eq!(minted_owner.surface, "cred-1");
 
@@ -643,37 +643,50 @@ async fn revoked_between_ticket_issue_and_redemption_closes_immediately() {
 #[tokio::test]
 async fn cross_pod_signed_tickets_mint_redeem_reject_tamper_expiry_and_replay() {
     let secret = b"multi-pod-shared-hmac-secret-32b";
-    let pod_a = BinaryDocTickets::with_secret(secret);
-    let pod_b = BinaryDocTickets::with_secret(secret);
-    let pod_c = BinaryDocTickets::with_secret(b"different-pod-hmac-secret-32byte");
+    let redemptions = Arc::new(MemoryTicketRedemptions::default());
+    let pod_a = BinaryDocTickets::with_secret(secret, redemptions.clone());
+    let pod_b = BinaryDocTickets::with_secret(secret, redemptions.clone());
+    let pod_c = BinaryDocTickets::with_secret(
+        b"different-pod-hmac-secret-32byte",
+        Arc::new(MemoryTicketRedemptions::default()),
+    );
 
     let expected = owner("alice");
     let ticket = pod_a.mint(expected.clone()).unwrap();
-    assert!(pod_c.take(&ticket).is_none());
+    assert!(pod_c.take(&ticket).await.is_none());
 
     let (payload, tag) = ticket.split_once('.').unwrap();
     let mut bad_payload = payload.as_bytes().to_vec();
     bad_payload[0] = if bad_payload[0] == b'A' { b'B' } else { b'A' };
     let tampered_payload = format!("{}.{tag}", String::from_utf8(bad_payload).unwrap());
-    assert!(pod_b.take(&tampered_payload).is_none());
+    assert!(pod_b.take(&tampered_payload).await.is_none());
 
     let mut bad_tag = tag.as_bytes().to_vec();
     bad_tag[0] = if bad_tag[0] == b'A' { b'B' } else { b'A' };
     let tampered_tag = format!("{payload}.{}", String::from_utf8(bad_tag).unwrap());
-    assert!(pod_b.take(&tampered_tag).is_none());
+    assert!(pod_b.take(&tampered_tag).await.is_none());
 
-    let (redeemed, session) = pod_b.take(&ticket).unwrap();
+    let (redeemed, session) = pod_b.take(&ticket).await.unwrap();
     assert_eq!(redeemed.organization, expected.organization);
     assert_eq!(redeemed.principal, expected.principal);
     assert_eq!(redeemed.app, expected.app);
     assert_eq!(redeemed.surface, expected.surface);
     assert!(session.is_none());
-    assert!(pod_b.take(&ticket).is_none());
+    assert!(pod_b.take(&ticket).await.is_none());
+    assert!(pod_a.take(&ticket).await.is_none());
 
-    let short_a = BinaryDocTickets::with_secret(secret).with_ttl(Duration::from_millis(15));
+    let raced = pod_a.mint(owner("alice")).unwrap();
+    let (res_a, res_b) = tokio::join!(pod_a.take(&raced), pod_b.take(&raced));
+    assert_eq!(
+        usize::from(res_a.is_some()) + usize::from(res_b.is_some()),
+        1
+    );
+
+    let short_a =
+        BinaryDocTickets::with_secret(secret, redemptions).with_ttl(Duration::from_millis(15));
     let expired = short_a.mint(owner("bob")).unwrap();
     clock::sleep(Duration::from_millis(35)).await;
-    assert!(pod_b.take(&expired).is_none());
+    assert!(pod_b.take(&expired).await.is_none());
 }
 
 #[tokio::test]
@@ -681,8 +694,9 @@ async fn cross_pod_ws_upgrade_redeems_ticket_from_pod_a_on_pod_b_and_enforces_st
     let (docs, _, doc) = setup_docs("cross-pod");
     let hub = DocHub::new(docs, None);
     let secret = b"cross-pod-live-docs-ticket-key-1";
-    let tickets_a = Arc::new(BinaryDocTickets::with_secret(secret));
-    let tickets_b = Arc::new(BinaryDocTickets::with_secret(secret));
+    let redemptions = Arc::new(MemoryTicketRedemptions::default());
+    let tickets_a = Arc::new(BinaryDocTickets::with_secret(secret, redemptions.clone()));
+    let tickets_b = Arc::new(BinaryDocTickets::with_secret(secret, redemptions));
     let access = Arc::new(TestAccess {
         snapshot: Mutex::new(sample_snapshot(Some(500))),
     });
@@ -754,17 +768,29 @@ async fn cross_pod_ws_upgrade_redeems_ticket_from_pod_a_on_pod_b_and_enforces_st
     assert!(matches!(step2.message(), SyncMessage::SyncStep2 { .. }));
     let _ = ws.close(None).await;
 
-    let (mut replay_ws, _) = connect_async(format!("ws://{addr_b}{LIVE_DOCS_WS_PATH}"))
+    let (mut replay_ws_b, _) = connect_async(format!("ws://{addr_b}{LIVE_DOCS_WS_PATH}"))
         .await
         .unwrap();
-    replay_ws
+    replay_ws_b
+        .send(WsMessage::Text(ticket.clone().into()))
+        .await
+        .unwrap();
+    let closed_b = clock::timeout(Duration::from_secs(2), replay_ws_b.next())
+        .await
+        .unwrap();
+    assert!(matches!(closed_b, Some(Ok(WsMessage::Close(_))) | None));
+
+    let (mut replay_ws_a, _) = connect_async(format!("ws://{addr_a}{LIVE_DOCS_WS_PATH}"))
+        .await
+        .unwrap();
+    replay_ws_a
         .send(WsMessage::Text(ticket.into()))
         .await
         .unwrap();
-    let closed = clock::timeout(Duration::from_secs(2), replay_ws.next())
+    let closed_a = clock::timeout(Duration::from_secs(2), replay_ws_a.next())
         .await
         .unwrap();
-    assert!(matches!(closed, Some(Ok(WsMessage::Close(_))) | None));
+    assert!(matches!(closed_a, Some(Ok(WsMessage::Close(_))) | None));
 
     let (status, body) = post_ticket(addr_a, "valid-token").await;
     assert_eq!(status, StatusCode::OK.as_u16());
@@ -806,8 +832,9 @@ async fn cross_pod_enforces_earlier_proof_expiry_pre_upgrade_and_mid_session() {
     let (docs, _, doc) = setup_docs("expiry-check");
     let hub = DocHub::new(docs, None);
     let secret = b"cross-pod-proof-expiry-secret-32";
-    let tickets_a = Arc::new(BinaryDocTickets::with_secret(secret));
-    let tickets_b = Arc::new(BinaryDocTickets::with_secret(secret));
+    let redemptions = Arc::new(MemoryTicketRedemptions::default());
+    let tickets_a = Arc::new(BinaryDocTickets::with_secret(secret, redemptions.clone()));
+    let tickets_b = Arc::new(BinaryDocTickets::with_secret(secret, redemptions));
     let access = Arc::new(TestAccess {
         snapshot: Mutex::new(sample_snapshot(Some(500))),
     });

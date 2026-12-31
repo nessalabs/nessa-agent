@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 #[cfg(unix)]
 use nessa_conversation::application::AgentPages;
@@ -16,14 +16,16 @@ pub(super) use composing::{compose, Inputs};
 
 #[cfg_attr(not(unix), allow(dead_code))]
 pub(super) struct Stores {
-    pub(super) pages: Option<SqlStore>,
+    pub(super) pages: Option<(SqlStore, PathBuf)>,
     pub(super) builders: Option<SqlStore>,
 }
 
 impl Stores {
     pub(super) fn from_leader(leader: &super::leader::Leader) -> Self {
         Self {
-            pages: leader.sql(&super::leader::PAGES).map(|opened| opened.store),
+            pages: leader
+                .sql(&super::leader::PAGES)
+                .map(|opened| (opened.store, opened.place)),
             builders: leader
                 .sql(&super::leader::PAGE_BUILDERS)
                 .map(|opened| opened.store),
