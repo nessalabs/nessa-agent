@@ -1572,6 +1572,11 @@ async fn transcript_tools_are_bound_to_the_calling_chat() {
 #[cfg(unix)]
 #[path = "publish_page.rs"]
 mod publish_page_tests;
+
+#[cfg(unix)]
+#[path = "show_page.rs"]
+mod show_page_tests;
+
 #[tokio::test]
 async fn spec_dhlp_001_the_helper_reads_the_start_of_an_artifact_and_says_when_it_is_cut() {
     use nessa_auth_ports::domain::{Owner, PrincipalId};

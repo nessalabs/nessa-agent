@@ -14,7 +14,7 @@ import {
   ComposerQueue,
   ComposerQueueItem,
 } from "@nessa-ui/react/composer-queue"
-import { messageLabel, type Conversation } from "../model"
+import { messageLabel, quotedMessageLine, type Conversation } from "../model"
 import { useConversationDispatch } from "../adapters/store/hooks"
 import { controlConversation } from "../adapters/store/slice"
 
@@ -77,7 +77,7 @@ export function ConversationQueue({
                 <ComposerQueueItem
                   key={turn.turnId}
                   id={turn.turnId}
-                  itemLabel={`${writtenBy(turn)}${messageLabel(turn.text, turn.attachments.length)}`}
+                  itemLabel={`${writtenBy(turn)}${messageLabel(quotedMessageLine(turn.text), turn.attachments.length)}`}
                   showHandle={
                     gatewayAvailable &&
                     !conversation.controlPending &&
@@ -134,7 +134,7 @@ export function ConversationQueue({
                 >
                   <span>
                     {writtenBy(turn)}
-                    {messageLabel(turn.text, turn.attachments.length)}
+                    {messageLabel(quotedMessageLine(turn.text), turn.attachments.length)}
                     {turn.mode === "steering" && (
                       <span className="block text-xs text-muted-foreground">
                         Steering

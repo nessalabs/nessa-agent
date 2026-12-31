@@ -123,6 +123,7 @@ afterEach(async () => {
 
 it("does not re-render historical turns when streaming a chunk or updating the draft", async () => {
   const onOpenPaste = vi.fn()
+  const onOpenQuote = vi.fn()
   const onUsageLimitAutoContinue = vi.fn(async () => {})
   const turns = makeTurns()
   const initial: Conversation = {
@@ -147,6 +148,7 @@ it("does not re-render historical turns when streaming a chunk or updating the d
               statusLabel=""
               gatewayAvailable
               onOpenPaste={onOpenPaste}
+              onOpenQuote={onOpenQuote}
               onUsageLimitAutoContinue={onUsageLimitAutoContinue}
             />
           </ClockProvider>
@@ -243,6 +245,7 @@ it("[TURN-019|test|panel-says-not-sent] says a message left behind was not sent,
               statusLabel=""
               gatewayAvailable
               onOpenPaste={() => {}}
+              onOpenQuote={() => {}}
               onSendAgain={(text) => sentAgain.push(text)}
             />
           </ClockProvider>
@@ -318,6 +321,7 @@ it("[PANELASK-010|test|asks-again-as-the-person] offers one Ask again for every 
               statusLabel=""
               gatewayAvailable
               onOpenPaste={() => {}}
+              onOpenQuote={() => {}}
               ownerAsked={ownerAsked}
               onSendAgain={(text) => sentAgain.push(text)}
             />

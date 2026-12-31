@@ -1,13 +1,16 @@
 import { Suspense, useCallback, useRef, useState } from "react"
 import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
 import {
+  passageLine,
   quotedCommentFits,
   type QuotedPassage,
   type QuotedSelection,
-} from "../workspace/model/quoted-selections"
+} from "../../conversation"
 import { DesktopIcon } from "./icons"
 import { tooltip } from "./tooltip"
 import "./composer-quotes.css"
+
+const noPictures: ReadonlyMap<string, string> = new Map()
 
 export const quoteCardSurface = lazySurface("Quote card", () => import("./quote-card"))
 
@@ -17,7 +20,17 @@ export interface ComposerQuotes {
   readonly onRemove: (quoteId: string) => void
 }
 
-export function ComposerQuoteChips({ quotes }: { quotes: ComposerQuotes }) {
+const nounOf = ({ kind }: QuotedPassage) => (kind === "element" ? "element" : "quote")
+const removeLabel = (passage: QuotedPassage) =>
+  `Remove ${nounOf(passage)} “${excerpt(passageLine(passage))}”`
+
+export function ComposerQuoteChips({
+  quotes,
+  pictures = noPictures,
+}: {
+  quotes: ComposerQuotes
+  pictures?: ReadonlyMap<string, string>
+}) {
   const [open, setOpen] = useState<string | null>(null)
   const shown = quotes.quotes.find((quote) => quote.id === open)
   const chips = useRef(new Map<string, HTMLButtonElement>())
@@ -26,6 +39,9 @@ export function ComposerQuoteChips({ quotes }: { quotes: ComposerQuotes }) {
     <li key={quote.id} className="desktop-composer-image desktop-composer-quote">
       <QuoteChip
         passage={quote}
+        picture={
+          quote.pictureId === undefined ? undefined : pictures.get(quote.pictureId)
+        }
         open={quote.id === open}
         chipRef={(node) => {
           if (node) chips.current.set(quote.id, node)
@@ -36,8 +52,8 @@ export function ComposerQuoteChips({ quotes }: { quotes: ComposerQuotes }) {
       <button
         type="button"
         className="desktop-composer-image-remove"
-        aria-label={`Remove quote “${excerpt(quote.quote)}”`}
-        {...tooltip("Remove quote", { side: "above" })}
+        aria-label={removeLabel(quote)}
+        {...tooltip(`Remove ${nounOf(quote)}`, { side: "above" })}
         onClick={() => quotes.onRemove(quote.id)}
       >
         <DesktopIcon name="close" />
@@ -49,7 +65,7 @@ export function ComposerQuoteChips({ quotes }: { quotes: ComposerQuotes }) {
               key={shown.id}
               passage={shown}
               anchor={chips.current.get(shown.id) ?? null}
-              removeLabel={`Remove quote “${excerpt(shown.quote)}”`}
+              removeLabel={removeLabel(shown)}
               onClose={close}
               onEdit={(comment) => {
                 const fits = quotedCommentFits(quotes.quotes, shown.id, comment)
@@ -116,35 +132,44 @@ function excerpt(text: string): string {
 
 function QuoteChip({
   passage,
+  picture,
   open,
   chipRef,
   onOpen,
 }: {
   passage: QuotedPassage
+  picture?: string
   open: boolean
   chipRef: (node: HTMLButtonElement | null) => void
   onOpen: () => void
 }) {
   const comment = passage.comment.trim()
+  const said = passageLine(passage)
+  const noun = passage.kind === "element" ? "Page element" : "Quote"
   return (
     <button
       ref={chipRef}
       type="button"
       className="desktop-quote-chip"
+      data-pictured={picture ? "" : undefined}
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-label={
-        comment
-          ? `${comment}, on “${excerpt(passage.quote)}”`
-          : `Quote “${excerpt(passage.quote)}”`
+        comment ? `${comment}, on “${excerpt(said)}”` : `${noun} “${excerpt(said)}”`
       }
       onClick={onOpen}
     >
+      {picture ? (
+        <img alt="" className="desktop-quote-chip-picture" src={picture} />
+      ) : null}
       <span className="desktop-quote-chip-passage">
-        <DesktopIcon name="quote" aria-hidden="true" />
-        <span>{comment ? passage.quote : "Quote"}</span>
+        <DesktopIcon
+          name={passage.kind === "element" ? "pickElement" : "quote"}
+          aria-hidden="true"
+        />
+        <span>{comment ? said : noun}</span>
       </span>
-      <span className="desktop-quote-chip-said">{comment || passage.quote}</span>
+      <span className="desktop-quote-chip-said">{comment || said}</span>
     </button>
   )
 }

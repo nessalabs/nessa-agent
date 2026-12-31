@@ -27,6 +27,7 @@ describe("structural pasted parts", () => {
           { type: "text", text: "suffix" },
         ],
         onOpenPaste: () => {},
+        onOpenQuote: () => {},
       }),
     )
     expect(html).toContain("Pasted text (14 chars)")
@@ -46,6 +47,7 @@ it("preserves bold and list structure spanning a pasted part", () => {
         { type: "text", text: " after**" },
       ],
       onOpenPaste: () => {},
+      onOpenQuote: () => {},
     }),
   )
   expect(html).toMatch(/<li[^>]*><strong>before <button/)
@@ -70,6 +72,7 @@ it.each([
         { type: "text", text: after },
       ],
       onOpenPaste: () => {},
+      onOpenQuote: () => {},
     }),
   )
   expect(html).toContain("Pasted text (14 chars)")
@@ -99,7 +102,11 @@ describe("a sent turn's images", () => {
   }
   const render = (content: React.ComponentProps<typeof MessageContentView>["content"]) =>
     renderToStaticMarkup(
-      React.createElement(MessageContentView, { content, onOpenPaste: () => {} }),
+      React.createElement(MessageContentView, {
+        content,
+        onOpenPaste: () => {},
+        onOpenQuote: () => {},
+      }),
     )
 
   it("paints an image-only turn from its local preview, with a name to reach it by", () => {

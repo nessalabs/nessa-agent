@@ -9,7 +9,7 @@ use super::{
     in_time,
     locks::Locks,
     AwayAudit, Cleared, CopyRecords, DiskSharing, DroppedBranch, Filling, HeldWork, Project,
-    ThreadStands, Threads, Worktrees,
+    Setups, ThreadStands, Threads, Worktrees,
 };
 use crate::domain::{own_branch_of, AwayError, AwayEvent, OwnCopy};
 use nessa_timer::clock;
@@ -62,6 +62,7 @@ pub struct OwnCopies {
     audit: Arc<dyn AwayAudit>,
     sharing: Arc<DiskSharing>,
     chats: OnceLock<Arc<dyn Threads>>,
+    setups: OnceLock<Arc<Setups>>,
     locks: Locks,
     repositories: Locks,
     told: Mutex<HashMap<String, (String, bool)>>,
@@ -83,6 +84,7 @@ impl OwnCopies {
             audit,
             sharing,
             chats: OnceLock::new(),
+            setups: OnceLock::new(),
             locks: Locks::default(),
             repositories: Locks::default(),
             told: Mutex::default(),
@@ -99,9 +101,20 @@ impl OwnCopies {
         let _ = self.chats.set(chats);
     }
 
+    pub fn bind_setups(&self, setups: Arc<Setups>) {
+        let _ = self.setups.set(setups);
+    }
+
+    pub fn setups(&self) -> Option<&Arc<Setups>> {
+        self.setups.get()
+    }
+
+    pub fn of(&self, chat: &str) -> Result<Option<OwnCopy>, AwayError> {
+        Ok(self.records.read(chat)?.filter(|copy| copy.is_made))
+    }
+
     pub fn folder(&self, chat: &str) -> Result<Option<PathBuf>, AwayError> {
-        let copy = self.records.read(chat)?.filter(|copy| copy.is_made);
-        Ok(copy.map(|copy| copy.folder.join(copy.within)))
+        Ok(self.of(chat)?.map(|copy| copy.folder.join(copy.within)))
     }
 
     pub fn keeps(&self, chat: &str) -> Result<bool, AwayError> {
@@ -241,10 +254,23 @@ impl OwnCopies {
             }
             return Err(NotStarted::Failed(error));
         }
+        if let Some(setups) = self.setups.get() {
+            if let Err(error) = setups.begin(&copy).await {
+                tracing::warn!(%error, chat = copy.chat, "a chat's own copy is not set up");
+            }
+        }
         Ok(())
     }
 
+    async fn ends_setup(&self, chat: &str) -> Result<(), AwayError> {
+        match self.setups.get() {
+            Some(setups) => setups.end(chat).await,
+            None => Ok(()),
+        }
+    }
+
     async fn take_back(&self, copy: &OwnCopy, cause: &str, who: &str) -> Result<(), AwayError> {
+        self.ends_setup(&copy.chat).await?;
         let gone = self
             .worktrees
             .undo(&copy.project, &copy.folder, &copy.branch)
@@ -265,6 +291,7 @@ impl OwnCopies {
         if !copy.is_made {
             return self.take_back(copy, cause, who).await;
         }
+        self.ends_setup(&copy.chat).await?;
         let (trees, project, folder) = (&self.worktrees, &copy.project, &copy.folder);
         let home = trees.home(project, folder).await;
         let left = match trees.remove_when_saved(project, folder).await {
@@ -386,6 +413,9 @@ impl OwnCopies {
         if let Err(error) = self.settle_later(chat).await {
             tracing::warn!(%error, chat, "whether a chat's work was carried through is looked at again later");
         }
+        if let Some(setups) = self.setups.get() {
+            setups.settle(chat).await?;
+        }
         let (Some(copy), Some(chats)) = (self.records.read(chat)?, self.chats.get()) else {
             return Ok(());
         };
@@ -405,6 +435,7 @@ impl OwnCopies {
 
     async fn forget(&self, copy: &OwnCopy) -> Result<(), AwayError> {
         self.settle_later(&copy.chat).await?;
+        self.ends_setup(&copy.chat).await?;
         let cause = "the chat was deleted";
         let cleared = self
             .worktrees

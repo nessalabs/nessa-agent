@@ -47,6 +47,7 @@ import { LiveRow } from "./live-row"
 import { Message } from "./message"
 import { QuestionCard } from "./question-card"
 import { OwnerAsk } from "./owner-ask"
+import { SetupCard } from "./setup-card"
 import { WorkCard } from "./work-card"
 import {
   drawsNothing,
@@ -866,6 +867,7 @@ export const Transcript = memo(function Transcript({
             />
           ) : null}
           {own && loaded ? <WorkCard sessionId={sessionId} /> : null}
+          {own && loaded ? <SetupCard sessionId={sessionId} /> : null}
           {(own ? (transcript?.questions ?? []) : []).map((question) => (
             <QuestionCard
               key={JSON.stringify([

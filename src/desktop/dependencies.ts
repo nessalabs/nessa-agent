@@ -153,6 +153,7 @@ import {
   monotonicWallClock,
   sha256Digest,
   type HeldFileReader,
+  type PageReader,
 } from "../conversation"
 import { monotonicElapsed } from "../clock"
 import { drawOnCanvas } from "./simulators/adapters/browser/phone-picture"
@@ -215,6 +216,7 @@ import {
   rememberedFilter,
   rememberedPins,
   heldFilesGateway,
+  pageReader,
   artifactChangeHub,
   type ArtifactFollowClient,
   artifactsGateway,
@@ -229,6 +231,7 @@ import {
   type DecisionInsightsSource,
   type DecisionsCallSource,
   type ChangesSource,
+  type SetupSource,
   type WorkSource,
   terminalGateway,
   type TerminalClient,
@@ -314,12 +317,14 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly voiceKey: WatchedVoiceKey | undefined
   readonly vault: VaultSource | undefined
   readonly heldFiles: HeldFileReader
+  readonly readPage: PageReader
   readonly subagents: SubagentSource
   readonly decisions: DecisionSource | undefined
   readonly decisionInsights: DecisionInsightsSource | undefined
   readonly decisionsCall: DecisionsCallSource | undefined
   readonly changes: ChangesSource | undefined
   readonly work: WorkSource | undefined
+  readonly setups: SetupSource | undefined
   readonly chatFacts: ChatFactsReads | undefined
   readonly issues: IssuesSource | undefined
   readonly issueTimers: IssuesTimers
@@ -708,6 +713,7 @@ export function createDesktopDependencies(
         if (text === undefined) throw new HeldFileReadError("not-held")
         return new Blob([text], { type: file.mediaType })
       }
+  const readPage = pageReader(heldFiles, chats)
   const artifacts = source
     ? artifactsGateway(
         async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
@@ -999,6 +1005,13 @@ export function createDesktopDependencies(
           .then((gateways) => gateways.workGateway(callsAt, chats, newId)),
       )
     : undefined
+  const gatewaySetups = source
+    ? lazyAsyncGateway<SetupSource>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.setupGateway(callsAt, chats, newId)),
+      )
+    : undefined
   const chatFacts = gatewayChanges
     ? new ChatFactsReads(
         chatFactsSource({ changes: gatewayChanges, connected: callsAt, chats }),
@@ -1267,8 +1280,10 @@ export function createDesktopDependencies(
         : undefined),
     changes: gatewayChanges ?? samples?.changes,
     work: gatewayWork ?? samples?.work,
+    setups: gatewaySetups ?? samples?.setups,
     chatFacts,
     heldFiles,
+    readPage,
   }
 }
 

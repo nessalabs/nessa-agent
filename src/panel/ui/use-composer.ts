@@ -4,14 +4,23 @@ import type {
   ChatComposerChip,
   ChatComposerEditorHandle,
 } from "@nessa-ui/react/chat-composer-editor"
-import { fromEditor, pastedTextLabel, type useConversation } from "../../conversation"
+import {
+  fromEditor,
+  pastedTextLabel,
+  type ConversationSelection,
+  type useConversation,
+} from "../../conversation"
+import { matchesAccelerator } from "../../host"
 import type { PillComposerExpansionReason } from "@nessa-ui/react/pill-composer"
 import { takesExpansion } from "../application/composer-expansion"
+
+const SEND_ASIDE = "CmdOrCtrl+Enter"
 
 export function useComposer(
   chat: ReturnType<typeof useConversation>,
   declinesPendingAttachment: (conversationId: string) => boolean,
   onDraftSent: (conversationId: string) => void,
+  asideSelection?: ConversationSelection,
 ) {
   const composerRef = React.useRef<ChatComposerEditorHandle>(null)
   const setComposerRef = React.useCallback((editor: ChatComposerEditorHandle | null) => {
@@ -33,14 +42,26 @@ export function useComposer(
   const awaitingDraft = React.useRef<{ conversationId: string } | undefined>(undefined)
   React.useEffect(() => setExpanded(false), [chat.active.id])
 
-  function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  function written() {
     const editor = composerRef.current?.getContent()
-    const content = editor
+    return editor
       ? fromEditor(editor)
       : chat.active.draft.filter(
           (part) => part.type === "text" || part.type === "pasted-text",
         )
+  }
+
+  function sendAside() {
+    const from = chat.active.id
+    if (declinesPendingAttachment(from)) return
+    if (!chat.sendAside(written(), asideSelection)) return
+    onDraftSent(from)
+    setExpanded(false)
+  }
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const content = written()
     if (declinesPendingAttachment(chat.active.id)) return
     const sending = chat.active.id
     const observation = { conversationId: sending }
@@ -64,7 +85,18 @@ export function useComposer(
     setExpanded(false)
   }, [chat.active.id, chat.active.draft])
 
-  function ignoreHeldReturn(event: React.KeyboardEvent) {
+  function takeReturn(event: React.KeyboardEvent) {
+    const isAside =
+      !event.nativeEvent.isComposing &&
+      event.target instanceof Element &&
+      event.target.closest('[data-slot="chat-composer-editor"]') !== null &&
+      matchesAccelerator(event, SEND_ASIDE)
+    if (isAside) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) sendAside()
+      return
+    }
     if (!event.repeat || event.key !== "Enter" || event.shiftKey) return
     event.preventDefault()
     event.stopPropagation()
@@ -100,7 +132,7 @@ export function useComposer(
     openPaste,
     focusComposer,
     submit,
-    ignoreHeldReturn,
+    takeReturn,
     changeContent,
     pressChip,
     pasteAttachment,

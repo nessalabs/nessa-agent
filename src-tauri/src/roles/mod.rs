@@ -7,7 +7,7 @@ mod link_tests;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 pub use nessa_side::{NessaHost, NessaLink};
 pub use panel_side::{PanelHost, PanelLink};
@@ -149,9 +149,6 @@ pub fn panel_ready(
         Ok(()) => true,
         Err(error) => {
             host_log::warn(format!("could not create the tray: {error}"));
-            if let Some(window) = app.get_webview_window(panel::MAIN_WINDOW) {
-                let _ = window.set_skip_taskbar(false);
-            }
             false
         }
     };
@@ -160,17 +157,34 @@ pub fn panel_ready(
         shortcut::register(app, accelerator);
     }
     if let Some(window) = app.get_webview_window(panel::MAIN_WINDOW) {
-        if let Err(error) = panel::apply_configured_size(&window, settings) {
-            host_log::warn(format!("could not size the panel: {error}"));
+        bind_panel(app, &window);
+        if platform::current().opens_on_launch() {
+            if let Err(error) = panel::show(&window, settings) {
+                host_log::warn(format!("could not open the panel on launch: {error}"));
+            }
         }
-        platform::bind_window(&window, settings);
     }
+    crate::panel_watch::start(app);
     if let Some(link) = app.try_state::<PanelLink>() {
         link.listen(own, deps.gateway.gateway_home.clone());
     }
     if let Some(ask) = &deps.ask {
         crate::ask::infrastructure::watch(app, ask.clone());
     }
+}
+
+pub fn bind_panel(app: &AppHandle, window: &WebviewWindow) {
+    let settings = app
+        .try_state::<ShellDeps>()
+        .map(|shell| shell.settings.load())
+        .unwrap_or_default();
+    if app.try_state::<tray::Present>().is_none_or(|tray| !tray.0) {
+        let _ = window.set_skip_taskbar(false);
+    }
+    if let Err(error) = panel::apply_configured_size(window, &settings) {
+        host_log::warn(format!("could not size the panel: {error}"));
+    }
+    platform::bind_window(window, &settings);
 }
 
 pub fn ensure_panel(app: &AppHandle) {
@@ -354,7 +368,10 @@ pub fn panel_above_setup(app: &AppHandle) -> bool {
         .is_some_and(|link| link.above_setup())
 }
 
-fn show_panel(app: &AppHandle) -> Result<(), String> {
+pub fn show_panel(app: &AppHandle) -> Result<(), String> {
+    if crate::panel_watch::summoned(app) {
+        return Ok(());
+    }
     let window = app
         .get_webview_window(panel::MAIN_WINDOW)
         .ok_or("Nessa Panel has no window")?;

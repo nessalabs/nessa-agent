@@ -1,19 +1,29 @@
 use super::handovers::is_request;
-use crate::{application::DiskSharing, domain::AwayError};
+use crate::{
+    application::{DiskSharing, NotAnswered, Setups},
+    domain::{AwayError, SetupAnswer},
+};
 use async_trait::async_trait;
 use nessa_contract_machines::{
     methods::{
-        WorktreesGetSettings, WorktreesGetSettingsError, WorktreesSetSettings,
-        WorktreesSetSettingsError,
+        WorktreesGetSettings, WorktreesGetSettingsError, WorktreesListSetups,
+        WorktreesListSetupsError, WorktreesSetSettings, WorktreesSetSettingsError,
+        WorktreesSetSetup, WorktreesSetSetupError,
     },
-    shapes::{WorktreeSettings, WorktreeSettingsChange},
+    shapes::{
+        WorktreeSettings, WorktreeSettingsChange, WorktreeSetup, WorktreesListSetupsResult,
+        WorktreesSetSetupParams,
+    },
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::{NoParams, SharedRefusal};
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
+
+const MOST_LISTED: usize = 1_000;
 
 pub struct WorktreeSettingsArea {
     pub sharing: Arc<DiskSharing>,
+    pub setups: Arc<Setups>,
 }
 
 fn unavailable(error: &AwayError) -> SharedRefusal {
@@ -26,6 +36,8 @@ impl WorktreeSettingsArea {
         Routes::new()
             .not_set_up::<WorktreesGetSettings>()
             .not_set_up::<WorktreesSetSettings>()
+            .not_set_up::<WorktreesListSetups>()
+            .not_set_up::<WorktreesSetSetup>()
     }
 
     pub fn routes(self) -> Routes {
@@ -33,6 +45,8 @@ impl WorktreeSettingsArea {
         Routes::new()
             .on::<WorktreesGetSettings, _>(&area)
             .on::<WorktreesSetSettings, _>(&area)
+            .on::<WorktreesListSetups, _>(&area)
+            .on::<WorktreesSetSetup, _>(&area)
     }
 
     fn settings(&self) -> Result<WorktreeSettings, AwayError> {
@@ -71,5 +85,56 @@ impl Handle<WorktreesSetSettings> for WorktreeSettingsArea {
         Ok(WorktreeSettings {
             share_disk_space: wanted,
         })
+    }
+}
+
+fn listed(answer: SetupAnswer) -> WorktreeSetup {
+    WorktreeSetup {
+        folder: answer.folder.to_string_lossy().into_owned(),
+        commands: answer.commands,
+        is_on: answer.is_on,
+    }
+}
+
+#[async_trait]
+impl Handle<WorktreesListSetups> for WorktreeSettingsArea {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<WorktreesListSetupsResult, Refused<WorktreesListSetupsError>> {
+        let answers = self.setups.answers();
+        let mut answers = answers.map_err(|error| Refused::Shared(unavailable(&error)))?;
+        let truncated = answers.len() > MOST_LISTED;
+        answers.truncate(MOST_LISTED);
+        Ok(WorktreesListSetupsResult {
+            items: answers.into_iter().map(listed).collect(),
+            truncated,
+        })
+    }
+}
+
+#[async_trait]
+impl Handle<WorktreesSetSetup> for WorktreeSettingsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: WorktreesSetSetupParams,
+    ) -> Result<WorktreeSetup, Refused<WorktreesSetSetupError>> {
+        is_request(&params.request_id)?;
+        let who = caller.principal().as_str();
+        let folder = Path::new(&params.folder);
+        let set = self.setups.set(folder, params.commands, params.is_on, who);
+        match set.await {
+            Ok(answer) => Ok(listed(answer)),
+            Err(NotAnswered::Failed(error)) => Err(Refused::UnknownShared(unavailable(&error))),
+            Err(
+                NotAnswered::NothingToAsk
+                | NotAnswered::OtherCommands
+                | NotAnswered::NotCommands
+                | NotAnswered::NotFailed
+                | NotAnswered::TurnedOff,
+            ) => Err(Refused::Shared(SharedRefusal::InvalidRequest)),
+        }
     }
 }

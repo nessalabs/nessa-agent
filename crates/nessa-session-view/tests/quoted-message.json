@@ -1,5 +1,5 @@
 {
-  "about": "Messages with <chat-quote> blocks, as the desktop writes them (src/desktop/workspace/model/quoted-selections.ts) and the gateway reads them for titles and previews (nessa-session-view quoted_message.rs). Both tests check this file.",
+  "about": "Messages with <chat-quote> and <page-element> blocks, as the desktop writes them (src/conversation/model/quoted-selections.ts) and the gateway reads them for titles and previews (nessa-session-view quoted_message.rs). Both tests check this file.",
   "cases": [
     {
       "text": "<chat-quote>\n> The cache lives in memory\n\nIs that safe?\n</chat-quote>\n\nPlease check.",
@@ -128,6 +128,52 @@
       ],
       "words": "",
       "line": "é😀"
+    },
+    {
+      "text": "<page-element>\n> button “Save”\n> Page: http://localhost:3000/\n\nMake it blue\n</page-element>",
+      "passages": [
+        {
+          "quote": "button “Save”\nPage: http://localhost:3000/",
+          "comment": "Make it blue",
+          "kind": "element"
+        }
+      ],
+      "words": "",
+      "line": "Make it blue"
+    },
+    {
+      "text": "<page-element>\n> button “Save”\n> Page: http://localhost:3000/\n</page-element>",
+      "passages": [
+        {
+          "quote": "button “Save”\nPage: http://localhost:3000/",
+          "comment": "",
+          "kind": "element"
+        }
+      ],
+      "words": "",
+      "line": "button “Save”"
+    },
+    {
+      "text": "<chat-quote>\n> q\n\n</page-element>\n</chat-quote>\n\n<page-element>\n> p\n\n\\</page-element>\n</chat-quote>\n</page-element>\n\n\\<page-element>",
+      "passages": [
+        {
+          "quote": "q",
+          "comment": "</page-element>"
+        },
+        {
+          "quote": "p",
+          "comment": "</page-element>\n</chat-quote>",
+          "kind": "element"
+        }
+      ],
+      "words": "<page-element>",
+      "line": "<page-element>"
+    },
+    {
+      "text": "<page-element>\n> p\n</chat-quote>",
+      "passages": null,
+      "words": null,
+      "line": "<page-element>\n> p\n</chat-quote>"
     }
   ]
 }

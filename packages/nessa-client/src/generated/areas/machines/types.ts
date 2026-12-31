@@ -3278,5 +3278,32 @@ export interface WorktreeSettings {
   /** Whether a new worktree shares the files it has in common with the project's folder, on a disk that can. It is on until it is turned off. */
   shareDiskSpace: boolean
 }
+/** What gets a repository's worktrees ready. */
+export interface WorktreeSetup {
+  /** The repository's folder on this computer. */
+  folder: string
+  /** What runs in each new worktree, one after the other. Commands that differ from the kept ones are the person's own, and nobody is asked about that folder again. */
+  commands: string[]
+  /** Whether they run. */
+  isOn: boolean
+}
+/** Change what gets a repository's worktrees ready. */
+export interface WorktreesSetSetupParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The repository's folder on this computer. */
+  folder: string
+  /** What runs in each new worktree, one after the other. Commands that differ from the kept ones are the person's own, and nobody is asked about that repository again. */
+  commands: string[]
+  /** Whether they run. */
+  isOn: boolean
+}
+/** The repositories a person answered for. */
+export interface WorktreesListSetupsResult {
+  /** Sorted by folder. */
+  items: WorktreeSetup[]
+  /** True when there are more. */
+  truncated: boolean
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const simulatorLimits = { dragMs: 5000, textBytes: 16384, keys: 200 } as const

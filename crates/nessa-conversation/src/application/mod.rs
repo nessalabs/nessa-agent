@@ -92,6 +92,7 @@ pub use passive_read::AdmittedCatalogueRead;
 mod local_team;
 mod org_sandbox;
 pub use local_team::LocalTeamRuns;
+mod chat_setups;
 mod other_machines;
 mod placement;
 mod working_copies;
@@ -187,6 +188,7 @@ pub use catalogue_read::{
     CatalogueReadError, CatalogueReadFuture, CatalogueReadOperation, CatalogueReadResponse,
     CatalogueReadSource, CatalogueReadValue, ReadCatalogue,
 };
+pub use chat_setups::{ChatSetups, SetupAnswerAsk, SetupOutcome};
 pub use drive_tools::MAX_ADMITTED_POLICIES;
 pub use drive_tools::{helper_refusal, helper_tool_call};
 pub use drive_tools::{DriveAuthority, DriveToolAudit, DriveToolAuditRecord, DriveTools};
@@ -328,7 +330,7 @@ pub use service::{
     ProjectNoticeStore, QuestionChoiceInput, ReadOpening, ReconcileRetry, RecordedPreference,
     ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation, ScheduleActor,
     ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
-    ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest,
+    ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest, SetupChange,
     SharedUseWiring, StartableAgents, StepAgentStore, SubmissionMode, ThreadReport,
     ThreadReportStore, ThreadTurn, TransferredWork, TurnStanding, UnfinishedTurnsWiring,
     UnsettledEnable, UsageLimitSnapshot, WaitingNotice, APP_ARTIFACT_READS, MAX_APP_CALLS,

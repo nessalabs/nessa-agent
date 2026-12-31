@@ -8481,8 +8481,8 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["message", "timer", "key"],
-          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key."
+          "enum": ["message", "timer", "key", "page"],
+          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page."
         },
         "message": {
           "$ref": "#/$defs/SessionMessageDraft",
@@ -8499,6 +8499,10 @@
         "key": {
           "$ref": "#/$defs/SessionKeyAsk",
           "description": "For kind key."
+        },
+        "page": {
+          "$ref": "#/$defs/SessionPageAsk",
+          "description": "For kind page."
         },
         "actions": {
           "type": "array",
@@ -8517,6 +8521,64 @@
         }
       },
       "required": ["viewId", "version", "state", "kind", "fallback"]
+    },
+    "SessionPageAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A small page an agent made. A window draws it apart from everything else, with no network and no way to act for the person.",
+      "properties": {
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "The artifact the page is kept in."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-utf8MaxBytes": 240,
+          "description": "What the page is."
+        },
+        "height": {
+          "type": "string",
+          "enum": ["short", "medium", "tall"],
+          "description": "How much room it takes."
+        },
+        "file": {
+          "$ref": "#/$defs/SessionPageFile",
+          "description": "The page as it was when the agent showed it."
+        }
+      },
+      "required": ["artifactId", "title", "height"]
+    },
+    "SessionPageFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The one version of a page that a card shows.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Its file name."
+        },
+        "version": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "Which version of the artifact it is."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "minLength": 71,
+          "maxLength": 71,
+          "description": "What it is read by."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 262144,
+          "description": "Its bytes."
+        }
+      },
+      "required": ["name", "version", "digest", "size"]
     },
     "SessionTimerFacts": {
       "type": "object",
@@ -9586,6 +9648,195 @@
       },
       "required": ["sessionId", "requestId"]
     },
+    "SessionsGetSetupParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How far the session's own worktree is with getting ready. Read each time.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "SessionsAnswerSetupParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Allow or refuse the commands that get a repository's worktrees ready. The answer holds for the whole repository. A yes holds for worktrees made after it, and for these commands only.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "commands": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "x-utf8MaxBytes": 1000
+          },
+          "description": "The commands the person was shown. When the repository needs others by now, nothing is kept."
+        },
+        "allows": {
+          "type": "boolean",
+          "description": "Whether they may run."
+        }
+      },
+      "required": ["sessionId", "requestId", "commands", "allows"]
+    },
+    "SessionsRetrySetupParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Get the session's own worktree ready again after that failed.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        }
+      },
+      "required": ["sessionId", "requestId"]
+    },
+    "SessionsCloseSetupParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Close what is said about the setup that failed. Nothing runs.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        }
+      },
+      "required": ["sessionId", "requestId"]
+    },
+    "SessionWorktreeSetupState": {
+      "type": "string",
+      "enum": ["asks", "running", "done", "failed"],
+      "description": "asks: a person has to allow the commands first. Nothing runs by itself after done or failed."
+    },
+    "SessionWorktreeSetupCause": {
+      "type": "string",
+      "enum": [
+        "tool_missing",
+        "lock_file_old",
+        "no_network",
+        "disk_full",
+        "took_too_long",
+        "nessa_stopped",
+        "unknown"
+      ],
+      "description": "Why a command failed. lock_file_old: the lock file doesn't fit the packages the project asks for. nessa_stopped: the gateway stopped while it ran."
+    },
+    "SessionWorktreeSetup": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How far a worktree is with getting ready.",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/SessionWorktreeSetupState"
+        },
+        "commands": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "x-whole": "crates/nessa-away/src/domain/setup.rs#MOST_COMMANDS",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "x-utf8MaxBytes": 1000
+          },
+          "description": "What runs, one after the other."
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7,
+          "description": "Which command runs or failed. Present while running and when failed."
+        },
+        "cause": {
+          "$ref": "#/$defs/SessionWorktreeSetupCause",
+          "description": "Present when failed."
+        },
+        "said": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "The end of what the command that failed said. Present when failed and it said something."
+        }
+      },
+      "required": ["state", "commands"]
+    },
+    "SessionsGetSetupResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How far the session's own worktree is.",
+      "properties": {
+        "setup": {
+          "$ref": "#/$defs/SessionWorktreeSetup",
+          "description": "Absent when the session has no worktree of its own on this machine, when nothing is known to get ready, or when a person said no."
+        }
+      },
+      "required": []
+    },
+    "SessionWorktreeSetupOutcome": {
+      "type": "string",
+      "enum": ["done", "nothing_to_ask", "other_commands", "not_failed", "turned_off"],
+      "description": "What became of it. Only done changed something. other_commands: the repository needs other commands than the ones answered. turned_off: these commands are not allowed any more."
+    },
+    "SessionsSetupResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What became of it.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The requestId of the command."
+        },
+        "outcome": {
+          "$ref": "#/$defs/SessionWorktreeSetupOutcome"
+        }
+      },
+      "required": ["requestId", "outcome"]
+    },
     "SessionsGetWorkParams": {
       "type": "object",
       "additionalProperties": false,
@@ -9695,9 +9946,10 @@
         "branch_gone",
         "branch_in_use",
         "branch_moving",
-        "project_unfinished"
+        "project_unfinished",
+        "being_set_up"
       ],
-      "description": "What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added."
+      "description": "What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added. being_set_up: Nessa is still getting the worktree ready."
     },
     "SessionsWorkResult": {
       "type": "object",

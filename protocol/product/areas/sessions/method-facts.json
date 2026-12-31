@@ -761,6 +761,42 @@
       ],
       "answeredWithin": "workspaceStart"
     },
+    "sessions.getSetup": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        }
+      ]
+    },
+    "sessions.answerSetup": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        }
+      ]
+    },
+    "sessions.retrySetup": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        }
+      ]
+    },
+    "sessions.closeSetup": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        }
+      ]
+    },
     "sessions.getWork": {
       "changes": false,
       "repeat": "safe",

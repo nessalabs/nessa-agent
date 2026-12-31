@@ -3,13 +3,10 @@ use crate::application::{
     ReviewNoticeAuditFailure, ReviewNoticeAuditRecord,
 };
 use nessa_auth_ports::{application::ports::Clock, domain::MembershipRole};
-use nessa_local_storage::{
-    create_directory, physical_operation::Worker, sync_directory, PrivateTempFile,
-};
+use nessa_local_storage::{physical_operation::Worker, PrivateAuditDir};
 use serde_json::{json, Value};
 use std::{
     future::Future,
-    io::Write,
     path::PathBuf,
     pin::Pin,
     sync::{
@@ -20,7 +17,7 @@ use std::{
 use uuid::Uuid;
 
 pub struct DurableReviewNoticeAudit {
-    directory: PathBuf,
+    audit: PrivateAuditDir,
     clock: Arc<dyn Clock>,
     writer_namespace: Uuid,
     sequence: AtomicU64,
@@ -33,9 +30,10 @@ impl DurableReviewNoticeAudit {
         clock: Arc<dyn Clock>,
         writer_namespace: Uuid,
     ) -> Result<Self, ReviewNoticeAuditFailure> {
-        create_directory(&directory).map_err(|_| ReviewNoticeAuditFailure::Unavailable)?;
+        let audit =
+            PrivateAuditDir::open(directory).map_err(|_| ReviewNoticeAuditFailure::Unavailable)?;
         Ok(Self {
-            directory,
+            audit,
             clock,
             writer_namespace,
             sequence: AtomicU64::new(0),
@@ -63,22 +61,15 @@ impl ReviewNoticeAudit for DurableReviewNoticeAudit {
                 })
                 .map_err(|_| ReviewNoticeAuditFailure::Unavailable)?;
             let id = format!("review-notice-{}-{sequence}", self.writer_namespace);
-            let directory = self.directory.clone();
+            let audit = self.audit.clone();
             let clock = self.clock.clone();
             permit
                 .submit(move || {
                     let value = record_value(&id, &record, clock.unix_milliseconds());
-                    let mut file = PrivateTempFile::new_in(&directory)
-                        .map_err(|_| ReviewNoticeAuditFailure::Unavailable)?;
-                    serde_json::to_writer(file.as_file_mut(), &value)
-                        .map_err(|_| ReviewNoticeAuditFailure::Unavailable)?;
-                    file.as_file_mut()
-                        .write_all(b"\n")
-                        .and_then(|()| file.as_file().sync_all())
-                        .map_err(|_| ReviewNoticeAuditFailure::Unavailable)?;
-                    file.publish(&directory.join(format!("{id}.json")))
-                        .map_err(|_| ReviewNoticeAuditFailure::Unavailable)?;
-                    sync_directory(&directory).map_err(|_| ReviewNoticeAuditFailure::Unavailable)
+                    audit
+                        .publish_json(&id, &value)
+                        .map(|_| ())
+                        .map_err(|_| ReviewNoticeAuditFailure::Unavailable)
                 })
                 .await
                 .map_err(|_| ReviewNoticeAuditFailure::Unavailable)?

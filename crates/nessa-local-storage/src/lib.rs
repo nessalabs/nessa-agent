@@ -5,6 +5,7 @@ use std::{
     io,
     path::{Component, Path, PathBuf},
 };
+mod audit_log;
 mod folder_read;
 #[cfg(feature = "physical-operation")]
 pub mod physical_operation;
@@ -18,15 +19,16 @@ mod unix;
 use unix as platform;
 #[cfg(windows)]
 mod windows;
-#[cfg(windows)]
-use windows as platform;
-
+pub use audit_log::{
+    publish_json_line_unsynced, publish_private_bytes_unsynced, write_json_record,
+    write_json_record_beneath, write_private_bytes, AuditWriteMode, PrivateAuditDir,
+    PublishOutcome,
+};
 pub use folder_read::open_in_folder;
-pub use platform::publish_new;
 pub use platform::{
     create_directory, create_directory_beneath, create_directory_exclusive, open, open_beneath,
-    remove_directory_beneath, remove_file_beneath, replace, replace_beneath, sync_directory,
-    sync_directory_beneath, verify_directory, verify_file,
+    publish_new, remove_directory_beneath, remove_file_beneath, replace, replace_beneath,
+    sync_directory, sync_directory_beneath, verify_directory, verify_file,
 };
 #[cfg(windows)]
 pub use platform::{
@@ -49,6 +51,8 @@ pub use retained_directory::{
     PrivateReservationReopenFailure, PublishedPrivateFile,
 };
 pub use shared_read::{find_shared_read, SharedReadCandidate, SharedReadKind};
+#[cfg(windows)]
+use windows as platform;
 
 const TEMPORARY_PREFIX: &str = ".nessa-";
 const TEMPORARY_SUFFIX: &str = ".tmp";
@@ -88,30 +92,23 @@ pub enum OpenMode {
 }
 #[derive(Debug)]
 struct UnsafeFile;
-
 impl std::fmt::Display for UnsafeFile {
     fn fmt(&self, output: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         output.write_str("local storage must be private and owned by the current OS user")
     }
 }
-
 impl std::error::Error for UnsafeFile {}
-
 fn unsafe_file() -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, UnsafeFile)
 }
-
 #[derive(Debug)]
 struct ReplacedFile;
-
 impl std::fmt::Display for ReplacedFile {
     fn fmt(&self, output: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         output.write_str("local storage file was replaced while it was opened")
     }
 }
-
 impl std::error::Error for ReplacedFile {}
-
 fn replaced_file() -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, ReplacedFile)
 }

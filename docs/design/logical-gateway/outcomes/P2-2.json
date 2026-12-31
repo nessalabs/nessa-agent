@@ -1236,6 +1236,17 @@
     "note": "A service is a program on the gateway's own computer that Shepherd keeps running, as the terminals are (A22). Another replica could neither see nor end it."
   },
   {
+    "id": "S27",
+    "item": "`definitions.sqlite3` `SqlDefinitions` (each person's saved agents and skills with every version, who changed what, and the policy's answers)",
+    "sites": [
+      "crates/nessa-definitions-store/src/lib.rs",
+      "crates/nessa-server/src/composition/definitions.rs"
+    ],
+    "parts": [{ "outcome": "disabled" }],
+    "text": "Disabled hosted",
+    "note": "The first version is for a person's own gateway. A Postgres adapter behind the same `DefinitionStore` port would lift this."
+  },
+  {
     "id": "A44",
     "item": "Live documents: `LiveDocs`, one session for each open document",
     "sites": [
@@ -1348,6 +1359,18 @@
     "parts": [{ "outcome": "leader" }],
     "text": "Leader-scoped",
     "note": "When each timer ends is in the store, and the alarms are only set from it. A new leader reads the running timers and sets them again, and one that ended meanwhile rings then. A ring is taken in the store once."
+  },
+  {
+    "id": "A58",
+    "item": "Which worktrees are being set up now (in memory, `Setups.running`)",
+    "sites": ["crates/nessa-away/src/application/setups.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "A chat's own copy is a folder on the computer that runs Nessa, and a hosted gateway makes none. How far a setup is stands in its own kept file; one that was running when Nessa stopped reads as failed at the next start. See design/features/gateway/worktree-setup.md."
   },
   {
     "id": "B26",

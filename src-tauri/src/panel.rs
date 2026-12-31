@@ -11,6 +11,7 @@ use crate::composition::ShellDeps;
 use crate::host;
 use crate::platform;
 use crate::settings::{Onboarding, Panel, Settings, SettingsStore};
+use nessa_panel_watch_core::Place;
 
 pub const MAIN_WINDOW: &str = "main";
 pub const MIN_PANEL_HEIGHT: f64 = 320.0;
@@ -23,6 +24,9 @@ fn settings(app: &AppHandle) -> Settings {
 }
 
 pub fn toggle(app: &AppHandle) -> Option<bool> {
+    if let Some(shown) = crate::panel_watch::toggled(app) {
+        return Some(shown);
+    }
     let window = app.get_webview_window(MAIN_WINDOW)?;
 
     if window.is_visible().unwrap_or(false) {
@@ -294,16 +298,37 @@ fn show_setup_from_start(app: &AppHandle) {
 
 pub fn show(window: &WebviewWindow, settings: &Settings) -> tauri::Result<()> {
     let _ = anchor_to_edge(window, settings);
-    if let Err(error) = platform::current().fit_viewport(window) {
-        crate::host_log::warn(format!("could not fit the panel's viewport: {error}"));
-    }
-    let over_setup = crate::roles::panel_above_setup(window.app_handle());
-    platform::current().set_above_overlay(window, over_setup);
+    ready_to_show(window);
     window.show()?;
     crate::host_log::window_shown(window.label());
     window.set_focus()?;
     let _ = window.emit(host::FOCUS_COMPOSER, ());
     Ok(())
+}
+
+pub fn put(window: &WebviewWindow, place: Place) -> tauri::Result<()> {
+    window.set_size(PhysicalSize::new(place.width, place.height))?;
+    window.set_position(PhysicalPosition::new(place.x, place.y))
+}
+
+pub fn show_again(window: &WebviewWindow, takes_keys: bool) -> tauri::Result<()> {
+    ready_to_show(window);
+    if takes_keys {
+        window.show()?;
+        window.set_focus()?;
+    } else if let Err(error) = platform::current().show_quietly(window) {
+        crate::host_log::warn(format!("could not show the panel: {error}"));
+    }
+    crate::host_log::window_shown(window.label());
+    Ok(())
+}
+
+fn ready_to_show(window: &WebviewWindow) {
+    if let Err(error) = platform::current().fit_viewport(window) {
+        crate::host_log::warn(format!("could not fit the panel's viewport: {error}"));
+    }
+    let over_setup = crate::roles::panel_above_setup(window.app_handle());
+    platform::current().set_above_overlay(window, over_setup);
 }
 
 pub fn apply_configured_size(window: &WebviewWindow, settings: &Settings) -> tauri::Result<()> {

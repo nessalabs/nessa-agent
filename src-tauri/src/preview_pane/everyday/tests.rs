@@ -3,13 +3,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use nessa_browser_contracts::caps::MAX_HISTORY_ENTRIES;
 use nessa_browser_contracts::everyday::{
-    DownloadRecord, DownloadRegistry, HistoryStore, PermissionAnswer, Recorded, SiteOrigin,
-    SitePermissionStore, SitePrompt,
+    DownloadRecord, DownloadRegistry, HistoryStore, Journal, PermissionAnswer, Recorded,
+    SiteOrigin, SitePermissionStore, SitePrompt, MAX_VISITS, PAGE,
 };
 use nessa_browser_contracts::identity::TabId;
 use nessa_browser_contracts::page::PageUrl;
 
-use super::journal::{Journal, MAX_VISITS, PAGE};
 use super::menu::{menu_lines, MenuTarget};
 use super::message::{page_script, parse_page_message, settle_script, PageEvent, Settle};
 use super::store::{EverydayStores, SettleOrAsk, Travel};
@@ -688,7 +687,10 @@ fn the_journal_keeps_the_newest_visits() {
     for number in 0..(MAX_VISITS + 3) {
         journal.visit(&format!("https://example.com/{number}"), "", number as u64);
     }
-    assert_eq!(journal.len(), MAX_VISITS);
+    assert_eq!(
+        journal.export()["visits"].as_array().map(Vec::len),
+        Some(MAX_VISITS)
+    );
     let found = journal.search("example.com/2", 3);
     assert_eq!(found.visits.len(), 3);
     assert!(found.omitted > 0);

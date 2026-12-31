@@ -6,12 +6,9 @@ use nessa_auth::application::{
     },
     ports::Clock,
 };
-use nessa_local_storage::{
-    create_private_directory_tree_beneath, sync_directory_beneath, PrivateTempFile,
-};
+use nessa_local_storage::{create_private_directory_tree_beneath, write_json_record_beneath};
 use serde_json::{json, Value};
 use std::{
-    io::Write,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -53,14 +50,9 @@ impl CredentialRegistryRefusalAudit for DurableCredentialRegistryRefusalAudit {
             "fault": fault_value(refusal.fault()),
             "observedAtMs": self.clock.unix_milliseconds(),
         });
-        let mut file =
-            PrivateTempFile::new_beneath(&self.root, &self.directory).map_err(unavailable)?;
-        serde_json::to_writer(file.as_file_mut(), &value).map_err(unavailable)?;
-        file.as_file_mut().write_all(b"\n").map_err(unavailable)?;
-        file.as_file().sync_all().map_err(unavailable)?;
-        file.publish_new_beneath(&self.directory.join(format!("{id}.json")))
-            .map_err(unavailable)?;
-        sync_directory_beneath(&self.root, &self.directory).map_err(unavailable)
+        write_json_record_beneath(&self.root, &self.directory, &id, &value)
+            .map(|_| ())
+            .map_err(unavailable)
     }
 }
 

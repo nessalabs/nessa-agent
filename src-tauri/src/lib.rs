@@ -34,6 +34,7 @@ mod links;
 mod local_data;
 mod page_load;
 mod panel;
+mod panel_watch;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod permission_grant;
 mod platform;
@@ -203,6 +204,13 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             desktop_window::open_nessa_app,
             diagnostics::record_window_failure,
             panel::chosen_agent,
+            panel_watch::panel_watch_begin,
+            panel_watch::panel_page_draw,
+            panel_watch::panel_page_gone,
+            panel_watch::panel_watch_put_back,
+            panel_watch::panel_page_keep,
+            panel_watch::panel_page_answer,
+            panel_watch::panel_page_try,
             agent_credentials::infrastructure::save_agent_api_key,
             provider_authentication::commands::sign_in_to_provider,
             provider_authentication::commands::provider_login_available,
@@ -312,6 +320,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                     }
                 }
                 if webview.label() == panel::MAIN_WINDOW {
+                    panel_watch::page_reloading(webview.app_handle());
                     if let Some(ask) = webview
                         .app_handle()
                         .try_state::<ask::infrastructure::AskDeps>()
@@ -348,6 +357,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
         })
         .manage(ExitTeardown::default())
         .manage(preview_forward::Forwards::default())
+        .manage(panel_watch::PanelWatch::default())
         .manage(clicking::infrastructure::commands::Endings::default())
         .manage(hosted_sign_in::default_redirect_probe())
         .invoke_handler(commands)
@@ -430,6 +440,9 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
         })
         .on_window_event(|window, event| {
             if window.label() == panel::MAIN_WINDOW {
+                if matches!(event, WindowEvent::Destroyed) {
+                    panel_watch::window_gone(window.app_handle());
+                }
                 if let WindowEvent::DragDrop(drag) = event {
                     attachments::dropped_on_panel(window.app_handle(), drag);
                 }

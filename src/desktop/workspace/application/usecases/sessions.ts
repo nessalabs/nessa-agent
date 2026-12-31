@@ -12,7 +12,13 @@ import { sameModel, type ModelRef } from "../../model/workspace-index"
 import { startSession } from "../../model/session-lifecycle"
 import { messageText, type TurnMessage } from "../../model/transcript"
 import { isUnconfirmed } from "../../model/kept-draft"
-import { imagesLine, isFileLost, type DraftImage } from "../../model/draft-images"
+import {
+  draftImagesRefusal,
+  imagesLine,
+  isFileLost,
+  type DraftImage,
+  type DraftImageLimits,
+} from "../../model/draft-images"
 import {
   quotedMessageLine,
   quotedMessageOf,
@@ -22,7 +28,7 @@ import {
   type QuotedPassage,
   type QuotedSelection,
   type QuotedSelectionRefusal,
-} from "../../model/quoted-selections"
+} from "../../../../conversation"
 import { paneCount, removePane } from "../../../split-panes/model/pane-layout"
 import {
   channelOf,
@@ -134,6 +140,9 @@ export function messageSent(
         {
           ...sent,
           ...(attached.length ? { localImages: attached } : {}),
+          ...(quoted.some(({ pictureId }) => pictureId !== undefined)
+            ? { quotePictures: quoted.map(({ pictureId }) => pictureId ?? null) }
+            : {}),
           observedInput: entry(state.transcripts, sessionId)?.latestInputId ?? null,
         },
       ],
@@ -382,15 +391,26 @@ function inputReturned(
   state: WorkspaceState,
   sessionId: string,
   message: TurnMessage | undefined,
+  limits: DraftImageLimits,
 ): WorkspaceState {
   if (!message) return state
   const read = quotedMessageOf(messageText(message))
   const attached = entry(state.composerImages, sessionId) ?? []
   const isLost = isFileLost(message.localImages)
-  const images =
+  const own = message.localImages ?? []
+  const returned =
     isLost || attached.length === 0
-      ? [...(message.localImages ?? []), ...attached]
-      : undefined
+      ? own
+      : own
+          .filter(({ id }) => message.quotePictures?.includes(id))
+          .reduce<readonly DraftImage[]>(
+            (kept, image) =>
+              draftImagesRefusal([...attached, ...kept], [image], limits)
+                ? kept
+                : [...kept, image],
+            [],
+          )
+  const images = returned.length > 0 ? [...returned, ...attached] : undefined
   const passages = read?.passages
   if (!images?.length && !passages?.length) return state
   const typed = entry(state.composerText, sessionId)?.text ?? ""
@@ -412,7 +432,7 @@ function inputReturned(
       ? {
           ...withWords.composerQuotes,
           [sessionId]: [
-            ...returnedQuotes(message.id, passages),
+            ...returnedQuotes(message, passages),
             ...(entry(withWords.composerQuotes, sessionId) ?? []),
           ],
         }
@@ -421,13 +441,17 @@ function inputReturned(
 }
 
 function returnedQuotes(
-  messageId: string,
+  { id, quotePictures }: TurnMessage,
   passages: readonly QuotedPassage[],
 ): readonly QuotedSelection[] {
-  return passages.map((passage, index) => ({
-    id: `${messageId}:quote:${index}`,
-    ...passage,
-  }))
+  return passages.map((passage, index) => {
+    const pictureId = quotePictures?.[index]
+    return {
+      id: `${id}:quote:${index}`,
+      ...passage,
+      ...(pictureId ? { pictureId } : {}),
+    }
+  })
 }
 
 function sameIds(
@@ -443,6 +467,7 @@ function sameIds(
 export function unsentDiscarded(
   state: WorkspaceState,
   { sessionId, messageId }: { sessionId: string; messageId: string },
+  limits: DraftImageLimits,
 ): WorkspaceState {
   const letGo = entry(state.outbox, sessionId)?.find(
     (message) =>
@@ -454,6 +479,7 @@ export function unsentDiscarded(
     withSent(state, sessionId, messageId, () => null),
     sessionId,
     letGo,
+    limits,
   )
   const session = sessionOf(discarded, sessionId)
   if (
@@ -660,7 +686,7 @@ export function composerQuoteAdded(
   state: WorkspaceState,
   { sessionId, quote }: { sessionId: string; quote: QuotedSelection },
 ): WorkspaceState {
-  if (!sessionOf(state, sessionId)) return state
+  if (!draftOf(state, sessionId) && !sessionOf(state, sessionId)) return state
   const held = entry(state.composerQuotes, sessionId) ?? []
   if (composerQuoteRefusal(state, sessionId, quote) !== null) return state
   if (held.some((kept) => kept.id === quote.id)) return state
@@ -706,10 +732,13 @@ export function composerQuoteRemoved(
   { sessionId, quoteId }: { sessionId: string; quoteId: string },
 ): WorkspaceState {
   const held = entry(state.composerQuotes, sessionId)
-  if (!held?.some((quote) => quote.id === quoteId)) return state
-  const rest = held.filter((quote) => quote.id !== quoteId)
+  const removed = held?.find((quote) => quote.id === quoteId)
+  if (!held || !removed) return state
+  const rest = held.filter((quote) => quote !== removed)
   return {
-    ...state,
+    ...(removed.pictureId === undefined
+      ? state
+      : composerImageRemoved(state, { sessionId, imageId: removed.pictureId })),
     composerQuotes: rest.length
       ? { ...state.composerQuotes, [sessionId]: rest }
       : without(state.composerQuotes, sessionId),

@@ -7,20 +7,39 @@ parent: desktop-workspace
 summary: Selecting words in a chat shows a Comment pill that puts them,
   with the comment, onto the composer as a chip. The chip opens a card that
   shows the passage and edits or removes the comment. Send writes the quotes
-  into the message text, and the sent bubble reads them back as chips.
-sourceRevision: "be2431b5e997ee4cdcf8c33b1338b1e01131b384"
+  into the message text, and the sent bubble reads them back as chips. The
+  menu-bar panel offers the same pill and holds the quotes on its own draft.
+sourceRevision: "e63e9712b4e00407a2384ed3b04aeeef239674ca"
 sources:
   - design/features/desktop/chat-quotes.md
-  - src/desktop/workspace/model/quoted-selections.ts
-  - src/desktop/workspace/model/quoted-selections.test.ts
+  - design/features/desktop/page-element.md
+  - src/conversation/model/quoted-selections.ts
+  - src/conversation/model/quoted-selections.test.ts
   - src/desktop/workspace/application/usecases/sessions.ts
   - src/desktop/workspace/application/usecases/composer-quotes.test.ts
   - src/desktop/workspace/application/workspace-state.ts
   - src/desktop/workspace/adapters/store/session-commands.ts
+  - src/conversation/ui/use-quoted-words.ts
+  - src/conversation/ui/quote-pill.tsx
+  - src/conversation/ui/quote-pill-boundary.tsx
+  - src/conversation/ui/quote-selection.tsx
+  - src/conversation/ui/quote-selection.test.tsx
+  - src/conversation/application/usecases/draft-quotes.ts
+  - src/conversation/application/usecases/draft-quotes.test.ts
+  - src/panel/ui/use-quotes.ts
   - src/desktop/workspace/ui/transcript/quote-selection.tsx
   - src/desktop/workspace/ui/transcript/message.tsx
   - src/desktop/ui/composer-quotes.tsx
+  - src/desktop/ui/quote-card.tsx
+  - src/desktop/browser/element-target.ts
+  - src/desktop/browser/model/pointing.ts
+  - src/desktop/browser/use-pointing.tsx
+  - src/desktop/workspace/ui/panes/element-target.ts
   - verification/eval/desktop/stories/chat-quotes.ts
+  - verification/eval/desktop/stories/page-element-to-chat.ts
+  - verification/eval/desktop/panel-quotes.ts
+  - verification/eval/desktop/stories/panel-chat-quotes.ts
+  - verification/eval/desktop/stories/panel-chat-quotes-webkit.ts
   - crates/nessa-session-view/src/domain/quoted_message.rs
   - crates/nessa-session-view/src/domain/conversation_summary.rs
   - crates/nessa-session-view/tests/quoted-message.json
@@ -37,8 +56,10 @@ images; the pill and the chips only dispatch.
 
 | Fact | Owner |
 | --- | --- |
-| The quotes waiting on a composer | `composerQuotes` in the workspace store, keyed by session |
-| How quotes are written into a message and read back | `model/quoted-selections.ts`, the only writer and reader |
+| The quotes waiting on a composer in the main window | `composerQuotes` in the workspace store, keyed by session |
+| The quotes waiting on a message in the panel | The draft itself: `quote` parts of `Conversation.draft` |
+| Where the pill sits, its comment and what it refuses | `useQuotedWords`, for both surfaces |
+| How quotes are written into a message and read back | `src/conversation/model/quoted-selections.ts`, the only writer and reader |
 | Which quotes a Send took | `messageSent`, from the rendered `quoteIds`, checked against the live quotes |
 | The quote list of a sent message | The message text itself; the bubble parses it on render |
 | A quoted conversation's title and preview | `ConversationTitle` / `ConversationPreview` in nessa-session-view, reading the message's line through `QuotedMessage` |
@@ -80,6 +101,42 @@ it carries its images, and a new chat's home composer shows and sends them as a
 conversation's composer does. A message sent again (a retry) is sent as its
 own text; only the composer's selection is written through the format.
 
+## An element of a page
+
+A page opened from a chat, with that chat at its side, offers Select element.
+The picked element joins the same composer as a quote of kind `element`, with a
+picture of the page when one was read in time. The quote and its picture come
+and go together; when a refused message is let go, the picture returns beside
+what the composer already holds, within the message's image limits. The pop-up decides whether picking is offered; the browser only
+adds, edits and removes through the target it is handed.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Off
+    Off --> Pointing: Select element
+    Pointing --> Commenting: Element picked and held by the composer
+    Pointing --> Pointing: No room on the message / say so, add nothing
+    Commenting --> Pointing: Add to message, Return, Escape, click away, discarded, or the page moved
+    Commenting --> Off: Chat hidden or pop-up closed / keep what the message holds
+    Pointing --> Off: Escape, Stop selecting, chat hidden or pop-up closed
+    class Off start
+    class Commenting waiting
+```
+
+## In the menu-bar panel
+
+The panel's draft is a list of parts, and a quote is one of them. Typing
+replaces the text parts and keeps the rest, so a quote stays until it is
+removed, sent, or taken to a new tab with Command+Return. A Send whose parts no
+longer match the draft takes nothing. A failed message puts its parts back, and
+a message read from the gateway is split into quotes and text by the same
+module, so sending it again writes the block once. A held quote is a tile beside
+attached files; its sheet edits the comment or removes it.
+
+The pill's code loads on the first selection. If it does not load or stops, a
+note with Try again and Close takes its place, and the chat stays usable. The
+main window does the same through its own `SurfaceBoundary`.
+
 ## The message text
 
 Each quote is a block ahead of the words:
@@ -95,6 +152,9 @@ the comment
 the words
 ```
 
+An element is written the same way between `<page-element>` and
+`</page-element>`. Its first line is its name.
+
 A comment line that would close the block, or words that would open one, gets
 a backslash, so every message reads back as exactly what was written. The pill
 adds a quote while fewer than 8 are held and the written quotes fit the
@@ -109,14 +169,24 @@ gateway's 49,152 bytes; a quote is clipped at 4,000 bytes and a comment at
 - `composer-quotes.test.ts` searches every state the real reducers reach from
   adding up to three quotes, editing, removing, typing, pressing Send with the
   rendered selection, and the Send being admitted or refused and let go. Each
-  quote shows at most once, no quote is lost, quotes stay well formed and at
+  quote shows at most once, no quote is lost, quotes stay well formed and
+  within bounds.
   Removing the id and text checks from `messageSent` fails it. A direct test
   checks forget, let go, rehome and panes carry quotes as they carry images.
-- `quoted_message.rs` in nessa-protocol reads the shared cases and checks
+- `quoted_message.rs` in nessa-session-view reads the shared cases and checks
   that a quoted message's title and preview are its line, never the tags.
 - The eval story `chat-quotes.ts` (QUOTE-002) selects a passage in a real
   window on the mock agent, comments, edits through the card, sends, and
   checks the exact text the agent received and the chip on the sent bubble.
+- `pointing.test.ts` searches every state of picking. The eval story
+  `page-element-to-chat.ts` (PAGEPOINT-001) picks on a real page, removes one,
+  sends from the chat, and checks the exact text the agent received.
+- `draft-quotes.test.ts` checks the panel's draft (QUOTE-005): quotes stay while
+  typing, go with the words, move to a new tab, and are written once. The
+  stories in `panel-quotes.ts` do it in the real panel page, in Chromium and
+  WebKit.
+- `quote-selection.test.tsx` fails the pill's load once: Try again opens it, and
+  after Close the next selection loads it afresh.
 - The Lightbox flow `quote-selection.states.tsx` shoots each step.
 
 Source review scope: the composer-quote paths above at the recorded revision.

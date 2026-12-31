@@ -42,6 +42,7 @@ export const methodErrorEnums = {
   PluginRecordErrorCode: ["records."],
   SimulatorErrorCode: ["simulators."],
   WorkflowErrorCode: ["workflows.", "workflowRuns."],
+  DefinitionErrorCode: ["definitions."],
   ArtifactErrorCode: [
     "artifacts.read",
     "artifacts.get",
@@ -170,6 +171,10 @@ export const methodErrorEnums = {
     "sessions.setAgent",
     "sessions.setApprovalMode",
     "sessions.startFresh",
+    "sessions.getSetup",
+    "sessions.answerSetup",
+    "sessions.retrySetup",
+    "sessions.closeSetup",
     "sessions.getWork",
     "sessions.addWork",
     "sessions.undoWork",

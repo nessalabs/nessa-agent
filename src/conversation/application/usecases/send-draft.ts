@@ -1,7 +1,8 @@
 import { MAX_MESSAGE_TEXT_BYTES, messageTextFits } from "@nessa/client/internal"
 import type { SubmissionDiagnostic } from "../../model"
 import {
-  contentText,
+  contentMessage,
+  isImageFile,
   messageFiles,
   messageImages,
   MAX_SEND_FILES,
@@ -14,7 +15,12 @@ import {
   type UserTurn,
   type ViewPress,
 } from "../../model"
-import { findConversation, replaceConversation, takeTurnId } from "../internal/ids"
+import {
+  findConversation,
+  placedIds,
+  replaceConversation,
+  takeTurnId,
+} from "../internal/ids"
 import { notUploaded } from "./release-uploads"
 import type { LocalTabs } from "../local-tabs"
 
@@ -37,17 +43,12 @@ export function beginSend(
   const retry =
     input.retryTurnId === undefined ? undefined : refusedTurn(conv, input.retryTurnId)
   if (input.retryTurnId !== undefined && !retry) return tabs
-  const sent = new Set(
-    input.content.flatMap((part) => (part.type === "file" ? [part.placementId] : [])),
-  )
-  if (
-    !input.besideDraft &&
-    conv.draft.some((part) => part.type === "file" && !sent.has(part.placementId))
-  )
+  const sent = new Set(input.content.flatMap(placedIds))
+  if (!input.besideDraft && conv.draft.flatMap(placedIds).some((id) => !sent.has(id)))
     return tabs
   const sendable = messageImages(input.content)
   if (!sendable.ok) return tabs
-  const text = contentText(input.content)
+  const text = contentMessage(input.content)
   const attached = sendable.images.length + messageFiles(input.content).length
   if (!text.trim() && attached === 0) return tabs
   const taken = retry ? { id: retry.id, tabs } : takeTurnId(tabs)
@@ -258,9 +259,15 @@ export function draftMessage(
   return [
     ...content.filter((part) => part.type === "text" || part.type === "pasted-text"),
     ...(besideDraft ? content : conv.draft).filter(
-      (part) => part.type === (besideDraft ? "image-reference" : "file"),
+      (part) =>
+        part.type === "quote" || part.type === (besideDraft ? "image-reference" : "file"),
     ),
   ]
+}
+
+function isImagePart(part: MessageContent[number]): boolean {
+  if (part.type === "file") return isImageFile(part.resource.mimeType)
+  return part.type === "image-reference"
 }
 
 export function declineReason(
@@ -298,13 +305,20 @@ export function declineReason(
       message: "An attachment is no longer in this draft. Attach it again.",
     }
   const content = draftMessage(conv, input.content, input.besideDraft)
+  const imageInput = conv.remote?.capabilities.imageInput
+  if (imageInput === false && content.some(isImagePart))
+    return {
+      kind: "image-input-unsupported",
+      message:
+        "This agent does not take images. Remove them to send; your draft has been kept.",
+    }
   const sendable = messageImages(content)
   if (!sendable.ok)
     return {
       kind: sendable.refusal.kind,
       message: imageRefusalMessage(sendable.refusal, canChoosePaths),
     }
-  const text = contentText(content)
+  const text = contentMessage(content)
   if (!text.trim() && sendable.images.length === 0 && messageFiles(content).length === 0)
     return { kind: "empty-draft" }
   const paths = messageFiles(content).map(({ path }) => path)
@@ -314,18 +328,11 @@ export function declineReason(
       message: `A message holds up to ${MAX_MESSAGE_TEXT_BYTES / 1024} KB of text, a little less when it is full of quotes and line breaks. Shorten it to send; your draft has been kept.`,
     }
   if (sendable.images.length === 0) return null
-  const imageInput = conv.remote?.capabilities.imageInput
   if (imageInput === undefined)
     return {
       kind: "image-input-unknown",
       message: "Still checking whether this agent takes images. Send again in a moment.",
       askAgain: true,
-    }
-  if (!imageInput)
-    return {
-      kind: "image-input-unsupported",
-      message:
-        "This agent does not take images. Remove them to send; your draft has been kept.",
     }
   return null
 }

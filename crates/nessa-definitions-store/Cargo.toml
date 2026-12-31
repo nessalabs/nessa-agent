@@ -1,0 +1,30 @@
+[package]
+name = "nessa-definitions-store"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Keeps saved agents and skills with every version of them, and the record of who changed what, in one SQLite file, and holds the policy for who may use them"
+
+[package.metadata.nessa]
+adapter = true
+
+[dependencies]
+nessa-definitions = { path = "../nessa-definitions" }
+nessa-cedar = { path = "../nessa-cedar" }
+nessa-data = { path = "../nessa-data" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-timer = { path = "../nessa-timer" }
+async-trait = "0.1"
+serde_json = "1"
+tokio = { version = "1", features = ["rt"] }
+tracing = "0.1"
+
+[dev-dependencies]
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-policy-table = { path = "../nessa-policy-table" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

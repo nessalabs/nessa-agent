@@ -4,7 +4,7 @@ use crate::application::{
 };
 use nessa_auth_pairing::domain::pairing::DeviceKey;
 use nessa_auth_ports::{application::ports::Clock, domain::PrincipalId};
-use nessa_local_storage::{sync_directory, PrivateTempFile};
+use nessa_local_storage::{write_json_record, AuditWriteMode};
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::WAKE_TICK;
 use nessa_protocol::relay::RelayAddress;
@@ -12,7 +12,6 @@ use nessa_telemetry::{Fact, Run};
 use nessa_timer::clock;
 use serde_json::{json, Value};
 use std::{
-    io::Write,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -259,12 +258,13 @@ fn write_in_order(
 }
 
 fn write_one(directory: &Path, queued: &Queued) -> std::io::Result<()> {
-    let mut file = PrivateTempFile::new_in(directory)?;
-    serde_json::to_writer(file.as_file_mut(), &queued.value)?;
-    file.as_file_mut().write_all(b"\n")?;
-    file.as_file().sync_all()?;
-    file.publish(&directory.join(format!("{}.json", queued.id)))?;
-    sync_directory(directory)
+    write_json_record(
+        directory,
+        &queued.id,
+        &queued.value,
+        AuditWriteMode::PublishNew,
+    )?;
+    Ok(())
 }
 
 fn hex(key: &DeviceKey) -> String {

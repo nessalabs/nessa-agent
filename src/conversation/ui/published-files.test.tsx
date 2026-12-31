@@ -162,6 +162,7 @@ async function render(
               statusLabel="Ready to start"
               gatewayAvailable
               onOpenPaste={vi.fn()}
+              onOpenQuote={() => {}}
             />
           </ClockProvider>
         </HeldFilesProvider>
@@ -378,6 +379,7 @@ it("reads nothing and offers no save with no reader to read through", async () =
             statusLabel="Ready"
             gatewayAvailable
             onOpenPaste={vi.fn()}
+            onOpenQuote={() => {}}
           />
         </ClockProvider>
       </Provider>,

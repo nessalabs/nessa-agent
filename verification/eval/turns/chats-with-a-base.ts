@@ -37,6 +37,12 @@ export function repository(owner: string) {
   git("commit", "-qam", "second")
   return {
     folder,
+    commit: (files: Readonly<Record<string, string>>) => {
+      for (const [name, text] of Object.entries(files))
+        writeFileSync(join(folder, name), text)
+      git("add", ".")
+      git("commit", "-qm", "more")
+    },
     deleteBranch: (name: string) => git("branch", "-D", name),
     remove: () => rmSync(folder, { recursive: true, force: true }),
   }

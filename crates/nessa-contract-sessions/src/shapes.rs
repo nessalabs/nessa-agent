@@ -3129,8 +3129,27 @@ pub struct SessionAgentView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<SessionKeyAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<SessionPageAsk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<SessionViewAction>>,
     pub fallback: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionPageAsk {
+    pub artifact_id: ArtifactId,
+    pub title: String,
+    pub height: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<SessionPageFile>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionPageFile {
+    pub name: String,
+    pub version: ArtifactVersion,
+    pub digest: String,
+    pub size: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3456,6 +3475,130 @@ pub struct SessionsStartFreshParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsGetSetupParams {
+    pub session_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsAnswerSetupParams {
+    pub session_id: String,
+    pub request_id: String,
+    pub commands: Vec<String>,
+    pub allows: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsRetrySetupParams {
+    pub session_id: String,
+    pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsCloseSetupParams {
+    pub session_id: String,
+    pub request_id: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SessionWorktreeSetupState {
+    #[serde(rename = "asks")]
+    Asks,
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "failed")]
+    Failed,
+}
+impl SessionWorktreeSetupState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Asks => "asks",
+            Self::Running => "running",
+            Self::Done => "done",
+            Self::Failed => "failed",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SessionWorktreeSetupCause {
+    #[serde(rename = "tool_missing")]
+    ToolMissing,
+    #[serde(rename = "lock_file_old")]
+    LockFileOld,
+    #[serde(rename = "no_network")]
+    NoNetwork,
+    #[serde(rename = "disk_full")]
+    DiskFull,
+    #[serde(rename = "took_too_long")]
+    TookTooLong,
+    #[serde(rename = "nessa_stopped")]
+    NessaStopped,
+    #[serde(rename = "unknown")]
+    Unknown,
+}
+impl SessionWorktreeSetupCause {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ToolMissing => "tool_missing",
+            Self::LockFileOld => "lock_file_old",
+            Self::NoNetwork => "no_network",
+            Self::DiskFull => "disk_full",
+            Self::TookTooLong => "took_too_long",
+            Self::NessaStopped => "nessa_stopped",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionWorktreeSetup {
+    pub state: SessionWorktreeSetupState,
+    pub commands: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<SessionWorktreeSetupCause>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsGetSetupResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<SessionWorktreeSetup>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SessionWorktreeSetupOutcome {
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "nothing_to_ask")]
+    NothingToAsk,
+    #[serde(rename = "other_commands")]
+    OtherCommands,
+    #[serde(rename = "not_failed")]
+    NotFailed,
+    #[serde(rename = "turned_off")]
+    TurnedOff,
+}
+impl SessionWorktreeSetupOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Done => "done",
+            Self::NothingToAsk => "nothing_to_ask",
+            Self::OtherCommands => "other_commands",
+            Self::NotFailed => "not_failed",
+            Self::TurnedOff => "turned_off",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionsSetupResult {
+    pub request_id: String,
+    pub outcome: SessionWorktreeSetupOutcome,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionsGetWorkParams {
     pub session_id: String,
 }
@@ -3514,6 +3657,8 @@ pub enum SessionWorkOutcome {
     BranchMoving,
     #[serde(rename = "project_unfinished")]
     ProjectUnfinished,
+    #[serde(rename = "being_set_up")]
+    BeingSetUp,
 }
 impl SessionWorkOutcome {
     pub fn as_str(self) -> &'static str {
@@ -3532,6 +3677,7 @@ impl SessionWorkOutcome {
             Self::BranchInUse => "branch_in_use",
             Self::BranchMoving => "branch_moving",
             Self::ProjectUnfinished => "project_unfinished",
+            Self::BeingSetUp => "being_set_up",
         }
     }
 }

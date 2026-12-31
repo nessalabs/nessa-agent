@@ -55,7 +55,7 @@ modelCheck:
 ---
 # compose and send the first message
 
-Open a new conversation, choose a model and write a message. Enter sends it; Shift+Enter starts a Markdown block. Text can be empty when there are sendable attachments. The voice button has no working voice action yet.
+Open a new conversation, choose a model and write a message. Enter sends it; Shift+Enter starts a Markdown block. In the panel, Command+Enter sends it as [a new chat in a tab behind this one](../../../../../design/features/desktop/panel-composer-send.md). Text can be empty when there are sendable attachments. The voice button has no working voice action yet.
 
 Send keeps the original message identity and content while it waits for acceptance. Acceptance means Nessa owns the input. The external agent may still be starting. Pending or failed uploads, unsupported attachments and oversized text prevent sending. The panel binds its initial model choice when it creates the remote conversation. The desktop workspace also supports [staging a model change before the next send](../../sdk/runtime/select-a-model-approval-preset-or-reasoning-effort.md); that control does not imply a second conversation.
 

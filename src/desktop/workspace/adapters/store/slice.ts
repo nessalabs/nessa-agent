@@ -1,3 +1,4 @@
+import { DRAFT_IMAGE_LIMITS } from "./draft-image-limits"
 import type { TurnPlace } from "../../../model/chat-address"
 import type { ArtifactAsk } from "../../model/artifacts"
 import type { AppViewRef } from "../../model/pane-item"
@@ -43,7 +44,7 @@ import { keptPins, pinOutput, unpinOutput } from "../../model/output-pins"
 import type { DraftImage } from "../../model/draft-images"
 import type { KeptDraft } from "../../model/kept-draft"
 import type { ChatFate } from "../../model/session-lifecycle"
-import type { QuotedSelection } from "../../model/quoted-selections"
+import type { QuotedSelection } from "../../../../conversation"
 import type {
   DraftsRehomed,
   Initiator,
@@ -711,7 +712,7 @@ const workspaceSlice = createSlice({
     unsentDiscarded: (
       state,
       { payload }: Payload<{ sessionId: string; messageId: string }>,
-    ) => sessions.unsentDiscarded(state, payload),
+    ) => sessions.unsentDiscarded(state, payload, DRAFT_IMAGE_LIMITS),
     sessionRead: (state, { payload }: Payload<{ sessionId: string }>) =>
       sessions.sessionRead(state, payload),
     setComposerText: (state, { payload }: Payload<{ sessionId: string; text: string }>) =>
