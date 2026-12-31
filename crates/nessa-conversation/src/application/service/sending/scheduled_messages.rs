@@ -985,22 +985,12 @@ impl ConversationService {
     }
 
     fn remember_reconcile_retry(&self, conversation: &str, failures: u32, retry_at_ms: u64) {
-        let mut map = self
-            .inner
-            .sending
-            .reconcile_retry_owed
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !map.contains_key(conversation) && map.len() >= MAX_RETRY_MAP_ENTRIES {
-            if let Some(oldest) = map
-                .iter()
-                .min_by_key(|(_, (_, retry_at))| *retry_at)
-                .map(|(key, _)| key.clone())
-            {
-                map.remove(&oldest);
-            }
-        }
-        map.insert(conversation.to_owned(), (failures, retry_at_ms));
+        self.inner.sending.remember_reconcile_retry(
+            conversation,
+            failures,
+            retry_at_ms,
+            MAX_RETRY_MAP_ENTRIES,
+        );
     }
 
     pub(in crate::application::service) fn forget_memory_reconcile(&self, conversation: &str) {
@@ -1584,6 +1574,9 @@ impl ConversationService {
             }
             let wakeup = self.inner.sending.schedule_wakeup.notified();
             let mut catch_up_wait = None;
+            if self.inner.sending.take_reconcile_rescan_owed() {
+                caught_up = false;
+            }
             if !caught_up {
                 if let Some(store) = self.scheduled_messages() {
                     match store.preference().await {

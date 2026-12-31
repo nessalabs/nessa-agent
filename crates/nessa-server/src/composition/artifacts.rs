@@ -60,23 +60,19 @@ pub(super) fn open(
         }
     };
     let store = ArtifactStore::new(Arc::new(records), bytes);
-    if store.supports_local_pin_sweep() {
-        let sweeping = store.clone();
-        leader.scheduler().spawn(
-            "artifact_sweep",
-            Box::pin(async move {
-                match sweeping.sweep().await {
-                    Ok(0) => {}
-                    Ok(left) => {
-                        tracing::warn!(left, "artifact files no version names could not be removed")
-                    }
-                    Err(error) => tracing::warn!(%error, "artifact files were not swept"),
+    let sweeping = store.clone();
+    leader.scheduler().spawn(
+        "artifact_sweep",
+        Box::pin(async move {
+            match sweeping.sweep().await {
+                Ok(0) => {}
+                Ok(left) => {
+                    tracing::warn!(left, "artifact files no version names could not be removed")
                 }
-            }),
-        );
-    } else {
-        tracing::info!("skipping local-pin startup artifact sweep for shared S3 artifact store");
-    }
+                Err(error) => tracing::warn!(%error, "artifact files were not swept"),
+            }
+        }),
+    );
     Ok(Some(store))
 }
 

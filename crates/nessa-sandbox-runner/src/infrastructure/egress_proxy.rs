@@ -6,7 +6,7 @@ use std::{
 };
 
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::{lookup_host, TcpListener, TcpStream},
     task::JoinSet,
 };
@@ -127,14 +127,14 @@ async fn answer(stream: &mut TcpStream, status: &str) {
         .await;
 }
 
-struct BufferedReader<'a> {
+struct BufferedReader<'a, R> {
     prefix: &'a [u8],
     offset: usize,
-    stream: &'a mut TcpStream,
+    stream: &'a mut R,
 }
 
-impl<'a> BufferedReader<'a> {
-    fn new(prefix: &'a [u8], stream: &'a mut TcpStream) -> Self {
+impl<'a, R: AsyncRead + Unpin> BufferedReader<'a, R> {
+    fn new(prefix: &'a [u8], stream: &'a mut R) -> Self {
         Self {
             prefix,
             offset: 0,
@@ -173,7 +173,11 @@ impl<'a> BufferedReader<'a> {
         }
     }
 
-    async fn copy_exact(&mut self, mut remaining: u64, dst: &mut TcpStream) -> io::Result<u64> {
+    async fn copy_exact<W: AsyncWrite + Unpin>(
+        &mut self,
+        mut remaining: u64,
+        dst: &mut W,
+    ) -> io::Result<u64> {
         let mut buf = [0u8; 8192];
         let mut copied = 0u64;
         while remaining > 0 {
@@ -192,10 +196,10 @@ impl<'a> BufferedReader<'a> {
     }
 }
 
-async fn forward_chunked_body(
+async fn forward_chunked_body<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
     early: &[u8],
-    client: &mut TcpStream,
-    upstream: &mut TcpStream,
+    client: &mut R,
+    upstream: &mut W,
 ) -> io::Result<u64> {
     let mut reader = BufferedReader::new(early, client);
     let mut sent = 0u64;
@@ -255,35 +259,55 @@ async fn forward_single_transaction(
     if upstream.write_all(head).await.is_err() {
         return (0, 0);
     }
-    let mut up = head.len() as u64;
-    match body {
-        ProxyBody::ContentLength(content_length) => {
-            if !early.is_empty() {
-                if upstream.write_all(early).await.is_err() {
-                    return (up, 0);
-                }
-                up += early.len() as u64;
-            }
-            let remaining = content_length - early.len() as u64;
-            if remaining > 0 {
-                match tokio::io::copy(&mut client.take(remaining), upstream).await {
-                    Ok(copied) => {
-                        up += copied;
+    let head_len = head.len() as u64;
+    let (mut client_read, mut client_write) = client.split();
+    let (mut upstream_read, mut upstream_write) = upstream.split();
+
+    let (up, down) = {
+        let req_fut = async {
+            let mut body_up = 0u64;
+            match body {
+                ProxyBody::ContentLength(content_length) => {
+                    if !early.is_empty() {
+                        upstream_write.write_all(early).await?;
+                        body_up += early.len() as u64;
+                    }
+                    let remaining = content_length - early.len() as u64;
+                    if remaining > 0 {
+                        let copied = tokio::io::copy(
+                            &mut (&mut client_read).take(remaining),
+                            &mut upstream_write,
+                        )
+                        .await?;
+                        body_up += copied;
                         if copied < remaining {
-                            return (up, 0);
+                            return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
                         }
                     }
-                    Err(_) => return (up, 0),
+                    Ok(body_up)
+                }
+                ProxyBody::Chunked => {
+                    forward_chunked_body(early, &mut client_read, &mut upstream_write).await
                 }
             }
+        };
+        let resp_fut = tokio::io::copy(&mut upstream_read, &mut client_write);
+        tokio::pin!(req_fut);
+        tokio::pin!(resp_fut);
+
+        tokio::select! {
+            resp_res = &mut resp_fut => (head_len, resp_res.unwrap_or(0)),
+            req_res = &mut req_fut => match req_res {
+                Ok(body_up) => {
+                    let down = resp_fut.await.unwrap_or(0);
+                    (head_len + body_up, down)
+                }
+                Err(_) => (head_len, 0),
+            },
         }
-        ProxyBody::Chunked => match forward_chunked_body(early, client, upstream).await {
-            Ok(copied) => up += copied,
-            Err(_) => return (up, 0),
-        },
-    }
-    let down = tokio::io::copy(upstream, client).await.unwrap_or(0);
-    let _ = upstream.shutdown().await;
+    };
+    let _ = upstream_write.shutdown().await;
+    let _ = client_write.shutdown().await;
     (up, down)
 }
 
@@ -587,5 +611,71 @@ mod tests {
         let (_up, down) = proxy_task.await.unwrap();
         assert!(down > 0);
         assert!(String::from_utf8_lossy(&response).ends_with("done"));
+    }
+
+    #[tokio::test]
+    async fn forward_single_transaction_forwards_100_continue_before_body() {
+        let upstream_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let upstream_addr = upstream_listener.local_addr().unwrap();
+        let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_addr = proxy_listener.local_addr().unwrap();
+
+        let upstream_task = tokio::spawn(async move {
+            let (mut sock, _) = upstream_listener.accept().await.unwrap();
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 512];
+            while head_end(&buf).is_none() {
+                let n = sock.read(&mut chunk).await.unwrap();
+                assert!(n > 0);
+                buf.extend_from_slice(&chunk[..n]);
+            }
+            sock.write_all(b"HTTP/1.1 100 Continue\r\n\r\n")
+                .await
+                .unwrap();
+            sock.flush().await.unwrap();
+            let head_len = head_end(&buf).unwrap();
+            while buf.len() < head_len + 4 {
+                let n = sock.read(&mut chunk).await.unwrap();
+                assert!(n > 0);
+                buf.extend_from_slice(&chunk[..n]);
+            }
+            sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+                .await
+                .unwrap();
+            sock.shutdown().await.unwrap();
+        });
+
+        let proxy_task = tokio::spawn(async move {
+            let (mut client, _) = proxy_listener.accept().await.unwrap();
+            let mut upstream = TcpStream::connect(upstream_addr).await.unwrap();
+            let head = b"POST /upload HTTP/1.1\r\nHost: example.com\r\nExpect: 100-continue\r\nContent-Length: 4\r\nConnection: close\r\n\r\n";
+            forward_single_transaction(
+                &mut client,
+                &mut upstream,
+                head,
+                b"",
+                ProxyBody::ContentLength(4),
+            )
+            .await
+        });
+
+        let mut client = TcpStream::connect(proxy_addr).await.unwrap();
+        let mut interim = vec![0u8; 25];
+        nessa_timer::clock::timeout(Duration::from_secs(2), client.read_exact(&mut interim))
+            .await
+            .expect("100 Continue must arrive before body is sent")
+            .unwrap();
+        assert_eq!(&interim, b"HTTP/1.1 100 Continue\r\n\r\n");
+
+        client.write_all(b"body").await.unwrap();
+        let mut final_resp = Vec::new();
+        nessa_timer::clock::timeout(Duration::from_secs(2), client.read_to_end(&mut final_resp))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(String::from_utf8_lossy(&final_resp).ends_with("\r\n\r\nok"));
+        upstream_task.await.unwrap();
+        let (_up, down) = proxy_task.await.unwrap();
+        assert!(down > 0);
     }
 }

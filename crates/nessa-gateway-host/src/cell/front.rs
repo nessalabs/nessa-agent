@@ -5,7 +5,7 @@ use nessa_gateway::server::entrypoint::origin::HEALTH;
 use nessa_timer::clock;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UnixStream};
 use tokio::sync::Semaphore;
 
@@ -220,14 +220,14 @@ fn parse_response_status(head_bytes: &[u8]) -> Option<(u16, bool)> {
     Some((code, verified_ws_101))
 }
 
-struct BufferedReader<'a> {
+struct BufferedReader<'a, R> {
     prefix: &'a [u8],
     offset: usize,
-    stream: &'a mut TcpStream,
+    stream: &'a mut R,
 }
 
-impl<'a> BufferedReader<'a> {
-    fn new(prefix: &'a [u8], stream: &'a mut TcpStream) -> Self {
+impl<'a, R: AsyncRead + Unpin> BufferedReader<'a, R> {
+    fn new(prefix: &'a [u8], stream: &'a mut R) -> Self {
         Self {
             prefix,
             offset: 0,
@@ -267,10 +267,10 @@ impl<'a> BufferedReader<'a> {
         }
     }
 
-    async fn copy_exact(
+    async fn copy_exact<W: AsyncWrite + Unpin>(
         &mut self,
         mut remaining: u64,
-        dst: &mut UnixStream,
+        dst: &mut W,
     ) -> std::io::Result<()> {
         let mut buf = [0u8; 8192];
         while remaining > 0 {
@@ -288,11 +288,11 @@ impl<'a> BufferedReader<'a> {
     }
 }
 
-async fn forward_request_body(
+async fn forward_request_body<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
     body: BodyFraming,
     remainder: &[u8],
-    client: &mut TcpStream,
-    gateway: &mut UnixStream,
+    client: &mut R,
+    gateway: &mut W,
 ) -> std::io::Result<()> {
     match body {
         BodyFraming::None => Ok(()),
@@ -341,8 +341,14 @@ async fn forward_request_body(
     }
 }
 
-async fn read_response_head(gateway: &mut UnixStream) -> Option<(Vec<u8>, usize)> {
-    let mut bytes = Vec::with_capacity(2048);
+async fn read_response_head<R: AsyncRead + Unpin>(gateway: &mut R) -> Option<(Vec<u8>, usize)> {
+    read_response_head_with_prefix(gateway, Vec::new()).await
+}
+
+async fn read_response_head_with_prefix<R: AsyncRead + Unpin>(
+    gateway: &mut R,
+    mut bytes: Vec<u8>,
+) -> Option<(Vec<u8>, usize)> {
     loop {
         if let Some(end) = head_end(&bytes) {
             return Some((bytes, end));
@@ -356,6 +362,46 @@ async fn read_response_head(gateway: &mut UnixStream) -> Option<(Vec<u8>, usize)
             Ok(0) | Err(_) => return None,
             Ok(read) => bytes.extend_from_slice(&chunk[..read]),
         }
+    }
+}
+
+async fn forward_http_response<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
+    gateway: &mut R,
+    client: &mut W,
+) {
+    let mut prefix = Vec::with_capacity(2048);
+    loop {
+        let Some((resp_bytes, resp_end)) = read_response_head_with_prefix(gateway, prefix).await
+        else {
+            return;
+        };
+        let resp_head = &resp_bytes[..resp_end];
+        let resp_remainder = &resp_bytes[resp_end..];
+        let Some((status, _)) = parse_response_status(resp_head) else {
+            return;
+        };
+        if status == 101 {
+            return;
+        }
+        if (100..200).contains(&status) {
+            if client.write_all(resp_head).await.is_err() || client.flush().await.is_err() {
+                return;
+            }
+            prefix = resp_remainder.to_vec();
+            continue;
+        }
+        let Some(closed_resp_head) = rewrite_head_connection_close(resp_head) else {
+            return;
+        };
+        if client.write_all(&closed_resp_head).await.is_err() {
+            return;
+        }
+        if !resp_remainder.is_empty() && client.write_all(resp_remainder).await.is_err() {
+            return;
+        }
+        let _ = tokio::io::copy(gateway, client).await;
+        let _ = client.shutdown().await;
+        return;
     }
 }
 
@@ -563,47 +609,40 @@ impl Front {
                 .await;
             return;
         };
-        let sent_request = tokio::select! {
-            result = async {
-                gateway.write_all(&closed_request_head).await?;
-                forward_request_body(parsed.body, request_remainder, &mut stream, &mut gateway).await
-            } => result,
+        let sent_head = tokio::select! {
+            result = gateway.write_all(&closed_request_head) => result,
             () = runtime.gone() => return,
         };
-        if sent_request.is_err() {
+        if sent_head.is_err() {
             return;
         }
-
-        let response = tokio::select! {
-            response = read_response_head(&mut gateway) => response,
-            () = runtime.gone() => None,
-        };
-        let Some((resp_bytes, resp_end)) = response else {
-            return;
-        };
-        let resp_head = &resp_bytes[..resp_end];
-        let resp_remainder = &resp_bytes[resp_end..];
-        let Some((status, _)) = parse_response_status(resp_head) else {
-            return;
-        };
-        if status == 101 {
-            return;
+        let (mut client_read, mut client_write) = tokio::io::split(stream);
+        let (mut gw_read, mut gw_write) = tokio::io::split(gateway);
+        {
+            let req_fut = forward_request_body(
+                parsed.body,
+                request_remainder,
+                &mut client_read,
+                &mut gw_write,
+            );
+            let resp_fut = forward_http_response(&mut gw_read, &mut client_write);
+            tokio::pin!(req_fut);
+            tokio::pin!(resp_fut);
+            tokio::select! {
+                () = runtime.gone() => {}
+                () = &mut resp_fut => {}
+                req_res = &mut req_fut => {
+                    if req_res.is_ok() {
+                        tokio::select! {
+                            () = runtime.gone() => {}
+                            () = &mut resp_fut => {}
+                        }
+                    }
+                }
+            }
         }
-        let Some(closed_resp_head) = rewrite_head_connection_close(resp_head) else {
-            return;
-        };
-        if stream.write_all(&closed_resp_head).await.is_err() {
-            return;
-        }
-        if !resp_remainder.is_empty() && stream.write_all(resp_remainder).await.is_err() {
-            return;
-        }
-        tokio::select! {
-            _ = tokio::io::copy(&mut gateway, &mut stream) => {}
-            () = runtime.gone() => {}
-        }
-        let _ = gateway.shutdown().await;
-        let _ = stream.shutdown().await;
+        let _ = gw_write.shutdown().await;
+        let _ = client_write.shutdown().await;
     }
 }
 

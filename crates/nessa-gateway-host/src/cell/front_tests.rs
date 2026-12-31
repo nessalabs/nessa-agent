@@ -448,3 +448,69 @@ async fn chunked_body_rejects_non_hex_sizes_and_bare_cr_lf_extensions() {
         );
     }
 }
+
+#[tokio::test]
+async fn expect_100_continue_forwards_interim_response_before_body() {
+    let store = MemoryTenancy::new();
+    put(&store, "acme", TenancyState::Serving, 3).await;
+    let socket = tempfile::tempdir().unwrap().keep().join("continue.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 512];
+        while head_end(&buf).is_none() {
+            let n = stream.read(&mut chunk).await.unwrap();
+            assert!(n > 0);
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        stream
+            .write_all(b"HTTP/1.1 100 Continue\r\n\r\n")
+            .await
+            .unwrap();
+        stream.flush().await.unwrap();
+        let head_len = head_end(&buf).unwrap();
+        while buf.len() < head_len + 4 {
+            let n = stream.read(&mut chunk).await.unwrap();
+            assert!(n > 0);
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        stream
+            .write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: keep-alive\r\n\r\ndone",
+            )
+            .await
+            .unwrap();
+        stream.shutdown().await.unwrap();
+    });
+    let front = front_of(&store, socket).await;
+
+    let mut client = TcpStream::connect(front).await.unwrap();
+    client
+        .write_all(
+            b"POST /upload HTTP/1.1\r\nHost: acme.cell.test\r\nExpect: 100-continue\r\nContent-Length: 4\r\n\r\n",
+        )
+        .await
+        .unwrap();
+    let mut interim = vec![0u8; 25];
+    clock::timeout(Duration::from_secs(2), client.read_exact(&mut interim))
+        .await
+        .expect("100 Continue must arrive before body is sent")
+        .unwrap();
+    assert_eq!(&interim, b"HTTP/1.1 100 Continue\r\n\r\n");
+
+    client.write_all(b"body").await.unwrap();
+    let mut final_resp = Vec::new();
+    clock::timeout(Duration::from_secs(2), client.read_to_end(&mut final_resp))
+        .await
+        .unwrap()
+        .unwrap();
+    let final_text = String::from_utf8(final_resp).unwrap();
+    assert!(
+        final_text.starts_with("HTTP/1.1 200 OK\r\n"),
+        "{final_text}"
+    );
+    assert!(final_text.contains("Connection: close\r\n"), "{final_text}");
+    assert!(final_text.ends_with("\r\n\r\ndone"), "{final_text}");
+    server.await.unwrap();
+}

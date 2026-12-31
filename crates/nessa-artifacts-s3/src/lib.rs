@@ -75,6 +75,7 @@ impl S3ArtifactBytes {
             bucket,
             prefix,
             in_flight: Arc::new(Semaphore::new(DEFAULT_CONCURRENT)),
+            sweep_grace: DEFAULT_SWEEP_GRACE,
         })
     }
 
