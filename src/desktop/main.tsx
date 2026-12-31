@@ -450,8 +450,8 @@ function startWindow(
       ? lazyDictation({
           speech: speechAvailable ? hostSpeech : dependencies.sampleHearing?.speech,
           load: () =>
-            import("./dictation/adapters/load-dictation").then((module) =>
-              module.createDesktopDictation({
+            import("../dictation/adapters/load-dictation").then((module) =>
+              module.createDictation({
                 capture,
                 hearsSpeech: speechAvailable,
                 sampleHearing: dependencies.sampleHearing,

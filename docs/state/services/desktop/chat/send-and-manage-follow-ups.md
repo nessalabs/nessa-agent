@@ -9,6 +9,7 @@ sources:
   - "src/conversation/ui/use-conversation.ts"
   - "src/panel/ui/app.tsx"
   - "src/conversation/model/joins-answer.ts"
+  - "src/conversation/model/said-waiting.ts"
   - "src/conversation/ui/conversation-queue.tsx"
   - "src/conversation/adapters/store/slice.ts"
   - "crates/nessa-conversation/src/application/service.rs"
@@ -27,7 +28,7 @@ diagramLinks: {}
 
 # send and manage follow-ups
 
-A follow-up joins the running answer when the agent takes messages mid-turn and nothing else waits. Otherwise it waits behind the current message. Nobody chooses between the two: `joinsRunningAnswer` in `src/conversation/model/joins-answer.ts` decides it for the panel and the main window. Nessa can keep up to 64 waiting inputs. You can withdraw or reorder waiting inputs before they start.
+A follow-up joins the running answer when the agent takes messages mid-turn and nothing else waits. Otherwise it waits behind the current message. Nobody chooses between the two: `joinsRunningAnswer` in `src/conversation/model/joins-answer.ts` decides it for the panel and the main window. Nessa's own notes to the agent, such as the result of a background task, wait in the same queue but reach the windows with nothing in them. `isSaid` in `src/conversation/model/said-waiting.ts` leaves them out: they are not drawn and do not hold back the next message. Nessa can keep up to 64 waiting inputs. You can withdraw or reorder waiting inputs before they start.
 
 Steer changes how a follow-up is delivered. Boundary steering waits for a suitable execution boundary; it does not interrupt the active message. Native steering uses the agent's supported input channel. If delivery is uncertain, Nessa does not resend it as an ordinary message. Queue controls can finish while the agent is still starting.
 

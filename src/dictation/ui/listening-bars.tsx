@@ -9,9 +9,7 @@ export function ListeningBars({
 }) {
   return (
     <span
-      className={
-        className ? `desktop-listening-bars ${className}` : "desktop-listening-bars"
-      }
+      className={className ? `nessa-listening-bars ${className}` : "nessa-listening-bars"}
       {...(label
         ? { role: "img", "aria-label": label, "data-listening-sign": "" }
         : { "aria-hidden": true })}

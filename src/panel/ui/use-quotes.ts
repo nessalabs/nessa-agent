@@ -1,7 +1,9 @@
 import * as React from "react"
 import {
   contentQuotes,
+  quoteContent,
   quotedCommentFits,
+  textContent,
   type QuotedPassage,
   type useConversation,
 } from "../../conversation"
@@ -24,15 +26,19 @@ export function useQuotes(
       : undefined
   const passage = here && "passage" in here ? here.passage : quote
 
-  const wordsRef = React.useRef(chat.quoteWords)
-  wordsRef.current = chat.quoteWords
-  const add = React.useCallback(
-    (words: QuotedPassage) => {
-      const refusal = wordsRef.current(active, words)
-      if (refusal === null) focusComposer()
-      return refusal
+  const sayRef = React.useRef(chat.sayBesideDraft)
+  sayRef.current = chat.sayBesideDraft
+  const reply = React.useCallback(
+    ({ quote, comment }: QuotedPassage) => {
+      const isTaken = sayRef.current([
+        ...quoteContent([{ quote, comment: "" }]),
+        ...textContent(comment),
+      ])
+      if (!isTaken) return "not-sent"
+      focusComposer()
+      return null
     },
-    [active, focusComposer],
+    [focusComposer],
   )
   const openSent = React.useCallback(
     (sent: QuotedPassage) => setViewed({ conversationId: active, passage: sent }),
@@ -46,7 +52,7 @@ export function useQuotes(
   return {
     quotes,
     passage,
-    add,
+    reply,
     openSent,
     open: (quoteId: string) => setViewed({ conversationId: active, quoteId }),
     close,

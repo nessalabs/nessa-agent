@@ -1,12 +1,12 @@
 import { executionTargets } from "@nessa/client/internal"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { createMessageEdits, type AgentView } from "../conversation"
+import { createMessageEdits, quoteContent, type AgentView } from "../conversation"
 import type { ConversationEffects } from "../conversation/application/ports"
 import { scenarioEffects } from "../conversation/adapters/scenario/effects"
 import {
   bindConversation,
   controlConversation,
-  quoteAdded,
+  sayBesideDraft,
   sendDraft,
   setDraft,
 } from "../conversation/adapters/store/slice"
@@ -111,9 +111,15 @@ it.each([false, true])(
     live.open("a")
     await soon()
     old.edits.type(view, "Ten minutes late.")
-    old.store.dispatch(quoteAdded({ id: "c0", quote: "the cache", comment: "why?" }))
-    void old.store.dispatch(
-      sendDraft({ id: "c0", content: textContent("on its way"), connected: true }),
+    old.store.dispatch(
+      sayBesideDraft({
+        id: "c0",
+        content: [
+          ...quoteContent([{ quote: "the cache", comment: "why?" }]),
+          ...textContent("on its way"),
+        ],
+        connected: true,
+      }),
     )
     await soon()
     const sent = () => {

@@ -1,6 +1,7 @@
 import type { SignInAgent } from "../../provider-authentication/model/recovery"
 import type { FollowConversationChoices } from "../adapters/agent-choices"
 import type { AttachmentResources } from "../adapters/attachment-resources"
+import type { SpeechNotices } from "../application/speech-notices"
 import * as React from "react"
 import {
   ArrowUp,
@@ -86,6 +87,8 @@ import { useMessagesTab } from "./use-messages-tab"
 import { MessagesIcon } from "./messages-icon"
 import { useComposer } from "./use-composer"
 import { useQuotes } from "./use-quotes"
+import { SpeechNotice } from "./speech-notice"
+import { useSpeechNotice } from "./use-speech-notice"
 import { QuoteSheet } from "./quote-sheet"
 import { QuoteTile } from "./quote-tile"
 import { useFileAttachments } from "./use-file-attachments"
@@ -131,6 +134,7 @@ export function App({
   followConversationChoices,
   onProviderSignIn,
   canSignInToProvider,
+  speechNotices,
 }: {
   access?: PanelAccessPort | undefined
   attachmentResources: AttachmentResources
@@ -142,6 +146,7 @@ export function App({
   followConversationChoices: FollowConversationChoices
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
+  speechNotices?: SpeechNotices
 }) {
   const scheme = useColorScheme()
   const ground = scheme === "dark" ? "ink" : "paper"
@@ -234,6 +239,7 @@ export function App({
   )
   const asksAccess = access.shown && !composerHidden(update.viewing, messages)
   const drawn = !access.shown && !composerHidden(update.viewing, messages)
+  const speech = useSpeechNotice(speechNotices)
   const permissions = usePermissionAsks(chat.active, {
     gatewayAvailable: chat.gatewayAvailable,
     drawn,
@@ -584,7 +590,7 @@ export function App({
                     gatewayAvailable={chat.gatewayAvailable}
                     onOpenPaste={openPaste}
                     onOpenQuote={quotes.openSent}
-                    onQuote={quotes.add}
+                    onReply={quotes.reply}
                     onProviderSignIn={onProviderSignIn}
                     canSignInToProvider={canSignInToProvider}
                     onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
@@ -685,6 +691,11 @@ export function App({
                     dismissLabel={update.notice.dismissLabel}
                     onDismiss={update.dismiss}
                   />
+                ) : null
+              }
+              speech={
+                speech.notice ? (
+                  <SpeechNotice notice={speech.notice} onDismiss={speech.dismiss} />
                 ) : null
               }
               attachments={
