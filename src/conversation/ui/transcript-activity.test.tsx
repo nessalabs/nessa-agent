@@ -889,3 +889,37 @@ it.each([
     expect(container.textContent).not.toContain("Waiting for your answer")
   },
 )
+
+it("[PANELASK-016|test|card-in-the-chat] an answered question is a card where it was answered, with every option and the picked one", async () => {
+  const option = (label: string) => ({ value: label.toLowerCase(), label })
+  await render(
+    terminalConversation("completed", [
+      {
+        offset: 0,
+        kind: "local_notice",
+        noticeKind: "question",
+        noticeId: "7",
+        toolId: "",
+        text: "Which day?\nSunday",
+        answered: {
+          message: "Which day?",
+          questions: [
+            {
+              key: "day",
+              prompt: "Which day?",
+              options: [option("Saturday"), option("Sunday")],
+            },
+          ],
+          choices: [{ key: "day", values: ["sunday"] }],
+        },
+      },
+      { offset: 1, kind: "text", noticeId: "", toolId: "", text: "Sunday it is." },
+    ]),
+  )
+  const card = container.querySelector("[data-answered-question]")
+  expect(
+    [...(card?.querySelectorAll("li") ?? [])].map((each) => each.textContent),
+  ).toEqual(["Saturday", "Sunday, picked"])
+  expect(container.textContent?.match(/Which day\?/g)).toHaveLength(1)
+  expect(container.textContent).toContain("Sunday it is.")
+})

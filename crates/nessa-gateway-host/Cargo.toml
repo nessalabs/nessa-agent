@@ -13,7 +13,7 @@ nessa-attachments = { path = "../nessa-attachments" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-auth-pairing = { path = "../nessa-auth-pairing" }
 nessa-browser-sessions = { path = "../nessa-browser-sessions" }
-nessa-client-core = { path = "../nessa-client-core", default-features = false }
+nessa-sync-client = { path = "../nessa-sync-client", default-features = false }
 nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-contract-people = { path = "../nessa-contract-people" }
 nessa-conversation = { path = "../nessa-conversation" }

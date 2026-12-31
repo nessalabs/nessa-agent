@@ -23,22 +23,28 @@ describe("permission guide words", () => {
   })
 
   it("mentions reopening only for a permission that takes effect after relaunch", () => {
-    expect(guideSentence("screen-recording", "dropped")).toContain("reopen")
-    expect(guideSentence("accessibility", "dropped")).not.toContain("reopen")
+    expect(guideSentence("screen-recording", "dropped", "Nessa Panel")).toContain(
+      "Reopen",
+    )
+    expect(guideSentence("accessibility", "dropped", "Nessa Panel")).not.toContain(
+      "Reopen",
+    )
   })
 
   it("has one short sentence for every stage", () => {
     for (const permission of PERMISSIONS)
       for (const stage of GUIDE_STAGES) {
-        const sentence = guideSentence(permission, stage)
+        const sentence = guideSentence(permission, stage, "Nessa Panel")
         expect(sentence.length).toBeGreaterThan(0)
-        expect(sentence.length).toBeLessThanOrEqual(40)
+        expect(sentence.length).toBeLessThanOrEqual(46)
       }
   })
 
   it("names each permission and its granted sentence from the catalog", () => {
     expect(permissionName("screen-recording")).toBe("Screen & System Audio Recording")
-    expect(guideSentence("accessibility", "granted")).toBe("Nessa can use Accessibility")
+    expect(guideSentence("accessibility", "granted", "Nessa Panel")).toBe(
+      "Nessa can use Accessibility",
+    )
   })
 
   it("shows no status off macOS", () => {

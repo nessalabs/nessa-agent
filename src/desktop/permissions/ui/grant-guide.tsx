@@ -25,7 +25,7 @@ function useSettle(stage: GuideStage): number {
   return seen.settles
 }
 
-export function NessaPill({ granted }: { granted: boolean }) {
+export function NessaPill({ app, granted }: { app: string; granted: boolean }) {
   return (
     <>
       <span className="grant-avatar">
@@ -36,23 +36,25 @@ export function NessaPill({ granted }: { granted: boolean }) {
           </span>
         ) : null}
       </span>
-      <span className="grant-name">Nessa</span>
+      <span className="grant-name">{app}</span>
     </>
   )
 }
 
 export function GuideCard({
+  app,
   view,
   onDrag,
   onClose,
 }: {
+  app: string
   view: GuideView
   onDrag: (grab: Grab) => void
   onClose: () => void
 }) {
   const pressed = useRef<{ x: number; y: number; inX: number; inY: number } | null>(null)
   const settles = useSettle(view.stage)
-  const sentence = guideSentence(view.permission, view.stage)
+  const sentence = guideSentence(view.permission, view.stage, app)
   const draggable = view.stage === "waiting" || view.stage === "dropped"
   const moved = (event: ReactPointerEvent<HTMLElement>) => {
     const from = pressed.current
@@ -80,7 +82,7 @@ export function GuideCard({
           <div
             className="grant-chip"
             role="img"
-            aria-label="Nessa"
+            aria-label={app}
             data-draggable={draggable ? "true" : undefined}
             data-settle={settles === 0 ? undefined : settles % 2 === 1 ? "a" : "b"}
             onPointerDown={(event) => {
@@ -98,7 +100,7 @@ export function GuideCard({
             onPointerUp={() => (pressed.current = null)}
             onPointerCancel={() => (pressed.current = null)}
           >
-            <NessaPill granted={view.stage === "granted"} />
+            <NessaPill app={app} granted={view.stage === "granted"} />
           </div>
         </div>
         <p className="grant-sentence" aria-live="polite">

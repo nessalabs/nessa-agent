@@ -7,6 +7,7 @@ mod events;
 mod grants;
 pub(super) mod held_list;
 mod issues;
+mod kept_pages;
 mod list;
 mod turn;
 mod view;

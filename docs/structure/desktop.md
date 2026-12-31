@@ -62,7 +62,9 @@ writing the full defaults on first launch is buying.
   `publish-ask.ts`, `tool-input.ts`).
   The agent's own question is `src/conversation/ui/ask-card.tsx` in the same place,
   and `src/conversation/model/question-deck.ts` decides what a press, words or Enter
-  does to it.
+  does to it. Once answered it stays in the chat as
+  `src/conversation/ui/answered-card.tsx`, which the main window draws too;
+  `src/conversation/model/answered-ask.ts` says what was picked.
   Clock-driven labels share the provider-scoped publication in
   `src/clock/ui/provider.tsx`; `src/clock/index.ts` is its public module map.
   Conversation and workspace supply both clocks at their composition roots:
@@ -84,6 +86,11 @@ writing the full defaults on first launch is buying.
   `src/panel/adapters/ask-chat.ts` remembers the one lasting chat, and
   `src/conversation/adapters/store/ask.ts` sends to it beside the person's draft
   ([rules](../../design/features/desktop/hold-to-ask.md)).
+- What macOS must allow the panel is one list, `src/panel/model/access.ts`. It
+  decides when the list stands in for the chat, `src/panel/ui/use-panel-access.ts`
+  asks macOS through `src/panel/adapters/panel-access.ts`, and
+  `src/panel/ui/access-view.tsx` draws it
+  ([rules](../../design/features/desktop/panel-access.md)).
 - What an agent does on the screen goes through the panel's page too.
   `src-tauri/src/typing/` owns the field the person was in, and the words typed
   there. `src-tauri/src/card/` owns where the card is and whether the mouse is on

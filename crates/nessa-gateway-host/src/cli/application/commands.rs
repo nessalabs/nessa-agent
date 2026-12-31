@@ -1,5 +1,5 @@
 use super::CliError;
-use nessa_client_core::local_product::MAX_SAFE_TIMESTAMP;
+use nessa_sync_client::local_product::MAX_SAFE_TIMESTAMP;
 use serde_json::Value;
 pub struct GatewayIdentity {
     pub gateway_id: String,

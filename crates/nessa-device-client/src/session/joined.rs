@@ -4,11 +4,11 @@ use super::{
     OwnerPhonePreparation, OwnerPhoneRecoveryFailure, PhoneStamp, ReadStop, SessionFailure,
     SessionStatus,
 };
-use nessa_client_core::retained::{
+use nessa_sync::replication::domain::Scope;
+use nessa_sync_client::retained::{
     JoinedRecordCompletion, JoinedRecordDisposition, JoinedRecordProgress, JoinedRecordRequest,
     RecordPilotEndpoint, RetainedOwnerStatus,
 };
-use nessa_sync::replication::domain::Scope;
 use std::{net::SocketAddr, sync::Arc};
 
 /// Explicit route and target selected by trusted local host composition.

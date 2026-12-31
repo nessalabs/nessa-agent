@@ -13,11 +13,11 @@ use crate::{
     env::Environment,
 };
 use nessa_auth::application::ports::Clock;
-use nessa_client_core::hosted::{self, HostedError, ReturnAddress};
-use nessa_client_core::local_product::{HostedAddress, ProductCaller};
 use nessa_gateway_endpoint::{
     application::DiscoverGatewayEndpoint, infrastructure::FileEndpointDiscovery,
 };
+use nessa_sync_client::hosted::{self, HostedError, ReturnAddress};
+use nessa_sync_client::local_product::{HostedAddress, ProductCaller};
 use serde_json::{json, Value};
 use std::{
     io::{self, Read, Write},
@@ -55,7 +55,7 @@ pub(super) fn hosted_call(method: &str, params: &str, gateway: &str) -> Result<(
     let (origin, store) = hosted_store(gateway)?;
     let address = HostedAddress::parse(&origin)
         .ok_or_else(|| failure(HostedError::InvalidAddress.to_string()))?;
-    let http = nessa_client_core::hosted::http::ReqwestHttp::new().map_err(hosted_failure)?;
+    let http = nessa_sync_client::hosted::http::ReqwestHttp::new().map_err(hosted_failure)?;
     let now = SystemClock.unix_milliseconds() / 1000;
     let id_token =
         Zeroizing::new(hosted::current_token(&http, &store, &origin, now).map_err(hosted_failure)?);
@@ -66,7 +66,7 @@ pub(super) fn hosted_call(method: &str, params: &str, gateway: &str) -> Result<(
 
 pub(super) fn login(gateway: &str) -> Result<(), RunError> {
     let (origin, store) = hosted_store(gateway)?;
-    let http = nessa_client_core::hosted::http::ReqwestHttp::new().map_err(hosted_failure)?;
+    let http = nessa_sync_client::hosted::http::ReqwestHttp::new().map_err(hosted_failure)?;
     let mut back = LoopbackReturn::open(LOGIN_WAIT).map_err(hosted_failure)?;
     if let Some(preferred) = back.fell_back_from() {
         Stderr.show(&format!(
@@ -93,7 +93,7 @@ const LOGIN_WAIT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 fn hosted_store(
     gateway: &str,
-) -> Result<(String, nessa_client_core::hosted::kept::SlotTokenStore), RunError> {
+) -> Result<(String, nessa_sync_client::hosted::kept::SlotTokenStore), RunError> {
     let origin = hosted::gateway_origin(gateway).map_err(hosted_failure)?;
     let config = Environment::from_system()?;
     let root = config

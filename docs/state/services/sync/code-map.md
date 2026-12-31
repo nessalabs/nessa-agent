@@ -8,8 +8,8 @@ parent: sync
 sourceRevision: "f2d721112a96beeb4b335314d56a90083acde9e9"
 sources:
   - Cargo.toml
-  - crates/nessa-client-core/src/read_only_sync/mod.rs
-  - crates/nessa-client-core/src/read_only_sync/application/driver.rs
+  - crates/nessa-sync-client/src/read_only_sync/mod.rs
+  - crates/nessa-sync-client/src/read_only_sync/application/driver.rs
   - crates/nessa-session-store/src/record_source.rs
   - crates/nessa-conversation-stores/src/infrastructure/catalogue_source.rs
   - crates/nessa-gateway/src/product/record_read/dispatch.rs
@@ -58,17 +58,17 @@ A host calls the library. The library calls `ScopeAuthorizer`, `RecordSource` or
 
 | Path | Symbol | Role |
 | --- | --- | --- |
-| `crates/nessa-client-core/src/read_only_sync/mod.rs` | module docs | Example client and the core the retained peer reader reuses. |
-| `crates/nessa-client-core/src/read_only_sync/application/driver.rs` | `run_records`, `run_catalogue` | Finite loops over `begin_pass` / `step` and `begin_or_resume` / `apply_next_page`. |
-| `crates/nessa-client-core/src/read_only_sync/application/follow.rs` | `follow`, `discover`, `PREPARING_ATTEMPTS` | Follow, recheck, and copy when the cursor changes. |
-| `crates/nessa-client-core/src/read_only_sync/entrypoint/arguments.rs` | `HELP` | `sync-records`, `check-records`, `follow`, `sync-catalogue`, `reset-records`, `reset-catalogue`. |
-| `crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/sources.rs` | `GatewayAuthorizer`, `RecordGatewaySource`, `CatalogueGatewaySource` | Port methods become product RPCs. |
-| `crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/session.rs` | `GatewayConnection::run`, `keeps_connection` | One deadline per operation. Preparing and wrong-owner keep the socket. |
-| `crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs` | `ReadOnlyCache::apply_plan` | Atomic record insert, fold, and progress. |
-| `crates/nessa-client-core/src/read_only_sync/infrastructure/cache/catalogue.rs` | `apply_catalogue`, `CatalogueStore::reset` | Catalogue page commit. Trait `reset` returns `ResetAttributionRequired`. |
-| `crates/nessa-client-core/src/read_only_sync/domain/reset.rs` | `CacheReset` | Explicit reset for the same receiver and stream. |
-| `crates/nessa-client-core/src/read_only_sync/application/link.rs` | `run_quantum` | Weak-link pacing. Tests and `measure.rs` only. |
-| `crates/nessa-client-core/src/retained.rs` | `RetainedCache::read`, `follow_grants` | Device, phone, and peer orchestration of the same drivers. |
+| `crates/nessa-sync-client/src/read_only_sync/mod.rs` | module docs | Example client and the core the retained peer reader reuses. |
+| `crates/nessa-sync-client/src/read_only_sync/application/driver.rs` | `run_records`, `run_catalogue` | Finite loops over `begin_pass` / `step` and `begin_or_resume` / `apply_next_page`. |
+| `crates/nessa-sync-client/src/read_only_sync/application/follow.rs` | `follow`, `discover`, `PREPARING_ATTEMPTS` | Follow, recheck, and copy when the cursor changes. |
+| `crates/nessa-sync-client/src/read_only_sync/entrypoint/arguments.rs` | `HELP` | `sync-records`, `check-records`, `follow`, `sync-catalogue`, `reset-records`, `reset-catalogue`. |
+| `crates/nessa-sync-client/src/read_only_sync/infrastructure/gateway/sources.rs` | `GatewayAuthorizer`, `RecordGatewaySource`, `CatalogueGatewaySource` | Port methods become product RPCs. |
+| `crates/nessa-sync-client/src/read_only_sync/infrastructure/gateway/session.rs` | `GatewayConnection::run`, `keeps_connection` | One deadline per operation. Preparing and wrong-owner keep the socket. |
+| `crates/nessa-sync-client/src/read_only_sync/infrastructure/cache/records.rs` | `ReadOnlyCache::apply_plan` | Atomic record insert, fold, and progress. |
+| `crates/nessa-sync-client/src/read_only_sync/infrastructure/cache/catalogue.rs` | `apply_catalogue`, `CatalogueStore::reset` | Catalogue page commit. Trait `reset` returns `ResetAttributionRequired`. |
+| `crates/nessa-sync-client/src/read_only_sync/domain/reset.rs` | `CacheReset` | Explicit reset for the same receiver and stream. |
+| `crates/nessa-sync-client/src/read_only_sync/application/link.rs` | `run_quantum` | Weak-link pacing. Tests and `measure.rs` only. |
+| `crates/nessa-sync-client/src/retained.rs` | `RetainedCache::read`, `follow_grants` | Device, phone, and peer orchestration of the same drivers. |
 | `crates/nessa-peer-gateways/src/infrastructure/poller.rs` | peer cycle | Fresh enrollment, then `follow_grants`. Reset and damage empty the cache and read once more. |
 
 ## Related readers that are not the follower cache
@@ -91,4 +91,4 @@ A host calls the library. The library calls `ScopeAuthorizer`, `RecordSource` or
 
 ## Further reading
 
-[Workspace pin](../../../../Cargo.toml) · [Read-only module](../../../../crates/nessa-client-core/src/read_only_sync/mod.rs) · [SDK record source](../../../../crates/nessa-session-store/src/record_source.rs)
+[Workspace pin](../../../../Cargo.toml) · [Read-only module](../../../../crates/nessa-sync-client/src/read_only_sync/mod.rs) · [SDK record source](../../../../crates/nessa-session-store/src/record_source.rs)

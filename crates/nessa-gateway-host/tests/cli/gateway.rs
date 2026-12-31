@@ -2,8 +2,8 @@ use crate::cli::{
     application::{invoke, refusal_body, CliError, Gateway, GatewayCallError, TokenRequest},
     infrastructure::{serve_mcp, LocalGateway},
 };
-use nessa_client_core::local_product::ProductCaller;
 use nessa_contract_machines::shapes::VaultErrorCode;
+use nessa_sync_client::local_product::ProductCaller;
 use serde_json::{json, Value};
 use std::{
     io::{Cursor, Write},

@@ -8,8 +8,8 @@ sourceRevision: "aa91831b5331d3461969f6a7be723a6d3325f29b"
 parent: "sdk-runtime"
 sources:
   - "Cargo.toml"
-  - "crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/sources.rs"
-  - "crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs"
+  - "crates/nessa-sync-client/src/read_only_sync/infrastructure/gateway/sources.rs"
+  - "crates/nessa-sync-client/src/read_only_sync/infrastructure/cache/records.rs"
   - "crates/nessa-conversation/src/application/passive_read.rs"
   - "crates/nessa-conversation/src/application/record_read/read.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/record_read/source.rs"
@@ -26,15 +26,15 @@ sources:
   - "crates/nessa-gateway/src/product/state.rs"
   - "crates/nessa-conversation/tests/conversation/passive_read.rs"
   - "crates/nessa-conversation-stores/tests/conversation/record_read/source.rs"
-  - "crates/nessa-client-core/tests/read_only_sync/gateway/session.rs"
-  - "crates/nessa-client-core/tests/read_only_sync/gateway/deadline_stream.rs"
-  - "crates/nessa-client-core/tests/read_only_sync/infrastructure/cache.rs"
+  - "crates/nessa-sync-client/tests/read_only_sync/gateway/session.rs"
+  - "crates/nessa-sync-client/tests/read_only_sync/gateway/deadline_stream.rs"
+  - "crates/nessa-sync-client/tests/read_only_sync/infrastructure/cache.rs"
   - "crates/nessa-server/tests/composition/read_only_online.rs"
   - "crates/nessa-server/tests/device_pairing/infrastructure/protected.rs"
   - "docs/design/auth/device-pairing.md"
   - "docs/design/authorized-record-reads.md"
   - "docs/design/read-only-sync-example.md"
-  - "crates/nessa-client-core/src/read_only_sync/mod.rs"
+  - "crates/nessa-sync-client/src/read_only_sync/mod.rs"
 diagramLinks:
   Reading: "gateway-record-reads"
 ---
@@ -78,7 +78,7 @@ stateDiagram-v2
 
 Main pins `nessalabs/sync-engine` at `f2a05ef24fcff66df9d55e508539cec718e2d805`. The Rust device client already implements its record and catalogue source ports through the protected gateway connection, and its replica-store port through the private SQLite cache. Download position and semantic-apply progress remain distinct. These are implemented directional reads from gateway-owned history, not multi-master replication or offline CRUD convergence.
 
-The [gateway source adapters](../../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/sources.rs) and [replica-store adapter](../../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs) supply the integration evidence. PR #965's proposed reader changes remain outside this baseline; an external README is not authority for which adapters exist in this checkout.
+The [gateway source adapters](../../../../../crates/nessa-sync-client/src/read_only_sync/infrastructure/gateway/sources.rs) and [replica-store adapter](../../../../../crates/nessa-sync-client/src/read_only_sync/infrastructure/cache/records.rs) supply the integration evidence. PR #965's proposed reader changes remain outside this baseline; an external README is not authority for which adapters exist in this checkout.
 
 ## Further reading
 

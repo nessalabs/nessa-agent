@@ -55,11 +55,15 @@ impl Surface {
         }
     }
 
-    fn page(self) -> &'static str {
-        match self {
-            Surface::Guide => "grant.html?surface=guide",
-            Surface::Target => "grant.html?surface=target",
-        }
+    fn page(self, app_name: &str) -> String {
+        let surface = match self {
+            Surface::Guide => "guide",
+            Surface::Target => "target",
+        };
+        format!(
+            "grant.html?surface={surface}&app={}",
+            app_name.replace(' ', "+")
+        )
     }
 }
 
@@ -67,25 +71,25 @@ fn window(app: &AppHandle, surface: Surface, frame: Rect) -> Result<WebviewWindo
     if let Some(window) = app.get_webview_window(surface.label()) {
         return Ok(window);
     }
-    let window =
-        WebviewWindowBuilder::new(app, surface.label(), WebviewUrl::App(surface.page().into()))
-            .title("Nessa")
-            .transparent(true)
-            .decorations(false)
-            .shadow(false)
-            .resizable(false)
-            .maximizable(false)
-            .minimizable(false)
-            .always_on_top(true)
-            .visible_on_all_workspaces(true)
-            .skip_taskbar(true)
-            .focused(false)
-            .accept_first_mouse(true)
-            .visible(false)
-            .inner_size(frame.width, frame.height)
-            .position(frame.x, frame.y)
-            .build()
-            .map_err(|error| error.to_string())?;
+    let page = surface.page(app.config().product_name.as_deref().unwrap_or("Nessa"));
+    let window = WebviewWindowBuilder::new(app, surface.label(), WebviewUrl::App(page.into()))
+        .title("Nessa")
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .accept_first_mouse(true)
+        .visible(false)
+        .inner_size(frame.width, frame.height)
+        .position(frame.x, frame.y)
+        .build()
+        .map_err(|error| error.to_string())?;
     if let Surface::Target = surface {
         window
             .set_ignore_cursor_events(true)

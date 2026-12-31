@@ -7,15 +7,15 @@ summary: Which sync failures keep the copy, which drop the connection, and who i
 parent: sync
 sourceRevision: "9309b6d3f9c775090b8de84f9dbedd744dba2e38"
 sources:
-  - crates/nessa-client-core/src/read_only_sync/application/driver.rs
-  - crates/nessa-client-core/src/read_only_sync/application/follow.rs
-  - crates/nessa-client-core/src/read_only_sync/application/device.rs
-  - crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/session.rs
-  - crates/nessa-client-core/src/retained.rs
-  - crates/nessa-client-core/src/retained/carrier/grant_backfill.rs
-  - crates/nessa-client-core/src/read_only_sync/infrastructure/cache/grants.rs
+  - crates/nessa-sync-client/src/read_only_sync/application/driver.rs
+  - crates/nessa-sync-client/src/read_only_sync/application/follow.rs
+  - crates/nessa-sync-client/src/read_only_sync/application/device.rs
+  - crates/nessa-sync-client/src/read_only_sync/infrastructure/gateway/session.rs
+  - crates/nessa-sync-client/src/retained.rs
+  - crates/nessa-sync-client/src/retained/carrier/grant_backfill.rs
+  - crates/nessa-sync-client/src/read_only_sync/infrastructure/cache/grants.rs
   - crates/nessa-peer-gateways/src/infrastructure/poller.rs
-  - crates/nessa-client-core/src/read_only_sync/infrastructure/measure.rs
+  - crates/nessa-sync-client/src/read_only_sync/infrastructure/measure.rs
 diagramLinks: {}
 ---
 
@@ -143,4 +143,4 @@ Grant frames queued on the session are capped (`QUEUED_GRANT_FRAMES` 8, `QUEUED_
 
 ## Further reading
 
-[Follow loop](../../../../crates/nessa-client-core/src/read_only_sync/application/follow.rs) · [Session retention](../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/session.rs) · [Peer poller](../../../../crates/nessa-peer-gateways/src/infrastructure/poller.rs)
+[Follow loop](../../../../crates/nessa-sync-client/src/read_only_sync/application/follow.rs) · [Session retention](../../../../crates/nessa-sync-client/src/read_only_sync/infrastructure/gateway/session.rs) · [Peer poller](../../../../crates/nessa-peer-gateways/src/infrastructure/poller.rs)

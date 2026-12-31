@@ -313,6 +313,30 @@ export async function answersQuestionsOnTheMessageBox(
       assert.match(reply, /pie/)
       await card.waitFor({ state: "detached", timeout: STEP_MS })
       await waiting.waitFor({ state: "detached", timeout: STEP_MS })
+      const kept = panel.locator("[data-answered-question]")
+      const options = ["Saturday", "Sunday", "The sea", "The hills", "Soup", "Pie"]
+      const picked = new Set(["Sunday", "The hills", "Pie"])
+      const everyOption = options.map((name) =>
+        picked.has(name) ? `${name}, picked` : name,
+      )
+      await kept.waitFor({ timeout: STEP_MS })
+      assert.deepEqual(await kept.locator("li").allTextContents(), everyOption)
+
+      await context.world.server.restart()
+      const saved = await waitFor(
+        async () =>
+          (await context.people.owner.app()).sessions.get({
+            sessionId: conversationId,
+          }),
+        (view) =>
+          view.messages.some((message) =>
+            message.parts.some((part) => part.answered?.choices.length === 3),
+          ),
+        abort,
+        "the answered questions to be read back after a restart",
+      )
+      assert.ok(saved)
+      await kept.waitFor({ timeout: STEP_MS })
       assert.equal((await panel.locator(PANEL_COMPOSER).innerText()).trim(), "")
     },
     "claude",

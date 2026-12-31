@@ -63,7 +63,7 @@ for draining writes or stopping workers.
 
 ## Rust device client
 
-`nessa-client-core::composition` composes the standalone retained-sync example:
+`nessa-sync-client::composition` composes the standalone retained-sync example:
 private profile, private enrollment state, enrollment client, protected session,
 and one cache. `composition::clock` supplies a wall clock through Auth's `Clock`
 for cache observations and a separate monotonic clock through

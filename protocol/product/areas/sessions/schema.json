@@ -6974,8 +6974,8 @@
     },
     "SessionNoticeKind": {
       "type": "string",
-      "enum": ["review", "hook", "deadline"],
-      "description": "Which local decision a notice records. review is a declined review. hook is a permission-review hook that stopped the turn or closed the session. deadline is a deadline that settled its review. The three may share one decimal id."
+      "enum": ["review", "hook", "deadline", "question"],
+      "description": "Which local decision a notice records. review is a declined review. hook is a permission-review hook that stopped the turn or closed the session. deadline is a deadline that settled its review. question is a question of the agent's that a person answered or declined. The four may share one decimal id."
     },
     "SessionSkippedAsk": {
       "type": "object",
@@ -6998,6 +6998,37 @@
       },
       "required": ["toolId", "toolName"],
       "description": "The question nobody answered in time, which the deadline refused."
+    },
+    "SessionAnsweredAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "description": "The agent's own framing of why it asked."
+        },
+        "questions": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/SessionAsked"
+          },
+          "description": "What was asked, with every option it offered, in the order the agent asked it."
+        },
+        "choices": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/SessionQuestionChoice"
+          },
+          "description": "What the person chose. A question with no entry here, or with an empty one, was skipped; none at all is a person declining to answer."
+        }
+      },
+      "required": ["message", "questions", "choices"],
+      "description": "A question of the agent's that was answered or declined, as it was asked, with what was chosen. Here a key is a question's place among questions and a value is an option's place among its options, both from zero: they only join choices to what was offered, and are not the agent's own. Words that would not fit a view end in an ellipsis."
     },
     "SessionPart": {
       "type": "object",
@@ -7031,7 +7062,7 @@
           "maxLength": 20,
           "x-utf8MaxBytes": 20,
           "pattern": "^[1-9][0-9]{0,19}$|^$",
-          "description": "Decimal identity of a local notice; empty otherwise. A review notice uses the declined-review id. A hook notice and a deadline notice use the permission id. Those identities are independent, so one decimal may name each of them; noticeKind says which decision it is."
+          "description": "Decimal identity of a local notice; empty otherwise. A review notice uses the declined-review id. A hook notice and a deadline notice use the permission id. A question notice uses the place it was answered at in its turn, because an adapter may name a question in any words. Those identities are independent, so one decimal may name each of them; noticeKind says which decision it is."
         },
         "noticeKind": {
           "$ref": "#/$defs/SessionNoticeKind",
@@ -7040,6 +7071,10 @@
         "skipped": {
           "$ref": "#/$defs/SessionSkippedAsk",
           "description": "What was asked, on a deadline notice whose deadline refused it. Absent on every other part."
+        },
+        "answered": {
+          "$ref": "#/$defs/SessionAnsweredAsk",
+          "description": "What was asked and what was chosen, on a question notice. Absent on every other part."
         },
         "messageId": {
           "type": "string",

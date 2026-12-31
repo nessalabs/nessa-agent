@@ -134,16 +134,16 @@ test("a package only another member's features turn on is not this crate's, and 
 })
 
 test("the device client stays portable and cannot reach the gateway, including renamed transitive edges", () => {
-  assert.ok(PORTABLE_RUST_PACKAGES.includes("nessa-client-core"))
+  assert.ok(PORTABLE_RUST_PACKAGES.includes("nessa-sync-client"))
   const graph = metadata({
     portable: [["bridge", "bridge"]],
     bridge: [["gateway", "host"]],
   })
-  graph.packages.find((pkg) => pkg.name === "portable").name = "nessa-client-core"
+  graph.packages.find((pkg) => pkg.name === "portable").name = "nessa-sync-client"
   graph.packages.find((pkg) => pkg.name === "host").name = "nessa-server"
-  assert.deepEqual(rustDependencyGraphViolations(graph, ["nessa-client-core"], {}), [])
+  assert.deepEqual(rustDependencyGraphViolations(graph, ["nessa-sync-client"], {}), [])
   assert.match(
-    rustDependencyGraphViolations(graph, ["nessa-client-core"], PACKAGE_DENYLISTS)[0],
+    rustDependencyGraphViolations(graph, ["nessa-sync-client"], PACKAGE_DENYLISTS)[0],
     /reaches denied package "nessa-server"/,
   )
 })
@@ -160,7 +160,7 @@ test("[DATA-001|test|client-builds-no-postgres] the client stores its tables wit
       },
     )
   const postgres = /^(?:nessa-postgres|tokio-postgres) /m
-  assert.match(tree("nessa-client-core"), /^nessa-data /m)
-  assert.doesNotMatch(tree("nessa-client-core"), postgres)
+  assert.match(tree("nessa-sync-client"), /^nessa-data /m)
+  assert.doesNotMatch(tree("nessa-sync-client"), postgres)
   assert.match(tree("nessa-server"), postgres)
 })

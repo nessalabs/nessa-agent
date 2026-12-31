@@ -42,6 +42,9 @@ const settingsParts = {
     follow: () => {
       throw new Error("No artifact is followed here")
     },
+    followKeptPages: () => {
+      throw new Error("No kept page is followed here")
+    },
   },
   window: {
     ...describedCalls.window,
@@ -392,7 +395,11 @@ function fixtureCalls(
     ...settingsParts,
     ...calls,
     ...client,
-    artifacts: { ...calls.artifacts, follow: settingsParts.artifacts.follow },
+    artifacts: {
+      ...calls.artifacts,
+      follow: settingsParts.artifacts.follow,
+      followKeptPages: settingsParts.artifacts.followKeptPages,
+    },
     records: settingsParts.records,
     workflows: { ...settingsParts.workflows, ...calls.workflows },
     issues: { ...calls.issues, follow: settingsParts.issues.follow },

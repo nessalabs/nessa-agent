@@ -24,7 +24,7 @@ tracing = "0.1"
 
 [dev-dependencies]
 base64 = "0.22"
-nessa-client-core = { path = "../nessa-client-core", default-features = false }
+nessa-sync-client = { path = "../nessa-sync-client", default-features = false }
 nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
 nessa-sandbox = { path = "../nessa-sandbox" }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }

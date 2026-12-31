@@ -1,7 +1,7 @@
 export const DATABASE_FREE_CRATES = Object.freeze(["nessa-session-records"])
 
 export const STORE_FREE_CRATES = Object.freeze({
-  "nessa-client-core": Object.freeze(["nessa-session-store", "nessa-sdk"]),
+  "nessa-sync-client": Object.freeze(["nessa-session-store", "nessa-sdk"]),
 })
 
 const DATABASES = new Set([

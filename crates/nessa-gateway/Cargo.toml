@@ -55,7 +55,7 @@ nessa-protocol = { path = "../nessa-protocol" }
 nessa-projection = { path = "../nessa-projection" }
 # A peer gateway dials another gateway as a client (ADR 483, amended for slice
 # H of ADR 252). Without the example's command line.
-nessa-client-core = { path = "../nessa-client-core", default-features = false }
+nessa-sync-client = { path = "../nessa-sync-client", default-features = false }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-session-records = { path = "../nessa-session-records" }
@@ -121,7 +121,7 @@ nessa-data = { path = "../nessa-data", features = ["encryption"] }
 # Cancel actual HTTP service futures at a deterministic command-storage gate.
 tower = { version = "0.5", features = ["util"] }
 # Online process tests drive the example's command entry point.
-nessa-client-core = { path = "../nessa-client-core", features = ["cli"] }
+nessa-sync-client = { path = "../nessa-sync-client", features = ["cli"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 # Lets the gateway's tests watch a peer's read cycles and slow its audit writer.
 nessa-peer-gateways = { path = "../nessa-peer-gateways", features = ["test-support"] }

@@ -19,7 +19,13 @@ export function parseCrateSizeBudgets(rawText, label = CRATE_SIZE_BUDGETS) {
   })
 }
 
-export function crateSizeFailures(sizes, budgets, manifests = new Map(), base = null) {
+export function crateSizeFailures(
+  sizes,
+  budgets,
+  manifests = new Map(),
+  base = null,
+  renames = null,
+) {
   if (!isPlainObject(budgets)) {
     return [
       `${CRATE_SIZE_BUDGETS}: must be a JSON object mapping crate names to positive whole-number line limits`,
@@ -80,6 +86,7 @@ export function crateSizeFailures(sizes, budgets, manifests = new Map(), base = 
       budgetPath: CRATE_SIZE_BUDGETS,
       defaultLimit: CRATE_SIZE_LIMIT,
       subject: "crate",
+      renames,
     }),
   )
   return failures

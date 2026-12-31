@@ -1167,7 +1167,7 @@ test("the eval checks job uses the shared eval-world setup and runs each check o
     )
   assert.match(
     readFileSync(".github/actions/eval-fixtures/action.yml", "utf8"),
-    /cargo build -p nessa-client-core --example read_only_sync/,
+    /cargo build -p nessa-sync-client --example read_only_sync/,
   )
   assert.doesNotMatch(checks, /pnpm test:e2e:stress -- /)
   for (const check of ["--only GHACCT-001", "pnpm test:e2e:chaos"])

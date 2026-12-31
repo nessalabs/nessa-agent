@@ -795,7 +795,8 @@ export function transcriptFrom(
           runs.push({ id: replyId(latest.turnId), joined: before, parts })
         }
         for (const part of run.parts) {
-          if (part.kind === "text" || part.kind === "local_notice") {
+          if (part.answered) parts.push({ kind: "answered", ask: part.answered })
+          else if (part.kind === "text" || part.kind === "local_notice") {
             const last = parts.length > attemptStart ? parts[parts.length - 1] : undefined
             if (
               part.kind === "text" &&

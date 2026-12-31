@@ -1,5 +1,6 @@
 mod artifact;
 mod issues;
+mod kept_pages;
 mod records;
 mod workflows;
 
@@ -9,12 +10,12 @@ use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_app_package::RecordPrefix;
 use nessa_chat_artifacts::ChatArtifacts;
 use nessa_contract_work::methods::names::{
-    ARTIFACTS_FOLLOW, ISSUES_FOLLOW, RECORDS_FOLLOW, WORKFLOWS_FOLLOW_LIST,
+    ARTIFACTS_FOLLOW, ISSUES_FOLLOW, KEPT_PAGES_FOLLOW, RECORDS_FOLLOW, WORKFLOWS_FOLLOW_LIST,
     WORKFLOW_RUNS_FOLLOW_LIST, WORKFLOW_RUNS_FOLLOW_VIEW,
 };
 use nessa_contract_work::shapes::{
-    ArtifactsFollowParams, IssuesFollowParams, RecordsFollowParams, WorkflowRunsFollowListParams,
-    WorkflowRunsFollowViewParams, WorkflowsFollowListParams,
+    ArtifactsFollowParams, IssuesFollowParams, KeptPagesFollowParams, RecordsFollowParams,
+    WorkflowRunsFollowListParams, WorkflowRunsFollowViewParams, WorkflowsFollowListParams,
 };
 use nessa_gateway_frame::{none_is_null, FollowAsk, OpensFollows, ReadyFollow};
 use nessa_issues::application::IssuesService;
@@ -29,12 +30,14 @@ pub use issues::{
     IssueBoardAccess, IssueFollowUnavailable, Issues, IssuesFollowBoard, IssuesFollowDoor,
     ProviderNotKnown,
 };
+pub use kept_pages::{KeptPages, KeptPagesCheck};
 pub use records::{Records, RecordsFollowDoor};
 pub use workflows::{Workflows, WorkflowsOwner, WorkflowsPicture, WorkflowsView};
 
 const METHODS: &[&str] = &[
     ARTIFACTS_FOLLOW,
     ISSUES_FOLLOW,
+    KEPT_PAGES_FOLLOW,
     RECORDS_FOLLOW,
     WORKFLOWS_FOLLOW_LIST,
     WORKFLOW_RUNS_FOLLOW_LIST,
@@ -92,6 +95,18 @@ impl OpensFollows for WorkFollows {
                     source,
                     check,
                 ))
+            }
+            KEPT_PAGES_FOLLOW => {
+                let follow: KeptPagesFollowParams = params(&ask.params)?;
+                if ask.app.is_some() {
+                    return Err(SharedRefusal::NotAllowed.code());
+                }
+                let artifacts = self.artifacts.clone();
+                let source = artifacts
+                    .and_then(KeptPages::new)
+                    .ok_or_else(|| SharedRefusal::NotSupported.code())?;
+                let check = KeptPagesCheck(self.artifact_door.clone());
+                Ok(ReadyFollow::guarded(follow.follow_id, None, source, check))
             }
             RECORDS_FOLLOW => {
                 none_is_null(&ask.params, &["after", "prefix"])?;
