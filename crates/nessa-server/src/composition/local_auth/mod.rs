@@ -1797,6 +1797,7 @@ pub(super) async fn product_state(
         vault.vault.clone(),
         github_answered,
         workflows.clone(),
+        super::definitions::compose(namespace),
     );
     product = product.with_areas(work.routes);
     let kept_vault = vault.vault.clone();

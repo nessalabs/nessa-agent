@@ -65,6 +65,7 @@ export type PreviewPaneAction =
   | { kind: "navigate"; url: string }
   | { kind: "place"; bounds: PreviewBounds | null }
   | { kind: "snapshot"; full?: boolean }
+  | { kind: "point"; on: boolean; keep: readonly string[]; taken: string | null }
   | { kind: "zoom"; factor: number }
   | { kind: "popup"; id: number; act: PopupAct }
   | {
@@ -275,6 +276,25 @@ export interface HostCommands {
     result: HostScreenAnswer
     role: "panel"
   }
+  panel_watch_begin: { args: undefined; result: PanelHandoff; role: "panel" }
+  panel_page_draw: { args: PanelPageDraw; result: void; role: "panel" }
+  panel_watch_put_back: { args: { from: number }; result: void; role: "panel" }
+  panel_page_gone: {
+    args: { from: number; mount: number; number: number }
+    result: void
+    role: "panel"
+  }
+  panel_page_keep: {
+    args: { from: number; number: number; copy: string }
+    result: void
+    role: "panel"
+  }
+  panel_page_answer: {
+    args: { from: number; number: number }
+    result: void
+    role: "panel"
+  }
+  panel_page_try: { args: { from: number; name: string }; result: void; role: "panel" }
   screen_click: {
     args: {
       turn: string
@@ -491,6 +511,25 @@ export interface HostAsk {
   readonly screen: { readonly app: string } | null
 }
 
+export interface PanelHandoff {
+  readonly window: number
+  readonly copy: string | null
+  readonly stopped: readonly string[]
+}
+
+export type PanelPageDraw = {
+  from: number
+  mount: number
+  name: string
+  number: number
+  copy: string
+}
+
+export interface PanelAsk {
+  readonly window: number
+  readonly number: number
+}
+
 export type HostCommandName = keyof HostCommands
 export type HostCommandArgs<K extends HostCommandName> = HostCommands[K]["args"]
 export type HostCommandResult<K extends HostCommandName> = HostCommands[K]["result"]
@@ -499,6 +538,7 @@ export interface HostEvents {
   "nessa://toggle-surface": void
   "nessa://menu-shortcut": unknown
   "nessa://summoned": boolean
+  "nessa://panel-ask": PanelAsk
   "nessa://focus-composer": void
   "nessa://panel-sized": PanelSize
   "nessa://resize-started": void

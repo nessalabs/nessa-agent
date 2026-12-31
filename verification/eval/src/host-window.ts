@@ -9,7 +9,7 @@ export const HOST_PAGE = "/desktop.html"
 
 const SANDBOX_PROXY = "http://nessa-sandbox.localhost/proxy.html"
 
-async function serveAppSandbox(page: Page): Promise<void> {
+export async function serveAppSandbox(page: Page): Promise<void> {
   await page.route(SANDBOX_PROXY, (route) =>
     route.fulfill({
       contentType: "text/html; charset=utf-8",

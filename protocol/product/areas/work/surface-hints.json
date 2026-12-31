@@ -358,5 +358,33 @@
   "workflowRuns.retry": {
     "readOnly": false,
     "destructive": false
+  },
+  "definitions.list": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "definitions.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "definitions.listVersions": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "definitions.convert": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "definitions.save": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "definitions.setInUse": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "definitions.setArchived": {
+    "readOnly": false,
+    "destructive": false
   }
 }

@@ -188,16 +188,7 @@ fn watch_background(webview: &gtk::Widget) {
     use gtk::gdk;
     use gtk::glib::{Cast, Propagation};
     use gtk::prelude::*;
-    use std::cell::Cell;
     use webkit2gtk::WebViewExt;
-
-    thread_local! {
-        static HOOKED: Cell<bool> = const { Cell::new(false) };
-    }
-    if HOOKED.with(Cell::get) {
-        return;
-    }
-    HOOKED.with(|flag| flag.set(true));
 
     let clear = gdk::RGBA::new(0.0, 0.0, 0.0, 0.0);
     webview.connect_draw(move |webview, _| {

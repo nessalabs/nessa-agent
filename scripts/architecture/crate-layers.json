@@ -43,11 +43,23 @@
     "nessa-auth-core": {
       "layer": "domain"
     },
+    "nessa-definitions-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-bookmarks-core": {
       "layer": "domain",
       "only": []
     },
     "nessa-reminders-core": {
+      "layer": "domain",
+      "only": []
+    },
+    "nessa-panel-watch-core": {
+      "layer": "domain",
+      "only": []
+    },
+    "nessa-permission-grant-core": {
       "layer": "domain",
       "only": []
     },
@@ -555,6 +567,10 @@
     "nessa-auth-adapters": {
       "layer": "adapters"
     },
+    "nessa-definitions": {
+      "layer": "use cases",
+      "only": ["nessa-agent-domain", "nessa-definitions-core", "nessa-product-values"]
+    },
     "nessa-bookmarks": {
       "layer": "use cases",
       "only": ["nessa-bookmarks-core"]
@@ -581,6 +597,16 @@
       "layer": "adapters",
       "only": [
         "nessa-bookmarks",
+        "nessa-cedar",
+        "nessa-data",
+        "nessa-telemetry",
+        "nessa-timer"
+      ]
+    },
+    "nessa-definitions-store": {
+      "layer": "adapters",
+      "only": [
+        "nessa-definitions",
         "nessa-cedar",
         "nessa-data",
         "nessa-telemetry",
@@ -723,6 +749,10 @@
     "nessa-gateway-sessions": {
       "layer": "adapters",
       "area": "sessions"
+    },
+    "nessa-gateway-definitions": {
+      "layer": "adapters",
+      "area": "work"
     },
     "nessa-gateway-timers": {
       "layer": "adapters",

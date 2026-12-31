@@ -59,6 +59,9 @@ nessa-gateway-simulators = { path = "../nessa-gateway-simulators" }
 nessa-gateway-chat-work = { path = "../nessa-gateway-chat-work" }
 nessa-gateway-project-files = { path = "../nessa-gateway-project-files" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
+nessa-definitions = { path = "../nessa-definitions" }
+nessa-definitions-store = { path = "../nessa-definitions-store" }
+nessa-gateway-definitions = { path = "../nessa-gateway-definitions" }
 nessa-gateway-timers = { path = "../nessa-gateway-timers" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
 nessa-product-values = { path = "../nessa-product-values" }

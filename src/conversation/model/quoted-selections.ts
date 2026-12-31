@@ -1,10 +1,13 @@
-export interface QuotedSelection {
-  readonly id: string
+export interface QuotedPassage {
   readonly quote: string
   readonly comment: string
+  readonly kind?: "element"
 }
 
-export type QuotedPassage = Omit<QuotedSelection, "id">
+export interface QuotedSelection extends QuotedPassage {
+  readonly id: string
+  readonly pictureId?: string
+}
 
 export interface QuotedSelectionLimits {
   readonly quotes: number
@@ -22,8 +25,12 @@ export const QUOTED_SELECTION_LIMITS: QuotedSelectionLimits = {
 
 export type QuotedSelectionRefusal = "empty" | "too-many" | "too-long"
 
-const OPEN = "<chat-quote>"
-const CLOSE = "</chat-quote>"
+type PassageTag = "chat-quote" | "page-element"
+
+const OPENINGS: ReadonlyMap<string, PassageTag> = new Map([
+  ["<chat-quote>", "chat-quote"],
+  ["<page-element>", "page-element"],
+])
 const CLIPPED = "…"
 
 const encoder = new TextEncoder()
@@ -48,10 +55,15 @@ export function quotedPassageOf(
   quote: string,
   comment: string,
   limits: QuotedSelectionLimits = QUOTED_SELECTION_LIMITS,
+  kind?: QuotedPassage["kind"],
 ): QuotedPassage | null {
   const passage = clipped(lines(quote).trim(), limits.quoteBytes)
   if (passage === "") return null
-  return { quote: passage, comment: clipped(lines(comment).trim(), limits.commentBytes) }
+  return {
+    quote: passage,
+    comment: clipped(lines(comment).trim(), limits.commentBytes),
+    ...(kind ? { kind } : {}),
+  }
 }
 
 export function quotedCommentFits(
@@ -112,26 +124,25 @@ export function quotedSelectionRefusal(
   return null
 }
 
-const escapedClose = /^\\*<\/chat-quote>$/
-const escapedOpen = /^\\*<chat-quote>$/
+const unescaped = (line: string) => line.replace(/^\\+/, "")
+const closes = (line: string, tag: PassageTag) => unescaped(line) === `</${tag}>`
+const opens = (line: string) => OPENINGS.has(unescaped(line))
 
 function block(passage: QuotedPassage): string {
+  const tag: PassageTag = passage.kind === "element" ? "page-element" : "chat-quote"
   const quoted = passage.quote
     .split("\n")
     .map((line) => (line === "" ? ">" : `> ${line}`))
   const said = passage.comment.trim()
   const comment = said
-    ? [
-        "",
-        ...said.split("\n").map((line) => (escapedClose.test(line) ? `\\${line}` : line)),
-      ]
+    ? ["", ...said.split("\n").map((line) => (closes(line, tag) ? `\\${line}` : line))]
     : []
-  return [OPEN, ...quoted, ...comment, CLOSE].join("\n")
+  return [`<${tag}>`, ...quoted, ...comment, `</${tag}>`].join("\n")
 }
 
 export function unquotedMessageText(text: string): string {
   const [first = "", ...rest] = text.split("\n")
-  return escapedOpen.test(first) ? [`\\${first}`, ...rest].join("\n") : text
+  return opens(first) ? [`\\${first}`, ...rest].join("\n") : text
 }
 
 export function quotedMessageText(
@@ -153,12 +164,14 @@ const quoteLine = /^>(?: ([^]*))?$/
 export function quotedMessageOf(message: string): QuotedMessage | null {
   const end = message.indexOf("\n")
   const opening = end === -1 ? message : message.slice(0, end)
-  if (opening !== OPEN && !(opening.startsWith("\\") && escapedOpen.test(opening)))
-    return null
+  if (!opens(opening)) return null
   const all = message.split("\n")
   const passages: QuotedPassage[] = []
   let at = 0
-  while (all[at] === OPEN) {
+  while (true) {
+    const tag = OPENINGS.get(all[at])
+    if (!tag) break
+    const close = `</${tag}>`
     let line = at + 1
     const quoted: string[] = []
     for (; line < all.length; line += 1) {
@@ -170,14 +183,18 @@ export function quotedMessageOf(message: string): QuotedMessage | null {
     const comment: string[] = []
     if (all[line] === "") {
       line += 1
-      for (; line < all.length && all[line] !== CLOSE; line += 1) {
+      for (; line < all.length && all[line] !== close; line += 1) {
         const text = all[line]
-        comment.push(escapedClose.test(text) ? text.slice(1) : text)
+        comment.push(closes(text, tag) ? text.slice(1) : text)
       }
       if (comment.length === 0) return null
     }
-    if (all[line] !== CLOSE) return null
-    passages.push({ quote: quoted.join("\n"), comment: comment.join("\n") })
+    if (all[line] !== close) return null
+    passages.push({
+      quote: quoted.join("\n"),
+      comment: comment.join("\n"),
+      ...(tag === "page-element" ? { kind: "element" as const } : {}),
+    })
     at = line + 1
     if (at === all.length) break
     if (all[at] !== "") return null
@@ -186,10 +203,14 @@ export function quotedMessageOf(message: string): QuotedMessage | null {
   }
   const rest = all.slice(at)
   const [first = "", ...after] = rest
-  const escaped = first.startsWith("\\") && escapedOpen.test(first)
+  const escaped = first.startsWith("\\") && opens(first)
   if (passages.length === 0 && !escaped) return null
   const text = escaped ? [first.slice(1), ...after].join("\n") : rest.join("\n")
   return { passages, text }
+}
+
+export function passageLine({ quote, kind }: QuotedPassage): string {
+  return kind === "element" ? quote.split("\n")[0] : quote
 }
 
 export function quotedMessageLine(message: string): string {
@@ -197,5 +218,5 @@ export function quotedMessageLine(message: string): string {
   if (!quoted) return message
   if (quoted.text) return quoted.text
   const [first] = quoted.passages
-  return first ? first.comment || first.quote : ""
+  return first ? first.comment || passageLine(first) : ""
 }

@@ -161,6 +161,7 @@ import {
   monotonicWallClock,
   sha256Digest,
   type HeldFileReader,
+  type PageReader,
 } from "../conversation"
 import { monotonicElapsed } from "../clock"
 import { drawOnCanvas } from "./simulators/adapters/browser/phone-picture"
@@ -223,6 +224,7 @@ import {
   rememberedFilter,
   rememberedPins,
   heldFilesGateway,
+  pageReader,
   artifactChangeHub,
   type ArtifactFollowClient,
   artifactsGateway,
@@ -323,6 +325,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly voiceKey: WatchedVoiceKey | undefined
   readonly vault: VaultSource | undefined
   readonly heldFiles: HeldFileReader
+  readonly readPage: PageReader
   readonly subagents: SubagentSource
   readonly decisions: DecisionSource | undefined
   readonly decisionInsights: DecisionInsightsSource | undefined
@@ -736,6 +739,7 @@ export function createDesktopDependencies(
         if (text === undefined) throw new HeldFileReadError("not-held")
         return new Blob([text], { type: file.mediaType })
       }
+  const readPage = pageReader(heldFiles, chats)
   const artifacts = source
     ? artifactsGateway(
         async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
@@ -1306,6 +1310,7 @@ export function createDesktopDependencies(
     setups: gatewaySetups ?? samples?.setups,
     chatFacts,
     heldFiles,
+    readPage,
   }
 }
 

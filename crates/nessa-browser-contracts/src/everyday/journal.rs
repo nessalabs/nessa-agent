@@ -1,9 +1,11 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 
-pub(in crate::preview_pane) const MAX_VISITS: usize = 2_000;
+/// The most visits a journal keeps; the oldest leave first.
+pub const MAX_VISITS: usize = 2_000;
 
-pub(in crate::preview_pane) const PAGE: usize = 200;
+/// The most rows one listing answers.
+pub const PAGE: usize = 200;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Visit {
@@ -13,42 +15,58 @@ struct Visit {
     at: u64,
 }
 
+/// The pages a person visited, oldest first.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(in crate::preview_pane) struct Journal {
+pub struct Journal {
     visits: Vec<Visit>,
     next: u64,
 }
 
+/// A visited page offered for an address being typed.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VisitWire {
+    /// The page's address.
     pub url: String,
+    /// The page's title, or empty.
     pub title: String,
 }
 
+/// One visit as the history page lists it.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VisitRowWire {
+    /// Names this visit when it is forgotten.
     pub id: String,
+    /// The page's address.
     pub url: String,
+    /// The page's title, or empty.
     pub title: String,
+    /// When it was visited.
     pub at: u64,
 }
 
+/// What a search answers.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(in crate::preview_pane) struct Found {
+pub struct Found {
+    /// The newest pages found.
     pub visits: Vec<VisitWire>,
+    /// How many more pages matched.
     pub omitted: usize,
 }
 
+/// One page of a listing.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(in crate::preview_pane) struct Listed {
+pub struct Listed {
+    /// The rows, newest first.
     pub rows: Vec<VisitRowWire>,
+    /// Whether older rows matched too.
     pub more: bool,
 }
 
 impl Journal {
-    pub(in crate::preview_pane) fn visit(&mut self, url: &str, title: &str, at: u64) {
+    /// Adds a visit, or refreshes the newest one when it is the same page.
+    pub fn visit(&mut self, url: &str, title: &str, at: u64) {
         if let Some(last) = self.visits.last_mut() {
             if last.url == url {
                 last.at = last.at.max(at);
@@ -71,7 +89,8 @@ impl Journal {
         }
     }
 
-    pub(in crate::preview_pane) fn retitle(&mut self, url: &str, title: &str) -> bool {
+    /// Gives the newest visit to `url` its title. True when that changed it.
+    pub fn retitle(&mut self, url: &str, title: &str) -> bool {
         if title.is_empty() {
             return false;
         }
@@ -84,7 +103,8 @@ impl Journal {
         }
     }
 
-    pub(in crate::preview_pane) fn title(&self, url: &str) -> Option<&str> {
+    /// The title last known for `url`.
+    pub fn title(&self, url: &str) -> Option<&str> {
         self.visits
             .iter()
             .rev()
@@ -92,7 +112,8 @@ impl Journal {
             .map(|visit| visit.title.as_str())
     }
 
-    pub(in crate::preview_pane) fn search(&self, query: &str, limit: usize) -> Found {
+    /// The newest distinct pages that match `query`, at most `limit`. O(visits × distinct pages).
+    pub fn search(&self, query: &str, limit: usize) -> Found {
         let needle = query.trim().to_lowercase();
         let mut seen: Vec<&str> = Vec::new();
         let mut visits = Vec::new();
@@ -117,7 +138,8 @@ impl Journal {
         Found { visits, omitted }
     }
 
-    pub(in crate::preview_pane) fn list(&self, query: &str, before: Option<u64>) -> Listed {
+    /// Up to [`PAGE`] visits that match `query`, newest first, older than `before`. O(visits).
+    pub fn list(&self, query: &str, before: Option<u64>) -> Listed {
         let needle = query.trim().to_lowercase();
         let mut rows = Vec::new();
         let mut more = false;
@@ -142,17 +164,20 @@ impl Journal {
         Listed { rows, more }
     }
 
-    pub(in crate::preview_pane) fn forget(&mut self, id: u64) -> bool {
+    /// Removes one visit. True when it was there.
+    pub fn forget(&mut self, id: u64) -> bool {
         let before = self.visits.len();
         self.visits.retain(|visit| visit.id != id);
         self.visits.len() != before
     }
 
-    pub(in crate::preview_pane) fn clear(&mut self) {
+    /// Removes every visit.
+    pub fn clear(&mut self) {
         self.visits.clear();
     }
 
-    pub(in crate::preview_pane) fn export(&self) -> Value {
+    /// The journal as saved.
+    pub fn export(&self) -> Value {
         json!({
             "next": self.next,
             "visits": self.visits.iter().map(|visit| json!({
@@ -164,7 +189,8 @@ impl Journal {
         })
     }
 
-    pub(in crate::preview_pane) fn restore(
+    /// Reads a saved journal back, leaving out rows that are not valid.
+    pub fn restore(
         value: &Value,
         valid_url: impl Fn(&str) -> bool,
         clean_title: impl Fn(&str) -> String,
@@ -203,11 +229,6 @@ impl Journal {
         let newest = journal.visits.last().map_or(0, |visit| visit.id);
         journal.next = saved.max(newest);
         journal
-    }
-
-    #[cfg(test)]
-    pub(in crate::preview_pane) fn len(&self) -> usize {
-        self.visits.len()
     }
 }
 
