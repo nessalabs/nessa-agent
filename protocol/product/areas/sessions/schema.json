@@ -8577,8 +8577,8 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["message", "timer", "key", "page", "checks", "figure"],
-          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure."
+          "enum": ["message", "timer", "key", "page", "checks", "figure", "weather", "flight"],
+          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure; weather carries weather; flight carries flight."
         },
         "message": {
           "$ref": "#/$defs/SessionMessageDraft",
@@ -8607,6 +8607,14 @@
         "figure": {
           "$ref": "#/$defs/SessionFigureFacts",
           "description": "For kind figure."
+        },
+        "weather": {
+          "$ref": "#/$defs/SessionWeather",
+          "description": "For kind weather."
+        },
+        "flight": {
+          "$ref": "#/$defs/SessionFlight",
+          "description": "For kind flight."
         },
         "actions": {
           "type": "array",
@@ -8682,6 +8690,139 @@
         }
       },
       "required": ["value", "label"]
+    },
+    "SessionWeather": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The weather of one place over some hours, as the agent read it. A window works out from its own clock which hour it is and when it is over.",
+      "properties": {
+        "place": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-utf8MaxBytes": 160,
+          "description": "Where: Vancouver."
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["C", "F"],
+          "description": "What the temperatures are in."
+        },
+        "hours": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SessionWeatherHour"
+          },
+          "minItems": 2,
+          "maxItems": 8,
+          "description": "In order of time."
+        }
+      },
+      "required": ["place", "unit", "hours"]
+    },
+    "SessionWeatherHour": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One time of a weather card.",
+      "properties": {
+        "at": {
+          "type": "string",
+          "minLength": 25,
+          "maxLength": 25,
+          "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00[+-][0-9]{2}:[0-9]{2}$",
+          "description": "A whole hour on the clock of the place, with its offset."
+        },
+        "temperature": {
+          "type": "integer",
+          "minimum": -150,
+          "maximum": 150,
+          "description": "In whole degrees of the card's unit."
+        },
+        "sky": {
+          "type": "string",
+          "enum": ["clear", "cloudy", "drizzle", "rain", "heavy_rain", "snow"],
+          "description": "What it is like then."
+        }
+      },
+      "required": ["at", "temperature", "sky"]
+    },
+    "SessionFlight": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One flight, as the agent read it. A window works out the time left from its own clock, and never says it landed unless status does.",
+      "properties": {
+        "who": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-utf8MaxBytes": 160,
+          "description": "Who is on it, when it is not the person."
+        },
+        "number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12,
+          "x-utf8MaxBytes": 48,
+          "description": "The flight's number: AC 121."
+        },
+        "from": {
+          "$ref": "#/$defs/SessionAirport",
+          "description": "Where it leaves."
+        },
+        "to": {
+          "$ref": "#/$defs/SessionAirport",
+          "description": "Where it lands."
+        },
+        "departs": {
+          "type": "string",
+          "minLength": 25,
+          "maxLength": 25,
+          "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$",
+          "description": "When it leaves, on the clock there, with its offset."
+        },
+        "lands": {
+          "type": "string",
+          "minLength": 25,
+          "maxLength": 25,
+          "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$",
+          "description": "When it lands, on the clock there, with its offset."
+        },
+        "gate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12,
+          "x-utf8MaxBytes": 48,
+          "description": "The gate the person needs: B22."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["on_time", "delayed", "landed", "cancelled"],
+          "description": "How it stands."
+        }
+      },
+      "required": ["number", "from", "to", "departs", "lands", "status"]
+    },
+    "SessionAirport": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An airport of a flight card.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 3,
+          "pattern": "^[A-Z]{3}$",
+          "description": "Its three letters: YVR."
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-utf8MaxBytes": 160,
+          "description": "Its city."
+        }
+      },
+      "required": ["code", "city"]
     },
     "SessionPageAsk": {
       "type": "object",
