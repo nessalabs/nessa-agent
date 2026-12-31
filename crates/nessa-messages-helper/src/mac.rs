@@ -1,10 +1,13 @@
 use std::{
     env,
-    ffi::{c_char, c_int, CString},
+    ffi::{c_char, c_int, CString, OsStr},
     io,
-    os::unix::ffi::OsStrExt,
+    os::unix::{ffi::OsStrExt, process::parent_id},
+    path::Path,
     ptr,
 };
+
+use nessa_messages_helper::may_ask;
 
 const FOR_ITSELF: &str = "NESSA_MESSAGES_FOR_ITSELF";
 
@@ -13,6 +16,25 @@ extern "C" {
         attributes: *mut libc::posix_spawnattr_t,
         disclaim: c_int,
     ) -> c_int;
+}
+
+pub(crate) fn asked_by_nessa() -> Result<(), String> {
+    let own = env::current_exe()
+        .and_then(|own| own.canonicalize())
+        .map_err(|error| error.to_string())?;
+    let mut path = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    let parent = libc::c_int::try_from(parent_id()).map_err(|error| error.to_string())?;
+    let written =
+        unsafe { libc::proc_pidpath(parent, path.as_mut_ptr().cast(), path.len() as u32) };
+    let length = usize::try_from(written).unwrap_or(0);
+    let asker = Path::new(OsStr::from_bytes(&path[..length]))
+        .canonicalize()
+        .map_err(|error| error.to_string())?;
+    if may_ask(&asker, &own) {
+        Ok(())
+    } else {
+        Err(format!("only Nessa may ask, not {}", asker.display()))
+    }
 }
 
 pub(crate) fn answer_for_itself() -> Result<(), String> {

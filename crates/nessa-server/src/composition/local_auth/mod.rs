@@ -745,6 +745,7 @@ pub(super) async fn product_state(
     let secret_tools = super::secret_tools::SecretTools::new(named_secrets.clone());
     let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
     let reminders = super::reminders::compose(namespace);
+    let sent_texts = super::text_messages::sent(namespace);
     let chat_tools = super::chat_tools::ChatTools::open(namespace);
     #[cfg_attr(not(unix), allow(unused_mut))]
     let mut project_tools = super::project_tools::ProjectTools::default();
@@ -946,6 +947,7 @@ pub(super) async fn product_state(
                     thread_machine: config.thread_machine(),
                     workflow_tools: workflow_tools.clone(),
                     reminders: reminders.clone(),
+                    sent_texts: sent_texts.clone(),
                     chat_tools: chat_tools.clone(),
                     #[cfg(unix)]
                     project_tools: project_tools.clone(),
@@ -1265,7 +1267,7 @@ pub(super) async fn product_state(
         product = product.with_github(github.connections);
     }
     product = product.with_areas(super::machines_area::rented_machines(compute.clone()));
-    product = super::machines_area::of_this_mac(product, simulators, hosted.is_some());
+    product = super::machines_area::of_this_mac(product, simulators);
     let away_key_routes = super::away_keys::routes(
         away_keys,
         lent_keys,
@@ -1768,6 +1770,7 @@ pub(super) async fn product_state(
         Some(chat_tools.definitions_area.clone()),
     );
     product = product.with_areas(sessions);
+    product = super::text_messages::of_the_person(product, hosted.is_some(), sent_texts);
     #[cfg(unix)]
     let run_restart = Some(super::machines_area::run_restart(restart.clone()));
     #[cfg(not(unix))]
@@ -1974,6 +1977,7 @@ struct ConversationSettings {
     thread_machine: bool,
     workflow_tools: Arc<nessa_gateway_work::workflows::WorkflowTools>,
     reminders: Option<Arc<nessa_reminders::PeoplesReminders>>,
+    sent_texts: Option<Arc<nessa_messages_store::SentMessages>>,
     chat_tools: super::chat_tools::ChatTools,
     #[cfg(unix)]
     project_tools: super::project_tools::ProjectTools,
@@ -2086,6 +2090,7 @@ async fn conversations(
         thread_machine,
         workflow_tools,
         reminders,
+        sent_texts,
         chat_tools,
         project_tools,
         record_origin,
@@ -2855,7 +2860,10 @@ async fn conversations(
                 backoff: crate::conversation::application::FailureBackoff::default(),
             }),
             named_file_nudges: Some(named_file_nudges),
-            view_timers: super::view_timers::open(&root),
+            cards: nessa_conversation::application::CardsWiring::new(
+                super::view_timers::open(&root),
+                Some(super::text_messages::on_cards(sent_texts)),
+            ),
             agent_tool_audit: Some(agent_tool_audit),
             window_control_audit: Some(window_control_audit),
             screen_use_audit: Some(screen_use_audit),

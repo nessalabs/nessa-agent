@@ -176,6 +176,7 @@ pub mod names {
     pub const MESSAGES_GET_PERSON: &str = "messages.getPerson";
     pub const MESSAGES_LIST_TALKS: &str = "messages.listTalks";
     pub const MESSAGES_LIST: &str = "messages.list";
+    pub const MESSAGES_SEND: &str = "messages.send";
     pub const ALL: &[&str] = &[
         AGENT_ACCOUNTS_LIST,
         AGENT_ACCOUNTS_ADD,
@@ -346,6 +347,7 @@ pub mod names {
         MESSAGES_GET_PERSON,
         MESSAGES_LIST_TALKS,
         MESSAGES_LIST,
+        MESSAGES_SEND,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3522,6 +3524,23 @@ impl ErrorCode for MessagesListError {
         }
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MessagesSendError {
+    MessagesNotSent(shapes::MessagesNotSentDetails),
+}
+impl ErrorCode for MessagesSendError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::MessagesNotSent(_) => "messages_not_sent",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::MessagesNotSent(details) => Some(json!(details)),
+        }
+    }
+}
 pub struct AgentAccountsList;
 impl Method for AgentAccountsList {
     const NAME: &'static str = names::AGENT_ACCOUNTS_LIST;
@@ -5380,4 +5399,15 @@ impl Method for MessagesList {
     type Params = shapes::MessagesListParams;
     type Answer = shapes::MessageEntries;
     type Error = MessagesListError;
+}
+pub struct MessagesSend;
+impl Method for MessagesSend {
+    const NAME: &'static str = names::MESSAGES_SEND;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("messages.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(80000));
+    type Params = shapes::MessagesSendParams;
+    type Answer = shapes::MessageSent;
+    type Error = MessagesSendError;
 }

@@ -1,5 +1,12 @@
-import { createPeople, PeopleProvider, type KnownPerson } from "../../conversation"
-import type { AgentView } from "../../conversation"
+import { useState } from "react"
+import {
+  createPeople,
+  createSendings,
+  TextMessagesProvider,
+  type AgentView,
+  type KnownPerson,
+  type SendingEnded,
+} from "../../conversation"
 import { ChatPreview } from "./chat-preview"
 
 const words = {
@@ -30,6 +37,17 @@ const contacts: Record<string, KnownPerson> = {
 const people = createPeople((address) =>
   Promise.resolve(contacts[address] ?? { complete: true, names: [] }),
 )
+const endings: Record<string, SendingEnded> = {
+  refused: { kind: "notSent", why: "refused" },
+  unknown: { kind: "unknown" },
+}
+const sending: AgentView = {
+  ...written,
+  message: { ...words, address: "+16045550142" },
+  actions: written.actions?.map((action) =>
+    action.id === "send" ? { ...action, sends: true } : action,
+  ),
+}
 const goingTo = (address: string): AgentView => ({
   ...written,
   message: { ...words, address },
@@ -39,19 +57,27 @@ const views: Record<string, AgentView> = {
   known: goingTo("+16045550142"),
   stranger: goingTo("+16045550199"),
   shared: goingTo("+16045550177"),
+  refused: sending,
+  unknown: sending,
+  sent: { ...sending, state: "answered", pressed: "send" },
   answered: { ...written, state: "answered", pressed: "send", words: mine },
 }
 
 export function MessagePreview({ name }: { name: string }) {
   const view = (Object.hasOwn(views, name) && views[name]) || written
+  const ends = (Object.hasOwn(endings, name) && endings[name]) || {
+    kind: "sent",
+    text: written.message?.text ?? "",
+  }
+  const [sendings] = useState(() => createSendings(() => Promise.resolve(ends)))
   return (
-    <PeopleProvider value={people}>
+    <TextMessagesProvider value={{ people, sendings }}>
       <ChatPreview
         asked="tell Priya I’m running late"
         answered="Here is a message you can send."
         running={false}
         shows={{ views: [view] }}
       />
-    </PeopleProvider>
+    </TextMessagesProvider>
   )
 }

@@ -100,12 +100,18 @@ impl SessionSnapshot {
     /// view that is not here shows its agent's own. Linear in the
     /// conversation's turns.
     pub fn view_words(&self) -> HashMap<ViewId, &str> {
-        let last: HashMap<ViewId, Option<&str>> = self
-            .presses_at(ViewRecord::written_at)
-            .map(|(_, press)| (press.view(), press.words()))
-            .collect();
-        last.into_iter()
-            .filter_map(|(view, words)| Some((view, words?)))
+        self.last_presses()
+            .into_iter()
+            .filter_map(|(view, press)| Some((view, press.words()?)))
+            .collect()
+    }
+
+    /// The last press on what each view's agent last made of it, also once that
+    /// press's turn is over or the agent ended the view. Linear in the
+    /// conversation's turns.
+    pub fn last_presses(&self) -> HashMap<ViewId, &ViewPress> {
+        self.presses_at(ViewRecord::written_at)
+            .map(|(_, press)| (press.view(), press))
             .collect()
     }
 

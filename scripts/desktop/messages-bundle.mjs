@@ -17,7 +17,12 @@ export function messagesInfoPlist(nessa) {
       identifier: `${nessa.identifier}.messages`,
     },
     executable: MESSAGES_EXECUTABLE,
-    extraKeys: "<key>LSUIElement</key>\n  <true/>",
+    extraKeys: [
+      "<key>LSUIElement</key>",
+      "<true/>",
+      "<key>NSAppleEventsUsageDescription</key>",
+      "<string>Nessa Messages asks Messages to send a text when you press Send in Nessa.</string>",
+    ].join("\n  "),
   })
 }
 
@@ -54,6 +59,7 @@ export function assembleMessagesBundle({
       JSON.parse(readFileSync(join(tauri, "tauri.conf.json"), "utf8")),
     ),
     tauri,
+    entitlements: join(tauri, "Entitlements.messages.plist"),
     hardened: true,
     environment,
     run,

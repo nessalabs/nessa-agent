@@ -1,10 +1,11 @@
 ------------------------------ MODULE AgentView ------------------------------
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS Requests, MaxRevision
+CONSTANTS Requests, Sending, MaxRevision
 
 VARIABLES
   revision,
+  writtenAt,
   status,
   answeredBy,
   answers,
@@ -17,13 +18,14 @@ VARIABLES
   chat,
   gateway
 
-vars == <<revision, status, answeredBy, answers, everEnded, sent, receipt, admittedAt,
-          pressedOn, turn, chat, gateway>>
+vars == <<revision, writtenAt, status, answeredBy, answers, everEnded, sent, receipt,
+          admittedAt, pressedOn, turn, chat, gateway>>
 
 None == "none"
 
 Init ==
   /\ revision = 1
+  /\ writtenAt = 1
   /\ status = "open"
   /\ answeredBy = None
   /\ answers = [r \in Requests |-> 0]
@@ -41,6 +43,7 @@ PersonPresses(r) ==
   /\ \E seen \in 1..revision : sent' = [sent EXCEPT ![r] = seen]
   /\ UNCHANGED <<revision, status, answeredBy, answers, everEnded, receipt, admittedAt,
                  pressedOn, turn, chat, gateway>>
+  /\ UNCHANGED writtenAt
 
 Admit(r) ==
   /\ gateway = "up"
@@ -57,6 +60,7 @@ Admit(r) ==
   /\ answeredBy' = r
   /\ turn' = [turn EXCEPT ![r] = "owed"]
   /\ UNCHANGED <<revision, everEnded, sent, chat, gateway>>
+  /\ UNCHANGED writtenAt
 
 Refuse(r) ==
   /\ gateway = "up"
@@ -69,6 +73,7 @@ Refuse(r) ==
   /\ receipt' = [receipt EXCEPT ![r] = "changed"]
   /\ UNCHANGED <<revision, status, answeredBy, everEnded, sent, admittedAt,
                  pressedOn, turn, chat, gateway>>
+  /\ UNCHANGED writtenAt
 
 QueueOwedTurn(r) ==
   /\ gateway = "up"
@@ -77,6 +82,7 @@ QueueOwedTurn(r) ==
   /\ turn' = [turn EXCEPT ![r] = "queued"]
   /\ UNCHANGED <<revision, status, answeredBy, answers, everEnded, sent, receipt,
                  admittedAt, pressedOn, chat, gateway>>
+  /\ UNCHANGED writtenAt
 
 AgentChanges ==
   /\ gateway = "up"
@@ -84,6 +90,7 @@ AgentChanges ==
   /\ status # "ended"
   /\ revision < MaxRevision
   /\ revision' = revision + 1
+  /\ writtenAt' = revision'
   /\ status' = "open"
   /\ answeredBy' = None
   /\ UNCHANGED <<answers, everEnded, sent, receipt, admittedAt, pressedOn, turn, chat,
@@ -100,17 +107,19 @@ AgentEnds ==
   /\ answeredBy' = None
   /\ UNCHANGED <<answers, sent, receipt, admittedAt, pressedOn, turn, chat,
                  gateway>>
+  /\ UNCHANGED writtenAt
 
 TurnEnds(r) ==
   /\ gateway = "up"
   /\ turn[r] = "queued"
   /\ turn' = [turn EXCEPT ![r] = "over"]
   /\ IF answeredBy = r
-       THEN /\ status' = "open"
+       THEN /\ status' = IF r \in Sending THEN "sent" ELSE "open"
             /\ revision' = revision + 1
             /\ answeredBy' = None
        ELSE UNCHANGED <<status, revision, answeredBy>>
   /\ UNCHANGED <<answers, everEnded, sent, receipt, admittedAt, pressedOn, chat, gateway>>
+  /\ UNCHANGED writtenAt
 
 DeleteChat ==
   /\ gateway = "up"
@@ -122,18 +131,21 @@ DeleteChat ==
   /\ turn' = [r \in Requests |-> IF turn[r] = None THEN None ELSE "over"]
   /\ UNCHANGED <<revision, answers, sent, receipt, admittedAt, pressedOn,
                  gateway>>
+  /\ UNCHANGED writtenAt
 
 GatewayStops ==
   /\ gateway = "up"
   /\ gateway' = "down"
   /\ UNCHANGED <<revision, status, answeredBy, answers, everEnded, sent, receipt,
                  admittedAt, pressedOn, turn, chat>>
+  /\ UNCHANGED writtenAt
 
 GatewayStarts ==
   /\ gateway = "down"
   /\ gateway' = "up"
   /\ UNCHANGED <<revision, status, answeredBy, answers, everEnded, sent, receipt,
                  admittedAt, pressedOn, turn, chat>>
+  /\ UNCHANGED writtenAt
 
 Next ==
   \/ AgentChanges
@@ -158,8 +170,9 @@ Fairness ==
 Spec == Init /\ [][Next]_vars /\ Fairness
 
 TypeOK ==
+  /\ writtenAt \in 1..revision
   /\ revision \in 1..(MaxRevision + 2 * Cardinality(Requests))
-  /\ status \in {"open", "answered", "ended"}
+  /\ status \in {"open", "answered", "sent", "ended"}
   /\ answeredBy \in Requests \cup {None}
   /\ answers \in [Requests -> 0..2]
   /\ everEnded \in BOOLEAN
@@ -194,6 +207,10 @@ NothingRunsInADeletedChat ==
     /\ \A r \in Requests : turn[r] \in {None, "over"}
 
 OneAnswerPerPress == \A r \in Requests : answers[r] <= 1
+
+SentStaysClosed ==
+  \A r \in Sending :
+    status = "open" /\ receipt[r] = "accepted" => admittedAt[r] < writtenAt
 
 EndedStaysEnded == everEnded => status = "ended"
 

@@ -1,6 +1,8 @@
 use std::io::{self, Read, Write};
 
-use nessa_messages::{Behind, Chat, Library, Message, Missing, Part, Person, Refused, Which};
+use nessa_messages::{
+    Behind, Chat, Library, Message, Missing, Outcome, Part, Person, Refused, Sender, Which,
+};
 use serde::{Deserialize, Serialize};
 
 use super::MOST_ASKED;
@@ -12,6 +14,7 @@ pub enum Ask {
     Behind { address: String },
     Chats { unread: bool, most: usize },
     Messages(Which),
+    Send { to: String, text: String },
 }
 
 #[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -21,9 +24,15 @@ pub enum Answer {
     Behind(Result<Behind, Refused>),
     Chats(Result<(Vec<Chat>, bool), Refused>),
     Messages(Result<Part<Message>, Refused>),
+    Sent(Outcome),
 }
 
-pub fn answer(library: &dyn Library, input: impl Read, output: impl Write) -> io::Result<()> {
+pub fn answer(
+    library: &dyn Library,
+    sender: &dyn Sender,
+    input: impl Read,
+    output: impl Write,
+) -> io::Result<()> {
     let ask: Ask = serde_json::from_reader(input.take(MOST_ASKED))?;
     let answer = match ask {
         Ask::Missing => Answer::Missing(library.missing()),
@@ -31,6 +40,7 @@ pub fn answer(library: &dyn Library, input: impl Read, output: impl Write) -> io
         Ask::Behind { address } => Answer::Behind(library.behind(&address)),
         Ask::Chats { unread, most } => Answer::Chats(library.chats(unread, most)),
         Ask::Messages(which) => Answer::Messages(library.messages(&which)),
+        Ask::Send { to, text } => Answer::Sent(sender.send(&to, &text)),
     };
     let mut output = io::BufWriter::new(output);
     serde_json::to_writer(&mut output, &answer)?;
@@ -40,12 +50,19 @@ pub fn answer(library: &dyn Library, input: impl Read, output: impl Write) -> io
 #[cfg(test)]
 mod tests {
     use nessa_messages::{
-        Address, File, From, Moment, Picture, PictureKind, Reaction, ReactionKind, Time,
+        Address, File, From, Moment, NotSent, Picture, PictureKind, Reaction, ReactionKind, Time,
     };
 
     use super::*;
 
     struct Pretend;
+
+    impl Sender for Pretend {
+        fn send(&self, to: &str, text: &str) -> Outcome {
+            assert_eq!((to, text), ("+16045550142", "On my way 🚲"));
+            Outcome::NotSent(NotSent::NotAllowed)
+        }
+    }
 
     fn at() -> Moment {
         Moment {
@@ -134,7 +151,8 @@ mod tests {
 
     fn told(ask: &Ask) -> Answer {
         let mut said = Vec::new();
-        answer(&Pretend, &serde_json::to_vec(ask).unwrap()[..], &mut said).unwrap();
+        let asked = serde_json::to_vec(ask).unwrap();
+        answer(&Pretend, &Pretend, &asked[..], &mut said).unwrap();
         serde_json::from_slice(&said).unwrap()
     }
 
@@ -147,6 +165,11 @@ mod tests {
         let address = "+16045550142".to_owned();
         let behind = told(&Ask::Behind { address });
         assert_eq!(behind, Answer::Behind(Pretend.behind("+16045550142")));
+        let sent = told(&Ask::Send {
+            to: "+16045550142".to_owned(),
+            text: "On my way 🚲".to_owned(),
+        });
+        assert_eq!(sent, Answer::Sent(Outcome::NotSent(NotSent::NotAllowed)));
         let chats = told(&Ask::Chats { unread: true, most });
         assert_eq!(chats, Answer::Chats(Pretend.chats(true, 3)));
         let messages = told(&Ask::Messages(asked()));
@@ -158,7 +181,7 @@ mod tests {
         for odd in ["", "{}", r#"{"Messages":{"since":"soon"}}"#] {
             let mut said = Vec::new();
             assert!(
-                answer(&Pretend, odd.as_bytes(), &mut said).is_err(),
+                answer(&Pretend, &Pretend, odd.as_bytes(), &mut said).is_err(),
                 "{odd}"
             );
             assert!(said.is_empty());

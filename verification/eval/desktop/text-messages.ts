@@ -1,4 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -87,8 +94,20 @@ export function madeUpMac(
     joins.run(index + 1, date)
   })
   messages.close()
+  const [allowed, sent] = [join(home, "allowed"), join(home, "sent")]
+  writeFileSync(
+    join(home, "osascript"),
+    `#!/bin/sh
+if [ ! -e '${allowed}' ]; then echo 'Not authorized to send Apple events to Messages. (-1743)' >&2; exit 1; fi
+if [ $# -gt 2 ]; then printf '%s\\t%s\\0' "$3" "$4" >> '${sent}'; fi
+`,
+    { mode: 0o700 },
+  )
   return {
     talkId,
+    allowSending: () => writeFileSync(allowed, ""),
+    sent: () =>
+      existsSync(sent) ? readFileSync(sent, "utf8").split("\0").slice(0, -1) : [],
     env: { NESSA_MESSAGES_HOME: home },
     remove: () => rmSync(home, { recursive: true, force: true }),
   }

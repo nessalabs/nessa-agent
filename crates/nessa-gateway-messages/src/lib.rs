@@ -3,21 +3,30 @@
 use std::{path::PathBuf, sync::Arc};
 
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::prompts::{ViewId, ViewVersion};
 use nessa_contract_machines::methods::{
     MessagesFindPeople, MessagesFindPeopleError, MessagesGetAccess, MessagesGetAccessError,
     MessagesGetPerson, MessagesGetPersonError, MessagesList, MessagesListError, MessagesListTalks,
-    MessagesListTalksError,
+    MessagesListTalksError, MessagesSend, MessagesSendError,
 };
 use nessa_contract_machines::shapes::{
-    MessageContact, MessageEntries, MessagePeople, MessageTalks, MessagesAccess,
-    MessagesFindPeopleParams, MessagesGetPersonParams, MessagesListParams, MessagesListTalksParams,
+    MessageContact, MessageEntries, MessageOutcome, MessagePeople, MessageSent, MessageTalks,
+    MessagesAccess, MessagesFindPeopleParams, MessagesGetPersonParams, MessagesListParams,
+    MessagesListTalksParams, MessagesSendParams,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
-use nessa_messages::{Library, Missing, Refused as Why, Time, Which};
-use nessa_product_values::NoParams;
+use nessa_messages::{Library, Missing, Outcome, Refused as Why, Time, Which};
+use nessa_product_values::{Method, NoParams, SharedRefusal};
+use nessa_session_view::domain::ConversationId;
 
+mod cards;
 mod refusals;
+mod sending;
 mod told;
+
+pub use cards::{CardDoor, Cards, KeptTexts, Pressed, ServiceCards};
+pub use refusals::NotAsked;
+pub use sending::Sending;
 
 use refusals::{Failed, Odd};
 
@@ -28,6 +37,8 @@ const MOST_LISTED: usize = 200;
 pub struct MessagesArea {
     pub library: Arc<dyn Library>,
     pub program: Option<PathBuf>,
+    pub sending: Sending,
+    pub door: Arc<dyn CardDoor>,
 }
 
 impl MessagesArea {
@@ -39,6 +50,7 @@ impl MessagesArea {
             .on::<MessagesGetPerson, _>(&area)
             .on::<MessagesListTalks, _>(&area)
             .on::<MessagesList, _>(&area)
+            .on::<MessagesSend, _>(&area)
     }
 
     async fn read<T: Send + 'static>(
@@ -158,5 +170,33 @@ impl Handle<MessagesList> for MessagesArea {
         };
         let found = self.read(move |library| library.messages(&which)).await?;
         Ok(told::messages(found))
+    }
+}
+
+#[async_trait]
+impl Handle<MessagesSend> for MessagesArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: MessagesSendParams,
+    ) -> Result<MessageSent, Refused<MessagesSendError>> {
+        let odd = || Refused::Shared(SharedRefusal::InvalidRequest);
+        let pressed = Pressed {
+            chat: ConversationId::new(&params.session_id).map_err(|_| odd())?,
+            view: ViewId::read(&params.view_id).ok_or_else(odd)?,
+            version: ViewVersion::read(&params.version).ok_or_else(odd)?,
+            words: params.text,
+        };
+        let door = self
+            .door
+            .open(MessagesSend::NAME, caller, &pressed.chat, params.request_id);
+        let by = door.await.map_err(cards::shut)?;
+        let (ended, text) = self.sending.clone().finish(pressed, by).await?;
+        let outcome = match ended {
+            Outcome::Sent => MessageOutcome::Sent,
+            Outcome::Unknown => MessageOutcome::Unknown,
+            Outcome::NotSent(why) => return Err(NotAsked::Because(why).into()),
+        };
+        Ok(MessageSent { outcome, text })
     }
 }

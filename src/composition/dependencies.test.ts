@@ -125,7 +125,7 @@ const chats = {
 
 it("asks Contacts once the window is connected (CHATVIEW-042)", async () => {
   const dependencies = createDependencies()
-  const asked = dependencies.people.ask("+16045550142")
+  const asked = dependencies.textMessages.people.ask("+16045550142")
   const mia = { names: ["Mia Chen"], complete: true }
   const { client } = answeringClient({
     "agents.listDetails": () => described as AgentsListDetailsResult,

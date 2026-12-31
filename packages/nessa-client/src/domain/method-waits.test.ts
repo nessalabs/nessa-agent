@@ -158,6 +158,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "messages.getPerson": 30_000 + travelMs,
     "messages.listTalks": 30_000 + travelMs,
     "messages.list": 30_000 + travelMs,
+    "messages.send": 80_000 + travelMs,
     "simulators.list": 65_000 + travelMs,
     "simulators.getScreen": 400_000 + travelMs,
     "simulators.getPicture": 400_000 + travelMs,

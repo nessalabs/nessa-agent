@@ -57,7 +57,7 @@ pub(super) struct SendingState {
     failure_backoff: Option<resumption::FailureBackoff>,
     retry_scheduled: tokio::sync::Notify,
     named_file_nudges: Option<Arc<dyn crate::application::NamedFileNudgeAudit>>,
-    view_timers: Option<Arc<nessa_view_timers::application::ViewTimers>>,
+    cards: super::CardsWiring,
 }
 
 impl SendingState {
@@ -86,7 +86,7 @@ impl SendingState {
         note_gate: Option<Arc<dyn HostNoteGate>>,
         unfinished_turns: Option<UnfinishedTurnsWiring>,
         named_file_nudges: Option<Arc<dyn crate::application::NamedFileNudgeAudit>>,
-        view_timers: Option<Arc<nessa_view_timers::application::ViewTimers>>,
+        cards: super::CardsWiring,
     ) -> Self {
         let (unfinished_turns, failure_backoff) = match unfinished_turns {
             Some(wiring) => (Some(wiring.marks), Some(wiring.backoff)),
@@ -112,7 +112,7 @@ impl SendingState {
             failure_backoff,
             retry_scheduled: tokio::sync::Notify::new(),
             named_file_nudges,
-            view_timers,
+            cards,
         }
     }
 }

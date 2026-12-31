@@ -1,5 +1,8 @@
-use nessa_messages::{From, Library, Missing, PictureKind, ReactionKind, Refused, Time, Which};
-use nessa_messages_apple::OnThisMac;
+use nessa_messages::{
+    From, Library, Missing, NotSent, Outcome, PictureKind, ReactionKind, Refused, Sender, Time,
+    Which,
+};
+use nessa_messages_apple::{OnThisMac, ThroughMessages};
 
 mod support;
 use support::{contact, email, phone, picture, Mac, Said};
@@ -508,4 +511,68 @@ fn spec_messages_018_contacts_that_cannot_be_read_are_not_an_empty_answer() {
         Err(Refused::Failed(_))
     ));
     assert!(library.chats(false, 5).is_ok());
+}
+
+#[cfg(unix)]
+fn sent_by(mac: &Mac, to: &str, allowed: &str, sending: &str) -> (Outcome, Option<String>) {
+    use std::{fs, os::unix::fs::PermissionsExt, time::Duration};
+
+    let (program, said) = (mac.home().join("osascript"), mac.home().join("said"));
+    let file = said.display();
+    let script = format!(
+        "#!/bin/sh\nif [ $# -eq 2 ]; then {allowed}; exit; fi\n\
+         printf '%s|%s' \"$3\" \"$4\" > '{file}'\n{sending}\n"
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    let library = OnThisMac::new(mac.home());
+    let through = ThroughMessages::new(program, library, Duration::from_millis(1500));
+    (
+        through.send(to, "On my \"way\" 🚲\n-e"),
+        fs::read_to_string(said).ok(),
+    )
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_messages_019_a_text_goes_into_the_talk_there_is_or_else_to_the_address() {
+    let known = known();
+    let (satish, chat) = (known.satish, known.satish_chat);
+    known.said("s1", chat, Some(satish), "2026-12-30 09:00", "Hi");
+    let (outcome, said) = sent_by(&known.mac, "+1 (604) 555-0142", "true", "true");
+    assert_eq!(outcome, Outcome::Sent);
+    let words = "On my \"way\" 🚲\n-e";
+    assert_eq!(said, Some(format!("iMessage;-;+16045550142|{words}")));
+    let (outcome, said) = sent_by(&known.mac, "+16045550199", "true", "true");
+    assert_eq!(
+        (outcome, said),
+        (Outcome::Sent, Some(format!("+16045550199|{words}")))
+    );
+    for (near, whom) in [
+        ("604 555-0142", "6045550142"),
+        ("+44 604 555 0142", "+446045550142"),
+    ] {
+        let (_, said) = sent_by(&known.mac, near, "true", "true");
+        assert_eq!(said, Some(format!("{whom}|{words}")), "{near}");
+    }
+    let nowhere = Mac::new();
+    let (outcome, said) = sent_by(&nowhere, "-e", "true", "true");
+    assert!(matches!(outcome, Outcome::NotSent(NotSent::Failed(_))));
+    assert_eq!(said, None);
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_messages_019_it_says_not_sent_only_when_that_is_sure() {
+    let mac = Mac::new();
+    let ended = |allowed, sending| sent_by(&mac, "+16045550199", allowed, sending);
+    let not = Outcome::NotSent;
+    let denied = "echo 'Not authorized to send Apple events to Messages. (-1743)' >&2; exit 1";
+    assert_eq!(ended(denied, "true"), (not(NotSent::NotAllowed), None));
+    let waits = ended("exec /bin/sleep 60", "true");
+    assert_eq!(waits, (not(NotSent::WaitsForTheirYes), None));
+    let (outcome, _) = ended("true", "echo 'No participant. (-1728)' >&2; exit 1");
+    assert!(matches!(outcome, Outcome::NotSent(NotSent::Failed(_))));
+    let (outcome, _) = ended("true", "echo 'AppleEvent timed out. (-1712)' >&2; exit 1");
+    assert_eq!(outcome, Outcome::Unknown);
 }

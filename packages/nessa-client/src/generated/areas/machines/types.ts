@@ -3593,11 +3593,51 @@ export interface MessagesFailedDetails {
   /** Why. At most 600 characters. */
   reason: string
 }
-/** Why a call about the person's text messages was refused. messages_not_ready: something is missing first; its details say what. messages_nobody_found: nobody in Contacts and no talk goes by that name, number or address. messages_failed: Messages or Contacts could not be read; its details say why. */
+/** Send the text of an open message card to the number or address it shows, through Messages (messages.send). The card's agent asked for a button that sends. Only the person whose Mac it is may ask, and no plugin. What the agent last wrote on a card goes out once at most. revision_moved when the card is no longer the one that was shown. */
+export interface MessagesSendParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The session that shows the card. */
+  sessionId: string
+  /** The card, kept through every change. */
+  viewId: string
+  /** The version of the card the person saw. */
+  version: string
+  /** The words the card shows, exactly as they are sent. */
+  text: string
+}
+/** sent: Messages took it. unknown: Messages did not say whether it went out, so the same request is not tried again. */
+export const MessageOutcome = { Sent: "sent", Unknown: "unknown" } as const
+export type MessageOutcome = (typeof MessageOutcome)[keyof typeof MessageOutcome]
+/** How sending a text ended (messages.send). */
+export interface MessageSent {
+  /** How it ended. */
+  outcome: MessageOutcome
+  /** The words that went out, or may have. They are not the ones asked for when the card's text already went out with others. */
+  text: string
+}
+/** What stood in the way. not_on_this_computer: Nessa does not run on a Mac of one person. waits_for_their_yes: macOS asked whether Nessa Messages may use Messages, and nobody answered in time. not_allowed: they said no. failed: anything else. */
+export const MessagesNotSentWhy = {
+  NotOnThisComputer: "not_on_this_computer",
+  WaitsForTheirYes: "waits_for_their_yes",
+  NotAllowed: "not_allowed",
+  Failed: "failed",
+} as const
+export type MessagesNotSentWhy =
+  (typeof MessagesNotSentWhy)[keyof typeof MessagesNotSentWhy]
+/** Attached to a refusal coded messages_not_sent. */
+export interface MessagesNotSentDetails {
+  /** What stood in the way. */
+  why: MessagesNotSentWhy
+  /** What the computer said about it. At most 600 characters. */
+  reason?: string
+}
+/** Why a call about the person's text messages was refused. messages_not_ready: something is missing first; its details say what. messages_nobody_found: nobody in Contacts and no talk goes by that name, number or address. messages_failed: Messages or Contacts could not be read; its details say why. messages_not_sent: the text surely did not go out; its details say what stood in the way. */
 export const MessagesErrorCode = {
   MessagesNotReady: "messages_not_ready",
   MessagesNobodyFound: "messages_nobody_found",
   MessagesFailed: "messages_failed",
+  MessagesNotSent: "messages_not_sent",
 } as const
 export type MessagesErrorCode = (typeof MessagesErrorCode)[keyof typeof MessagesErrorCode]
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const

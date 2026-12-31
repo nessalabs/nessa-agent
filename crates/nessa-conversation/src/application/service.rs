@@ -195,9 +195,9 @@ pub use tools::workspace_windows::{
     WINDOW_ANSWER_TIMEOUT,
 };
 pub use wiring::{
-    BackgroundTasksWiring, BrowserActsWiring, BrowserReadsWiring, ChannelsWiring, ChatPartsBuilt,
-    ChatPartsWiring, ConversationWiring, DirectoryAccessWiring, OwnershipWiring, SharedUseWiring,
-    UnfinishedTurnsWiring,
+    BackgroundTasksWiring, BrowserActsWiring, BrowserReadsWiring, CardsWiring, ChannelsWiring,
+    ChatPartsBuilt, ChatPartsWiring, ConversationWiring, DirectoryAccessWiring, OwnershipWiring,
+    SharedUseWiring, UnfinishedTurnsWiring,
 };
 
 use tokio::{
@@ -1363,7 +1363,7 @@ impl ConversationService {
             note_gate,
             unfinished_turns,
             named_file_nudges,
-            view_timers,
+            cards,
             agent_tool_audit,
             window_control_audit,
             screen_use_audit,
@@ -1485,7 +1485,7 @@ impl ConversationService {
                         note_gate,
                         unfinished_turns,
                         named_file_nudges,
-                        view_timers.clone(),
+                        cards,
                     ),
                     tools: tools::ToolsState::new(
                         mcp_apps,

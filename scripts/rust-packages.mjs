@@ -50,6 +50,10 @@ export const NOT_SHARED = Object.freeze({
     "local-auth.yml",
     "Once on Linux, in a step of its own.",
   ),
+  "nessa-messages-store": elsewhere(
+    "local-auth.yml",
+    "Once on Linux, in a step of its own.",
+  ),
   "nessa-simulators": elsewhere("local-auth.yml", "Once on Linux, in a step of its own."),
   "nessa-simulators-apple": elsewhere(
     "local-auth.yml",

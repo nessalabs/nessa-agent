@@ -6168,12 +6168,16 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
+ "nessa-agent-domain",
  "nessa-contract-machines",
+ "nessa-conversation",
  "nessa-gateway-frame",
  "nessa-messages",
  "nessa-product-values",
  "nessa-protocol",
+ "nessa-session-view",
  "nessa-telemetry",
+ "nessa-timer",
  "serde",
  "serde_json",
  "tokio",
@@ -6815,6 +6819,7 @@ dependencies = [
 name = "nessa-messages"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "serde",
 ]
 
@@ -6839,6 +6844,19 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "nessa-messages-store"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-data",
+ "nessa-local-storage",
+ "nessa-messages",
+ "nessa-telemetry",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -7373,8 +7391,8 @@ dependencies = [
  "nessa-mcp-authorization",
  "nessa-mcp-servers",
  "nessa-messages",
- "nessa-messages-apple",
  "nessa-messages-helper",
+ "nessa-messages-store",
  "nessa-model-egress",
  "nessa-peer-gateways",
  "nessa-postgres",

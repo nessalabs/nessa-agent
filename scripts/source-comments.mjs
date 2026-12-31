@@ -130,6 +130,7 @@ export const cleanRust = [
   "crates/nessa-messages/",
   "crates/nessa-messages-apple/",
   "crates/nessa-messages-helper/",
+  "crates/nessa-messages-store/",
   "crates/nessa-simulators/",
   "crates/nessa-simulators-apple/",
   "crates/nessa-workflows/",

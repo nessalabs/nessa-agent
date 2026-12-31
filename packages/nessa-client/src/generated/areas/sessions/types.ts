@@ -3013,6 +3013,8 @@ export interface SessionViewAction {
   label: string
   /** The text of the message that pressing it sends. */
   answer: string
+  /** Whether the window sends the message to its address first, with messages.send. */
+  sends?: boolean
 }
 /** A message the agent wrote for somebody, for the person to approve. */
 export interface SessionMessageDraft {

@@ -286,9 +286,9 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-simulators -p nessa-simulators-apple --all-targets -- -D warnings
         if: ${{ !cancelled() }}
-      - run: cargo test -p nessa-messages -p nessa-messages-apple -p nessa-messages-helper
+      - run: cargo test -p nessa-messages -p nessa-messages-apple -p nessa-messages-store -p nessa-messages-helper
         if: ${{ !cancelled() }}
-      - run: cargo clippy -p nessa-messages -p nessa-messages-apple -p nessa-messages-helper --all-targets -- -D warnings
+      - run: cargo clippy -p nessa-messages -p nessa-messages-apple -p nessa-messages-store -p nessa-messages-helper --all-targets -- -D warnings
         if: ${{ !cancelled() }}
       - run: cargo test -p nessa-aws-setup
         if: ${{ !cancelled() }}

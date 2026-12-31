@@ -1081,6 +1081,12 @@
       "right": "messages.read.everywhere",
       "lane": "requests",
       "result": "MessageEntries"
+    },
+    "messages.send": {
+      "params": "MessagesSendParams",
+      "grant": "messages.manage",
+      "lane": "requests",
+      "result": "MessageSent"
     }
   },
   "events": {

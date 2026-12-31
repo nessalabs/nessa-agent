@@ -45,6 +45,12 @@ const breaks = [
   },
   {
     document: page,
+    name: "Open a card again after its text went out",
+    expectedRules: ["SentStaysClosed"],
+    mutate: (spec) => spec.replace('IF r \\in Sending THEN "sent" ELSE "open"', '"open"'),
+  },
+  {
+    document: page,
     name: "Forget the turn a saved press still owes after a restart",
     expectedRules: ["OwedTurnCanStart", "AnsweredCanOpenAgain"],
     mutate: (spec) =>
@@ -61,7 +67,7 @@ const breaks = [
                  pressedOn, turn, chat, gateway>>
 `,
         `  /\\ receipt' = [receipt EXCEPT ![r] = "changed"]
-  /\\ turn' = [turn EXCEPT ![r] = IF chat = "live" THEN "owed" ELSE @]
+  /\\ turn' = [turn EXCEPT ![r] = IF chat = "live" /\\ r \\in Sending THEN "owed" ELSE @]
   /\\ UNCHANGED <<revision, status, answeredBy, everEnded, sent, admittedAt,
                  pressedOn, chat, gateway>>
 `,

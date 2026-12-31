@@ -1222,6 +1222,12 @@
       "permission": "messages.manage",
       "right": "messages.read.everywhere",
       "calledBy": ["imessage"]
+    },
+    "messages.send": {
+      "area": "machines",
+      "client": "messages.send",
+      "permission": "messages.manage",
+      "right": null
     }
   },
   "events": {

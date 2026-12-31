@@ -265,6 +265,7 @@ impl TimeLimit {
             | "messages.getPerson"
             | "messages.listTalks"
             | "messages.list" => Self::Always(Duration::from_millis(30000)),
+            "messages.send" => Self::Always(Duration::from_millis(80000)),
             "sessions.create"
             | "sessions.send"
             | "sessions.steer"

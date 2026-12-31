@@ -2147,6 +2147,53 @@ async fn a_summary_that_cannot_be_erased_is_reported_and_a_repeat_erases_it() {
     assert_eq!(summary(&fixture, &id), None);
 }
 
+#[derive(Default)]
+struct SentTexts {
+    fails: AtomicBool,
+    forgotten: StdMutex<Vec<ConversationId>>,
+}
+
+impl crate::application::CardTexts for SentTexts {
+    fn forget<'a>(&'a self, chat: &'a ConversationId) -> ConversationFuture<'a, ()> {
+        Box::pin(async move {
+            if self.fails.load(Ordering::SeqCst) {
+                return Err(ConversationError::Metadata);
+            }
+            self.forgotten.lock().unwrap().push(chat.clone());
+            Ok(())
+        })
+    }
+
+    fn stood<'a>(
+        &'a self,
+        _: &'a crate::application::TextOnCard,
+    ) -> ConversationFuture<'a, crate::application::CardText> {
+        Box::pin(async { Ok(crate::application::CardText::NotOut) })
+    }
+}
+
+#[tokio::test]
+async fn spec_chatview_044_a_deleted_chats_texts_are_forgotten_or_the_delete_is_repeated() {
+    let texts = Arc::new(SentTexts::default());
+    let wiring = crate::application::ConversationWiring {
+        cards: crate::application::CardsWiring::new(None, Some(texts.clone())),
+        ..Default::default()
+    };
+    let fixture = deleting_with_wiring(true, wiring);
+    let id = talked_in(&fixture).await;
+    texts.fails.store(true, Ordering::SeqCst);
+    let failures = incomplete(fixture.service.delete(id.clone(), caller("delete-1")).await);
+    assert!(matches!(
+        failures.schedule,
+        Some(ConversationError::Metadata)
+    ));
+    assert!(texts.forgotten.lock().unwrap().is_empty());
+    texts.fails.store(false, Ordering::SeqCst);
+    let again = fixture.service.delete(id.clone(), caller("delete-1"));
+    assert!(again.await.unwrap());
+    assert_eq!(*texts.forgotten.lock().unwrap(), [id]);
+}
+
 #[tokio::test]
 async fn a_late_reply_cannot_write_back_a_deleted_summary() {
     let fixture = deleting();

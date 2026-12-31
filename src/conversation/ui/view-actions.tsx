@@ -21,11 +21,13 @@ export const stackWhenCrowded = (row: HTMLElement | null) => {
 export function ViewActions({
   actions,
   pressing,
+  only,
   disabled,
   onChoose,
 }: {
   actions: readonly AgentViewAction[] | undefined
   pressing: string | undefined
+  only?: string
   disabled: boolean
   onChoose: (action: AgentViewAction) => void
 }) {
@@ -41,7 +43,11 @@ export function ViewActions({
           <MiniViewAction
             key={action.id}
             emphasis={index === 0 ? "main" : "quiet"}
-            disabled={disabled || pressing !== undefined}
+            disabled={
+              disabled ||
+              pressing !== undefined ||
+              (only !== undefined && only !== action.id)
+            }
             aria-busy={pressing === action.id || undefined}
             onClick={() => onChoose(action)}
           >

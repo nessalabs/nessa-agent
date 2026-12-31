@@ -1405,5 +1405,24 @@
     ],
     "text": "Disabled hosted",
     "note": "They are the person's own Mac's. A hosted gateway has none, so `messages.getAccess` says that this is no Mac."
+  },
+  {
+    "id": "A59",
+    "item": "`Deciding`, one lock for each message card with a press, a send or an agent's change under way",
+    "sites": ["crates/nessa-conversation/src/application/service/wiring.rs"],
+    "parts": [{ "outcome": "disabled" }],
+    "text": "Disabled hosted",
+    "note": "It orders what happens to one card beside the record of S44, which only the person's own Mac keeps. A lock is gone once nothing uses it."
+  },
+  {
+    "id": "S44",
+    "item": "`sent-messages.sqlite3` `SentMessages` (every text a person sent from a card: to which number, the words, and how it ended, until its chat is deleted)",
+    "sites": [
+      "crates/nessa-messages-store/src/lib.rs",
+      "crates/nessa-server/src/composition/text_messages.rs"
+    ],
+    "parts": [{ "outcome": "disabled" }],
+    "text": "Disabled hosted",
+    "note": "It keeps a text from going out twice, on the person's own Mac that sends it. A hosted gateway sends none and answers that it is not that computer. A Postgres adapter behind the same `Orders` port would lift this."
   }
 ]

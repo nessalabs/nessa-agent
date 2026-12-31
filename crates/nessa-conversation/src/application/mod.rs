@@ -260,11 +260,11 @@ pub use ports::{
     SurfaceCause, SurfaceScreeningUpdate, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns,
     VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
 };
-pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
-    NamedFileFound, NamedFileNudgeAudit, NamedFileNudgeAuditRecord, NamedFileNudgeDecision,
-    NAMED_FILE_NUDGE_SURFACE,
+    CardText, CardTexts, NamedFileFound, NamedFileNudgeAudit, NamedFileNudgeAuditRecord,
+    NamedFileNudgeDecision, TextOnCard, NAMED_FILE_NUDGE_SURFACE,
 };
+pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use provider_sessions::{
     ProviderSessionEraser, ProviderSessionErasers, ProviderSessionHandler,
 };
@@ -323,25 +323,25 @@ pub use service::{
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, BackgroundTasksWiring, BrowserActsWiring,
-    BrowserReadsWiring, ChannelError, ChannelFolders, ChannelListing, ChannelStore, ChannelWork,
-    ChannelWorkStore, ChannelWorkStores, ChannelsWiring, ChatPartsBuilt, ChatPartsWiring,
-    Continuation, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
-    ConversationAgents, ConversationCaller, ConversationDeletionBudgets, ConversationDependencies,
-    ConversationLimits, ConversationService, ConversationWiring, CopyRefusal, DeletionsLeft,
-    DirectoryAccessWiring, Drain, FailureBackoff, FailureRetry, FolderPack, FolderRefusal,
-    GatewayActivity, HistoryGeneration, HomeBoxHold, HomeBoxes, HostNoteError, HostNoteGate,
-    HostNoteVerdicts, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppResource,
-    NotLeft, OwnerTransferred, OwnershipWiring, PendingReport, PersonMessage, PinnedStart,
-    PlaceWrite, PlacedChannel, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
-    PreferenceReading, PreferenceUpdate, ProjectFolder, ProjectNoticeStore, QuestionChoiceInput,
-    ReadOpening, ReconcileRetry, RecordedPreference, ReplyStyleStore, ReportRegistration,
-    RequestedAgent, RequestedConversation, ScheduleActor, ScheduleDraft, ScheduleSettlement,
-    ScheduledCommandEvidence, ScheduledMessage, ScheduledMessageStore, SeedChunk, SeedState,
-    SelectionChange, SelectionRequest, SetupChange, SharedUseWiring, StartableAgents,
-    StepAgentStore, SubmissionMode, ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork,
-    TurnStanding, UnfinishedTurnsWiring, UnsettledEnable, UsageLimitSnapshot, WaitingNotice,
-    APP_ARTIFACT_READS, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
-    OWNER_ARTIFACT_READ, SHARE_READ,
+    BrowserReadsWiring, CardsWiring, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
+    ChannelWork, ChannelWorkStore, ChannelWorkStores, ChannelsWiring, ChatPartsBuilt,
+    ChatPartsWiring, Continuation, ConversationAgent, ConversationAgentFuture,
+    ConversationAgentSource, ConversationAgents, ConversationCaller, ConversationDeletionBudgets,
+    ConversationDependencies, ConversationLimits, ConversationService, ConversationWiring,
+    CopyRefusal, DeletionsLeft, DirectoryAccessWiring, Drain, FailureBackoff, FailureRetry,
+    FolderPack, FolderRefusal, GatewayActivity, HistoryGeneration, HomeBoxHold, HomeBoxes,
+    HostNoteError, HostNoteGate, HostNoteVerdicts, McpAppCall, McpAppContextUpdate, McpAppMessage,
+    McpAppRead, McpAppResource, NotLeft, OwnerTransferred, OwnershipWiring, PendingReport,
+    PersonMessage, PinnedStart, PlaceWrite, PlacedChannel, PlanToken, PreferenceCommandOutcome,
+    PreferenceCommandReceipt, PreferenceReading, PreferenceUpdate, ProjectFolder,
+    ProjectNoticeStore, QuestionChoiceInput, ReadOpening, ReconcileRetry, RecordedPreference,
+    ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation, ScheduleActor,
+    ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
+    ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest, SetupChange,
+    SharedUseWiring, StartableAgents, StepAgentStore, SubmissionMode, ThreadReport,
+    ThreadReportStore, ThreadTurn, TransferredWork, TurnStanding, UnfinishedTurnsWiring,
+    UnsettledEnable, UsageLimitSnapshot, WaitingNotice, APP_ARTIFACT_READS, MAX_APP_CALLS,
+    MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ, SHARE_READ,
 };
 pub use service::{
     AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, TimerPressError, ViewWrite,

@@ -7,14 +7,16 @@ import {
 import { Undo2 } from "lucide-react"
 import { useId, useRef, useState, type ReactNode } from "react"
 import {
-  pressedLabel,
+  endedDetail,
   type AgentView,
   type AgentViewAction,
   type MessageDraft,
 } from "../model/agent-view"
+import { sendingSaid } from "../model/sending"
 import type { TimerPress } from "../model/view-timer"
 import { useMessageEdit } from "./message-edits"
 import { useRecipient } from "./use-recipient"
+import { useSending } from "./use-sending"
 import { TimerCard } from "./timer-card"
 import { KeyAskCard } from "./key-ask"
 import { NumberCard } from "./number-card"
@@ -42,12 +44,17 @@ function MessageCard({
   pressing,
   disabled,
   editable,
+  sessionId,
   onPress,
-}: MessageCardProps & { draft: MessageDraft }) {
+}: MessageCardProps & { draft: MessageDraft; sessionId?: string }) {
   const { name, address, note, picture } = useRecipient(draft)
   const [broken, setBroken] = useState<string>()
   const whose = note === undefined ? address : `${address} · ${note}`
   const { message, type, putBack, press } = useMessageEdit(view)
+  const sending = useSending(view)
+  const isSending = sending.now?.kind === "sending"
+  const isSent = sending.now?.kind === "sent"
+  const isGone = isSending || isSent
   const field = useRef<HTMLTextAreaElement>(null)
   const problemId = useId()
   const undoable = message.edited && !message.changedUnder
@@ -55,7 +62,9 @@ function MessageCard({
     ? "This message is too long to send"
     : message.changedUnder
       ? "The message changed"
-      : undefined
+      : isSent && pressing !== undefined
+        ? undefined
+        : sendingSaid(sending.now)
   const tile = (
     <span className="agent-view-face">
       <MiniViewTile tone="blue" className="agent-view-tile">
@@ -67,13 +76,8 @@ function MessageCard({
       </MiniViewTile>
     </span>
   )
-  const chosen = pressedLabel(view)
-  const words = view.words ?? draft.text
-  const ended =
-    chosen === undefined
-      ? words
-      : `You chose ${chosen}` + (view.words === undefined ? "" : `: “${words}”`)
-  if (view.state !== "open")
+  if (view.state !== "open") {
+    const ended = endedDetail(view, draft.text)
     return (
       <MiniViewNote
         data-view={view.viewId}
@@ -97,7 +101,15 @@ function MessageCard({
         }
       />
     )
-  const choose = (action: AgentViewAction) => {
+  }
+  const sends = view.actions?.find((action) => action.sends)
+  const choose = async (action: AgentViewAction) => {
+    if (action.sends && sessionId !== undefined) {
+      const ended = await sending.send(sessionId, message.words ?? draft.text)
+      if (ended.kind !== "sent") return
+      onPress(action, press(), ended.text === draft.text ? undefined : ended.text)
+      return
+    }
     onPress(action, press(), message.words)
   }
   const takeTheirs = () => {
@@ -132,7 +144,7 @@ function MessageCard({
             title="Undo changes"
             className="agent-view-undo"
             data-idle={!undoable || undefined}
-            disabled={!undoable || pressing !== undefined}
+            disabled={!undoable || isGone || pressing !== undefined}
             onClick={takeTheirs}
           >
             <Undo2 />
@@ -146,8 +158,8 @@ function MessageCard({
           aria-describedby={problem === undefined ? undefined : problemId}
           placeholder="Write a message"
           rows={1}
-          readOnly={!editable || pressing !== undefined}
-          value={message.text}
+          readOnly={!editable || isGone || pressing !== undefined}
+          value={sending.now?.kind === "sent" ? sending.now.text : message.text}
           onChange={(event) => type(event.target.value)}
         />
       </div>
@@ -170,9 +182,10 @@ function MessageCard({
       )}
       <ViewActions
         actions={view.actions}
-        pressing={pressing}
+        pressing={isSending ? sends?.id : pressing}
+        only={isSent ? sends?.id : undefined}
         disabled={disabled || !message.sendable}
-        onChoose={choose}
+        onChoose={(action) => void choose(action)}
       />
     </MiniView>
   )
@@ -228,6 +241,7 @@ export function AgentViewCard({
       pressing={pressing}
       disabled={disabled}
       editable={editable}
+      sessionId={sessionId}
       onPress={onPress}
     />
   )
