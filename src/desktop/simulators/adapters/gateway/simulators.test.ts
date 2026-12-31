@@ -111,6 +111,18 @@ it("[SIMVIEW-014|test|asks] asks the phone to fold and to turn", async () => {
   ])
 })
 
+it("[SIMVIEW-023|test|unread] asks what is on the screen", async () => {
+  const items = [
+    { elementId: "e1", role: "button", enabled: true, x: 1, y: 2, width: 3, height: 4 },
+  ]
+  const getScreen = vi.fn(async () => ({ items, complete: true }))
+  const { source } = gateway({ getScreen })
+  expect(await source.things("17")).toMatchObject({ ok: true, value: items })
+  expect(getScreen).toHaveBeenCalledWith({ simulatorId: "17" })
+  getScreen.mockRejectedValueOnce(refusal("simulator_failed", { reason: "No answer" }))
+  expect(await source.things("17")).toMatchObject({ ok: false, why: "failed" })
+})
+
 it("[SIMVIEW-018|test|set] asks for the look and sets the part that changed", async () => {
   const getLook = vi.fn(async () => ({ appearance: "dark", textSize: "small" }))
   const setLook = vi.fn(async () => ({}))

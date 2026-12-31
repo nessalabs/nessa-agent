@@ -29,6 +29,7 @@ const desktopRoles = [
   "rotatePhone",
   "screenshot",
   "record",
+  "pointAt",
   "foldClosed",
   "foldBook",
   "foldOpen",

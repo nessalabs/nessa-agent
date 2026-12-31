@@ -5,6 +5,7 @@ import { flat, isPosed, percentOpen, poses } from "../model/fold"
 import { nextOrientation, type Orientation } from "../model/held"
 import type { PhoneInput } from "../model/phone-inputs"
 import type { Filming } from "./use-film"
+import type { Pointing } from "./use-pointing"
 import type { Folding } from "./use-fold"
 
 const button = { size: "lg", tooltipSide: "below" } as const
@@ -17,6 +18,7 @@ export function PhoneDock({
   onInput,
   onPhoto,
   filming,
+  pointing,
 }: {
   orientation: Orientation
   folding: Folding | undefined
@@ -25,6 +27,7 @@ export function PhoneDock({
   onInput: (input: PhoneInput) => void
   onPhoto: (() => void) | undefined
   filming: Filming | undefined
+  pointing: Pointing | undefined
 }) {
   const percent = folding ? percentOpen(folding.degrees) : 0
   return (
@@ -69,6 +72,16 @@ export function PhoneDock({
             }
             disabled={filming.ms === undefined && !isShown}
             onClick={filming.toggle}
+          />
+        ) : null}
+        {pointing ? (
+          <IconButton
+            {...button}
+            icon="pointAt"
+            label="Point at something for the message"
+            aria-pressed={pointing.isOn}
+            disabled={!pointing.isOn && !isShown}
+            onClick={pointing.toggle}
           />
         ) : null}
         {look}

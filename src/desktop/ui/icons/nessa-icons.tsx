@@ -173,6 +173,12 @@ export const nessaIcons: DesktopIconFamily = {
       <circle cx="10" cy="10" r="3" fill="currentColor" stroke="none" />
     </>,
   ),
+  pointAt: drawn(
+    <>
+      <circle cx="10" cy="10" r="5.25" />
+      <path d="M10 2.75v3.5M10 13.75v3.5M2.75 10h3.5M13.75 10h3.5" />
+    </>,
+  ),
   foldClosed: drawn(<rect x="5.75" y="3.75" width="8.5" height="12.5" rx="1.75" />),
   foldBook: drawn(
     <path d="M10 5.5v11M10 5.5 4.6 3.6c-.42-.15-.85.16-.85.6v9.9c0 .27.17.5.42.6L10 16.5l5.83-1.8c.25-.1.42-.33.42-.6V4.2c0-.44-.43-.75-.85-.6z" />,

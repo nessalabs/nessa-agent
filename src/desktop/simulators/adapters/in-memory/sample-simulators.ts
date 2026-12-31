@@ -10,7 +10,7 @@ import {
   type Phone,
   type PhonesListed,
 } from "../../model/phones"
-import { samplePicture, type SampleScreen } from "./sample-picture"
+import { samplePicture, sampleThings, type SampleScreen } from "./sample-picture"
 
 export const samplePhones: readonly Phone[] = [
   { phoneId: "17", name: "iPhone 17", system: "iOS 27.0", power: "off" },
@@ -198,6 +198,7 @@ export function sampleSimulators({
       await show(phoneId)
       return done()
     },
+    things: async (phoneId) => ({ ok: true, value: sampleThings(screenOf(phoneId)) }),
     input: async (phoneId, input) => {
       if (input.kind === "fold")
         helds.set(phoneId, { ...heldOf(phoneId), hinge: input.degrees })

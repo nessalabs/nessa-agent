@@ -1,0 +1,108 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+import { useVisibilityPoll } from "../../../clock"
+import type { SimulatorsSource } from "../application/ports"
+import type { Spot } from "../model/phone-inputs"
+import {
+  pointable,
+  pointedAt,
+  pointedNext,
+  pointedStill,
+  readAgainMs,
+  type Pointed,
+  type Thing,
+} from "../model/things"
+
+export interface Pointing {
+  readonly isOn: boolean
+  readonly pointed: Pointed | undefined
+  readonly toggle: () => void
+  readonly over: (at: Spot | undefined) => void
+  readonly step: (by: 1 | -1) => void
+  readonly pick: (at?: Spot) => void
+}
+
+const none: readonly Thing[] = []
+
+const isInMenu = (at: EventTarget | null) =>
+  at instanceof Element && at.closest("[data-radix-popper-content-wrapper]") !== null
+
+export function usePointing({
+  source,
+  phoneId,
+  drawnAs,
+  onPicked,
+}: {
+  source: SimulatorsSource
+  phoneId: string
+  drawnAs: string
+  onPicked: (pointed: Pointed) => void
+}): Pointing {
+  const [isOn, setIsOn] = useState(false)
+  const [things, setThings] = useState<readonly Thing[]>()
+  const [round, setRound] = useState(0)
+  const [readRound, setReadRound] = useState(-1)
+  const [pointed, setPointed] = useState<Pointed>()
+  const [wanted, setWanted] = useState<Spot>()
+  const told = useRef(onPicked)
+  told.current = onPicked
+  const leave = useCallback(() => {
+    setIsOn(false)
+    setPointed(undefined)
+    setWanted(undefined)
+  }, [])
+  const finish = useCallback(
+    (picked: Pointed) => {
+      leave()
+      told.current(picked)
+    },
+    [leave],
+  )
+  useEffect(() => {
+    setThings(undefined)
+    setPointed(undefined)
+  }, [isOn, drawnAs])
+  useEffect(() => {
+    if (!isOn) return
+    let isOver = false
+    void source.things(phoneId).then((read) => {
+      if (isOver) return
+      const now = read.ok ? pointable(read.value) : none
+      setThings(now)
+      setReadRound(round)
+      setPointed((last) => last && pointedStill(now, last))
+    })
+    return () => {
+      isOver = true
+    }
+  }, [isOn, drawnAs, source, phoneId, round])
+  useEffect(() => {
+    if (!isOn) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || isInMenu(event.target)) return
+      event.preventDefault()
+      event.stopPropagation()
+      leave()
+    }
+    window.addEventListener("keydown", onKeyDown, true)
+    return () => window.removeEventListener("keydown", onKeyDown, true)
+  }, [isOn, leave])
+  useEffect(() => {
+    if (wanted && things) finish(pointedAt(things, wanted))
+  }, [wanted, things, finish])
+  useVisibilityPoll({
+    enabled: isOn && things !== undefined && readRound === round,
+    intervalMs: readAgainMs,
+    onPoll: () => setRound((last) => last + 1),
+  })
+  return {
+    isOn,
+    pointed,
+    toggle: () => (isOn ? leave() : setIsOn(true)),
+    over: (at) => setPointed(at && pointedAt(things ?? none, at)),
+    step: (by) => setPointed((last) => pointedNext(things ?? none, last, by) ?? last),
+    pick: (at) => {
+      if (at) setWanted(at)
+      else if (pointed) finish(pointed)
+    },
+  }
+}
