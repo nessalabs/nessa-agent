@@ -1,11 +1,14 @@
 use super::{
+    remote_events::RemoteEventCursor, ArtifactBytes, ArtifactRecords, BytesError, ListedBlob,
+    RecordsError, StoredFile,
+};
+use super::{
     ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry,
     Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
     Folder, FolderAuditEntry, FolderWalk, Keeping, KeptPage, LibraryFacet, LibraryPage,
     LibraryWalk, Linked, LinkedArtifact, ListedFolder, Marked, OpenedMark, PageKeep, Released,
     RemovedArtifact, RepliesRead, RequestScope, UnlinkBy, WriteRequest, Written,
 };
-use super::{ArtifactBytes, ArtifactRecords, BytesError, ListedBlob, RecordsError, StoredFile};
 use crate::domain::{
     BlobName, CommentId, FirstLine, FoldedName, FolderId, Opening, ProjectId, RoomLeft,
 };
@@ -239,10 +242,13 @@ pub struct ArtifactStore {
     sweep_grace: Option<Duration>,
     removals: broadcast::Sender<ArtifactId>,
     changes: watch::Sender<u64>,
+    reconciliations: watch::Sender<u64>,
+    remote_cursor: RemoteEventCursor,
 }
 
 impl ArtifactStore {
     pub fn new(records: Arc<dyn ArtifactRecords>, bytes: Arc<dyn ArtifactBytes>) -> Self {
+        let initial = records.initial_event_cursor();
         Self {
             records,
             bytes,
@@ -250,6 +256,8 @@ impl ArtifactStore {
             sweep_grace: None,
             removals: broadcast::Sender::new(REMOVALS_WAITING),
             changes: watch::Sender::new(0),
+            reconciliations: watch::Sender::new(0),
+            remote_cursor: RemoteEventCursor::new(initial),
         }
     }
 
@@ -275,6 +283,29 @@ impl ArtifactStore {
 
     pub fn removals(&self) -> broadcast::Receiver<ArtifactId> {
         self.removals.subscribe()
+    }
+
+    pub fn reconciliations(&self) -> watch::Receiver<u64> {
+        self.reconciliations.subscribe()
+    }
+
+    pub async fn poll_remote_events(&self) -> Result<usize, ArtifactStoreError> {
+        self.remote_cursor
+            .poll(
+                &*self.records,
+                &self.changes,
+                &self.removals,
+                &self.reconciliations,
+            )
+            .await
+    }
+
+    pub async fn poll_remote_events_loop(self, interval: Duration) {
+        super::remote_events::poll_loop(self, interval).await;
+    }
+
+    pub async fn sweep_loop(self, interval: Duration) {
+        super::remote_events::sweep_loop(self, interval).await;
     }
 
     fn tell_removed(&self, removed: &[RemovedArtifact]) {
@@ -673,6 +704,9 @@ impl ArtifactStore {
                 continue;
             }
             left += usize::from(!remove(&*self.bytes, blob).await);
+        }
+        if let Err(error) = self.records.prune_events(now_ms).await {
+            tracing::warn!(%error, "artifact events were not pruned");
         }
         Ok(left)
     }
