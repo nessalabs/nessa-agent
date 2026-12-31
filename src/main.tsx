@@ -30,6 +30,7 @@ import { DictationProvider } from "./dictation/ui/dictation-context"
 import { sandboxFor } from "./desktop/widgets/app/adapters/dom/sandbox-origin"
 import { agentPageFrame } from "./desktop/widgets/app/ui/agent-page-frame"
 import { startPanelPages } from "./composition/panel-pages"
+import { reportPanelUse } from "./composition/panel-use"
 import { BrowserApplication } from "./composition/browser"
 import { pageReads } from "./composition/page-reads"
 import {
@@ -111,7 +112,6 @@ const panel = (
                   canChoosePaths={dependencies.canChoosePaths}
                   digest={dependencies.digest}
                   followConversationChoices={dependencies.followConversationChoices}
-                  onUseChanged={isPanelWindow ? tellPanelUse : undefined}
                   onOpenNessa={hasNativeHost() ? () => void openNessaApp() : undefined}
                   speechNotices={speech?.notices}
                 />
@@ -146,6 +146,7 @@ async function pagesOf(): Promise<AgentPages | undefined> {
     console.warn("Panel pages: this panel is not watched, so it shows none", error)
     return undefined
   } finally {
+    reportPanelUse(store, edits, tellPanelUse)
     startAsks(store, dependencies)
   }
 }

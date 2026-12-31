@@ -137,6 +137,17 @@ const hasWords = (chat: Conversation): boolean =>
   localTurns(chat).length > 0 ||
   chat.draft.some((part) => part.type !== "text" || part.text !== "")
 
+export function wouldLoseWork(tabs: LocalTabs, edits: HeldEdits): boolean {
+  return (
+    edits.length > 0 ||
+    tabs.conversations.some(
+      (chat) =>
+        chat.readError !== "deleted" &&
+        (hasWords(chat) || chat.phase !== "idle" || chat.sendsWhenReady !== undefined),
+    )
+  )
+}
+
 const isTouched = (chat: Conversation): boolean =>
   chat.serverConversationId !== undefined || chat.turns.length > 0 || hasWords(chat)
 

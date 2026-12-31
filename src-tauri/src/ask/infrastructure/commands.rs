@@ -9,6 +9,7 @@ use crate::card::infrastructure::CARD_WINDOW;
 use crate::composition::ShellDeps;
 use crate::desktop_window::only_desktop;
 use crate::panel::{self, MAIN_WINDOW};
+use crate::roles::PanelLink;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,9 +87,11 @@ pub(crate) async fn ask_picture(
 pub(crate) fn ask_taken(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,
+    link: State<'_, PanelLink>,
     id: u64,
 ) -> Result<(), String> {
     only(&window, MAIN_WINDOW)?;
+    link.use_changed(true);
     deps.asks.taken(id);
     deps.fields.forget(id);
     Ok(())

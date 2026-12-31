@@ -7,7 +7,7 @@ use std::time::Duration;
 use tokio::io::BufReader;
 use tokio::sync::mpsc;
 
-use super::nessa_side::{NessaHost, NessaLink, Reach};
+use super::nessa_side::{NessaHost, NessaLink, Reach, Replacing};
 use super::panel_side::{PanelHost, PanelLink};
 use crate::app_link::infrastructure::socket::{read_line, write_line};
 use crate::app_link::{
@@ -489,6 +489,38 @@ async fn spec_panelapp_012_a_panel_in_use_stays_linked_until_it_is_free() {
     host.asking.store(false, Ordering::SeqCst);
     panel.start_again_when_free();
     eventually(|| host.left.load(Ordering::SeqCst)).await;
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_a_panel_stays_when_the_app_on_disk_was_replaced() {
+    let world = World::new();
+    let (panel, host) = world.panel(ON_DISK);
+    host.started_by.store(1, Ordering::SeqCst);
+    panel.use_changed(true);
+    world.listening().await;
+    answer_tray_asks(panel.clone(), host.clone());
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    let ask = || nessa.ask(Reach::IfRunning, PanelAsk::TrayRect, WAIT);
+    assert!(ask().await.is_ok());
+
+    world.files.before_update.store(true, Ordering::SeqCst);
+    panel.use_changed(false);
+
+    assert!(ask().await.is_ok());
+    assert!(!host.left.load(Ordering::SeqCst));
+}
+
+#[test]
+fn spec_panelapp_012_a_replacement_that_does_not_start_is_tried_a_few_times_and_still_shows() {
+    let mut replacing = Some(Replacing::asked(None, true));
+    replacing = Some(Replacing::asked(replacing, false));
+    let mut tries = 0;
+    while let Some(now) = replacing {
+        assert!(now.was_showing);
+        tries += 1;
+        replacing = now.after_a_failed_try();
+    }
+    assert_eq!(tries, 3);
 }
 
 #[tokio::test]

@@ -131,13 +131,12 @@ impl PanelLink {
         if self.tell(ToNessa::OpenWindow) {
             return;
         }
-        self.launch_nessa();
+        let shared = self.shared.clone();
+        tauri::async_runtime::spawn_blocking(move || shared.launch_nessa());
     }
 
     pub fn launch_nessa(&self) {
-        if let Err(error) = self.shared.ports.launcher.launch(Role::Nessa) {
-            host_log::warn(format!("could not open Nessa: {error}"));
-        }
+        self.shared.launch_nessa();
     }
 
     pub fn forget_link_file(&self) {
@@ -171,6 +170,12 @@ impl PanelLink {
 }
 
 impl Shared {
+    fn launch_nessa(&self) {
+        if let Err(error) = self.ports.launcher.launch(Role::Nessa) {
+            host_log::warn(format!("could not open Nessa: {error}"));
+        }
+    }
+
     fn side(&self) -> MutexGuard<'_, Side> {
         self.side
             .lock()

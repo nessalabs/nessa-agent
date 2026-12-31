@@ -181,7 +181,7 @@ export {
 export { ConversationTabMenu, ConversationDetails } from "./ui/conversation-details"
 export type { ApprovalMode, ApprovalModeChoice, ConversationSelection } from "./model"
 export { restoreConversations, takeBackWork, workToHold } from "./adapters/store/slice"
-export { readHeldWork } from "./application/held-work"
+export { readHeldWork, wouldLoseWork } from "./application/held-work"
 export {
   AgentPagesProvider,
   type AgentPages,

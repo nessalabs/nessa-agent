@@ -276,7 +276,14 @@ impl GrantSession {
                 permission = permission.id(),
                 "this app no longer counts as Nessa, so nothing can be allowed here; closing"
             );
-            self.close();
+            let shown = self.lock();
+            let is_same = matches!(
+                shown.guide.guide(),
+                Guide::Guiding(guiding) if guiding.attempt == attempt
+            );
+            if is_same {
+                self.apply(shown, Event::Close);
+            }
             return false;
         }
         let granted = status == GrantStatus::Granted;

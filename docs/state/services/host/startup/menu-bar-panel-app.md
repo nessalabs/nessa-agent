@@ -146,10 +146,12 @@ closes, and asks it to show if it was. This replaces the panel after Nessa
 restarted, after macOS's Quit & Reopen and after it was opened by hand. A panel
 the person wants reopened takes the same way.
 
-A panel in use does not ask yet: while a chat has words not sent or an answer on
-its way, or the keys to ask are held, leaving would lose them. The page says when
-that changes. After the app was replaced on disk the panel does not ask either,
-because Nessa would start the new build, which cannot link to it.
+A panel in use does not ask yet: leaving would lose what only its page holds, such
+as words not sent, a message that failed, an edit or an answer on its way, and a
+question asked by holding the keys. The page says when that changes, and taking
+such a question counts as use until the page says otherwise. Once the app was
+replaced on disk, Nessa lets the panel stay, because it would start the new build,
+which it cannot link to. A new panel that does not start is tried three times.
 
 Both sides log who asked, why, and what came of it. The model covers macOS;
 elsewhere a panel stays with the next run of Nessa. The model replaces a free

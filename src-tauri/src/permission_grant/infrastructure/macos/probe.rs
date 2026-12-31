@@ -1,3 +1,4 @@
+use super::super::accessibility;
 use super::records::may_hear;
 use crate::app_link::{infrastructure::process, read_arguments, Launch, Role};
 use crate::permission_grant::application::{GrantStatus, PermissionProbe, Pointer};
@@ -49,11 +50,7 @@ impl PermissionProbe for SystemProbe {
         let granted = match permission.probe() {
             Probe::ScreenCapture => unsafe { CGPreflightScreenCaptureAccess() },
             Probe::Accessibility => {
-                let is_granted = may_use_accessibility();
-                if !is_granted && !self.is_answered_for_nessa() {
-                    return GrantStatus::NotApplicable;
-                }
-                is_granted
+                return accessibility(may_use_accessibility(), || self.is_answered_for_nessa())
             }
             Probe::Microphone => may_hear(),
         };

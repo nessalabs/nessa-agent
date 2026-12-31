@@ -50,10 +50,10 @@ owns the chart and the TLA+ model.
   Check: `cargo test -p nessa-app updater::tests::an_install_asked_for_another_release_is_refused_and_keeps_the_offer`.
 - **PANELAPP-011**: Nessa launches Nessa Panel only when the panel it launched before is no longer running, so a slow start is waited for and a panel that ended is launched again.
   Check: `cargo test -p nessa-app -- a_panel_that_is_slow_to_start_is_launched_once a_launched_panel_that_ended_is_launched_again a_launched_app_is_running_until_its_process_ends`. The interleaving is `OnePanel` in PANELAPP-001.
-- **PANELAPP-012**: On macOS a panel that this run of Nessa did not start asks Nessa to start it again, because only then does macOS count the panel's access as Nessa's. It does so once no chat has words not sent or an answer on its way and the keys to ask are not held, and never while the app on disk is another build. It shows itself again when it was on screen. A panel that wants to reopen asks Nessa the same way. Both apps log who asked and why.
+- **PANELAPP-012**: On macOS a panel that this run of Nessa did not start asks Nessa to start it again, because only then does macOS count the panel's access as Nessa's. It does so once nothing would be lost: the page holds no words not sent, failed message, edit or answer on its way, and no question asked by holding the keys is open. While the app on disk is another build, Nessa lets the panel stay. A new panel that does not start is tried three times. It shows itself again when it was on screen. A panel that wants to reopen asks Nessa the same way. Both apps log who asked and why.
   Required scenarios: words-not-sent-are-kept
   Model rules: host-startup-menu-bar-panel-app#PanelCountsAsNessa
-  Check: `cargo test -p nessa-app panelapp_012` and `in-use.test.ts`.
+  Check: `cargo test -p nessa-app panelapp_012`, `held-work.test.ts` and `panel-use.test.ts`.
 - **PANELAPP-013**: A Nessa in a bundle is started and restarted through macOS (`open`), which passes its environment on. When macOS would not count what Nessa starts as Nessa's, because another process started it, Nessa opens itself again that way once, unless it runs in a terminal. When macOS does not open it, that is logged with what macOS said.
   Check: `cargo test -p nessa-app panelapp_013`.
 

@@ -8,12 +8,13 @@ use tokio::sync::{mpsc, oneshot};
 use crate::app_link::infrastructure::socket;
 use crate::app_link::{
     proof, proven, Build, Challenge, Hello, LaunchedApp, LinkFile, LinkPorts, NessaState,
-    PanelAnswer, PanelAsk, Peer, Proof, Role, ToNessa, ToPanel, Welcome,
+    PanelAnswer, PanelAsk, Peer, Proof, RelaunchWhy, Role, ToNessa, ToPanel, Welcome,
 };
 use crate::host_log;
 
 const ATTEMPTS: u32 = 24;
 const LAUNCH_EVERY: u32 = 4;
+const REPLACE_TRIES: u32 = 3;
 const BETWEEN_ATTEMPTS: Duration = Duration::from_millis(250);
 const WATCH_EVERY: Duration = Duration::from_secs(2);
 const SHOW_AGAIN_WAIT: Duration = Duration::from_secs(5);
@@ -47,8 +48,34 @@ enum Opened {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Replacing {
-    was_showing: bool,
+pub(super) struct Replacing {
+    pub(super) was_showing: bool,
+    tries_left: u32,
+}
+
+impl Replacing {
+    pub(super) fn asked(before: Option<Self>, is_showing: bool) -> Self {
+        Self {
+            was_showing: is_showing || before.is_some_and(|before| before.was_showing),
+            tries_left: before.map_or(REPLACE_TRIES, |before| before.tries_left),
+        }
+    }
+
+    pub(super) fn after_a_failed_try(self) -> Option<Self> {
+        let tries_left = self.tries_left - 1;
+        (tries_left > 0).then_some(Self { tries_left, ..self })
+    }
+}
+
+enum NotConnected {
+    OtherVersion,
+    Failed(String),
+}
+
+impl From<String> for NotConnected {
+    fn from(reason: String) -> Self {
+        Self::Failed(reason)
+    }
 }
 
 struct Shared {
@@ -182,8 +209,7 @@ impl Shared {
 
     fn replace(&self, showing: bool) {
         let mut replacing = self.replacing();
-        let was_showing = showing || replacing.is_some_and(|replacing| replacing.was_showing);
-        *replacing = Some(Replacing { was_showing });
+        *replacing = Some(Replacing::asked(*replacing, showing));
     }
 
     fn snapshot(&self) -> ToPanel {
@@ -268,8 +294,15 @@ impl Shared {
                     target: "nessa.launch",
                     ?why,
                     showing,
-                    "Nessa Panel asked to be started again; telling it to leave"
+                    "Nessa Panel asked to be started again"
                 );
+                if why == RelaunchWhy::NessaDidNotStartIt && !self.is_still_on_disk() {
+                    tracing::info!(
+                        target: "nessa.launch",
+                        "the app was replaced on disk, so Nessa Panel stays until Nessa restarts"
+                    );
+                    return;
+                }
                 self.replace(showing);
                 if let Some(connection) = self.connection().as_ref() {
                     let _ = connection.outbox.send(ToPanel::Leave);
@@ -312,31 +345,62 @@ impl Shared {
     }
 
     async fn connect(self: &Arc<Self>, reach: Reach) -> Result<(), String> {
-        let outcome = self.connect_or_replace(reach).await;
-        let replaced = self.replacing().take();
-        if let Some(Replacing { was_showing }) = replaced {
-            tracing::info!(
-                target: "nessa.launch",
-                was_showing,
-                linked = outcome.is_ok(),
-                "Nessa Panel was replaced"
-            );
-            if was_showing && outcome.is_ok() {
-                self.show_again();
+        match self.connect_or_replace(reach).await {
+            Ok(()) => {
+                let replaced = self.replacing().take();
+                if let Some(Replacing { was_showing, .. }) = replaced {
+                    tracing::info!(target: "nessa.launch", was_showing, "Nessa Panel was replaced");
+                    if was_showing {
+                        self.show_again();
+                    }
+                }
+                Ok(())
+            }
+            Err(NotConnected::OtherVersion) => {
+                *self.replacing() = None;
+                Err("Nessa Panel is another build; restart Nessa to finish the update".to_owned())
+            }
+            Err(NotConnected::Failed(reason)) => {
+                self.replacing_failed(&reason);
+                Err(reason)
             }
         }
-        outcome
     }
 
-    async fn connect_or_replace(self: &Arc<Self>, reach: Reach) -> Result<(), String> {
+    fn replacing_failed(&self, reason: &str) {
+        let mut replacing = self.replacing();
+        let Some(failed) = replacing.take() else {
+            return;
+        };
+        *replacing = failed.after_a_failed_try();
+        tracing::warn!(
+            target: "nessa.launch",
+            %reason,
+            tries_again = replacing.is_some(),
+            "Nessa Panel was not replaced"
+        );
+    }
+
+    fn is_still_on_disk(&self) -> bool {
+        let on_disk = self
+            .ports
+            .launcher
+            .executable(Role::Panel)
+            .and_then(|panel| self.ports.files.build_of(&panel).ok());
+        on_disk.is_some() && on_disk == self.came_with
+    }
+
+    async fn connect_or_replace(self: &Arc<Self>, reach: Reach) -> Result<(), NotConnected> {
         if !self.ports.files.has_folder() {
-            return Err("there is no folder for the link to Nessa Panel".to_owned());
+            return Err("there is no folder for the link to Nessa Panel"
+                .to_owned()
+                .into());
         }
         let panel = self
             .ports
             .launcher
             .executable(Role::Panel)
-            .ok_or("Nessa Panel's executable was not found")?;
+            .ok_or_else(|| "Nessa Panel's executable was not found".to_owned())?;
         let mut attempt = 0;
         loop {
             let build = self
@@ -347,12 +411,7 @@ impl Shared {
             if let Ok(link) = self.ports.files.read() {
                 match self.open(&link, build).await {
                     Ok(Opened::Linked) => return Ok(()),
-                    Ok(Opened::OtherVersion) => {
-                        return Err(
-                            "Nessa Panel is another build; restart Nessa to finish the update"
-                                .to_owned(),
-                        )
-                    }
+                    Ok(Opened::OtherVersion) => return Err(NotConnected::OtherVersion),
                     Ok(Opened::Leaving { showing }) => self.replace(showing),
                     Err(_) => {}
                 }
@@ -364,7 +423,7 @@ impl Shared {
             }
             attempt += 1;
             if !starts || attempt >= ATTEMPTS {
-                return Err("Nessa Panel did not start".to_owned());
+                return Err("Nessa Panel did not start".to_owned().into());
             }
             nessa_timer::clock::sleep(BETWEEN_ATTEMPTS).await;
         }

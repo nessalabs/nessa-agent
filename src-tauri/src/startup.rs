@@ -214,6 +214,7 @@ pub fn opens_again_through_macos(launcher: &dyn crate::app_link::AppLauncher) ->
         true
     });
     let is_first_try = std::env::var_os(crate::app_link::OPENED_BY_MACOS).is_none();
+    std::env::remove_var(crate::app_link::OPENED_BY_MACOS);
     if !opens_again(
         answers_for_children,
         is_first_try,
