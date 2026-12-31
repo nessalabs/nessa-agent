@@ -18,11 +18,11 @@ use nessa_contract_work::shapes::{
     DefinitionsSetArchivedParams, DefinitionsSetInUseParams,
 };
 use nessa_definitions::application::{
-    Admission, By, Definitions, Save, StoreProblem, MAX_NOTE_CHARACTERS,
+    Admission, Asker, By, Definitions, Save, StoreProblem, MAX_NOTE_CHARACTERS,
 };
 use nessa_definitions::domain::{convert, Name, Owner};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
-use nessa_product_values::{SharedRefusal, MAX_REQUEST_ID_BYTES};
+use nessa_product_values::{Method, SharedRefusal, MAX_REQUEST_ID_BYTES};
 
 pub struct DefinitionsArea {
     definitions: Option<Arc<Definitions>>,
@@ -44,29 +44,38 @@ impl DefinitionsArea {
             .on::<DefinitionsSetArchived, _>(self)
     }
 
-    fn open(&self, caller: &Caller) -> Result<(&Definitions, Owner), SharedRefusal> {
+    async fn open(
+        &self,
+        caller: &Caller,
+        call: &'static str,
+    ) -> Result<(&Definitions, Owner), SharedRefusal> {
         let owner = Owner {
             organization: caller.organization().as_str().into(),
             person: caller.principal().as_str().into(),
         };
         let definitions = self.definitions.as_ref();
         let definitions = definitions.ok_or(SharedRefusal::NotSupported)?;
-        let admission = admission(caller.admitted_as());
-        let decided = definitions.may_use(&owner, caller.principal().as_str(), admission);
-        let decided = decided.map_err(|_| SharedRefusal::Unavailable)?;
-        if decided.allowed {
+        let (admission, through) = admission(caller.admitted_as());
+        let asker = Asker {
+            who: caller.principal().as_str().into(),
+            admission,
+            through,
+            call,
+        };
+        let admitted = definitions.admits(&owner, &asker).await;
+        if admitted.map_err(|why| unavailable(&why))? {
             return Ok((definitions, owner));
         }
-        tracing::info!(?admission, policies = ?decided.policies, "agents and skills were refused");
         Err(SharedRefusal::NotAllowed)
     }
 
-    fn change(
+    async fn change(
         &self,
         caller: &Caller,
+        call: &'static str,
         request: String,
     ) -> Result<(&Definitions, Owner, By), SharedRefusal> {
-        let (definitions, owner) = self.open(caller)?;
+        let (definitions, owner) = self.open(caller, call).await?;
         if !(1..=MAX_REQUEST_ID_BYTES).contains(&request.len()) {
             return Err(SharedRefusal::InvalidRequest);
         }
@@ -75,13 +84,13 @@ impl DefinitionsArea {
     }
 }
 
-fn admission(admitted_as: &AdmittedAs) -> Admission {
+fn admission(admitted_as: &AdmittedAs) -> (Admission, String) {
     match admitted_as {
-        AdmittedAs::Owner => Admission::Owner,
-        AdmittedAs::Grant { .. } => Admission::Grant,
-        AdmittedAs::Share { .. } => Admission::Share,
-        AdmittedAs::Visitor { .. } => Admission::Visitor,
-        AdmittedAs::App { .. } => Admission::App,
+        AdmittedAs::Owner => (Admission::Owner, String::new()),
+        AdmittedAs::Grant { receiver, .. } => (Admission::Grant, receiver.clone()),
+        AdmittedAs::Share { person } => (Admission::Share, person.clone()),
+        AdmittedAs::Visitor { person } => (Admission::Visitor, person.as_str().into()),
+        AdmittedAs::App { app, .. } => (Admission::App, app.as_str().into()),
     }
 }
 
@@ -97,7 +106,10 @@ impl Handle<DefinitionsList> for DefinitionsArea {
         caller: &Caller,
         DefinitionsListParams { kind, after }: DefinitionsListParams,
     ) -> Result<DefinitionsListResult, Refused<DefinitionsListError>> {
-        let (definitions, owner) = self.open(caller).map_err(Refused::Shared)?;
+        let (definitions, owner) = self
+            .open(caller, DefinitionsList::NAME)
+            .await
+            .map_err(Refused::Shared)?;
         let after = after.map(|after| Name::new(&after)).transpose();
         let after = after.map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
         let page = definitions.list(&owner, wire::kind(kind), after.as_ref(), wire::PAGE);
@@ -114,7 +126,10 @@ impl Handle<DefinitionsGet> for DefinitionsArea {
         caller: &Caller,
         params: DefinitionsGetParams,
     ) -> Result<DefinitionsGetResult, Refused<DefinitionsGetError>> {
-        let (definitions, owner) = self.open(caller).map_err(Refused::Shared)?;
+        let (definitions, owner) = self
+            .open(caller, DefinitionsGet::NAME)
+            .await
+            .map_err(Refused::Shared)?;
         let id = wire::id(params.kind, &params.name).map_err(Refused::Shared)?;
         let version = params.version.map(wire::version).transpose();
         let version = version.map_err(Refused::Shared)?;
@@ -130,7 +145,10 @@ impl Handle<DefinitionsListVersions> for DefinitionsArea {
         caller: &Caller,
         params: DefinitionsListVersionsParams,
     ) -> Result<DefinitionsListVersionsResult, Refused<DefinitionsListVersionsError>> {
-        let (definitions, owner) = self.open(caller).map_err(Refused::Shared)?;
+        let (definitions, owner) = self
+            .open(caller, DefinitionsListVersions::NAME)
+            .await
+            .map_err(Refused::Shared)?;
         let id = wire::id(params.kind, &params.name).map_err(Refused::Shared)?;
         let before = params.before.map(wire::version).transpose();
         let before = before.map_err(Refused::Shared)?;
@@ -146,7 +164,9 @@ impl Handle<DefinitionsConvert> for DefinitionsArea {
         caller: &Caller,
         DefinitionsConvertParams { from, to, text }: DefinitionsConvertParams,
     ) -> Result<DefinitionsConvertResult, Refused<DefinitionsConvertError>> {
-        self.open(caller).map_err(Refused::Shared)?;
+        self.open(caller, DefinitionsConvert::NAME)
+            .await
+            .map_err(Refused::Shared)?;
         let from = wire::format(from).map_err(Refused::Shared)?;
         let to = wire::format(to).map_err(Refused::Shared)?;
         let turned = convert(&text, from, to);
@@ -166,7 +186,9 @@ impl Handle<DefinitionsSave> for DefinitionsArea {
         caller: &Caller,
         params: DefinitionsSaveParams,
     ) -> Result<DefinitionChanged, Refused<DefinitionsSaveError>> {
-        let change = self.change(caller, params.request_id);
+        let change = self
+            .change(caller, DefinitionsSave::NAME, params.request_id)
+            .await;
         let (definitions, owner, by) = change.map_err(Refused::Shared)?;
         let id = wire::id(params.kind, &params.name).map_err(Refused::Shared)?;
         let note = params.note.unwrap_or_default();
@@ -192,7 +214,9 @@ impl Handle<DefinitionsSetInUse> for DefinitionsArea {
         caller: &Caller,
         params: DefinitionsSetInUseParams,
     ) -> Result<DefinitionChanged, Refused<DefinitionsSetInUseError>> {
-        let change = self.change(caller, params.request_id);
+        let change = self
+            .change(caller, DefinitionsSetInUse::NAME, params.request_id)
+            .await;
         let (definitions, owner, by) = change.map_err(Refused::Shared)?;
         let id = wire::id(params.kind, &params.name).map_err(Refused::Shared)?;
         let version = wire::version(params.version).map_err(Refused::Shared)?;
@@ -209,7 +233,9 @@ impl Handle<DefinitionsSetArchived> for DefinitionsArea {
         caller: &Caller,
         params: DefinitionsSetArchivedParams,
     ) -> Result<DefinitionChanged, Refused<DefinitionsSetArchivedError>> {
-        let change = self.change(caller, params.request_id);
+        let change = self
+            .change(caller, DefinitionsSetArchived::NAME, params.request_id)
+            .await;
         let (definitions, owner, by) = change.map_err(Refused::Shared)?;
         let id = wire::id(params.kind, &params.name).map_err(Refused::Shared)?;
         let done = definitions.put_away(&owner, &id, &by, params.archived);

@@ -3,8 +3,8 @@ use std::fmt::Display;
 use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 
 use nessa_definitions::application::{
-    Asked, By, Change, ChangeProblem, Done, Kept, Listed, Made, NewVersion, Page, Saved,
-    StoreProblem,
+    Asked, Asker, By, Change, ChangeProblem, Decision, Done, Kept, Listed, Made, NewVersion, Page,
+    Saved, StoreProblem,
 };
 use nessa_definitions::domain::{DefinitionId, Files, Kind, Name, Owner, Versions};
 
@@ -412,6 +412,40 @@ pub fn note(
                 at
             ],
         )
+        .map_err(unavailable)?;
+    Ok(())
+}
+
+pub fn decided(
+    connection: &Connection,
+    owner: &Owner,
+    asker: &Asker,
+    decision: &Decision,
+    at: i64,
+) -> Result<(), StoreProblem> {
+    let mut policies = decision.policies.clone();
+    policies.sort();
+    let mut insert = connection
+        .prepare_cached(
+            "INSERT INTO decisions
+             (organization, person, who, admission, through, call, allowed, policies, times,
+              first_at_ms, last_at_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, ?9)
+             ON CONFLICT DO UPDATE SET times = times + 1, last_at_ms = excluded.last_at_ms",
+        )
+        .map_err(unavailable)?;
+    insert
+        .execute(params![
+            owner.organization,
+            owner.person,
+            asker.who,
+            asker.admission.as_str(),
+            asker.through,
+            asker.call,
+            decision.allowed,
+            policies.join(" "),
+            at
+        ])
         .map_err(unavailable)?;
     Ok(())
 }

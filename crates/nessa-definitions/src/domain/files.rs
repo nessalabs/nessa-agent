@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use nessa_product_values::json_bytes;
 use sha2::{Digest, Sha256};
 
 use super::header::{Invalid, Why};
@@ -68,19 +69,10 @@ impl Files {
         let files = self.0.iter();
         let around = r#"{"path":,"text":},"#.len();
         let each: usize = files
-            .map(|(path, text)| around + json_text_bytes(path) + json_text_bytes(text))
+            .map(|(path, text)| around + json_bytes(path) + json_bytes(text))
             .sum();
         1 + each
     }
-}
-
-fn json_text_bytes(text: &str) -> usize {
-    let bytes = text.bytes().map(|byte| match byte {
-        b'"' | b'\\' | b'\n' | b'\r' | b'\t' | 0x08 | 0x0c => 2,
-        0x00..=0x1f => 6,
-        _ => 1,
-    });
-    2 + bytes.sum::<usize>()
 }
 
 fn inside(path: &str) -> bool {

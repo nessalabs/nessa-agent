@@ -16,6 +16,7 @@ use nessa_definitions::domain::{
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
+use serde::Serialize;
 
 pub const PAGE: usize = 100;
 pub const VERSIONS_PAGE: usize = 20;
@@ -63,20 +64,23 @@ fn summary(listed: Listed) -> DefinitionSummary {
     }
 }
 
-pub fn listed(page: Page<Listed>) -> DefinitionsListResult {
+fn fitting<Row, Item: Serialize>(page: Page<Row>, told: fn(Row) -> Item) -> (Vec<Item>, bool) {
     let mut left = LISTED_ROOM_BYTES;
     let mut items = Vec::new();
-    let mut more = page.more;
     for row in page.rows {
-        let item = summary(row);
+        let item = told(row);
         let bytes = serde_json::to_vec(&item).map_or(LISTED_ROOM_BYTES, |bytes| bytes.len() + 1);
         if bytes > left && !items.is_empty() {
-            more = true;
-            break;
+            return (items, true);
         }
         left = left.saturating_sub(bytes);
         items.push(item);
     }
+    (items, page.more)
+}
+
+pub fn listed(page: Page<Listed>) -> DefinitionsListResult {
+    let (items, more) = fitting(page, summary);
     DefinitionsListResult { items, more }
 }
 
@@ -91,10 +95,8 @@ fn made(made: Made) -> DefinitionVersion {
 }
 
 pub fn versions(page: Page<Made>) -> DefinitionsListVersionsResult {
-    DefinitionsListVersionsResult {
-        items: page.rows.into_iter().map(made).collect(),
-        more: page.more,
-    }
+    let (items, more) = fitting(page, made);
+    DefinitionsListVersionsResult { items, more }
 }
 
 pub fn read(read: Read) -> DefinitionsGetResult {

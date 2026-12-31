@@ -39,6 +39,21 @@ BEGIN
     SELECT RAISE(ABORT, 'a version is never deleted');
 END;
 
+CREATE TABLE decisions (
+    organization TEXT NOT NULL,
+    person TEXT NOT NULL,
+    who TEXT NOT NULL,
+    admission TEXT NOT NULL,
+    through TEXT NOT NULL,
+    call TEXT NOT NULL,
+    allowed INTEGER NOT NULL CHECK (allowed IN (0, 1)),
+    policies TEXT NOT NULL,
+    times INTEGER NOT NULL CHECK (times > 0),
+    first_at_ms INTEGER NOT NULL,
+    last_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (organization, person, who, admission, through, call, allowed, policies)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE changes (
     number INTEGER PRIMARY KEY AUTOINCREMENT,
     organization TEXT NOT NULL,

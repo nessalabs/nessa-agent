@@ -13,11 +13,13 @@ nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
 async-trait = "0.1"
+serde = "1"
 serde_json = "1"
 tracing = "0.1"
 
 [dev-dependencies]
 nessa-definitions-store = { path = "../nessa-definitions-store" }
+nessa-data = { path = "../nessa-data" }
 nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-local-storage = { path = "../nessa-local-storage" }

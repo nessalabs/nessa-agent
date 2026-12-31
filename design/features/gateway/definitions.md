@@ -82,11 +82,11 @@ use when a chat starts.
   Required scenarios: a-model-goes-only-to-the-tool-that-runs-it, what-the-other-tool-has-no-place-for-is-told-as-dropped, a-turned-agent-is-told-field-by-field
 - **DEFS-008**: The same request again is answered as before and not made again; the same request id with other content is refused. Every change leaves a record with who made it and what was there before, written with the change or not at all.
   Required scenarios: a-repeat-is-answered-and-not-made-again, a-repeated-switch-is-answered-and-not-made-again, a-change-without-its-record-is-not-made, the-record-says-who-and-what-was-there
-- **DEFS-009**: Only the person themselves reads and changes their agents and skills. A plugin, a guest, a visitor and a device with a grant are refused by the Cedar policy, and the refusal is logged. When the policy gives no answer, nothing is shown.
+- **DEFS-009**: Only the person themselves reads and changes their agents and skills. A plugin, a guest, a visitor and a device with a grant are refused by the Cedar policy. Every answer of the policy, yes and no, is kept with who asked, through what and for which call before anything is shown; the same answer again adds to its count. When the policy gives no answer, or it can't be kept, nothing is shown.
   Required scenarios: each-person-has-their-own, the-policy-admits-only-the-person-themselves, a-policy-without-a-name-is-refused, only-the-person-themselves-is-answered, nothing-is-shown-when-the-policy-gives-no-answer
 - **DEFS-010**: An agent can be saved only when the skills it names, and the versions it names of them, are there.
   Required scenarios: an-agent-names-only-skills-that-are-there
-- **DEFS-011**: At most 500 agents and skills and 1,000 versions of each are kept for a person. One more is refused and nothing is dropped. A long list is read in pages.
+- **DEFS-011**: At most 500 agents and skills and 1,000 versions of each are kept for a person. One more is refused and nothing is dropped. A long list, also of versions with long notes, is read in pages that fit one message.
   Required scenarios: a-long-list-comes-in-pages-by-name, one-more-than-the-most-is-refused, a-thousand-versions-are-kept-and-no-more, an-answer-fits-one-frame
 
 ## When something fails

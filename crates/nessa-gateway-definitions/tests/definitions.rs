@@ -5,6 +5,7 @@ use nessa_contract_work::methods::{
     DefinitionsConvert, DefinitionsGet, DefinitionsList, DefinitionsListVersions, DefinitionsSave,
     DefinitionsSetArchived, DefinitionsSetInUse,
 };
+use nessa_data::local::rusqlite::Connection;
 use nessa_definitions::application::{
     Admission, Decision, DefinitionPolicyEvaluator, Definitions, PolicyUnavailable,
 };
@@ -22,7 +23,7 @@ use tempfile::TempDir;
 const FRAME_BYTES: usize = MAX_PAYLOAD_BYTES as usize;
 
 struct Desk {
-    _folder: TempDir,
+    folder: TempDir,
     area: Arc<DefinitionsArea>,
 }
 
@@ -38,7 +39,7 @@ fn desk_under(policy: Arc<dyn DefinitionPolicyEvaluator>) -> Desk {
     let definitions = Definitions::new(Arc::new(store), policy);
     Desk {
         area: DefinitionsArea::new(Some(definitions)),
-        _folder: folder,
+        folder,
     }
 }
 
@@ -70,7 +71,30 @@ fn save(name: &str, if_latest: u32, files: &Value) -> Value {
     })
 }
 
+type Decided = (String, String, String, bool, i64);
+
 impl Desk {
+    fn file(&self) -> Connection {
+        Connection::open(self.folder.path().join("private/definitions.sqlite3")).unwrap()
+    }
+
+    fn decisions(&self) -> Vec<Decided> {
+        let file = self.file();
+        let mut rows = file
+            .prepare("SELECT admission, through, call, allowed, times FROM decisions")
+            .unwrap();
+        let rows = rows.query_map([], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
+        });
+        rows.unwrap().collect::<Result<_, _>>().unwrap()
+    }
+
     async fn ask<M: Method>(&self, asked: Value) -> Result<Value, Said>
     where
         DefinitionsArea: Handle<M>,
@@ -234,10 +258,39 @@ async fn spec_defs_009_only_the_person_themselves_is_answered() {
             assert_eq!(told.unwrap_err().1, "not_allowed");
         }
     }
+    for _ in 0..2 {
+        let listed = desk
+            .ask::<DefinitionsList>(json!({ "kind": "skill" }))
+            .await;
+        assert_eq!(listed.unwrap(), json!({ "items": [], "more": false }));
+    }
+    let kept = desk.decisions();
+    assert_eq!(kept.len(), 4 * 7 + 1, "one row for each different answer");
+    let of = |admission: &str, call: &str| {
+        let mut rows = kept.iter();
+        rows.find(|row| row.0 == admission && row.2 == call)
+            .cloned()
+    };
+    let told = |admission: &str, through: &str, call: &str, allowed, times| {
+        let texts = [admission, through, call].map(str::to_owned);
+        let [admission, through, call] = texts;
+        Some((admission, through, call, allowed, times))
+    };
+    let save = "definitions.save";
+    assert_eq!(of("app", save), told("app", "notes", save, false, 1));
+    assert_eq!(of("grant", save), told("grant", "alex", save, false, 1));
+    let list = "definitions.list";
+    assert_eq!(of("owner", list), told("owner", "", list, true, 2));
+}
+
+#[tokio::test]
+async fn spec_defs_009_nothing_is_shown_when_the_answer_cannot_be_kept() {
+    let desk = desk();
+    desk.file().execute_batch("DROP TABLE decisions").unwrap();
     let listed = desk
         .ask::<DefinitionsList>(json!({ "kind": "skill" }))
         .await;
-    assert_eq!(listed.unwrap(), json!({ "items": [], "more": false }));
+    assert_eq!(listed.unwrap_err().1, "unavailable");
 }
 
 #[tokio::test]
@@ -302,6 +355,28 @@ async fn spec_defs_011_an_answer_fits_one_frame() {
     let read = json!({ "kind": "skill", "name": "whole" });
     let read = desk.ask::<DefinitionsGet>(read).await.unwrap();
     assert!((55_000..FRAME_BYTES - 1_024).contains(&read.to_string().len()));
+}
+
+#[tokio::test]
+async fn spec_defs_011_versions_with_long_notes_come_in_pages_that_fit() {
+    let desk = desk();
+    for n in 0..20 {
+        let mut one = save("noted", n, &skill("noted", "d", &n.to_string()));
+        one["note"] = json!("\u{1}".repeat(500));
+        desk.ask::<DefinitionsSave>(one).await.unwrap();
+    }
+    let (mut read, mut asked) = (Vec::new(), json!({ "kind": "skill", "name": "noted" }));
+    loop {
+        let page = desk.ask::<DefinitionsListVersions>(asked).await.unwrap();
+        assert!(page.to_string().len() < FRAME_BYTES - 1_024);
+        let items = page["items"].as_array().unwrap().iter();
+        read.extend(items.map(|item| item["version"].as_u64().unwrap()));
+        if page["more"] == json!(false) {
+            break;
+        }
+        asked = json!({ "kind": "skill", "name": "noted", "before": read.last() });
+    }
+    assert_eq!(read, (1..=20).rev().collect::<Vec<u64>>());
 }
 
 #[tokio::test]

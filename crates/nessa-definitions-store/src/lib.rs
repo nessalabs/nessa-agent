@@ -18,8 +18,8 @@ use nessa_data::local::{
 use nessa_timer::clock;
 
 use nessa_definitions::application::{
-    Asked, By, ChangeProblem, Decides, DefinitionStore, Done, Listed, Made, Page, Saved,
-    StoreProblem,
+    Asked, Asker, By, ChangeProblem, Decides, Decision, DefinitionStore, Done, Listed, Made, Page,
+    Saved, StoreProblem,
 };
 use nessa_definitions::domain::{DefinitionId, Kind, Name, Owner};
 
@@ -49,7 +49,7 @@ impl SqlDefinitions {
         })
     }
 
-    async fn read<Out: Send + 'static>(
+    async fn with<Out: Send + 'static>(
         &self,
         work: impl FnOnce(&Connection) -> Result<Out, StoreProblem> + Send + 'static,
     ) -> Result<Out, StoreProblem> {
@@ -93,6 +93,17 @@ fn change(
 
 #[async_trait]
 impl DefinitionStore for SqlDefinitions {
+    async fn decided(
+        &self,
+        owner: &Owner,
+        asker: &Asker,
+        decision: &Decision,
+    ) -> Result<(), StoreProblem> {
+        let (owner, asker, decision) = (owner.clone(), asker.clone(), decision.clone());
+        self.with(move |connection| rows::decided(connection, &owner, &asker, &decision, now_ms()))
+            .await
+    }
+
     async fn list(
         &self,
         owner: &Owner,
@@ -101,13 +112,13 @@ impl DefinitionStore for SqlDefinitions {
         most: usize,
     ) -> Result<Page<Listed>, StoreProblem> {
         let (owner, after) = (owner.clone(), after.cloned());
-        self.read(move |connection| rows::list(connection, &owner, kind, after.as_ref(), most))
+        self.with(move |connection| rows::list(connection, &owner, kind, after.as_ref(), most))
             .await
     }
 
     async fn one(&self, owner: &Owner, id: &DefinitionId) -> Result<Option<Listed>, StoreProblem> {
         let (owner, id) = (owner.clone(), id.clone());
-        self.read(move |connection| rows::one(connection, &owner, &id))
+        self.with(move |connection| rows::one(connection, &owner, &id))
             .await
     }
 
@@ -118,7 +129,7 @@ impl DefinitionStore for SqlDefinitions {
         version: u32,
     ) -> Result<Option<Saved>, StoreProblem> {
         let (owner, id) = (owner.clone(), id.clone());
-        self.read(move |connection| rows::version(connection, &owner, &id, version))
+        self.with(move |connection| rows::version(connection, &owner, &id, version))
             .await
     }
 
@@ -130,7 +141,7 @@ impl DefinitionStore for SqlDefinitions {
         most: usize,
     ) -> Result<Page<Made>, StoreProblem> {
         let (owner, id) = (owner.clone(), id.clone());
-        self.read(move |connection| rows::versions(connection, &owner, &id, before, most))
+        self.with(move |connection| rows::versions(connection, &owner, &id, before, most))
             .await
     }
 

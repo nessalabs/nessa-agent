@@ -2,7 +2,7 @@ mod ports;
 mod service;
 
 pub use ports::{
-    Admission, Asked, Change, ChangeProblem, Decides, Decision, DefinitionPolicyEvaluator,
+    Admission, Asked, Asker, Change, ChangeProblem, Decides, Decision, DefinitionPolicyEvaluator,
     DefinitionStore, Done, Kept, Listed, Made, NewVersion, Page, PolicyUnavailable, Saved,
     StoreProblem,
 };

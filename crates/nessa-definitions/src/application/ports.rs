@@ -108,6 +108,18 @@ pub enum Admission {
     App,
 }
 
+impl Admission {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Grant => "grant",
+            Self::Share => "share",
+            Self::Visitor => "visitor",
+            Self::App => "app",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Decision {
     pub allowed: bool,
@@ -116,6 +128,14 @@ pub struct Decision {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PolicyUnavailable;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asker {
+    pub who: String,
+    pub admission: Admission,
+    pub through: String,
+    pub call: &'static str,
+}
 
 pub trait DefinitionPolicyEvaluator: Send + Sync {
     fn may_use(
@@ -130,6 +150,13 @@ pub type Decides = Box<dyn FnOnce(Option<&Kept>, usize) -> Result<Change, Change
 
 #[async_trait]
 pub trait DefinitionStore: Send + Sync {
+    async fn decided(
+        &self,
+        owner: &Owner,
+        asker: &Asker,
+        decision: &Decision,
+    ) -> Result<(), StoreProblem>;
+
     async fn list(
         &self,
         owner: &Owner,

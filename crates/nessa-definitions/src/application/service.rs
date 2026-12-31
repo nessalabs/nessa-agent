@@ -3,9 +3,8 @@ use std::sync::Arc;
 use sha2::{Digest, Sha256};
 
 use super::ports::{
-    Admission, Asked, Change, ChangeProblem, Decides, Decision, DefinitionPolicyEvaluator,
-    DefinitionStore, Done, Kept, Listed, Made, NewVersion, Page, PolicyUnavailable, Saved,
-    StoreProblem,
+    Asked, Asker, Change, ChangeProblem, Decides, DefinitionPolicyEvaluator, DefinitionStore, Done,
+    Kept, Listed, Made, NewVersion, Page, PolicyUnavailable, Saved, StoreProblem,
 };
 use crate::domain::{described, Agent, DefinitionId, Files, Kind, Name, Owner, Refusal, Versions};
 
@@ -44,13 +43,12 @@ impl Definitions {
         Arc::new(Self { store, policy })
     }
 
-    pub fn may_use(
-        &self,
-        owner: &Owner,
-        who: &str,
-        admission: Admission,
-    ) -> Result<Decision, PolicyUnavailable> {
-        self.policy.may_use(owner, who, admission)
+    pub async fn admits(&self, owner: &Owner, asker: &Asker) -> Result<bool, StoreProblem> {
+        let decision = self.policy.may_use(owner, &asker.who, asker.admission);
+        let decision = decision
+            .map_err(|PolicyUnavailable| StoreProblem("the policy gave no answer".into()))?;
+        self.store.decided(owner, asker, &decision).await?;
+        Ok(decision.allowed)
     }
 
     pub async fn list(

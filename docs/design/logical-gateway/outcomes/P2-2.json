@@ -1236,7 +1236,7 @@
   },
   {
     "id": "S27",
-    "item": "`definitions.sqlite3` `SqlDefinitions` (each person's saved agents and skills with every version, and who changed what)",
+    "item": "`definitions.sqlite3` `SqlDefinitions` (each person's saved agents and skills with every version, who changed what, and the policy's answers)",
     "sites": [
       "crates/nessa-definitions-store/src/lib.rs",
       "crates/nessa-server/src/composition/definitions.rs"
