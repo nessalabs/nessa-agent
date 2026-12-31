@@ -954,7 +954,7 @@ async function pointing(read: SimulatorsSource["things"]) {
 it("[SIMVIEW-023|test|added,no-touch] names what is under the pointer, puts it in the message with a click, and leaves the phone alone", async () => {
   const { onPointed, inputs, pointer } = await pointing(async () => ({
     ok: true,
-    value: things,
+    value: { items: things, complete: true },
   }))
   expect(the(pointName)?.getAttribute("aria-pressed")).toBe("true")
   expect(told()).toBe("Click something")
@@ -977,7 +977,7 @@ it("[SIMVIEW-023|test|added,no-touch] names what is under the pointer, puts it i
 it("[SIMVIEW-023|test|by-keys] goes from thing to thing with the arrows, takes one with return, and leaves with escape", async () => {
   const { onPointed, inputs, key } = await pointing(async () => ({
     ok: true,
-    value: things,
+    value: { items: things, complete: true },
   }))
   expect(document.activeElement).toBe(screen())
   await key("ArrowDown")
@@ -1019,20 +1019,39 @@ it("[SIMVIEW-023|test|read-again,early,unread] reads the screen again, waits for
   )
   await pointer("pointerdown", 25)
   expect(onPointed).not.toHaveBeenCalled()
-  await act(async () => reads[0]?.({ ok: true, value: things }))
+  await act(async () =>
+    reads[0]?.({ ok: true, value: { items: things, complete: true } }),
+  )
   expect(onPointed.mock.lastCall?.[0]).toContain("“Tides” button")
   await press(pointName)
-  await act(async () => reads[1]?.({ ok: true, value: things }))
+  await act(async () =>
+    reads[1]?.({ ok: true, value: { items: things, complete: true } }),
+  )
   await pointer("pointermove", 25)
   await pass(1_000)
   await pass(3_000)
   expect(reads).toHaveLength(3)
-  await act(async () => reads[2]?.({ ok: true, value: things.slice(1) }))
+  await act(async () =>
+    reads[2]?.({ ok: true, value: { items: things.slice(1), complete: true } }),
+  )
   expect(told()).toBe("This place")
   await pass(1_000)
   await act(async () => reads[3]?.({ ok: false, why: "failed" }))
   await pointer("pointerdown", 35)
   expect(onPointed.mock.lastCall?.[0]).toContain("A place on the iPhone 17 simulator")
+})
+
+it("[SIMVIEW-023|test|cut-short] says it may mean something smaller when not all of the screen was told", async () => {
+  const { onPointed, pointer } = await pointing(async () => ({
+    ok: true,
+    value: { items: things, complete: false },
+  }))
+  await pointer("pointermove", 25)
+  expect(told()).toBe("“Tides” button, or something in it")
+  await pointer("pointerdown", 22)
+  expect(onPointed.mock.lastCall?.[0]).toBe(
+    "“Tides” button, or something in it, on the iPhone 17 simulator\nAt x 5000, y 2200, in ten-thousandths of the screen",
+  )
 })
 
 it("[SIMVIEW-018|test|reads,marks,refused] marks how the phone looks each time the menu opens, and says a change it didn't take", async () => {

@@ -3,13 +3,14 @@ import { useVisibilityPoll } from "../../../clock"
 import type { SimulatorsSource } from "../application/ports"
 import type { Spot } from "../model/phone-inputs"
 import {
+  nothingThere,
   pointable,
   pointedAt,
   pointedNext,
   pointedStill,
   readAgainMs,
   type Pointed,
-  type Thing,
+  type ThingsThere,
 } from "../model/things"
 
 export interface Pointing {
@@ -20,8 +21,6 @@ export interface Pointing {
   readonly step: (by: 1 | -1) => void
   readonly pick: (at?: Spot) => void
 }
-
-const none: readonly Thing[] = []
 
 const isInMenu = (at: EventTarget | null) =>
   at instanceof Element && at.closest("[data-radix-popper-content-wrapper]") !== null
@@ -38,7 +37,7 @@ export function usePointing({
   onPicked: (pointed: Pointed) => void
 }): Pointing {
   const [isOn, setIsOn] = useState(false)
-  const [things, setThings] = useState<readonly Thing[]>()
+  const [things, setThings] = useState<ThingsThere>()
   const [round, setRound] = useState(0)
   const [readRound, setReadRound] = useState(-1)
   const [pointed, setPointed] = useState<Pointed>()
@@ -66,7 +65,7 @@ export function usePointing({
     let isOver = false
     void source.things(phoneId).then((read) => {
       if (isOver) return
-      const now = read.ok ? pointable(read.value) : none
+      const now = read.ok ? pointable(read.value) : nothingThere
       setThings(now)
       setReadRound(round)
       setPointed((last) => last && pointedStill(now, last))
@@ -98,8 +97,9 @@ export function usePointing({
     isOn,
     pointed,
     toggle: () => (isOn ? leave() : setIsOn(true)),
-    over: (at) => setPointed(at && pointedAt(things ?? none, at)),
-    step: (by) => setPointed((last) => pointedNext(things ?? none, last, by) ?? last),
+    over: (at) => setPointed(at && pointedAt(things ?? nothingThere, at)),
+    step: (by) =>
+      setPointed((last) => pointedNext(things ?? nothingThere, last, by) ?? last),
     pick: (at) => {
       if (at) setWanted(at)
       else if (pointed) finish(pointed)

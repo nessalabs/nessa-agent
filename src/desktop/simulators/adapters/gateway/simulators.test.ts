@@ -115,9 +115,12 @@ it("[SIMVIEW-023|test|unread] asks what is on the screen", async () => {
   const items = [
     { elementId: "e1", role: "button", enabled: true, x: 1, y: 2, width: 3, height: 4 },
   ]
-  const getScreen = vi.fn(async () => ({ items, complete: true }))
+  const getScreen = vi.fn(async () => ({ items, complete: false }))
   const { source } = gateway({ getScreen })
-  expect(await source.things("17")).toMatchObject({ ok: true, value: items })
+  expect(await source.things("17")).toMatchObject({
+    ok: true,
+    value: { items, complete: false },
+  })
   expect(getScreen).toHaveBeenCalledWith({ simulatorId: "17" })
   getScreen.mockRejectedValueOnce(refusal("simulator_failed", { reason: "No answer" }))
   expect(await source.things("17")).toMatchObject({ ok: false, why: "failed" })

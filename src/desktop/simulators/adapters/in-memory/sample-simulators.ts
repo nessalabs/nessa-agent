@@ -198,7 +198,10 @@ export function sampleSimulators({
       await show(phoneId)
       return done()
     },
-    things: async (phoneId) => ({ ok: true, value: sampleThings(screenOf(phoneId)) }),
+    things: async (phoneId) => ({
+      ok: true,
+      value: { items: sampleThings(screenOf(phoneId)), complete: true },
+    }),
     input: async (phoneId, input) => {
       if (input.kind === "fold")
         helds.set(phoneId, { ...heldOf(phoneId), hinge: input.degrees })

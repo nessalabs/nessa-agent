@@ -11,9 +11,16 @@ export interface Thing {
   readonly height: number
 }
 
+export interface ThingsThere {
+  readonly items: readonly Thing[]
+  readonly complete: boolean
+}
+
 export interface Pointed {
   readonly at: Spot
   readonly thing?: Thing
+  readonly from: "place" | "list"
+  readonly complete: boolean
 }
 
 export const readAgainMs = 1_000
@@ -33,14 +40,18 @@ const middleOf = ({ x, y, width, height }: Thing): Spot => ({
   y: Math.round(y + height / 2),
 })
 
-export const pointable = (things: readonly Thing[]): readonly Thing[] =>
-  things.filter((thing) => areaOf(thing) > 0 && !isWholeScreen(thing))
+export const nothingThere: ThingsThere = { items: [], complete: true }
 
-export function pointedAt(things: readonly Thing[], at: Spot): Pointed {
+export const pointable = ({ items, complete }: ThingsThere): ThingsThere => ({
+  items: items.filter((thing) => areaOf(thing) > 0 && !isWholeScreen(thing)),
+  complete,
+})
+
+export function pointedAt({ items, complete }: ThingsThere, at: Spot): Pointed {
   let thing: Thing | undefined
-  for (const each of things)
+  for (const each of items)
     if (holds(each, at) && (!thing || areaOf(each) <= areaOf(thing))) thing = each
-  return thing ? { at, thing } : { at }
+  return { at, from: "place", complete, ...(thing && { thing }) }
 }
 
 const isSame = (one: Thing, other: Thing) =>
@@ -51,22 +62,22 @@ const isSame = (one: Thing, other: Thing) =>
   one.width === other.width &&
   one.height === other.height
 
-export function pointedStill(things: readonly Thing[], last: Pointed): Pointed {
-  const { at, thing } = last
-  const same = thing && things.find((each) => isSame(each, thing))
-  return same ? { at, thing: same } : pointedAt(things, at)
+export function pointedStill(there: ThingsThere, last: Pointed): Pointed {
+  const { at, thing, from } = last
+  const same = from === "list" && thing && there.items.find((each) => isSame(each, thing))
+  return same ? { ...last, thing: same } : pointedAt(there, at)
 }
 
 export function pointedNext(
-  things: readonly Thing[],
+  { items, complete }: ThingsThere,
   from: Pointed | undefined,
   by: 1 | -1,
 ): Pointed | undefined {
-  if (things.length === 0) return undefined
-  const now = from?.thing ? things.indexOf(from.thing) : -1
-  const next = now < 0 && by < 0 ? things.length - 1 : now + by
-  const thing = things[(next + things.length) % things.length]
-  return thing && { at: middleOf(thing), thing }
+  if (items.length === 0) return undefined
+  const now = from?.thing ? items.indexOf(from.thing) : -1
+  const next = now < 0 && by < 0 ? items.length - 1 : now + by
+  const thing = items[(next + items.length) % items.length]
+  return thing && { at: middleOf(thing), thing, from: "list", complete }
 }
 
 const short = (words: string) => {
@@ -86,19 +97,26 @@ const roleName = (role: string) => {
   return words || "item"
 }
 
-export function nameOf({ thing }: Pointed): string {
+const isMaybeSmaller = ({ thing, from, complete }: Pointed) =>
+  thing !== undefined && from === "place" && !complete
+
+export function nameOf(pointed: Pointed): string {
+  const { thing } = pointed
   if (!thing) return "This place"
   const label = short(thing.label ?? "")
   const role = roleName(thing.role)
-  return label ? `“${label}” ${role}` : `${role.charAt(0).toUpperCase()}${role.slice(1)}`
+  const name = label
+    ? `“${label}” ${role}`
+    : `${role.charAt(0).toUpperCase()}${role.slice(1)}`
+  return isMaybeSmaller(pointed) ? `${name}, or something in it` : name
 }
 
 export function wordsOf(pointed: Pointed, phoneName: string): string {
   const { thing } = pointed
   const value = short(thing?.value ?? "")
-  const { x, y } = thing ? middleOf(thing) : pointed.at
+  const { x, y } = thing && !isMaybeSmaller(pointed) ? middleOf(thing) : pointed.at
   return [
-    `${thing ? nameOf(pointed) : "A place"} on the ${phoneName} simulator`,
+    `${thing ? nameOf(pointed) : "A place"}${isMaybeSmaller(pointed) ? "," : ""} on the ${phoneName} simulator`,
     ...(value ? [`It holds “${value}”`] : []),
     `At x ${x}, y ${y}, in ten-thousandths of the screen`,
   ].join("\n")
