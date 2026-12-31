@@ -24,6 +24,8 @@ import { SessionLifecycle } from "./session"
 import { makeStore } from "./store"
 import { createDependencies } from "./composition/dependencies"
 import { startAsks } from "./composition/asks"
+import { panelDictation } from "./composition/panel-dictation"
+import { DictationProvider } from "./dictation/ui/dictation-context"
 import { sandboxFor } from "./desktop/widgets/app/adapters/dom/sandbox-origin"
 import { agentPageFrame } from "./desktop/widgets/app/ui/agent-page-frame"
 import { startPanelPages } from "./composition/panel-pages"
@@ -31,6 +33,7 @@ import { BrowserApplication } from "./composition/browser"
 import { pageReads } from "./composition/page-reads"
 import {
   hasNativeHost,
+  hearsSpeech,
   installMenuShortcuts,
   signInToProvider,
   providerLoginAvailable,
@@ -82,6 +85,8 @@ const agentSetup = hasNativeHost()
   : undefined
 const sandbox = sandboxFor(host.kind, document, sandboxSchemeRegistered())
 const isPanelWindow = hasNativeHost() && windowSurface() === "panel"
+const elapsed = monotonicElapsed()
+const speech = hearsSpeech() && isPanelWindow ? panelDictation(elapsed) : undefined
 const edits = createMessageEdits()
 
 const panel = (
@@ -93,16 +98,19 @@ const panel = (
             read={dependencies.conversation.readHeldFile}
             save={saveFile}
           >
-            <ClockProvider now={dependencies.now} elapsed={monotonicElapsed()}>
-              <App
-                onProviderSignIn={terminalSignIn.signIn}
-                canSignInToProvider={terminalSignIn.available}
-                attachmentResources={dependencies.attachments}
-                canChoosePaths={dependencies.canChoosePaths}
-                digest={dependencies.digest}
-                followConversationChoices={dependencies.followConversationChoices}
-                onOpenNessa={hasNativeHost() ? () => void openNessaApp() : undefined}
-              />
+            <ClockProvider now={dependencies.now} elapsed={elapsed}>
+              <DictationProvider dictation={speech?.dictation}>
+                <App
+                  onProviderSignIn={terminalSignIn.signIn}
+                  canSignInToProvider={terminalSignIn.available}
+                  attachmentResources={dependencies.attachments}
+                  canChoosePaths={dependencies.canChoosePaths}
+                  digest={dependencies.digest}
+                  followConversationChoices={dependencies.followConversationChoices}
+                  onOpenNessa={hasNativeHost() ? () => void openNessaApp() : undefined}
+                  speechNotices={speech?.notices}
+                />
+              </DictationProvider>
             </ClockProvider>
           </HeldFilesProvider>
         </ClipboardProvider>

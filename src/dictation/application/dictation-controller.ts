@@ -146,10 +146,19 @@ export class DictationController {
     if (this.attempt?.sessionId === sessionId) this.cancel()
   }
 
+  away(): void {
+    const { attempt } = this
+    if (attempt && this.isWaiting()) this.retire(attempt)
+    else this.done()
+  }
+
+  private isWaiting(): boolean {
+    return this.phase === "getting" || this.phase === "asking"
+  }
+
   private leftScreen(sessionId: string): void {
     const { attempt } = this
-    const isWaiting = this.phase === "getting" || this.phase === "asking"
-    if (attempt?.sessionId !== sessionId || !isWaiting) return
+    if (attempt?.sessionId !== sessionId || !this.isWaiting()) return
     if (!this.onScreen.has(sessionId)) this.retire(attempt)
   }
 

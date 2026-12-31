@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from "react"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
-import { composing } from "../../ui/composing"
+import { composing } from "../../../dom/composing"
 import { DesktopAmbient } from "../../ui/ambient-light"
 import { IdentityButton, IdentityRow } from "../../ui/identity"
 import { EdgePeekStrip } from "../../ui/edge-peek-strip"

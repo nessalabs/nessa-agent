@@ -71,6 +71,21 @@ export const screens = [
     ],
   },
   {
+    name: "settings-worktree-list",
+    page: "/settings-preview.html?view=environments-worktrees",
+    ready: "[data-worktree-kept]",
+    size: { width: 850, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-setting="worktree-list"]').scrollIntoViewIfNeeded()
+      await page.locator("[data-worktree-removed]").scrollIntoViewIfNeeded()
+    },
+    sources: [
+      "src/desktop/settings/fixture/environments-fixture.ts",
+      "src/desktop/settings/ui/worktree-list-rows.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
     name: "settings-worktree-setup-edit",
     page: "/settings-preview.html?view=environments-worktrees",
     ready: "[data-worktree-setup-edit]",

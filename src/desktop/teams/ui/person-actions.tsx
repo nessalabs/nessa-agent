@@ -1,6 +1,6 @@
 import { useRef, type RefObject } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { composing } from "../../ui/composing"
+import { composing } from "../../../dom/composing"
 import { DesktopIcon } from "../../ui/icons"
 import {
   DropdownMenu,

@@ -1,12 +1,8 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
-import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { STEP_MS, isEnded, replyText, seedConversation } from "../../turns/turns.ts"
+import { openPanel } from "../panel.ts"
 
-const PANEL_MESSAGES = '[data-slot="chat-tabs-messages"]'
-const PANEL_LIST_ROW = "[data-slot=conversation-history-item]"
-const PANEL_COMPOSER = '.nessa-panel [data-slot="chat-composer-editor"]'
 const PANEL_TABS = '[data-slot="chat-tab"]'
 
 export default story(
@@ -17,8 +13,6 @@ export default story(
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
-    const served = world.gateway
-    assert.ok(served, "local gateway is running")
     const client = await people.owner.app()
     const codex = world.agent("codex")
     const { conversationId } = await seedConversation(
@@ -33,35 +27,12 @@ export default story(
     await client.sessions.rename({ sessionId: conversationId, title })
 
     const hostWindow = await people.owner.window("chromium", { host: "desktop" })
-    const credential = readFileSync(served.appTokenFile, "utf8").trim()
-    const panel = await hostWindow.page.context().newPage()
-    const errors: string[] = []
-    panel.on("pageerror", (error) => errors.push(error.message))
+    const { panel, errors, composer, type } = await openPanel(
+      hostWindow.page,
+      world.gateway,
+      title,
+    )
     try {
-      await panel.setViewportSize({ width: 420, height: 760 })
-      await panel.addInitScript(gatewayHost, {
-        endpoint: served.url.replace(/^http/, "ws"),
-        credential,
-        panel: true,
-      })
-      await panel.goto(`${new URL(hostWindow.page.url()).origin}/index.html`, {
-        waitUntil: "domcontentloaded",
-        timeout: 60_000,
-      })
-      await panel.locator(PANEL_MESSAGES).click({ timeout: STEP_MS })
-      await panel
-        .locator(PANEL_LIST_ROW)
-        .filter({ hasText: title })
-        .first()
-        .click({ timeout: STEP_MS })
-
-      const composer = panel.locator(PANEL_COMPOSER)
-      const type = async (text: string, key: string) => {
-        await composer.click({ timeout: STEP_MS })
-        await panel.keyboard.type(text)
-        await panel.keyboard.press(key)
-      }
-
       await codex.queueTurn({
         steps: [{ do: "text", chunks: ["Working on it."] }, { do: "wait-cancel" }],
       })

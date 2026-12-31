@@ -1,5 +1,5 @@
 use tauri::ipc::{InvokeBody, Request};
-use tauri::{AppHandle, Emitter, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use super::wire::{not_heard, ModelWire, NotHeardWire, WordsWire};
 use super::SpeechDeps;
@@ -7,20 +7,21 @@ use crate::speech::application::{ModelTold, ToldModel};
 use crate::speech::domain::{samples, NotHeard};
 
 const MODEL_CHANGED: &str = "nessa://speech-model";
+const LISTENS_ELSEWHERE: &str = "nessa://speech-elsewhere";
 const TOKEN_HEADER: &str = "x-nessa-speech-token";
 
 pub struct WindowTold {
     pub app: AppHandle,
-    pub window: &'static str,
+    pub windows: &'static [&'static str],
 }
 
 impl ModelTold for WindowTold {
     fn told(&self, told: ToldModel) {
-        if let Err(error) = self
-            .app
-            .emit_to(self.window, MODEL_CHANGED, ModelWire::from(told))
-        {
-            eprintln!("[nessa] the window was not told about the speech model: {error}");
+        let told = ModelWire::from(told);
+        for window in self.windows {
+            if let Err(error) = self.app.emit_to(*window, MODEL_CHANGED, told.clone()) {
+                eprintln!("[nessa] {window} was not told about the speech model: {error}");
+            }
         }
     }
 }
@@ -59,8 +60,12 @@ pub(crate) fn speech_model_cancel(
 }
 
 fn may_use(window: &WebviewWindow, deps: &SpeechDeps) -> Result<(), String> {
-    crate::window_policy::allow_window_label(window.label(), &[deps.window])
-        .map_err(|_| format!("only the {} window may call this", deps.window))
+    crate::window_policy::allow_window_label(window.label(), deps.windows).map_err(|_| {
+        format!(
+            "only these windows may call this: {}",
+            deps.windows.join(", ")
+        )
+    })
 }
 
 fn may_speak(window: &WebviewWindow, deps: &SpeechDeps) -> Result<(), NotHeardWire> {
@@ -74,7 +79,16 @@ pub(crate) fn speech_open(
     token: String,
 ) -> Result<(), NotHeardWire> {
     may_speak(&window, &deps)?;
-    deps.hearing.open(token).map_err(not_heard)
+    let elsewhere = deps
+        .hearing
+        .open(window.label(), token)
+        .map_err(not_heard)?;
+    for other in elsewhere {
+        if let Err(error) = window.app_handle().emit_to(&other, LISTENS_ELSEWHERE, ()) {
+            eprintln!("[nessa] {other} was not told that another window listens: {error}");
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]

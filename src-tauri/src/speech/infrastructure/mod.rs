@@ -16,19 +16,20 @@ use tauri::AppHandle;
 use crate::app_link::Role;
 use crate::ask::infrastructure::ASK_WINDOW;
 use crate::desktop_window::DESKTOP_WINDOW;
+use crate::panel::MAIN_WINDOW;
 use crate::speech::application::{Hearing, SpeechModel};
 use crate::speech::domain::{NotFetched, SpeechFiles};
 
-fn speaking_window(role: Role) -> &'static str {
+fn speaking_windows(role: Role) -> &'static [&'static str] {
     match role {
-        Role::Nessa => DESKTOP_WINDOW,
-        Role::Panel => ASK_WINDOW,
+        Role::Nessa => &[DESKTOP_WINDOW],
+        Role::Panel => &[ASK_WINDOW, MAIN_WINDOW],
     }
 }
 
 #[derive(Clone)]
 pub struct SpeechDeps {
-    pub window: &'static str,
+    pub windows: &'static [&'static str],
     pub model: Arc<SpeechModel>,
     pub hearing: Arc<Hearing>,
 }
@@ -53,11 +54,11 @@ pub fn speech(app: &AppHandle, config_root: Option<PathBuf>, role: Role) -> Spee
         Arc::new(shelf),
         Arc::new(commands::WindowTold {
             app: app.clone(),
-            window: speaking_window(role),
+            windows: speaking_windows(role),
         }),
     ));
     SpeechDeps {
-        window: speaking_window(role),
+        windows: speaking_windows(role),
         hearing: Arc::new(Hearing::new(
             Arc::clone(&model),
             Arc::new(recognizer::TinyAsr),

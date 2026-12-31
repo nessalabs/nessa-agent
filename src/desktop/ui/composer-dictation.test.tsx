@@ -129,7 +129,7 @@ it("says where it listens, and that it does only once it does", async () => {
   const elsewhere = { ...acts(), phase: "elsewhere" as const, title: "Totals", goBack }
   await show({ ...elsewhere, hears: false })
   expect(button("About to listen in Totals. Go back")).not.toBeNull()
-  expect(host.querySelector(".desktop-listening-bars")).toBeNull()
+  expect(host.querySelector(".nessa-listening-bars")).toBeNull()
   await show({ ...elsewhere, hears: true })
   await act(async () => button("Listening in Totals. Go back").click())
   expect(goBack).toHaveBeenCalledOnce()

@@ -163,6 +163,7 @@ impl TimeLimit {
             | "handovers.accept"
             | "handovers.decline"
             | "handovers.end"
+            | "worktrees.getContents"
             | "projects.packFolder"
             | "projects.writeFolderPack"
             | "sessions.addWork"
@@ -234,9 +235,8 @@ impl TimeLimit {
             | "github.disconnect"
             | "issues.openSlot"
             | "issues.callSlot" => Self::Always(Duration::from_millis(150000)),
-            "boat.connect" | "boxes.create" | "boxes.ensure" => {
-                Self::Always(Duration::from_millis(240000))
-            }
+            "boat.connect" | "worktrees.remove" | "worktrees.restore" | "boxes.create"
+            | "boxes.ensure" => Self::Always(Duration::from_millis(240000)),
             "computeGroups.start" | "computeGroups.listAddresses" => {
                 Self::Always(Duration::from_millis(2700000))
             }

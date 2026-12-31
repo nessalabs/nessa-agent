@@ -645,6 +645,29 @@
       "repeat": "once",
       "errors": []
     },
+    "worktrees.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "worktrees.getContents": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [],
+      "answeredWithin": 120
+    },
+    "worktrees.remove": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [],
+      "answeredWithin": 240
+    },
+    "worktrees.restore": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [],
+      "answeredWithin": 240
+    },
     "machineFolders.listPlaces": {
       "changes": false,
       "repeat": "safe",

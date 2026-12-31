@@ -83,7 +83,7 @@ import type {
 } from "../../model/chat-details"
 import * as sessions from "../../application/usecases/sessions"
 import * as speech from "../../application/usecases/composer-speech"
-import type { SpokenMark } from "../../model/spoken-words"
+import type { SpokenMark } from "../../../../dictation/model/spoken-words"
 import * as keptDrafts from "../../application/usecases/kept-drafts"
 import * as access from "../../application/usecases/access"
 import * as base from "../../application/usecases/chat-base"

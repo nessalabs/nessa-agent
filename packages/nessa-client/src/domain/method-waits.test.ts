@@ -24,6 +24,9 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
   expect(slow).toEqual({
     "sessions.delete": 243_000 + travelMs,
     "sessions.create": 363_000 + travelMs,
+    "worktrees.getContents": 120_000 + travelMs,
+    "worktrees.remove": 240_000 + travelMs,
+    "worktrees.restore": 240_000 + travelMs,
     "sessions.fork": 363_000 + travelMs,
     "sessions.addNote": 363_000 + travelMs,
     "turns.stop": 363_000 + travelMs,

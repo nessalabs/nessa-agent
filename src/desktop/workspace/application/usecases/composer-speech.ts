@@ -1,4 +1,8 @@
-import { placeOfWords, spokenInto, type SpokenMark } from "../../model/spoken-words"
+import {
+  placeOfWords,
+  spokenInto,
+  type SpokenMark,
+} from "../../../../dictation/model/spoken-words"
 import {
   draftOf,
   entry,
