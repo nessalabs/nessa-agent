@@ -5,23 +5,44 @@ pub(crate) const UNKNOWN: char = '\0';
 
 const MOST_VALUES: usize = 64;
 const DEEPEST: usize = 8;
-const MOST_NAMES: usize = 32;
 const MOST_READINGS: usize = 4096;
-pub(crate) const MOST_WORK: usize = 8 * 1024 * 1024;
 const MOST_LETTERS: usize = 64 * 1024;
-const MOST_STEPS: usize = 8;
-const MOST_BYTES_OF_A_VALUE: usize = 4096;
+const MOST_LETTERS_INSIDE: usize = 4096;
+const MOST_STEPS: usize = 64;
+const MOST_WORK: usize = 64 * 1024 * 1024;
+pub(crate) const WORK_OF_A_LETTER: usize = 8;
+const SERVERS: [&str; 13] = [
+    "postgres",
+    "postgresql",
+    "mysql",
+    "mysql2",
+    "mariadb",
+    "sqlserver",
+    "mongodb",
+    "redis",
+    "rediss",
+    "amqp",
+    "amqps",
+    "http",
+    "https",
+];
 
 #[derive(Clone, Debug, Default)]
 pub struct Known {
-    values: BTreeMap<String, Vec<String>>,
-    in_force: BTreeMap<String, String>,
+    values: BTreeMap<String, Vec<Value>>,
+    in_force: BTreeMap<String, Value>,
     fixed: BTreeSet<String>,
     cut: BTreeSet<String>,
     is_cut_short: bool,
 }
 
-pub(crate) type Picked<'a> = BTreeMap<&'a str, Option<&'a str>>;
+#[derive(Clone, Debug)]
+pub(crate) struct Value {
+    text: String,
+    from: BTreeSet<usize>,
+}
+
+pub(crate) type Picked<'a> = BTreeMap<&'a str, Option<&'a Value>>;
 
 pub(crate) struct Entry<'a> {
     pub(crate) before: &'a str,
@@ -110,7 +131,8 @@ impl Known {
     pub fn home(home: Option<&str>) -> Self {
         let mut known = Self::default();
         if let Some(home) = home {
-            known.adds("HOME", home.trim_end_matches('/'));
+            let home = Value::from(home.trim_end_matches('/').to_owned());
+            known.values.insert("HOME".to_owned(), vec![home]);
         }
         known
     }
@@ -126,23 +148,18 @@ impl Known {
     }
 
     pub fn learn(&mut self, texts: &[String]) {
-        let entries: Vec<_> = texts.iter().flat_map(|text| entries(text)).collect();
-        let mut made = vec![BTreeSet::new(); entries.len()];
-        let mut left = MOST_WORK;
+        let entries = texts.iter().flat_map(|text| entries(text));
+        let entries = entries.filter(|entry| !is_of_a_server(entry.value));
+        let entries: Vec<_> = entries.collect();
+        let mut work = Work::default();
         for _ in 0..MOST_STEPS {
             let mut is_new = false;
-            for (entry, made) in entries.iter().zip(&mut made) {
+            for (at, entry) in entries.iter().enumerate() {
                 let Some(name) = entry.name.filter(|name| !self.cut.contains(*name)) else {
                     continue;
                 };
-                let Some(values) = self.values_of(name, entry.value, made, &mut left) else {
-                    is_new |= self.cut.insert(name.to_owned());
-                    continue;
-                };
-                for value in values {
-                    is_new |= self.adds(name, &value);
-                    made.insert(value);
-                }
+                let of_it = self.learn_one(name, entry.value, at, &mut work);
+                is_new |= of_it.unwrap_or_else(|| self.cut.insert(name.to_owned()));
             }
             if !is_new {
                 return;
@@ -155,50 +172,62 @@ impl Known {
         self.is_cut_short = true;
     }
 
-    fn values_of(
-        &self,
-        name: &str,
-        text: &str,
-        made: &BTreeSet<String>,
-        left: &mut usize,
-    ) -> Option<Vec<String>> {
-        let mut values = Vec::new();
-        for picked in self.readings(text)? {
-            let own = picked.get(name).copied().flatten();
-            if own.is_some_and(|own| made.contains(own)) {
+    fn learn_one(&mut self, name: &str, text: &str, at: usize, work: &mut Work) -> Option<bool> {
+        let others: Vec<_> = self.values.get(name).cloned().unwrap_or_default();
+        let mut values = others.clone();
+        for picked in self.readings(text, Some(at), work)? {
+            let value = in_letters(text, &picked)?;
+            work.takes(value.len() * WORK_OF_A_LETTER)?;
+            let used = picked.values().flatten().flat_map(|value| &value.from);
+            let from: BTreeSet<_> = used.copied().chain([at]).collect();
+            let is_known = |one: &Value| one.text == value && one.from.is_subset(&from);
+            if values.iter().any(is_known) {
                 continue;
             }
-            let value = in_letters(text, &picked)?;
-            *left = left.checked_sub(value.len() + 1)?;
-            values.push(value);
+            if values.len() == MOST_VALUES || value.len() > MOST_LETTERS {
+                return None;
+            }
+            values.push(Value { text: value, from });
         }
-        Some(values)
+        let is_new = values.len() > others.len();
+        self.values.insert(name.to_owned(), values);
+        Some(is_new)
     }
 
     pub(crate) fn goes_by(&mut self, entry: &Entry<'_>) {
         let Some(name) = entry.name else { return };
-        let picked = |(name, has_another)| (name, self.choices(name, has_another)[0]);
+        let picked = |(name, has_another)| (name, self.choices(name, has_another, None)[0]);
         let picked = names_in(entry.value).map(|names| names.into_iter().map(picked).collect());
         let value = picked.and_then(|picked| in_letters(entry.value, &picked));
         match value {
-            Some(value) => self.in_force.insert(name.to_owned(), value),
+            Some(value) => self.in_force.insert(name.to_owned(), Value::from(value)),
             None => self.in_force.remove(name),
         };
     }
 
-    pub(crate) fn readings<'a>(&'a self, text: &'a str) -> Option<Vec<Picked<'a>>> {
+    pub(crate) fn readings<'a>(
+        &'a self,
+        text: &'a str,
+        by: Option<usize>,
+        work: &mut Work,
+    ) -> Option<Vec<Picked<'a>>> {
         let names = names_in(text)?;
         let is_cut = |name: &&str| self.is_cut_short || self.cut.contains(*name);
         if names.keys().any(is_cut) {
             return None;
         }
+        let choices = names
+            .into_iter()
+            .map(|(name, has_another)| (name, self.choices(name, has_another, by)));
+        let choices: Vec<_> = choices.collect();
+        let many = choices.iter().try_fold(1_usize, |many, (_, choices)| {
+            Some(many * choices.len()).filter(|many| *many <= MOST_READINGS)
+        })?;
+        let closing = text.matches("${").count() * text.len().min(MOST_LETTERS_INSIDE);
+        work.takes(many * (text.len() + closing + choices.len() * WORK_OF_A_LETTER))?;
         let mut readings = vec![Picked::new()];
-        for (name, has_another) in names {
-            let choices = self.choices(name, has_another);
-            if readings.len() * choices.len() > MOST_READINGS {
-                return None;
-            }
-            let with = |choice: &Option<&'a str>| {
+        for (name, choices) in choices {
+            let with = |choice: &Option<&'a Value>| {
                 let picked = readings.iter().map(|picked: &Picked<'a>| {
                     let mut picked = picked.clone();
                     picked.insert(name, *choice);
@@ -211,30 +240,53 @@ impl Known {
         Some(readings)
     }
 
-    fn choices(&self, name: &str, has_another: bool) -> Vec<Option<&str>> {
-        let in_force = self.in_force.get(name).map(String::as_str);
-        let others = self.values.get(name).into_iter().flatten();
-        let others = others
-            .map(String::as_str)
-            .filter(|one| Some(*one) != in_force);
-        let mut choices: Vec<_> = in_force.into_iter().chain(others).map(Some).collect();
+    fn choices(&self, name: &str, has_another: bool, by: Option<usize>) -> Vec<Option<&Value>> {
+        let mut choices: Vec<&Value> = self.in_force.get(name).into_iter().collect();
+        for one in self.values.get(name).into_iter().flatten() {
+            let is_there = match by {
+                Some(by) => one.from.contains(&by),
+                None => choices.iter().any(|other| other.text == one.text),
+            };
+            if !is_there {
+                choices.push(one);
+            }
+        }
+        let mut choices: Vec<_> = choices.into_iter().map(Some).collect();
         if has_another || choices.is_empty() {
             choices.push(None);
         }
         choices
     }
+}
 
-    fn adds(&mut self, name: &str, value: &str) -> bool {
-        let values = self.values.entry(name.to_owned()).or_default();
-        if values.iter().any(|one| one == value) {
-            return false;
-        }
-        if values.len() == MOST_VALUES || value.len() > MOST_BYTES_OF_A_VALUE {
-            return self.cut.insert(name.to_owned());
-        }
-        values.push(value.to_owned());
-        true
+impl From<String> for Value {
+    fn from(text: String) -> Self {
+        let from = BTreeSet::new();
+        Self { text, from }
     }
+}
+
+pub(crate) struct Work(usize);
+
+impl Default for Work {
+    fn default() -> Self {
+        Self(MOST_WORK)
+    }
+}
+
+impl Work {
+    pub(crate) fn takes(&mut self, more: usize) -> Option<()> {
+        self.0 = self.0.checked_sub(more)?;
+        Some(())
+    }
+}
+
+pub(crate) fn is_of_a_server(value: &str) -> bool {
+    let scheme = value.split_once("://").map(|(scheme, _)| scheme);
+    let scheme = scheme.map(|scheme| scheme.strip_prefix("jdbc:").unwrap_or(scheme));
+    let scheme = scheme.map(|scheme| scheme.split_once('+').map_or(scheme, |(first, _)| first));
+    let is_one = !value.contains([' ', '\t', '\n', ',']);
+    is_one && scheme.is_some_and(|scheme| SERVERS.contains(&scheme))
 }
 
 fn names_in(text: &str) -> Option<BTreeMap<&str, bool>> {
@@ -243,14 +295,14 @@ fn names_in(text: &str) -> Option<BTreeMap<&str, bool>> {
         let rest = &text[at + 1..];
         match name_in(rest) {
             Some(named) => *names.entry(named.name).or_default() |= named.another.is_some(),
-            None if rest.starts_with('{') && rest.len() > MOST_BYTES_OF_A_VALUE => return None,
+            None if rest.starts_with('{') && rest.len() > MOST_LETTERS_INSIDE => return None,
             None => {}
         }
     }
-    if text.contains("~/") {
+    if text.contains('~') {
         names.entry("HOME").or_default();
     }
-    (names.len() <= MOST_NAMES).then_some(names)
+    Some(names)
 }
 
 fn in_letters(text: &str, picked: &Picked<'_>) -> Option<String> {
@@ -300,7 +352,10 @@ fn spell_out(
     if within.len() > DEEPEST {
         return false;
     }
-    let value = |name: &str| picked.get(name).copied().flatten();
+    let value = |name: &str| {
+        let value = picked.get(name).copied().flatten();
+        value.map(|value| value.text.as_str())
+    };
     let mut at = 0;
     while let Some(is) = text[at..].chars().next() {
         let rest = &text[at..];
@@ -332,7 +387,7 @@ fn spell_out(
         }
         let named = match named {
             Some(named) => Some((value(named.name), 1 + named.length)),
-            None if is == '~' && rest[1..].starts_with('/') => {
+            None if is == '~' && (rest.len() == 1 || rest[1..].starts_with('/')) => {
                 let home = value("HOME").filter(|_| letters.last().is_none_or(is_before));
                 home.map(|home| (Some(home), 1))
             }
@@ -405,7 +460,7 @@ pub(crate) fn name_in(rest: &str) -> Option<Named<'_>> {
 
 fn closes(text: &str) -> Option<usize> {
     let mut open = 0;
-    let mut letters = text.char_indices().take(MOST_BYTES_OF_A_VALUE);
+    let mut letters = text.char_indices().take(MOST_LETTERS_INSIDE);
     letters.find_map(|(at, letter)| {
         match letter {
             '}' if open == 0 => return Some(at),

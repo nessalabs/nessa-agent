@@ -32,7 +32,7 @@ address in one still opens the project's own file. A SQLite file that Git ignore
   Required scenarios: at-the-same-place, one-moment-while-written, into-a-folder-by-another-name, before-the-setup, what-git-follows-stays, again-when-a-worktree-comes-back, a-folder-of-the-project-with-the-same-name-stays, what-sqlite-keeps-beside-a-database-is-nobodys-work, what-sqlite-left-does-not-keep-the-worktree, what-sqlite-left-and-an-agent-staged-is-not-kept-either, a-name-that-is-no-text-is-kept-as-work
 - **OWNDATA-002**: An address in the ignored `.env` files a worktree gets, that names a SQLite file in the project's folder, names the same place in the worktree instead. That is so also when there is no copy of that file, so nothing in the worktree opens the project's. Only the path itself changes in the file. A file where that can't be done is left out, and the agent is told. So is a file whose addresses use a variable that Nessa doesn't know all values of, because there are too many, one is too long, or a file that Git follows beside it can't be read whole. The project's own `.env` files stay as they are.
   Model rules: gateway-worktree-databases#NeverTheirDatabase
-  Required scenarios: an-absolute-address, an-address-put-together, by-another-name-of-the-folder, others-stay, a-path-the-new-one-ends-in, a-variable-stays-a-variable, a-value-that-is-known-late-is-not-crowded-out, what-can-not-be-written-is-refused, a-file-that-grows-too-large-is-refused, what-can-not-name-the-worktree-is-left-out, what-is-no-readable-env-file-holds-nothing-up, no-value-is-forgotten, what-is-put-together-in-too-many-ways-is-refused, a-database-beside-something-unknown-stays-known, an-empty-value-and-one-that-is-not-there, what-the-worktrees-branch-says, a-shared-file-too-large-to-read
+  Required scenarios: an-absolute-address, an-address-put-together, by-another-name-of-the-folder, others-stay, a-path-the-new-one-ends-in, a-variable-stays-a-variable, a-value-that-is-known-late-is-not-crowded-out, what-can-not-be-written-is-refused, a-file-that-grows-too-large-is-refused, what-can-not-name-the-worktree-is-left-out, what-is-no-readable-env-file-holds-nothing-up, no-value-is-forgotten, what-is-put-together-in-too-many-ways-is-refused, an-ordinary-file-stays, a-value-that-adds-to-itself, work-ends-in-time, a-database-beside-something-unknown-stays-known, an-empty-value-and-one-that-is-not-there, what-the-worktrees-branch-says, a-shared-file-too-large-to-read
 - **OWNDATA-003**: A copy that fails, takes too long or would be too large isn't there at all, and holds up neither the other copies nor the chat. The chat's agent is told which databases are its own, and which are missing and why, before it works. That holds too for one an address names in a place where Nessa doesn't look for databases, and for one in another repository inside the project. A worktree that can't get a word on its databases kept isn't used.
   Model rules: gateway-worktree-databases#SaidWhatIsMissing, gateway-worktree-databases#NoFileWithoutAWord
   Required scenarios: in-use, too-large, too-slow, the-others-are-there, a-place-without-a-look, a-left-out-file-is-told-whatever-else-is-not, why-a-search-found-nothing, the-agent-is-told, a-long-list-fits, nothing-after-something, many-chats-wait-for-each-other, nessa-stopped-meanwhile
@@ -61,6 +61,9 @@ address in one still opens the project's own file. A SQLite file that Git ignore
 - **A search that is cut short never counts as "nothing there".** There is a limit on the values, the ways to put
   them together and the work for one file. A file that reaches one is left out and told. Before, the rest was
   forgotten, and an address could still name the project's data.
+- **The address of a server isn't followed.** `postgresql://${USER}:${PASS}@${HOST}/${NAME}` names no file, and with a
+  few `.env` files it can be put together in thousands of ways. Followed, it left out ordinary files.
+- **A line is used once in a value.** `PATH=$PATH:./bin` adds to every other value, never to its own.
 - **Only the part that names the project's folder changes.** `${ROOT}/${NAME}.db` keeps `${NAME}`, so a test file that
   sets it still gets its own database. An address that is one variable stays as it is, and the files that set the
   variable change. When Git follows one of those files, it doesn't change, so the address is written out.
@@ -70,6 +73,7 @@ address in one still opens the project's own file. A SQLite file that Git ignore
 
 - An address in a `.env` file that Git follows, in code or in another file can still name the project's own database.
 - A path with a variable that no `.env` file beside it sets stays as it is. So does one in a comment.
+- A path inside the address of a server, such as `postgresql://…?sslcert=/project/a.db`, stays as it is.
 - An address put together from quoted pieces, as a shell does it, stays: `DB="$ROOT"/dev.db`.
 - An agent that commits by hand can still commit a `-wal` file. It is told not to.
 - An `.env` file over 1 MiB is left out, and the agent is told.

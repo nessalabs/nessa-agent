@@ -1,5 +1,6 @@
 use crate::env_entries::{
-    entries, is_before_a_path, name_in, spelled_out, Known, Letter, MOST_WORK, UNKNOWN,
+    entries, is_before_a_path, is_of_a_server, name_in, spelled_out, Known, Letter, Work, UNKNOWN,
+    WORK_OF_A_LETTER,
 };
 use std::cell::Cell;
 use std::iter::once;
@@ -9,7 +10,7 @@ pub const SQLITE_START: &[u8; 16] = b"SQLite format 3\0";
 const SQLITE_ENDINGS: [&str; 4] = ["db", "sqlite", "sqlite3", "db3"];
 pub const BESIDE_SQLITE: [&str; 3] = ["-wal", "-shm", "-journal"];
 const MOST_BYTES_OF_A_PATH: usize = 3 * 4096;
-const WORK_OF_A_LOOK: usize = 64;
+const WORK_OF_A_LOOK: usize = 2048;
 const MOST_IN_A_VALUE: usize = 64;
 const ENDS_A_VALUE: [char; 5] = ['"', '\'', '`', '$', '\\'];
 
@@ -33,7 +34,7 @@ pub fn with_files_elsewhere(
     for entry in entries(text) {
         known.goes_by(&entry);
     }
-    let mut work = MOST_WORK;
+    let mut work = Work::default();
     let mut out = String::with_capacity(text.len());
     for entry in entries(text) {
         let mut value = entry.value.to_owned();
@@ -68,22 +69,25 @@ fn found(
     value: &str,
     known: &Known,
     elsewhere: &impl Fn(&str) -> Option<String>,
-    work: &mut usize,
+    work: &mut Work,
 ) -> Option<Option<Found>> {
-    for picked in known.readings(value)? {
+    if is_of_a_server(value) {
+        return Some(None);
+    }
+    for picked in known.readings(value, None, work)? {
         let is_named_there = |written: &Range<usize>| {
             let named = value[written.clone()].strip_prefix('$').and_then(name_in);
             named.is_some_and(|named| !known.is_fixed(named.name))
         };
         let letters = spelled_out(value, &picked)?;
-        *work = work.checked_sub(letters.len() + 1)?;
+        work.takes(letters.len() * WORK_OF_A_LETTER)?;
         let looks = Cell::new(0);
         let elsewhere = |path: &str| {
             looks.set(looks.get() + WORK_OF_A_LOOK);
             elsewhere(path)
         };
         let found = found_in(&letters, &is_named_there, &elsewhere);
-        *work = work.checked_sub(looks.get())?;
+        work.takes(looks.get())?;
         if found.is_some() {
             return Some(found);
         }

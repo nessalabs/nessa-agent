@@ -291,21 +291,68 @@ fn spec_owndata_002_what_is_put_together_in_too_many_ways_is_refused() {
         let one = |at| format!("U=u{at}\nP=p{at}\nH=h{at}\nO={at}\nD=d{at}\nE=e{at}\n");
         (0..many).map(one).collect()
     };
-    let url = "URL=postgres://$U:$P@$H:$O/$D\n";
-    let mut usual = home();
-    usual.learn(&files(5));
-    assert_eq!(
-        from_project(project, url, usual.clone()).as_deref(),
-        Some(url)
-    );
-    let long = "URL=postgres://$U:$P@$H:$O/$D$E\n";
-    assert_eq!(from_project(project, long, usual), None);
-
-    let grows = "FLAGS=\"$FLAGS --one\"\nRUN=\"$FLAGS /home/sam/my app/a.db\"\n";
     let mut known = home();
-    known.learn(&["FLAGS=--none\n".to_owned()]);
-    let now = "FLAGS=\"$FLAGS --one\"\nRUN=\"$FLAGS /copies/one two/a.db\"\n";
-    assert_eq!(from_project(project, grows, known).as_deref(), Some(now));
+    known.learn(&files(5));
+    let parts = "DSN='user=$U password=$P host=$H port=$O dbname=$D'\n";
+    let now = from_project(project, parts, known.clone());
+    assert_eq!(now.as_deref(), Some(parts));
+    let long = "DSN='user=$U password=$P host=$H port=$O dbname=$D$E'\n";
+    assert_eq!(from_project(project, long, known), None);
+}
+
+#[test]
+fn spec_owndata_002_an_ordinary_file_stays() {
+    let project = "/home/sam/my app";
+    let one = |at: usize| {
+        format!(
+            "DB_USER=u{at}\nDB_PASS=p{at}\nDB_HOST=h{at}\nDB_PORT=540{at}\nDB_NAME=n{at}\nDATABASE_URL=postgresql://${{DB_USER}}:${{DB_PASS}}@${{DB_HOST}}:${{DB_PORT}}/${{DB_NAME}}\nDIRECT_URL=${{DATABASE_URL}}\nPATH=$PATH:./bin{at}\nO=\"${{O:-}} --a{at}\"\n"
+        )
+    };
+    let files: Vec<_> = (0..3).map(one).collect();
+    let mut known = home();
+    known.learn(&files);
+    let elsewhere = |path: &str| {
+        let within = path.strip_prefix(project)?.strip_prefix('/')?;
+        Some(format!("/copies/{within}"))
+    };
+    for file in &files {
+        let now = with_files_elsewhere(file, &known, elsewhere);
+        assert_eq!(now.as_ref(), Some(file));
+    }
+    let run = "RUN=\"PATH=$PATH tool $O /home/sam/my app/a.db\"\n";
+    let now = with_files_elsewhere(run, &known, elsewhere).unwrap();
+    assert_eq!(now, "RUN=\"PATH=$PATH tool $O /copies/a.db\"\n");
+    let backwards: String = (0..12)
+        .map(|at| format!("A{at}=$A{}\n", at + 1))
+        .chain(["A12=3000\n".to_owned()])
+        .collect();
+    assert_eq!(moved(&backwards), backwards);
+}
+
+#[test]
+fn spec_owndata_002_a_value_that_adds_to_itself() {
+    let project = "/home/sam/my app";
+    let mut known = home();
+    let own = "SUB=\nROOT=/home/sam\nROOT=$ROOT$SUB\nDB=$ROOT/dev.db\n";
+    known.learn(&["SUB='/my app'\n".to_owned()]);
+    known.learn(&[own.to_owned(), "SUB='/my app'\n".to_owned()]);
+    let now = from_project(project, own, known).unwrap();
+    assert!(now.contains("DB=\"/copies/one two/dev.db\""), "{now}");
+    for tilde in ["B=~\nDB=$B/my app/dev.db\n", "DB=${X:-~}/my app/dev.db\n"] {
+        let now = moved(tilde);
+        assert!(now.contains("/copies/one two/dev.db"), "{now}");
+    }
+}
+
+#[test]
+fn spec_owndata_002_work_ends_in_time() {
+    let mut text: String = (0..11).map(|at| format!("V{at}=a\nV{at}=b\n")).collect();
+    text.push_str("X=\"");
+    text.extend((0..11).map(|at| format!("$V{at}")));
+    text.push_str(&"${B:-".repeat(700));
+    let began = std::time::Instant::now();
+    let _ = from_project("/home/sam/my app", &format!("{text}\"\n"), home());
+    assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
 }
 
 #[test]
