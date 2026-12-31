@@ -59,7 +59,10 @@ pub(crate) fn answered_ask(
     };
     Some(ConversationAnsweredAsk {
         message: question.message().to_owned(),
-        questions: asked_fields(question),
+        questions: asked_fields(question)
+            .into_iter()
+            .map(without_descriptions)
+            .collect(),
         choices: accepted
             .iter()
             .map(|choice| ConversationAnswerChoice {
@@ -69,6 +72,13 @@ pub(crate) fn answered_ask(
             })
             .collect(),
     })
+}
+
+fn without_descriptions(mut asked: ConversationAsked) -> ConversationAsked {
+    for option in &mut asked.options {
+        option.description = None;
+    }
+    asked
 }
 
 fn answer_text(answered: &ConversationAnsweredAsk) -> String {

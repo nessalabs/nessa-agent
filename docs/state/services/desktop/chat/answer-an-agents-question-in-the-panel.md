@@ -16,7 +16,7 @@ sources:
   - src/conversation/adapters/store/slice.ts
   - src/conversation/model/answered-ask.ts
   - src/conversation/ui/answered-card.tsx
-  - crates/nessa-projection/src/projection.rs
+  - crates/nessa-projection/src/questions.rs
   - src/panel/ui/use-composer.ts
   - src/panel/ui/app.tsx
 diagramLinks: {}
@@ -64,5 +64,10 @@ that come back are tested in `ask-card.test.tsx`.
 
 An answer, or a whole ask turned down, stays in the chat as a card with the
 question, every option and the ones picked. It comes from the record, so it is there
-after a restart and on every device. An ask that ended without the person leaves
+after a restart and on every device. An ask that ended without an answer leaves
 nothing behind.
+
+Everyone who may read the chat sees it, like the person's own messages. Only the one
+who was asked is offered the question while it waits. A chat that shows only what its
+agent posts keeps the card too. On another machine, where nobody can answer, Nessa
+turns the question down itself, and the chat there says it was skipped.

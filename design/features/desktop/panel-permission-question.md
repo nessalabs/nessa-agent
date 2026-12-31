@@ -56,8 +56,8 @@ owns the chart and the model.
   Required scenarios: nothing-runs-while-it-waits
 - **PANELASK-015**: From the real panel against a real gateway, a person answers three questions with presses and Enter, and the agent gets all three at once.
   Required scenarios: panel-answers-questions-on-the-message-box, panel-answers-questions-on-the-message-box-webkit
-- **PANELASK-016**: A question a person answered or skipped stays in the chat, on the panel and in the window, where it was answered: what was asked, every option it offered, and what was picked or written. A question that ended without the person leaves nothing.
-  Required scenarios: an-answered-question-stays-in-the-chat, a-declined-question-says-so-and-a-closed-one-says-nothing, every-option-with-the-picked, own-words-and-skipped, framing-once, card-in-the-chat, card-in-the-window
+- **PANELASK-016**: A question that was answered or turned down stays in the chat, on the panel and in the window, where it was answered: what was asked, every option it offered, and what was picked or written. Everyone who may read the chat sees it, as they see the person's messages; a chat that shows only what its agent posts keeps it too. A question that ended without an answer leaves nothing.
+  Required scenarios: an-answered-question-stays-in-the-chat, a-declined-question-says-so-and-a-closed-one-says-nothing, every-option-with-the-picked, own-words-and-skipped, framing-once, card-in-the-chat, card-in-the-window, a-chat-of-posts-keeps-the-answer
 - **PANELASK-009** [model]: In every interleaving of asking, expiring, pressing, listing and sending, nothing is allowed that was not shown or after the person sent other words, words follow the answers they imply, and words are never lost.
   Model rules: desktop-chat-answer-a-permission-question-in-the-panel#AllowedWasShown, desktop-chat-answer-a-permission-question-in-the-panel#NothingAllowedAfterWords, desktop-chat-answer-a-permission-question-in-the-panel#WordsAfterAnswers, desktop-chat-answer-a-permission-question-in-the-panel#WordsKept
 

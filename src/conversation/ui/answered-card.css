@@ -1,6 +1,6 @@
 .answered-card {
   --answered-surface: 5%;
-  --answered-option: 5%;
+  --answered-option: 3%;
   --answered-picked: 16%;
   display: flex;
   flex-direction: column;
@@ -8,7 +8,7 @@
   align-self: stretch;
   min-width: 0;
   padding: 12px 14px 14px;
-  border-radius: 18px;
+  border-radius: var(--desktop-radius-lg, 18px);
   background: color-mix(in oklab, var(--foreground) var(--answered-surface), transparent);
   color: var(--foreground);
   overflow-wrap: anywhere;
@@ -26,9 +26,6 @@
   font-size: 13px;
   line-height: 18px;
   color: var(--muted-foreground);
-}
-.answered-card .answered-card-framing {
-  margin-bottom: -6px;
 }
 .answered-card .answered-card-prompt {
   font-size: 14px;

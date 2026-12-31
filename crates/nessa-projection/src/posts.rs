@@ -212,6 +212,7 @@ impl PostedTurns {
                 .collect();
             push_after(&mut parts, notices);
         }
+        keep_answered(&mut parts, &message.parts);
         message.parts = parts;
         message.starts_at = None;
         message.retained_text = message.parts.iter().map(|part| part.text.len()).sum();
@@ -270,6 +271,23 @@ fn push_after(parts: &mut Vec<ConversationPart>, more: Vec<ConversationPart>) {
         let after = parts.last().map_or(0, |last| last.offset + 1);
         part.offset = part.offset.max(after);
         parts.push(part);
+    }
+}
+
+fn keep_answered(parts: &mut Vec<ConversationPart>, all: &[ConversationPart]) {
+    for part in all.iter().filter(|part| part.answered.is_some()) {
+        if !parts
+            .iter()
+            .any(|kept| kept.answered.is_some() && kept.notice_id == part.notice_id)
+        {
+            let at = parts.partition_point(|kept| kept.offset <= part.offset);
+            parts.insert(at, part.clone());
+        }
+    }
+    let mut next = 0;
+    for part in parts {
+        part.offset = part.offset.max(next);
+        next = part.offset + 1;
     }
 }
 

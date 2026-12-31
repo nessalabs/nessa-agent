@@ -1175,6 +1175,21 @@ export const screens = [
       "src/conversation/ui/ask-card.css",
     ],
   })),
+  ...["one", "three", "many", "long"].map((kind) => ({
+    name: `panel-answered-${kind}`,
+    page: `/tray-preview.html?answered=${kind}`,
+    ready: "[data-answered-question]",
+    size: { width: 420, height: 760 },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/fixture/answered-preview.tsx",
+      "src/panel/fixture/question-samples.ts",
+      "src/conversation/ui/answered-card.tsx",
+      "src/conversation/ui/answered-card.css",
+      "src/conversation/model/answered-ask.ts",
+    ],
+  })),
   ...["short", "long", "two"].map((kind) => ({
     name: `panel-missed-${kind}`,
     page: `/tray-preview.html?missed=${kind}`,

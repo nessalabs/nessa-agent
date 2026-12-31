@@ -26,7 +26,7 @@ export function AnsweredCard({ ask }: { ask: AnsweredAsk }) {
               {ownWords ? (
                 <li data-picked="" data-own-words="">
                   <Check aria-hidden="true" />
-                  <span>{ownWords}</span>
+                  <span>“{ownWords}”</span>
                   <span className="sr-only">, in your own words</span>
                 </li>
               ) : null}

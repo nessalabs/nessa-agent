@@ -14,7 +14,14 @@ const answers: Record<string, AnsweredAsk["choices"]> = {
     { key: "stay", values: [], ownWords: "A cabin in the woods, if there is one" },
   ],
   many: [],
-  long: [{ key: "missing", values: [], ownWords: "None of these" }],
+  long: [
+    {
+      key: "long",
+      values: ["Option 5 wide wide wide wide "],
+      ownWords:
+        "None of the others.\nThis one only when nobody else needs it, and not before Monday.",
+    },
+  ],
 }
 
 function answered(name: keyof typeof questionSamples): Conversation {
