@@ -51,9 +51,9 @@ export default story(
         "packed",
       ])
       await assert.rejects(setBack("other.db"), /database_copy_not_found|no copy/i)
-      await orders.agentMakesIt(one.sessionId, "paid")
+      await orders.agentMakesIt(one.sessionId, "returned")
       await setBack("dev.db", { requestId })
-      assert.deepEqual([one.folder, folder].map(statusIn), ["paid", "packed"])
+      assert.deepEqual([one.folder, folder].map(statusIn), ["returned", "packed"])
       await setBackAtRest()
       assert.equal(statusIn(one.folder), "packed")
     } finally {

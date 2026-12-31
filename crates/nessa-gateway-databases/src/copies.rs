@@ -71,12 +71,12 @@ pub(crate) fn shown(ChatDatabases { items, is_all }: ChatDatabases) -> shapes::D
     let mut room = MOST_BYTES_FOR_COPIES;
     let fits = |one: &shapes::DatabaseCopy| {
         let size = serde_json::to_string(one).map_or(usize::MAX, |text| text.len());
-        let fits = size <= room;
-        room = room.saturating_sub(size);
-        fits
+        let left = room.checked_sub(size);
+        room = left.unwrap_or(room);
+        left.is_some()
     };
     let copies = missing.into_iter().chain(own).map(copy);
-    let items: Vec<_> = copies.take(MOST_COPIES).take_while(fits).collect();
+    let items: Vec<_> = copies.filter(fits).take(MOST_COPIES).collect();
     shapes::DatabaseCopies {
         has_more: !is_all || items.len() < all,
         items,

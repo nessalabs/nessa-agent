@@ -285,7 +285,9 @@ const big = {
 const inDialog = (words: string) =>
   act(async () => {
     const all = [...document.querySelectorAll<HTMLElement>("[role=dialog] button")]
-    all.find((each) => each.textContent === words)?.click()
+    const one = all.find((each) => each.textContent === words)
+    if (!one) throw new Error(`no ${words} in the dialog`)
+    one.click()
   })
 const recorded = (source: DatabasesSource) => {
   const asked: Question[] = []
@@ -304,10 +306,25 @@ it("[OWNDATA-008|test|asked-before-it-goes-back] sets the chat’s copy back onc
   await press("Set back…")
   expect(document.querySelector("[role=dialog]")?.textContent).toContain("is lost")
   await inDialog("Cancel")
+  expect(document.querySelector("[role=dialog]")).toBeNull()
   expect(back()).toHaveLength(0)
   await press("Set back…")
   await inDialog("Set back")
   expect(back()).toMatchObject([{ copy: { path: "dev.db" }, replaces: true }])
+  await says("200 rows")
+})
+
+it("[OWNDATA-008|test|asked-before-it-goes-back] can go back when nothing in it can be read", async () => {
+  const { source, back } = recorded({
+    ask: async (chat, view, question) =>
+      question.about === "rows" && back().length === 0
+        ? { told: "refused", why: "query" }
+        : sampleDatabases([file], [orders], [own]).ask(chat, view, question),
+  })
+  await show(source)
+  await says("The database refused this query.")
+  await press("Set back…")
+  await inDialog("Set back")
   await says("200 rows")
 })
 

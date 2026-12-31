@@ -494,7 +494,7 @@ function Tables({
             onFollow={follow}
           />
         )}
-        {hasRows || (shown && setBack) ? (
+        {hasRows || setBack ? (
           <footer className="database-foot">
             {hasRows ? <span role="status">{rowsWords(shown)}</span> : null}
             {hasRows && goesOn(shown) ? (

@@ -92,7 +92,8 @@ address in one still opens the project's own file. A SQLite file that Git ignore
 - An agent that commits by hand can still commit a `-wal` file. It is told not to.
 - An `.env` file over 1 MiB is left out, and the agent is told.
 - A database outside the project's folder is not copied, and its address stays.
-
+- A program that the agent left running can swap the chat's file for a link to the project's own in the moment between Nessa's check and SQLite opening it. The project then gets back what it had a moment before.
+- The agent is told with the next message a person sends. A turn that another chat's report begins before that isn't told, and neither is one that has eight older notes waiting.
 - A set-back that was refused is tried when the same request is sent again. What the agent wrote in a turn between the two goes with it. An app sends a request again only when its connection broke, within a minute.
 
 ## Later

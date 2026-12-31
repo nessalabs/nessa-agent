@@ -85,12 +85,18 @@ impl FillsDatabases for GitWorktrees {
         if names.any(|ending| is_there(ending).is_ok()) {
             return Err(WhyMissing::InUse);
         }
-        let put =
-            place_in(folder, path).and_then(|place| fs::rename(made, place).map_err(git_failed));
-        put.map_err(|error| {
+        let failed = |error: AwayError| {
             tracing::warn!(%error, path, "a database was copied and can't be put in its place");
             WhyMissing::Failed
-        })
+        };
+        let place = place_in(folder, path).map_err(failed)?;
+        let made = tempfile::TempPath::try_from_path(made);
+        let made = made.map_err(|error| failed(git_failed(error)))?;
+        made.persist_noclobber(place)
+            .map_err(|refused| match refused.error.kind() {
+                std::io::ErrorKind::AlreadyExists => WhyMissing::InUse,
+                _ => failed(git_failed(refused.error)),
+            })
     }
 
     async fn clears_room(&self, room: &Path) -> Result<(), AwayError> {

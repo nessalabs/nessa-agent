@@ -695,6 +695,14 @@ async fn spec_owndata_008_what_has_no_copy_is_listed() {
     let found = list().await.expect("found");
     assert_eq!(found["copies"]["hasMore"], true);
     assert!(found["copies"].to_string().len() <= 5 * 1024);
+    let long = copy(&"\u{1}".repeat(500), None);
+    *desk.chats.own.lock().unwrap() = Some(ChatDatabases {
+        items: vec![long, copy("dev.db", None)],
+        is_all: true,
+    });
+    let found = list().await.expect("found");
+    assert_eq!(found["copies"]["items"][0]["path"], "dev.db");
+    assert_eq!(found["copies"]["hasMore"], true);
     desk.chats.is_unreadable.store(true, Ordering::SeqCst);
     let found = list().await.expect("found");
     assert_eq!(found["copies"], json!({"items": [], "hasMore": true}));
