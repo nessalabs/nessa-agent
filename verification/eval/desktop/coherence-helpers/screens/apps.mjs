@@ -149,6 +149,26 @@ export const screens = [
     },
     sources: ["src/desktop/installed-apps/ui/mounted-app-page.states.tsx"],
   },
+  ...[
+    "rows",
+    "finished",
+    "stuck",
+    "many-tool-calls",
+    "rules",
+    "steers",
+    "sending-steers",
+    "not-read",
+  ].map((state) => ({
+    name: `scorecard-${state}`,
+    page: `/__lightbox/?state=chats-scorecard--${state}`,
+    ready: state === "rows" ? ".chat-context-section" : ".scorecard-view",
+    size: { width: 1800, height: 1000 },
+    scope: state === "rows" ? ".chat-context-section" : ".scorecard-view",
+    open: async (page) => {
+      await page.getByText(/^Drawn in/).waitFor()
+    },
+    sources: ["src/desktop/scorecard/"],
+  })),
   {
     name: "setup-handoff-not-saved",
     page: "/__lightbox/?state=onboarding-setup-gate--handoff-failed-screens--setup-not-saved-true",

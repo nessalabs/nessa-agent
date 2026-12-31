@@ -1062,6 +1062,35 @@ describe("a conversation view as a transcript", () => {
     expect(ids[0]).toBe(inputId("a"))
   })
 
+  it("[PANELASK-016|test|card-in-the-window] an answered question is a part of its own, not words of the agent's", () => {
+    const answered = { message: "Which day?", questions: [], choices: [] }
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            parts: [
+              textPart("Before", 0),
+              {
+                ...textPart("Which day?\nSunday", 1),
+                kind: "local_notice",
+                noticeKind: "question",
+                noticeId: "7",
+                answered,
+              },
+            ],
+          }),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    expect(transcript.messages[1]?.parts).toEqual([
+      { kind: "text", text: "Before" },
+      { kind: "answered", ask: answered },
+    ])
+  })
+
   it("joins text the provider names as one message, and nothing else; thoughts are not shown", () => {
     const transcript = transcriptFrom(
       view("c", {
@@ -1090,6 +1119,37 @@ describe("a conversation view as a transcript", () => {
       { kind: "text", text: " two" },
       { kind: "text", text: "Declined" },
     ])
+  })
+
+  it("leaves an agent's marker lines out of its answer, and a message of nothing else out of the chat (PANELWORK-003)", () => {
+    const marker = '::browser-complete{title="Checked browser availability"}'
+    const shown = (parts: ReturnType<typeof textPart>[]) =>
+      transcriptFrom(
+        view("c", { messages: [turn({ parts })] }),
+        1,
+        at,
+        GATEWAY_NOW_MS,
+      ).messages.flatMap((message) => message.parts)
+    const answered = shown([
+      textPart(marker, 0, "m1"),
+      textPart(`The fine is $100.\n${marker}`, 1, "m2"),
+    ])
+    expect(JSON.stringify(answered)).not.toContain("browser-complete")
+    expect(answered).toContainEqual({
+      kind: "text",
+      text: "The fine is $100.",
+      messageId: "m2",
+    })
+    expect(JSON.stringify(shown([textPart(marker, 0, "m1")]))).not.toContain(
+      "browser-complete",
+    )
+  })
+
+  it("says the agent works while the last thing it wrote is a marker (PANELWORK-003)", () => {
+    const parts = [textPart('::browser-complete{title="Checked"}', 0, "m1")]
+    const messages = [turn({ status: "running", parts })]
+    const shown = transcriptFrom(view("c", { messages }), 1, at, GATEWAY_NOW_MS)
+    expect(shown.activity?.label).toBe("Thinking")
   })
 
   it("keeps one text run across invisible tool parts of the same message", () => {

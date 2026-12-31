@@ -22,7 +22,7 @@ address.
 - **GWHOME-004**: Launchers of installed apps belong to one gateway: Nessa removes those its gateway does not list. A development run with a home of its own keeps them in a folder of its own, so switching `NESSA_INSTANCE` removes nothing from the other. The default home and packaged builds keep the folder they had.
   Checked by `spec_gwhome_004_*` in `src-tauri/src/local_data.rs` and `src-tauri/src/app_launchers.rs`.
 - **GWHOME-005**: In a development build Nessa's hello to its panel names the gateway home. A panel that uses another one leaves, and Nessa starts a new panel. A packaged build names none, so there the version and the build decide.
-  Checked by the `spec_gwhome_005_*` tests in `src-tauri/src/app_link/mod.rs` and `src-tauri/src/roles/link_tests.rs`.
+  Checked by the `spec_gwhome_005_*` tests in `src-tauri/tests/app_link/app_link.rs` and `src-tauri/src/roles/link_tests.rs`.
 
 ## Tradeoffs
 

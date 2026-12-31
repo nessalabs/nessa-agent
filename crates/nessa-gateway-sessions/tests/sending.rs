@@ -12,13 +12,15 @@ use nessa_contract_sessions::methods::{
 use nessa_conversation::application::{
     error_code, ConversationError, SentFrom, SubmittedArtifact, SubmittedMessage,
 };
+use nessa_conversation::domain::BranchWords;
 use nessa_gateway_frame::testing::{
     admitted, ask, owner, owner_using, person, Happened, Said, SignedIn,
 };
 use nessa_gateway_frame::{AdmittedAs, Caller};
 use nessa_gateway_sessions::stand_ins::{Asked, KeptSending, StandInDoor, StandInTimes};
 use nessa_gateway_sessions::{
-    Beside, NoConversations, NotRun, ReplyTimes, SavedStartDoor, SendingArea, Shut, Standings,
+    Beside, NoConversations, NotRun, NothingSetAside, ReplyTimes, SavedStartDoor, SendingArea,
+    Shut, Standings,
 };
 use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::{Applied, SharedRefusal};
@@ -64,6 +66,7 @@ fn setup(door: StandInDoor, standings: Standings) -> Setup {
     let (kept, times) = (Arc::new(KeptSending::default()), StandInTimes::default());
     Setup {
         area: SendingArea {
+            set_aside: Arc::new(NothingSetAside),
             door: door.clone(),
             standings,
             teams: None,
@@ -506,6 +509,19 @@ async fn spec_sessarea_087_a_malformed_request_reaches_nothing() {
     assert!(setup.kept.chat(&chat()).is_none());
 }
 
+#[tokio::test]
+async fn spec_threadbranch_005_the_first_words_of_a_new_chat() {
+    let setup = an_owner();
+    let base = json!({ "ownCopy": true, "about": "Fix the login: v42" });
+    let asked = with(CHAT, json!({ "base": base }));
+    ask::<SessionsCreate>(&setup.area, &me(), asked)
+        .await
+        .expect("made");
+    let about = setup.kept.chat(&chat()).expect("a chat").about;
+    assert_eq!(about, BranchWords::of("fix the login"));
+    assert!(about.is_some());
+}
+
 fn faults() -> Vec<ConversationError> {
     use ConversationError as E;
     vec![
@@ -649,6 +665,7 @@ async fn spec_sessarea_088_an_agent_that_exited_says_how() {
 async fn spec_sessarea_012_no_sending() {
     let none = Arc::new(NoConversations);
     let area = SendingArea {
+        set_aside: Arc::new(NothingSetAside),
         door: Arc::new(StandInDoor::default()),
         standings: standings(Ok(MembershipRole::Admin)),
         teams: None,

@@ -77,8 +77,13 @@ export function askChat({
           },
           screen: screen && {
             ...screen,
-            begin: (turn, chat) =>
-              place.begin(ask.id, turn, { app: screen.app, near: ask.near, chat }),
+            begin: (turn, chat, isPictured) =>
+              place.begin(ask.id, turn, {
+                app: screen.app,
+                near: ask.near,
+                chat,
+                isPictured,
+              }),
             over: place.over,
           },
           isPanelOpen,

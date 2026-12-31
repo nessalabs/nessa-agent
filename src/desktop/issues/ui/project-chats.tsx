@@ -6,7 +6,6 @@ import { FocusView } from "@nessa-ui/react/focus-view"
 import { GroupHeader } from "@nessa-ui/react/group-header"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { useNow } from "../../../clock"
-import { chatCard } from "../../chat-card/model/chat-card-mark"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { ListRow } from "../../ui/list-row"
 import {
@@ -34,6 +33,7 @@ import {
   chatsGroups,
   chatsSorts,
   statusWords,
+  type ChatsGroup,
   type ChatsSort,
 } from "../model/project-chats"
 import { leadOf } from "../adapters/store/project-tabs-root"
@@ -41,6 +41,11 @@ import { newChatTab, peekChat, pickChat } from "../adapters/store/project-tabs-c
 import { issuesActions, selectChatsSort } from "../adapters/store/issues-store"
 import { inNewTab } from "./open-issue"
 import { useStartChat } from "./use-start-chat"
+import { useReminders, whenLabel, whenWords } from "../../reminders"
+import { RemindButton, useReminderWords } from "./set-aside"
+import { SessionMenuItems } from "../../workspace/ui/session-actions"
+import { useSessionRowActions } from "../../workspace/ui/session-row-actions"
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../../ui/menu"
 import { isGeneral } from "../model/general-tabs"
 import { ListScroll } from "./list-scroll"
 import "./project-chats.css"
@@ -153,14 +158,22 @@ export function ChatsList({
 }) {
   const [query, setQuery] = useState("")
   const models = useWorkspaceSelector((state) => modelsWhere(state.workspace, project))
+  const { reminders } = useReminders()
+  const now = useNow(5_000)
+  const [asideOpen, setAsideOpen] = useState(true)
+  const folded = !asideOpen && !query.trim()
   const groups = useMemo(
-    () => chatsGroups(sessions, { project, lead, query, sort, models }),
-    [sessions, project, lead, query, sort, models],
+    () => chatsGroups(sessions, { project, lead, query, sort, models, reminders, now }),
+    [sessions, project, lead, query, sort, models, reminders, now],
   )
   const order = useMemo(
-    () => groups.flatMap((group) => group.sessions.map((session) => session.id)),
-    [groups],
+    () =>
+      groups
+        .filter((group) => group.id !== "aside" || !folded)
+        .flatMap((group) => group.sessions.map((session) => session.id)),
+    [groups, folded],
   )
+  const nextOf = ({ sessions: [first] }: ChatsGroup) => first && reminders.get(first.id)
   const onListKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return
     const row = (event.target as HTMLElement).closest<HTMLElement>("[data-chat]")
@@ -252,13 +265,35 @@ export function ChatsList({
               data-group={group.id}
               aria-label={group.label}
             >
-              <GroupHeader
-                label={group.label}
-                count={group.id === "coordinator" ? undefined : group.sessions.length}
-              />
-              <ul className="project-chats-rows">
+              {group.id === "aside" ? (
+                <GroupHeader
+                  label={group.label}
+                  count={group.sessions.length}
+                  open={!folded}
+                  onOpenChange={setAsideOpen}
+                  action={
+                    folded && nextOf(group) ? (
+                      <span className="project-chats-next">
+                        Next: {whenWords(nextOf(group) ?? 0, now)}
+                      </span>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                <GroupHeader
+                  label={group.label}
+                  count={group.id === "coordinator" ? undefined : group.sessions.length}
+                />
+              )}
+              <ul className="project-chats-rows" hidden={group.id === "aside" && folded}>
                 {group.sessions.map((session) => (
-                  <ChatRow key={session.id} sessionId={session.id} onPick={onPick} />
+                  <ChatRow
+                    key={session.id}
+                    sessionId={session.id}
+                    held={group.id === "aside" || group.id === "due"}
+                    canRemind={group.id !== "coordinator"}
+                    onPick={onPick}
+                  />
                 ))}
               </ul>
             </section>
@@ -322,6 +357,7 @@ function ChatPeek({
             <span className="project-peek-title">{title}</span>
             <PeekStatus sessionId={sessionId} />
           </div>
+          <RemindButton sessionId={sessionId} size="md" className="project-peek-remind" />
           <button
             type="button"
             className="project-peek-open"
@@ -342,12 +378,13 @@ function ChatPeek({
 function PeekStatus({ sessionId }: { sessionId: string }) {
   const session = useWorkspaceSelector((root) => selectSession(root, sessionId))
   const now = useNow(30_000)
+  const aside = useReminderWords(sessionId)
   if (!session) return null
   return (
     <span className="project-peek-status" data-status={session.status}>
       {session.status === "idle"
-        ? sessionTime(session.updatedAt, now)
-        : statusWords[session.status]}
+        ? (aside ?? sessionTime(session.updatedAt, now))
+        : [statusWords[session.status], aside].filter(Boolean).join(" · ")}
     </span>
   )
 }
@@ -391,41 +428,71 @@ function SortMenu({
 
 const ChatRow = memo(function ChatRow({
   sessionId,
+  held,
+  canRemind,
   onPick,
 }: {
   sessionId: string
+  held: boolean
+  canRemind: boolean
   onPick: (sessionId: string, inTab: boolean) => void
 }) {
   const session = useWorkspaceSelector((root) => selectSession(root, sessionId))
   const now = useNow(30_000)
+  const until = useReminders().reminders.get(sessionId)
+  const actions = useSessionRowActions(sessionId)
   if (!session) return null
   const title = session.title.trim() ? session.title : "New chat"
   return (
     <li className="project-chats-item">
-      <ListRow
-        as="button"
-        className="project-chats-row"
-        data-chat={sessionId}
-        {...chatCard(sessionId, "pointer")}
-        data-status={session.status}
-        leading={<AgentTile model={session.model} size={20} />}
-        title={title}
-        description={session.preview || undefined}
-        trailing={
-          <span className="project-chats-time">
-            <ChatSign sessionId={sessionId} />
-            {session.status === "running"
-              ? "now"
-              : session.updatedAt > 0
-                ? sessionTime(session.updatedAt, now)
-                : null}
-          </span>
-        }
-        onClick={(event) => onPick(sessionId, inNewTab(event))}
-        onAuxClick={(event) => {
-          if (event.button === 1) onPick(sessionId, true)
-        }}
-      />
+      <ContextMenu onOpenChange={actions.onMenuOpen}>
+        <ContextMenuTrigger asChild ref={actions.ref}>
+          <ListRow
+            as="button"
+            className="project-chats-row"
+            data-chat={sessionId}
+            data-status={session.status}
+            leading={<AgentTile model={session.model} size={20} />}
+            title={actions.title(title)}
+            description={
+              held && session.status !== "idle" ? (
+                <>
+                  <span className="project-chats-says">
+                    {statusWords[session.status]}
+                  </span>
+                  {session.preview ? ` · ${session.preview}` : null}
+                </>
+              ) : (
+                session.preview || undefined
+              )
+            }
+            trailing={
+              <span className="project-chats-time">
+                <ChatSign sessionId={sessionId} />
+                {held
+                  ? until
+                    ? whenLabel(until, now)
+                    : "No reminder"
+                  : session.status === "running"
+                    ? "now"
+                    : session.updatedAt > 0
+                      ? sessionTime(session.updatedAt, now)
+                      : null}
+              </span>
+            }
+            onClick={(event) => onPick(sessionId, inNewTab(event))}
+            onAuxClick={(event) => {
+              if (event.button === 1) onPick(sessionId, true)
+            }}
+          />
+        </ContextMenuTrigger>
+        <ContextMenuContent onCloseAutoFocus={actions.onCloseAutoFocus}>
+          <SessionMenuItems sessionId={sessionId} navigation={false} {...actions.items} />
+        </ContextMenuContent>
+      </ContextMenu>
+      {canRemind ? (
+        <RemindButton sessionId={sessionId} size="tab" className="project-chats-remind" />
+      ) : null}
     </li>
   )
 })

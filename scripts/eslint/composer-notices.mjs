@@ -1,4 +1,4 @@
-const composerLayout = ["ComposerNotices", "ConversationQueue", "PillComposer"]
+const composerLayout = ["ComposerNotices", "OpenCards", "PillComposer"]
 
 const isElement = (node) => node.type === "JSXElement" || node.type === "JSXFragment"
 
@@ -12,7 +12,7 @@ export const composerNotices = {
     schema: [],
     messages: {
       layout:
-        "The composer holds {{actual}}. It holds exactly {{expected}}: everything said above the pill goes through ComposerNotices, which bounds the column and decides the order. The queue badge is outside it on purpose — it is a control rather than a statement, one short row, and a control must not be somewhere you have to scroll to find.",
+        "The composer holds {{actual}}. It holds exactly {{expected}}: everything said above the pill goes through ComposerNotices, which bounds the column and decides the order. OpenCards is outside it on purpose — its pills are controls rather than statements, one short row, and a control must not be somewhere you have to scroll to find.",
       outside:
         "This notice is outside ComposerNotices. Every notice the chrome says goes through the box, which is what bounds the column above the pill and what decides which card is read first.",
       missing:

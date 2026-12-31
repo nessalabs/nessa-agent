@@ -58,6 +58,22 @@ export const streamOwners = [
     ],
   },
   {
+    stream: "which chats are set aside, and until when",
+    owners: {
+      "src/desktop/": "src/desktop/reminders/adapters/gateway-reminders.ts",
+      "src/": null,
+    },
+    fakes: [],
+    patterns: [
+      ...callsOf([
+        "reminders.list",
+        "reminders.follow",
+        "reminders.set",
+        "reminders.delete",
+      ]),
+    ],
+  },
+  {
     stream: "the databases of a chat's project, their tables and rows",
     owners: {
       "src/desktop/": "src/desktop/databases/adapters/databases-gateway.ts",
@@ -261,7 +277,7 @@ export const streamOwners = [
     stream: "the GitHub issues and pull requests feed",
     owners: {
       "src/desktop/": "src/desktop/github-issues/adapters/github-feed-gateway.ts",
-      "src/": null,
+      "src/": "src/conversation/adapters/gateway/pull-checks.ts",
     },
     fakes: [],
     patterns: [

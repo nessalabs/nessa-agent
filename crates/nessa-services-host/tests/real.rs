@@ -6,7 +6,7 @@ use std::{
     net::TcpListener,
     path::{Path, PathBuf},
     sync::Arc,
-    time::Duration,
+    time::{Duration, UNIX_EPOCH},
 };
 
 use async_trait::async_trait;
@@ -131,14 +131,17 @@ fn spec_services_001_outlives_the_turn() {
         let services = gateway(root.path()).await;
         let web = started(&services, asked(root.path(), &serve, Some(port))).await;
         comes_to(&services, &web.id, State::Answering).await;
-        id = Some(web.id);
+        id = Some((web.id, web.started_at));
     });
-    let id = id.unwrap();
+    let (id, began) = id.unwrap();
     assert!(TcpListener::bind(("127.0.0.1", port)).is_err());
     within(async {
         let services = gateway(root.path()).await;
         comes_to(&services, &id, State::Answering).await;
-        assert_eq!(services.find(&id).unwrap().run.number(), 1);
+        let back = services.find(&id).unwrap();
+        assert_eq!(back.run.number(), 1);
+        let apart = began.duration_since(back.started_at).unwrap();
+        assert!(apart < Duration::from_millis(1), "{apart:?}");
         let stopped = services.stop(&id, agent()).await.unwrap();
         assert_eq!(stopped.run.state(), CLEAN);
     });
@@ -304,6 +307,11 @@ fn spec_services_006_an_earlier_record_names_only_what_is_known() {
         let mut ids: Vec<_> = all.iter().map(|service| service.id.as_str()).collect();
         ids.sort_unstable();
         assert_eq!(ids, kept);
+        for (id, at) in kept.into_iter().zip([5, 3]) {
+            let began = UNIX_EPOCH + Duration::from_millis(at);
+            let service = all.iter().find(|service| service.id.as_str() == id);
+            assert_eq!(service.unwrap().started_at, began);
+        }
     });
     let known: Vec<_> = journal(root.path()).into_iter().map(|(id, _)| id).collect();
     let [one, other] = kept.map(|id| Some(id.to_owned()));

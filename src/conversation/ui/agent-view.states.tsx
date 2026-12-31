@@ -3,11 +3,14 @@ import { useEffect, useState } from "react"
 import { useClock } from "../../clock"
 import { createLivePage } from "../application/live-page"
 import { createMessageEdits } from "../application/message-edits"
+import { createPullChecks } from "../application/pull-checks"
 import type { AgentView } from "../model/agent-view"
+import type { CheckRun, PullFacts, PullRead } from "../model/pull-checks"
 import type { ViewClock } from "../model/view-timer"
 import { AgentViewCard } from "./agent-view"
 import { MessageEditsProvider } from "./message-edits"
-import { AgentPagesProvider, type PageFrame } from "./page-card"
+import { PullChecksProvider } from "./pull-checks-card"
+import { AgentPagesProvider, type PageFrame } from "./use-live-page"
 
 export default {
   title: "Conversation/Agent view",
@@ -275,6 +278,86 @@ export const Page = matrix(
           />
         </div>
       </AgentPagesProvider>
+    )
+  },
+  { widths: [320] },
+)
+
+const checkRuns = (pass: number, fail: number, pending: number): CheckRun[] =>
+  [
+    ...Array.from({ length: pass }, () => ["Lint", "pass"] as const),
+    ...Array.from({ length: fail }, () => ["Unit tests", "fail"] as const),
+    ...Array.from({ length: pending }, () => ["Browser tests", "pending"] as const),
+  ].map(([name, status]) => ({ name, status }))
+
+const pullRead = (given: Partial<PullFacts>): PullRead => ({
+  kind: "read",
+  pull: {
+    title: "Put the composer on one line",
+    state: "open",
+    checks: "pending",
+    runs: [],
+    everyCheckTold: true,
+    ...given,
+  },
+})
+
+const pullReads: Readonly<Record<string, PullRead | undefined>> = {
+  "not read": undefined,
+  running: pullRead({ runs: checkRuns(9, 0, 5) }),
+  "running, one failed": pullRead({ checks: "fail", runs: checkRuns(9, 1, 4) }),
+  "running, too many": pullRead({ runs: checkRuns(60, 0, 4), everyCheckTold: false }),
+  passed: pullRead({ checks: "pass", runs: checkRuns(14, 0, 0) }),
+  failed: pullRead({ checks: "fail", runs: checkRuns(12, 2, 0) }),
+  "long title": pullRead({
+    title: "Keep the composer’s model name, its microphone and the drafts on one line",
+    runs: checkRuns(9, 0, 5),
+  }),
+  "no checks": pullRead({}),
+  merged: pullRead({ state: "merged", checks: "pass" }),
+  closed: pullRead({ state: "closed", checks: "pass" }),
+  "signed out": { kind: "trouble", why: "signedOut" },
+  "not theirs": { kind: "notTheirs" },
+  ended: undefined,
+}
+
+export const PullChecks = matrix(
+  { state: Object.keys(pullReads) },
+  ({ state }) => {
+    const [reads] = useState(() => ({
+      checks: createPullChecks({
+        elapsed: () => 0,
+        after: (ms, run) => {
+          if (ms === 0) queueMicrotask(run)
+          return () => {}
+        },
+      }),
+      placeOf: () => ({
+        gateway: "here",
+        read: () => {
+          const said = pullReads[state]
+          return said ? Promise.resolve(said) : new Promise<PullRead>(() => {})
+        },
+      }),
+    }))
+    return (
+      <PullChecksProvider value={reads}>
+        <div style={{ padding: 16 }}>
+          <AgentViewCard
+            view={{
+              viewId: "0123456789abcdef0123456789abcdef",
+              version: "1.0",
+              state: state === "ended" ? "ended" : "open",
+              kind: "checks",
+              checks: { repository: "nessalabs/nessa-agent", number: 12 },
+              fallback: "The checks passed.",
+            }}
+            sessionId="chat"
+            onPress={() => {}}
+            onTimer={async () => {}}
+          />
+        </div>
+      </PullChecksProvider>
     )
   },
   { widths: [320] },

@@ -1,3 +1,5 @@
+use crate::flight::{flight, Flight};
+use crate::weather::{weather, Weather};
 use nessa_types::view_action::is_view_action_id;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -5,7 +7,9 @@ use std::collections::HashSet;
 
 pub const VIEW_TOOL: &str = "show_view";
 pub const TIMER_TOOL: &str = "set_timer";
+pub const FIGURE_TOOL: &str = "show_number";
 pub const MAX_VIEW_LINE_CHARS: usize = 120;
+pub const MAX_VIEW_PLACE_CHARS: usize = 40;
 pub const MAX_VIEW_TEXT_CHARS: usize = 4_000;
 pub const MAX_VIEW_ANSWER_CHARS: usize = 400;
 pub const MAX_VIEW_FALLBACK_CHARS: usize = 400;
@@ -14,12 +18,25 @@ pub const MAX_VIEW_ACTIONS: usize = 3;
 pub const MAX_TIMER_CLOCKS: usize = 16;
 pub const MAX_TIMER_LABEL_CHARS: usize = 60;
 pub const MAX_TIMER_SECONDS: u64 = 24 * 60 * 60;
+pub const MAX_FIGURE_VALUE_CHARS: usize = 24;
+pub const MAX_FIGURE_LINE_CHARS: usize = 60;
 pub const MAX_PAGE_BYTES: u64 = 256 * 1024;
 pub const PAGE_MEDIA_TYPE: &str = "text/html";
+pub const MAX_REPOSITORY_CHARS: usize = 140;
+pub const MAX_PULL_NUMBER: u64 = 9_007_199_254_740_991;
 pub const KEY_READY: &str = "ready";
 pub const KEY_NOT_NOW: &str = "not_now";
 
-fn supplied<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+pub fn is_page(media_type: &str) -> bool {
+    let kind = media_type.split(';').next().unwrap_or_default();
+    kind.trim().eq_ignore_ascii_case(PAGE_MEDIA_TYPE)
+}
+
+pub fn page_title(title: &str) -> Option<String> {
+    line(title, MAX_TIMER_LABEL_CHARS)
+}
+
+pub(crate) fn supplied<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: Deserializer<'de>,
     T: Deserialize<'de>,
@@ -93,6 +110,36 @@ pub struct KeyAsk {
     pub why: String,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct FigureFacts {
+    pub value: String,
+    pub label: String,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub period: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub source: Option<String>,
+}
+
+impl FigureFacts {
+    pub fn in_words(&self) -> String {
+        let mut words = format!("{}: {}", self.label.trim(), self.value.trim());
+        for more in [&self.period, &self.source].into_iter().flatten() {
+            words.push_str(", ");
+            words.push_str(more.trim());
+        }
+        words
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum PageHeight {
@@ -128,6 +175,13 @@ pub struct PageAsk {
     pub file: Option<PageFile>,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PullAsk {
+    pub repository: String,
+    pub number: u64,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ViewKind {
@@ -135,10 +189,23 @@ pub enum ViewKind {
     Timer,
     Key,
     Page,
+    Checks,
+    Figure,
+    Weather,
+    Flight,
 }
 
 impl ViewKind {
-    pub const ALL: [Self; 4] = [Self::Message, Self::Timer, Self::Key, Self::Page];
+    pub const ALL: [Self; 8] = [
+        Self::Message,
+        Self::Timer,
+        Self::Key,
+        Self::Page,
+        Self::Checks,
+        Self::Figure,
+        Self::Weather,
+        Self::Flight,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -146,6 +213,10 @@ impl ViewKind {
             Self::Timer => "timer",
             Self::Key => "key",
             Self::Page => "page",
+            Self::Checks => "checks",
+            Self::Figure => "figure",
+            Self::Weather => "weather",
+            Self::Flight => "flight",
         }
     }
 }
@@ -178,6 +249,30 @@ pub struct ViewContent {
         skip_serializing_if = "Option::is_none"
     )]
     pub page: Option<PageAsk>,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub checks: Option<PullAsk>,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub figure: Option<FigureFacts>,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub weather: Option<Weather>,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub flight: Option<Flight>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<ViewAction>,
     pub fallback: String,
@@ -246,7 +341,7 @@ impl ViewRefusal {
     }
 }
 
-fn line(text: &str, most: usize) -> Option<String> {
+pub(crate) fn line(text: &str, most: usize) -> Option<String> {
     let text = text.trim();
     (!text.is_empty() && text.chars().count() <= most && !text.chars().any(char::is_control))
         .then(|| text.to_owned())
@@ -293,8 +388,29 @@ fn key_ask(ask: KeyAsk) -> Option<KeyAsk> {
 
 fn page_ask(page: PageAsk) -> Option<PageAsk> {
     Some(PageAsk {
-        title: line(&page.title, MAX_TIMER_LABEL_CHARS)?,
+        title: page_title(&page.title)?,
         ..page
+    })
+}
+
+fn pull_ask(pull: PullAsk) -> Option<PullAsk> {
+    (1..=MAX_PULL_NUMBER).contains(&pull.number).then_some(())?;
+    Some(PullAsk {
+        repository: line(&pull.repository, MAX_REPOSITORY_CHARS)?,
+        ..pull
+    })
+}
+
+fn figure(facts: FigureFacts) -> Option<FigureFacts> {
+    let more = |text: Option<String>| match text {
+        Some(text) => line(&text, MAX_FIGURE_LINE_CHARS).map(Some),
+        None => Some(None),
+    };
+    Some(FigureFacts {
+        value: line(&facts.value, MAX_FIGURE_VALUE_CHARS)?,
+        label: line(&facts.label, MAX_FIGURE_LINE_CHARS)?,
+        period: more(facts.period)?,
+        source: more(facts.source)?,
     })
 }
 
@@ -310,6 +426,10 @@ pub fn asking_for_key(ask: KeyAsk) -> Result<ViewContent, ViewRefusal> {
         message: None,
         timer: None,
         page: None,
+        checks: None,
+        figure: None,
+        weather: None,
+        flight: None,
         actions: vec![
             button(
                 KEY_READY,
@@ -348,12 +468,20 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         ViewKind::Timer => content.timer.is_some(),
         ViewKind::Key => content.key.is_some(),
         ViewKind::Page => content.page.is_some(),
+        ViewKind::Checks => content.checks.is_some(),
+        ViewKind::Figure => content.figure.is_some(),
+        ViewKind::Weather => content.weather.is_some(),
+        ViewKind::Flight => content.flight.is_some(),
     };
     let given = [
         content.message.is_some(),
         content.timer.is_some(),
         content.key.is_some(),
         content.page.is_some(),
+        content.checks.is_some(),
+        content.figure.is_some(),
+        content.weather.is_some(),
+        content.flight.is_some(),
     ];
     if !named || given.into_iter().filter(|given| *given).count() != 1 {
         return Err(ViewRefusal::InvalidRequest);
@@ -362,7 +490,15 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
     let timer = said(content.timer, length)?;
     let key = said(content.key, key_ask)?;
     let page = said(content.page, page_ask)?;
-    if timer.is_some() && !content.actions.is_empty() {
+    let checks = said(content.checks, pull_ask)?;
+    let figure = said(content.figure, figure)?;
+    let weather = said(content.weather, weather)?;
+    let flight = said(content.flight, flight)?;
+    let has_buttons = matches!(
+        content.kind,
+        ViewKind::Message | ViewKind::Key | ViewKind::Page
+    );
+    if !has_buttons && !content.actions.is_empty() {
         return Err(ViewRefusal::Action);
     }
     if content.actions.len() > MAX_VIEW_ACTIONS {
@@ -388,6 +524,10 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         timer,
         key,
         page,
+        checks,
+        figure,
+        weather,
+        flight,
         actions,
         fallback: line(&content.fallback, MAX_VIEW_FALLBACK_CHARS).ok_or(ViewRefusal::Fallback)?,
     })

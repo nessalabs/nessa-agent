@@ -1,6 +1,6 @@
 use crate::permission_grant::application::{
-    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, PermissionProbe, Prompted,
-    SettingsFailure, SystemRecords, SystemSettings,
+    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, PermissionProbe, Pointer,
+    Prompted, SettingsFailure, SystemRecords, SystemSettings,
 };
 use nessa_permission_grant_core::{Permission, Rect, SettingsWindow};
 
@@ -19,12 +19,22 @@ impl SystemSettings for NoSettings {
         Err(SettingsFailure::NotApplicable)
     }
 
+    fn quit(&self) {}
+
     fn window(&self) -> Option<SettingsWindow> {
         None
     }
 
     fn home_screen(&self) -> Rect {
         Rect::new(0.0, 0.0, 0.0, 0.0)
+    }
+}
+
+pub(crate) struct NoPointer;
+
+impl Pointer for NoPointer {
+    fn is_pressed(&self) -> bool {
+        false
     }
 }
 

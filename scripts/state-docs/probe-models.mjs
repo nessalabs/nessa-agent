@@ -54,6 +54,7 @@ import { probes as webhookTurn } from "./probes/webhook-turn.mjs"
 import { probes as cloudSocket } from "./probes/cloud-socket.mjs"
 import { probes as pageBuilders } from "./probes/page-builders.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
+import { probes as keptPages } from "./probes/kept-pages.mjs"
 import { probes as artifactStore } from "./probes/artifact-store.mjs"
 import { probes as libraryFolders } from "./probes/library-folders.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
@@ -94,12 +95,14 @@ import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
 import { probes as awayPlace } from "./probes/away-place.mjs"
 import { probes as ownCopies } from "./probes/own-copies.mjs"
 import { probes as placeByItself } from "./probes/place-by-itself.mjs"
+import { probes as threadPlaces } from "./probes/thread-places.mjs"
 import { probes as removedCopies } from "./probes/removed-copies.mjs"
 import { probes as sharedFiles } from "./probes/shared-files.mjs"
 import { probes as worktreeSetup } from "./probes/worktree-setup.mjs"
 import { probes as chatWork } from "./probes/chat-work.mjs"
 import { probes as chatBaseChoice } from "./probes/chat-base-choice.mjs"
 import { probes as chatWorkCard } from "./probes/chat-work-card.mjs"
+import { probes as runApp } from "./probes/run-app.mjs"
 import { probes as chatMove } from "./probes/chat-move.mjs"
 import { probes as linkedFolder } from "./probes/linked-folder.mjs"
 import { probes as awayThread } from "./probes/away-thread.mjs"
@@ -186,6 +189,7 @@ import { probes as typeWhereAsked } from "./probes/type-where-asked.mjs"
 import { probes as clickWhenAsked } from "./probes/click-when-asked.mjs"
 import { probes as viewTimer } from "./probes/view-timer.mjs"
 import { probes as messageEdit } from "./probes/message-edit.mjs"
+import { probes as pullChecksCard } from "./probes/pull-checks-card.mjs"
 import { probes as panelPageWatch } from "./probes/panel-page-watch.mjs"
 import { probes as decisionExplain } from "./probes/decision-explain.mjs"
 import { probes as decisionTenets } from "./probes/decision-tenets.mjs"
@@ -275,6 +279,7 @@ const probes = [
   ...artifactThreadWorking,
   ...namedFileNudge,
   ...artifactRecents,
+  ...keptPages,
   ...cloudArea,
   ...cloudCall,
   ...cloudSignIn,
@@ -321,12 +326,14 @@ const probes = [
   ...awayPlace,
   ...ownCopies,
   ...placeByItself,
+  ...threadPlaces,
   ...removedCopies,
   ...sharedFiles,
   ...worktreeSetup,
   ...chatWork,
   ...chatBaseChoice,
   ...chatWorkCard,
+  ...runApp,
   ...chatMove,
   ...linkedFolder,
   ...awayThread,
@@ -414,6 +421,7 @@ const probes = [
   ...clickWhenAsked,
   ...viewTimer,
   ...messageEdit,
+  ...pullChecksCard,
   ...panelPageWatch,
   ...decisionExplain,
   ...decisionTenets,

@@ -4,8 +4,8 @@ use crate::application::{
 };
 use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
-    ChannelPath, ChannelPlace, ChannelResources, ChannelTwin, PlaceBox, StepPick, StepPicks,
-    TwinOf,
+    ChannelPath, ChannelPlace, ChannelResources, ChannelSwitch, ChannelTwin, PlaceBox, StepPick,
+    StepPicks, TwinOf,
 };
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_auth_ports::{
@@ -15,7 +15,7 @@ use nessa_auth_ports::{
 use nessa_conversation_core::{step_agents::Step, ConversationId};
 use nessa_data::local::{
     rusqlite::{params, params_from_iter, Connection, OptionalExtension, Row},
-    OpenError, Schema, Upgrade,
+    OpenError,
 };
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
@@ -31,22 +31,10 @@ use std::{
 mod reply_styles;
 
 const BULK_READ_CHUNK_SIZE: usize = 256;
-const DEFINITION: &str = include_str!("channels.sql");
-
-const UPGRADES: [Upgrade; 2] = [
-    Upgrade::new(14, include_str!("channels_from_14.sql")),
-    Upgrade::new(15, include_str!("channels_from_15.sql")),
-];
-
-pub(crate) fn schema() -> Result<Schema, OpenError> {
-    Schema::new(DEFINITION)?
-        .with_upgrades(&UPGRADES)?
-        .starting_again_before(14)
-}
-const WRITTEN_COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, twin_of, made_for";
+const WRITTEN_COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, twin_of, made_for, own_branches";
 const COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_id, name, folder, \
                        folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, \
-                       (SELECT coordinator FROM channel_coordinator_replacements WHERE channel = channels.channel ORDER BY generation DESC LIMIT 1), twin_of, made_for";
+                       (SELECT coordinator FROM channel_coordinator_replacements WHERE channel = channels.channel ORDER BY generation DESC LIMIT 1), twin_of, made_for, own_branches";
 
 pub struct LocalChannelStore {
     connection: Arc<Mutex<Connection>>,
@@ -56,7 +44,7 @@ pub struct LocalChannelStore {
 
 impl LocalChannelStore {
     pub fn open(path: &Path) -> Result<Self, OpenError> {
-        let connection = nessa_data::local::open(path, &schema()?)?;
+        let connection = nessa_data::local::open(path, &super::channels_schema::schema()?)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
             #[cfg(any(test, feature = "test-support"))]
@@ -146,6 +134,7 @@ type Stored = (
     Option<String>,
     Option<String>,
     Option<String>,
+    bool,
 );
 
 fn stored(row: &Row<'_>) -> nessa_data::local::rusqlite::Result<Stored> {
@@ -170,6 +159,7 @@ fn stored(row: &Row<'_>) -> nessa_data::local::rusqlite::Result<Stored> {
         row.get(17)?,
         row.get(18)?,
         row.get(19)?,
+        row.get(20)?,
     ))
 }
 
@@ -195,6 +185,7 @@ fn channel(row: Stored) -> Result<Channel, ConversationError> {
         coordinator,
         twin_of,
         made_for,
+        own_branches,
     ) = row;
     let invalid = || unreadable(&id);
     let path = |text: String| ChannelPath::new(PathBuf::from(text)).map_err(|_| invalid());
@@ -227,6 +218,7 @@ fn channel(row: Stored) -> Result<Channel, ConversationError> {
     )
     .map_err(|_| invalid())?
     .with_coordinator_on(coordinator_on)
+    .with_own_branches(own_branches)
     .with_twin_of(
         twin_of
             .map(|text| twin_of_read(&text))
@@ -401,7 +393,7 @@ impl ChannelStore for LocalChannelStore {
                 .execute(
                     &format!(
                         "INSERT INTO channels ({WRITTEN_COLUMNS}) \
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19) \
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20) \
                          ON CONFLICT DO NOTHING"
                     ),
                     params![
@@ -425,6 +417,7 @@ impl ChannelStore for LocalChannelStore {
                         made.coordinator_on(),
                         made.twin_of().map(twin_of_text),
                         made.made_for_app().map(PrincipalId::as_str),
+                        made.own_branches(),
                     ],
                 )
                 .map_err(failed)?;
@@ -638,19 +631,22 @@ impl ChannelStore for LocalChannelStore {
         })
     }
 
-    fn set_coordinator_on(
+    fn set_switch(
         &self,
         id: &ChannelId,
+        switch: ChannelSwitch,
         on: bool,
     ) -> ConversationFuture<'_, Option<Channel>> {
         let id = id.as_str().to_owned();
+        let column = match switch {
+            ChannelSwitch::Coordinator => "coordinator_on",
+            ChannelSwitch::OwnBranches => "own_branches",
+        };
+        let write = format!("UPDATE channels SET {column} = ?2 WHERE channel = ?1");
         self.run(move |connection| {
             let transaction = connection.transaction().map_err(failed)?;
             transaction
-                .execute(
-                    "UPDATE channels SET coordinator_on = ?2 WHERE channel = ?1",
-                    params![id, on],
-                )
+                .execute(&write, params![id, on])
                 .map_err(failed)?;
             let changed = transaction
                 .query_row(

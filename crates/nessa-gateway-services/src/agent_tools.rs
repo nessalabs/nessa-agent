@@ -307,6 +307,7 @@ mod tests {
             folder: "/project".into(),
             port: Some(Port::new(5173).unwrap()),
             run: Run::saved(1, state),
+            started_at: std::time::UNIX_EPOCH,
         }
     }
 

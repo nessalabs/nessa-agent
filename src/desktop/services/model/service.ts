@@ -16,6 +16,7 @@ export interface Service {
   readonly run: number
   readonly state: ServiceState
   readonly leftOver: boolean
+  readonly startedAtMs: number
 }
 
 export interface ServiceLog {
@@ -118,7 +119,7 @@ export function refusalWords(why: ServiceRefusal, port: number | undefined): str
   }
 }
 
-const underWay: Readonly<Record<ServiceAct, string>> = {
+export const underWay: Readonly<Record<ServiceAct, string>> = {
   start: "Starting",
   stop: "Stopping",
   remove: "Removing",

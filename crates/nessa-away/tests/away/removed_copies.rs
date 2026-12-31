@@ -110,6 +110,7 @@ fn asks_for(project: &Path) -> AskForStart {
             branch: "main".into(),
             own_copy: true,
         }),
+        about: None,
         who: "owner".into(),
     }
 }

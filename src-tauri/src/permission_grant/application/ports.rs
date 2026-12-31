@@ -26,8 +26,13 @@ pub(crate) trait PermissionProbe: Send + Sync {
 
 pub(crate) trait SystemSettings: Send + Sync {
     fn open(&self, permission: Permission) -> Result<(), SettingsFailure>;
+    fn quit(&self);
     fn window(&self) -> Option<SettingsWindow>;
     fn home_screen(&self) -> Rect;
+}
+
+pub(crate) trait Pointer: Send + Sync {
+    fn is_pressed(&self) -> bool;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,6 +75,8 @@ pub(crate) enum DragFailure {
     NotGuiding,
     NoAppBundle,
     NoGuideWindow,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    EarlierDragUnfinished,
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     NotApplicable,
 }

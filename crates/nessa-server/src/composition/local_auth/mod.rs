@@ -153,9 +153,9 @@ use nessa_conversation_stores::infrastructure::PairedDevices;
 use nessa_conversation_stores::infrastructure::{
     CedarBrowserPolicyEvaluator, CedarToolPolicyEvaluator, DurableAgentToolAudit,
     DurableChangesAudit, DurableConnectorUseAudit, DurableConversationCreationAudit,
-    DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
-    DurableConversationModeAudit, DurableConversationTurnOriginAudit, DurableDriveToolAudit,
-    DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
+    DurableConversationFileLinkAudit, DurableConversationModeAudit,
+    DurableConversationTurnOriginAudit, DurableDriveToolAudit, DurableMcpAppAudit,
+    DurableOwnershipAudit, DurableTrustedApps,
 };
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, DurableReviewNoticeAudit, LocalConversationStore,
@@ -750,6 +750,7 @@ pub(super) async fn product_state(
     let machine_tools = super::machine_tools::MachineTools::new(compute.clone());
     let secret_tools = super::secret_tools::SecretTools::new(named_secrets.clone());
     let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
+    let reminders = super::reminders::compose(namespace);
     let chat_tools = super::chat_tools::ChatTools::open(namespace);
     #[cfg_attr(not(unix), allow(unused_mut))]
     let mut project_tools = super::project_tools::ProjectTools::default();
@@ -950,6 +951,7 @@ pub(super) async fn product_state(
                     secret_tools: secret_tools.clone(),
                     thread_machine: config.thread_machine(),
                     workflow_tools: workflow_tools.clone(),
+                    reminders: reminders.clone(),
                     chat_tools: chat_tools.clone(),
                     #[cfg(unix)]
                     project_tools: project_tools.clone(),
@@ -1769,6 +1771,7 @@ pub(super) async fn product_state(
         &product,
         voice.as_ref().map(|voice| voice.calls.clone()),
         webhooks.clone(),
+        super::reminders::set_aside(reminders.clone()),
         Some(chat_tools.definitions_area.clone()),
     );
     product = product.with_areas(sessions);
@@ -1812,7 +1815,7 @@ pub(super) async fn product_state(
         terminals,
         terminal_host,
         webhooks.clone(),
-        chat_tools.bookmarks.clone(),
+        (chat_tools.bookmarks.clone(), reminders.clone()),
         project_tools,
     );
     product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
@@ -1856,6 +1859,7 @@ pub(super) async fn product_state(
             .and(Arc::new(nessa_gateway_desk::BookmarkFollows::new(
                 chat_tools.bookmarks,
             )))
+            .and(super::reminders::follows(reminders))
             .and(Arc::new(session_follows))
             .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(
                 shown_agents,
@@ -1976,6 +1980,7 @@ struct ConversationSettings {
     secret_tools: Arc<super::secret_tools::SecretTools>,
     thread_machine: bool,
     workflow_tools: Arc<nessa_gateway_work::workflows::WorkflowTools>,
+    reminders: Option<Arc<nessa_reminders::PeoplesReminders>>,
     chat_tools: super::chat_tools::ChatTools,
     #[cfg(unix)]
     project_tools: super::project_tools::ProjectTools,
@@ -2066,6 +2071,7 @@ async fn conversations(
         secret_tools,
         thread_machine,
         workflow_tools,
+        reminders,
         chat_tools,
         project_tools,
         record_origin,
@@ -2378,10 +2384,7 @@ async fn conversations(
         DurableConversationTurnOriginAudit::new(root.join("audit").join("turn-origins"))
             .map_err(|error| RunError::Agent(error.to_string()))?,
     );
-    let deletion_audit = Arc::new(
-        DurableConversationDeletionAudit::new(root.join("audit").join("deletion"), clock.clone())
-            .map_err(|error| RunError::Agent(error.to_string()))?,
-    );
+    let deletion_audit = super::reminders::deletions(&root, clock.clone(), reminders).await?;
     let fixed_probe = LocalAgentProbe::from_environment(
         launch_files(Some(agents), &built.unavailable, &startup_capture)
             .into_iter()

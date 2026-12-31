@@ -47,6 +47,8 @@ impl AppSaves for ServiceAppSaves {
             side_of: None,
             effort: None,
             base: None,
+            about: None,
+            is_placed: false,
             starts_with: None,
         };
         self.0

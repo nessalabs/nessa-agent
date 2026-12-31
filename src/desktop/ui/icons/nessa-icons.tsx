@@ -676,6 +676,23 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="m7 10.1 2.1 2.1 4-4.2" />
     </>,
   ),
+  scorecard: drawn(
+    <>
+      <path d="M4.4 14.25a6.5 6.5 0 1 1 11.2 0M10.6 10.9l2.65-3.4" />
+      <Dot x={10} y={11.75} r={1.25} />
+    </>,
+  ),
+  steer: drawn(<path d="M4 15.5v-3a4 4 0 0 1 4-4h8M12.5 5 16 8.5 12.5 12" />),
+  toolCalls: drawn(
+    <path d="M10 3.5 16.5 7 10 10.5 3.5 7zM3.5 10.25 10 13.75l6.5-3.5M3.5 13.25l6.5 3.5 6.5-3.5" />,
+  ),
+  cost: drawn(
+    <>
+      <circle cx="10" cy="10" r="6.5" />
+      <path d="M12 7.9c-.35-.65-1.05-1-2-1-1.2 0-2 .55-2 1.45 0 2.1 4.1 1.15 4.1 3.25 0 .95-.9 1.5-2.1 1.5-1 0-1.8-.4-2.2-1.1M10 5.6v8.8" />
+    </>,
+  ),
+  notUsed: drawn(<circle cx="10" cy="10" r="6.5" strokeDasharray="1.6 2.48" />),
   branch: drawn(
     <>
       <circle cx="5.6" cy="4.4" r="1.9" />

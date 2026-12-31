@@ -1284,6 +1284,8 @@ pub struct SessionBase {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
     pub own_copy: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1971,10 +1973,26 @@ pub struct SessionsListAllResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<SessionObserveCursor>,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SessionScreenReach {
+    #[serde(rename = "point")]
+    Point,
+    #[serde(rename = "all")]
+    All,
+}
+impl SessionScreenReach {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Point => "point",
+            Self::All => "all",
+        }
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionScreen {
     pub app: String,
+    pub reach: SessionScreenReach,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2430,6 +2448,8 @@ pub enum SessionNoticeKind {
     Hook,
     #[serde(rename = "deadline")]
     Deadline,
+    #[serde(rename = "question")]
+    Question,
 }
 impl SessionNoticeKind {
     pub fn as_str(self) -> &'static str {
@@ -2437,6 +2457,7 @@ impl SessionNoticeKind {
             Self::Review => "review",
             Self::Hook => "hook",
             Self::Deadline => "deadline",
+            Self::Question => "question",
         }
     }
 }
@@ -2445,6 +2466,13 @@ impl SessionNoticeKind {
 pub struct SessionSkippedAsk {
     pub tool_id: String,
     pub tool_name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionAnsweredAsk {
+    pub message: String,
+    pub questions: Vec<SessionAsked>,
+    pub choices: Vec<SessionQuestionChoice>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2458,6 +2486,8 @@ pub struct SessionPart {
     pub notice_kind: Option<SessionNoticeKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skipped: Option<SessionSkippedAsk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered: Option<SessionAnsweredAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message_id: Option<String>,
 }
@@ -3150,8 +3180,66 @@ pub struct SessionAgentView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<SessionPageAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<SessionPullAsk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub figure: Option<SessionFigureFacts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather: Option<SessionWeather>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flight: Option<SessionFlight>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<SessionViewAction>>,
     pub fallback: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionPullAsk {
+    pub repository: String,
+    pub number: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionFigureFacts {
+    pub value: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionWeather {
+    pub place: String,
+    pub unit: String,
+    pub hours: Vec<SessionWeatherHour>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionWeatherHour {
+    pub at: String,
+    pub temperature: i64,
+    pub sky: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionFlight {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who: Option<String>,
+    pub number: String,
+    pub from: SessionAirport,
+    pub to: SessionAirport,
+    pub departs: String,
+    pub lands: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gate: Option<String>,
+    pub status: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionAirport {
+    pub code: String,
+    pub city: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3775,6 +3863,7 @@ pub struct Project {
     #[serde(deserialize_with = "Option::deserialize")]
     pub coordinator_session_id: Option<String>,
     pub coordinator_on: bool,
+    pub own_branches: bool,
     pub place: ProjectPlace,
     #[serde(deserialize_with = "Option::deserialize")]
     pub twin_of: Option<ProjectTwinOf>,
@@ -3844,6 +3933,18 @@ pub struct ProjectsSetCoordinatorParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectsSetCoordinatorResult {
+    pub project: Project,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectsSetOwnBranchesParams {
+    pub request_id: String,
+    pub project_id: String,
+    pub on: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectsSetOwnBranchesResult {
     pub project: Project,
 }
 #[derive(Deserialize, Serialize)]

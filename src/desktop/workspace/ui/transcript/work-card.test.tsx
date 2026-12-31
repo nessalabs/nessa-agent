@@ -2,9 +2,14 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest"
 import { loadWorkspace, openSession } from "../../adapters/store/commands"
+import { selectIsAsking, selectLinkPreview } from "../../adapters/store/selectors"
 import { workspaceActions } from "../../adapters/store/slice"
+import { changeFeatures } from "../../../app-mode/adapters/app-mode-preference"
+import type { ServicesSource } from "../../../services/application/ports"
+import type { ServiceState } from "../../../services/model/service"
+import { ServicesContext } from "../../../services/ui/services-context"
 import type { ChangesSource, WorkSource } from "../../application/ports"
 import { chatGateway } from "../../application/workspace-state"
 import type { ChangeListing } from "../../model/changes"
@@ -15,6 +20,8 @@ import { fakeSource, settle, testStore } from "../../testing"
 import { ChangesProvider } from "../chrome/changes-source"
 import { WorkProvider } from "../chrome/work-source"
 import { WorkCard } from "./work-card"
+
+vi.mock("../link-preview/use-link-clicks", () => ({ pagesOpenHere: () => true }))
 
 const sessionId = "c"
 const notAdded: ChatWork = { into: "main", canAdd: true, canUndo: false }
@@ -60,7 +67,7 @@ afterEach(async () => {
   host.remove()
 })
 
-async function shown(work: ChatWork | null, files = 3) {
+async function shown(work: ChatWork | null, files = 3, services?: ServicesSource) {
   const git = {
     work,
     files,
@@ -114,7 +121,9 @@ async function shown(work: ChatWork | null, files = 3) {
       <Provider store={store}>
         <ChangesProvider source={changes}>
           <WorkProvider source={workSource}>
-            <WorkCard sessionId={sessionId} />
+            <ServicesContext.Provider value={services}>
+              <WorkCard sessionId={sessionId} />
+            </ServicesContext.Provider>
           </WorkProvider>
         </ChangesProvider>
       </Provider>,
@@ -318,4 +327,60 @@ it("[WORKCARD-005|test|added-is-announced][WORKCARD-005|test|focus-stays-on-the-
   host.querySelector<HTMLButtonElement>("[data-chat-work-files]")?.focus()
   await press("Undo")
   expect(document.activeElement).not.toBe(button("Add to project"))
+})
+
+async function withShop(isThere = true) {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  onTestFinished(() => changeFeatures({ kind: "mode", mode: "simple" }))
+  const shop = {
+    serviceId: "shop",
+    name: "Shop",
+    command: "pnpm dev",
+    port: 3000,
+    run: 1,
+    state: "starting" as ServiceState,
+    leftOver: false,
+    startedAtMs: 1,
+  }
+  const inWindow = await shown(notAdded, 3, {
+    list: async () => ({ ok: true, value: isThere ? [{ ...shop }] : [] }),
+    log: async () => ({ ok: false, why: "gone" }),
+    act: async () => ({ ok: true, value: undefined }),
+  })
+  return { ...inWindow, shop }
+}
+
+it("[RUNAPP-002|test|stays-where-it-is] keeps the focus while it says what it waits for", async () => {
+  await withShop()
+  const run = button("Run app")
+  run?.focus()
+  await press("Run app")
+  expect(run?.textContent).toBe("Starting…")
+  expect(run?.getAttribute("aria-disabled")).toBe("true")
+  expect(document.activeElement).toBe(run)
+  expect(host.querySelector("[role=status]")?.textContent).toBe("Starting the app")
+  expect(button("Add to project")?.disabled).toBe(false)
+})
+
+it("[RUNAPP-002|test|stays-where-it-is] says that it asks the agent", async () => {
+  const { store } = await withShop(false)
+  const heard: (string | null | undefined)[] = []
+  const status = host.querySelector("[role=status]")
+  const watch = new MutationObserver(() => heard.push(status?.textContent))
+  if (status) watch.observe(status, { childList: true, subtree: true })
+  await press("Run app")
+  watch.disconnect()
+  expect(heard).toContain("Asking the agent")
+  expect(selectIsAsking(store.getState(), sessionId)).toBe(true)
+})
+
+it("[RUNAPP-004|test|forgotten-when-the-card-goes] opens nothing when the card is back", async () => {
+  const { store, works, shop } = await withShop()
+  await press("Run app")
+  await works(1)
+  expect(card()).toBeNull()
+  shop.state = "answering"
+  await works(null)
+  expect(button("Open app")).toBeDefined()
+  expect(selectLinkPreview(store.getState())).toBeNull()
 })

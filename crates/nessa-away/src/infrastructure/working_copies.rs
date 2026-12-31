@@ -26,6 +26,7 @@ impl WorkingCopies for ChatWorkingCopies {
                     Base::Branch { branch, own_copy } => StartsFrom::Branch { branch, own_copy },
                     Base::ByItself => StartsFrom::ByItself,
                 }),
+                about: ask.about.map(|words| words.as_str().to_owned()),
                 who: ask.initiator,
             };
             self.0.start(asked).await.map_err(|why| match why {

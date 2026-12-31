@@ -23,7 +23,7 @@ sources:
   - src/host/permission-grant.ts
   - src/host/window.ts
   - protocol/defaults/macos-permissions.json
-sourceRevision: "27e3c1363f567a67e89e123414cb27a06cca14a1"
+sourceRevision: "62b60d9dc3f444a881b6b09c0f9cbb50ec596816"
 diagramLinks: {}
 model:
   spec: tla/services/host/permissions/PermissionGrantGuide.tla
@@ -37,17 +37,19 @@ model:
     Deliver: An answer arrives; one for an older attempt changes nothing.
     BeginDrag: A press on the badge starts a native drag of the app bundle.
     MoveDrag: The drag moves; the target is hot only over the located list.
+    LetGo: The mouse button is up and macOS has not said where the icon landed, so
+      the card takes it back.
     EndDrag: macOS accepts or refuses the drop and says where it landed; only an
       accepted drop on the located list counts as Dropped.
     Revoke: The person turns the permission off in System Settings.
     Close: The person closes the guide.
 modelCheck:
-  sourceRevision: "e720ea2452f85969ed2aacadd57bafcd53ece34e"
+  sourceRevision: "46c0f96462ad96263645111c5a1b49ddb8e17eb2"
   checker: tlc-1.7.4
-  date: 2026-12-19T21:34:43.986Z
+  date: 2026-12-31T06:01:16.886Z
   config: tla/services/host/permissions/PermissionGrantGuide.cfg
-  modelDigest: 3e4bddaa5a77bf0b6eb57a6a0f5892ca690c8b3cc2369af2ad2589c6d3bd6fa9
-  states: 1378
+  modelDigest: 47f959326ad46f1c2a97603f514c147b494765d84232e4a408e4d1a93a32605d
+  states: 1645
   held:
     - GuideIsLatest
     - GrantedHasEvidence
@@ -73,7 +75,14 @@ The feature is macOS only for now: it has not been tried on Windows or Linux.
 Off macOS the window wires no access port, so Settings shows no rows even in a
 guide trial build, and the host's open command does nothing.
 
-Nessa Panel, an app of its own, needs both and the microphone. It lists what is
+Everything is asked for Nessa, also when Nessa Panel asks: macOS checks the
+panel's Screen Recording and microphone against the app that holds it, and its
+Accessibility against the Nessa that started it
+([why Nessa always starts it](../startup/menu-bar-panel-app.md)). So the badge
+is Nessa.app from either app. While the panel does not count as Nessa, it asks
+for no Accessibility.
+
+Nessa Panel needs both and the microphone. It lists what is
 missing [before the first message](../../../../../design/features/desktop/panel-access.md),
 and its **Allow** opens this same guide. The main window needs neither today, so
 setup asks for neither and the Settings rows stay hidden (`NEEDED_PERMISSIONS`
@@ -100,6 +109,8 @@ stateDiagram-v2
         Waiting --> Dragging: Press and move the badge
         Dragging --> Dragging: Move / hot only over the located list
         Dragging --> Waiting: Refused, or taken somewhere other than the list
+        Dragging --> Waiting: Let go, and macOS says nothing for 0.6 s
+        Waiting --> Dropped: macOS reports that drop late, on the located list
         Dragging --> Dropped: macOS accepts the drop on the located list
         Dropped --> Dragging: Drag again
     }
@@ -136,12 +147,24 @@ checked by the Rust and page tests named in PERMGRANT-002, not by the model.
 macOS ties an entry to the app's signature. After an install under another
 signature it refuses the app while the old switch still shows on, and dropping
 the app on the list again changes nothing. So when **Allow** finds the permission
-refused, the session clears the app's own entry for it (`tccutil reset`) before
-it opens the list, once per permission in each run. A dropped Screen Recording
+refused, the session closes System Settings, clears Nessa's entry for it (`tccutil reset`,
+also the one an older Nessa Panel was given) and
+opens the list afresh, once per permission in each run. A dropped Screen Recording
 entry reads as `after-reopening` until the app reopens, and the panel then offers
 Reopen instead of Allow. A failed clear is logged and the guide
 opens all the same. A newer **Allow** or a
 close ends a request still clearing, and a repeated one waits for that clearing.
+
+## A drag that macOS never ends
+
+System Settings can lose a drop while it reloads its list. macOS then never says
+that the drag ended. The watch also reads the mouse button: once it has been up
+for `LET_GO_AFTER_LOOKS` asks (about 0.6 s) during a drag, the card takes the
+badge back. A late answer for that drag still counts. The next drag may be
+refused because the last one is still open; then the session asks System
+Settings to close, waits up to two seconds, and opens the list again. Closing
+ends the open drag. If System Settings stays open, that drag can stay open too,
+and the next try asks again.
 
 ## Where the card and the target go
 

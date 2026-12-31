@@ -1,14 +1,14 @@
 use super::*;
 use crate::application::{
     AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource, ConversationFuture,
-    ScreenUseAudit, ScreenUseAuditRecord, ScreenUseError, ScreenUseOutcome, ScreenUsed,
-    SubmittedScreen, CLICK_TOOL, READ_FIELD_TOOL, SCREEN_CLICK_TIMEOUT, SCREEN_READ_TIMEOUT,
-    SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
+    ScreenReach, ScreenUseAudit, ScreenUseAuditRecord, ScreenUseError, ScreenUseOutcome,
+    ScreenUsed, SubmittedScreen, CLICK_TOOL, LOOK_TOOL, READ_FIELD_TOOL, SCREEN_CLICK_TIMEOUT,
+    SCREEN_OFFERED_POINT, SCREEN_READ_TIMEOUT, SHOW_CARD_TOOL, TYPE_TEXT_TOOL,
 };
 use nessa_workspace_windows::{
     Click, ClickBy, ClickFound, ClickKind, Drawing, DrawingStep, DrawnColor, DrawnGuess, DrawnKind,
     DrawnPart, GuessWay, Mark, MarkKind, ScreenAction, ScreenAnswer, ScreenEnd, ScreenField,
-    ScreenSpot, ScreenTold,
+    ScreenPicture, ScreenSpot, ScreenTold,
 };
 
 struct Tools;
@@ -50,6 +50,7 @@ fn asked_from(connection: u64) -> SubmittedMessage {
     SubmittedMessage {
         screen: Some(SubmittedScreen {
             app: "Mail".into(),
+            reach: ScreenReach::All,
             connection,
         }),
         ..message("make it six")
@@ -466,4 +467,159 @@ async fn spec_onscreen_030_a_click_may_wait_for_the_person_and_is_then_unsure() 
     let silent = service.use_screen(&click, "click", clicking()).await;
     assert!(matches!(silent, Err(ScreenUseError::NotSureClicked)));
     assert!(started.elapsed() >= SCREEN_CLICK_TIMEOUT);
+}
+
+fn from_the_panel() -> SubmittedMessage {
+    let mut message = asked_from(4);
+    message.screen.as_mut().unwrap().reach = ScreenReach::Point;
+    message
+}
+
+#[tokio::test]
+async fn spec_onscreen_032_034_a_message_from_the_panel_looks_and_shows_but_neither_types_nor_clicks(
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(ProviderFactory::default());
+    let audit = uses(usize::MAX);
+    let root = directory.path().join("data");
+    let (service, _, _) = fixture_with_wiring(&root, provider.clone(), wiring(audit.clone()));
+    let chat = id();
+    opened(&service, &provider, &chat).await;
+    let (_panel, mut told) = service.screen_asks().open(4);
+    let _release = hold_message(&service, &provider, &chat, "ask", from_the_panel()).await;
+    for tool in [READ_FIELD_TOOL, TYPE_TEXT_TOOL, CLICK_TOOL] {
+        let refused = admit(&service, &chat, tool, tool).await;
+        assert!(
+            matches!(refused, Err(ConversationError::NotFound)),
+            "{tool}"
+        );
+    }
+    assert!(told.try_recv().is_err());
+    assert!(audit.kept.lock().unwrap().is_empty());
+    for tool in [LOOK_TOOL, SHOW_CARD_TOOL] {
+        assert!(admit(&service, &chat, tool, tool).await.is_ok(), "{tool}");
+    }
+    let given = provider.messages.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(
+        given.offer().map(|offer| offer.text()),
+        Some(SCREEN_OFFERED_POINT)
+    );
+}
+
+#[tokio::test]
+async fn spec_onscreen_035_a_picture_is_given_to_the_agent_once_and_then_let_go_of() {
+    use crate::application::{input_files::tests::Fixture, AttachmentReleaseCause};
+    let audit = uses(usize::MAX);
+    let fixture = Fixture::new_with_wiring(wiring(audit.clone())).await;
+    let (service, chat) = (&fixture.service, &fixture.id);
+    let (panel, mut told) = service.screen_asks().open(4);
+    let provider = &fixture.provider;
+    let _release = hold_message(service, provider, chat, "ask", from_the_panel()).await;
+    let bytes = b"a picture".to_vec();
+    let kept = fixture.keep(&bytes, "image/jpeg", "screen.jpg");
+    let picture = |size: u64| ScreenPicture {
+        digest: kept.digest().to_string(),
+        media_type: "image/jpeg".into(),
+        size,
+    };
+    let size = bytes.len() as u64;
+    let answers = [
+        (picture(size + 1), false, None),
+        (picture(size), true, None),
+        (picture(size), false, Some(bytes)),
+        (picture(size), false, None),
+    ];
+    let release_fails = &fixture.attachments.release_fails;
+    for (answer, is_kept, seen) in answers {
+        release_fails.store(is_kept, std::sync::atomic::Ordering::SeqCst);
+        let is_handed_on = seen.is_some();
+        let look = admit(service, chat, "look", LOOK_TOOL).await.unwrap();
+        let (used, ()) = tokio::join!(
+            service.use_screen(&look, "look", ScreenAction::Look),
+            async {
+                let id = asked(told.recv().await);
+                let answer = ScreenAnswer::Looked(answer);
+                let settled = service.answer_screen(caller("look"), &panel, id, answer);
+                assert_eq!(settled.await, is_handed_on);
+            }
+        );
+        match (used, seen) {
+            (Ok(ScreenUsed::Looked { media_type, bytes }), Some(seen)) => {
+                assert_eq!((media_type.as_str(), bytes), ("image/jpeg", seen));
+            }
+            (Err(ScreenUseError::Refused("not_pictured")), None) => {}
+            (used, _) => panic!("{used:?}"),
+        }
+    }
+    assert!(fixture.attachments.files.lock().unwrap().is_empty());
+    let releases = fixture.attachments.releases.lock().unwrap();
+    assert!(!releases.is_empty());
+    let seen = AttachmentReleaseCause::PictureTaken;
+    assert!(releases.iter().all(|release| release.cause == seen));
+    let outcomes: Vec<_> = audit
+        .kept
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|each| each.outcome.clone())
+        .collect();
+    let refused = ScreenUseOutcome::Refused {
+        code: "not_pictured".into(),
+    };
+    let requested = ScreenUseOutcome::Requested;
+    assert_eq!(
+        outcomes,
+        [
+            requested.clone(),
+            refused.clone(),
+            requested.clone(),
+            refused.clone(),
+            requested.clone(),
+            ScreenUseOutcome::Done,
+            requested,
+            refused
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_onscreen_035_a_picture_nobody_waits_for_any_more_is_let_go_of_too() {
+    use crate::application::{input_files::tests::Fixture, ScreenTurn};
+    let fixture = Fixture::new_with_wiring(wiring(uses(usize::MAX))).await;
+    let (service, chat) = (&fixture.service, &fixture.id);
+    let asks = service.screen_asks();
+    let (panel, mut told) = asks.open(4);
+    let _release = hold_message(service, &fixture.provider, chat, "ask", from_the_panel()).await;
+    let turn = ScreenTurn {
+        conversation: chat.clone(),
+        execution: "ask".into(),
+    };
+    let keep = || {
+        let kept = fixture.keep(b"a picture", "image/jpeg", "screen.jpg");
+        ScreenAnswer::Looked(ScreenPicture {
+            digest: kept.digest().to_string(),
+            media_type: "image/jpeg".into(),
+            size: 9,
+        })
+    };
+    let is_kept = || !fixture.attachments.files.lock().unwrap().is_empty();
+    let answer = |id, answer| service.answer_screen(caller("look"), &panel, id, answer);
+
+    drop(asks.ask(&turn, ScreenAction::Look).unwrap());
+    let gave_up = asked(told.recv().await);
+    assert!(!answer(gave_up, keep()).await);
+    assert!(!is_kept(), "the agent stopped waiting");
+
+    let waiting = asks.ask(&turn, ScreenAction::Look).unwrap();
+    let ended = asked(told.recv().await);
+    asks.over(&turn);
+    assert!(!answer(ended, keep()).await);
+    assert!(!is_kept(), "the turn ended during the upload");
+    assert!(waiting.await.is_err());
+
+    assert!(!answer(ended, keep()).await);
+    assert!(
+        is_kept(),
+        "a look that was answered, or never asked, names nothing"
+    );
 }

@@ -169,6 +169,9 @@ pub enum Event {
         attempt: Attempt,
         at: Point,
     },
+    LetGo {
+        attempt: Attempt,
+    },
     DragEnded {
         attempt: Attempt,
         accepted_at: Option<Point>,
@@ -334,11 +337,18 @@ impl GrantGuide {
                 ),
                 Some(_) | None => (self, Vec::new()),
             },
+            Event::LetGo { attempt } => match self.guiding(attempt) {
+                Some(guiding) if matches!(guiding.hand, Hand::Dragging { .. }) => (
+                    self.to(Guide::Guiding(guiding.with_hand(Hand::Resting))),
+                    Vec::new(),
+                ),
+                Some(_) | None => (self, Vec::new()),
+            },
             Event::DragEnded {
                 attempt,
                 accepted_at,
             } => match self.guiding(attempt) {
-                Some(guiding) if matches!(guiding.hand, Hand::Dragging { .. }) => {
+                Some(guiding) if guiding.hand != Hand::Dropped => {
                     if accepted_at.is_some_and(|at| over(guiding.settings, at)) {
                         (
                             self.to(Guide::Guiding(guiding.with_hand(Hand::Dropped))),

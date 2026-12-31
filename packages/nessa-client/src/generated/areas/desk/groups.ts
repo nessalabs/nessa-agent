@@ -41,6 +41,9 @@ export const areaProductGroups = {
     listBrowserPages: "browserPages.list",
     listBookmarks: "bookmarks.list",
     changeBookmark: "bookmarks.change",
+    listReminders: "reminders.list",
+    setReminder: "reminders.set",
+    deleteReminder: "reminders.delete",
   },
 } as const
 export const areaPluginGroups = {
@@ -69,4 +72,5 @@ export const areaInternalMethods = {
   "connection.authenticate": "handshake",
   "follows.stop": "following",
   "bookmarks.follow": "following",
+  "reminders.follow": "following",
 } as const

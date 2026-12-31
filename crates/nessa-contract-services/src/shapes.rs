@@ -83,6 +83,7 @@ pub struct Service {
     pub run: u64,
     pub state: ServiceState,
     pub left_over: bool,
+    pub started_at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

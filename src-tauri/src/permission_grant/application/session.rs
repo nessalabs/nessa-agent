@@ -3,21 +3,24 @@ use std::time::Duration;
 
 use crate::permission_grant::application::ports::{
     DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, PermissionProbe,
-    Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
+    Pointer, Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
 };
 use nessa_permission_grant_core::{
-    view, AllowedBy, Attempt, Effect, Event, GrantGuide, Guide, Hand, Permission, Point,
+    view, AllowedBy, Attempt, Effect, Event, GrantGuide, Guide, Guiding, Hand, Permission, Point,
     TakesEffect,
 };
 
 pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(33);
 pub(crate) const LOST_AFTER_MISSES: u32 = 12;
+pub(crate) const LET_GO_AFTER_LOOKS: u32 = 18;
 pub(crate) const SETTLE_AFTER: Duration = Duration::from_millis(1100);
 
 struct Shown {
     guide: GrantGuide,
     view: ShownView,
     settings_misses: (Attempt, u32),
+    looks_let_go: u32,
+    is_reopening: bool,
     added: Vec<Permission>,
     cleared: Vec<Permission>,
     clearing: Vec<Permission>,
@@ -29,6 +32,7 @@ pub(crate) struct GrantSession {
     clear_ended: Condvar,
     probe: Arc<dyn PermissionProbe>,
     settings: Arc<dyn SystemSettings>,
+    pointer: Arc<dyn Pointer>,
     records: Arc<dyn SystemRecords>,
     surface: Arc<dyn GuideSurface>,
     scheduler: Arc<dyn Scheduler>,
@@ -39,6 +43,7 @@ impl GrantSession {
     pub(crate) fn new(
         probe: Arc<dyn PermissionProbe>,
         settings: Arc<dyn SystemSettings>,
+        pointer: Arc<dyn Pointer>,
         records: Arc<dyn SystemRecords>,
         surface: Arc<dyn GuideSurface>,
         scheduler: Arc<dyn Scheduler>,
@@ -51,6 +56,8 @@ impl GrantSession {
                     view: None,
                 },
                 settings_misses: (Attempt::default(), 0),
+                looks_let_go: 0,
+                is_reopening: false,
                 added: Vec::new(),
                 cleared: Vec::new(),
                 clearing: Vec::new(),
@@ -59,6 +66,7 @@ impl GrantSession {
             clear_ended: Condvar::new(),
             probe,
             settings,
+            pointer,
             records,
             surface,
             scheduler,
@@ -99,6 +107,9 @@ impl GrantSession {
                 permission = permission.id(),
                 "a person asked to allow this again; its unused entry is cleared first"
             );
+            if permission.allowed_by() == AllowedBy::Dragging {
+                self.settings.quit();
+            }
             self.records.forget(permission);
             self.lock().clearing.retain(|each| *each != permission);
             self.clear_ended.notify_all();
@@ -175,19 +186,59 @@ impl GrantSession {
             session: self.me.clone(),
             attempt,
         };
-        drag.start(Box::new(listener), picture).inspect_err(|_| {
-            self.drag_ended(attempt, None);
-        })
+        drag.start(Box::new(listener), picture)
+            .inspect_err(|failure| {
+                self.drag_ended(attempt, None);
+                if *failure == DragFailure::EarlierDragUnfinished {
+                    self.open_settings_afresh(attempt);
+                }
+            })
+    }
+
+    fn open_settings_afresh(&self, attempt: Attempt) {
+        self.lock().is_reopening = true;
+        let me = self.me.clone();
+        self.scheduler.after(
+            Duration::ZERO,
+            Box::new(move || {
+                let Some(session) = me.upgrade() else { return };
+                let guiding = session
+                    .guiding(attempt)
+                    .filter(|guiding| guiding.hand == Hand::Resting);
+                if let Some(guiding) = guiding {
+                    tracing::warn!(
+                        target: "nessa.permission_grant",
+                        permission = guiding.permission.id(),
+                        "System Settings never finished the last drag; opening it again"
+                    );
+                    session.settings.quit();
+                    if session.guiding(attempt).is_some() {
+                        session.open_settings(guiding.permission);
+                    }
+                }
+                session.lock().is_reopening = false;
+            }),
+        );
+    }
+
+    fn guiding(&self, attempt: Attempt) -> Option<Guiding> {
+        match self.lock().guide.guide() {
+            Guide::Guiding(guiding) if guiding.attempt == attempt => Some(guiding),
+            Guide::Closed | Guide::Guiding(_) | Guide::Granted { .. } => None,
+        }
     }
 
     pub(crate) fn begin_drag(&self) -> Option<Attempt> {
-        let attempt = match self.lock().guide.guide() {
-            Guide::Guiding(guiding) if !matches!(guiding.hand, Hand::Dragging { .. }) => {
+        let shown = self.lock();
+        let attempt = match shown.guide.guide() {
+            Guide::Guiding(guiding)
+                if !shown.is_reopening && !matches!(guiding.hand, Hand::Dragging { .. }) =>
+            {
                 guiding.attempt
             }
             Guide::Closed | Guide::Guiding(_) | Guide::Granted { .. } => return None,
         };
-        self.dispatch(Event::DragBegan { attempt });
+        self.apply(shown, Event::DragBegan { attempt });
         Some(attempt)
     }
 
@@ -203,24 +254,59 @@ impl GrantSession {
     }
 
     pub(crate) fn tick(&self, attempt: Attempt) -> bool {
-        let watching = matches!(
-            self.lock().guide.guide(),
-            Guide::Guiding(guiding) if guiding.attempt == attempt
-        );
-        if !watching {
+        let Some(Guiding { permission, .. }) = self.guiding(attempt) else {
             return false;
-        }
-        let permission = match self.lock().guide.guide() {
-            Guide::Guiding(guiding) => guiding.permission,
-            Guide::Closed | Guide::Granted { .. } => return false,
         };
+        if self.was_let_go() {
+            tracing::info!(
+                target: "nessa.permission_grant",
+                permission = permission.id(),
+                "the icon was let go and macOS has not said where; giving it back"
+            );
+            self.dispatch(Event::LetGo { attempt });
+        }
         let window = self.settings.window();
         if self.reports_settings(attempt, window.is_none()) {
             self.dispatch(Event::SettingsSeen { attempt, window });
         }
-        let granted = self.probe.status(permission) == GrantStatus::Granted;
+        let status = self.probe.status(permission);
+        if status == GrantStatus::NotApplicable {
+            tracing::info!(
+                target: "nessa.permission_grant",
+                permission = permission.id(),
+                "this app no longer counts as Nessa, so nothing can be allowed here; closing"
+            );
+            let shown = self.lock();
+            let is_same = matches!(
+                shown.guide.guide(),
+                Guide::Guiding(guiding) if guiding.attempt == attempt
+            );
+            if is_same {
+                self.apply(shown, Event::Close);
+            }
+            return false;
+        }
+        let granted = status == GrantStatus::Granted;
         self.dispatch(Event::Probed { attempt, granted });
         true
+    }
+
+    fn was_let_go(&self) -> bool {
+        let is_pressed = self.pointer.is_pressed();
+        let mut shown = self.lock();
+        let is_dragging = matches!(
+            shown.guide.guide(),
+            Guide::Guiding(Guiding {
+                hand: Hand::Dragging { .. },
+                ..
+            })
+        );
+        shown.looks_let_go = if is_dragging && !is_pressed {
+            shown.looks_let_go + 1
+        } else {
+            0
+        };
+        shown.looks_let_go >= LET_GO_AFTER_LOOKS
     }
 
     fn reports_settings(&self, attempt: Attempt, missing: bool) -> bool {
@@ -337,7 +423,7 @@ mod tests {
     use super::GrantSession;
     use crate::permission_grant::application::ports::{
         DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface,
-        PermissionProbe, Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords,
+        PermissionProbe, Pointer, Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords,
         SystemSettings,
     };
     use nessa_permission_grant_core::{
@@ -356,6 +442,16 @@ mod tests {
         opened: Mutex<Vec<Permission>>,
         window: Mutex<Option<SettingsWindow>>,
         refuse: AtomicBool,
+        quits: AtomicUsize,
+    }
+
+    #[derive(Default)]
+    struct FakePointer(AtomicBool);
+
+    impl Pointer for FakePointer {
+        fn is_pressed(&self) -> bool {
+            self.0.load(Ordering::SeqCst)
+        }
     }
 
     impl SystemSettings for FakeSettings {
@@ -365,6 +461,10 @@ mod tests {
             }
             self.opened.lock().unwrap().push(permission);
             Ok(())
+        }
+
+        fn quit(&self) {
+            self.quits.fetch_add(1, Ordering::SeqCst);
         }
 
         fn window(&self) -> Option<SettingsWindow> {
@@ -464,6 +564,7 @@ mod tests {
     struct World {
         probe: Arc<FakeProbe>,
         settings: Arc<FakeSettings>,
+        pointer: Arc<FakePointer>,
         records: Arc<FakeRecords>,
         surface: Arc<FakeSurface>,
         scheduler: Arc<ManualScheduler>,
@@ -476,7 +577,9 @@ mod tests {
             opened: Mutex::new(Vec::new()),
             window: Mutex::new(None),
             refuse: AtomicBool::new(false),
+            quits: AtomicUsize::new(0),
         });
+        let pointer = Arc::new(FakePointer::default());
         let records = Arc::new(FakeRecords {
             forgotten: Mutex::new(Vec::new()),
             prompted: Mutex::new(Vec::new()),
@@ -489,6 +592,7 @@ mod tests {
         let session = GrantSession::new(
             probe.clone(),
             settings.clone(),
+            pointer.clone(),
             records.clone(),
             surface.clone(),
             scheduler.clone(),
@@ -496,6 +600,7 @@ mod tests {
         World {
             probe,
             settings,
+            pointer,
             records,
             surface,
             scheduler,
@@ -640,6 +745,105 @@ mod tests {
     }
 
     #[test]
+    fn spec_permgrant_012_a_drag_macos_never_ends_gives_the_icon_back() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        *world.settings.window.lock().unwrap() = Some(WINDOW);
+        world.scheduler.tick();
+        world.pointer.0.store(true, Ordering::SeqCst);
+        let attempt = world.session.begin_drag().unwrap();
+        let over_list = Point { x: 700.0, y: 400.0 };
+        world.session.drag_moved(attempt, over_list);
+        for _ in 0..super::LET_GO_AFTER_LOOKS * 2 {
+            world.scheduler.tick();
+        }
+        assert_eq!(last(&world).unwrap().target, Target::Hot);
+        world.pointer.0.store(false, Ordering::SeqCst);
+        for _ in 1..super::LET_GO_AFTER_LOOKS {
+            world.scheduler.tick();
+        }
+        assert_eq!(last(&world).unwrap().target, Target::Hot);
+        world.scheduler.tick();
+        assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
+        assert_eq!(last(&world).unwrap().target, Target::Hidden);
+        world.session.drag_ended(attempt, Some(over_list));
+        assert_eq!(last(&world).unwrap().stage, Stage::Dropped);
+    }
+
+    struct UnfinishedDrag;
+
+    impl GuideDrag for UnfinishedDrag {
+        fn start(
+            &self,
+            _: Box<dyn DragListener>,
+            _: Option<&DragPicture>,
+        ) -> Result<(), DragFailure> {
+            Err(DragFailure::EarlierDragUnfinished)
+        }
+    }
+
+    #[test]
+    fn spec_permgrant_012_a_drag_the_last_one_blocks_opens_settings_afresh() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        let quits = world.settings.quits.load(Ordering::SeqCst);
+        assert_eq!(
+            world.session.drag(&UnfinishedDrag, None),
+            Err(DragFailure::EarlierDragUnfinished)
+        );
+        assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
+        assert_eq!(world.session.begin_drag(), None);
+        world.scheduler.settle();
+        assert!(world.session.begin_drag().is_some());
+        assert_eq!(world.settings.quits.load(Ordering::SeqCst), quits + 1);
+        assert_eq!(
+            *world.settings.opened.lock().unwrap(),
+            vec![samples::ACCESSIBILITY; 2]
+        );
+    }
+
+    #[test]
+    fn spec_permgrant_012_a_drop_reported_late_keeps_settings_open() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        *world.settings.window.lock().unwrap() = Some(WINDOW);
+        world.scheduler.tick();
+        let Guide::Guiding(super::Guiding { attempt, .. }) = world.session.guide().guide() else {
+            panic!("the guide is open");
+        };
+        let quits = world.settings.quits.load(Ordering::SeqCst);
+        let _ = world.session.drag(&UnfinishedDrag, None);
+        world
+            .session
+            .drag_ended(attempt, Some(Point { x: 700.0, y: 400.0 }));
+        assert_eq!(last(&world).unwrap().stage, Stage::Dropped);
+        world.scheduler.settle();
+        assert_eq!(world.settings.quits.load(Ordering::SeqCst), quits);
+    }
+
+    #[test]
+    fn spec_permgrant_013_the_guide_closes_when_nothing_can_be_allowed_here() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        *world.probe.0.lock().unwrap() = GrantStatus::NotApplicable;
+        world.scheduler.tick();
+        assert_eq!(last(&world), None);
+    }
+
+    #[test]
+    fn spec_permgrant_008_settings_is_closed_before_an_entry_is_cleared() {
+        let world = world(GrantStatus::NotGranted);
+        let settings = world.settings.clone();
+        meanwhile(&world, move |_| {
+            assert_eq!(settings.quits.load(Ordering::SeqCst), 1);
+            assert!(settings.opened.lock().unwrap().is_empty());
+        });
+        world.session.open(samples::SCREEN_RECORDING);
+        world.session.open(samples::SCREEN_RECORDING);
+        assert_eq!(world.settings.quits.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
     fn spec_permgrant_010_what_counts_after_reopening_says_so_once_added() {
         for (permission, expected) in [
             (samples::SCREEN_RECORDING, GrantStatus::AfterReopening),
@@ -677,6 +881,7 @@ mod tests {
             GrantStatus::Granted
         );
         assert_eq!(world.records.prompted.lock().unwrap().len(), 2);
+        assert_eq!(world.settings.quits.load(Ordering::SeqCst), 1);
     }
 
     #[test]
@@ -745,6 +950,7 @@ mod tests {
     #[test]
     fn spec_permgrant_003_a_settings_window_missing_for_a_moment_keeps_the_card() {
         let world = world(GrantStatus::NotGranted);
+        world.pointer.0.store(true, Ordering::SeqCst);
         world.session.open(samples::ACCESSIBILITY);
         *world.settings.window.lock().unwrap() = Some(WINDOW);
         world.scheduler.tick();

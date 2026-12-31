@@ -138,6 +138,7 @@ body {
 }
 
 .nessa-composer {
+  --card: color-mix(in oklab, var(--accent), var(--foreground) 4%);
   flex-shrink: 0;
   padding: 0 16px 12px;
   background: none;
@@ -270,6 +271,31 @@ body {
   width: 20px;
   height: 20px;
   border-radius: 9999px;
+}
+
+.nessa-kept-page-tab {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  padding: 4px 12px 12px;
+}
+
+.nessa-kept-page-letter {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+  color: var(--foreground);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.nessa-chrome [data-kind="file"] [data-slot="chat-tab-dot"] {
+  border-radius: 2px;
 }
 
 .nessa-update-tab-dot {
@@ -446,14 +472,17 @@ body {
 }
 
 .nessa-panel[data-compositor="layout"] [data-slot="pill-composer-row"] {
-  padding: 6px;
+  padding: var(--composer-row-inset, 6px);
   background-color: var(--card);
-  border: 1px solid transparent;
+  border: var(--composer-row-edge, 1px) solid transparent;
   border-radius: 999px;
   color: var(--card-foreground);
 }
 
-.nessa-panel[data-compositor="layout"] [data-slot="pill-composer"][data-generating] {
+.nessa-panel[data-compositor="layout"]
+  [data-slot="pill-composer"]:is([data-generating], :has(> .question-dock)) {
+  --composer-row-inset: 0px;
+  --composer-row-edge: 0px;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -546,7 +575,8 @@ body {
   [data-slot="pill-composer"][data-multiline]
   [data-slot="pill-composer-row"],
 .nessa-panel[data-compositor="layout"]
-  [data-slot="pill-composer"][data-generating][data-multiline] {
+  [data-slot="pill-composer"][data-generating][data-multiline],
+.nessa-panel[data-compositor="layout"] [data-slot="pill-composer"]:has(> .question-dock) {
   border-radius: var(--radius-3xl);
 }
 
@@ -619,8 +649,14 @@ body {
 .nessa-detail-sheet [data-slot="sheet-panel"] {
   border-radius: var(--radius-3xl);
   background: var(--card);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
+.nessa-work-thought > [data-slot="reply-markdown"] {
+  padding-inline: 0.25rem;
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+}
+
 .nessa-detail-sheet [data-slot="sheet-panel"][data-expanded="false"] {
   min-height: min(18rem, 45%);
 }

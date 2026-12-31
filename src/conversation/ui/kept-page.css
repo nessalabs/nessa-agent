@@ -1,0 +1,37 @@
+.kept-page {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kept-page:focus {
+  outline: none;
+}
+
+.kept-page-says {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+.page-card-frame.kept-page-frame {
+  flex: 1;
+  height: auto;
+  background: transparent;
+  min-height: 0;
+}
+
+.kept-page-rests {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+.kept-page-rests > p {
+  margin: 0;
+}

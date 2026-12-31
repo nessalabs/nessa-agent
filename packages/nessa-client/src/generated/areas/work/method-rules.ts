@@ -1003,6 +1003,19 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     requestId: false,
     errors: ["follow_limit_reached", "artifact_not_found"],
   },
+  "keptPages.add": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: ["artifact_not_found", "kept_page_limit_reached"],
+  },
+  "keptPages.remove": { changes: true, repeat: "once", requestId: true, errors: [] },
+  "keptPages.follow": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["follow_limit_reached"],
+  },
   "folders.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
   "folders.create": {
     changes: true,

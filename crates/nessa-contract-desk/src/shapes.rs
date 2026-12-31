@@ -547,6 +547,8 @@ pub enum ScreenActionKind {
     Show,
     #[serde(rename = "click")]
     Click,
+    #[serde(rename = "look")]
+    Look,
 }
 impl ScreenActionKind {
     pub fn as_str(self) -> &'static str {
@@ -555,6 +557,7 @@ impl ScreenActionKind {
             Self::Type => "type",
             Self::Show => "show",
             Self::Click => "click",
+            Self::Look => "look",
         }
     }
 }
@@ -883,6 +886,13 @@ impl ScreenLines {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenPicture {
+    pub digest: String,
+    pub media_type: String,
+    pub size: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ScreenField {
     pub app: String,
     pub reading: u64,
@@ -902,6 +912,8 @@ pub enum ScreenOutcome {
     Shown,
     #[serde(rename = "clicked")]
     Clicked,
+    #[serde(rename = "looked")]
+    Looked,
     #[serde(rename = "refused")]
     Refused,
     #[serde(rename = "unsure")]
@@ -914,6 +926,7 @@ impl ScreenOutcome {
             Self::Typed => "typed",
             Self::Shown => "shown",
             Self::Clicked => "clicked",
+            Self::Looked => "looked",
             Self::Refused => "refused",
             Self::Unsure => "unsure",
         }
@@ -979,6 +992,10 @@ pub enum ScreenRefusal {
     NotAnswered,
     #[serde(rename = "not_shown")]
     NotShown,
+    #[serde(rename = "look_first")]
+    LookFirst,
+    #[serde(rename = "not_pictured")]
+    NotPictured,
 }
 impl ScreenRefusal {
     pub fn as_str(self) -> &'static str {
@@ -1012,6 +1029,8 @@ impl ScreenRefusal {
             Self::Stopped => "stopped",
             Self::NotAnswered => "not_answered",
             Self::NotShown => "not_shown",
+            Self::LookFirst => "look_first",
+            Self::NotPictured => "not_pictured",
         }
     }
 }
@@ -1027,6 +1046,8 @@ pub struct WindowAnswerScreenParams {
     pub code: Option<ScreenRefusal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub click: Option<ScreenClicked>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<ScreenPicture>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1756,4 +1777,75 @@ impl BookmarkStepKind {
             Self::Delete => "delete",
         }
     }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Reminder {
+    pub session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until_ms: Option<u64>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ReminderErrorCode {
+    #[serde(rename = "reminder_session_not_found")]
+    ReminderSessionNotFound,
+    #[serde(rename = "reminders_full")]
+    RemindersFull,
+}
+impl ReminderErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ReminderSessionNotFound => "reminder_session_not_found",
+            Self::RemindersFull => "reminders_full",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for ReminderErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemindersListParams {}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemindersListResult {
+    pub revision: u64,
+    pub items: Vec<Reminder>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemindersFollowParams {
+    pub follow_id: FollowId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemindersFollowed {
+    pub revision: u64,
+    pub items: Vec<Reminder>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemindersSetParams {
+    pub request_id: String,
+    pub session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemindersSetResult {
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemindersDeleteParams {
+    pub request_id: String,
+    pub session_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemindersDeleteResult {
+    pub revision: u64,
 }

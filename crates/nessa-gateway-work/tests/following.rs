@@ -7,8 +7,8 @@ use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_auth_ports::domain::{Owner, OwnerRef, PrincipalId};
 use nessa_chat_artifacts::CommentReader;
 use nessa_contract_work::methods::names::{
-    ARTIFACTS_FOLLOW, ISSUES_FOLLOW, ISSUES_GET_GITHUB, ISSUES_GET_SOURCE, RECORDS_FOLLOW,
-    WORKFLOWS_FOLLOW_LIST, WORKFLOW_RUNS_FOLLOW_LIST, WORKFLOW_RUNS_FOLLOW_VIEW,
+    ARTIFACTS_FOLLOW, ISSUES_FOLLOW, ISSUES_GET_GITHUB, ISSUES_GET_SOURCE, KEPT_PAGES_FOLLOW,
+    RECORDS_FOLLOW, WORKFLOWS_FOLLOW_LIST, WORKFLOW_RUNS_FOLLOW_LIST, WORKFLOW_RUNS_FOLLOW_VIEW,
 };
 use nessa_contract_work::shapes::IssueErrorCode;
 use nessa_gateway_follows::{Followed, NotRead, Place, Then, Woken};
@@ -259,7 +259,7 @@ fn ask(
 }
 
 #[test]
-fn opener_declares_the_six_work_follow_methods() {
+fn opener_declares_the_seven_work_follow_methods() {
     let opener = WorkFollows {
         artifacts: None,
         artifact_door: StubArtifactDoor::allowing(),
@@ -273,6 +273,7 @@ fn opener_declares_the_six_work_follow_methods() {
         &[
             ARTIFACTS_FOLLOW,
             ISSUES_FOLLOW,
+            KEPT_PAGES_FOLLOW,
             RECORDS_FOLLOW,
             WORKFLOWS_FOLLOW_LIST,
             WORKFLOW_RUNS_FOLLOW_LIST,
@@ -364,6 +365,26 @@ async fn artifacts_follow_enforces_app_parity_null_checks_and_guard() {
         guard.admit(person_session).await,
         Err(NotRead::Again(Some(refusal))) if refusal.code == SharedRefusal::Unavailable.code()
     ));
+}
+
+#[test]
+fn spec_chatview_027_an_app_follows_no_kept_pages_and_no_store_says_so() {
+    let opener = WorkFollows {
+        artifacts: None,
+        artifact_door: StubArtifactDoor::allowing(),
+        issues: None,
+        issues_door: StubIssuesDoor::allowing(),
+        records: None,
+        workflows: None,
+    };
+    for (app, refused) in [
+        (Some("notes"), SharedRefusal::NotAllowed),
+        (None, SharedRefusal::NotSupported),
+    ] {
+        let follow = json!({ "followId": "k1" });
+        let (_, asked) = ask(KEPT_PAGES_FOLLOW, follow, app, "owner-1");
+        assert_eq!(opener.open(asked).err(), Some(refused.code()), "{app:?}");
+    }
 }
 
 #[tokio::test]

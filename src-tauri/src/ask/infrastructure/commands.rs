@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use serde::Serialize;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
@@ -9,6 +11,8 @@ use crate::card::infrastructure::CARD_WINDOW;
 use crate::composition::ShellDeps;
 use crate::desktop_window::only_desktop;
 use crate::panel::{self, MAIN_WINDOW};
+use crate::roles::PanelLink;
+use crate::screen_limits::MAX_PICTURE_BYTES;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,29 +70,76 @@ pub(crate) fn ask_next(
     }))
 }
 
+const FAILED: &str = "failed";
+
+fn as_response(picture: Arc<[u8]>) -> Response {
+    Response::new(picture.to_vec())
+}
+
+fn why_not(reason: NoPicture) -> &'static str {
+    match reason {
+        NoPicture::NotAllowed => "not-allowed",
+        NoPicture::Failed => FAILED,
+    }
+}
+
 #[tauri::command]
 pub(crate) async fn ask_picture(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,
     id: u64,
 ) -> Result<Response, &'static str> {
-    only(&window, MAIN_WINDOW).map_err(|_| "failed")?;
+    only(&window, MAIN_WINDOW).map_err(|_| FAILED)?;
     let picture = deps.asks.picture(id).await;
-    picture
-        .map(|bytes| Response::new(bytes.to_vec()))
-        .map_err(|reason| match reason {
-            NoPicture::NotAllowed => "not-allowed",
-            NoPicture::Failed => "failed",
-        })
+    picture.map(as_response).map_err(why_not)
+}
+
+#[derive(Serialize)]
+pub struct OpenedWire {
+    app: String,
+    near: PointWire,
+}
+
+#[tauri::command]
+pub(crate) fn screen_open(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    turn: String,
+) -> Result<Option<OpenedWire>, String> {
+    only(&window, MAIN_WINDOW)?;
+    let near = deps.asks.pointer().into();
+    Ok(deps.fields.open(&turn).map(|app| OpenedWire { app, near }))
+}
+
+#[tauri::command]
+pub(crate) async fn screen_look(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    turn: String,
+    near: PointWire,
+) -> Result<Response, &'static str> {
+    only(&window, MAIN_WINDOW).map_err(|_| FAILED)?;
+    let seen = deps.fields.looks(&turn).map_err(|_| "over")?;
+    let picture = deps.asks.look(near.into()).await.map_err(why_not)?;
+    let is_same = deps.fields.looks(&turn).map_err(|_| "over")? == seen;
+    if !is_same || picture.len() > MAX_PICTURE_BYTES {
+        return Err(FAILED);
+    }
+    deps.fields.saw(&turn, seen);
+    Ok(as_response(picture))
 }
 
 #[tauri::command]
 pub(crate) fn ask_taken(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,
+    link: State<'_, PanelLink>,
     id: u64,
 ) -> Result<(), String> {
     only(&window, MAIN_WINDOW)?;
+    if deps.asks.is_waiting(id) {
+        link.use_changed(true);
+    }
     deps.asks.taken(id);
     deps.fields.forget(id);
     Ok(())

@@ -214,8 +214,11 @@ export function channelOfDraft(
   )
 }
 
-export function leadOf(workspace: WorkspaceState, project: string): string | undefined {
-  const channel = workspace.channels.find((each) => each.id === project)
+export function leadOf(
+  { channels }: Pick<WorkspaceState, "channels">,
+  project: string,
+): string | undefined {
+  const channel = channels.find((each) => each.id === project)
   return channel?.coordinatorOn === false ? undefined : channel?.coordinatorConversationId
 }
 

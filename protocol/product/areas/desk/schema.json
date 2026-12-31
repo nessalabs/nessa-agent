@@ -753,8 +753,8 @@
     },
     "ScreenActionKind": {
       "type": "string",
-      "enum": ["read", "type", "show", "click"],
-      "description": "Read the field, type in it, show a card, or click something."
+      "enum": ["read", "type", "show", "click", "look"],
+      "description": "Read the field, type in it, show a card, click something, or take a picture of the screen."
     },
     "ScreenClickKind": {
       "type": "string",
@@ -1302,6 +1302,32 @@
       "enum": ["one", "several", "terminal"],
       "description": "Whether a field takes one line, several, or is a terminal, which takes no line break."
     },
+    "ScreenPicture": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A picture of the screen, uploaded to the turn's session before it is named here. The gateway hands it to the agent and lets go of the upload.",
+      "properties": {
+        "digest": {
+          "type": "string",
+          "minLength": 71,
+          "maxLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 of the image bytes: `sha256:` and 64 lowercase hexadecimal digits."
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": ["image/jpeg"],
+          "description": "Image encoding."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000000,
+          "description": "Image length in bytes."
+        }
+      },
+      "required": ["digest", "mediaType", "size"]
+    },
     "ScreenField": {
       "type": "object",
       "additionalProperties": false,
@@ -1350,8 +1376,8 @@
     },
     "ScreenOutcome": {
       "type": "string",
-      "enum": ["read", "typed", "shown", "clicked", "refused", "unsure"],
-      "description": "Read it; typed the words, which the field shows; showed the card; clicked, which the app took; did nothing; or cannot say whether it was done."
+      "enum": ["read", "typed", "shown", "clicked", "looked", "refused", "unsure"],
+      "description": "Read it; typed the words, which the field shows; showed the card; clicked, which the app took; took the picture; did nothing; or cannot say whether it was done."
     },
     "ScreenRefusal": {
       "type": "string",
@@ -1384,14 +1410,16 @@
         "no_more_clicks",
         "stopped",
         "not_answered",
-        "not_shown"
+        "not_shown",
+        "look_first",
+        "not_pictured"
       ],
-      "description": "Why nothing was read, typed or clicked: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; the turn is over; there is nothing to click at the spot; something else is written on it; another app is in front, or it is Nessa; it changed before the click; this ask has had its click, or was stopped; the person stopped it; they did not answer; or the card did not show."
+      "description": "Why nothing was read, typed or clicked: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; the turn is over; there is nothing to click at the spot; something else is written on it; another app is in front, or it is Nessa; it changed before the click; this ask has had its click, or was stopped; the person stopped it; they did not answer; or the card did not show; a spot on the screen was named before a picture was taken in this turn; or no picture could be taken."
     },
     "WindowAnswerScreenParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither. Any answer to a click carries what was found, if anything was.",
+      "description": "The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, looked carries the picture, refused carries its code, and unsure carries none of them. Any answer to a click carries what was found, if anything was.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -1421,6 +1449,10 @@
         "click": {
           "$ref": "#/$defs/ScreenClicked",
           "description": "What was found, for a click."
+        },
+        "picture": {
+          "$ref": "#/$defs/ScreenPicture",
+          "description": "The picture taken, for looked."
         }
       },
       "required": ["requestId", "commandId", "outcome"]
@@ -1428,7 +1460,7 @@
     "WindowAnswerScreenResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The answer to window.answerScreen: whether an agent was still waiting for it.",
+      "description": "The answer to window.answerScreen: whether the agent got what was answered. It is false when nobody waited any more, and for a picture that could not be handed on.",
       "properties": {
         "settled": {
           "type": "boolean",
@@ -2969,6 +3001,174 @@
       "type": "string",
       "enum": ["add", "rename", "move", "delete"],
       "description": "What a step of bookmarks.change does."
+    },
+    "Reminder": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A chat the person set aside. It is due once untilMs has passed; the gateway sends nothing at that moment.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat."
+        },
+        "untilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the person wants to see it again, in milliseconds since 1970. Left out when they gave no time."
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "ReminderErrorCode": {
+      "type": "string",
+      "enum": ["reminder_session_not_found", "reminders_full"],
+      "description": "Why reminders.set changed nothing. reminder_session_not_found: no such chat, or not one the caller may read. reminders_full: 500 chats are set aside."
+    },
+    "RemindersListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the chats the caller set aside (reminders.list).",
+      "properties": {},
+      "required": []
+    },
+    "RemindersListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The chats the caller set aside.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision of the whole list. 0 before anything was kept."
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "x-whole": "crates/nessa-reminders-core/src/decide.rs#MAX_REMINDERS",
+          "items": {
+            "$ref": "#/$defs/Reminder"
+          },
+          "description": "The chats set aside, the longest ago first."
+        }
+      },
+      "required": ["revision", "items"]
+    },
+    "RemindersFollowParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Follow the chats the caller set aside: what reminders.list answers, told whole at once and each time it changes. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
+      "properties": {
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        }
+      },
+      "required": ["followId"]
+    },
+    "RemindersFollowed": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The chats the caller set aside, as they are now.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision of the whole list. 0 before anything was kept."
+        },
+        "items": {
+          "x-whole": "crates/nessa-reminders-core/src/decide.rs#MAX_REMINDERS",
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/Reminder"
+          },
+          "description": "The chats set aside, the longest ago first."
+        }
+      },
+      "required": ["revision", "items"]
+    },
+    "RemindersSetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Set a chat aside (reminders.set). One that is set aside already gets the new time. It is cleared by itself when the caller writes in the chat, and when the chat is deleted.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat, one the caller may read."
+        },
+        "untilMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When to be reminded, in milliseconds since 1970. Leave it out to set the chat aside with no time."
+        }
+      },
+      "required": ["requestId", "sessionId"]
+    },
+    "RemindersSetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The chat is set aside.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision now."
+        }
+      },
+      "required": ["revision"]
+    },
+    "RemindersDeleteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bring a chat back (reminders.delete). A yes too when it was not set aside.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat."
+        }
+      },
+      "required": ["requestId", "sessionId"]
+    },
+    "RemindersDeleteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The chat is not set aside.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The revision now."
+        }
+      },
+      "required": ["revision"]
     }
   }
 }

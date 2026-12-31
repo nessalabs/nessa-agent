@@ -88,8 +88,25 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
     };
     let own_executable = std::env::current_exe().ok();
     let launcher: std::sync::Arc<dyn app_link::AppLauncher> = std::sync::Arc::new(
-        app_link::infrastructure::process::SpawnedApp::new(own_executable.clone()),
+        app_link::infrastructure::process::SpawnedApp::new(own_executable.clone(), role),
     );
+
+    let relauncher = launcher.clone();
+    let opens_through_macos = role == app_link::Role::Nessa
+        && own_executable
+            .as_deref()
+            .is_some_and(|own| app_link::nessa_bundle(own, role).is_some());
+
+    #[cfg(target_os = "macos")]
+    if opens_through_macos
+        && startup::opens_again_through_macos(
+            launcher.as_ref(),
+            app_link::infrastructure::process::macos_counts_children_as_own,
+        )
+    {
+        host_log::flush();
+        return;
+    }
 
     let stage = match local_data::process_stage() {
         Ok(stage) => stage,
@@ -222,6 +239,8 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             ask::infrastructure::commands::ask_next,
             ask::infrastructure::commands::ask_picture,
             ask::infrastructure::commands::ask_taken,
+            ask::infrastructure::commands::screen_open,
+            ask::infrastructure::commands::screen_look,
             ask::infrastructure::commands::ask_panel_open,
             ask::infrastructure::commands::ask_not_sent,
             typing::infrastructure::commands::screen_begin,
@@ -272,6 +291,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             startup::host_startup,
             startup::restart_nessa,
             startup::quit_nessa,
+            roles::panel_use_changed,
         ]),
     };
 
@@ -359,6 +379,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             }
         })
         .manage(ExitTeardown::default())
+        .manage(startup::Relaunch::new(opens_through_macos))
         .manage(preview_forward::Forwards::default())
         .manage(panel_watch::PanelWatch::default())
         .manage(clicking::infrastructure::commands::Endings::default())
@@ -546,6 +567,15 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             }
             if matches!(event, tauri::RunEvent::Exit) {
                 teardown_before_exit(app, Some(&mut browser_loop));
+                if app
+                    .try_state::<startup::Relaunch>()
+                    .is_some_and(|relaunch| relaunch.is_asked())
+                {
+                    if let Err(error) = relauncher.launch(app_link::Role::Nessa) {
+                        host_log::error(format!("Nessa did not open again: {error}"));
+                        host_log::flush();
+                    }
+                }
             }
         });
 }
@@ -727,7 +757,9 @@ pub(crate) fn restart_with_teardown(app: &tauri::AppHandle, command: &'static st
     tracing::info!(target: "nessa.retry", command, outcome = "restarting", "outcome");
     host_log::flush();
     teardown_before_exit(app, None);
-    app.restart();
+    if !roles::relaunched_by_nessa(app) {
+        startup::relaunch(app);
+    }
 }
 
 fn stop_agents_if_asked(settings: &dyn SettingsStore, gateway: Option<&Gateway>) {

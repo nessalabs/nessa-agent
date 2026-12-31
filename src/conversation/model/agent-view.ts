@@ -1,4 +1,7 @@
+import type { Flight } from "./flight"
+import type { PullAsk } from "./pull-checks"
 import { clockOnClient, type TimerFacts, type ViewClock } from "./view-timer"
+import type { Weather } from "./weather"
 
 export type AgentViewAction = { id: string; label: string; answer: string }
 
@@ -15,18 +18,29 @@ export type PageAsk = {
   file?: PageFile
 }
 
+export type FigureFacts = {
+  value: string
+  label: string
+  period?: string
+  source?: string
+}
+
 export type AgentView = {
   viewId: string
   version: string
   state: "open" | "answered" | "ended"
   pressed?: string
   words?: string
-  kind: "message" | "timer" | "key" | "page"
+  kind: "message" | "timer" | "key" | "page" | "checks" | "figure" | "weather" | "flight"
   message?: MessageDraft
   timer?: TimerFacts
   clock?: ViewClock
   key?: KeyAsk
   page?: PageAsk
+  checks?: PullAsk
+  figure?: FigureFacts
+  weather?: Weather
+  flight?: Flight
   actions?: AgentViewAction[]
   fallback: string
 }
@@ -60,10 +74,12 @@ export const pressOn = (view: AgentView, action: string, words?: string): ViewPr
 export const KEY_READY = "ready"
 export const KEY_NOT_NOW = "not_now"
 
+export const neverAnswered = (view: AgentView): boolean => view.version.endsWith(".0")
+
 export const waitsForKey = (
   view: AgentView,
 ): view is AgentView & { kind: "key"; key: KeyAsk } =>
-  view.key !== undefined && view.state === "open" && view.version.endsWith(".0")
+  view.key !== undefined && view.state === "open" && neverAnswered(view)
 
 export function pressOnItsWay(
   view: AgentView,
@@ -100,6 +116,7 @@ export function sameAgentViews(
 const viewCalls: ReadonlySet<string> = new Set([
   "nessa-agents/show_view",
   "nessa-agents/set_timer",
+  "nessa-agents/show_number",
   "nessa-secrets/ask_for_secret",
 ])
 
@@ -113,3 +130,5 @@ export const isViewCall = (tool: {
 
 export const newestPage = (views: readonly AgentView[]): string | undefined =>
   views.filter(({ kind }) => kind === "page").at(-1)?.viewId
+
+export type FigureView = AgentView & { figure: FigureFacts }

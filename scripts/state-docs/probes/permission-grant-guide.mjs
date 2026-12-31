@@ -37,7 +37,7 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        '  /\\ IF Current(drag.of) /\\ guide.hand = "Dragging"\n       THEN guide\' = [guide EXCEPT !.hand = IF accepted',
+        '  /\\ IF Current(drag.of) /\\ guide.hand # "Dropped"\n       THEN guide\' = [guide EXCEPT !.hand = IF accepted',
         '  /\\ IF guide.st = "Guiding"\n       THEN guide\' = [guide EXCEPT !.hand = IF accepted',
       ),
   },

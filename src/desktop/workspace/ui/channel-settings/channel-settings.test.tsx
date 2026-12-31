@@ -124,6 +124,40 @@ it("[WHODOES-010|component|advanced-only] lists who does what only while its fea
   expect(tab("general")?.getAttribute("aria-selected")).toBe("true")
 })
 
+const branchesSwitch = () =>
+  document.querySelector<HTMLElement>('[data-thread-branches] [role="switch"]')
+
+it("[THREADBRANCH-006|test|the-switch] switches new branches off for a project, and says when it could not", async () => {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  const asked: boolean[] = []
+  let refuses = false
+  const listed = testIndex().channels[0] as Channel
+  await sheetShown(
+    {
+      setOwnBranches: async (_channelId, on) => {
+        asked.push(on)
+        if (refuses) throw new ChannelCreationError("unavailable")
+        return { ...listed, ownBranches: on }
+      },
+    },
+    { ownBranches: true },
+  )
+  expect(branchesSwitch()?.getAttribute("aria-checked")).toBe("true")
+  refuses = true
+  await press(branchesSwitch())
+  expect(branchesSwitch()?.getAttribute("aria-checked")).toBe("true")
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("Try again")
+  refuses = false
+  await press(branchesSwitch())
+  expect(document.querySelector('[role="alert"]')).toBeNull()
+  expect(asked).toEqual([false, false])
+})
+
+it("[THREADBRANCH-006|test|simple-mode-has-none] says nothing of branches in Simple mode", async () => {
+  await sheetShown({}, { ownBranches: true })
+  expect(branchesSwitch()).toBeNull()
+})
+
 it("[MACC-008|component|a-team-project-offers-no-model] leaves a team project's models to its profiles", async () => {
   changeFeatures({ kind: "mode", mode: "advanced" })
   const defaults = {

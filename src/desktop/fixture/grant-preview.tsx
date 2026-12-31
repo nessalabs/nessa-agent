@@ -42,7 +42,7 @@ function Live() {
       onPointerUp={() => stage === "dragging" && setStage("waiting")}
     >
       <GuideCard
-        app="Nessa Panel"
+        app="Nessa"
         view={view(stage)}
         onDrag={() => setStage("dragging")}
         onClose={() => setStage("waiting")}

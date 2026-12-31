@@ -13,10 +13,12 @@ import { ClockProvider, monotonicElapsed } from "./clock"
 import {
   AgentPagesProvider,
   ClipboardProvider,
+  createKeptPages,
   createLivePage,
   createMessageEdits,
   HeldFilesProvider,
   MessageEditsProvider,
+  PullChecksProvider,
   type AgentPages,
   type LivePage,
 } from "./conversation"
@@ -26,9 +28,11 @@ import { createDependencies } from "./composition/dependencies"
 import { startAsks } from "./composition/asks"
 import { panelDictation } from "./composition/panel-dictation"
 import { DictationProvider } from "./dictation/ui/dictation-context"
+import { useMotionInEffect } from "./desktop/adapters/motion-preference"
 import { sandboxFor } from "./desktop/widgets/app/adapters/dom/sandbox-origin"
 import { agentPageFrame } from "./desktop/widgets/app/ui/agent-page-frame"
 import { startPanelPages } from "./composition/panel-pages"
+import { reportPanelUse } from "./composition/panel-use"
 import { BrowserApplication } from "./composition/browser"
 import { pageReads } from "./composition/page-reads"
 import {
@@ -42,6 +46,7 @@ import {
   observeNessaInstall,
   quitNessa,
   openNessaApp,
+  tellPanelUse,
   restartNessa,
   saveFile,
   writeClipboardText,
@@ -53,8 +58,10 @@ import {
 import { StartupMounted, StartupRefused } from "./startup"
 import { RootBoundary } from "./startup/ui/root-boundary"
 import { reportWithComponents } from "./startup/ui/render-error"
+import type { AskedPlace } from "./panel/adapters/asked-place"
 import { hostPanelAccess } from "./panel/adapters/panel-access"
 import { publishWindowSize } from "./panel/adapters/panel-frame"
+import { offersScreen } from "./panel/adapters/panel-screen"
 
 import { environmentFromVite } from "./env/vite"
 import { gatewaySignIn } from "./provider-authentication/adapters/gateway-sign-in"
@@ -67,7 +74,11 @@ void installMenuShortcuts()
 
 const environment = environmentFromVite()
 const dependencies = createDependencies({ environment })
-const store = makeStore(dependencies)
+let askedPlace: AskedPlace | null = null
+const store = makeStore({
+  ...dependencies,
+  conversation: offersScreen(dependencies.conversation, () => askedPlace),
+})
 
 const container = document.getElementById("root")
 if (!container) throw new Error("missing #root")
@@ -90,8 +101,14 @@ const elapsed = monotonicElapsed()
 const speech = hearsSpeech() && isPanelWindow ? panelDictation(elapsed) : undefined
 const edits = createMessageEdits()
 
+function WindowMotion() {
+  useMotionInEffect()
+  return null
+}
+
 const panel = (
   <Provider store={store}>
+    <WindowMotion />
     <MessageEditsProvider value={edits}>
       <AgentSetupProvider source={agentSetup}>
         <ClipboardProvider write={writeClipboardText}>
@@ -132,6 +149,7 @@ const pagesWith = (live: LivePage): AgentPages | undefined =>
     live,
     Frame: agentPageFrame(sandbox),
     read: pageReads(dependencies.conversation),
+    kept: createKeptPages(dependencies.keptPages),
   }
 
 async function pagesOf(): Promise<AgentPages | undefined> {
@@ -142,7 +160,8 @@ async function pagesOf(): Promise<AgentPages | undefined> {
     console.warn("Panel pages: this panel is not watched, so it shows none", error)
     return undefined
   } finally {
-    startAsks(store, dependencies)
+    const tellUseAgain = reportPanelUse(store, edits, tellPanelUse)
+    askedPlace = startAsks(store, dependencies, tellUseAgain)
   }
 }
 
@@ -176,13 +195,15 @@ void Promise.all([
     )
   return renderApplication(
     <AgentPagesProvider value={pages}>
-      {!hasNativeHost() && environment.conversation.backend === "local" ? (
-        <ClipboardProvider write={writeClipboardText}>
-          <BrowserApplication environment={environment} pages={pages} />
-        </ClipboardProvider>
-      ) : (
-        panel
-      )}
+      <PullChecksProvider value={dependencies.pullChecks}>
+        {!hasNativeHost() && environment.conversation.backend === "local" ? (
+          <ClipboardProvider write={writeClipboardText}>
+            <BrowserApplication environment={environment} pages={pages} />
+          </ClipboardProvider>
+        ) : (
+          panel
+        )}
+      </PullChecksProvider>
     </AgentPagesProvider>,
   )
 })

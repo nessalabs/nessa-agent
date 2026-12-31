@@ -369,9 +369,10 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
             "directory_write" => parse::<DirectoryWrite>(arguments).map(|_| ()),
             "update_plan" => super::super::plan_tool::checked(arguments).map(|_| ()),
             "show_view" => super::super::view_tool::checked(arguments).map(|_| ()),
+            "show_number" => super::super::view_tool::figure_checked(arguments).map(|_| ()),
             "set_timer" => super::super::view_tool::timer_checked(arguments).map(|_| ()),
             "post_message" => super::super::post_tool::checked(arguments).map(|_| ()),
-            "read_field" | "type_text" | "show_card" | "click" => {
+            "read_field" | "type_text" | "show_card" | "click" | "look_at_screen" => {
                 super::super::screen_tools::checked(tool, arguments)
                     .map(|_| ())
                     .map_err(|refusal| refusal.code)
@@ -389,6 +390,7 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
                 let part = json!({"name": "a", "kind": "box", "color": "ink", "points": points});
                 json!({"parts": [part], "steps": [{}]})
             }
+            "viewId" => json!("0123456789abcdef0123456789abcdef"),
             "trips" => json!({
                 "title": "a",
                 "rows": [{"line": "2", "color": "#ee352e", "text": "a"}],
@@ -442,6 +444,11 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
             base.insert(field.into(), example(&properties[field]));
         }
         assert!(decode(name, Value::Object(base.clone())).is_ok(), "{name}");
+        if name == "show_number" {
+            for field in ["viewId", "ifRevision"] {
+                base.insert(field.into(), sample(field, &properties[field]));
+            }
+        }
         let positional = Value::Array(base.values().cloned().collect());
         for shape in [positional, Value::Null, json!("arguments")] {
             assert_eq!(
@@ -482,9 +489,11 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
                 "null {name}.{field}"
             );
             arguments.remove(field);
+            let half_a_change =
+                name == "show_number" && ["viewId", "ifRevision"].contains(&field.as_str());
             assert_eq!(
                 decode(name, Value::Object(arguments)).is_ok(),
-                !required.iter().any(|value| value.as_str() == Some(field)),
+                !half_a_change && !required.iter().any(|value| value.as_str() == Some(field)),
                 "omitted {name}.{field}"
             );
         }
@@ -852,10 +861,12 @@ fn tool_schemas_and_parsing_expose_no_source_authority_or_permission_bypass() {
             "list_threads",
             "show_view",
             "set_timer",
+            "show_number",
             "read_field",
             "type_text",
             "show_card",
             "click",
+            "look_at_screen",
             "read_changes",
             "set_change_guide",
             "list_artifacts",
@@ -886,7 +897,14 @@ fn tool_schemas_and_parsing_expose_no_source_authority_or_permission_bypass() {
         .collect();
     assert_eq!(
         from_the_start,
-        ["ask_owner", "show_view", "set_timer", "show_card"]
+        [
+            "ask_owner",
+            "show_view",
+            "set_timer",
+            "show_number",
+            "show_card",
+            "look_at_screen"
+        ]
     );
     for tool in tools {
         assert_eq!(tool["inputSchema"]["additionalProperties"], false);

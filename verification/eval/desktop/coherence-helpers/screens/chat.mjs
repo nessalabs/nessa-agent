@@ -53,6 +53,8 @@ async function openMessageCards(page) {
 
 const pageCardSources = [
   "src/conversation/ui/page-card.",
+  "src/conversation/ui/use-live-page.",
+  "src/conversation/ui/use-kept-pages.",
   "src/conversation/ui/view-actions.",
   "src/desktop/widgets/app/ui/agent-page",
 ]
@@ -75,6 +77,8 @@ async function openTimers(page) {
 }
 
 const workCardSources = [
+  "src/desktop/workspace/ui/transcript/run-app.",
+  "src/desktop/services/model/run-app.",
   "src/desktop/workspace/ui/transcript/work-card.",
   "src/desktop/workspace/ui/transcript/work-words.",
   "src/desktop/workspace/adapters/in-memory/sample-work.",
@@ -362,6 +366,33 @@ export const screens = [
       scope: ".workspace-pane",
       size: { width, height: 800 },
       open: (page) => openWorkCard(page, "Tint the window from a picture"),
+      sources: workCardSources,
+    },
+    {
+      name: `work-card-app-${width}`,
+      page: "/desktop.html",
+      ready: css.workspace,
+      scope: ".workspace-pane",
+      size: { width, height: 800 },
+      open: async (page) => {
+        await advancedMode(page)
+        await openWorkCard(page, "Tint the window from a picture")
+        await page.locator('[data-run-app="open"]').waitFor()
+      },
+      sources: workCardSources,
+    },
+    {
+      name: `work-card-app-failed-${width}`,
+      page: "/desktop.html",
+      ready: css.workspace,
+      scope: ".workspace-pane",
+      size: { width, height: 800 },
+      open: async (page) => {
+        await advancedMode(page)
+        await openWorkCard(page, "Composer page mode threshold")
+        await page.getByRole("button", { name: "Run app" }).click()
+        await page.getByRole("button", { name: "Fix app" }).waitFor()
+      },
       sources: workCardSources,
     },
     {
@@ -1176,6 +1207,111 @@ export const screens = [
       "src/conversation/ui/ask-card.css",
     ],
   })),
+  ...[
+    ["many", 420],
+    ["two", 420],
+    ["queued", 420],
+    ["many", 340],
+  ].flatMap(([open, width]) =>
+    [false, true].map((pressed) => ({
+      name: `panel-open-cards-${open}${width === 420 ? "" : "-narrow"}${pressed ? "-pressed" : ""}`,
+      page: `/tray-preview.html?quiet&open=${open}`,
+      ready: "[data-pill]",
+      size: { width, height: 760 },
+      open: async (page) => {
+        if (pressed) await page.locator("[data-pill]").first().click()
+        await page.waitForTimeout(600)
+      },
+      sources: [
+        "src/panel/fixture/open-cards-preview.tsx",
+        "src/conversation/ui/open-cards.",
+        "src/conversation/ui/use-views-in-sight.ts",
+        "src/conversation/model/open-views.ts",
+      ],
+    })),
+  ),
+  {
+    name: "panel-ask-three-linux",
+    page: "/tray-preview.html?question=three&layout",
+    ready: ".question-dock",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.locator(".ask-card-option[aria-disabled=false]").first().waitFor()
+      await page.waitForFunction(() => {
+        const top = (selector) =>
+          document.querySelector(selector)?.getBoundingClientRect().top ?? Number.NaN
+        const above = top(".ask-card") - top('.ask-deck-behind[data-depth="1"]')
+        return above > 0 && above < 24
+      })
+    },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/fixture/question-preview.tsx",
+      "src/conversation/ui/ask-card.tsx",
+      "src/conversation/ui/ask-card.css",
+      "src/styles.css",
+    ],
+  },
+  {
+    name: "panel-long-message-linux",
+    page: "/tray-preview.html?layout",
+    ready: '[aria-label="Message"]',
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.locator('[aria-label="Message"]').last().click()
+      await page.keyboard.type(
+        "Look at the failed payments of last week and tell me which ones we should try again first.",
+      )
+      await page.locator('[data-slot="pill-composer"][data-multiline]').waitFor()
+      await page.waitForFunction(() => {
+        const row = document.querySelector('[data-slot="pill-composer-row"]')
+        return row !== null && Number.parseFloat(getComputedStyle(row).paddingLeft) >= 6
+      })
+    },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/styles.css",
+    ],
+  },
+  {
+    name: "panel-permission-command-linux",
+    page: "/tray-preview.html?permission=command&layout",
+    ready: ".question-dock",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.waitForFunction(() => {
+        const box = document
+          .querySelector(".question-dock")
+          ?.closest('[data-slot="pill-composer"]')
+          ?.getBoundingClientRect()
+        return (box?.height ?? 0) > 0
+      })
+    },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/fixture/permission-preview.tsx",
+      "src/conversation/ui/question-dock.css",
+      "src/styles.css",
+    ],
+  },
+  ...["one", "three", "many", "long"].map((kind) => ({
+    name: `panel-answered-${kind}`,
+    page: `/tray-preview.html?answered=${kind}`,
+    ready: "[data-answered-question]",
+    size: { width: 420, height: 760 },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/fixture/answered-preview.tsx",
+      "src/panel/fixture/question-samples.ts",
+      "src/conversation/ui/answered-card.tsx",
+      "src/conversation/ui/answered-card.css",
+      "src/conversation/model/answered-ask.ts",
+    ],
+  })),
   ...["short", "long", "two"].map((kind) => ({
     name: `panel-missed-${kind}`,
     page: `/tray-preview.html?missed=${kind}`,
@@ -1301,6 +1437,40 @@ export const screens = [
       "src/dictation/ui/speak-button.",
     ],
   })),
+  {
+    name: "panel-work-list",
+    page: "/tray-preview.html?work",
+    ready: "[data-slot='chat-bubble']",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.getByRole("button", { name: /^Ran/ }).click()
+      await page.getByText("Checked browser availability").waitFor()
+    },
+    sources: [
+      "src/panel/fixture/work-preview.tsx",
+      "src/conversation/ui/work-",
+      "src/conversation/model/answer-markers.ts",
+      "src/conversation/model/tool-input.ts",
+    ],
+  },
+  ...["number", "alone", "longest"].map((state) => ({
+    name: `panel-number-${state}`,
+    page: `/tray-preview.html?plan=${state}`,
+    ready: state === "alone" ? "[data-view]" : "[data-plan]",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      if (state === "alone") return
+      await page.locator("[data-finish]").click()
+      await page.locator('[data-plan-state="answered"]').waitFor()
+      await page.waitForTimeout(500)
+    },
+    sources: [
+      "src/panel/fixture/plan-preview.tsx",
+      "src/panel/fixture/chat-preview.tsx",
+      "src/conversation/ui/number-card.",
+      "src/conversation/ui/plan-card.",
+    ],
+  })),
   ...["running", "done", "failed", "long"].map((state) => ({
     name: `panel-plan-${state}`,
     page: `/tray-preview.html?plan=${state}`,
@@ -1357,17 +1527,90 @@ export const screens = [
       "src/conversation/model/view-timer.ts",
     ],
   })),
-  ...["shown", "long", "stopped", "refused", "took-keys", "answered"].map((state) => ({
-    name: `panel-page-${state}`,
-    page: `/tray-preview.html?page=${state}`,
+  ...[
+    "running",
+    "running-long",
+    "running-many",
+    "passed",
+    "failed",
+    "none",
+    "merged",
+    "signed-out",
+    "not-theirs",
+    "ended",
+    "loading",
+  ].map((state) => ({
+    name: `panel-checks-${state}`,
+    page: `/tray-preview.html?checks=${state}`,
     ready: "[data-view]",
     size: { width: 420, height: 520 },
     sources: [
-      "src/panel/fixture/page-preview.tsx",
+      "src/panel/fixture/checks-preview.tsx",
       "src/panel/fixture/chat-preview.tsx",
+      "src/conversation/ui/pull-checks-card.",
+      "src/conversation/model/pull-checks.ts",
+    ],
+  })),
+  ...[
+    "rain",
+    "dry",
+    "cloudy",
+    "snow",
+    "long",
+    "over",
+    "tomorrow",
+    "waiting",
+    "air",
+    "delayed",
+    "flight-long",
+    "due",
+    "landed",
+    "cancelled",
+  ].map((state) => ({
+    name: `panel-weather-${state}`,
+    page: `/tray-preview.html?weather=${state}`,
+    ready: "[data-view]",
+    size: { width: 420, height: 520 },
+    sources: [
+      "src/panel/fixture/weather-preview.tsx",
+      "src/panel/fixture/chat-preview.tsx",
+      "src/conversation/ui/weather-",
+      "src/conversation/ui/flight-card.",
+      "src/conversation/ui/moving-picture.",
+      "src/conversation/ui/pictures.ts",
+      "src/conversation/model/weather.ts",
+      "src/conversation/model/flight.ts",
+    ],
+  })),
+  ...["shown", "stopped", "refused", "long", "not-closed", "resting"].map((state) => ({
+    name: `panel-kept-page-${state}`,
+    page: `/tray-preview.html?kept=${state}`,
+    ready:
+      state === "resting"
+        ? "[data-kept-page] [role=tab]"
+        : "[data-kept-page] [data-page]",
+    size: { width: 420, height: 760 },
+    sources: [
+      "src/panel/fixture/kept-page-preview.tsx",
+      "src/panel/fixture/page-preview.tsx",
+      "src/panel/ui/kept-page-tab.",
+      "src/conversation/ui/kept-page.",
       ...pageCardSources,
     ],
   })),
+  ...["shown", "long", "kept", "full", "stopped", "refused", "took-keys", "answered"].map(
+    (state) => ({
+      name: `panel-page-${state}`,
+      page: `/tray-preview.html?page=${state}`,
+      ready: "[data-view]",
+      size: { width: 420, height: 520 },
+      sources: [
+        "src/panel/fixture/page-preview.tsx",
+        "src/panel/fixture/chat-preview.tsx",
+        ...pageCardSources,
+      ],
+    }),
+  ),
   ...["waiting", "screening"].map((state) => ({
     name: `panel-ask-${state}`,
     page: `/tray-preview.html?ask=${state}`,

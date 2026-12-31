@@ -1,15 +1,15 @@
 use nessa_agent_domain::agent_execution::prompts::{ViewId, ViewPress, ViewVersion};
 use nessa_contract_sessions::shapes::{
     ImageAttachment, LinkedFile, SavedVersion, SessionArtifactReference, SessionBase,
-    SessionExpectedSelection, SessionSendParams, SessionStart, SessionViewPress,
-    SessionsCreateParams, SessionsGetReceiptParams, UploadedFileAttachment,
+    SessionExpectedSelection, SessionScreenReach, SessionSendParams, SessionStart,
+    SessionViewPress, SessionsCreateParams, SessionsGetReceiptParams, UploadedFileAttachment,
 };
 use nessa_conversation::application::{
-    AskedStart, AskedVersion, Base, RequestedAgent, RequestedConversation, SentFrom,
+    AskedStart, AskedVersion, Base, RequestedAgent, RequestedConversation, ScreenReach, SentFrom,
     SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedScreen,
     SubmittedUpload,
 };
-use nessa_conversation::domain::ChannelId;
+use nessa_conversation::domain::{BranchWords, ChannelId};
 use nessa_session_view::domain::ConversationModelId;
 use nessa_types::agents::AgentId;
 
@@ -96,6 +96,10 @@ pub(super) fn sent(
         press: params.press.map(press).transpose()?,
         screen: params.screen.map(|screen| SubmittedScreen {
             app: screen.app,
+            reach: match screen.reach {
+                SessionScreenReach::Point => ScreenReach::Point,
+                SessionScreenReach::All => ScreenReach::All,
+            },
             connection,
         }),
     })
@@ -151,6 +155,10 @@ fn base(base: SessionBase) -> Result<Base, Malformed> {
     }
 }
 
+fn about(base: &SessionBase) -> Option<BranchWords> {
+    BranchWords::of(base.about.as_deref()?)
+}
+
 fn starts_with(start: SessionStart) -> Result<AskedStart, Malformed> {
     let version =
         |asked: SavedVersion| AskedVersion::new(asked.name, asked.version).ok_or(Malformed);
@@ -177,6 +185,7 @@ pub(super) fn wanted(params: SessionsCreateParams) -> Result<RequestedConversati
         approval_mode: params.approval_mode.map(mode),
         environment: params.environment,
         channel: project(params.project_id)?,
+        about: params.base.as_ref().and_then(about),
         base: params.base.map(base).transpose()?,
         starts_with: params.starts_with.map(starts_with).transpose()?,
         ..RequestedConversation::default()

@@ -1230,6 +1230,8 @@ export interface SessionBase {
   branch?: string
   /** Whether the session gets its own copy of the repository. */
   ownCopy: boolean
+  /** What the session is for, such as the start of its first message. The new branch is named after its first plain words. It names nothing else, so a retry is not told apart by it. */
+  about?: string
 }
 /** Session ready for read and admission. */
 export interface SessionCreateResult {
@@ -1999,10 +2001,16 @@ export interface SessionsListAllResult {
   /** Present when complete is false and another page can be asked. Absent when the pass is finished, or when this page cannot resume. */
   next?: SessionObserveCursor
 }
+/** Look at the screen and point on it, as a message written in the panel allows; or also read the field, type and click, as one sent by holding the keys does. */
+export const SessionScreenReach = { Point: "point", All: "all" } as const
+export type SessionScreenReach =
+  (typeof SessionScreenReach)[keyof typeof SessionScreenReach]
 /** The place on the person's screen a message was asked from. */
 export interface SessionScreen {
   /** The app that was in front, by its name. */
   app: string
+  /** How much of the screen the message lets the agent use. */
+  reach: SessionScreenReach
 }
 /** Submit one input; execution and request IDs stay fixed across retries. */
 export interface SessionSendParams {
@@ -2422,11 +2430,12 @@ export interface SessionRuntime {
   /** Catalog reasoning capability. */
   reasoning: boolean
 }
-/** Which local decision a notice records. review is a declined review. hook is a permission-review hook that stopped the turn or closed the session. deadline is a deadline that settled its review. The three may share one decimal id. */
+/** Which local decision a notice records. review is a declined review. hook is a permission-review hook that stopped the turn or closed the session. deadline is a deadline that settled its review. question is a question of the agent's that a person answered or declined. The four may share one decimal id. */
 export const SessionNoticeKind = {
   Review: "review",
   Hook: "hook",
   Deadline: "deadline",
+  Question: "question",
 } as const
 export type SessionNoticeKind = (typeof SessionNoticeKind)[keyof typeof SessionNoticeKind]
 /** The question nobody answered in time, which the deadline refused. */
@@ -2435,6 +2444,15 @@ export interface SessionSkippedAsk {
   toolId: string
   /** The tool as the review named it. */
   toolName: string
+}
+/** A question of the agent's that was answered or declined, as it was asked, with what was chosen. Here a key is a question's place among questions and a value is an option's place among its options, both from zero: they only join choices to what was offered, and are not the agent's own. Words that would not fit a view end in an ellipsis. */
+export interface SessionAnsweredAsk {
+  /** The agent's own framing of why it asked. */
+  message: string
+  /** What was asked, with every option it offered, in the order the agent asked it. */
+  questions: SessionAsked[]
+  /** What the person chose. A question with no entry here, or with an empty one, was skipped; none at all is a person declining to answer. */
+  choices: SessionQuestionChoice[]
 }
 /** One ordered observation fragment in a bounded execution projection; offsets may have gaps. */
 export interface SessionPart {
@@ -2446,12 +2464,14 @@ export interface SessionPart {
   text: string
   /** The tool call's identity, which names its entry in tools; empty otherwise. */
   toolId: string
-  /** Decimal identity of a local notice; empty otherwise. A review notice uses the declined-review id. A hook notice and a deadline notice use the permission id. Those identities are independent, so one decimal may name each of them; noticeKind says which decision it is. */
+  /** Decimal identity of a local notice; empty otherwise. A review notice uses the declined-review id. A hook notice and a deadline notice use the permission id. A question notice uses the place it was answered at in its turn, because an adapter may name a question in any words. Those identities are independent, so one decimal may name each of them; noticeKind says which decision it is. */
   noticeId: string
   /** Which local decision this notice is. Absent on every part that is not a local notice. */
   noticeKind?: SessionNoticeKind
   /** What was asked, on a deadline notice whose deadline refused it. Absent on every other part. */
   skipped?: SessionSkippedAsk
+  /** What was asked and what was chosen, on a question notice. Absent on every other part. */
+  answered?: SessionAnsweredAsk
   /** Opaque provider message identity; only fragments with the same identity may be combined. */
   messageId?: string
 }
@@ -3024,8 +3044,8 @@ export interface SessionAgentView {
   pressed?: string
   /** For kind message: the text to show in place of the agent's, from the last press on this version of the message. Absent when none changed it. */
   words?: string
-  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page. */
-  kind: "message" | "timer" | "key" | "page"
+  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure; weather carries weather; flight carries flight. */
+  kind: "message" | "timer" | "key" | "page" | "checks" | "figure" | "weather" | "flight"
   /** For kind message. */
   message?: SessionMessageDraft
   /** For kind timer. */
@@ -3036,10 +3056,80 @@ export interface SessionAgentView {
   key?: SessionKeyAsk
   /** For kind page. */
   page?: SessionPageAsk
+  /** For kind checks. */
+  checks?: SessionPullAsk
+  /** For kind figure. */
+  figure?: SessionFigureFacts
+  /** For kind weather. */
+  weather?: SessionWeather
+  /** For kind flight. */
+  flight?: SessionFlight
   /** Its buttons, the main one first. Absent when it has none. */
   actions?: SessionViewAction[]
   /** What the card shows in one sentence, for a place that cannot draw it. */
   fallback: string
+}
+/** The pull request a card is about. It names it only: a window reads its title and checks with github.getPull. */
+export interface SessionPullAsk {
+  /** Repository full name in owner/repo form. */
+  repository: string
+  /** Pull request number within its repository. */
+  number: number
+}
+/** One number that answers the person, in the agent's words. */
+export interface SessionFigureFacts {
+  /** The number with its unit, as people write it. */
+  value: string
+  /** What the number is. */
+  label: string
+  /** When it holds. */
+  period?: string
+  /** Who says so. */
+  source?: string
+}
+/** The weather of one place over some hours, as the agent read it. A window works out from its own clock which hour it is and when it is over. */
+export interface SessionWeather {
+  /** Where: Vancouver. */
+  place: string
+  /** What the temperatures are in. */
+  unit: "C" | "F"
+  /** In order of time. */
+  hours: SessionWeatherHour[]
+}
+/** One time of a weather card. */
+export interface SessionWeatherHour {
+  /** A whole hour on the clock of the place, with its offset. */
+  at: string
+  /** In whole degrees of the card's unit. */
+  temperature: number
+  /** What it is like then. */
+  sky: "clear" | "cloudy" | "drizzle" | "rain" | "heavy_rain" | "snow"
+}
+/** One flight, as the agent read it. A window works out the time left from its own clock, and never says it landed unless status does. */
+export interface SessionFlight {
+  /** Who is on it, when it is not the person. */
+  who?: string
+  /** The flight's number: AC 121. */
+  number: string
+  /** Where it leaves. */
+  from: SessionAirport
+  /** Where it lands. */
+  to: SessionAirport
+  /** When it leaves, on the clock there, with its offset. */
+  departs: string
+  /** When it lands, on the clock there, with its offset. */
+  lands: string
+  /** The gate the person needs: B22. */
+  gate?: string
+  /** How it stands. */
+  status: "on_time" | "delayed" | "landed" | "cancelled"
+}
+/** An airport of a flight card. */
+export interface SessionAirport {
+  /** Its three letters: YVR. */
+  code: string
+  /** Its city. */
+  city: string
 }
 /** A small page an agent made. A window draws it apart from everything else, with no network and no way to act for the person. */
 export interface SessionPageAsk {
@@ -3425,6 +3515,7 @@ export type SessionWorktreeSetupCause =
   (typeof SessionWorktreeSetupCause)[keyof typeof SessionWorktreeSetupCause]
 /** How far a worktree is with getting ready. */
 export interface SessionWorktreeSetup {
+  /** Where it is: waiting for the person's answer, running, ready, or stopped by a command that failed. */
   state: SessionWorktreeSetupState
   /** What runs, one after the other. */
   commands: string[]
@@ -3595,6 +3686,8 @@ export interface Project {
   coordinatorSessionId: string | null
   /** Whether the project's coordinator is on; a project starts with it on unless projects.create said otherwise. Off keeps coordinatorSessionId and its threads, but the project is not opened at that session; on again, the same session is its coordinator (projects.setCoordinator). */
   coordinatorOn: boolean
+  /** Whether a session an agent starts here works in a copy of its own, on a branch of its own; a project starts with it on. One with twinOf has it off, and turning it on there answers not_allowed. The copy is not made when the folder is not a Git repository, has work no commit has, or is too large: the session then works where the one that started it does. */
+  ownBranches: boolean
   /** Where the project's new sessions start, and its twins on Cloud Boxes. Only projects.setHome changes it. */
   place: ProjectPlace
   /** The root project this one is a twin of, as projects.create was told; null for any other project. */
@@ -3671,6 +3764,19 @@ export interface ProjectsSetCoordinatorParams {
 }
 /** The project as projects.setCoordinator left it. */
 export interface ProjectsSetCoordinatorResult {
+  project: Project
+}
+/** Choose whether a session an agent starts in this project works on a branch of its own (projects.setOwnBranches). It holds for sessions made from now; the others stay where they are. A project the caller may not change is refused not_allowed. */
+export interface ProjectsSetOwnBranchesParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The made project to change. */
+  projectId: string
+  /** Whether new threads get a branch of their own from now. */
+  on: boolean
+}
+/** The project as projects.setOwnBranches left it. */
+export interface ProjectsSetOwnBranchesResult {
   project: Project
 }
 /** Choose the agent and model a project's new sessions start on (projects.setDefaults). Sessions already made keep theirs. Only an agent the gateway offers and a model that agent admits are taken, and in a team's project only a model the team's key lists; anything else is refused invalid_request and nothing changes. A project the caller may not change is refused not_allowed. */

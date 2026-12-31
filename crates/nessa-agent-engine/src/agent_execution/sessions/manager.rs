@@ -1,6 +1,6 @@
 use super::{
     app_sources,
-    artifacts::{LeaseWrite, LeaseWriteRefusal, ShownArtifacts},
+    artifacts::{LeaseWrite, LeaseWriteRefusal, ShownArtifacts, TurnOffers},
     attachment::AttachmentLease,
     notes::{NoteAdmission, NoteRefusal, NoteSelection},
     records::{continuation::Continuation, AppliedUnits},
@@ -37,7 +37,7 @@ use nessa_agent_domain::agent_execution::{
         QueueOrderChange, SchedulingCause,
     },
     permissions::PermissionRequest,
-    prompts::{ArtifactAsk, ArtifactShown, CarriedHistory, NoteContext},
+    prompts::{ArtifactAsk, ArtifactShown, CarriedHistory, NoteContext, TurnOffer},
     sessions::SessionId,
 };
 use nessa_agent_ports::{
@@ -244,6 +244,7 @@ pub struct SessionManager {
     handoff: std::sync::Mutex<Option<HandoffIntent>>,
     expected: std::sync::Mutex<Option<ExpectedHandoff>>,
     shown_artifacts: std::sync::OnceLock<Arc<dyn ShownArtifacts>>,
+    turn_offers: std::sync::OnceLock<Arc<dyn TurnOffers>>,
     tasks: watch::Sender<()>,
     #[cfg(any(test, feature = "test-support"))]
     snapshot_clones: std::sync::atomic::AtomicUsize,
@@ -410,6 +411,7 @@ impl SessionManager {
             handoff: std::sync::Mutex::new(None),
             expected: std::sync::Mutex::new(None),
             shown_artifacts: std::sync::OnceLock::new(),
+            turn_offers: std::sync::OnceLock::new(),
             #[cfg(any(test, feature = "test-support"))]
             snapshot_clones: std::sync::atomic::AtomicUsize::new(0),
         })
@@ -1337,6 +1339,11 @@ impl SessionManager {
                 "a submitted message carries no history".into(),
             ));
         }
+        if request.user_message.offer().is_some() {
+            return Err(AgentError::InvalidInput(
+                "a submitted message carries no offer".into(),
+            ));
+        }
         request.validate_message_size()?;
         InvocationSchedulingEvent::validate_history(&scheduling)
             .map_err(|error| AgentError::Storage(StorageError::Corrupt(error.to_string())))?;
@@ -1756,6 +1763,24 @@ impl SessionManager {
         match self.shown_artifacts.get() {
             Some(artifacts) => artifacts.shown(ask).await.map(Some),
             None => Ok(None),
+        }
+    }
+    /// Who says what a turn may use beyond what every turn may. Bound once,
+    /// before the conversation takes turns; a second binding changes nothing.
+    pub fn bind_turn_offers(&self, offers: Arc<dyn TurnOffers>) {
+        let _ = self.turn_offers.set(offers);
+    }
+    /// What `turn` may use beyond what every turn may, as it is now. `None`
+    /// when nothing was bound to answer.
+    pub fn turn_offer(&self, turn: &ExecutionId) -> Option<TurnOffer> {
+        self.turn_offers.get().and_then(|offers| offers.offer(turn))
+    }
+    /// `request`, telling the agent what its turn may use, as it is now.
+    pub(crate) fn with_turn_offer(&self, request: ExecutionRequest) -> ExecutionRequest {
+        let offer = self.turn_offer(&request.execution_id);
+        ExecutionRequest {
+            user_message: request.user_message.with_offer(offer),
+            ..request
         }
     }
     /// Run `work` while `write` is allowed: under the lock every lease fact

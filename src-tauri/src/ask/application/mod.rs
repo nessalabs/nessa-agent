@@ -135,6 +135,11 @@ impl Asks {
         self.desk().keys
     }
 
+    pub fn is_busy(&self) -> bool {
+        let desk = self.desk();
+        desk.open.is_some() || !desk.waiting.is_empty()
+    }
+
     pub fn is_open(&self) -> bool {
         self.desk().open.is_some()
     }
@@ -171,6 +176,18 @@ impl Asks {
             }
             Next::Hide => self.hide(),
             Next::Nothing => {}
+        }
+    }
+
+    pub fn pointer(&self) -> Point {
+        self.camera.pointer().unwrap_or_default()
+    }
+
+    pub fn look(&self, near: Point) -> Takes {
+        if self.camera.may_take() {
+            self.camera.take(Some(near))
+        } else {
+            Box::pin(async { Err(NoPicture::NotAllowed) })
         }
     }
 
@@ -268,6 +285,13 @@ impl Asks {
             Some(picture) => picture.await,
             None => Err(NoPicture::Failed),
         }
+    }
+
+    pub fn is_waiting(&self, id: u64) -> bool {
+        self.desk()
+            .waiting
+            .iter()
+            .any(|waiting| waiting.asked.id == id)
     }
 
     pub fn taken(&self, id: u64) {

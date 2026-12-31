@@ -106,18 +106,29 @@ person who pressed. Showing a card sends nothing and allows nothing.
 `set_timer {label, seconds}` puts a timer in the chat, which is a card too: it
 answers its `viewId` and `revision`, and `show_view` with `end: true` cancels it.
 
+`show_number {value, label, period, source}` puts one number in the chat as a card
+without buttons. It answers `viewId` and `revision`, which change it when passed
+back. In the panel, the card of a turn's finished plan turns into that number.
+
 Claude Code shows an agent the bare names of most tools and lets it look one up
 ([tool search](https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search)).
 So a tool is named for what the person asks for, and `ask_owner`, `show_view`,
-`set_timer` and `show_card` carry `anthropic/alwaysLoad`: the agent has their
+`set_timer`, `show_number`, `show_card` and `look_at_screen` carry `anthropic/alwaysLoad`: the agent has their
 descriptions from its first message.
 
 `read_field {}` and `type_text {text, reading, replace}` use the text field the
 person was in when they held the keys to ask, and `show_card {text, at, copy}`
-shows them one line beside a spot on their screen. The ask's own message says so on
-the wire, as `screen {app}` on `sessions.send`; it is saved nowhere.
-Cedar's `screen.use` admits only the owner's own turn started by such an ask, and
-any other call answers `not_asked_here`. The gateway asks the connection that
+shows them one line beside a spot on their screen. `look_at_screen {}` takes a
+picture of their screen and gives it to the agent; a spot is counted in the
+newest picture, and a card with a spot is refused with `look_first` while there
+is none. The message says so on the wire, as `screen {app, reach}` on
+`sessions.send`; it is saved nowhere. `reach` is `all` for a message sent by
+holding the keys and `point` for one written in the small panel. When its turn is
+given to the agent, one line just before the person's words says which of these
+tools work in it.
+Cedar's `screen.use` admits `read_field`, `type_text` and `click` only in the
+owner's own turn with `all`, and `screen.point` admits `look_at_screen` and
+`show_card` with either. Any other call answers `not_asked_here`. The gateway asks the connection that
 sent the message (`window.screenAsked`, answered by `window.answerScreen`), and
 sends it `window.screenEnded` when the turn is over, with the `askId` of a
 question that turn asked with `ask_owner`. A refusal carries `error` and

@@ -1,9 +1,9 @@
 use crate::application::{
     ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry,
     Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
-    Folder, FolderAuditEntry, FolderWalk, LibraryFacet, LibraryWalk, Linked, LinkedArtifact,
-    ListedArtifact, ListedFolder, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
-    RequestScope, UnlinkBy, WriteRequest, Written,
+    Folder, FolderAuditEntry, FolderWalk, Keeping, KeptPage, LibraryFacet, LibraryWalk, Linked,
+    LinkedArtifact, ListedArtifact, ListedFolder, Marked, OpenedMark, PageKeep, Released,
+    RemovedArtifact, RepliesRead, RequestScope, UnlinkBy, WriteRequest, Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, FolderId, ProjectId, RoomLeft};
@@ -340,6 +340,18 @@ impl ArtifactRecords for FaultyRecords {
 
     async fn mark_opened(&self, mark: OpenedMark) -> Result<Marked, RecordsError> {
         self.through(self.inner.mark_opened(mark)).await
+    }
+
+    async fn keep_page(&self, keep: PageKeep) -> Result<Keeping, RecordsError> {
+        self.through(self.inner.keep_page(keep)).await
+    }
+
+    async fn drop_page(&self, person: String, artifact: ArtifactId) -> Result<(), RecordsError> {
+        self.through(self.inner.drop_page(person, artifact)).await
+    }
+
+    async fn kept_pages(&self, person: String) -> Result<Vec<KeptPage>, RecordsError> {
+        self.through(self.inner.kept_pages(person)).await
     }
 
     async fn published(

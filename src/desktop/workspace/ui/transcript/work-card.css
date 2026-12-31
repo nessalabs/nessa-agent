@@ -58,12 +58,21 @@ button.work-card-standing:focus-visible {
 
 .work-card-acts {
   display: flex;
-  flex: none;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
   margin-inline-start: auto;
 }
 
 .work-card-refused {
+  padding-block: 4px;
+  color: var(--desktop-muted);
+}
+
+.work-card-app {
+  margin: 0;
   padding-block: 4px;
   color: var(--desktop-muted);
 }

@@ -62,7 +62,9 @@ writing the full defaults on first launch is buying.
   `publish-ask.ts`, `tool-input.ts`).
   The agent's own question is `src/conversation/ui/ask-card.tsx` in the same place,
   and `src/conversation/model/question-deck.ts` decides what a press, words or Enter
-  does to it.
+  does to it. Once answered it stays in the chat as
+  `src/conversation/ui/answered-card.tsx`, which the main window draws too;
+  `src/conversation/model/answered-ask.ts` says what was picked.
   Clock-driven labels share the provider-scoped publication in
   `src/clock/ui/provider.tsx`; `src/clock/index.ts` is its public module map.
   Conversation and workspace supply both clocks at their composition roots:
@@ -105,8 +107,8 @@ writing the full defaults on first launch is buying.
   `src/panel/ui/composer-notices.tsx` owns both halves of that: the room they
   may have, which is a third of the panel and scrolls (`.nessa-composer-notices`
   in `src/styles.css`), and the order they are said in. Nothing is dropped or
-  collapsed. The queue badge stays outside the box, pinned above the pill,
-  because it is a control rather than a statement. What Return and
+  collapsed. The pills of open cards (`OpenCards`) stay outside the box, pinned above
+  the message box, because they are controls rather than statements. What Return and
   Command+Return send has [its own rules](../../design/features/desktop/panel-composer-send.md).
   Two checks hold it up, and they are apart because of where each can run. The
   JSX half is the `nessa/composer-notices` lint rule
@@ -271,6 +273,10 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   the page is on and which answer still counts, `application/found-databases.ts` knows which
   chats have one, on `src/desktop/application/chat-looks.ts`, `adapters/databases-gateway.ts` asks the gateway, and
   `workspace/ui/chat-views/chat-database.tsx` puts the page beside the chat.
+  The scorecard of a chat (CHATSCORE) is `src/desktop/scorecard/`, and nothing shows it yet:
+  `application/ports.ts` names what a gateway must answer, `model/latest.ts` owns which answer is
+  shown, `model/parts.ts` owns a list shown in parts, `ui/scorecard-row.tsx` is its row for
+  Chat details and `ui/scorecard-focus.tsx` the view that row opens.
   The requests of a project (APITEST) are `src/desktop/requests/`: `model/page.ts` owns each
   request's text, draft and answer, `model/to-send.ts` decides what is sent,
   `application/found-requests.ts` knows which chats have some, also from the ports that

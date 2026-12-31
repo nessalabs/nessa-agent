@@ -361,12 +361,13 @@ export interface WindowAnswerResult {
   /** False when the command was not this connection's to answer, was answered already, or nobody waits for it now. */
   settled: boolean
 }
-/** Read the field, type in it, show a card, or click something. */
+/** Read the field, type in it, show a card, click something, or take a picture of the screen. */
 export const ScreenActionKind = {
   Read: "read",
   Type: "type",
   Show: "show",
   Click: "click",
+  Look: "look",
 } as const
 export type ScreenActionKind = (typeof ScreenActionKind)[keyof typeof ScreenActionKind]
 /** Whether a click plainly belongs to what the person asked and changes nothing, may not be what they want, or changes something. Nessa Panel may take it for more than the agent did, never for less. */
@@ -598,6 +599,15 @@ export const ScreenLines = {
   Terminal: "terminal",
 } as const
 export type ScreenLines = (typeof ScreenLines)[keyof typeof ScreenLines]
+/** A picture of the screen, uploaded to the turn's session before it is named here. The gateway hands it to the agent and lets go of the upload. */
+export interface ScreenPicture {
+  /** SHA-256 of the image bytes: `sha256:` and 64 lowercase hexadecimal digits. */
+  digest: string
+  /** Image encoding. */
+  mediaType: "image/jpeg"
+  /** Image length in bytes. */
+  size: number
+}
 /** A field as the connection read it. */
 export interface ScreenField {
   /** The app's name. */
@@ -615,17 +625,18 @@ export interface ScreenField {
   /** What the field takes. */
   lines: ScreenLines
 }
-/** Read it; typed the words, which the field shows; showed the card; clicked, which the app took; did nothing; or cannot say whether it was done. */
+/** Read it; typed the words, which the field shows; showed the card; clicked, which the app took; took the picture; did nothing; or cannot say whether it was done. */
 export const ScreenOutcome = {
   Read: "read",
   Typed: "typed",
   Shown: "shown",
   Clicked: "clicked",
+  Looked: "looked",
   Refused: "refused",
   Unsure: "unsure",
 } as const
 export type ScreenOutcome = (typeof ScreenOutcome)[keyof typeof ScreenOutcome]
-/** Why nothing was read, typed or clicked: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; the turn is over; there is nothing to click at the spot; something else is written on it; another app is in front, or it is Nessa; it changed before the click; this ask has had its click, or was stopped; the person stopped it; they did not answer; or the card did not show. */
+/** Why nothing was read, typed or clicked: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; the turn is over; there is nothing to click at the spot; something else is written on it; another app is in front, or it is Nessa; it changed before the click; this ask has had its click, or was stopped; the person stopped it; they did not answer; or the card did not show; a spot on the screen was named before a picture was taken in this turn; or no picture could be taken. */
 export const ScreenRefusal = {
   NotAllowed: "not_allowed",
   NoField: "no_field",
@@ -656,9 +667,11 @@ export const ScreenRefusal = {
   Stopped: "stopped",
   NotAnswered: "not_answered",
   NotShown: "not_shown",
+  LookFirst: "look_first",
+  NotPictured: "not_pictured",
 } as const
 export type ScreenRefusal = (typeof ScreenRefusal)[keyof typeof ScreenRefusal]
-/** The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither. Any answer to a click carries what was found, if anything was. */
+/** The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, looked carries the picture, refused carries its code, and unsure carries none of them. Any answer to a click carries what was found, if anything was. */
 export interface WindowAnswerScreenParams {
   /** Stable action identifier; a request is settled by its first answer only. */
   requestId: string
@@ -672,8 +685,10 @@ export interface WindowAnswerScreenParams {
   code?: ScreenRefusal
   /** What was found, for a click. */
   click?: ScreenClicked
+  /** The picture taken, for looked. */
+  picture?: ScreenPicture
 }
-/** The answer to window.answerScreen: whether an agent was still waiting for it. */
+/** The answer to window.answerScreen: whether the agent got what was answered. It is false when nobody waited any more, and for a picture that could not be handed on. */
 export interface WindowAnswerScreenResult {
   /** False when the request was not this connection's to answer, was answered already, or nobody waits for it now. */
   settled: boolean
@@ -1266,3 +1281,62 @@ export const BookmarkStepKind = {
   Delete: "delete",
 } as const
 export type BookmarkStepKind = (typeof BookmarkStepKind)[keyof typeof BookmarkStepKind]
+/** A chat the person set aside. It is due once untilMs has passed; the gateway sends nothing at that moment. */
+export interface Reminder {
+  /** The chat. */
+  sessionId: string
+  /** When the person wants to see it again, in milliseconds since 1970. Left out when they gave no time. */
+  untilMs?: number
+}
+/** Why reminders.set changed nothing. reminder_session_not_found: no such chat, or not one the caller may read. reminders_full: 500 chats are set aside. */
+export const ReminderErrorCode = {
+  ReminderSessionNotFound: "reminder_session_not_found",
+  RemindersFull: "reminders_full",
+} as const
+export type ReminderErrorCode = (typeof ReminderErrorCode)[keyof typeof ReminderErrorCode]
+/** List the chats the caller set aside (reminders.list). */
+export interface RemindersListParams {}
+/** The chats the caller set aside. */
+export interface RemindersListResult {
+  /** The revision of the whole list. 0 before anything was kept. */
+  revision: number
+  /** The chats set aside, the longest ago first. */
+  items: Reminder[]
+}
+/** Follow the chats the caller set aside: what reminders.list answers, told whole at once and each time it changes. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface RemindersFollowParams {
+  followId: FollowId
+}
+/** The chats the caller set aside, as they are now. */
+export interface RemindersFollowed {
+  /** The revision of the whole list. 0 before anything was kept. */
+  revision: number
+  /** The chats set aside, the longest ago first. */
+  items: Reminder[]
+}
+/** Set a chat aside (reminders.set). One that is set aside already gets the new time. It is cleared by itself when the caller writes in the chat, and when the chat is deleted. */
+export interface RemindersSetParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The chat, one the caller may read. */
+  sessionId: string
+  /** When to be reminded, in milliseconds since 1970. Leave it out to set the chat aside with no time. */
+  untilMs?: number
+}
+/** The chat is set aside. */
+export interface RemindersSetResult {
+  /** The revision now. */
+  revision: number
+}
+/** Bring a chat back (reminders.delete). A yes too when it was not set aside. */
+export interface RemindersDeleteParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The chat. */
+  sessionId: string
+}
+/** The chat is not set aside. */
+export interface RemindersDeleteResult {
+  /** The revision now. */
+  revision: number
+}

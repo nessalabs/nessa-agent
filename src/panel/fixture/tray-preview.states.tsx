@@ -43,3 +43,21 @@ export const AutoAccessQuestion = {
 export const FullAccessQuestion = {
   render: page("/tray-preview.html?permission=full", { height: 520, ready: "main" }),
 }
+export const OpenCards = {
+  render: page("/tray-preview.html?quiet&open=many", { height: 760, ready: "main" }),
+}
+export const TwoOpenCards = {
+  render: page("/tray-preview.html?quiet&open=two", { height: 760, ready: "main" }),
+}
+export const WeatherRain = {
+  render: page("/tray-preview.html?weather=rain", { height: 520, ready: "main" }),
+}
+export const WeatherOver = {
+  render: page("/tray-preview.html?weather=over", { height: 520, ready: "main" }),
+}
+export const FlightInTheAir = {
+  render: page("/tray-preview.html?weather=air", { height: 520, ready: "main" }),
+}
+export const FlightLanded = {
+  render: page("/tray-preview.html?weather=landed", { height: 520, ready: "main" }),
+}

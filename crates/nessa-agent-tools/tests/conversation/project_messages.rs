@@ -151,7 +151,12 @@ async fn spec_steer_002_a_project_whose_lead_is_off_has_no_lead_to_message_it() 
     project
         .fixture
         .service
-        .set_channel_coordinator(&caller("person", "switch"), project.channel.id(), false)
+        .set_channel_switch(
+            &caller("person", "switch"),
+            project.channel.id(),
+            nessa_conversation::domain::ChannelSwitch::Coordinator,
+            false,
+        )
         .await
         .unwrap();
     let refused = project.sends(&lead, &page, json!({})).await;
@@ -185,7 +190,12 @@ async fn spec_steer_002_a_lead_switched_off_during_its_call_sends_nothing() {
         .await
         .unwrap();
     service
-        .set_channel_coordinator(&caller("person", "switch"), project.channel.id(), false)
+        .set_channel_switch(
+            &caller("person", "switch"),
+            project.channel.id(),
+            nessa_conversation::domain::ChannelSwitch::Coordinator,
+            false,
+        )
         .await
         .unwrap();
     let before = project.received(&page).await.len();

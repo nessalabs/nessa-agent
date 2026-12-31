@@ -359,6 +359,7 @@ export interface ChannelSource {
   create(draft: ChannelDraft, requestId: string): Promise<Channel>
   readonly issueSources?: boolean
   setDefaults?(channelId: string, model: ModelRef, requestId: string): Promise<Channel>
+  setOwnBranches?(channelId: string, on: boolean, requestId: string): Promise<Channel>
   stepAgents?(channelId: string): Promise<readonly StepAgent[]>
   setStepAgents?(
     channelId: string,

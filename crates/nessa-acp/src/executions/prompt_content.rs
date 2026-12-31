@@ -23,7 +23,8 @@
 use super::press_text::{press_text, PRESS_TEXT_BYTES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_agent_domain::agent_execution::prompts::{
-    ArtifactShown, CarriedHistory, ImageReference, MessageSender, NoteAuthor, UserMessage,
+    ArtifactShown, CarriedHistory, ImageReference, MessageSender, NoteAuthor, TurnOffer,
+    UserMessage,
 };
 use nessa_agent_ports::agent_execution::{
     agents::AgentError,
@@ -171,6 +172,7 @@ pub(crate) fn fits_one_frame(
         + artifact
         + press
         + person_words
+        + OFFER_BYTES
         + text
         + images
         + files
@@ -337,6 +339,9 @@ fn artifact_text(message: &UserMessage) -> Option<String> {
     }
     Some(format!("{ARTIFACT_PREAMBLE}{entry}"))
 }
+
+/// Room for the longest offer, which is known only once its turn is given.
+const OFFER_BYTES: u64 = TEXT_BLOCK_BYTES + 2 + 2 * TurnOffer::MAX_BYTES as u64;
 
 const AGENT_ORIGIN_PREAMBLE: &str = "Agent-authored input (source identity, not owner authority): ";
 const PLUGIN_ORIGIN_PREAMBLE: &str =
@@ -506,9 +511,9 @@ const APP_CONTEXT_ENTRY_SYNTAX: &str =
 /// [`UserMessage::MAX_FILES`] resource links, each with its URI's quotes and
 /// [`FILE_URI_SCHEME`] and its label's quotes.
 ///
-/// Content is everything a message's sender chooses, and the notes the turn
-/// takes: the text, each image's base64, each app's server, tool, tool call,
-/// text and structured content, each file's path and name, and each note's
+/// An offer is counted here at its longest. Content is everything a message's
+/// sender chooses, and the notes the turn takes: the text, each image's
+/// base64, each app's server, tool, tool call, text and structured content, each file's path and name, and each note's
 /// surface, about kind and key, and text, and each carried turn's text and agent identity, as well
 /// as the current input's agent identity, and an asked artifact's quote,
 /// name and media type, with whatever escaping they take. A host
@@ -536,6 +541,7 @@ pub(crate) const LARGEST_MESSAGE_SYNTAX_BYTES: u64 = REQUEST_ALLOWANCE_BYTES
     + (json_string_bytes(ARTIFACT_PREAMBLE) - 2)
     + (json_string_bytes(ARTIFACT_ENTRY_SYNTAX) - 2)
     + 2 * nessa_agent_domain::agent_execution::prompts::ArtifactId::TEXT_BYTES as u64
+    + OFFER_BYTES
     + (TEXT_BLOCK_BYTES + 2)
     + PRESS_TEXT_BYTES
     + (TEXT_BLOCK_BYTES + 2)
@@ -743,7 +749,7 @@ pub(crate) fn content_blocks(
             "resolved image blocks do not match the message".into(),
         ));
     }
-    let mut blocks = Vec::with_capacity(9 + images.blocks.len() + message.files().len());
+    let mut blocks = Vec::with_capacity(10 + images.blocks.len() + message.files().len());
     if let Some(history) = history_text(message) {
         blocks.push(json!({"type":"text","text":history}));
     }
@@ -767,6 +773,9 @@ pub(crate) fn content_blocks(
     }
     if let Some(words) = person_words_text(message) {
         blocks.push(json!({"type":"text","text":words}));
+    }
+    if let Some(offer) = message.offer() {
+        blocks.push(json!({"type":"text","text":offer.text()}));
     }
     if let Some(text) = message.text() {
         blocks.push(json!({"type":"text","text":text.as_str()}));

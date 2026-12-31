@@ -75,10 +75,11 @@ pub struct WindowChanged {
     pub changed: bool,
 }
 
+#[async_trait]
 pub trait WindowPlace: Send + Sync {
     fn publish(&self, id: &str, revision: u64, window: Option<WorkspaceWindow>) -> WindowPublished;
     fn answer(&self, window_id: &str, command: u64, answer: Answered) -> bool;
-    fn answer_screen(&self, command: u64, answer: ScreenAnswer) -> bool;
+    async fn answer_screen(&self, caller: &Caller, command: u64, answer: ScreenAnswer) -> bool;
 }
 
 pub struct OpenedPlace {
@@ -231,7 +232,7 @@ impl Handle<WindowAnswerScreen> for WindowsArea {
         let command = params.command_id;
         let answer = screen_answered(params).ok_or_else(unreadable)?;
         Ok(WindowAnswerScreenResult {
-            settled: place.answer_screen(command, answer),
+            settled: place.answer_screen(caller, command, answer).await,
         })
     }
 }

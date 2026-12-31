@@ -1,17 +1,11 @@
 import { artifactBounds } from "@nessa/client/internal"
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react"
+import { useCallback, useContext, useMemo, useState, type ReactNode } from "react"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import { storedPreference } from "../../adapters/stored-preference"
 import { ProjectFolder } from "../../ui/folder/project-folder"
 import { DesktopIcon } from "../../ui/icons"
+import { useTyped } from "../../ui/use-typed"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import {
   useWorkspaceDispatch,
@@ -74,13 +68,10 @@ export function useTypedQuery(
   question: LibraryQuestion,
   onQuestion: (question: LibraryQuestion) => void,
 ): readonly [string, (typed: string) => void] {
-  const [typed, setTyped] = useState(question.query)
-  useEffect(() => {
-    if (typed === question.query) return
-    const wait = setTimeout(() => onQuestion({ ...question, query: typed }), 180)
-    return () => clearTimeout(wait)
-  }, [typed, question, onQuestion])
-  return [typed, setTyped]
+  return useTyped(
+    question.query,
+    useCallback((query) => onQuestion({ ...question, query }), [question, onQuestion]),
+  )
 }
 
 export function useRowActions(

@@ -78,6 +78,7 @@ export interface HostCommands {
   flush_compositor: { args: undefined; result: void; role: "both" }
   desktop_zoom: { args: { zoom: number }; result: void; role: "nessa" }
   open_nessa_app: { args: undefined; result: void; role: "panel" }
+  panel_use_changed: { args: { inUse: boolean }; result: void; role: "panel" }
   record_window_failure: {
     args: { failure: { message: string; details: string } }
     result: void
@@ -269,6 +270,16 @@ export interface HostCommands {
   ask_picture: { args: { id: number }; result: ArrayBuffer; role: "panel" }
   ask_taken: { args: { id: number }; result: void; role: "panel" }
   screen_begin: { args: { ask: number; turn: string }; result: void; role: "panel" }
+  screen_open: {
+    args: { turn: string }
+    result: { app: string; near: HostPoint } | null
+    role: "panel"
+  }
+  screen_look: {
+    args: { turn: string; near: HostPoint }
+    result: ArrayBuffer
+    role: "panel"
+  }
   screen_carry: { args: { from: string; to: string }; result: void; role: "panel" }
   screen_over: { args: { turn: string }; result: void; role: "panel" }
   screen_read: { args: { turn: string }; result: HostScreenAnswer; role: "panel" }

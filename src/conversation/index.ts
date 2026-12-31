@@ -12,7 +12,7 @@ export {
   UNNAMED_PERSON,
 } from "./model"
 export { ConversationNotification } from "./ui/conversation-notification"
-export { ConversationQueue } from "./ui/conversation-queue"
+export { OpenCards } from "./ui/open-cards"
 export { ConversationList } from "./ui/conversation-list"
 export { commandErrorCleared } from "./adapters/store/history"
 export { Transcript } from "./ui/transcript"
@@ -26,6 +26,8 @@ export { agentFileRenderers } from "./ui/agent-file-renderers"
 export { UsageLimitCard } from "./ui/usage-limit-card"
 export { AgentViewCard } from "./ui/agent-view"
 export { stackWhenCrowded } from "./ui/view-actions"
+export { AnsweredCard } from "./ui/answered-card"
+export type { AnsweredAsk } from "./model/answered-ask"
 export { KeyAskCard } from "./ui/key-ask"
 export { MessageEditsProvider, useArrival, usePressedTurns } from "./ui/message-edits"
 export { OpenNessa } from "./ui/open-nessa"
@@ -87,9 +89,10 @@ export {
   type UploadingClient,
 } from "./adapters/gateway/stage-image"
 export { sha256Digest } from "./adapters/browser/sha256"
-export { AttachmentStagingError } from "./application/ports"
+export { AttachmentStagingError, isNotAdmitted } from "./application/ports"
 export { monotonicWallClock } from "./adapters/browser/wall-clock"
 export {
+  type ConversationEffects,
   HeldFileReadError,
   type HeldFileReader,
   type HeldFileSaver,
@@ -179,14 +182,26 @@ export {
 export { ConversationTabMenu, ConversationDetails } from "./ui/conversation-details"
 export type { ApprovalMode, ApprovalModeChoice, ConversationSelection } from "./model"
 export { restoreConversations, takeBackWork, workToHold } from "./adapters/store/slice"
-export { readHeldWork } from "./application/held-work"
+export { readHeldWork, wouldLoseWork } from "./application/held-work"
 export {
   AgentPagesProvider,
   type AgentPages,
   type PageFrame,
   type PageLeft,
   type PageReader,
-} from "./ui/page-card"
+} from "./ui/use-live-page"
+export { PullChecksProvider, type ReadsPullChecks } from "./ui/pull-checks-card"
+export { createPullChecks, type PullChecks } from "./application/pull-checks"
+export { readPull } from "./adapters/gateway/pull-checks"
+export { pullFreshMs, type PullRead } from "./model/pull-checks"
+export { KeptPageView } from "./ui/kept-page"
+export { useKeptPages } from "./ui/use-kept-pages"
+export {
+  createKeptPages,
+  type KeptPage,
+  type KeptPages,
+  type KeptPagesSource,
+} from "./application/kept-pages"
 export {
   createLivePage,
   type DrawAnswer,
@@ -253,6 +268,7 @@ export {
   spoken,
   type Said,
 } from "./model/said"
+export { withoutMarkers } from "./model/answer-markers"
 export { bidiControls } from "./model/bidi-controls.mjs"
 export { Saying } from "./ui/saying"
 export {
@@ -260,8 +276,7 @@ export {
   jsonObject,
   lineDelta,
   mcpInput,
-  nessaShellNames,
-  reasonIn,
+  shellReason,
 } from "./model/tool-input"
 export { offeredChoices } from "./model/permission-choices"
 export { PermissionQuestion } from "./ui/permission-question"

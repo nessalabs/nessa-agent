@@ -48,7 +48,7 @@ rights.
 | `artifacts` | `artifacts.read` | `get`, `list`, `listComments`, `listReplies`, `listVersions`, `read` |
 | `records` | `records.change` | `delete`, `set` |
 | `records` | `records.read` | `get`, `list` |
-| `projects` | `projects.change` | `packFolder`, `readFolderPack`, `setCoordinator`, `setDefaults` |
+| `projects` | `projects.change` | `packFolder`, `readFolderPack`, `setCoordinator`, `setOwnBranches`, `setDefaults` |
 | `projects` | `projects.change.everywhere` | `create` |
 | `projects` | `projects.read` | `getIcon`, `list`, `listRules` |
 | `window` | `terminals.change.everywhere` | `closeTerminal`, `openTerminal`, `renameTerminal`, `writeTerminal` |

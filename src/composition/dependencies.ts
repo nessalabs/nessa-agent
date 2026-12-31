@@ -1,4 +1,8 @@
 import { FOLLOW_RETRY_MS, gatewayEffects } from "../conversation/adapters/gateway/effects"
+import { gatewayKeptPages } from "../conversation/adapters/gateway/kept-pages"
+import { panelPullPlace } from "./pull-place"
+import { createPullChecks } from "../conversation"
+import { monotonicElapsed } from "../clock"
 import { followAgentChoices } from "../panel/adapters/agent-choices"
 import { createAttachmentResources } from "../panel/adapters/attachment-resources"
 import { sha256Digest } from "../conversation/adapters/browser/sha256"
@@ -84,10 +88,17 @@ export function createDependencies(
     neverListed,
     retryAfter,
   )
+  const followAgain = () =>
+    new Promise<void>((resolve) => setTimeout(resolve, FOLLOW_RETRY_MS))
   return {
+    pullChecks: {
+      checks: createPullChecks({ elapsed: monotonicElapsed(), after: retryAfter }),
+      placeOf: panelPullPlace(() => session.get()),
+    },
+    keptPages: gatewayKeptPages(() => session.get(), followAgain),
     followConversationChoices: followAgentChoices(
       () => session.get(),
-      () => new Promise((resolve) => setTimeout(resolve, FOLLOW_RETRY_MS)),
+      followAgain,
       chosenAgent,
       setupRecorded,
     ),

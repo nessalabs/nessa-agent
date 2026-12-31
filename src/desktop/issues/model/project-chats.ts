@@ -1,6 +1,7 @@
 import type { ComposerModel } from "../../model/composer-options"
 import { matchesSearch } from "../../workspace/model/session-groups"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
+import { phaseOf, type Reminders } from "../../reminders/model/reminders"
 
 export type ChatsSort = "activity" | "name" | "created"
 
@@ -11,7 +12,7 @@ export const chatsSorts: readonly { readonly id: ChatsSort; readonly label: stri
 ]
 
 export interface ChatsGroup {
-  readonly id: "coordinator" | "needs-you" | "working" | "earlier"
+  readonly id: "coordinator" | "due" | "needs-you" | "working" | "aside" | "earlier"
   readonly label: string
   readonly sessions: readonly SessionSummary[]
 }
@@ -29,6 +30,8 @@ const orders: Readonly<
   created: (a, b) => b.startedAt - a.startedAt || newest(a, b),
 }
 
+const noReminders: Reminders = new Map()
+
 export function chatsGroups(
   sessions: readonly SessionSummary[],
   {
@@ -37,25 +40,36 @@ export function chatsGroups(
     query,
     sort,
     models,
+    reminders = noReminders,
+    now = 0,
   }: {
     project: string
     lead: string | undefined
     query: string
     sort: ChatsSort
     models: readonly ComposerModel[]
+    reminders?: Reminders
+    now?: number
   },
 ): ChatsGroup[] {
   const order = orders[sort]
   const mine = sessions.filter(
     (session) => session.channelId === project && matchesSearch(session, query, models),
   )
-  const rest = mine.filter((session) => session.id !== lead)
+  const others = mine.filter((session) => session.id !== lead)
+  const rest = others.filter(({ id }) => phaseOf(reminders, id, now) === "none")
+  const time = ({ id }: SessionSummary) => reminders.get(id) ?? Infinity
+  const held = (phase: "aside" | "due") =>
+    others
+      .filter(({ id }) => phaseOf(reminders, id, now) === phase)
+      .sort((a, b) => (time(a) === time(b) ? newest(a, b) : time(a) - time(b)))
   const groups: ChatsGroup[] = [
     {
       id: "coordinator",
       label: "Coordinator",
       sessions: mine.filter((session) => session.id === lead),
     },
+    { id: "due", label: "Reminders", sessions: held("due") },
     {
       id: "needs-you",
       label: "Needs you",
@@ -66,6 +80,7 @@ export function chatsGroups(
       label: "Working",
       sessions: rest.filter((session) => session.status === "running").sort(newest),
     },
+    { id: "aside", label: "Set aside", sessions: held("aside") },
     {
       id: "earlier",
       label: "Earlier",

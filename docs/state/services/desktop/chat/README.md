@@ -23,6 +23,8 @@ diagramLinks:
   F9: "desktop-chat-answer-a-permission-question-in-the-panel"
   F10: "desktop-chat-edit-a-message-in-its-card"
   F11: "desktop-chat-answer-an-agents-question-in-the-panel"
+  F12: "desktop-chat-pull-checks-card"
+  F13: "desktop-chat-moving-picture"
 ---
 
 # Chat
@@ -62,6 +64,10 @@ flowchart TB
     Feature --> F10
     F11["Answer an agent's question in the panel"]
     Feature --> F11
+    F12["Watch a pull request's checks in its card"]
+    Feature --> F12
+    F13["Draw the moving picture behind a card"]
+    Feature --> F13
 ```
 
 ## Browse flows
@@ -71,6 +77,7 @@ flowchart TB
 - [Close, switch, reopen, and restore tabs](close-switch-reopen-and-restore-tabs.md)
 - [Compose and send the first message](compose-and-send-the-first-message.md)
 - [Dictate into the desktop composer](dictate-into-the-composer.md)
+- [Draw the moving picture behind a card](draw-the-moving-picture-behind-a-card.md)
 - [Edit a message in its card](edit-a-message-in-its-card.md)
 - [Find, archive, or delete a conversation](find-archive-or-delete-a-conversation.md)
 - [Read a conversation and watch the response](read-a-conversation-and-watch-the-response.md)
@@ -78,6 +85,7 @@ flowchart TB
 - [Rename a tab and inspect conversation details](rename-a-tab-and-inspect-conversation-details.md)
 - [Send and manage follow-ups](send-and-manage-follow-ups.md)
 - [Stop active and queued work](stop-active-and-queued-work.md)
+- [Watch a pull request's checks in its card](watch-a-pull-requests-checks-in-its-card.md)
 
 ## Model coverage
 

@@ -64,7 +64,7 @@ fn spec_chatsecret_001_a_key_is_not_asked_for_here() {
     assert_eq!(checked(ask).err().as_deref(), Some("view_kind"));
     assert_eq!(
         definition()["inputSchema"]["properties"]["kind"]["enum"],
-        json!(["message", "page"])
+        json!(["message", "page", "checks", "weather", "flight"])
     );
 }
 
@@ -77,11 +77,8 @@ fn a_body_past_the_records_bound_is_too_long() {
 
 #[test]
 fn spec_chatview_011_each_tool_shows_only_what_its_name_says() {
-    let [view, timer] = definitions();
-    assert_eq!(
-        (&view["name"], &timer["name"]),
-        (&json!("show_view"), &json!("set_timer"))
-    );
+    let names = definitions().map(|tool| tool["name"].clone());
+    assert_eq!(names, ["show_view", "set_timer", "show_number"]);
     let timer = json!({
         "kind": "timer",
         "timer": {"label": "Tea", "seconds": 60},
@@ -90,7 +87,7 @@ fn spec_chatview_011_each_tool_shows_only_what_its_name_says() {
     assert_eq!(checked(timer).err().as_deref(), Some("view_kind"));
     assert_eq!(
         definition()["inputSchema"]["properties"]["kind"]["enum"],
-        json!(["message", "page"])
+        json!(["message", "page", "checks", "weather", "flight"])
     );
 }
 
@@ -163,4 +160,120 @@ fn spec_chatview_020_an_agent_names_a_page_but_not_its_file() {
         checked(ask(&with_file)).err().as_deref(),
         Some("invalid_request")
     );
+}
+
+#[test]
+fn spec_chatview_035_an_agent_only_names_the_pull_request() {
+    let pull = json!({"repository": "nessalabs/nessa-agent", "number": 12});
+    let ask = |pull: &Value| json!({"kind": "checks", "checks": pull, "fallback": "Checks."});
+    assert!(matches!(checked(ask(&pull)), Ok(ViewWrite::Show(_))));
+    for (field, value) in [("title", json!("Fix")), ("passed", json!(14))] {
+        let mut told = pull.clone();
+        told[field] = value;
+        assert_eq!(
+            checked(ask(&told)).err().as_deref(),
+            Some("invalid_request")
+        );
+    }
+    for repository in [
+        "nessalabs",
+        "nessalabs/..",
+        "nessalabs/a/b",
+        "-a/b",
+        "a/b?c",
+    ] {
+        let unknown = json!({"repository": repository, "number": 12});
+        assert_eq!(
+            checked(ask(&unknown)).err().as_deref(),
+            Some("view_text"),
+            "{repository}"
+        );
+    }
+    let mut with_button = ask(&pull);
+    with_button["actions"] = json!([{"id": "merge", "label": "Merge", "answer": "Merge it."}]);
+    assert_eq!(checked(with_button).err().as_deref(), Some("view_action"));
+}
+
+#[test]
+fn spec_chatview_031_a_number_says_what_it_is_and_has_no_buttons() {
+    let rate = |more: Value| {
+        let mut facts = json!({"value": "3.7%", "label": "US annual inflation"});
+        let facts_of = facts.as_object_mut().unwrap();
+        facts_of.extend(more.as_object().unwrap().clone());
+        facts
+    };
+    let shown = |facts| match figure_checked(facts) {
+        Ok(ViewWrite::Show(body)) => body.as_str().to_owned(),
+        _ => panic!("a number is shown"),
+    };
+    let sourced = json!({"period": "November 2026", "source": "Bureau of Labor Statistics"});
+    assert!(shown(rate(json!({}))).contains("\"US annual inflation: 3.7%\""));
+    assert!(shown(rate(json!({"label": " US annual inflation\n"})))
+        .contains("\"US annual inflation: 3.7%\""));
+    assert!(shown(rate(sourced))
+        .contains("US annual inflation: 3.7%, November 2026, Bureau of Labor Statistics"));
+    assert!(matches!(
+        figure_checked(rate(json!({"viewId": VIEW, "ifRevision": 1}))),
+        Ok(ViewWrite::Change { if_revision: 1, .. })
+    ));
+    for (more, code) in [
+        (json!({"actions": []}), "invalid_request"),
+        (json!({"end": true}), "invalid_request"),
+        (json!({"viewId": VIEW}), "invalid_request"),
+        (json!({"period": null}), "invalid_request"),
+        (json!({"value": "9".repeat(25)}), "view_text"),
+        (json!({"label": "x".repeat(61)}), "view_text"),
+        (json!({"source": " "}), "view_text"),
+    ] {
+        assert_eq!(
+            figure_checked(rate(more.clone())).err().as_deref(),
+            Some(code),
+            "{more}"
+        );
+    }
+    let elsewhere = json!({"kind": "figure", "figure": rate(json!({})), "fallback": "3.7%"});
+    assert_eq!(checked(elsewhere).err().as_deref(), Some("view_kind"));
+}
+
+#[test]
+fn spec_chatview_037_the_tool_and_the_wire_take_the_same_weather_and_flight() {
+    let wire: Value = serde_json::from_str(include_str!(
+        "../../../../protocol/product/areas/sessions/schema.json"
+    ))
+    .unwrap();
+    fn limits(at: &Value) -> Value {
+        match at {
+            Value::Object(fields) => fields
+                .iter()
+                .filter(|(name, _)| match name.as_str() {
+                    "description" | "x-utf8MaxBytes" => false,
+                    "minLength" | "maxLength" => !fields.contains_key("pattern"),
+                    _ => true,
+                })
+                .map(|(name, value)| (name.clone(), limits(value)))
+                .collect(),
+            other => other.clone(),
+        }
+    }
+    fn whole(wire: &Value, at: &Value) -> Value {
+        if let Some(name) = at.get("$ref").and_then(Value::as_str) {
+            let name = name.trim_start_matches("#/$defs/");
+            return whole(wire, &wire["$defs"][name]);
+        }
+        match at {
+            Value::Object(fields) => fields
+                .iter()
+                .map(|(name, value)| (name.clone(), whole(wire, value)))
+                .collect(),
+            other => other.clone(),
+        }
+    }
+    let tool = definition();
+    for (name, shape) in [("weather", "SessionWeather"), ("flight", "SessionFlight")] {
+        assert_eq!(
+            limits(&whole(&wire, &wire["$defs"][shape])),
+            limits(&tool["inputSchema"]["properties"][name]),
+            "{name}"
+        );
+    }
 }

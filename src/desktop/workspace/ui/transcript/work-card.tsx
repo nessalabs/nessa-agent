@@ -1,6 +1,7 @@
 import { Button } from "@nessa-ui/react/button"
 import { DiffCounts } from "@nessa-ui/react/diff-file"
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
+import { notRunning, troubleWords } from "../../../services/model/run-app"
 import { DesktopIcon } from "../../../ui/icons"
 import { openView, setChangesMode } from "../../adapters/store/commands"
 import { useWorkspaceDispatch } from "../../adapters/store/hooks"
@@ -13,6 +14,7 @@ import {
 } from "../../model/chat-work"
 import { useChanges, type Changes } from "../chrome/changes-source"
 import { useWork } from "../chrome/work-source"
+import { RunApp } from "./run-app"
 import { filesInTheWay, refusalWords, standing } from "./work-words"
 import "./work-card.css"
 
@@ -25,6 +27,7 @@ export function WorkCard({ sessionId }: { sessionId: string }) {
     if (work && changes && counted.current !== told) changes.refresh()
     counted.current = told
   }, [work, told, changes])
+  const [app, setApp] = useState(notRunning)
   const acts = useRef<HTMLDivElement>(null)
   const pressed = useRef<WorkChange | null>(null)
   const press = (asked: WorkChange) => {
@@ -39,7 +42,7 @@ export function WorkCard({ sessionId }: { sessionId: string }) {
     if (focused !== null && focused !== document.body) return
     const left =
       acts.current?.querySelector<HTMLElement>(again) ??
-      acts.current?.querySelector<HTMLElement>("button")
+      acts.current?.querySelector<HTMLElement>("button[data-chat-work-asks]")
     left?.focus({ preventScroll: true })
   }, [doing, over, latest])
   if (isWorking || work === null || !hasWork(state)) return null
@@ -55,6 +58,7 @@ export function WorkCard({ sessionId }: { sessionId: string }) {
       <div className="work-card-row">
         <Standing state={state} changes={changes} sessionId={sessionId} />
         <div className="work-card-acts" ref={acts}>
+          <RunApp key={sessionId} sessionId={sessionId} app={app} setApp={setApp} />
           {work.canUndo || doing === "undo" ? (
             <Button
               variant="tinted"
@@ -80,6 +84,14 @@ export function WorkCard({ sessionId }: { sessionId: string }) {
         </div>
       </div>
       <div role="status">
+        {app.wait || app.asks ? (
+          <span className="sr-only">
+            {app.wait ? "Starting the app" : "Asking the agent"}
+          </span>
+        ) : null}
+        {app.trouble ? (
+          <p className="work-card-app">{troubleWords(app.trouble)}</p>
+        ) : null}
         {refused ? (
           <Refused refusal={refused} into={work.into} />
         ) : isAdded(state) ? (

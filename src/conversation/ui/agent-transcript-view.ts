@@ -5,6 +5,7 @@ import {
   type Turn,
 } from "@nessalabs/agent-stream/transcript"
 import type { SkippedAsk } from "../model/skipped-ask"
+import { toolInputShown, toolWords, type CalledTool } from "../model/tool-input"
 
 export type AgentToolView = {
   callId: string
@@ -27,11 +28,21 @@ export type AgentTurnContentView = {
   running?: boolean
   notice?: string
   skipped?: SkippedAsk
+  questionNotice?: string
 }
 function rawText(raw: JsonValue, key: string): string {
   if (raw === null || Array.isArray(raw) || typeof raw !== "object") return ""
   if (!Object.hasOwn(raw, key)) return ""
   return typeof raw[key] === "string" ? raw[key] : ""
+}
+function calledOn(raw: JsonValue): Pick<CalledTool, "mcp"> {
+  if (raw === null || Array.isArray(raw) || typeof raw !== "object") return {}
+  if (!Object.hasOwn(raw, "mcp")) return {}
+  const mcp = raw.mcp ?? null
+  const server = rawText(mcp, "server")
+  const tool = rawText(mcp, "tool")
+  const argumentsJson = rawText(mcp, "argumentsJson")
+  return server && tool ? { mcp: { server, tool, argumentsJson } } : {}
 }
 type ExecutionMetadata = {
   sourceTurnId: string
@@ -47,6 +58,7 @@ function nullableRawText(raw: Record<string, JsonValue>, key: string): string | 
 function noticeContentKey(kind: string, id: string): string {
   if (kind === "hook") return `notice:hook:${id}`
   if (kind === "deadline") return `notice:deadline:${id}`
+  if (kind === "question") return `notice:question:${id}`
   return `notice:${id}`
 }
 function localNotice(
@@ -59,7 +71,8 @@ function localNotice(
   if (!Object.hasOwn(value, "id") || !Object.hasOwn(value, "text")) return undefined
   if (typeof value.id !== "string" || typeof value.text !== "string") return undefined
   const kind =
-    Object.hasOwn(value, "kind") && (value.kind === "hook" || value.kind === "deadline")
+    Object.hasOwn(value, "kind") &&
+    (value.kind === "hook" || value.kind === "deadline" || value.kind === "question")
       ? value.kind
       : "review"
   const skipped = Object.hasOwn(value, "skipped")
@@ -164,9 +177,17 @@ export function agentTurnView(
     if (payload.type !== "tool_call_started" || toolsByCallId.has(payload.callId))
       continue
     const result = transcript.resultByCallId.get(payload.callId)
+    const input =
+      rawText(raw, "input") ||
+      (typeof payload.input === "string"
+        ? payload.input
+        : payload.input === null
+          ? ""
+          : JSON.stringify(payload.input, null, 2))
+    const called = { title: payload.title, input, ...calledOn(raw) }
     toolsByCallId.set(payload.callId, {
       callId: payload.callId,
-      title: payload.title,
+      title: toolWords(called),
       kind: payload.kind,
       status: result
         ? result.isError
@@ -179,13 +200,7 @@ export function agentTurnView(
             : transcript.abandonedCallIds.has(payload.callId)
               ? "stopped"
               : rawText(raw, "status") || "running",
-      input:
-        rawText(raw, "input") ||
-        (typeof payload.input === "string"
-          ? payload.input
-          : payload.input === null
-            ? ""
-            : JSON.stringify(payload.input, null, 2)),
+      input: toolInputShown(called),
       details: result?.text ?? rawText(raw, "details"),
     })
   }
@@ -240,6 +255,7 @@ export function agentTurnView(
           key: noticeContentKey(notice.kind, notice.id),
           notice: notice.text,
           ...(notice.skipped ? { skipped: notice.skipped } : {}),
+          ...(notice.kind === "question" ? { questionNotice: notice.id } : {}),
         })
       }
     }

@@ -79,7 +79,7 @@ import {
   type MachineSetup,
 } from "../../model/machine-setup"
 import type { ModelControl } from "../../model/model-choice"
-import { askedReason } from "../../../../conversation"
+import { askedReason, withoutMarkers } from "../../../../conversation"
 import { toolStep } from "./gateway-steps"
 import { gatewayToolWidget } from "./tool-widget"
 
@@ -202,6 +202,7 @@ export function channelFrom(wire: WireChannel, catalog?: AgentsListResult): Chan
       ? { coordinatorConversationId: wire.coordinatorSessionId }
       : {}),
     coordinatorOn: wire.coordinatorOn,
+    ownBranches: wire.ownBranches,
   }
   const place = {
     place: {
@@ -574,6 +575,14 @@ function inputParts(
   ]
 }
 
+const withoutMarkerLines = (parts: readonly Part[], writing: boolean): readonly Part[] =>
+  parts.flatMap((part, index): Part[] => {
+    if (part.kind !== "text") return [part]
+    const text = withoutMarkers(part.text, writing && index === parts.length - 1)
+    if (text === part.text) return [part]
+    return text.trim() ? [{ ...part, text }] : []
+  })
+
 interface AnswerPiece {
   readonly id: string
   readonly joined: readonly (readonly SessionView["messages"][number][])[]
@@ -794,7 +803,8 @@ export function transcriptFrom(
           runs.push({ id: replyId(latest.turnId), joined: before, parts })
         }
         for (const part of run.parts) {
-          if (part.kind === "text" || part.kind === "local_notice") {
+          if (part.answered) parts.push({ kind: "answered", ask: part.answered })
+          else if (part.kind === "text" || part.kind === "local_notice") {
             const last = parts.length > attemptStart ? parts[parts.length - 1] : undefined
             if (
               part.kind === "text" &&
@@ -857,7 +867,7 @@ export function transcriptFrom(
     const answered =
       planned !== undefined ||
       views.length > 0 ||
-      runs.some((run) => run.parts.length > 0)
+      runs.some((run) => withoutMarkerLines(run.parts, working).length > 0)
     if (user.parts.length > 0)
       messages.push(marked && !answered ? { ...user, ...marked } : user)
     else if (marked && !answered)
@@ -880,14 +890,15 @@ export function transcriptFrom(
       const ends =
         last &&
         (planned !== undefined || views.length > 0 || (answered && marked !== undefined))
-      if (run.parts.length === 0 && !ends) continue
+      const shown = withoutMarkerLines(run.parts, working && last)
+      if (shown.length === 0 && !ends) continue
       messages.push({
         id: run.id,
         ...retriedAs,
         role: "agent",
         at: seen(run.id),
         turn: first.turn,
-        parts: run.parts,
+        parts: shown,
         ...(ready ? { setup: ready } : {}),
         ...(working && (last || run.parts.some(partActive))
           ? { working: true as const }
@@ -901,7 +912,10 @@ export function transcriptFrom(
       })
       ready = undefined
     }
-    if (working && (view.postsOnly || parts[parts.length - 1]?.kind !== "text"))
+    if (
+      working &&
+      (view.postsOnly || withoutMarkerLines(parts, true).at(-1)?.kind !== "text")
+    )
       activity = { label: lastTool?.title || "Thinking", since: seen(input) }
   }
   for (const chain of chains) {

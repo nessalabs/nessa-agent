@@ -62,6 +62,10 @@ has something the person has to see. Its card has no countdown, is not pushed
 out by later failures, stays such a card when the failure repeats (the store's tests), and tells
 whoever raised it once the person closes it.
 
+Two cards here are not failures: a chat set aside, with Undo, and a reminder that
+is due, which stays as a card with `seen` does
+([reminders](../../../../design/features/desktop/chat-reminders.md)).
+
 ## Who owns what
 
 | Fact | Owner | How others learn it |

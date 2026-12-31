@@ -106,13 +106,10 @@ fn rename_request<S: RecordText>(state: &RecordState<S>, title: &S, initiator: &
     };
     let mut renamed = state.clone();
     renamed.pending = Some(pending.clone());
-    write_title(
-        renamed,
-        &file.title,
-        title,
-        initiator,
-        vec![Effect::Pending(Some(pending)), ask],
-    )
+    let mut effects = Vec::with_capacity(5);
+    effects.push(Effect::Pending(Some(pending)));
+    effects.push(ask);
+    write_title(renamed, &file.title, title, initiator, effects)
 }
 
 fn rename_ask<S: RecordText>(title: &S) -> Effect<S> {
@@ -134,17 +131,15 @@ fn write_title<S: RecordText>(
     if let Some(row) = state.row.as_mut() {
         row.title = title.clone();
     }
-    effects.extend([
-        Effect::WriteTitle(title.clone()),
-        audit(
-            ResumeFact::Title,
-            ResumeCause::Person,
-            initiator.clone(),
-            previous.clone(),
-            title.clone(),
-        ),
-        Effect::ShowTitle(title.clone()),
-    ]);
+    effects.push(Effect::WriteTitle(title.clone()));
+    effects.push(audit(
+        ResumeFact::Title,
+        ResumeCause::Person,
+        initiator.clone(),
+        previous.clone(),
+        title.clone(),
+    ));
+    effects.push(Effect::ShowTitle(title.clone()));
     next(state, effects)
 }
 
@@ -159,7 +154,13 @@ fn rename_accepted<S: RecordText>(state: &RecordState<S>, title: &S, initiator: 
     }
     if let Some(file) = state.file.as_ref().filter(|_| state.retention.retained) {
         if file.title != *title {
-            return write_title(state.clone(), &file.title, title, initiator, Vec::new());
+            return write_title(
+                state.clone(),
+                &file.title,
+                title,
+                initiator,
+                Vec::with_capacity(3),
+            );
         }
     }
     show_title(state, title)
@@ -330,16 +331,15 @@ fn drop_file_keep_pending<S: RecordText>(
     }
     let mut next_state = state.clone();
     next_state.file = None;
-    let mut effects = vec![
-        Effect::RemoveFile,
-        audit(
-            ResumeFact::Forget,
-            cause,
-            initiator.clone(),
-            S::from_static("saved"),
-            S::from_static("gone"),
-        ),
-    ];
+    let mut effects = Vec::with_capacity(3);
+    effects.push(Effect::RemoveFile);
+    effects.push(audit(
+        ResumeFact::Forget,
+        cause,
+        initiator.clone(),
+        S::from_static("saved"),
+        S::from_static("gone"),
+    ));
     if drop_memory && state.row.is_some() {
         if let Some(row) = next_state.row.as_mut() {
             row.saved_memory = false;
@@ -432,7 +432,7 @@ fn resume_off<S: RecordText>(state: &RecordState<S>, initiator: &S, cause: Resum
     if let Some(row) = disabled.row.as_mut() {
         row.saved_memory = false;
     }
-    let mut effects = Vec::new();
+    let mut effects = Vec::with_capacity(4);
     if state.file.is_some() {
         effects.push(Effect::RemoveFile);
         effects.push(audit(
@@ -622,17 +622,16 @@ fn forget_now<S: RecordText>(
     let mut forgotten = state.clone();
     forgotten.file = None;
     forgotten.pending = None;
-    let mut effects = vec![
-        Effect::RemoveFile,
-        Effect::Pending(None),
-        audit(
-            ResumeFact::Forget,
-            cause,
-            initiator.clone(),
-            S::from_static("saved"),
-            S::from_static("gone"),
-        ),
-    ];
+    let mut effects = Vec::with_capacity(4);
+    effects.push(Effect::RemoveFile);
+    effects.push(Effect::Pending(None));
+    effects.push(audit(
+        ResumeFact::Forget,
+        cause,
+        initiator.clone(),
+        S::from_static("saved"),
+        S::from_static("gone"),
+    ));
     if drop_memory && state.row.is_some() {
         if let Some(row) = forgotten.row.as_mut() {
             row.saved_memory = false;
@@ -649,7 +648,8 @@ fn clear_pending<S: RecordText>(
 ) -> Step<S> {
     let mut cleared = state.clone();
     cleared.pending = None;
-    let mut effects = vec![Effect::Pending(None)];
+    let mut effects = Vec::with_capacity(3);
+    effects.push(Effect::Pending(None));
     if let Some(audit_effect) = audit_effect {
         effects.push(audit_effect);
     }

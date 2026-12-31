@@ -31,6 +31,7 @@ const screenLimits = {
     MAX_ROW_CHARS: ["TripRow/text/maxLength"],
     MAX_NAME_CHARS: ["ScreenAction/name/maxLength", "ScreenClicked/name/maxLength"],
     MAX_REASON_CHARS: ["ScreenAction/reason/maxLength"],
+    MAX_PICTURE_BYTES: ["ScreenPicture/size/maximum"],
     MAX_TIME_CHARS: ["TripRow/time/maxLength", "TripRow/note/maxLength"],
   },
   u32: {
@@ -44,6 +45,7 @@ const screenLimits = {
 const hostScreenLimits = {
   usize: {
     MAX_CLICK_NAME_CHARS: screenLimits.usize.MAX_NAME_CHARS,
+    MAX_PICTURE_BYTES: screenLimits.usize.MAX_PICTURE_BYTES,
     MAX_FIELD_NAME_CHARS: ["ScreenField/app/maxLength", "SessionScreen/app/maxLength"],
     MAX_READ_CHARS: [
       "ScreenField/before/maxLength",
@@ -53,11 +55,16 @@ const hostScreenLimits = {
   },
 }
 
+const onlyOnMacos = '#[cfg(any(test, target_os = "macos"))]\n'
+
+const hostGates = new Map([["MAX_FIELD_NAME_CHARS", onlyOnMacos]])
+
 export const screenLimitsRust = (schema) => limitsRust(schema, screenLimits)
 
-export const hostScreenLimitsRust = (schema) => limitsRust(schema, hostScreenLimits)
+export const hostScreenLimitsRust = (schema) =>
+  limitsRust(schema, hostScreenLimits, hostGates)
 
-function limitsRust(schema, all) {
+function limitsRust(schema, all, gates = new Map()) {
   const bound = (path) => {
     const [shape, ...parts] = path.split("/")
     const found = parts.reduce((at, part) => at?.[part], schema.$defs[shape]?.properties)
@@ -69,7 +76,7 @@ function limitsRust(schema, all) {
       const [first, ...others] = paths.map(bound)
       if (others.some((other) => other !== first))
         throw new Error(`The screen's limits for ${name} disagree: ${paths.join(", ")}`)
-      return `pub const ${name}: ${type} = ${first};\n`
+      return `${gates.get(name) ?? ""}pub const ${name}: ${type} = ${first};\n`
     }),
   )
   return limits.join("")

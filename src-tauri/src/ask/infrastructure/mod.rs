@@ -226,10 +226,16 @@ fn watch_keys(app: AppHandle, deps: AskDeps) -> io::Result<()> {
         .name("held-keys".into())
         .spawn(move || {
             let is_queued = Arc::new(AtomicBool::new(false));
+            let mut was_busy = false;
             loop {
                 let HeldNow { down, presses } = held(asks.keys());
                 asks.down(down, presses);
                 cards.asking(asks.is_open());
+                let is_busy = asks.is_busy();
+                if was_busy && !is_busy {
+                    crate::roles::ask_ended(&app);
+                }
+                was_busy = is_busy;
                 tick_on_main(&app, &cards, &is_queued);
                 clicking::tick(&clicks);
                 nessa_timer::clock::os::sleep(TICK);

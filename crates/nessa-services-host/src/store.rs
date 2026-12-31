@@ -25,7 +25,10 @@ use serde_json::{json, Value};
 
 const SCHEMA: &str = include_str!("schema.sql");
 
-const UPGRADES: &[Upgrade] = &[Upgrade::new(1, include_str!("schema_1_to_2.sql"))];
+const UPGRADES: &[Upgrade] = &[
+    Upgrade::new(1, include_str!("schema_1_to_2.sql")),
+    Upgrade::new(2, include_str!("schema_2_to_3.sql")),
+];
 
 const LOOK_AGAIN: Duration = Duration::from_millis(50);
 
@@ -159,11 +162,13 @@ fn put(transaction: &Transaction<'_>, service: &Service) -> Result<(), StoreProb
     let folder = service.folder.to_str().ok_or_else(damaged)?;
     transaction
         .execute(
-            "INSERT INTO services (id, chat, name, command, folder, port, run, state, left_over)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+            "INSERT INTO services
+                 (id, chat, name, command, folder, port, run, state, left_over, started_at_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
              ON CONFLICT (id) DO UPDATE SET
                  command = excluded.command, folder = excluded.folder, port = excluded.port,
-                 run = excluded.run, state = excluded.state, left_over = excluded.left_over",
+                 run = excluded.run, state = excluded.state, left_over = excluded.left_over,
+                 started_at_ms = excluded.started_at_ms",
             params![
                 service.id.as_str(),
                 service.chat.to_string(),
@@ -174,6 +179,7 @@ fn put(transaction: &Transaction<'_>, service: &Service) -> Result<(), StoreProb
                 service.run.number(),
                 word,
                 left_over,
+                at_ms(service.started_at),
             ],
         )
         .map_err(unavailable)?;
@@ -190,6 +196,7 @@ struct Row {
     run: u32,
     state: String,
     left_over: bool,
+    started_at_ms: i64,
 }
 
 fn service(row: Row) -> Option<Service> {
@@ -201,13 +208,15 @@ fn service(row: Row) -> Option<Service> {
         folder: row.folder.into(),
         port: row.port.map(Port::new).transpose().ok()?,
         run: Run::saved(row.run, state(&row.state, row.left_over)?),
+        started_at: UNIX_EPOCH + Duration::from_millis(row.started_at_ms.try_into().ok()?),
     })
 }
 
 fn all(connection: &Connection) -> Result<Vec<Service>, StoreProblem> {
     let mut read = connection
         .prepare(
-            "SELECT id, chat, name, command, folder, port, run, state, left_over FROM services",
+            "SELECT id, chat, name, command, folder, port, run, state, left_over, started_at_ms
+             FROM services",
         )
         .map_err(unavailable)?;
     let rows = read
@@ -222,6 +231,7 @@ fn all(connection: &Connection) -> Result<Vec<Service>, StoreProblem> {
                 run: row.get(6)?,
                 state: row.get(7)?,
                 left_over: row.get(8)?,
+                started_at_ms: row.get(9)?,
             })
         })
         .map_err(unavailable)?;

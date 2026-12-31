@@ -124,6 +124,7 @@ pub enum ToPanel {
     Ask { id: u64, ask: PanelAsk },
     UpdateProgress { progress: Downloaded },
     UpdateFailed { reason: String },
+    Leave { why: RelaunchWhy },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -134,7 +135,23 @@ pub enum ToNessa {
     Summoned { showing: bool },
     InstallUpdate { version: String },
     RetryGateway,
+    Relaunch { why: RelaunchWhy, showing: bool },
+    Stays,
     Answer { id: u64, answer: PanelAnswer },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RelaunchWhy {
+    PersonAsked,
+    NessaDidNotStartIt,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LeaveWhy {
+    AnotherGateway,
+    ReplacedOnDisk,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,13 +191,22 @@ pub struct Peer {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gateway_home: Option<String>,
     pub session: u64,
+    #[serde(default)]
+    pub process: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Welcome {
     Accepted,
-    Leaving,
+    Leaving { why: LeaveWhy, showing: bool },
+    OtherVersion,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Greeting {
+    Accept,
+    Leave(LeaveWhy),
     OtherVersion,
 }
 
@@ -193,15 +219,30 @@ pub struct LinkFile {
 
 pub const LINK_FILE: &str = "panel-link.json";
 
-pub fn greet(own: Build, gateway_home: Option<&str>, hello: &Hello) -> Welcome {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartedBy {
+    Anyone,
+    Process(u32),
+}
+
+impl StartedBy {
+    pub fn is_other_than(self, nessa: u32) -> bool {
+        match self {
+            StartedBy::Anyone => false,
+            StartedBy::Process(parent) => parent != nessa,
+        }
+    }
+}
+
+pub fn greet(own: Build, gateway_home: Option<&str>, hello: &Hello) -> Greeting {
     if hello.nessa.gateway_home.as_deref() != gateway_home {
-        Welcome::Leaving
+        Greeting::Leave(LeaveWhy::AnotherGateway)
     } else if hello.came_with == Some(own) {
-        Welcome::Accepted
+        Greeting::Accept
     } else if hello.panel != own {
-        Welcome::Leaving
+        Greeting::Leave(LeaveWhy::ReplacedOnDisk)
     } else {
-        Welcome::OtherVersion
+        Greeting::OtherVersion
     }
 }
 
@@ -236,6 +277,8 @@ fn same_token(expected: &str, offered: &str) -> bool {
             == 0
 }
 
+pub const OPENED_BY_MACOS: &str = "NESSA_OPENED_BY_MACOS";
+
 pub const LAUNCHED_BY_NESSA: &str = "--nessa=launched";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -249,6 +292,47 @@ pub fn read_arguments(role: Role, arguments: &[String]) -> Result<Launch, String
         (_, []) => Ok(Launch::Plain),
         (Role::Panel, [only]) if only == LAUNCHED_BY_NESSA => Ok(Launch::ByNessa),
         (_, [first, ..]) => Err(format!("unexpected argument {first:?}")),
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub fn opens_again(answers_for_children: bool, is_first_try: bool, is_in_a_terminal: bool) -> bool {
+    !answers_for_children && is_first_try && !is_in_a_terminal
+}
+
+pub fn bundle_macos_opens(executable: &Path, to: Role) -> Option<PathBuf> {
+    match to {
+        Role::Nessa => nessa_bundle(executable, Role::Nessa),
+        Role::Panel => None,
+    }
+}
+
+pub fn nessa_bundle(own: &Path, role: Role) -> Option<PathBuf> {
+    mac_contents(&nessa_folder(own, role)?)?
+        .parent()
+        .filter(|bundle| bundle.extension().is_some_and(|kind| kind == "app"))
+        .map(Path::to_path_buf)
+}
+
+#[cfg(any(target_os = "macos", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lineage {
+    pub own: u32,
+    pub parent: u32,
+    pub responsible: Option<u32>,
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl Lineage {
+    pub fn counts_as_nessa(self, role: Role, launch: Launch) -> bool {
+        let (may_count, nessa) = match role {
+            Role::Nessa => (true, self.own),
+            Role::Panel => (launch == Launch::ByNessa, self.parent),
+        };
+        may_count
+            && self
+                .responsible
+                .is_none_or(|responsible| responsible == nessa)
     }
 }
 
@@ -330,332 +414,5 @@ fn mac_contents(directory: &Path) -> Option<&Path> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn build(length: u64) -> Build {
-        Build {
-            length,
-            modified_seconds: 1,
-            modified_nanos: 2,
-        }
-    }
-
-    #[test]
-    fn every_message_reads_back_as_itself() {
-        let to_panel = [
-            ToPanel::State {
-                state: NessaState::unconnected(),
-            },
-            ToPanel::State {
-                state: NessaState {
-                    above_setup: true,
-                    update: Some(Release {
-                        from: "0.2.2".into(),
-                        version: "0.2.3".into(),
-                        notes: Some("notes".into()),
-                    }),
-                    gateway: GatewayStartup::Starting {
-                        revision: 4,
-                        step: crate::host::StartupStep::Launching,
-                    },
-                    setups_recorded: 2,
-                    installing: true,
-                },
-            },
-            ToPanel::Ask {
-                id: 7,
-                ask: PanelAsk::Show,
-            },
-            ToPanel::Ask {
-                id: 8,
-                ask: PanelAsk::TrayRect,
-            },
-            ToPanel::UpdateProgress {
-                progress: Downloaded {
-                    downloaded: 3,
-                    total: Some(9),
-                },
-            },
-            ToPanel::UpdateFailed {
-                reason: "offline".into(),
-            },
-        ];
-        for message in to_panel {
-            let line = serde_json::to_string(&message).unwrap();
-            assert_eq!(serde_json::from_str::<ToPanel>(&line).unwrap(), message);
-        }
-        let to_nessa = [
-            ToNessa::OpenWindow,
-            ToNessa::RestartSetup,
-            ToNessa::Summoned { showing: true },
-            ToNessa::Summoned { showing: false },
-            ToNessa::InstallUpdate {
-                version: "1.2.0".into(),
-            },
-            ToNessa::RetryGateway,
-            ToNessa::Answer {
-                id: 7,
-                answer: PanelAnswer::Shown { error: None },
-            },
-            ToNessa::Answer {
-                id: 8,
-                answer: PanelAnswer::Shown {
-                    error: Some("no window".to_owned()),
-                },
-            },
-            ToNessa::Answer {
-                id: 9,
-                answer: PanelAnswer::TrayRect {
-                    rect: Some(TrayRect {
-                        x: 1200.0,
-                        y: 0.0,
-                        width: 24.0,
-                        height: 24.0,
-                    }),
-                },
-            },
-            ToNessa::Answer {
-                id: 10,
-                answer: PanelAnswer::TrayRect { rect: None },
-            },
-        ];
-        for message in to_nessa {
-            let line = serde_json::to_string(&message).unwrap();
-            assert_eq!(serde_json::from_str::<ToNessa>(&line).unwrap(), message);
-        }
-    }
-
-    #[test]
-    fn a_message_for_one_app_is_not_read_as_the_other_s() {
-        let open = serde_json::to_string(&ToNessa::OpenWindow).unwrap();
-        assert!(serde_json::from_str::<ToPanel>(&open).is_err());
-        let show = serde_json::to_string(&ToPanel::Ask {
-            id: 1,
-            ask: PanelAsk::Show,
-        })
-        .unwrap();
-        assert!(serde_json::from_str::<ToNessa>(&show).is_err());
-    }
-
-    #[test]
-    fn the_panel_links_the_nessa_it_came_with_and_leaves_for_another_build_on_disk() {
-        let hello = |on_disk, came_with: Option<u64>| Hello {
-            nonce: "n".into(),
-            panel: build(on_disk),
-            came_with: came_with.map(build),
-            nessa: Peer {
-                version: "1.0".into(),
-                gateway_home: None,
-                session: 1,
-            },
-        };
-        assert_eq!(greet(build(7), None, &hello(7, Some(7))), Welcome::Accepted);
-        assert_eq!(
-            greet(build(7), None, &hello(8, Some(7))),
-            Welcome::Accepted,
-            "an old Nessa keeps its old panel after the app is replaced"
-        );
-        assert_eq!(
-            greet(build(7), None, &hello(8, Some(8))),
-            Welcome::Leaving,
-            "a new build with the same version number is another build"
-        );
-        assert_eq!(
-            greet(build(8), None, &hello(8, Some(7))),
-            Welcome::OtherVersion
-        );
-        assert_eq!(
-            greet(build(7), None, &hello(7, None)),
-            Welcome::OtherVersion
-        );
-    }
-
-    #[test]
-    fn spec_gwhome_005_a_panel_of_another_gateway_home_leaves() {
-        let hello = Hello {
-            nonce: "n".into(),
-            panel: build(7),
-            came_with: Some(build(7)),
-            nessa: Peer {
-                version: "1.0".into(),
-                gateway_home: Some("main".into()),
-                session: 1,
-            },
-        };
-        assert_eq!(greet(build(7), Some("main"), &hello), Welcome::Accepted);
-        assert_eq!(greet(build(7), Some("other"), &hello), Welcome::Leaving);
-        let unnamed: Peer = serde_json::from_str(r#"{"version":"0.9","session":1}"#).unwrap();
-        let older = Hello {
-            came_with: None,
-            nessa: unnamed,
-            ..hello
-        };
-        assert_eq!(greet(build(7), None, &older), Welcome::OtherVersion);
-    }
-
-    #[test]
-    fn a_proof_holds_only_for_its_token_role_and_nonce() {
-        let made = proof("secret", Role::Panel, "n1");
-        assert!(proven("secret", Role::Panel, "n1", &made));
-        assert!(!proven("secreT", Role::Panel, "n1", &made));
-        assert!(!proven("secret", Role::Nessa, "n1", &made));
-        assert!(!proven("secret", Role::Panel, "n2", &made));
-        assert!(!proven("secret", Role::Panel, "n1", &made[1..]));
-        assert_eq!(made.len(), 64);
-    }
-
-    #[test]
-    fn a_state_too_long_for_one_line_keeps_its_offer_without_the_notes() {
-        let release = |notes: &str| -> crate::updater::Release {
-            serde_json::from_value(serde_json::json!({
-                "from": "1.0.0", "version": "1.1.0", "notes": notes
-            }))
-            .unwrap()
-        };
-        let long = NessaState {
-            update: Some(release(&"\"".repeat(MAX_LINE as usize / 2))),
-            ..NessaState::unconnected()
-        }
-        .fitted();
-        let kept = long.update.expect("the offer stays");
-        assert_eq!(kept.version, "1.1.0");
-        assert_eq!(kept.notes, None);
-        let short = NessaState {
-            update: Some(release("Fixes")),
-            ..NessaState::unconnected()
-        }
-        .fitted();
-        assert_eq!(short.update.unwrap().notes.as_deref(), Some("Fixes"));
-    }
-
-    #[test]
-    fn only_a_panel_launched_by_nessa_takes_an_argument() {
-        assert_eq!(read_arguments(Role::Nessa, &[]), Ok(Launch::Plain));
-        assert_eq!(read_arguments(Role::Panel, &[]), Ok(Launch::Plain));
-        assert_eq!(
-            read_arguments(Role::Panel, &[LAUNCHED_BY_NESSA.into()]),
-            Ok(Launch::ByNessa)
-        );
-        assert!(read_arguments(Role::Nessa, &[LAUNCHED_BY_NESSA.into()]).is_err());
-        assert!(read_arguments(Role::Nessa, &["login_shell".into()]).is_err());
-        assert!(read_arguments(
-            Role::Panel,
-            &[LAUNCHED_BY_NESSA.into(), LAUNCHED_BY_NESSA.into()]
-        )
-        .is_err());
-    }
-
-    #[test]
-    fn both_apps_keep_their_files_under_nessas_identifier() {
-        let nessa: serde_json::Value =
-            serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
-        let panel: serde_json::Value =
-            serde_json::from_str(include_str!("../../panel/tauri.conf.json")).unwrap();
-        let nessa = nessa["identifier"].as_str().unwrap();
-        let panel = panel["identifier"].as_str().unwrap();
-        assert_eq!(panel, format!("{nessa}{PANEL_IDENTIFIER_SUFFIX}"));
-        assert_eq!(shared_identifier(panel), nessa);
-        assert_eq!(shared_identifier(nessa), nessa);
-    }
-
-    #[test]
-    fn a_bundled_nessa_starts_only_its_own_helper_and_a_bare_build_its_sibling() {
-        let mac = Path::new("/Applications/Nessa.app/Contents/MacOS/Nessa");
-        assert_eq!(
-            other_executables(mac, Role::Panel),
-            vec![PathBuf::from(
-                "/Applications/Nessa.app/Contents/Library/LoginItems/Nessa Panel.app/Contents/MacOS/Nessa Panel"
-            )]
-        );
-        let dev = Path::new("/repo/target/debug/nessa-app");
-        assert_eq!(
-            other_executables(dev, Role::Panel),
-            vec![PathBuf::from(format!(
-                "/repo/target/debug/nessa-panel{}",
-                std::env::consts::EXE_SUFFIX
-            ))]
-        );
-    }
-
-    #[test]
-    fn process_wide_duties_belong_to_nessa_and_never_to_the_panel() {
-        for duty in Duty::ALL {
-            assert!(Role::Nessa.owns(duty), "{duty:?}");
-            assert!(!Role::Panel.owns(duty), "{duty:?}");
-        }
-    }
-
-    #[test]
-    fn both_roles_find_the_folder_that_holds_nessa() {
-        let helper = Path::new(
-            "/Applications/Nessa.app/Contents/Library/LoginItems/Nessa Panel.app/Contents/MacOS/Nessa Panel",
-        );
-        assert_eq!(
-            nessa_folder(helper, Role::Panel),
-            Some(PathBuf::from("/Applications/Nessa.app/Contents/MacOS"))
-        );
-        assert_eq!(
-            nessa_folder(Path::new("/usr/bin/nessa-panel"), Role::Panel),
-            Some(PathBuf::from("/usr/bin"))
-        );
-        assert_eq!(
-            nessa_folder(
-                Path::new("/Applications/Nessa.app/Contents/MacOS/Nessa"),
-                Role::Nessa
-            ),
-            Some(PathBuf::from("/Applications/Nessa.app/Contents/MacOS"))
-        );
-        assert_eq!(
-            nessa_folder(
-                Path::new("/tmp/Nessa Panel.app/Contents/MacOS/Nessa Panel"),
-                Role::Panel
-            ),
-            None
-        );
-    }
-
-    #[test]
-    fn the_helper_reads_shared_resources_from_the_enclosing_app() {
-        let helper = Path::new(
-            "/Applications/Nessa.app/Contents/Library/LoginItems/Nessa Panel.app/Contents/MacOS/Nessa Panel",
-        );
-        let own = PathBuf::from(
-            "/Applications/Nessa.app/Contents/Library/LoginItems/Nessa Panel.app/Contents/Resources",
-        );
-        assert_eq!(
-            shared_resources(Some(helper), own),
-            PathBuf::from("/Applications/Nessa.app/Contents/Resources")
-        );
-
-        let nessa = Path::new("/Applications/Nessa.app/Contents/MacOS/Nessa");
-        let resources = PathBuf::from("/Applications/Nessa.app/Contents/Resources");
-        assert_eq!(shared_resources(Some(nessa), resources.clone()), resources);
-
-        let stray = Path::new("/tmp/Nessa Panel.app/Contents/MacOS/Nessa Panel");
-        let beside = PathBuf::from("/tmp/Nessa Panel.app/Contents/Resources");
-        assert_eq!(shared_resources(Some(stray), beside.clone()), beside);
-        assert_eq!(shared_resources(None, beside.clone()), beside);
-    }
-
-    #[test]
-    fn the_helper_reaches_only_the_nessa_that_holds_it() {
-        let panel = Path::new(
-            "/Applications/Nessa.app/Contents/Library/LoginItems/Nessa Panel.app/Contents/MacOS/Nessa Panel",
-        );
-        assert_eq!(
-            other_executables(panel, Role::Nessa),
-            vec![PathBuf::from(
-                "/Applications/Nessa.app/Contents/MacOS/Nessa"
-            )]
-        );
-        let stray = Path::new("/tmp/Other.app/Contents/MacOS/nessa-panel");
-        assert!(other_executables(stray, Role::Nessa).is_empty());
-        let dev = Path::new("/repo/target/debug/nessa-panel");
-        let found = other_executables(dev, Role::Nessa);
-        assert!(found.contains(&PathBuf::from(format!(
-            "/repo/target/debug/nessa-app{}",
-            std::env::consts::EXE_SUFFIX
-        ))));
-    }
-}
+#[path = "../../tests/app_link/app_link.rs"]
+mod tests;

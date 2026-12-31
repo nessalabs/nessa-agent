@@ -5,6 +5,7 @@ import { ListRow } from "../../ui/list-row"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { sessionTime } from "../../workspace/model/time-labels"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
+import { useReminders } from "../../reminders"
 import { chatsShown, statusWords } from "../model/project-chats"
 
 export function OwnChats({
@@ -16,9 +17,15 @@ export function OwnChats({
 }) {
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
   const now = useNow(30_000)
+  const { reminders } = useReminders()
   const shown = useMemo(
-    () => chatsShown(Object.values(sessions), project, 6),
-    [sessions, project],
+    () =>
+      chatsShown(
+        Object.values(sessions).filter(({ id }) => !reminders.has(id)),
+        project,
+        6,
+      ),
+    [sessions, project, reminders],
   )
   if (shown.length === 0) return null
   return (

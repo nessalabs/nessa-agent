@@ -3546,6 +3546,13 @@
         "ownCopy": {
           "type": "boolean",
           "description": "Whether the session gets its own copy of the repository."
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 2048,
+          "description": "What the session is for, such as the start of its first message. The new branch is named after its first plain words. It names nothing else, so a retry is not told apart by it."
         }
       },
       "required": ["ownCopy"]
@@ -5788,6 +5795,11 @@
       "required": ["items", "complete"],
       "description": "One catalogue page of the caller's summaries, and whether the pass is finished. The page size is the catalogue bound, not a larger sessions.list."
     },
+    "SessionScreenReach": {
+      "type": "string",
+      "enum": ["point", "all"],
+      "description": "Look at the screen and point on it, as a message written in the panel allows; or also read the field, type and click, as one sent by holding the keys does."
+    },
     "SessionScreen": {
       "type": "object",
       "additionalProperties": false,
@@ -5798,9 +5810,13 @@
           "minLength": 1,
           "maxLength": 200,
           "description": "The app that was in front, by its name."
+        },
+        "reach": {
+          "$ref": "#/$defs/SessionScreenReach",
+          "description": "How much of the screen the message lets the agent use."
         }
       },
-      "required": ["app"]
+      "required": ["app", "reach"]
     },
     "SessionSendParams": {
       "type": "object",
@@ -6967,8 +6983,8 @@
     },
     "SessionNoticeKind": {
       "type": "string",
-      "enum": ["review", "hook", "deadline"],
-      "description": "Which local decision a notice records. review is a declined review. hook is a permission-review hook that stopped the turn or closed the session. deadline is a deadline that settled its review. The three may share one decimal id."
+      "enum": ["review", "hook", "deadline", "question"],
+      "description": "Which local decision a notice records. review is a declined review. hook is a permission-review hook that stopped the turn or closed the session. deadline is a deadline that settled its review. question is a question of the agent's that a person answered or declined. The four may share one decimal id."
     },
     "SessionSkippedAsk": {
       "type": "object",
@@ -6991,6 +7007,37 @@
       },
       "required": ["toolId", "toolName"],
       "description": "The question nobody answered in time, which the deadline refused."
+    },
+    "SessionAnsweredAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "description": "The agent's own framing of why it asked."
+        },
+        "questions": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/SessionAsked"
+          },
+          "description": "What was asked, with every option it offered, in the order the agent asked it."
+        },
+        "choices": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/SessionQuestionChoice"
+          },
+          "description": "What the person chose. A question with no entry here, or with an empty one, was skipped; none at all is a person declining to answer."
+        }
+      },
+      "required": ["message", "questions", "choices"],
+      "description": "A question of the agent's that was answered or declined, as it was asked, with what was chosen. Here a key is a question's place among questions and a value is an option's place among its options, both from zero: they only join choices to what was offered, and are not the agent's own. Words that would not fit a view end in an ellipsis."
     },
     "SessionPart": {
       "type": "object",
@@ -7024,7 +7071,7 @@
           "maxLength": 20,
           "x-utf8MaxBytes": 20,
           "pattern": "^[1-9][0-9]{0,19}$|^$",
-          "description": "Decimal identity of a local notice; empty otherwise. A review notice uses the declined-review id. A hook notice and a deadline notice use the permission id. Those identities are independent, so one decimal may name each of them; noticeKind says which decision it is."
+          "description": "Decimal identity of a local notice; empty otherwise. A review notice uses the declined-review id. A hook notice and a deadline notice use the permission id. A question notice uses the place it was answered at in its turn, because an adapter may name a question in any words. Those identities are independent, so one decimal may name each of them; noticeKind says which decision it is."
         },
         "noticeKind": {
           "$ref": "#/$defs/SessionNoticeKind",
@@ -7033,6 +7080,10 @@
         "skipped": {
           "$ref": "#/$defs/SessionSkippedAsk",
           "description": "What was asked, on a deadline notice whose deadline refused it. Absent on every other part."
+        },
+        "answered": {
+          "$ref": "#/$defs/SessionAnsweredAsk",
+          "description": "What was asked and what was chosen, on a question notice. Absent on every other part."
         },
         "messageId": {
           "type": "string",
@@ -8526,8 +8577,8 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["message", "timer", "key", "page"],
-          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page."
+          "enum": ["message", "timer", "key", "page", "checks", "figure", "weather", "flight"],
+          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure; weather carries weather; flight carries flight."
         },
         "message": {
           "$ref": "#/$defs/SessionMessageDraft",
@@ -8549,6 +8600,22 @@
           "$ref": "#/$defs/SessionPageAsk",
           "description": "For kind page."
         },
+        "checks": {
+          "$ref": "#/$defs/SessionPullAsk",
+          "description": "For kind checks."
+        },
+        "figure": {
+          "$ref": "#/$defs/SessionFigureFacts",
+          "description": "For kind figure."
+        },
+        "weather": {
+          "$ref": "#/$defs/SessionWeather",
+          "description": "For kind weather."
+        },
+        "flight": {
+          "$ref": "#/$defs/SessionFlight",
+          "description": "For kind flight."
+        },
         "actions": {
           "type": "array",
           "items": {
@@ -8566,6 +8633,196 @@
         }
       },
       "required": ["viewId", "version", "state", "kind", "fallback"]
+    },
+    "SessionPullAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The pull request a card is about. It names it only: a window reads its title and checks with github.getPull.",
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Pull request number within its repository."
+        }
+      },
+      "required": ["repository", "number"]
+    },
+    "SessionFigureFacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One number that answers the person, in the agent's words.",
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "x-utf8MaxBytes": 96,
+          "description": "The number with its unit, as people write it."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-utf8MaxBytes": 240,
+          "description": "What the number is."
+        },
+        "period": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-utf8MaxBytes": 240,
+          "description": "When it holds."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-utf8MaxBytes": 240,
+          "description": "Who says so."
+        }
+      },
+      "required": ["value", "label"]
+    },
+    "SessionWeather": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The weather of one place over some hours, as the agent read it. A window works out from its own clock which hour it is and when it is over.",
+      "properties": {
+        "place": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-utf8MaxBytes": 160,
+          "description": "Where: Vancouver."
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["C", "F"],
+          "description": "What the temperatures are in."
+        },
+        "hours": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SessionWeatherHour"
+          },
+          "minItems": 2,
+          "maxItems": 8,
+          "description": "In order of time."
+        }
+      },
+      "required": ["place", "unit", "hours"]
+    },
+    "SessionWeatherHour": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One time of a weather card.",
+      "properties": {
+        "at": {
+          "type": "string",
+          "minLength": 25,
+          "maxLength": 25,
+          "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00[+-][0-9]{2}:[0-9]{2}$",
+          "description": "A whole hour on the clock of the place, with its offset."
+        },
+        "temperature": {
+          "type": "integer",
+          "minimum": -150,
+          "maximum": 150,
+          "description": "In whole degrees of the card's unit."
+        },
+        "sky": {
+          "type": "string",
+          "enum": ["clear", "cloudy", "drizzle", "rain", "heavy_rain", "snow"],
+          "description": "What it is like then."
+        }
+      },
+      "required": ["at", "temperature", "sky"]
+    },
+    "SessionFlight": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One flight, as the agent read it. A window works out the time left from its own clock, and never says it landed unless status does.",
+      "properties": {
+        "who": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-utf8MaxBytes": 160,
+          "description": "Who is on it, when it is not the person."
+        },
+        "number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12,
+          "x-utf8MaxBytes": 48,
+          "description": "The flight's number: AC 121."
+        },
+        "from": {
+          "$ref": "#/$defs/SessionAirport",
+          "description": "Where it leaves."
+        },
+        "to": {
+          "$ref": "#/$defs/SessionAirport",
+          "description": "Where it lands."
+        },
+        "departs": {
+          "type": "string",
+          "minLength": 25,
+          "maxLength": 25,
+          "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$",
+          "description": "When it leaves, on the clock there, with its offset."
+        },
+        "lands": {
+          "type": "string",
+          "minLength": 25,
+          "maxLength": 25,
+          "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$",
+          "description": "When it lands, on the clock there, with its offset."
+        },
+        "gate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12,
+          "x-utf8MaxBytes": 48,
+          "description": "The gate the person needs: B22."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["on_time", "delayed", "landed", "cancelled"],
+          "description": "How it stands."
+        }
+      },
+      "required": ["number", "from", "to", "departs", "lands", "status"]
+    },
+    "SessionAirport": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An airport of a flight card.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 3,
+          "pattern": "^[A-Z]{3}$",
+          "description": "Its three letters: YVR."
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-utf8MaxBytes": 160,
+          "description": "Its city."
+        }
+      },
+      "required": ["code", "city"]
     },
     "SessionPageAsk": {
       "type": "object",
@@ -9814,7 +10071,8 @@
       "description": "How far a worktree is with getting ready.",
       "properties": {
         "state": {
-          "$ref": "#/$defs/SessionWorktreeSetupState"
+          "$ref": "#/$defs/SessionWorktreeSetupState",
+          "description": "Where it is: waiting for the person's answer, running, ready, or stopped by a command that failed."
         },
         "commands": {
           "type": "array",
@@ -10240,6 +10498,10 @@
           "type": "boolean",
           "description": "Whether the project's coordinator is on; a project starts with it on unless projects.create said otherwise. Off keeps coordinatorSessionId and its threads, but the project is not opened at that session; on again, the same session is its coordinator (projects.setCoordinator)."
         },
+        "ownBranches": {
+          "type": "boolean",
+          "description": "Whether a session an agent starts here works in a copy of its own, on a branch of its own; a project starts with it on. One with twinOf has it off, and turning it on there answers not_allowed. The copy is not made when the folder is not a Git repository, has work no commit has, or is too large: the session then works where the one that started it does."
+        },
         "place": {
           "$ref": "#/$defs/ProjectPlace",
           "description": "Where the project's new sessions start, and its twins on Cloud Boxes. Only projects.setHome changes it."
@@ -10268,6 +10530,7 @@
         "createdAtMs",
         "coordinatorSessionId",
         "coordinatorOn",
+        "ownBranches",
         "place",
         "twinOf",
         "owner"
@@ -10486,6 +10749,43 @@
       "type": "object",
       "additionalProperties": false,
       "description": "The project as projects.setCoordinator left it.",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/Project"
+        }
+      },
+      "required": ["project"]
+    },
+    "ProjectsSetOwnBranchesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Choose whether a session an agent starts in this project works on a branch of its own (projects.setOwnBranches). It holds for sessions made from now; the others stay where they are. A project the caller may not change is refused not_allowed.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The made project to change."
+        },
+        "on": {
+          "type": "boolean",
+          "description": "Whether new threads get a branch of their own from now."
+        }
+      },
+      "required": ["requestId", "projectId", "on"]
+    },
+    "ProjectsSetOwnBranchesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The project as projects.setOwnBranches left it.",
       "properties": {
         "project": {
           "$ref": "#/$defs/Project"

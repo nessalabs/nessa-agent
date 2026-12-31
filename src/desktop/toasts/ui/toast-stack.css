@@ -79,7 +79,7 @@
 .desktop-toast-mark {
   color: var(--destructive);
 }
-.desktop-toast-mark[data-mark="device"] {
+.desktop-toast-mark:is([data-mark="device"], [data-mark="timer"]) {
   color: var(--desktop-muted);
 }
 

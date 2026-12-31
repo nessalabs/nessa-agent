@@ -1,8 +1,8 @@
+use crate::agent_question;
 use crate::projection::{
-    agent_question, agent_review, bound_view, bound_view_within, clipped, question_entry,
-    review_entry, Projection, MAX_LISTED_REVIEWS, MAX_QUESTION_ENTRY_BYTES,
-    MAX_QUESTION_ENTRY_MESSAGE_BYTES, MAX_REVIEW_ENTRY_BYTES, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES,
-    MAX_TEXT, MAX_VIEW_BYTES,
+    agent_review, bound_view, bound_view_within, clipped, question_entry, review_entry, Projection,
+    MAX_LISTED_REVIEWS, MAX_QUESTION_ENTRY_BYTES, MAX_QUESTION_ENTRY_MESSAGE_BYTES,
+    MAX_REVIEW_ENTRY_BYTES, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES, MAX_TEXT, MAX_VIEW_BYTES,
 };
 use crate::projection::{retained_activity, retained_view};
 #[allow(unused_imports)]
@@ -21,7 +21,8 @@ use nessa_agent_domain::agent_execution::permissions::{
 };
 use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
 use nessa_agent_domain::agent_execution::questions::{
-    AgentQuestion, AnswerOption, AnswerShape, Question, QuestionId, MAX_OPEN_QUESTIONS,
+    AgentQuestion, AnswerOption, AnswerShape, Question, QuestionChoice, QuestionId,
+    MAX_OPEN_QUESTIONS,
 };
 use nessa_agent_domain::agent_execution::sessions::{
     ExecutionSessionId, ProviderContext, SessionId,
@@ -3022,6 +3023,185 @@ fn spec_panelask_010_the_gateway_names_what_was_skipped() {
         wire(shown_notices[1]).notice_kind,
         Some(SessionNoticeKind::Review)
     );
+}
+
+fn asked_two() -> ExecutionEvent {
+    let options = |values: [&str; 2]| {
+        values
+            .map(|value| AnswerOption::new(value, value.to_uppercase(), None).unwrap())
+            .to_vec()
+    };
+    let question = |key: &str, values, free: Option<String>| {
+        Question::new(
+            key,
+            format!("Pick {key}?"),
+            None,
+            AnswerShape::One,
+            options(values),
+            free,
+            false,
+        )
+        .unwrap()
+    };
+    event(ExecutionUpdate::QuestionAsked {
+        id: QuestionId::new("7").unwrap(),
+        question: AgentQuestion::new(
+            "Two things",
+            vec![
+                question("day", ["sat", "sun"], None),
+                question("place", ["sea", "hills"], Some("place_custom".into())),
+            ],
+        )
+        .unwrap(),
+    })
+}
+
+fn answered_seven(choices: Option<Vec<QuestionChoice>>) -> ExecutionEvent {
+    event(ExecutionUpdate::QuestionAnswered {
+        id: QuestionId::new("7").unwrap(),
+        choices,
+    })
+}
+
+#[test]
+fn spec_panelask_016_an_answered_question_stays_in_the_chat() {
+    use nessa_contract_sessions::shapes::{SessionNoticeKind, SessionPart as WirePart};
+    let view = shown(vec![
+        asked_two(),
+        answered_seven(Some(vec![
+            QuestionChoice::new("day", vec!["sun".into()], None).unwrap(),
+            QuestionChoice::new("place", vec![], Some("a lake".into())).unwrap(),
+        ])),
+    ]);
+    let [notice] = notices(&view.messages[0])[..] else {
+        panic!("one question was answered");
+    };
+    assert_eq!(notice.text, "Pick day?\nSUN\n\nPick place?\na lake");
+    let wire: WirePart = serde_json::from_value(serde_json::to_value(notice).unwrap()).unwrap();
+    assert_eq!(wire.notice_kind, Some(SessionNoticeKind::Question));
+    let answered = wire.answered.unwrap();
+    assert_eq!(answered.message, "Two things");
+    let offered: Vec<_> = answered
+        .questions
+        .iter()
+        .map(|asked| asked.options.len())
+        .collect();
+    assert_eq!(offered, [2, 2]);
+    let chosen: Vec<_> = answered
+        .choices
+        .iter()
+        .map(|choice| (choice.values.clone(), choice.own_words.clone()))
+        .collect();
+    assert_eq!(
+        chosen,
+        [
+            (vec!["1".to_owned()], None),
+            (vec![], Some("a lake".to_owned()))
+        ]
+    );
+}
+
+#[test]
+fn spec_panelask_016_any_question_id_gets_a_decimal_notice() {
+    let asked = |id: &str| {
+        let ExecutionUpdate::QuestionAsked { question, .. } = asked_two().update().clone() else {
+            unreachable!("asked_two asks");
+        };
+        event(ExecutionUpdate::QuestionAsked {
+            id: QuestionId::new(id).unwrap(),
+            question,
+        })
+    };
+    let declined = |id: &str| {
+        event(ExecutionUpdate::QuestionAnswered {
+            id: QuestionId::new(id).unwrap(),
+            choices: None,
+        })
+    };
+    let view = shown(vec![
+        asked("ask"),
+        declined("ask"),
+        asked("ask again"),
+        declined("ask again"),
+    ]);
+    let ids: Vec<_> = notices(&view.messages[0])
+        .iter()
+        .map(|notice| notice.notice_id.parse::<u64>().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert!(ids[0] > 0 && ids[0] < ids[1]);
+}
+
+#[test]
+fn spec_panelask_016_the_largest_answer_still_fits_a_view() {
+    use nessa_agent_domain::agent_execution::questions::MAX_OPEN_ASK_COST;
+    let field = |at: usize, label: usize| {
+        let value = "\"".repeat(400);
+        Question::new(
+            format!("key {at}"),
+            format!("Which {at}?"),
+            None,
+            AnswerShape::One,
+            vec![AnswerOption::new(value, "\"".repeat(label), None).unwrap()],
+            Some(format!("own {at}")),
+            false,
+        )
+        .unwrap()
+    };
+    let ask = |label| {
+        AgentQuestion::new(
+            "Sixteen things",
+            (0..16).map(|at| field(at, label)).collect(),
+        )
+        .unwrap()
+    };
+    let label = (1..1000)
+        .take_while(|label| ask(*label).carrying_cost() <= MAX_OPEN_ASK_COST)
+        .last()
+        .unwrap();
+    let choices = (0..16)
+        .map(|at| {
+            QuestionChoice::new(
+                format!("key {at}"),
+                vec!["\"".repeat(400)],
+                Some("\u{1}".repeat(1024)),
+            )
+            .unwrap()
+        })
+        .collect();
+    let view = bound_view(shown(vec![
+        event(ExecutionUpdate::QuestionAsked {
+            id: QuestionId::new("7").unwrap(),
+            question: ask(label),
+        }),
+        answered_seven(Some(choices)),
+    ]));
+    let [notice] = notices(&view.messages[0])[..] else {
+        panic!("the answered question stays");
+    };
+    let answered = notice.answered.as_ref().unwrap();
+    assert_eq!(answered.questions.len(), 16);
+    for (at, choice) in answered.choices.iter().enumerate() {
+        assert_eq!(choice.key, at.to_string());
+        assert_eq!(choice.values, ["0"]);
+        assert!(choice.own_words.as_ref().unwrap().ends_with('…'));
+    }
+    assert!(serde_json::to_vec(&view).unwrap().len() <= MAX_VIEW_BYTES);
+}
+
+#[test]
+fn spec_panelask_016_a_declined_question_says_so_and_a_closed_one_says_nothing() {
+    let declined = shown(vec![asked_two(), answered_seven(None)]);
+    let [notice] = notices(&declined.messages[0])[..] else {
+        panic!("one question was declined");
+    };
+    assert_eq!(notice.text, "Pick day?\nSkipped\n\nPick place?\nSkipped");
+    assert!(notice.answered.as_ref().unwrap().choices.is_empty());
+
+    let closed = event(ExecutionUpdate::QuestionClosed {
+        id: QuestionId::new("7").unwrap(),
+    });
+    assert!(notices(&shown(vec![asked_two(), closed]).messages[0]).is_empty());
 }
 
 #[test]

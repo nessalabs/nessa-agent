@@ -6,6 +6,7 @@ use nessa_away::{
     domain::AwayError,
 };
 use nessa_away_core::{Away, Machine, Site, Stands, Work};
+use serde_json::json;
 use std::{path::Path, sync::Arc, time::Duration};
 use tokio::sync::watch;
 
@@ -871,6 +872,21 @@ async fn spec_away_010_wider_access_there_never_outlives_a_refused_change() {
     assert_eq!(modes.last().unwrap()["mode"], "auto");
     let sent = far.asked("sessions.send");
     assert_eq!(sent.len(), 2);
+}
+
+#[tokio::test]
+async fn spec_threadbranch_003_a_thread_on_another_computer() {
+    let world = placed(World::without_moves()).await;
+    let far = &world.cloud.far;
+    asks(&world, &turn("one")).await.unwrap();
+    let made = far.asked("projects.create");
+    let asked = json!({
+        "requestId": made[0]["requestId"], "projectId": "far-channel", "on": false,
+    });
+    assert_eq!(far.asked("projects.setOwnBranches"), [asked]);
+    let calls = far.calls.lock().unwrap();
+    let at = |wanted| calls.iter().position(|(method, _)| method == wanted);
+    assert!(at("projects.setOwnBranches") < at("sessions.create"));
 }
 
 #[tokio::test]

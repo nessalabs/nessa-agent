@@ -165,6 +165,19 @@ describe("spec PANELACCESS: the access list in the panel", () => {
     button("Allow Accessibility")
   })
 
+  it("[PANELACCESS-005|test|a-late-answer-does-not-jump-in] keeps the list away when macOS answers a busy chat late", async () => {
+    const { port } = mac([])
+    const answers: ((status: GrantStatus) => void)[] = []
+    port.status.mockImplementation(
+      () => new Promise<GrantStatus>((resolve) => answers.push(resolve)),
+    )
+    await render(<Panel port={port} isBusy />)
+    await act(async () => root?.render(<Panel port={port} />))
+    expect(answers).toHaveLength(3)
+    await act(async () => answers.forEach((answer) => answer("not-granted")))
+    button("Chat")
+  })
+
   it("[PANELACCESS-002|test|not-now-and-back] lets the person chat first and come back", async () => {
     await render(<Panel port={mac(["accessibility"]).port} />)
     await press("Not now")

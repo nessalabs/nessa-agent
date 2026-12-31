@@ -24,6 +24,7 @@ export type ChannelCalls = {
     ClientGroups["projects"],
     | "create"
     | "setDefaults"
+    | "setOwnBranches"
     | "setHome"
     | "packFolder"
     | "readFolderPack"
@@ -243,6 +244,13 @@ export function channelGateway(options: {
         ),
       )
     },
+    setOwnBranches: (channelId, on, requestId) =>
+      changed("Changing where a project's threads work", (projects) =>
+        projects.setOwnBranches(
+          { projectId: gatewayChannelRef(channelId), on },
+          { requestId },
+        ),
+      ),
     stepAgents: (channelId) =>
       answered("Reading who does what in a project", async ({ projects }) =>
         stepAgentsFrom(

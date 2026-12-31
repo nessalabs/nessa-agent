@@ -32,6 +32,7 @@ export type FakeGithub = {
   readonly repository: typeof FAKE_REPO
   approve(): void
   commented(number: number): readonly string[]
+  finishChecks(conclusion: "success" | "failure"): void
   appFile(path: string): string
   close(): Promise<void>
 }
@@ -53,6 +54,7 @@ export async function startFakeGithub({
   let latestCode: string | null = null
   const codes = new Map<string, { approved: boolean; taken: boolean }>()
   let clock = BASE_EPOCH_S
+  let stressEnded: "success" | "failure" | null = null
   const iso = (seconds: number) =>
     new Date(seconds * 1000).toISOString().replace(/\.\d+Z$/, "Z")
   const stamp = () => iso((clock += 1))
@@ -356,6 +358,8 @@ export async function startFakeGithub({
           return sendJson(req, res, 200, {
             state: "open",
             draft: false,
+            number: 3,
+            html_url: `https://github.com/${FAKE_REPO.fullName}/pull/3`,
             title: "Fix the export menu on Safari",
             commits: 2,
             base: { ref: "main" },
@@ -368,6 +372,7 @@ export async function startFakeGithub({
           return sendJson(req, res, 200, [
             { user: { login: "eval-reviewer" }, state: "APPROVED" },
           ])
+        if (rest === "pulls/3/comments") return sendJson(req, res, 200, [])
         if (rest === "pulls/4")
           return sendJson(req, res, 200, {
             state: "closed",
@@ -409,7 +414,11 @@ export async function startFakeGithub({
                 started_at: "2026-11-30T10:00:00Z",
                 completed_at: "2026-11-30T10:06:12Z",
               },
-              { name: "Desktop stress", status: "in_progress", conclusion: null },
+              {
+                name: "Desktop stress",
+                status: stressEnded === null ? "in_progress" : "completed",
+                conclusion: stressEnded,
+              },
             ],
           })
       }
@@ -438,6 +447,9 @@ export async function startFakeGithub({
     repository: FAKE_REPO,
     commented(number: number) {
       return (comments.get(number) ?? []).map((each) => each.body)
+    },
+    finishChecks(conclusion) {
+      stressEnded = conclusion
     },
     approve() {
       if (latestCode === null) throw new Error("no device code has been issued")

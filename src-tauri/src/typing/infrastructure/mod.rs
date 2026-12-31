@@ -58,13 +58,16 @@ pub fn fields(_: &AppHandle) -> Arc<Fields> {
 
 #[cfg(not(target_os = "macos"))]
 mod elsewhere {
-    use crate::typing::application::{Copied, Front, Mac};
+    use crate::typing::application::{Copied, Front, Mac, Seen};
     use crate::typing::domain::Cannot;
 
     pub(super) struct NoMac;
 
     impl Mac for NoMac {
         fn front(&self) -> Option<Front> {
+            None
+        }
+        fn seen(&self) -> Option<Seen> {
             None
         }
         fn front_process(&self) -> Option<i32> {

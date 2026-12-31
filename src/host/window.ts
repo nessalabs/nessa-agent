@@ -165,6 +165,11 @@ export async function openNessaApp(): Promise<void> {
   await invokeHost("open_nessa_app")
 }
 
+export async function tellPanelUse(inUse: boolean): Promise<void> {
+  if (!inTauri) return
+  await invokeHost("panel_use_changed", { inUse })
+}
+
 export async function quitNessa(): Promise<void> {
   if (!inTauri) return
   await invokeHost("quit_nessa")
@@ -734,6 +739,16 @@ export function askTaken(id: number): Promise<void> {
 
 export function screenBegin(ask: number, turn: string): Promise<void> {
   return invokeHost("screen_begin", { ask, turn })
+}
+
+export function screenOpen(
+  turn: string,
+): Promise<{ app: string; near: HostPoint } | null> {
+  return invokeHost("screen_open", { turn })
+}
+
+export function screenLook(turn: string, near: HostPoint): Promise<ArrayBuffer> {
+  return invokeHost("screen_look", { turn, near })
 }
 
 export function screenCarry(from: string, to: string): Promise<void> {

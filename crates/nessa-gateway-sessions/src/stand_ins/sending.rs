@@ -8,7 +8,7 @@ use nessa_agent_ports::agent_execution::sessions::{NoteDelivery, NoteState};
 use nessa_conversation::application::{
     ConversationCaller, RequestedAgent, RequestedConversation, SubmissionMode, SubmittedMessage,
 };
-use nessa_conversation::domain::ProfileId;
+use nessa_conversation::domain::{BranchWords, ProfileId};
 use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId};
@@ -40,6 +40,7 @@ pub struct SentChat {
     owner: (String, String),
     made: Request,
     asked: String,
+    pub about: Option<BranchWords>,
     pub mode: ConversationApprovalMode,
     pub from: Option<Fork>,
     pub profile: Option<ProfileId>,
@@ -175,6 +176,7 @@ fn made(chat: &Opened, asked: String, mode: ConversationApprovalMode) -> SentCha
         owner: who(&chat.acting),
         made: request(&chat.acting),
         asked,
+        about: None,
         mode,
         from: None,
         profile: None,
@@ -189,7 +191,8 @@ impl NewChats for KeptSending {
     async fn create(&self, chat: Opened, wanted: RequestedConversation) -> Result<(), NotRun> {
         self.fault()?;
         let mode = wanted.approval_mode.unwrap_or(STARTS_IN);
-        let made = made(&chat, asked(&wanted), mode);
+        let mut made = made(&chat, asked(&wanted), mode);
+        made.about = wanted.about;
         self.put(chat, made)
     }
 

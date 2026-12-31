@@ -3,7 +3,7 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::application::{
-    Copied, Field, Fields, Front, Mac, Now, Reading, Request, Typed, LATE_MS, SHOW_MS,
+    Copied, Field, Fields, Front, Mac, Now, Reading, Request, Seen, Typed, LATE_MS, SHOW_MS,
 };
 use super::domain::{around, shown, words, Cannot, Lines, Look, Shown};
 use crate::clicking::application::Turns;
@@ -289,6 +289,12 @@ impl Mac for Handle {
             app: "Mail".into(),
             process: APP,
             field,
+        })
+    }
+    fn seen(&self) -> Option<Seen> {
+        self.0.world().front.map(|process| Seen {
+            app: format!("App {process}"),
+            process,
         })
     }
     fn front_process(&self) -> Option<i32> {
@@ -764,7 +770,9 @@ fn spec_onscreen_009_the_host_and_the_gateway_know_the_same_refusals() {
     ];
     let schema = include_str!("../../../protocol/product/areas/desk/schema.json");
     let schema: serde_json::Value = serde_json::from_str(schema).unwrap();
-    let codes: Vec<_> = all.iter().map(|cannot| cannot.code()).collect();
+    let said_by_the_page = ["look_first", "not_pictured"];
+    let codes = all.iter().map(|cannot| cannot.code());
+    let codes: Vec<_> = codes.chain(said_by_the_page).collect();
     let defs = &schema["$defs"];
     assert_eq!(defs["ScreenRefusal"]["enum"], serde_json::json!(codes));
     let thing = &defs["ScreenClicked"]["properties"]["name"];
@@ -840,4 +848,44 @@ fn spec_onscreen_028_a_click_counts_for_the_whole_ask() {
     at.fields.carry("answer", "turn");
     let refused = turns.click_kind("turn", Kind::Asked);
     assert_eq!(refused, Err(Cannot::NoMoreClicks));
+}
+
+#[test]
+fn spec_onscreen_032_a_message_from_the_panel_opens_the_screen_without_a_field() {
+    let at = desk(World::new("see you soon", 8..8));
+    assert_eq!(at.fields.open("panel"), Some("App 7".into()));
+    assert_eq!(at.fields.pictured("panel"), None);
+    assert_eq!(at.fields.process_of("panel"), None);
+    assert_eq!(at.fields.read("panel"), Err(Cannot::Over));
+    let request = Request {
+        text: WORDS.into(),
+        reading: 1,
+        replace: None,
+    };
+    let refused = at.fields.type_in("panel", &request);
+    assert_eq!(refused, Typed::Refused(Cannot::Over));
+    assert_eq!(at.mac.world().pastes, 0);
+    at.mac.world().front = None;
+    assert_eq!(at.fields.open("nothing in front"), None);
+}
+
+#[test]
+fn spec_onscreen_033_a_picture_names_the_app_it_shows_until_the_next_one() {
+    let at = desk(World::new("see you soon", 8..8));
+    assert_eq!(at.fields.pictured("turn"), Some(APP));
+    at.fields.open("panel");
+    let seen = at.fields.looks("panel").unwrap();
+    assert_eq!((seen, at.fields.pictured("panel")), (Some(APP), None));
+    at.fields.saw("panel", seen);
+    assert_eq!(at.fields.pictured("panel"), Some(APP));
+    assert!(at.fields.is_seen(APP));
+    at.mac.world().front = Some(9);
+    assert!(!at.fields.is_seen(APP));
+    let seen = at.fields.looks("panel").unwrap();
+    at.fields.saw("panel", seen);
+    assert_eq!(at.fields.pictured("panel"), Some(9));
+    at.fields.over("panel");
+    assert_eq!(at.fields.looks("panel"), Err(Cannot::Over));
+    at.fields.saw("panel", Some(APP));
+    assert_eq!(at.fields.pictured("panel"), None);
 }

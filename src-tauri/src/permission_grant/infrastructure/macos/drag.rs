@@ -158,11 +158,17 @@ impl GuideDrag for NativeDrag {
         .ok_or(DragFailure::NoGuideWindow)?;
         let source = DragSource::new(marker, listener, height);
         let items = NSArray::from_retained_slice(&[item]);
-        view.beginDraggingSessionWithItems_event_source(
-            &items,
-            &event,
-            ProtocolObject::from_ref(&*source),
-        );
+        let session: Option<Retained<NSDraggingSession>> = unsafe {
+            msg_send![
+                &*view,
+                beginDraggingSessionWithItems: &*items,
+                event: &*event,
+                source: ProtocolObject::<dyn NSDraggingSource>::from_ref(&*source),
+            ]
+        };
+        if session.is_none() {
+            return Err(DragFailure::EarlierDragUnfinished);
+        }
         ACTIVE.with(|active| active.replace(Some(source)));
         Ok(())
     }
