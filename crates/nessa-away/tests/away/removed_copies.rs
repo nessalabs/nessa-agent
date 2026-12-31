@@ -623,12 +623,21 @@ async fn spec_wtlist_004_one_that_went_back_is_written_down_later() {
         assert_eq!(kept.records().read_removed(CHAT), Ok(Some(removed.clone())));
     }
     *kept.notes.1.lock().unwrap() = None;
-    kept.own.look().await;
-    assert_eq!(kept.last_note().action, "copy_brought_back");
-    assert_eq!(kept.records().read_removed(CHAT), Ok(None));
+    let project = &kept.world.project;
+    let in_the_way = project.join(".git").join(format!("{REF}.lock"));
+    std::fs::create_dir_all(in_the_way.parent().unwrap()).unwrap();
+    std::fs::write(&in_the_way, "").unwrap();
     let notes = kept.notes.0.lock().unwrap().len();
+    for _ in 0..2 {
+        kept.own.look().await;
+        assert_eq!(kept.last_note().action, "copy_brought_back");
+        assert_eq!(kept.notes.0.lock().unwrap().len(), notes + 1);
+        assert_eq!(kept.removed().step, RemovedStep::ComesBack);
+    }
+    std::fs::remove_file(&in_the_way).unwrap();
     kept.own.look().await;
-    assert_eq!(kept.notes.0.lock().unwrap().len(), notes);
+    assert_eq!(kept.notes.0.lock().unwrap().len(), notes + 1);
+    assert_eq!(kept.records().read_removed(CHAT), Ok(None));
 }
 
 #[tokio::test]

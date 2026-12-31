@@ -350,6 +350,7 @@ impl OwnCopies {
                 return Ok(());
             };
             let cause = "its folder was removed";
+            self.records.save_removed(&removed)?;
             self.note_removal(&removed, "copy_removed", false, cause, NESSA)?;
             self.records.remove_kept(chat)?;
             return self.settle_gone(removed).await;
@@ -358,14 +359,25 @@ impl OwnCopies {
             tracing::warn!(%error, chat, "git does not know yet where a kept copy is");
             return Ok(());
         }
-        let to_note = removed.as_ref();
-        if let Some(removed) = to_note.filter(|removed| removed.step != RemovedStep::ComesBack) {
-            self.note_removal(removed, "copy_brought_back", true, STOPPED, NESSA)?;
+        let had_one = removed.is_some();
+        if let Some(removed) = removed {
+            self.note_it_went_back(removed)?;
         }
-        match was_aside || removed.is_some() {
+        match was_aside || had_one {
             true => self.forget_removed(chat, &copy.project).await,
             false => Ok(()),
         }
+    }
+
+    fn note_it_went_back(&self, mut removed: RemovedCopy) -> Result<(), AwayError> {
+        if removed.step == RemovedStep::ComesBack {
+            return Ok(());
+        }
+        removed.step = RemovedStep::Clears;
+        self.records.save_removed(&removed)?;
+        self.note_removal(&removed, "copy_brought_back", true, STOPPED, NESSA)?;
+        removed.step = RemovedStep::ComesBack;
+        self.records.save_removed(&removed)
     }
 
     async fn settle_gone(&self, mut removed: RemovedCopy) -> Result<(), AwayError> {
@@ -373,6 +385,7 @@ impl OwnCopies {
             RemovedStep::IsClear => return Ok(()),
             RemovedStep::Clears | RemovedStep::Builds => {}
             RemovedStep::ComesBack => {
+                self.records.save_removed(&removed)?;
                 self.note_removal(&removed, "copy_removed", false, STOPPED, NESSA)?;
                 removed.step = RemovedStep::Clears;
                 self.records.save_removed(&removed)?;
