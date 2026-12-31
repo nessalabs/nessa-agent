@@ -47,6 +47,8 @@ const outcomes: Readonly<Record<SessionErrorCode, Outcome>> = {
   [SessionErrorCode.McpUnreachable]: "failed",
   [SessionErrorCode.McpInsufficientScope]: "failed",
   [SessionErrorCode.AgentNotConfigured]: "failed",
+  [SessionErrorCode.DefinitionNotFound]: "failed",
+  [SessionErrorCode.DefinitionNotUsable]: "failed",
   [SessionErrorCode.NotARepository]: "failed",
   [SessionErrorCode.BranchNotFound]: "failed",
   [SessionErrorCode.FolderOnOtherBranch]: "failed",
