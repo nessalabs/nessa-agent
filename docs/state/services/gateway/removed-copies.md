@@ -12,11 +12,28 @@ sources:
   - crates/nessa-away/src/infrastructure/worktrees/same_files.rs
   - crates/nessa-away/src/infrastructure/copy_records.rs
   - design/features/gateway/worktree-list.md
-sourceRevision: "2f9a70ff79d9a67803c8760e008614ed3de650ff"
+sourceRevision: "3e4d5684ab0f0e2613c54f552f8188efe00ca3b6"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/RemovedCopies.tla
   config: tla/services/gateway/RemovedCopies.cfg
+modelCheck:
+  sourceRevision: "3e4d5684ab0f0e2613c54f552f8188efe00ca3b6"
+  checker: tlc-1.7.4
+  date: 2026-12-31T00:18:06.137Z
+  config: tla/services/gateway/RemovedCopies.cfg
+  modelDigest: 1c09f35249b62d7c1c7dc5d70505fc32832477fde0e743a75bc7f9de55c119e8
+  states: 172
+  held:
+    - TypeOK
+    - NothingLost
+    - OnlyOneIsWhole
+    - NeverForgotten
+    - OnlyWhatCanBeSavedGoes
+    - NothingIsLeftBehind
+    - NeverStuck
+  broke: []
+  unchecked: []
 ---
 # Removing a kept worktree and bringing it back
 
