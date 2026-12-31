@@ -86,9 +86,9 @@ function Counting({
       <span className="pull-checks-words nessa-text-3">
         <strong className="pull-checks-title">{title}</strong>
         <span>
-          {`${passed} of ${total} passed`}
+          {`${passed} of ${total} passed${failed > 0 ? ", " : ""}`}
           {failed > 0 ? (
-            <span className="pull-checks-failed">{`, ${failed} failed`}</span>
+            <span className="pull-checks-failed">{`${failed} failed`}</span>
           ) : null}
         </span>
         <span className="pull-checks-now">{`Waiting for ${now}`}</span>
@@ -134,20 +134,22 @@ function Note({
   )
 }
 
-const isCounting = (read: PullRead | undefined) =>
-  read?.kind === "read" && ["counting", "running"].includes(checksSaid(read.pull).look)
+const endings: ReadonlySet<string> = new Set(["passed", "failed", "merged"])
 
-function useNews(read: PullRead | undefined): string {
+function useNews(about: string, read: PullRead | undefined): string {
   const [news, setNews] = useState("")
-  const wasCounting = useRef(false)
+  const counted = useRef<string>(undefined)
   useEffect(() => {
-    const counts = isCounting(read)
-    if (wasCounting.current && !counts && read?.kind === "read") {
-      const said = checksSaid(read.pull)
-      if (said.look !== "counting") setNews(`${read.pull.title}: ${said.words}`)
+    if (read?.kind !== "read") return
+    const said = checksSaid(read.pull)
+    if (said.look === "counting" || said.look === "running") {
+      counted.current = about
+      setNews("")
+    } else if (endings.has(said.look)) {
+      if (counted.current === about) setNews(`${read.pull.title}: ${said.words}`)
+      counted.current = undefined
     }
-    wasCounting.current = counts
-  }, [read])
+  }, [about, read])
   return news
 }
 
@@ -164,8 +166,8 @@ export function PullChecksCard({
   const isOpen = view.state === "open"
   const isOnScreen = useOnScreen(place)
   const read = usePullChecks(pull, sessionId, isOpen && isOnScreen)
-  const news = useNews(read)
   const name = `${pull.repository} #${pull.number}`
+  const news = useNews(name, isOpen ? read : undefined)
   const shortName = name.slice(name.indexOf("/") + 1)
   const facts = isOpen && read?.kind === "read" ? read.pull : undefined
   const said = facts && checksSaid(facts)
@@ -197,7 +199,7 @@ export function PullChecksCard({
         )}
       </div>
       <p role="status" className="sr-only">
-        {news}
+        {isOpen ? news : ""}
       </p>
     </div>
   )

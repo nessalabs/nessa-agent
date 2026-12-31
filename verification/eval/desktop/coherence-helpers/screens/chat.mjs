@@ -1475,6 +1475,7 @@ export const screens = [
     "signed-out",
     "not-theirs",
     "ended",
+    "loading",
   ].map((state) => ({
     name: `panel-checks-${state}`,
     page: `/tray-preview.html?checks=${state}`,

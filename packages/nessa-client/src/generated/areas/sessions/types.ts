@@ -3036,7 +3036,7 @@ export interface SessionAgentView {
   pressed?: string
   /** For kind message: the text to show in place of the agent's, from the last press on this version of the message. Absent when none changed it. */
   words?: string
-  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page. */
+  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks. */
   kind: "message" | "timer" | "key" | "page" | "checks"
   /** For kind message. */
   message?: SessionMessageDraft

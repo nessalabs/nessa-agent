@@ -147,9 +147,13 @@ it("tells how the checks ended, and not how it found them (CHATVIEW-033)", async
   expect(news()).toBe("")
   await pass(pullFreshMs.settled)
   expect(host.textContent).toContain("1 of 2 passed")
-  read.mockResolvedValue(passed)
-  await pass(pullFreshMs.moving)
-  expect(news()).toBe("Fix the export menu: All 2 checks passed")
+  for (const next of [passed, running, passed]) {
+    read.mockResolvedValue(next)
+    await pass(pullFreshMs.settled)
+    expect(news()).toBe(
+      next === running ? "" : "Fix the export menu: All 2 checks passed",
+    )
+  }
 })
 
 it("reads nothing once the agent ended it, and does not take its word (CHATVIEW-032)", async () => {

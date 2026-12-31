@@ -8562,7 +8562,7 @@
         "kind": {
           "type": "string",
           "enum": ["message", "timer", "key", "page", "checks"],
-          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page."
+          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks."
         },
         "message": {
           "$ref": "#/$defs/SessionMessageDraft",

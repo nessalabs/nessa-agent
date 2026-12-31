@@ -46,7 +46,7 @@ it in that window shares it.
 stateDiagram-v2
     [*] --> Unseen
     Unseen --> Due: a card of it comes on screen
-    Due --> Reading: 15 s or 60 s after the last read began
+    Due --> Reading: its time came
     Reading --> Due: read / shown
     Reading --> Due: lost or GitHub out of reach / what was shown stays
     Reading --> Due: no sign-in, vault locked, not found / what was shown goes, says why
@@ -86,8 +86,8 @@ stateDiagram-v2
   seconds after it otherwise. Coming back on screen does not shorten that. After
   sleep there is one read, not one for each that was missed.
 - A read that got no answer, such as one that waited for a connection, is tried
-  again after 5 seconds, then 10, 20 and 40, then every minute. The card stays as
-  it was.
+  again 5 seconds after it was lost, then 10, 20 and 40, then every minute. The
+  card stays as it was.
 - A read goes on when the card leaves the screen, and a card that comes back
   waits for the same one. So one pull request never has two reads at a time.
 - Checks that passed or failed are read again too, since a new commit or a second
@@ -113,7 +113,7 @@ The first row that fits holds.
 |---|---|---|
 | Not read yet | The pull request's name, `name #12`, and "Reading its checks" | now |
 | This person may not read it, or this gateway has no GitHub | Its name and "Open it on GitHub" | none |
-| It cannot be read | A small card that says why: GitHub is not connected, the vault is locked, not found, refused, or GitHub cannot be reached | 60 s |
+| It cannot be read | A small card that says why: GitHub is not connected, the vault is locked, not found, or refused. Also that GitHub cannot be reached, but only if nothing was read before | 60 s |
 | Merged | Small, "Merged" | none |
 | Closed | Small, "Closed" | 60 s |
 | Every check told, and there is none | Small, "No checks yet" | 60 s |

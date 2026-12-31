@@ -62,6 +62,7 @@
 }
 
 .pull-checks-failed {
+  white-space: nowrap;
   color: var(--nessa-view-red);
 }
 

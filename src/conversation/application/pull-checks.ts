@@ -76,7 +76,7 @@ export function createPullChecks({
     if (!answer) {
       const wait = pullFreshMs.retry * 2 ** one.lost
       one.lost += 1
-      one.nextAt = startedAt + Math.min(wait, pullFreshMs.settled)
+      one.nextAt = elapsed() + Math.min(wait, pullFreshMs.settled)
       return schedule(one)
     }
     const isAway = answer.kind === "trouble" && answer.why === "unreachable"
