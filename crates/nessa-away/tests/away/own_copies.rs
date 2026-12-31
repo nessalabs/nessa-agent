@@ -784,5 +784,14 @@ async fn spec_chatbase_008_nessa_stopped_while_it_kept_a_copy() {
     copies.own.look().await;
     assert!(folder.exists());
     assert_eq!(records.read(CHAT), Ok(None));
-    assert_eq!(records.read_kept(CHAT), Ok(Some(copy)));
+    let kept = records.read_kept(CHAT).unwrap().unwrap();
+    let quiet_since_ms = kept.quiet_since_ms;
+    assert!(quiet_since_ms.is_some());
+    assert_eq!(
+        kept,
+        OwnCopy {
+            quiet_since_ms,
+            ..copy
+        }
+    );
 }
