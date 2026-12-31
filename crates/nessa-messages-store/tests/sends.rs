@@ -1,3 +1,4 @@
+use nessa_data::local::rusqlite::Connection;
 use nessa_messages::{NotSent, Order, Orders, Outcome, Standing, Stood};
 use nessa_messages_store::SentMessages;
 
@@ -85,6 +86,20 @@ async fn spec_messages_019_an_end_that_could_not_be_written_is_unknown_at_once()
     assert!(kept.ended(&late, &Outcome::Sent, u64::MAX).await.is_err());
     assert_eq!(kept.stood("card:1", "Hi").await, Ok(Stood::Unknown));
     assert_eq!(kept.begin(&late, 2).await, Ok(Standing::Unknown));
+}
+
+#[tokio::test]
+async fn spec_messages_019_an_end_that_another_writer_kept_out_is_unknown_at_once() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = place(&folder);
+    let kept = SentMessages::open(&file).unwrap();
+    let late = order("Running late");
+    kept.begin(&late, 1).await.unwrap();
+    let other = Connection::open(&file).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert!(kept.ended(&late, &Outcome::Sent, 2).await.is_err());
+    other.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(kept.stood("card:1", "Hi").await, Ok(Stood::Unknown));
 }
 
 #[tokio::test]

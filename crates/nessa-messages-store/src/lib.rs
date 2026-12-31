@@ -28,6 +28,17 @@ fn of(going: &Going) -> MutexGuard<'_, HashSet<String>> {
     going.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+struct Ends {
+    going: Arc<Going>,
+    id: String,
+}
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        of(&self.going).remove(&self.id);
+    }
+}
+
 fn lost(error: impl ToString) -> NotKept {
     NotKept(error.to_string())
 }
@@ -157,9 +168,12 @@ impl Orders for SentMessages {
 
     async fn ended(&self, order: &Order, outcome: &Outcome, now: u64) -> Result<(), NotKept> {
         let (order, (ended, why)) = (order.clone(), told(outcome));
-        let going = Arc::clone(&self.going);
+        let ends = Ends {
+            going: Arc::clone(&self.going),
+            id: order.id.clone(),
+        };
         self.write(move |on| {
-            of(&going).remove(&order.id);
+            let _ends = ends;
             on.execute(
                 "UPDATE sends SET ended = ?2, why = ?3, ended_ms = ?4
                  WHERE request = ?1 AND ended IS NULL",
