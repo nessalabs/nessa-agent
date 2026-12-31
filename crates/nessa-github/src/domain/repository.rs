@@ -204,7 +204,7 @@ pub enum GithubReadInputError {
 
 impl GithubRepository {
     pub fn new(owner: &str, name: &str) -> Result<Self, GithubReadInputError> {
-        let owner_ok = !owner.is_empty()
+        let owner_ok = owner.starts_with(|first: char| first.is_ascii_alphanumeric())
             && owner.len() <= 39
             && owner
                 .bytes()

@@ -1,10 +1,13 @@
+use super::{SCREEN_OFFERED_ALL, SCREEN_OFFERED_POINT};
+use nessa_agent_domain::agent_execution::{executions::ExecutionId, prompts::TurnOffer};
+use nessa_agent_ports::agent_execution::sessions::TurnOffers;
 use nessa_conversation_core::ConversationId;
 use nessa_workspace_windows::{ScreenAction, ScreenAnswer, ScreenEnd, ScreenTold};
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, Mutex as AsyncMutex, OwnedMutexGuard};
 
 pub const MAX_SCREEN_ASKS: usize = 5;
 pub const MAX_SCREEN_TURNS: usize = 16;
@@ -16,9 +19,25 @@ pub enum NotAsked {
     Busy,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScreenReach {
+    Point,
+    All,
+}
+
+impl ScreenReach {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Point => "point",
+            Self::All => "all",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubmittedScreen {
     pub app: String,
+    pub reach: ScreenReach,
     pub connection: u64,
 }
 
@@ -45,11 +64,13 @@ struct Offered {
     screen: SubmittedScreen,
     end: ScreenEnd,
     ending: mpsc::OwnedPermit<ScreenTold>,
+    looking: Arc<AsyncMutex<()>>,
 }
 
 struct Panel {
     told: mpsc::Sender<ScreenTold>,
     owed: HashMap<u64, (ScreenTurn, oneshot::Sender<ScreenAnswer>)>,
+    looks: VecDeque<(u64, ScreenTurn)>,
 }
 
 impl Desk {
@@ -88,6 +109,7 @@ impl ScreenAsks {
         let panel = Panel {
             told,
             owed: HashMap::new(),
+            looks: VecDeque::new(),
         };
         self.desk().panels.insert(connection, panel);
         let asks = self.clone();
@@ -117,12 +139,29 @@ impl ScreenAsks {
             screen,
             end: ScreenEnd::Finished,
             ending,
+            looking: Arc::default(),
         });
         true
     }
 
     pub fn offered(&self, turn: &ScreenTurn) -> Option<SubmittedScreen> {
         self.desk().screen(turn).cloned()
+    }
+
+    pub fn decline(&self, turn: ScreenTurn, screen: &SubmittedScreen) {
+        if let Some(panel) = self.desk().panels.get(&screen.connection) {
+            let _ = panel.told.try_send(ScreenTold::Ended {
+                execution: turn.execution,
+                end: ScreenEnd::Taken,
+            });
+        }
+    }
+
+    pub fn look(&self, asked: &ScreenTurn) -> Result<OwnedMutexGuard<()>, NotAsked> {
+        let desk = self.desk();
+        let turn = desk.turns.iter().find(|each| each.turn == *asked);
+        let looking = turn.ok_or(NotAsked::Gone)?.looking.clone();
+        looking.try_lock_owned().map_err(|_| NotAsked::Busy)
     }
 
     pub fn asked_person(&self, asked: &ScreenTurn, ask: &str) {
@@ -161,6 +200,7 @@ impl ScreenAsks {
         if panel.owed.len() >= MAX_SCREEN_ASKS {
             return Err(NotAsked::Busy);
         }
+        let looks = matches!(action, ScreenAction::Look);
         let told = ScreenTold::Asked {
             id,
             execution: turn.execution.clone(),
@@ -170,9 +210,34 @@ impl ScreenAsks {
             mpsc::error::TrySendError::Full(_) => NotAsked::Busy,
             mpsc::error::TrySendError::Closed(_) => NotAsked::Gone,
         })?;
+        if looks {
+            if panel.looks.len() >= MAX_SCREEN_TURNS {
+                panel.looks.pop_front();
+            }
+            panel.looks.push_back((id, turn.clone()));
+        }
         let (answer, answered) = oneshot::channel();
         panel.owed.insert(id, (turn.clone(), answer));
         Ok(answered)
+    }
+}
+
+pub struct ChatScreenOffers {
+    pub asks: Arc<ScreenAsks>,
+    pub conversation: ConversationId,
+}
+
+impl TurnOffers for ChatScreenOffers {
+    fn offer(&self, turn: &ExecutionId) -> Option<TurnOffer> {
+        let offered = self.asks.offered(&ScreenTurn {
+            conversation: self.conversation.clone(),
+            execution: turn.as_str().to_owned(),
+        })?;
+        TurnOffer::new(match offered.reach {
+            ScreenReach::Point => SCREEN_OFFERED_POINT,
+            ScreenReach::All => SCREEN_OFFERED_ALL,
+        })
+        .ok()
     }
 }
 
@@ -187,6 +252,13 @@ impl ScreenSlot {
         let owed = desk.panels.get_mut(&self.connection);
         let waiting = owed.and_then(|panel| panel.owed.remove(&id));
         waiting.is_some_and(|(_, waiting)| waiting.send(answer).is_ok())
+    }
+
+    pub fn looked(&self, id: u64) -> Option<ScreenTurn> {
+        let mut desk = self.asks.desk();
+        let looks = &mut desk.panels.get_mut(&self.connection)?.looks;
+        let at = looks.iter().position(|(look, _)| *look == id)?;
+        looks.remove(at).map(|(_, turn)| turn)
     }
 }
 
@@ -208,6 +280,19 @@ impl OfferedScreen {
     pub fn new(asks: Arc<ScreenAsks>, turn: ScreenTurn, screen: SubmittedScreen) -> Self {
         let turn = asks.offer(&turn, screen).then_some(turn);
         Self { asks, turn }
+    }
+
+    pub fn by(
+        is_owner: bool,
+        asks: Arc<ScreenAsks>,
+        turn: ScreenTurn,
+        screen: SubmittedScreen,
+    ) -> Option<Self> {
+        if is_owner {
+            return Some(Self::new(asks, turn, screen));
+        }
+        asks.decline(turn, &screen);
+        None
     }
 
     pub fn sent(mut self) {

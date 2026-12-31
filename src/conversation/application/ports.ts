@@ -114,6 +114,9 @@ export class SubmissionRefusedError extends Error {
   }
 }
 
+export const isNotAdmitted = (error: unknown): boolean =>
+  error instanceof SubmissionRefusedError || error instanceof ConversationUnavailableError
+
 export class ConversationReadFailedError extends Error {
   constructor(
     readonly reason: ReadFailure,

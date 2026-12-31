@@ -452,3 +452,12 @@ fn spec_holdask_006_a_choice_changed_while_a_hold_begins_leaves_nothing_listenin
         assert!(!asks.said(1, "not meant to be sent"));
     }
 }
+
+#[tokio::test]
+async fn spec_onscreen_033_a_look_takes_the_screen_or_says_it_may_not() {
+    let near = Bench::new(true).asks.pointer();
+    let look = Bench::new(true).asks.look(near).await;
+    assert_eq!(look.as_deref(), Ok([1u8, 2].as_slice()));
+    let look = Bench::new(false).asks.look(near).await;
+    assert_eq!(look, Err(NoPicture::NotAllowed));
+}

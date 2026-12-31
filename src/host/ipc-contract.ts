@@ -269,6 +269,16 @@ export interface HostCommands {
   ask_picture: { args: { id: number }; result: ArrayBuffer; role: "panel" }
   ask_taken: { args: { id: number }; result: void; role: "panel" }
   screen_begin: { args: { ask: number; turn: string }; result: void; role: "panel" }
+  screen_open: {
+    args: { turn: string }
+    result: { app: string; near: HostPoint } | null
+    role: "panel"
+  }
+  screen_look: {
+    args: { turn: string; near: HostPoint }
+    result: ArrayBuffer
+    role: "panel"
+  }
   screen_carry: { args: { from: string; to: string }; result: void; role: "panel" }
   screen_over: { args: { turn: string }; result: void; role: "panel" }
   screen_read: { args: { turn: string }; result: HostScreenAnswer; role: "panel" }

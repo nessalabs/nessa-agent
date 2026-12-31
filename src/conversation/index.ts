@@ -89,9 +89,10 @@ export {
   type UploadingClient,
 } from "./adapters/gateway/stage-image"
 export { sha256Digest } from "./adapters/browser/sha256"
-export { AttachmentStagingError } from "./application/ports"
+export { AttachmentStagingError, isNotAdmitted } from "./application/ports"
 export { monotonicWallClock } from "./adapters/browser/wall-clock"
 export {
+  type ConversationEffects,
   HeldFileReadError,
   type HeldFileReader,
   type HeldFileSaver,
@@ -189,6 +190,10 @@ export {
   type PageLeft,
   type PageReader,
 } from "./ui/use-live-page"
+export { PullChecksProvider, type ReadsPullChecks } from "./ui/pull-checks-card"
+export { createPullChecks, type PullChecks } from "./application/pull-checks"
+export { readPull } from "./adapters/gateway/pull-checks"
+export { pullFreshMs, type PullRead } from "./model/pull-checks"
 export { KeptPageView } from "./ui/kept-page"
 export { useKeptPages } from "./ui/use-kept-pages"
 export {

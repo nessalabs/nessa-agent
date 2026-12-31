@@ -44,6 +44,7 @@ invocations: [
                 history: None,
                 artifact: None,
                 artifact_shown: None,
+                offer: None,
                 press: None,
                 person_words: [],
             },

@@ -189,6 +189,7 @@ import { probes as typeWhereAsked } from "./probes/type-where-asked.mjs"
 import { probes as clickWhenAsked } from "./probes/click-when-asked.mjs"
 import { probes as viewTimer } from "./probes/view-timer.mjs"
 import { probes as messageEdit } from "./probes/message-edit.mjs"
+import { probes as pullChecksCard } from "./probes/pull-checks-card.mjs"
 import { probes as panelPageWatch } from "./probes/panel-page-watch.mjs"
 import { probes as decisionExplain } from "./probes/decision-explain.mjs"
 import { probes as decisionTenets } from "./probes/decision-tenets.mjs"
@@ -420,6 +421,7 @@ const probes = [
   ...clickWhenAsked,
   ...viewTimer,
   ...messageEdit,
+  ...pullChecksCard,
   ...panelPageWatch,
   ...decisionExplain,
   ...decisionTenets,

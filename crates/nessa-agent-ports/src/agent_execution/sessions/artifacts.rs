@@ -13,7 +13,7 @@ pub use nessa_agent_domain::agent_execution::{
 use nessa_agent_domain::agent_execution::{
     executions::ExecutionId,
     leases::{LeaseId, LeasePhase},
-    prompts::{ArtifactAsk, ArtifactShown},
+    prompts::{ArtifactAsk, ArtifactShown, TurnOffer},
 };
 use nessa_agent_domain::common::value_objects::MediaType;
 use nessa_types::app_identity::ExtensionAppId;
@@ -78,6 +78,13 @@ fn command_actor<'a>(current: &'a CurrentLease, command: &LeaseId) -> Option<&'a
 pub trait ShownArtifacts: Send + Sync {
     /// Its name, newest media type and newest version, or that it is gone.
     fn shown<'a>(&'a self, ask: &'a ArtifactAsk) -> StorageFuture<'a, ArtifactShown>;
+}
+
+/// What the host lets the agent use in one turn and not in every turn,
+/// answered when the turn is given to the agent.
+pub trait TurnOffers: Send + Sync {
+    /// What `turn` may use beyond what every turn may, if anything.
+    fn offer(&self, turn: &ExecutionId) -> Option<TurnOffer>;
 }
 
 /// A write an agent makes under a lease.

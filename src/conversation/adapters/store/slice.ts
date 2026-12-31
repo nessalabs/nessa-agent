@@ -18,6 +18,7 @@ import {
   type PermissionTarget,
   type QuestionTarget,
   type QuestionChoice,
+  type SessionScreen,
 } from "@nessa/client/internal"
 import {
   type ApprovalMode,
@@ -81,7 +82,7 @@ import { boundSentPreviews } from "../../application/usecases/release-uploads"
 import {
   AttachmentStagingError,
   ControlFailedError,
-  ConversationUnavailableError,
+  isNotAdmitted,
   SubmissionRefusedError,
   type ConversationEffects,
   type UploadChange,
@@ -122,7 +123,7 @@ export type SendDraftArg = {
   refused?: () => void
   answersAsk?: string
   press?: ViewPress
-  screen?: { readonly app: string }
+  screen?: SessionScreen
   connected?: boolean
 }
 
@@ -186,7 +187,7 @@ const controlDetail = (error: unknown) =>
 function sendOutcome(error: unknown, admissionAttempted: boolean): SendOutcome {
   if (error instanceof SubmissionRefusedError)
     return { kind: "refused", reupload: refusalReleasesImages(error.reason) }
-  if (!admissionAttempted || error instanceof ConversationUnavailableError)
+  if (!admissionAttempted || isNotAdmitted(error))
     return { kind: "refused", reupload: false }
   return { kind: "uncertain" }
 }

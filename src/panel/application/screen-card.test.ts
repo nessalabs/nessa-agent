@@ -27,7 +27,9 @@ function bench(
     letGo: async (turn) => void did.push(`let go ${turn}`),
     carry: async (one, other) => {
       did.push(`carry ${one} to ${other}`)
-      return hasPlace ? { app: "Mail", chat: "chat" } : null
+      return hasPlace
+        ? { screen: { app: "Mail", reach: "all" as const }, chat: "chat" }
+        : null
     },
     answer: async ({ askId, label, turn, screen }) => {
       did.push(`answer ${askId} ${label} ${turn} ${screen?.app}`)

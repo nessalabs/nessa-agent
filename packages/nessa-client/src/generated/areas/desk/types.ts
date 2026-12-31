@@ -361,12 +361,13 @@ export interface WindowAnswerResult {
   /** False when the command was not this connection's to answer, was answered already, or nobody waits for it now. */
   settled: boolean
 }
-/** Read the field, type in it, show a card, or click something. */
+/** Read the field, type in it, show a card, click something, or take a picture of the screen. */
 export const ScreenActionKind = {
   Read: "read",
   Type: "type",
   Show: "show",
   Click: "click",
+  Look: "look",
 } as const
 export type ScreenActionKind = (typeof ScreenActionKind)[keyof typeof ScreenActionKind]
 /** Whether a click plainly belongs to what the person asked and changes nothing, may not be what they want, or changes something. Nessa Panel may take it for more than the agent did, never for less. */
@@ -598,6 +599,15 @@ export const ScreenLines = {
   Terminal: "terminal",
 } as const
 export type ScreenLines = (typeof ScreenLines)[keyof typeof ScreenLines]
+/** A picture of the screen, uploaded to the turn's session before it is named here. The gateway hands it to the agent and lets go of the upload. */
+export interface ScreenPicture {
+  /** SHA-256 of the image bytes: `sha256:` and 64 lowercase hexadecimal digits. */
+  digest: string
+  /** Image encoding. */
+  mediaType: "image/jpeg"
+  /** Image length in bytes. */
+  size: number
+}
 /** A field as the connection read it. */
 export interface ScreenField {
   /** The app's name. */
@@ -615,17 +625,18 @@ export interface ScreenField {
   /** What the field takes. */
   lines: ScreenLines
 }
-/** Read it; typed the words, which the field shows; showed the card; clicked, which the app took; did nothing; or cannot say whether it was done. */
+/** Read it; typed the words, which the field shows; showed the card; clicked, which the app took; took the picture; did nothing; or cannot say whether it was done. */
 export const ScreenOutcome = {
   Read: "read",
   Typed: "typed",
   Shown: "shown",
   Clicked: "clicked",
+  Looked: "looked",
   Refused: "refused",
   Unsure: "unsure",
 } as const
 export type ScreenOutcome = (typeof ScreenOutcome)[keyof typeof ScreenOutcome]
-/** Why nothing was read, typed or clicked: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; the turn is over; there is nothing to click at the spot; something else is written on it; another app is in front, or it is Nessa; it changed before the click; this ask has had its click, or was stopped; the person stopped it; they did not answer; or the card did not show. */
+/** Why nothing was read, typed or clicked: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; the turn is over; there is nothing to click at the spot; something else is written on it; another app is in front, or it is Nessa; it changed before the click; this ask has had its click, or was stopped; the person stopped it; they did not answer; or the card did not show; a spot on the screen was named before a picture was taken in this turn; or no picture could be taken. */
 export const ScreenRefusal = {
   NotAllowed: "not_allowed",
   NoField: "no_field",
@@ -656,9 +667,11 @@ export const ScreenRefusal = {
   Stopped: "stopped",
   NotAnswered: "not_answered",
   NotShown: "not_shown",
+  LookFirst: "look_first",
+  NotPictured: "not_pictured",
 } as const
 export type ScreenRefusal = (typeof ScreenRefusal)[keyof typeof ScreenRefusal]
-/** The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, refused carries its code, and unsure carries neither. Any answer to a click carries what was found, if anything was. */
+/** The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, looked carries the picture, refused carries its code, and unsure carries none of them. Any answer to a click carries what was found, if anything was. */
 export interface WindowAnswerScreenParams {
   /** Stable action identifier; a request is settled by its first answer only. */
   requestId: string
@@ -672,8 +685,10 @@ export interface WindowAnswerScreenParams {
   code?: ScreenRefusal
   /** What was found, for a click. */
   click?: ScreenClicked
+  /** The picture taken, for looked. */
+  picture?: ScreenPicture
 }
-/** The answer to window.answerScreen: whether an agent was still waiting for it. */
+/** The answer to window.answerScreen: whether the agent got what was answered. It is false when nobody waited any more, and for a picture that could not be handed on. */
 export interface WindowAnswerScreenResult {
   /** False when the request was not this connection's to answer, was answered already, or nobody waits for it now. */
   settled: boolean

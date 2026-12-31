@@ -154,6 +154,7 @@ const fn release_word(cause: ReleaseCause) -> &'static str {
         ReleaseCause::ConversationClosed => "conversation_closed",
         ReleaseCause::ConversationDeleted => "conversation_deleted",
         ReleaseCause::RevisionSettled => "revision_settled",
+        ReleaseCause::PictureTaken => "picture_taken",
     }
 }
 

@@ -172,6 +172,32 @@ fn spec_chatview_020_a_page_is_named_and_reads_back_as_itself() {
 }
 
 #[test]
+fn spec_chatview_035_a_pull_request_is_a_repository_and_a_number() {
+    let asked = |repository: &str, number: u64| {
+        json!({
+            "kind": "checks",
+            "checks": {"repository": repository, "number": number},
+            "fallback": "The checks of a pull request.",
+        })
+    };
+    let read = checked(asked("nessalabs/nessa-agent", MAX_PULL_NUMBER)).unwrap();
+    let again = checked(serde_json::to_value(&read).unwrap()).unwrap();
+    assert_eq!(read, again);
+    for (repository, number) in [
+        (" ", 1),
+        (&"a".repeat(MAX_REPOSITORY_CHARS + 1), 1),
+        ("a/b", 0),
+        ("a/b", MAX_PULL_NUMBER + 1),
+    ] {
+        assert_eq!(
+            checked(asked(repository, number)),
+            Err(ViewRefusal::Text),
+            "{repository} #{number}"
+        );
+    }
+}
+
+#[test]
 fn spec_chatview_031_a_number_reads_back_as_itself_and_takes_no_button() {
     let mut asked = json!({
         "kind": "figure",

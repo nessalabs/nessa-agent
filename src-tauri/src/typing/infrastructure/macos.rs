@@ -25,7 +25,7 @@ use crate::ask::infrastructure::macos::{down, presses};
 use crate::host_log;
 use crate::permission_grant::infrastructure::may_use_accessibility;
 use crate::platform::person_types_here;
-use crate::typing::application::{Copied, Field, Front, Mac, Now, LATE_MS};
+use crate::typing::application::{Copied, Field, Front, Mac, Now, Seen, LATE_MS};
 use crate::typing::domain::{Cannot, Lines, Look};
 
 static READING: AtomicBool = AtomicBool::new(false);
@@ -53,6 +53,18 @@ const NOT_FOR_HISTORY: [&str; 3] = [
 
 pub(crate) fn front_app() -> Option<Retained<NSRunningApplication>> {
     NSWorkspace::sharedWorkspace().frontmostApplication()
+}
+
+fn name_of(app: &NSRunningApplication) -> String {
+    app.localizedName()
+        .map(|name| {
+            name.to_string()
+                .chars()
+                .take(crate::screen_limits::MAX_FIELD_NAME_CHARS)
+                .collect()
+        })
+        .filter(|name: &String| !name.is_empty())
+        .unwrap_or_else(|| "another app".into())
 }
 
 struct AppField {
@@ -260,18 +272,22 @@ impl Mac for ThisMac {
                 self.find_paste_key();
             }
             Some(Front {
-                app: app
-                    .localizedName()
-                    .map(|name| {
-                        name.to_string()
-                            .chars()
-                            .take(crate::screen_limits::MAX_FIELD_NAME_CHARS)
-                            .collect()
-                    })
-                    .filter(|name: &String| !name.is_empty())
-                    .unwrap_or_else(|| "another app".into()),
+                app: name_of(&app),
                 process: app.processIdentifier(),
                 field,
+            })
+        })
+    }
+
+    fn seen(&self) -> Option<Seen> {
+        autoreleasepool(|_| {
+            let own = i32::try_from(std::process::id()).ok();
+            let app = front_app()
+                .filter(|app| Some(app.processIdentifier()) != own)
+                .or_else(|| NSWorkspace::sharedWorkspace().menuBarOwningApplication())?;
+            Some(Seen {
+                app: name_of(&app),
+                process: app.processIdentifier(),
             })
         })
     }

@@ -141,6 +141,7 @@ fn release_request(release: AttachmentRelease) -> ReleaseRequest {
             AttachmentReleaseCause::ConversationClosed => ReleaseCause::ConversationClosed,
             AttachmentReleaseCause::ConversationDeleted => ReleaseCause::ConversationDeleted,
             AttachmentReleaseCause::RevisionSettled => ReleaseCause::RevisionSettled,
+            AttachmentReleaseCause::PictureTaken => ReleaseCause::PictureTaken,
         },
         principal_id: release.initiator_principal_id,
         surface_id: release.initiator_surface_id,

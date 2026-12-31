@@ -474,6 +474,7 @@ async fn manager_showing(
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
         shown_artifacts: std::sync::OnceLock::new(),
+        turn_offers: std::sync::OnceLock::new(),
         expected: std::sync::Mutex::new(None),
         snapshot_clones: std::sync::atomic::AtomicUsize::new(0),
     };
@@ -1531,12 +1532,13 @@ mod lease_writes {
     use super::*;
     use crate::agent_execution::sessions::{
         ArtifactId, LeaseWrite, LeaseWriteRefusal, PublishedFile, ShownArtifacts, StorageFuture,
+        TurnOffers,
     };
     use nessa_agent_domain::agent_execution::leases::{
         AgentWork, EnvironmentRef, LeaseDeadline, LeaseEndCause, LeaseGrants, LeaseId,
         LeaseRevision, LeaseTerms, LeaseWork, SandboxProfile,
     };
-    use nessa_agent_domain::agent_execution::prompts::{ArtifactAsk, ArtifactShown};
+    use nessa_agent_domain::agent_execution::prompts::{ArtifactAsk, ArtifactShown, TurnOffer};
     use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 
     fn actor() -> ActionContext {
@@ -1707,6 +1709,24 @@ mod lease_writes {
         let (manager, _) = leased().await;
         manager.bind_shown_artifacts(Arc::new(Answers(Err(StorageError::Busy))));
         assert_eq!(manager.artifact_shown(&ask).await, Err(StorageError::Busy));
+    }
+
+    struct Offers(&'static str);
+    impl TurnOffers for Offers {
+        fn offer(&self, turn: &ExecutionId) -> Option<TurnOffer> {
+            TurnOffer::new(&format!("{} {}", self.0, turn.as_str())).ok()
+        }
+    }
+
+    #[tokio::test]
+    async fn what_a_turn_may_use_comes_from_whoever_was_bound_first() {
+        let turn = ExecutionId::new("turn").unwrap();
+        let (manager, _) = leased().await;
+        assert_eq!(manager.turn_offer(&turn), None);
+        manager.bind_turn_offers(Arc::new(Offers("first")));
+        manager.bind_turn_offers(Arc::new(Offers("second")));
+        let offered = manager.turn_offer(&turn).unwrap();
+        assert_eq!(offered.text(), "first turn");
     }
 }
 

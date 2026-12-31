@@ -10,6 +10,7 @@ const FROM_THE_START = [
   "set_timer",
   "show_number",
   "show_card",
+  "look_at_screen",
 ].map((tool) => `mcp__nessa-agents__${tool}`)
 
 export default story(
