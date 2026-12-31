@@ -87,6 +87,7 @@ it("[NDEV-083|test|every-list-hears] a sign-out in one list is read again in eve
 it.each([
   ["vault_locked", "locked"],
   ["cloud_not_set_up", "not_available"],
+  ["not_supported", "not_available"],
   ["cloud_not_connected", "signed_out"],
   ["cloud_unreachable", "unavailable"],
   ["not_allowed", "not_your_account"],

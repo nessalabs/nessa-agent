@@ -96,3 +96,30 @@ it("[CHATIMG-003|test|published-picture-opens-its-version] without a way to open
   expect(openButtons()).toEqual([])
   expect(container.querySelector("img")?.getAttribute("alt")).toBe("chart.png")
 })
+
+it("[CHATVIDEO-009|test|sent-video-plays] a video the person sent is a player, and their other files stay tiles", async () => {
+  const sent = (name: string, mediaType: string) => ({
+    type: "uploaded-file-reference" as const,
+    digest: digest("e"),
+    mediaType,
+    size: 3,
+    name,
+  })
+  await render(
+    <MessageImages
+      content={[sent("iPhone 17.mp4", "video/mp4"), sent("notes.txt", "text/plain")]}
+      conversationId="c"
+    />,
+  )
+  expect(container.querySelector("video")?.getAttribute("aria-label")).toBe(
+    "iPhone 17.mp4",
+  )
+  expect(container.querySelector("[aria-label='1 attachment']")?.textContent).toBe(
+    "notes.txt",
+  )
+  await render(
+    <MessageImages content={[sent("iPhone 17.mp4", "video/mp4")]} conversationId="c" />,
+  )
+  expect(container.querySelector("video")).not.toBeNull()
+  expect(container.querySelector("[aria-label='1 attachment']")).toBeNull()
+})

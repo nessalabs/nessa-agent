@@ -28,7 +28,9 @@ function PopUp({ landing }: { landing: LinkLanding }) {
   }, [landing])
   return store ? (
     <Provider store={store}>
-      <LinkPreviewHost landing={landing} />
+      <div data-surface="window" style={{ height: "calc(100vh - 32px)" }}>
+        <LinkPreviewHost landing={landing} />
+      </div>
     </Provider>
   ) : null
 }

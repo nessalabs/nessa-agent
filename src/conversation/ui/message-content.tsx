@@ -1,7 +1,7 @@
 import * as React from "react"
-import { Clipboard } from "lucide-react"
+import { Clipboard, Quote } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
-import type { MessageContent } from "../model"
+import { contentQuotes, type MessageContent, type QuotedPassage } from "../model"
 import { pastedTextLabel } from "./composer-content"
 import { AgentMessageMarkdown } from "./agent-message-markdown"
 import { MessageImages } from "./message-images"
@@ -21,6 +21,7 @@ function pastedDocument(content: MessageContent) {
   const source = content
     .map((part, index) => {
       if (
+        part.type === "quote" ||
         part.type === "file" ||
         part.type === "image-reference" ||
         part.type === "file-reference" ||
@@ -106,14 +107,35 @@ export function MessageContentView({
   content,
   conversationId,
   onOpenPaste,
+  onOpenQuote,
 }: {
   content: MessageContent
   conversationId?: string
   onOpenPaste: (text: string) => void
+  onOpenQuote: (passage: QuotedPassage) => void
 }) {
   const document = React.useMemo(() => pastedDocument(content), [content])
+  const quotes = contentQuotes(content)
   return (
     <>
+      {quotes.length > 0 ? (
+        <span className="mb-1.5 flex flex-col items-start gap-1">
+          {quotes.map((part) => (
+            <Button
+              key={part.id}
+              variant="ghost"
+              size="sm"
+              data-sent-quote=""
+              className="nessa-pasted-pill flex h-auto max-w-full justify-start gap-1.5 rounded-full px-0 py-0.5 text-inherit"
+              aria-label={`Open quote: ${part.comment || part.quote}`}
+              onClick={() => onOpenQuote(part)}
+            >
+              <Quote aria-hidden="true" className="size-3 shrink-0" />
+              <span className="truncate">{part.comment || part.quote}</span>
+            </Button>
+          ))}
+        </span>
+      ) : null}
       {document.source.trim() ? (
         <AgentMessageMarkdown
           className="text-inherit [&_p]:whitespace-pre-wrap [&_a]:text-inherit [&_blockquote]:text-inherit [&_th]:text-foreground [&_code]:text-foreground"

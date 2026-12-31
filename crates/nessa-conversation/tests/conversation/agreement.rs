@@ -1,6 +1,7 @@
 use crate::application::{MAX_LISTED_CONVERSATIONS, MAX_POLICY_REVISION};
 use nessa_agent_domain::agent_execution::tools::{MAX_MCP_NAME_BYTES, MAX_TOOL_INPUT_BYTES};
 use nessa_agent_domain::mcp_apps::MAX_UI_URI_BYTES;
+use nessa_session_view::agent_view::MAX_PAGE_BYTES;
 use nessa_session_view::domain::{ConversationPreview, ConversationTitle, LATEST_TIME_MS};
 use nessa_session_view::view::{
     MAX_ASK_ASSUMPTIONS, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICE_DETAIL_BYTES, MAX_ASK_LINE_BYTES,
@@ -355,5 +356,14 @@ fn decision_log_and_overview_bounds_match_schema() {
     assert_eq!(
         defs["DecisionsGetOverviewResult"]["properties"]["recent"]["maxItems"].as_u64(),
         Some(MAX_OVERVIEW_RECENT as u64)
+    );
+}
+
+#[test]
+fn spec_chatview_020_the_schema_states_the_largest_page_a_card_shows() {
+    let schema = schema();
+    assert_eq!(
+        schema["$defs"]["SessionPageFile"]["properties"]["size"]["maximum"].as_u64(),
+        Some(MAX_PAGE_BYTES)
     );
 }

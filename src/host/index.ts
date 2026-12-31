@@ -75,6 +75,14 @@ export {
   screenCarry,
   screenOver,
   drawCard,
+  beginPanelWatch,
+  keepPanelWork,
+  onPanelAsk,
+  panelAnswers,
+  panelPageDraw,
+  panelPageGone,
+  panelWorkIsBack,
+  panelPageTry,
   cardTakesClicks,
   onCardTold,
   cardNow,
@@ -220,4 +228,4 @@ export {
   runSshHost,
   type SshForward,
 } from "./window"
-export type { HostDrawing, HostMark, HostTrips } from "./ipc-contract"
+export type { HostDrawing, HostMark, HostTrips, PanelHandoff } from "./ipc-contract"

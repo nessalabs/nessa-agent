@@ -4,6 +4,7 @@ import { IconButton } from "../../ui/icon-button"
 import { flat, isPosed, percentOpen, poses } from "../model/fold"
 import { nextOrientation, type Orientation } from "../model/held"
 import type { PhoneInput } from "../model/phone-inputs"
+import type { Filming } from "./use-film"
 import type { Folding } from "./use-fold"
 
 const button = { size: "lg", tooltipSide: "below" } as const
@@ -15,6 +16,7 @@ export function PhoneDock({
   look,
   onInput,
   onPhoto,
+  filming,
 }: {
   orientation: Orientation
   folding: Folding | undefined
@@ -22,6 +24,7 @@ export function PhoneDock({
   look: ReactNode
   onInput: (input: PhoneInput) => void
   onPhoto: (() => void) | undefined
+  filming: Filming | undefined
 }) {
   const percent = folding ? percentOpen(folding.degrees) : 0
   return (
@@ -52,6 +55,20 @@ export function PhoneDock({
             label="Add a screenshot to the message"
             disabled={!isShown}
             onClick={onPhoto}
+          />
+        ) : null}
+        {filming ? (
+          <IconButton
+            {...button}
+            className={filming.ms === undefined ? undefined : "phone-stop-recording"}
+            icon={filming.ms === undefined ? "record" : "stop"}
+            label={
+              filming.ms === undefined
+                ? "Record a video for the message"
+                : "Stop recording"
+            }
+            disabled={filming.ms === undefined && !isShown}
+            onClick={filming.toggle}
           />
         ) : null}
         {look}

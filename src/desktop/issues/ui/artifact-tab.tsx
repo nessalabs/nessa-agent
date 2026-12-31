@@ -66,7 +66,7 @@ export default function ArtifactTabPage({
         choices={tab.choices}
         onChoices={onChoices}
       >
-        {({ title, kind, actions, body, leading, note, newest, gone }) => (
+        {({ title, kind, actions, body, leading, note, newest, gone, onEscape }) => (
           <section
             className="artifact-view artifact-tab-page"
             aria-label={title}
@@ -75,6 +75,7 @@ export default function ArtifactTabPage({
             data-artifact-width={kind === "document" ? width : undefined}
           >
             <Newest file={newest} gone={gone} onNewest={onNewest} onGone={onGone} />
+            <EscapeHandler onEscape={onEscape} />
             <div className="artifact-tab-bar">
               {leading}
               {note}
@@ -90,6 +91,18 @@ export default function ArtifactTabPage({
       {tab.chat.shown ? <BesideChat space={space} tab={tab} panes={panes} /> : null}
     </div>
   )
+}
+
+function EscapeHandler({ onEscape }: { onEscape: (event: KeyboardEvent) => void }) {
+  useEffect(() => {
+    const handle = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing)
+        onEscape(event)
+    }
+    window.addEventListener("keydown", handle)
+    return () => window.removeEventListener("keydown", handle)
+  }, [onEscape])
+  return null
 }
 
 function Newest({

@@ -3,7 +3,7 @@ import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
 import { artifactBounds } from "@nessa/client/internal"
 import { SpeakButton, useSpokenBox } from "../../../dictation"
 import { ResizeEdge } from "../../../ui/resize-edge"
-import { selectionPlace } from "../../../ui/selection-place"
+import { selectionPlace } from "../../../../conversation"
 import { WorkingWords } from "../chrome/working-words"
 import { artifactWriterName } from "../../model/artifact-writer"
 import {
@@ -534,11 +534,12 @@ export function SelectionActions({
         return
       setPlace(undefined)
     }
-    root.addEventListener("pointerup", locate)
+    const doc = root.ownerDocument
+    doc.addEventListener("pointerup", locate)
     root.addEventListener("keyup", locate)
     root.addEventListener("pointerdown", clear)
     return () => {
-      root.removeEventListener("pointerup", locate)
+      doc.removeEventListener("pointerup", locate)
       root.removeEventListener("keyup", locate)
       root.removeEventListener("pointerdown", clear)
     }
@@ -583,6 +584,27 @@ export function SelectionActions({
 const restingHighlight = "artifact-comment"
 const strongHighlight = "artifact-comment-active"
 
+interface InstanceHighlights {
+  readonly resting: readonly Range[]
+  readonly strong: readonly Range[]
+}
+
+const mountedHighlights = new Map<symbol, InstanceHighlights>()
+
+function syncHighlights() {
+  if (typeof CSS === "undefined" || !("highlights" in CSS)) return
+  const resting: Range[] = []
+  const strong: Range[] = []
+  for (const entry of mountedHighlights.values()) {
+    resting.push(...entry.resting)
+    strong.push(...entry.strong)
+  }
+  if (resting.length > 0) CSS.highlights.set(restingHighlight, new Highlight(...resting))
+  else CSS.highlights.delete(restingHighlight)
+  if (strong.length > 0) CSS.highlights.set(strongHighlight, new Highlight(...strong))
+  else CSS.highlights.delete(strongHighlight)
+}
+
 export function useCommentHighlights(
   surface: RefObject<HTMLElement | null>,
   hit: RefObject<((x: number, y: number) => boolean) | undefined>,
@@ -601,6 +623,7 @@ export function useCommentHighlights(
   useEffect(() => {
     const root = surface.current
     if (!root || typeof CSS === "undefined" || !("highlights" in CSS)) return
+    const instance = Symbol("artifact-comment-highlights")
     const paint = () => {
       const content = root.querySelector(".nessa-document-content")
       const found = new Map<string, readonly Range[]>()
@@ -615,8 +638,8 @@ export function useCommentHighlights(
         ...(active ? (found.get(active) ?? []) : []),
         ...(pending && content ? findText(content, pending).slice(0, 1) : []),
       ]
-      CSS.highlights.set(restingHighlight, new Highlight(...resting))
-      CSS.highlights.set(strongHighlight, new Highlight(...strong))
+      mountedHighlights.set(instance, { resting, strong })
+      syncHighlights()
     }
     let frame: number | undefined
     const schedulePaint = (records: MutationRecord[]) => {
@@ -638,8 +661,8 @@ export function useCommentHighlights(
     return () => {
       if (frame !== undefined) cancelAnimationFrame(frame)
       observer.disconnect()
-      CSS.highlights.delete(restingHighlight)
-      CSS.highlights.delete(strongHighlight)
+      mountedHighlights.delete(instance)
+      syncHighlights()
     }
   }, [surface, comments, rangesOf, active, pending])
   useEffect(() => {

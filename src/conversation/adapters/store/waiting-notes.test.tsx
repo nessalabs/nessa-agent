@@ -136,6 +136,7 @@ it("draws an input waiting that the view lists apart from its turns after every 
             statusLabel="Ready to start"
             gatewayAvailable
             onOpenPaste={vi.fn()}
+            onOpenQuote={() => {}}
           />
         </ClockProvider>
       </Provider>,

@@ -23,9 +23,10 @@ export {
 export { AgentMessageMarkdown } from "./ui/agent-message-markdown"
 export { agentFileRenderers } from "./ui/agent-file-renderers"
 export { UsageLimitCard } from "./ui/usage-limit-card"
-export { AgentViewCard, stackWhenCrowded } from "./ui/agent-view"
+export { AgentViewCard } from "./ui/agent-view"
+export { stackWhenCrowded } from "./ui/view-actions"
 export { KeyAskCard } from "./ui/key-ask"
-export { useArrival, usePressedTurns } from "./ui/message-edits"
+export { MessageEditsProvider, useArrival, usePressedTurns } from "./ui/message-edits"
 export { OpenNessa } from "./ui/open-nessa"
 export {
   isViewCall,
@@ -36,6 +37,7 @@ export {
   isPlanCall,
   NESSA_AGENT_TOOLS,
   pressOn,
+  newestPage,
   pressOnItsWay,
   viewsOnClient,
   type AgentPlan,
@@ -103,7 +105,23 @@ export {
   answerRuns,
   joinedByTurn,
   joinsRunningAnswer,
+  contentQuotes,
+  writtenContent,
+  QUOTED_SELECTION_LIMITS,
+  quotableEnd,
+  quotedComment,
+  quotedCommentFits,
+  quotedMessageLine,
+  quotedMessageOf,
+  quotedMessageText,
+  quotedPassageOf,
+  quotedSelectionRefusal,
+  type QuotedPassage,
+  type QuotedSelection,
+  type QuotedSelectionRefusal,
+  type QuotePart,
   referencedContent,
+  passageLine,
   nudgeList,
   nudgeNames,
   wordsAlone,
@@ -157,7 +175,22 @@ export {
 
 export { ConversationTabMenu, ConversationDetails } from "./ui/conversation-details"
 export type { ApprovalMode, ApprovalModeChoice, ConversationSelection } from "./model"
-export { restoreConversations } from "./adapters/store/slice"
+export { restoreConversations, takeBackWork, workToHold } from "./adapters/store/slice"
+export { readHeldWork } from "./application/held-work"
+export {
+  AgentPagesProvider,
+  type AgentPages,
+  type PageFrame,
+  type PageLeft,
+  type PageReader,
+} from "./ui/page-card"
+export {
+  createLivePage,
+  type DrawAnswer,
+  type LivePage,
+  type PageHost,
+} from "./application/live-page"
+export { createMessageEdits, type MessageEdits } from "./application/message-edits"
 export { isFollowedInChat } from "./model/followed"
 export { answerAsk, sendAsk, sendReply, type AskPicture } from "./adapters/store/ask"
 export {
@@ -172,6 +205,11 @@ export {
   attachmentResourceUsage,
   type AttachmentResourceUsage,
 } from "./application/queries/attachment-resources"
+
+export { selectionPlace } from "./ui/selection-place"
+export { loadQuotePill } from "./ui/quote-selection"
+export type { QuotePillProps } from "./ui/quote-pill"
+export { useQuotedWords, type QuotedWords } from "./ui/use-quoted-words"
 
 export { keepsWorking } from "./application/queries/keeps-working"
 

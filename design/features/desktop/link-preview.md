@@ -21,6 +21,7 @@ Saurav, 2026-12-22: "For any links that users click inline … when they first c
 - Saurav, 2026-12-29, with a recording of another browser's peek: "expand the window and go back to the same link it came from nice animation we should put that in our browser quick peek thing". There the clicked link grows into the page's window, and closing shrinks the page back onto that link.
 - A native page cannot be scaled or faded with the window's HTML, so only HTML ever flies: the page is drawn once the pop-up is still, and closing flies a copy of the pop-up holding the page's picture.
 - A link clicked inside a web page or in an artifact hands on its address only, so there is no place to fly from or back to.
+- Saurav, 2026-12-30: what an agent is working on opens "on the left and chat on the right". The pop-up is the kit's `FocusView`, as artifacts are, with the chat its link came from at its side. A local address opens with the chat showing; any other address opens without it, and a button shows it. A page that no chat opened has no such button.
 - Links in Settings and other dialogs are not inline and still go to the default browser.
 
 ## State
@@ -91,6 +92,7 @@ The pop-up itself is closed the moment `Flying` starts: the keyboard is back on 
 | LINKPOP-006 | In the three-pane view the same pop-up offers Open in panel, which shows the page as a tab of that chat's right panel without loading it again. | `spec-test: verification/eval/desktop/stories/link-preview-panes.ts` |
 | LINKPOP-007 | Escape and command-Enter pressed inside the pop-up's page close it and keep it, as they do from its bar, and the keyboard returns to the window. The page hands on no other key, and keeps one it handled, one held down, one used while composing text, and Escape while something is full screen. | `src/desktop/browser/browser-page-script.test.ts`, `src-tauri/src/preview_pane/everyday/tests.rs`; driven by LINKPOP-005's story |
 | LINKPOP-008 | The pop-up grows out of the clicked link, and Close, Esc and a click outside shrink it back onto that link where the link now is. The live page is never drawn while anything flies. Closing halfway turns round from the size reached. With the link out of sight or gone, no picture of the page in time, or reduced motion, it opens and closes without flying. | `src/desktop/browser/model/link-flight.test.ts` (every reachable state), `src/desktop/browser/browser-viewport.test.ts`, `src/desktop/browser/overlay-hold.test.ts`, `src/desktop/workspace/adapters/dom/link-flight.test.ts`, `src/desktop/workspace/ui/link-preview/use-link-flight.test.tsx`; `spec-test: verification/eval/desktop/stories/link-preview-flight.ts`, `verification/eval/desktop/stories/link-preview-flight-webkit.ts` |
+| LINKPOP-009 | A pop-up opened from a chat can show that chat at its side, and does so at once for a local address. | `spec-test: verification/eval/desktop/stories/page-element-to-chat.ts`, `src/desktop/workspace/ui/chat-views/chat-views.test.tsx` |
 
 ## Scenarios
 

@@ -39,11 +39,12 @@ impl Host for Linux {
         viewport::flush(window)
     }
 
-    fn after_attach(&self, window: &WebviewWindow, settings: &Settings) {
+    fn opens_on_launch(&self) -> bool {
+        true
+    }
+
+    fn after_attach(&self, window: &WebviewWindow, _settings: &Settings) {
         let _ = window.set_skip_taskbar(false);
-        if let Err(error) = crate::panel::show(window, settings) {
-            eprintln!("[nessa] could not open the panel on launch: {error}");
-        }
     }
 
     #[allow(clippy::disallowed_types)]

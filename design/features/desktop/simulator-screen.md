@@ -47,6 +47,9 @@ The calls are in [simulators](../gateway/simulators.md) and
   box, for seeing what the agent does without leaving the chat. Using the phone is what
   the big view is for, so a press on the small one opens that. Its frame can hold
   another live view later, such as a browser.
+- **A recording is made by the window from the picture it already draws.** So a phone
+  that folds or turns stays in it, which serve-sim's own recorder can't do: it freezes
+  when the size changes. An agent can't start one.
 - **The cross hides, and nothing is lost.** The phone stays beside the chat and its icon
   stays in the message box. Opening the big view brings the small one back.
 - **Only calls a plugin can have too.** Nessa's screen has no way in of its own. A
@@ -98,7 +101,7 @@ what the person is doing.
   Required scenarios: drawn, opened-again, gives-up, words, closed
 - **SIMVIEW-007** [test]: A press on the picture puts a finger down at that place, moves it as the pointer moves, and lifts it with the press. A finger that rests is told each second. The pointer is a hand, and a round mark shows where the finger is and where it was lifted. Letters go to the phone as presses of their keys, pasted text as a paste, delete and return as their keys. They reach it in the order they were made, one at a time.
   Required scenarios: spot, follows, latest-place, finger-stays, letters-together, in-order, held-key, pasted, by-keys, within-limits
-- **SIMVIEW-008** [test]: Home, Lock, Rotate and Screenshot are under the phone. Turning it off is in the phone's menu, and takes it from the chat.
+- **SIMVIEW-008** [test]: Home, Lock, Rotate, Screenshot and Record are under the phone. Turning it off is in the phone's menu, and takes it from the chat.
   Required scenarios: buttons, turned-off, late-answer, another-picked
 - **SIMVIEW-010** [test]: An icon at the top says what the chat's agent may do with the phone: use it, only look, or nothing. A press on it opens the three to choose from. It is there only while a phone stands beside the chat, and starts at use. A choice and a change of phone made before the other is saved are both kept.
   Required scenarios: named, chosen, not-saved, only-beside, phone-changed-meanwhile, chosen-while-placed, changed-elsewhere, removed-while-saving
@@ -114,6 +117,8 @@ what the person is doing.
   Required scenarios: turns, as-held, touch-turned
 - **SIMVIEW-016** [test]: Screenshot puts a picture of the phone, upright as it is seen, into the chat's message box, and says that it did or why not. Nothing is sent by it.
   Required scenarios: added, refused
+- **SIMVIEW-022** [test]: Record films the phone until it is pressed again and puts the video into the chat's message box, as Screenshot does with a picture. The time runs in the top row, so the button stays where it was pressed. The phone stays whole in one frame when it turns or folds, with black around it. It ends by itself after 3 minutes, also while the window is hidden, and sooner when the video is as large as a message can carry, and what it has is kept when the view closes or the phone goes off. When it can't record, it says so. It has no sound, and shows neither the finger nor the agent's arrow.
+  Required scenarios: added, refused, whole-phone, ends-by-itself, fits-a-message
 - **SIMVIEW-009** [eval]: A person opens the simulator from a chat, starts the phone, sees its picture, taps it, and finds it behind the chat's button.
   Required scenarios: person-uses-the-phone
 - **SIMVIEW-018** [test]: A button under the phone sets it to light or dark, and its text to one of five of Apple's sizes. The menu reads the phone each time it opens and marks nothing until it has answered. A phone with a size between two of the five is marked at the smaller one. A change the phone didn't take is said in the top row.
@@ -124,7 +129,7 @@ what the person is doing.
   Required scenarios: opens, hidden
 - **SIMVIEW-021** [eval]: A person sees the phone in the chat after closing the big view, sees where the agent taps, opens the big view from it, hides it, and has it back after opening the phone from the message box.
   Required scenarios: person-watches-in-the-chat
-- **SIMVIEW-017** [eval]: A person opens a folding phone from a chat, taps its outer screen, bends it open, taps the inner one, turns it, and puts a picture of it in the message.
+- **SIMVIEW-017** [eval]: A person opens a folding phone from a chat, taps its outer screen, bends it open, taps the inner one, turns it, puts a picture and a video of it in the message, sends them, and sees the video play.
   Required scenarios: person-folds-the-phone
 
 ## Who owns what
@@ -141,6 +146,7 @@ what the person is doing.
 | What was asked of the hinge until the phone answers | `src/desktop/simulators/ui/use-fold.ts` |
 | Which side of the phone is seen once the bend has settled | `src/desktop/simulators/ui/use-seen-fold.ts` |
 | Where the halves are drawn, and what is under the pointer | `src/desktop/simulators/model/fold.ts` |
+| What is being recorded, and for how long | `src/desktop/simulators/ui/use-film.ts`, with the limits in `model/film.ts` |
 | Where the finger is, step by step | `src/desktop/simulators/model/touch.ts` |
 | When a broken picture is opened again | `src/desktop/simulators/model/picture-retry.ts` |
 
@@ -163,6 +169,7 @@ what the person is doing.
 - SIMVIEW-015: `model/held.test.ts`, `model/fold.test.ts`, `model/picture-packet.test.ts` and `ui/simulator-view.test.tsx`.
 - SIMVIEW-016: `ui/simulator-view.test.tsx`.
 - SIMVIEW-010: `workspace/ui/chat-views/chat-simulator.test.tsx`.
+- SIMVIEW-022: `model/film.test.ts` and `ui/simulator-view.test.tsx`.
 - SIMVIEW-019: `workspace/ui/chat-views/chat-corner.test.tsx` and `model/phones.test.ts`.
 - SIMVIEW-020: `workspace/ui/chat-views/chat-corner.test.tsx` and `workspace/model/chat-details.test.ts`.
 - SIMVIEW-021: `verification/eval/desktop/stories/simulator-in-a-chat.ts`, with the same stand-in.
@@ -171,7 +178,7 @@ what the person is doing.
 
 ## Not here
 
-- Recordings and pointing at something.
+- Pointing at something.
 - Typing with an input method, such as Chinese. An accented letter that has one key
   on the person's keyboard is pasted, and iOS can put a space before it. Such text is
   best pasted whole.

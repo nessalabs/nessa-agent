@@ -16,7 +16,7 @@ use nessa_artifacts::{
 use nessa_auth_ports::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_builders::{
     application::{Added, Caller, Filed, Filing, Made, Place, Shelf, VersionHere},
-    domain::{BuildersProblem, NewFile},
+    domain::{BuildersProblem, NewFile, PagesProblem},
     infrastructure::UnixMilliseconds,
 };
 use nessa_cloud_contract::PageReach;
@@ -48,7 +48,10 @@ fn storage<Problem>(_: Problem) -> BuildersProblem {
 
 fn not_read(error: ChatPortError) -> BuildersProblem {
     match error {
-        ChatPortError::ArtifactNotFound => BuildersProblem::ArtifactNotFound,
+        ChatPortError::ArtifactNotFound
+        | ChatPortError::NotFound
+        | ChatPortError::Deleted
+        | ChatPortError::Unauthorized => BuildersProblem::ArtifactNotFound,
         _ => BuildersProblem::StorageUnavailable,
     }
 }
@@ -292,10 +295,13 @@ impl ArtifactShelf {
             place: nessa_artifacts::domain::Place::Top,
         };
         let write = writer.write(target, VersionAsk::Publish, request, file.media_type)?;
-        self.store()?
+        let written = self
+            .store()?
             .write(file.bytes, write)
             .await
-            .map_err(not_kept)
+            .map_err(not_kept)?;
+        self.conversations.artifacts_changed(written.id).await;
+        Ok(written)
     }
 
     async fn first_version(
@@ -495,9 +501,40 @@ impl Shelf for ArtifactShelf {
             .first_version(&writer, page, before.as_deref(), file)
             .await?;
         let made = written.id.to_string();
-        let linked = self
+        let linked = match self
             .link(caller, request, page, &made, before, access)
-            .await?;
+            .await
+        {
+            Ok(linked) => linked,
+            Err(problem) => {
+                let definite = matches!(
+                    problem,
+                    BuildersProblem::PageNotFound
+                        | BuildersProblem::RequestReused
+                        | BuildersProblem::Pages(
+                            PagesProblem::NotFound
+                                | PagesProblem::Forbidden
+                                | PagesProblem::PageStopped
+                                | PagesProblem::Refused
+                        )
+                );
+                if written.added && definite {
+                    let unclaimed_here = match self.linked(page).await {
+                        Ok(Some(current)) => current != made,
+                        Ok(None) => true,
+                        Err(_) => false,
+                    };
+                    let unclaimed_elsewhere =
+                        matches!(self.pages.is_another_page(page, &made).await, Ok(false));
+                    if unclaimed_here && unclaimed_elsewhere {
+                        if let Ok(store) = self.store() {
+                            let _ = store.delete(written.id, writer.author, writer.at_ms).await;
+                        }
+                    }
+                }
+                return Err(problem);
+            }
+        };
         if linked != made {
             if written.added {
                 self.store()?
