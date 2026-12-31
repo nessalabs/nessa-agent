@@ -11,15 +11,15 @@ sources:
   - crates/nessa-conversation/src/application/service/creating/identity.rs
   - crates/nessa-away/src/application/own_copies/by_itself.rs
   - design/features/gateway/thread-branches.md
-sourceRevision: "9da1566cf9b0b8d09be379db0fd8b5ebe1aa9e7e"
+sourceRevision: "24c74eb5365772e118c5f45eaf4b626b1b19b766"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ThreadPlaces.tla
   config: tla/services/gateway/ThreadPlaces.cfg
 modelCheck:
-  sourceRevision: "9da1566cf9b0b8d09be379db0fd8b5ebe1aa9e7e"
+  sourceRevision: "24c74eb5365772e118c5f45eaf4b626b1b19b766"
   checker: tlc-1.7.4
-  date: 2026-12-31T04:33:10.247Z
+  date: 2026-12-31T05:11:40.056Z
   config: tla/services/gateway/ThreadPlaces.cfg
   modelDigest: a8b9513a7a111cdcd1f8c6bcaa94d106dc9638d2b3829f1dc67d345f04fe925f
   states: 318
