@@ -174,10 +174,8 @@ pub trait WorkingCopies: Send + Sync {
     }
     fn set_back_before(
         &self,
-        _: &AskToSetBack,
-    ) -> Result<Option<DatabaseOutcome>, ConversationError> {
-        Ok(None)
-    }
+        ask: &AskToSetBack,
+    ) -> Result<Option<DatabaseOutcome>, ConversationError>;
     fn setups(&self) -> Option<&dyn ChatSetups> {
         None
     }

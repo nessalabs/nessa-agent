@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story } from "../../src/index.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { ordersInADatabase } from "../orders-in-a-database.ts"
 
 export default story(
@@ -24,9 +24,27 @@ export default story(
         items: [{ path: "dev.db", source: "dev.db", canSetBack: true }],
         hasMore: false,
       })
-      const setBack = (path: string, replaces = true) =>
-        client.databases.setBack({ sessionId: one.sessionId, path, replaces })
-      await setBack("dev.db")
+      const setBack = (path: string, options = {}) =>
+        client.databases.setBack(
+          { sessionId: one.sessionId, path, replaces: true },
+          options,
+        )
+      const setBackAtRest = (options = {}) =>
+        waitFor(
+          () =>
+            setBack("dev.db", options).then(
+              () => "done",
+              (error: { readonly code?: unknown }) => {
+                if (error.code !== "session_is_working") throw error
+                return "working"
+              },
+            ),
+          (answer) => answer === "done",
+          abort,
+          "the turn to be over and the database set back",
+        )
+      const requestId = `set-back-${one.sessionId}`
+      await setBackAtRest({ requestId })
       assert.deepEqual([one.folder, other.folder, folder].map(statusIn), [
         "packed",
         "sent",
@@ -34,7 +52,10 @@ export default story(
       ])
       await assert.rejects(setBack("other.db"), /database_copy_not_found|no copy/i)
       await orders.agentMakesIt(one.sessionId, "paid")
+      await setBack("dev.db", { requestId })
       assert.deepEqual([one.folder, folder].map(statusIn), ["paid", "packed"])
+      await setBackAtRest()
+      assert.equal(statusIn(one.folder), "packed")
     } finally {
       orders.remove()
     }

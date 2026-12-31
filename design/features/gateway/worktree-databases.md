@@ -41,7 +41,7 @@ address in one still opens the project's own file. A SQLite file that Git ignore
 - **OWNDATA-005** [eval]: Two chats each change a row of the project's database, and neither sees the other's change. The project's stays as it was.
   Required scenarios: two-chats-side-by-side
 - **OWNDATA-006**: A person can set a chat's own copy back to what the project has at that moment, or try again for one that is missing. It is done whole in one transaction, or the file stays as it was, also when another program has it open. It is refused while a turn of a chat in that worktree works or its setup runs, and for a file that isn't one of the chat's copies, such as one that is linked to the project's own, or has such a link beside it. A try for a missing copy replaces nothing that is there by then. A request that is sent again, when it was done or may have been, is answered and not done again; the last eight for each database are kept. Each try that isn't refused for a working turn is on record with who asked, before anything changes, and with how it ended: done, as it was, or not known.
-  Model rules: gateway-set-back-database#NotWhileItWorks, gateway-set-back-database#NeverHalf, gateway-set-back-database#DoneIsDone, gateway-set-back-database#NothingLostUnasked
+  Model rules: gateway-set-back-database#NotWhileItWorks, gateway-set-back-database#NeverHalf, gateway-set-back-database#DoneIsDone, gateway-set-back-database#OnceForEachRequest, gateway-set-back-database#NothingLostUnasked
   Required scenarios: while-another-program-has-it-open, as-it-was-when-refused, with-pages-of-another-size, the-projects-data-of-now, a-missing-one-is-tried-again, only-a-copy-of-the-chat, never-the-projects-file, nothing-is-lost-unasked, each-try-is-on-record, asked-again-is-done-once, what-a-stopped-try-left-is-cleared, not-while-a-turn-works, not-while-its-setup-runs, no-setup-starts-meanwhile, each-refusal-has-its-name
 - **OWNDATA-007**: The agent is told of each time its data was replaced before it works again, also when Nessa stopped in between and nobody can tell whether it was done.
   Model rules: gateway-set-back-database#TheAgentKnows, gateway-set-back-database#WordOfAFile
@@ -92,6 +92,8 @@ address in one still opens the project's own file. A SQLite file that Git ignore
 - An agent that commits by hand can still commit a `-wal` file. It is told not to.
 - An `.env` file over 1 MiB is left out, and the agent is told.
 - A database outside the project's folder is not copied, and its address stays.
+
+- A set-back that was refused is tried when the same request is sent again. What the agent wrote in a turn between the two goes with it. An app sends a request again only when its connection broke, within a minute.
 
 ## Later
 
