@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import type { MessageEntry, MessagesAccess, MessagesListParams } from "@nessa/client"
 
 import { openDesk } from "./app/desk"
@@ -28,6 +28,7 @@ function aMac() {
     refuses: undefined as string | undefined,
     asked: [] as MessagesListParams[],
     waits: undefined as Promise<void> | undefined,
+    listsLate: undefined as Promise<void> | undefined,
     arrived: [] as MessageEntry[],
     quiet: false,
     next: "page-2",
@@ -52,9 +53,10 @@ function aMac() {
         findPeople: () => answer(() => ({ items: [], complete: true })),
         listTalks: () =>
           answer(() => ({ items: [talk("mia"), talk("sam")], complete: true })),
-        list: (asked = {}) => {
+        list: async (asked = {}) => {
           mac.asked.push(asked)
-          return answer(() =>
+          const late = mac.listsLate
+          const told = await answer(() =>
             asked.before
               ? { items: [said("old")] }
               : {
@@ -65,6 +67,8 @@ function aMac() {
                   next: mac.next,
                 },
           )
+          await late
+          return told
         },
       },
     },
@@ -125,6 +129,24 @@ describe("the iMessage page", () => {
     mac.quiet = true
     await desk.load()
     expect(texts(desk)).toEqual(["much later"])
+  })
+
+  it("[MESSAGES-016|test|a-talk-is-read] keeps the newest look when an older one answers after it", async () => {
+    const { mac, desk } = aMac()
+    await desk.load()
+    await desk.open("mia")
+    let release = () => {}
+    mac.listsLate = new Promise((resolve) => (release = resolve))
+    mac.arrived = [said("first")]
+    const older = desk.load()
+    await vi.waitFor(() => expect(mac.asked).toHaveLength(2))
+    mac.listsLate = undefined
+    await Promise.resolve()
+    mac.arrived = [said("first"), said("second")]
+    await desk.load()
+    release()
+    await older
+    expect(texts(desk)).toEqual(["new from mia", "first", "second"])
   })
 
   it("[MESSAGES-016|test|earlier-messages] keeps what arrived while earlier messages were on their way", async () => {

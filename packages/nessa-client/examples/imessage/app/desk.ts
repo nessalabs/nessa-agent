@@ -56,16 +56,16 @@ export function openDesk(nessa: {
     if (mine !== look) return
     if (shown.kind !== "talks") turn += 1
     now(shown.kind === "talks" ? { ...state, shown } : { shown })
-    await freshen()
+    await freshen(() => mine === look)
   }
 
-  async function freshen() {
+  async function freshen(isNewest: () => boolean) {
     const talkId = state.open?.talkId
     if (talkId === undefined) return
     const mine = turn
     const got = await messages.list({ with: talkId, limit: 50 }).catch(() => undefined)
     const reading = state.open?.reading
-    if (!got || mine !== turn || reading?.kind !== "read") return
+    if (!got || !isNewest() || mine !== turn || reading?.kind !== "read") return
     const fresh = new Set(got.items.map(({ messageId }) => messageId))
     const kept = reading.entries.filter(({ messageId }) => !fresh.has(messageId))
     const joins = kept.length < reading.entries.length
