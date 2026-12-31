@@ -1,0 +1,12 @@
+.workspace-browser-pointed {
+  position: absolute;
+  width: 1px;
+  height: 22px;
+  margin-top: -11px;
+  pointer-events: none;
+}
+
+.workspace-browser-point[aria-pressed="true"],
+.workspace-browser-point[aria-pressed="true"]:hover {
+  background: var(--desktop-press);
+}

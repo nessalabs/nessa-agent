@@ -35,6 +35,7 @@ import { sampleSimulators } from "../../../simulators/testing"
 import { AppContent, type ShownApp } from "../app-content"
 import type { Companion } from "../../model/companion"
 import { emptyTranscript } from "../../model/transcript"
+import { previewLink } from "../../adapters/store/link-commands"
 import { DecisionAnswersProvider } from "../decisions/decision-answers"
 import { ThreeColumns } from "../layouts/three-columns"
 
@@ -498,4 +499,30 @@ it("[SIMVIEW-008|test|late-answer] a phone that is off at last takes away only i
   expect(host.querySelector("[data-companion]")?.getAttribute("aria-label")).toBe(
     "Open air",
   )
+})
+
+it("[LINKPOP-009|test|chat-at-its-side] a page opened from a chat has that chat at its side, showing at once for a local page", async () => {
+  const { store } = await render()
+  const opened = async (url: string, sessionId: string | null) => {
+    await act(async () => {
+      store.dispatch(previewLink({ url, sessionId }))
+      await import("../link-preview/link-preview")
+    })
+    await frames()
+    const popUp = document.querySelector<HTMLElement>("[data-link-preview]")
+    expect(popUp?.dataset.linkPreview).toBe(url)
+    return [
+      popUp?.dataset.sideChat,
+      popUp?.querySelectorAll("[data-chat-views-side]").length,
+    ]
+  }
+  expect(await opened("http://localhost:4173/", "a")).toEqual(["shown", 1])
+  expect(await opened("https://one.test/", "a")).toEqual(["hidden", 0])
+  await act(async () =>
+    document
+      .querySelector<HTMLElement>('[data-slot="focus-view-side-chat-toggle"]')
+      ?.click(),
+  )
+  expect(document.querySelectorAll('[data-chat-views-side="a"]')).toHaveLength(1)
+  expect(await opened("http://localhost:4173/", null)).toEqual([undefined, 0])
 })

@@ -70,3 +70,19 @@
   height: 12px;
   flex: none;
 }
+
+.desktop-quote-chip[data-pictured] {
+  position: relative;
+  width: 216px;
+  padding-inline-start: 72px;
+}
+
+.desktop-quote-chip-picture {
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: 6px;
+  width: 56px;
+  height: 52px;
+  border-radius: calc(var(--radius-xl) - 6px);
+  object-fit: cover;
+}
