@@ -81,7 +81,12 @@ export const streamOwners = [
     },
     fakes: [],
     patterns: [
-      ...callsOf(["databases.list", "databases.listTables", "databases.listRows"]),
+      ...callsOf([
+        "databases.list",
+        "databases.listTables",
+        "databases.listRows",
+        "databases.setBack",
+      ]),
     ],
   },
   {

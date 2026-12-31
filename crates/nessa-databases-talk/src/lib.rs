@@ -43,6 +43,11 @@ pub enum Question {
         source: String,
         to: String,
     },
+    PutBack {
+        folder: String,
+        source: String,
+        from: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

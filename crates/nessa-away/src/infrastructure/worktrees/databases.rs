@@ -4,12 +4,15 @@ use crate::{
     domain::{AwayError, WhyMissing},
 };
 use async_trait::async_trait;
+use nessa_databases_core::BESIDE_SQLITE;
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 
 const BESIDE: &str = ".nessa-copying-";
+const OF_NESSA: &str =
+    "# Nessa makes copies of databases here, and clears this folder by itself.\n*\n";
 
 #[async_trait]
 impl FillsDatabases for GitWorktrees {
@@ -65,25 +68,55 @@ impl FillsDatabases for GitWorktrees {
     }
 
     async fn makes_room(&self, folder: &Path) -> Result<PathBuf, WhyMissing> {
+        clears_old_rooms(folder);
         let mut room = tempfile::Builder::new();
         let room = room.prefix(BESIDE).tempdir_in(folder);
-        room.map(tempfile::TempDir::keep).map_err(|error| {
+        let nobodys_work = |room: tempfile::TempDir| {
+            fs::write(room.path().join(".gitignore"), OF_NESSA)?;
+            Ok(room.keep())
+        };
+        room.and_then(nobodys_work).map_err(|error| {
             tracing::warn!(%error, "a worktree has no place to make copies in");
             WhyMissing::Failed
         })
     }
 
     async fn put_database(&self, made: &Path, folder: &Path, path: &str) -> Result<(), WhyMissing> {
-        let put =
-            place_in(folder, path).and_then(|place| fs::rename(made, place).map_err(git_failed));
-        put.map_err(|error| {
+        let is_there = |ending: &&str| fs::symlink_metadata(folder.join(format!("{path}{ending}")));
+        let mut names = [""].iter().chain(&BESIDE_SQLITE);
+        if names.any(|ending| is_there(ending).is_ok()) {
+            return Err(WhyMissing::InUse);
+        }
+        let failed = |error: AwayError| {
             tracing::warn!(%error, path, "a database was copied and can't be put in its place");
             WhyMissing::Failed
-        })
+        };
+        let place = place_in(folder, path).map_err(failed)?;
+        let made = tempfile::TempPath::try_from_path(made);
+        let made = made.map_err(|error| failed(git_failed(error)))?;
+        made.persist_noclobber(place)
+            .map_err(|refused| match refused.error.kind() {
+                std::io::ErrorKind::AlreadyExists => WhyMissing::InUse,
+                _ => failed(git_failed(refused.error)),
+            })
     }
 
     async fn clears_room(&self, room: &Path) -> Result<(), AwayError> {
         fs::remove_dir_all(room).map_err(git_failed)
+    }
+}
+
+fn clears_old_rooms(folder: &Path) {
+    let all = fs::read_dir(folder).into_iter().flatten().flatten();
+    let is_room = |one: &fs::DirEntry| {
+        one.file_name().to_string_lossy().starts_with(BESIDE)
+            && one.file_type().is_ok_and(|kind| kind.is_dir())
+            && fs::read(one.path().join(".gitignore")).is_ok_and(|said| said == OF_NESSA.as_bytes())
+    };
+    for room in all.filter(is_room) {
+        if let Err(error) = fs::remove_dir_all(room.path()) {
+            tracing::warn!(%error, "what an earlier copy left in a worktree is not cleared");
+        }
     }
 }
 

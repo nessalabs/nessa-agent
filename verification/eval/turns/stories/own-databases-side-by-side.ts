@@ -1,19 +1,7 @@
 import assert from "node:assert/strict"
-import { readdirSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
-import { DatabaseSync } from "node:sqlite"
+import { readdirSync } from "node:fs"
 import { gateway, mock, story } from "../../src/index.ts"
-import { chatThatSaysItsFolder, projectOf, repository } from "../chats-with-a-base.ts"
-import { runTurn } from "../../desktop/artifacts.ts"
-
-const CHANGE = `const { readFileSync } = require("node:fs")
-const { DatabaseSync } = require("node:sqlite")
-const address = /DATABASE_URL="?file:([^"\\n]+)/.exec(readFileSync(".env", "utf8"))[1]
-const [status] = process.argv.slice(2)
-const database = new DatabaseSync(address)
-database.prepare("update orders set status = ? where id = 1").run(status)
-console.log("at " + address)
-`
+import { ordersInADatabase } from "../orders-in-a-database.ts"
 
 export default story(
   {
@@ -25,54 +13,15 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const claude = world.agent("claude")
-    const { folder, commit, remove } = repository(world.id)
-    commit({ ".gitignore": "*.db\n.env\nchange.cjs\n" })
-    const project = new DatabaseSync(join(folder, "dev.db"))
+    const orders = await ordersInADatabase(world.id, client, claude, abort)
+    const { folder, statusIn } = orders
     try {
-      project.exec("pragma journal_mode = wal; create table orders (id, status)")
-      project.exec("insert into orders values (1, 'new')")
-      writeFileSync(
-        join(folder, ".env"),
-        `DATABASE_URL="file:${join(folder, "dev.db")}"\n`,
-      )
-      const statusIn = (place: string) => {
-        const database = new DatabaseSync(join(place, "dev.db"), { readOnly: true })
-        const row = database.prepare("select status from orders where id = 1").get()
-        database.close()
-        return row?.status
-      }
-      const projectId = await projectOf(client, folder)
-      const chat = () =>
-        chatThatSaysItsFolder(
-          client,
-          claude,
-          { projectId, base: { branch: "main", ownCopy: true } },
-          abort,
-        )
-      const chats = [await chat(), await chat()]
+      const chats = [await orders.chat(), await orders.chat()]
       const statuses = ["paid", "sent"]
       for (const [at, { sessionId, folder: worktree }] of chats.entries()) {
         assert.notEqual(worktree, folder)
         assert.equal(statusIn(worktree), "new")
-        const status = statuses[at]!
-        const steps = [
-          { do: "write", path: "change.cjs", text: CHANGE },
-          {
-            do: "run",
-            title: "Change the order",
-            script: `'${process.execPath}' change.cjs ${status}`,
-            save: "changed",
-          },
-        ]
-        await runTurn(
-          client,
-          claude,
-          sessionId,
-          `Make it ${status}.`,
-          steps,
-          "Done.",
-          abort,
-        )
+        await orders.agentMakesIt(sessionId, statuses[at]!)
       }
       assert.deepEqual(
         chats.map(({ folder: worktree }) => statusIn(worktree)),
@@ -87,8 +36,7 @@ export default story(
         )
       }
     } finally {
-      project.close()
-      remove()
+      orders.remove()
     }
   },
 )

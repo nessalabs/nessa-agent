@@ -50,7 +50,7 @@ export function ChatDatabase({
         </div>
       }
     >
-      <DatabaseView page={page} did={did} />
+      <DatabaseView page={page} did={did} isWorking={isWorking} />
     </FocusView>
   )
 }

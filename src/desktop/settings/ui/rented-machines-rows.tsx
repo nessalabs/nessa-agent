@@ -22,7 +22,7 @@ import {
 } from "../model/rented-machines"
 import { setting } from "../model/settings-catalogue"
 import { ConnectCloudDialog } from "./connect-cloud-dialog"
-import { Question } from "./question"
+import { Question } from "../../ui/question"
 import { GlyphMark, ServiceMark } from "./service-mark"
 import { FoundSetting, Group, ItemRow, RowAction } from "./settings-controls"
 import { RentedMachinesContext } from "./settings-wiring"
