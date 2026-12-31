@@ -30,6 +30,7 @@ mod companion_views;
 mod credential_registry;
 #[cfg(unix)]
 mod current_agent;
+mod definitions;
 #[cfg(unix)]
 mod github;
 mod github_app;

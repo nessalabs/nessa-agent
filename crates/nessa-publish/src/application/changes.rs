@@ -274,7 +274,7 @@ impl Pages {
         let acting = ask.acting(caller, &session, &act);
         let acting = self.asked(acting).await?;
         let ended = self
-            .set_options_in_turn(&session, ask, options, record)
+            .set_options_in_turn(caller, &session, ask, options, record)
             .await;
         let page = self.page_ended(&acting, ended).await?;
         self.after(caller, &session, &page.page).await
@@ -295,11 +295,15 @@ impl Pages {
 
     async fn set_options_in_turn(
         &self,
+        caller: &Caller,
         session: &Session,
         ask: &ChangeAsk,
         options: &PageOptions,
         record: Option<PageRecord>,
     ) -> Result<Page, PageProblem> {
+        if options.copies || options.searchable {
+            self.may_change(caller, record.as_ref()).await?;
+        }
         let fresh = ask.fresh(session, "setOptions", options);
         let held = self.held(&ask.request, &fresh).await?;
         let page = self.settle_pending(session, &ask.page, record).await?;
@@ -728,6 +732,19 @@ impl Pages {
         let version = self.live_version(caller, session, page, record).await?;
         self.world.shared.ready(record).await?;
         Ok(version)
+    }
+
+    async fn may_change(
+        &self,
+        caller: &Caller,
+        record: Option<&PageRecord>,
+    ) -> Result<(), PageProblem> {
+        self.can_open(caller, record)
+            .await
+            .map_err(|problem| match problem {
+                PageProblem::ArtifactNotFound => PageProblem::NotAllowed,
+                other => other,
+            })
     }
 
     async fn can_open(

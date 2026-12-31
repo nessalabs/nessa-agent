@@ -101,4 +101,14 @@ describe("reading where artifacts are", () => {
     await reads.read()
     expect(asked).toBe(1)
   })
+
+  it("deduplicates repeated artifact refs before sending a batch", async () => {
+    const from = source()
+    const [first, second] = refs(2)
+    const reads = placeReads(from.statesOf, () => [first!, first!, second!, first!])
+    const pending = reads.read()
+    expect(from.asked).toEqual([[first, second]])
+    from.answers.forEach((answer) => answer("copied"))
+    expect((await pending).size).toBe(2)
+  })
 })

@@ -11,7 +11,7 @@ use objc2::{class, msg_send};
 use objc2_foundation::NSString;
 
 use crate::permission_grant::application::{Prompted, SystemRecords};
-use crate::permission_grant::domain::{Permission, Probe};
+use nessa_permission_grant_core::{Permission, Probe};
 
 const TCCUTIL: &str = "/usr/bin/tccutil";
 const AUDIO: &str = "soun";

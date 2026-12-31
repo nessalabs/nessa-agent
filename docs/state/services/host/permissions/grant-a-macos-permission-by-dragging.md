@@ -7,9 +7,9 @@ summary: Nessa guides a drag of its own badge into a System Settings privacy
   list; macOS makes the grant, and Nessa only reports what its probe sees.
 parent: host
 sources:
-  - src-tauri/src/permission_grant/domain/guide.rs
-  - src-tauri/src/permission_grant/domain/view.rs
-  - src-tauri/src/permission_grant/domain/placement.rs
+  - crates/nessa-permission-grant-core/src/guide.rs
+  - crates/nessa-permission-grant-core/src/view.rs
+  - crates/nessa-permission-grant-core/src/placement.rs
   - src-tauri/src/permission_grant/application/session.rs
   - src-tauri/src/permission_grant/infrastructure/macos/drag.rs
   - src-tauri/src/permission_grant/infrastructure/macos/settings.rs

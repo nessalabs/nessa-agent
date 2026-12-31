@@ -131,6 +131,7 @@ export function ChatOutputs({
             body: ReactNode,
             onEscape?: (event: KeyboardEvent) => void,
             saveShown?: ReactNode,
+            leading?: ReactNode,
           ) => (
             <FocusView
               container={frame.container}
@@ -157,6 +158,7 @@ export function ChatOutputs({
               sideChat={frame.sideChat}
               toolbar={
                 <div className="artifact-toolbar">
+                  {leading}
                   {heading}
                   <span className="artifact-toolbar-spacer" />
                   {end}
@@ -177,7 +179,7 @@ export function ChatOutputs({
                 choices={choices}
                 onChoices={onChoices}
               >
-                {({ title: heading, actions, body, note, onEscape, saving }) =>
+                {({ title: heading, actions, body, leading, note, onEscape, saving }) =>
                   view(
                     <span className="artifact-toolbar-title">{heading}</span>,
                     <>
@@ -187,6 +189,7 @@ export function ChatOutputs({
                     body,
                     onEscape,
                     <SaveFileButton {...saving} data-output-save="" />,
+                    leading,
                   )
                 }
               </ArtifactDocument>
@@ -206,6 +209,7 @@ export function ChatOutputs({
                 data-output-save=""
               />
             ) : null,
+            null,
           )
         }}
       </FileBrowser>

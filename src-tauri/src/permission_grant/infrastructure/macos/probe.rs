@@ -1,6 +1,6 @@
 use super::records::may_hear;
 use crate::permission_grant::application::{GrantStatus, PermissionProbe};
-use crate::permission_grant::domain::{Permission, Probe};
+use nessa_permission_grant_core::{Permission, Probe};
 
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {

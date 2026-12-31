@@ -42,6 +42,7 @@ export const methodErrorEnums = {
   PluginRecordErrorCode: ["records."],
   SimulatorErrorCode: ["simulators."],
   WorkflowErrorCode: ["workflows.", "workflowRuns."],
+  DefinitionErrorCode: ["definitions."],
   ArtifactErrorCode: [
     "artifacts.read",
     "artifacts.get",

@@ -6,7 +6,7 @@ use tauri::{
 };
 
 use crate::permission_grant::application::{GuideSurface, ShownView};
-use crate::permission_grant::domain::Rect;
+use nessa_permission_grant_core::Rect;
 
 pub(crate) const GUIDE_LABEL: &str = "permission-guide";
 const TARGET_LABEL: &str = "permission-target";

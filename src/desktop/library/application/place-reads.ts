@@ -37,7 +37,14 @@ export function placeReads<V>(
         }
       }
       const unread = wanted().filter((each) => !known.has(artifactRefKey(each)))
-      const missing = unread.filter((each) => !asking.has(artifactRefKey(each)))
+      const seen = new Set<string>()
+      const missing: ArtifactRef[] = []
+      for (const each of unread) {
+        const key = artifactRefKey(each)
+        if (asking.has(key) || seen.has(key)) continue
+        seen.add(key)
+        missing.push(each)
+      }
       for (let from = 0; from < missing.length; from += placesAtOnce) {
         const batch = missing.slice(from, from + placesAtOnce)
         const asked = askFor(batch)

@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use crate::permission_grant::domain::{AllowedBy, Permission, Probe, TakesEffect};
+use nessa_permission_grant_core::{AllowedBy, Permission, Probe, TakesEffect};
 
 const CATALOG_JSON: &str = include_str!("../../../../protocol/defaults/macos-permissions.json");
 
@@ -108,7 +108,7 @@ pub(crate) fn permissions() -> &'static [Permission] {
 #[cfg(test)]
 mod tests {
     use super::{permission, permissions, read, settings_url};
-    use crate::permission_grant::domain::samples;
+    use nessa_permission_grant_core::samples;
 
     #[test]
     fn spec_permgrant_007_the_bundled_catalog_reads() {

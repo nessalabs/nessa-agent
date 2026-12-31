@@ -1,0 +1,14 @@
+[package]
+name = "nessa-permission-grant-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+autotests = false
+description = "How the drag-to-grant guide for a macOS permission moves from step to step, and where its card stands"
+
+[features]
+test-support = []
+
+[lints]
+workspace = true

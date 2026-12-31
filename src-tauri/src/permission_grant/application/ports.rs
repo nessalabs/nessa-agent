@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::permission_grant::domain::{GuideView, Permission, Point, Rect, SettingsWindow};
+use nessa_permission_grant_core::{GuideView, Permission, Point, Rect, SettingsWindow};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]

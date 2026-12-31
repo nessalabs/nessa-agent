@@ -3129,8 +3129,27 @@ pub struct SessionAgentView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<SessionKeyAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<SessionPageAsk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<SessionViewAction>>,
     pub fallback: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionPageAsk {
+    pub artifact_id: ArtifactId,
+    pub title: String,
+    pub height: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<SessionPageFile>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionPageFile {
+    pub name: String,
+    pub version: ArtifactVersion,
+    pub digest: String,
+    pub size: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

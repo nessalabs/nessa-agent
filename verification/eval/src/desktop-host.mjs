@@ -196,6 +196,7 @@ export function gatewayHost({
   let askHeld = 0
   let askOpen = null
   let askKeys = "control-option"
+  window.__fakeHostPanelPages = []
   window.__fakeHostAsk = { barDone: 0, notSent: 0, keys: askKeys }
   window.__fakeHostHold = (phase, seen = true) => {
     if (phase === "held") askOpen = { id: ++askHeld, seen }
@@ -816,7 +817,8 @@ export function gatewayHost({
         args?.event === "nessa://browser-popup" ||
         args?.event === "nessa://browser-repainted" ||
         args?.event === "nessa://browser-swipe" ||
-        args?.event === "nessa://menu-shortcut"
+        args?.event === "nessa://menu-shortcut" ||
+        args?.event === "nessa://panel-ask"
       if ((started || dragged) && command === "plugin:event|listen") {
         window.__TAURI_EVENT_PLUGIN_INTERNALS__ ??= { unregisterListener() {} }
         listening.push({ event: args.event, id: args.handler })
@@ -832,6 +834,12 @@ export function gatewayHost({
       if (panel && command === "panel_size")
         return Promise.resolve({ width: innerWidth, height: innerHeight })
       if (panel && command === "chosen_agent") return Promise.resolve(null)
+      if (panel && command === "panel_watch_begin")
+        return Promise.resolve({ window: 1, copy: null, stopped: [] })
+      if (panel && /^panel_page_(draw|gone|keep|answer|try)$/.test(command)) {
+        window.__fakeHostPanelPages.push({ command, ...args })
+        return Promise.resolve(null)
+      }
       if (setup && command === "reveal_setup_window") return Promise.resolve(null)
       if (setup && command === "linger_status")
         return Promise.resolve({ shown: "not-applicable" })

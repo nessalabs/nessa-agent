@@ -5,7 +5,7 @@ use crate::permission_grant::application::ports::{
     DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, PermissionProbe,
     Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
 };
-use crate::permission_grant::domain::{
+use nessa_permission_grant_core::{
     view, AllowedBy, Attempt, Effect, Event, GrantGuide, Guide, Hand, Permission, Point,
     TakesEffect,
 };
@@ -299,7 +299,7 @@ mod tests {
         PermissionProbe, Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords,
         SystemSettings,
     };
-    use crate::permission_grant::domain::{
+    use nessa_permission_grant_core::{
         samples, Guide, GuideView, Permission, Point, Rect, SettingsWindow, Stage, Target,
     };
 
