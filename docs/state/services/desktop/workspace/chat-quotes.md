@@ -9,7 +9,7 @@ summary: Selecting words in a chat shows a Comment pill that puts them,
   shows the passage and edits or removes the comment. Send writes the quotes
   into the message text, and the sent bubble reads them back as chips. The
   menu-bar panel offers the same pill and holds the quotes on its own draft.
-sourceRevision: "da4d5e61fdb1b6b5fa04cd86465786c9059bfc36"
+sourceRevision: "e63e9712b4e00407a2384ed3b04aeeef239674ca"
 sources:
   - design/features/desktop/chat-quotes.md
   - design/features/desktop/page-element.md
@@ -106,7 +106,8 @@ own text; only the composer's selection is written through the format.
 A page opened from a chat, with that chat at its side, offers Select element.
 The picked element joins the same composer as a quote of kind `element`, with a
 picture of the page when one was read in time. The quote and its picture come
-and go together. The pop-up decides whether picking is offered; the browser only
+and go together; when a refused message is let go, the picture returns beside
+what the composer already holds, within the message's image limits. The pop-up decides whether picking is offered; the browser only
 adds, edits and removes through the target it is handed.
 
 ```mermaid
