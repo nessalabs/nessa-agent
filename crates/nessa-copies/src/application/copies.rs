@@ -42,6 +42,10 @@ impl Copies {
         self.publisher.look_now();
     }
 
+    pub fn is_waiting(&self) -> bool {
+        self.publisher.waiting().is_some()
+    }
+
     pub fn sign_in_changed(&self) {
         if self.departures.load(Ordering::SeqCst) == 0 {
             self.publisher.sign_in_changed();
