@@ -3,6 +3,7 @@ use nessa_databases_talk::{Answer, Question, Refusal, MOST_BYTES_OF_A_COPY};
 use rusqlite::Connection;
 use std::fs::{self, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -81,6 +82,7 @@ fn spec_owndata_001_one_moment_while_written() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn spec_owndata_001_at_the_same_place() {
     let folder = tempfile::tempdir().expect("folder");
@@ -148,6 +150,7 @@ fn spec_owndata_003_too_large() {
     assert_eq!(answered, refused(Refusal::TooLarge));
 }
 
+#[cfg(unix)]
 #[test]
 fn spec_owndata_001_into_a_folder_by_another_name() {
     let folder = tempfile::tempdir().expect("a folder");
@@ -162,4 +165,132 @@ fn spec_owndata_001_into_a_folder_by_another_name() {
     let to = at.join("link/0");
     assert_eq!(copy(at, "dev.db", &to), Answer::Copied);
     assert_eq!(number(&to, "SELECT n FROM a"), 7);
+}
+
+#[cfg(unix)]
+fn put_back(folder: &Path, source: &str, from: &Path) -> Answer {
+    answer(&Question::PutBack {
+        folder: folder.display().to_string(),
+        source: source.into(),
+        from: from.display().to_string(),
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_owndata_006_while_another_program_has_it_open() {
+    for (theirs, own) in [
+        ("wal", "wal"),
+        ("wal", "delete"),
+        ("delete", "wal"),
+        ("delete", "delete"),
+    ] {
+        let folder = tempfile::tempdir().expect("folder");
+        let at = folder.path();
+        let project = format!(
+            "PRAGMA journal_mode = {theirs}; CREATE TABLE a (n); INSERT INTO a VALUES (1);"
+        );
+        drop(made(at, "project.db", &project));
+        let from = at.join("aside");
+        assert_eq!(copy(at, "project.db", &from), Answer::Copied);
+        let chats = format!(
+            "PRAGMA journal_mode = {own}; CREATE TABLE a (n); CREATE TABLE more (n);
+             INSERT INTO a VALUES (2);"
+        );
+        let open = made(at, "dev.db", &chats);
+        let seen = || open.query_row("SELECT n FROM a", [], |row| row.get::<_, i64>(0));
+        assert_eq!(seen().expect("read"), 2);
+        assert_eq!(put_back(at, "dev.db", &from), Answer::Copied, "{own}");
+        assert_eq!(seen().expect("read"), 1, "{theirs} into {own}");
+        open.execute_batch("INSERT INTO a VALUES (3)")
+            .expect("goes on");
+        let tables = "SELECT count(*) FROM sqlite_schema";
+        assert_eq!(number(&at.join("dev.db"), tables), 1);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_owndata_006_as_it_was_when_refused() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    drop(made(
+        at,
+        "from.db",
+        "CREATE TABLE a (n); INSERT INTO a VALUES (1);",
+    ));
+    let from = at.join("from.db");
+    let writer = made(
+        at,
+        "dev.db",
+        "CREATE TABLE a (n); INSERT INTO a VALUES (2);",
+    );
+    writer
+        .execute_batch("BEGIN IMMEDIATE; UPDATE a SET n = 3")
+        .expect("open");
+    assert_eq!(put_back(at, "dev.db", &from), refused(Refusal::InUse));
+    writer.execute_batch("COMMIT").expect("closed");
+    assert_eq!(number(&at.join("dev.db"), "SELECT n FROM a"), 3);
+
+    std::os::unix::fs::symlink(at.join("dev.db"), at.join("link.db")).expect("linked");
+    for source in ["link.db", "gone.db", "../dev.db", "notes.txt"] {
+        assert_eq!(
+            put_back(at, source, &from),
+            refused(Refusal::Gone),
+            "{source}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_owndata_006_never_the_projects_file() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    let sql = |n: u8| format!("CREATE TABLE a (n); INSERT INTO a VALUES ({n});");
+    drop(made(at, "from.db", &sql(1)));
+    drop(made(at, "project.db", &sql(9)));
+    fs::hard_link(at.join("project.db"), at.join("dev.db")).expect("linked");
+    fs::write(
+        at.join("broken.db"),
+        "no database, and long enough to be read",
+    )
+    .expect("made");
+    for source in ["dev.db", "broken.db"] {
+        let answered = put_back(at, source, &at.join("from.db"));
+        assert_eq!(answered, refused(Refusal::Gone), "{source}");
+    }
+    assert_eq!(number(&at.join("project.db"), "SELECT n FROM a"), 9);
+
+    let wal = format!("PRAGMA journal_mode = wal; {}", sql(9));
+    let project = made(at, "live.db", &wal);
+    drop(made(at, "own.db", &sql(2)));
+    for ending in ["-wal", "-shm", "-journal"] {
+        let theirs = at.join(format!("live.db{ending}"));
+        if ending == "-journal" {
+            fs::write(&theirs, [0; 64]).expect("made");
+        }
+        let before = fs::read(&theirs).expect("read");
+        let beside = at.join(format!("own.db{ending}"));
+        fs::hard_link(&theirs, &beside).expect("linked");
+        let answered = put_back(at, "own.db", &at.join("from.db"));
+        assert_eq!(answered, refused(Refusal::Gone), "{ending}");
+        assert_eq!(fs::read(&theirs).expect("read"), before, "{ending}");
+        fs::remove_file(beside).expect("unlinked");
+    }
+    drop(project);
+    assert_eq!(put_back(at, "own.db", &at.join("from.db")), Answer::Copied);
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_owndata_006_with_pages_of_another_size() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    let project = "PRAGMA page_size = 8192; CREATE TABLE a (n); INSERT INTO a VALUES (1);";
+    drop(made(at, "from.db", project));
+    let own = "PRAGMA journal_mode = wal; CREATE TABLE a (n); INSERT INTO a VALUES (2);";
+    drop(made(at, "dev.db", own));
+    assert_eq!(put_back(at, "dev.db", &at.join("from.db")), Answer::Copied);
+    assert_eq!(number(&at.join("dev.db"), "SELECT n FROM a"), 1);
 }

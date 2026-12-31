@@ -34,9 +34,7 @@ fn runs_as_nessa(test: &str) {
 #[test]
 fn spec_messages_015_the_helper_answers_as_reading_in_the_server_does() {
     if env::var_os(AS_NESSA).is_none() {
-        return runs_as_nessa(
-            "spec_messages_015_the_helper_answers_as_reading_in_the_server_does",
-        );
+        return runs_as_nessa("spec_messages_015_the_helper_answers_as_reading_in_the_server_does");
     }
     let home = tempfile::tempdir().unwrap();
     let program = helper_beside(&env::current_exe().unwrap());

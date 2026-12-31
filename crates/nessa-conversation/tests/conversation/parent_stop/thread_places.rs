@@ -20,6 +20,12 @@ struct OwnFolders {
 }
 
 impl WorkingCopies for OwnFolders {
+    fn set_back_before(
+        &self,
+        _: &AskToSetBack,
+    ) -> Result<Option<DatabaseOutcome>, ConversationError> {
+        Ok(None)
+    }
     fn start(&self, ask: AskForBase) -> EnvironmentFuture<'_, Result<(), BaseRefused>> {
         if ask.base.is_some() && !self.has_open_work.load(Ordering::SeqCst) {
             let folder = self.under.join(ask.chat.to_string());

@@ -183,7 +183,10 @@ impl ConversationService {
             .map_err(|_| ConversationError::Unavailable)
     }
 
-    fn all_in(&self, holder: &ConversationId) -> Result<Vec<ConversationId>, ConversationError> {
+    pub(super) fn all_in(
+        &self,
+        holder: &ConversationId,
+    ) -> Result<Vec<ConversationId>, ConversationError> {
         let mut chats = vec![holder.clone()];
         let threads = self
             .inner

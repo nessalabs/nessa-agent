@@ -1,9 +1,11 @@
 use super::{super::in_time::in_time, OwnCopies};
 use crate::{
     application::FoundDatabase,
-    domain::{AwayError, OwnCopy, OwnDatabase, OwnDatabases, WhyMissing},
+    domain::{AwayError, OwnCopy, OwnDatabase, OwnDatabases, SetBack, WhyMissing},
 };
 use futures_util::StreamExt;
+use nessa_databases_core::is_env;
+use nessa_databases_talk::NotCopied;
 use nessa_timer::clock;
 use std::{path::Path, time::Duration};
 
@@ -16,7 +18,214 @@ const UNKNOWN: OwnDatabases = OwnDatabases {
     is_all: false,
 };
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotSetBack {
+    NoCopy,
+    ThereNow,
+    SetupRuns,
+    Missing(WhyMissing),
+    Failed(AwayError),
+}
+
+impl From<AwayError> for NotSetBack {
+    fn from(error: AwayError) -> Self {
+        Self::Failed(error)
+    }
+}
+
+impl From<WhyMissing> for NotSetBack {
+    fn from(why: WhyMissing) -> Self {
+        Self::Missing(why)
+    }
+}
+
+impl NotSetBack {
+    fn why(&self) -> String {
+        match self {
+            Self::NoCopy => "the chat has no copy of it".into(),
+            Self::ThereNow => "the chat has made one there itself".into(),
+            Self::SetupRuns => "its worktree is still being set up".into(),
+            Self::Missing(why) => why.word().into(),
+            Self::Failed(error) => error.to_string(),
+        }
+    }
+}
+
+impl OwnDatabase {
+    pub fn can_be_set_back(&self) -> bool {
+        let name = self.path.rsplit('/').next().unwrap_or(&self.path);
+        !is_env(name) && self.missing.is_none_or(WhyMissing::may_pass)
+    }
+}
+
+enum Undone {
+    AsItWas(NotSetBack),
+    NotKnown(NotSetBack),
+}
+
+impl<E: Into<NotSetBack>> From<E> for Undone {
+    fn from(why: E) -> Self {
+        Self::AsItWas(why.into())
+    }
+}
+
+fn stands(copy: &OwnCopy, path: &str) -> String {
+    let all = copy.databases.iter().flat_map(|all| &all.found);
+    let how = match all.into_iter().find(|one| one.path == path) {
+        None => "no copy".into(),
+        Some(OwnDatabase {
+            missing: Some(why), ..
+        }) => format!("missing, {}", why.word()),
+        Some(OwnDatabase {
+            set_back: Some(SetBack { times, is_over, .. }),
+            ..
+        }) => match is_over {
+            true => format!("set back {times} times"),
+            false => format!("not known whether set back, {times} times"),
+        },
+        Some(_) => "copied".into(),
+    };
+    format!("database={path}; {how}")
+}
+
 impl OwnCopies {
+    pub async fn set_back_database(
+        &self,
+        chat: &str,
+        path: &str,
+        may_replace: bool,
+        (who, request): (&str, &str),
+    ) -> Result<(), NotSetBack> {
+        let lock = self.locks.of(chat);
+        let _held = lock.lock().await;
+        let mut copy = self.made(chat)?.ok_or(NotSetBack::NoCopy)?;
+        let before = stands(&copy, path);
+        let note = |copy: &OwnCopy, action, after: &str, failure| {
+            let after = format!("database={path}; {after}");
+            self.note(copy, action, (&before, &after), "asked", failure, who)
+        };
+        note(&copy, "database_set_back_began", "asked", None)?;
+        let done = self.tries(&mut copy, path, (may_replace, request)).await;
+        let (after, done) = match done {
+            Ok(()) => ("the project's data", Ok(())),
+            Err(Undone::AsItWas(why)) => ("as it was", Err(why)),
+            Err(Undone::NotKnown(why)) => ("not known whether set back", Err(why)),
+        };
+        let failure = done.as_ref().err().map(NotSetBack::why);
+        note(&copy, "database_set_back", after, failure)?;
+        done?;
+        Ok(self.says(&mut copy, path, |one| {
+            one.missing = None;
+            one.set_back = one.set_back.take().map(SetBack::ended);
+        })?)
+    }
+
+    pub fn set_back_before(
+        &self,
+        chat: &str,
+        path: &str,
+        request: &str,
+    ) -> Result<Option<Result<(), NotSetBack>>, AwayError> {
+        let all = self.of(chat)?.and_then(|copy| copy.databases);
+        let mut all = all.into_iter().flat_map(|all| all.found);
+        let back = all.find(|one| one.path == path);
+        let is_done = back.and_then(|one| one.set_back?.is_done_by(request));
+        Ok(is_done.map(|is_done| match is_done {
+            true => Ok(()),
+            false => Err(WhyMissing::Failed.into()),
+        }))
+    }
+
+    async fn tries(
+        &self,
+        copy: &mut OwnCopy,
+        path: &str,
+        asked: (bool, &str),
+    ) -> Result<(), Undone> {
+        let _no_setup_starts = match self.setups.get() {
+            Some(setups) => {
+                let at_rest = setups.at_rest(&copy.chat).await?;
+                Some(at_rest.ok_or(NotSetBack::SetupRuns)?)
+            }
+            None => None,
+        };
+        let named = |one: &OwnDatabase| one.path == path && one.can_be_set_back();
+        let found = copy.databases.iter().flat_map(|all| &all.found);
+        if !found.into_iter().any(named) {
+            return Err(NotSetBack::NoCopy.into());
+        }
+        let folder = copy.folder.clone();
+        let room = self.worktrees.makes_room(&folder).await?;
+        let done = self.sets_back_from(copy, path, asked, &room).await;
+        if let Err(error) = self.worktrees.clears_room(&room).await {
+            tracing::warn!(%error, chat = copy.chat, "where a copy was made is not cleared");
+        }
+        done
+    }
+
+    async fn sets_back_from(
+        &self,
+        copy: &mut OwnCopy,
+        path: &str,
+        (may_replace, request): (bool, &str),
+        room: &Path,
+    ) -> Result<(), Undone> {
+        let databases = self.databases.get().ok_or(NotSetBack::NoCopy)?;
+        let (trees, folder) = (&self.worktrees, copy.folder.clone());
+        let only = [path.to_owned()];
+        let there = trees.databases_missing(&copy.project, &folder, &folder, &only);
+        let there = there.await?.into_iter().find(|one| one.path == path);
+        if let Some(why) = there.as_ref().and_then(|one| one.stays_away) {
+            return Err(why.into());
+        }
+        if there.is_none() && !may_replace {
+            return Err(NotSetBack::ThereNow.into());
+        }
+        let made = room.join("0");
+        let longest = LONGEST_FOR_DATABASES;
+        let copies = databases.copy(&copy.project, path, &made, longest);
+        copies.await.map_err(WhyMissing::from)?;
+
+        let before = copy.clone();
+        self.says(copy, path, |one| {
+            one.set_back = Some(SetBack::begun(one.set_back.take(), request));
+        })?;
+        let landed = match there {
+            Some(_) => {
+                let puts = trees.put_database(&made, &folder, path).await;
+                puts.map_err(Undone::from)
+            }
+            None => databases
+                .put_back(&folder, path, &made, longest)
+                .await
+                .map_err(|why| match why {
+                    NotCopied::NotThere => NotSetBack::NoCopy.into(),
+                    NotCopied::InUse | NotCopied::NoRoom | NotCopied::TooLarge => {
+                        WhyMissing::from(why).into()
+                    }
+                    NotCopied::TooSlow | NotCopied::Failed => {
+                        Undone::NotKnown(WhyMissing::from(why).into())
+                    }
+                }),
+        };
+        if matches!(landed, Err(Undone::AsItWas(_))) {
+            self.records.save(&before)?;
+            *copy = before;
+        }
+        landed
+    }
+
+    fn says(
+        &self,
+        copy: &mut OwnCopy,
+        path: &str,
+        change: impl Fn(&mut OwnDatabase),
+    ) -> Result<(), AwayError> {
+        let all = copy.databases.iter_mut().flat_map(|all| &mut all.found);
+        all.filter(|one| one.path == path).for_each(change);
+        self.records.save(copy)
+    }
+
     pub(super) async fn copy_databases(
         &self,
         copy: &OwnCopy,
@@ -67,7 +276,11 @@ impl OwnCopies {
                 Some(why) => Some(why),
                 None => copies().await.err(),
             };
-            OwnDatabase { path, missing }
+            OwnDatabase {
+                path,
+                missing,
+                set_back: None,
+            }
         });
         let found: Vec<_> = futures_util::stream::iter(copied)
             .buffered(AT_ONCE)

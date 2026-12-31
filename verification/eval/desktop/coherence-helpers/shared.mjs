@@ -730,7 +730,24 @@ async function databaseRow(page) {
   await page.waitForTimeout(400)
 }
 
+async function databaseSetBack(page) {
+  const big = await databaseBig(page)
+  await big.getByRole("button", { name: "Set back…" }).click()
+  await page.getByRole("dialog").getByText("is lost").waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function databaseMissing(page) {
+  const big = await databaseBig(page)
+  await big.getByRole("button", { name: /^Database:/ }).click()
+  await page.getByRole("menuitemradio", { name: "data/history.db" }).click()
+  await big.getByText("No copy of history.db").waitFor()
+  await page.waitForTimeout(400)
+}
+
 const databaseScreens = [
+  appChats("database-set-back", "few&beside=copies", databaseSetBack),
+  appChats("database-no-copy", "few&beside=copies", databaseMissing),
   appChats("database", "few&beside=database", databaseBig),
   appChats("database-row", "few&beside=database", databaseRow),
   {

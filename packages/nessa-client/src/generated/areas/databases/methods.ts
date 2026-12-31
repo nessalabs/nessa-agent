@@ -7,6 +7,8 @@ import type {
   DatabasesListRowsResult,
   DatabasesListTablesParams,
   DatabasesListTablesResult,
+  DatabasesSetBackParams,
+  DatabasesSetBackResult,
 } from "./types.js"
 
 export interface AreaMethods {
@@ -54,21 +56,41 @@ export interface AreaMethods {
       | "database_question_replaced"
       | "databases_busy"
   }
+  "databases.setBack": {
+    params: Omit<DatabasesSetBackParams, "requestId">
+    result: DatabasesSetBackResult
+    requestId: true
+    errors:
+      | "session_not_found"
+      | "session_works_elsewhere"
+      | "session_is_working"
+      | "database_copy_not_found"
+      | "database_there_now"
+      | "database_not_ignored"
+      | "database_in_use"
+      | "database_too_large"
+      | "database_no_room"
+      | "database_too_slow"
+      | "database_unreachable"
+  }
 }
 
 export const areaMethodNames = {
   DatabasesList: "databases.list",
   DatabasesListTables: "databases.listTables",
   DatabasesListRows: "databases.listRows",
+  DatabasesSetBack: "databases.setBack",
 } as const
 export const areaReadyMethods = [
   "databases.list",
   "databases.listTables",
   "databases.listRows",
+  "databases.setBack",
 ] as const
 export const areaMethodGrants = {
   "databases.list": "terminals.manage",
   "databases.listTables": "terminals.manage",
   "databases.listRows": "terminals.manage",
+  "databases.setBack": "terminals.manage",
 } as const
 export const areaEventNames = {} as const

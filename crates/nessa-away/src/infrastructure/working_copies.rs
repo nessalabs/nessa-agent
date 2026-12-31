@@ -1,19 +1,27 @@
 use super::setup_runner::SetupRunner;
 use crate::application::{
-    AskForStart, AskedTurn as Asked, HeldWork, NotAnswered, NotDone, NotStarted, OwnCopies, Press,
-    SetupView, Setups, StartsFrom, WorkDone,
+    AskForStart, AskedTurn as Asked, HeldWork, NotAnswered, NotDone, NotSetBack, NotStarted,
+    OwnCopies, Press, SetupView, Setups, StartsFrom, WorkDone,
 };
-use crate::domain::{AwayError, OwnCopy, OwnDatabases, SetupCause, SetupStands, WhyMissing};
+use crate::domain::{
+    AwayError, OwnCopy, OwnDatabase, OwnDatabases, SetupCause, SetupStands, WhyMissing,
+};
 use nessa_conversation::application::{
-    background_tasks::BackgroundRunner, AskForBase, AskForWork, AskedTurn, AsksToCombine, Base,
-    BaseRefused, ChatSetups, ConversationError, EnvironmentFuture, SetupAnswerAsk, SetupOutcome,
-    StillOpen, WorkCarried, WorkChange, WorkInCopy, WorkOutcome, WorkStart, WorkingCopies,
+    background_tasks::BackgroundRunner, AskForBase, AskForWork, AskToSetBack, AskedTurn,
+    AsksToCombine, Base, BaseRefused, ChatSetups, ConversationError, DatabaseOutcome,
+    EnvironmentFuture, SetupAnswerAsk, SetupOutcome, StillOpen, WorkCarried, WorkChange,
+    WorkInCopy, WorkOutcome, WorkStart, WorkingCopies,
 };
 use nessa_conversation::domain::{
-    ChatDatabases, ChatSetup, MissingDatabase, SetupStands as Stands, SetupTrouble,
+    ChatDatabase, ChatDatabases, ChatSetup, DatabaseSetBack, MissingDatabase,
+    SetupStands as Stands, SetupTrouble,
 };
 use nessa_conversation_core::ConversationId;
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 pub struct ChatWorkingCopies(pub Arc<OwnCopies>);
 
@@ -178,7 +186,33 @@ impl WorkingCopies for ChatWorkingCopies {
             tracing::warn!(%error, %chat, "a chat's own copy can't be read");
             ConversationError::PlacementUnreadable
         })?;
-        Ok(copy.and_then(|copy| copy.databases).map(own_databases))
+        Ok(copy.as_ref().and_then(own_databases))
+    }
+
+    fn set_database_back(
+        &self,
+        ask: AskToSetBack,
+    ) -> EnvironmentFuture<'_, Result<DatabaseOutcome, ConversationError>> {
+        Box::pin(async move {
+            let chat = ask.chat.to_string();
+            let by = (ask.initiator.as_str(), ask.request.as_str());
+            let done = self
+                .0
+                .set_back_database(&chat, &ask.path, ask.may_replace, by);
+            set_back(&chat, done.await)
+        })
+    }
+
+    fn set_back_before(
+        &self,
+        ask: &AskToSetBack,
+    ) -> Result<Option<DatabaseOutcome>, ConversationError> {
+        let chat = ask.chat.to_string();
+        let before = self.0.set_back_before(&chat, &ask.path, &ask.request);
+        match before.map_err(NotSetBack::from) {
+            Ok(before) => before.map(|done| set_back(&chat, done)).transpose(),
+            Err(why) => set_back(&chat, Err(why)).map(Some),
+        }
     }
 
     fn setups(&self) -> Option<&dyn ChatSetups> {
@@ -192,19 +226,42 @@ impl WorkingCopies for ChatWorkingCopies {
     }
 }
 
-fn own_databases(OwnDatabases { found, is_all }: OwnDatabases) -> ChatDatabases {
-    let (mut own, mut missing) = (Vec::new(), Vec::new());
-    for database in found {
-        match database.missing {
-            None => own.push(database.path),
-            Some(why) => missing.push((database.path, why_missing(why))),
+fn set_back(
+    chat: &str,
+    done: Result<(), NotSetBack>,
+) -> Result<DatabaseOutcome, ConversationError> {
+    match done {
+        Ok(()) => Ok(DatabaseOutcome::Done),
+        Err(NotSetBack::NoCopy) => Ok(DatabaseOutcome::NoCopy),
+        Err(NotSetBack::ThereNow) => Ok(DatabaseOutcome::ThereNow),
+        Err(NotSetBack::SetupRuns) => Ok(DatabaseOutcome::BeingSetUp),
+        Err(NotSetBack::Missing(why)) => Ok(DatabaseOutcome::Missing(why_missing(why))),
+        Err(NotSetBack::Failed(error)) => {
+            tracing::warn!(%error, chat, "a chat's database was not set back");
+            Err(ConversationError::Unavailable)
         }
     }
-    ChatDatabases {
-        own,
-        missing,
+}
+
+fn own_databases(copy: &OwnCopy) -> Option<ChatDatabases> {
+    let OwnDatabases { found, is_all } = copy.databases.clone()?;
+    let seen = |database: OwnDatabase| {
+        let source = Path::new(&database.path).strip_prefix(&copy.within);
+        ChatDatabase {
+            source: source.ok().and_then(Path::to_str).map(str::to_owned),
+            missing: database.missing.map(why_missing),
+            can_be_set_back: database.can_be_set_back(),
+            set_back: database.set_back.map(|back| DatabaseSetBack {
+                times: back.times,
+                is_over: back.is_over,
+            }),
+            path: database.path,
+        }
+    };
+    Some(ChatDatabases {
+        items: found.into_iter().map(seen).collect(),
         is_all,
-    }
+    })
 }
 
 fn why_missing(why: WhyMissing) -> MissingDatabase {

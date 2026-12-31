@@ -74,6 +74,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "databases.list": 40_000 + travelMs,
     "databases.listTables": 40_000 + travelMs,
     "databases.listRows": 40_000 + travelMs,
+    "databases.setBack": 60_000 + travelMs,
     "credentials.issue": 45_000,
     "sessions.getActiveTurn": 45_000,
     "sessions.getRecordsHead": 45_000,

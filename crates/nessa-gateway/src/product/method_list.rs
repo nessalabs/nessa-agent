@@ -601,6 +601,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "databases.list",
     "databases.listTables",
     "databases.listRows",
+    "databases.setBack",
     "apiRequests.list",
     "apiRequests.get",
 ];
@@ -2857,6 +2858,7 @@ const META: &[MethodMeta] = &[
     meta::<nessa_contract_databases::methods::DatabasesList>(None, false, false, false),
     meta::<nessa_contract_databases::methods::DatabasesListTables>(None, false, false, false),
     meta::<nessa_contract_databases::methods::DatabasesListRows>(None, false, false, false),
+    meta::<nessa_contract_databases::methods::DatabasesSetBack>(None, false, false, true),
     meta::<nessa_contract_apis::methods::ApiRequestsList>(None, false, false, false),
     meta::<nessa_contract_apis::methods::ApiRequestsGet>(None, false, false, false),
 ];
@@ -3463,6 +3465,7 @@ pub enum ProductMethod {
     DatabasesList,
     DatabasesListTables,
     DatabasesListRows,
+    DatabasesSetBack,
     ApiRequestsList,
     ApiRequestsGet,
 }
@@ -4071,6 +4074,7 @@ impl ProductMethod {
         ProductMethod::DatabasesList,
         ProductMethod::DatabasesListTables,
         ProductMethod::DatabasesListRows,
+        ProductMethod::DatabasesSetBack,
         ProductMethod::ApiRequestsList,
         ProductMethod::ApiRequestsGet,
     ];
@@ -4679,6 +4683,7 @@ impl ProductMethod {
             "databases.list" => Some(ProductMethod::DatabasesList),
             "databases.listTables" => Some(ProductMethod::DatabasesListTables),
             "databases.listRows" => Some(ProductMethod::DatabasesListRows),
+            "databases.setBack" => Some(ProductMethod::DatabasesSetBack),
             "apiRequests.list" => Some(ProductMethod::ApiRequestsList),
             "apiRequests.get" => Some(ProductMethod::ApiRequestsGet),
             _ => None,
