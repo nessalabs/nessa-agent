@@ -220,7 +220,7 @@ export function App({
     gatewayAvailable: chat.gatewayAvailable,
     drawn: drawn && questioned,
   })
-  const answersHere = questioned && questions.field?.freeText === true
+  const answersHere = questioned && questions.takesWords(chat.active.draft)
   const {
     expanded,
     changeExpanded,

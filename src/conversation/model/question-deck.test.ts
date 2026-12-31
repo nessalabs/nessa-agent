@@ -52,6 +52,8 @@ interface World {
   readonly deck: QuestionDeck
   readonly answer?: DeckAnswer
   readonly by?: DeckEvent
+  readonly before?: QuestionDeck
+  readonly displaced?: string
 }
 
 const explored = (fields: readonly AskedField[]) =>
@@ -61,11 +63,19 @@ const explored = (fields: readonly AskedField[]) =>
     step: (world, action) => {
       const event = events[action]
       if (world.answer !== undefined || !event) return undefined
-      return { ...deckAfter(world.deck, fields, event), by: event }
+      return { ...deckAfter(world.deck, fields, event), by: event, before: world.deck }
     },
     key: ({ deck, answer, by }) =>
       JSON.stringify([deck.at, deck.step, [...deck.given].sort(), answer, by]),
     invariants: [
+      {
+        name: "words stay on their card or are handed back, unless other words replace them",
+        check: ({ deck, before, by, displaced }) =>
+          by?.kind === "words" ||
+          !before ||
+          deckWords(before).length ===
+            deckWords(deck).length + (displaced === undefined ? 0 : 1),
+      },
       {
         name: "one card is in front",
         check: ({ deck }) => fields[deck.at] !== undefined,
@@ -176,7 +186,14 @@ it("[PANELASK-013|test|words-are-an-answer] words answer the card in front and a
   const written = run(fields, { kind: "words", words: "mine" })
   expect(deckWords(written.deck)).toEqual(["mine"])
   const back = deckAfter(written.deck, fields, { kind: "move", by: -1 })
-  expect(deckWords(deckAfter(back.deck, fields, { kind: "wordsBack" }).deck)).toEqual([])
+  for (const event of [
+    { kind: "wordsBack" },
+    { kind: "pick", value: "a" },
+    { kind: "skip" },
+  ] as const) {
+    const turned = deckAfter(back.deck, fields, event)
+    expect([deckWords(turned.deck), turned.displaced]).toEqual([[], "mine"])
+  }
 })
 
 it("[PANELASK-012|test|skipped] skipping every question, or a required one, declines the whole", () => {
@@ -213,6 +230,7 @@ it("[PANELASK-011|test|question-keeps-its-place] a newer question waits behind t
   const settled = { ...questionDeskListing(emptyQuestionDesk, ["q1"]), settled: true }
   const held = deskHolding(settled, "q1", { ...freshDeck, at: 1 })
   expect(questionDeskListing(held, ["q2", "q1"])).toBe(held)
+  expect(held.settled).toBe(false)
   const next = questionDeskListing(held, ["q2"])
   expect([next.front, next.settled, deskDeck(next)]).toEqual(["q2", false, freshDeck])
   expect(deskDeck(questionDeskListing(next, ["q1"])).at).toBe(1)

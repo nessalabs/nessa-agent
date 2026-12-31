@@ -31,8 +31,9 @@ message box and tucks the rest behind it. It takes the same place as
 | Which questions wait, and what became of each | the gateway | the conversation view the panel follows |
 | Which card is in front, what each holds, and when the whole is answered | `deckAfter` in `question-deck.ts` | `AskCard` draws it |
 | Which picks a question needs | `questions.ts` | the deck asks it before it calls a card done |
-| Which question set is in front, and that it was drawn long enough | `QuestionDesk`, held by `useQuestionAsks` | the buttons rest until then |
+| Which question set is in front, and that its card was drawn long enough | `QuestionDesk`, held by `useQuestionAsks` | the buttons rest until then |
 | Whether typed words are an answer or a message | `say` in `useQuestionAsks` | the message box asks before it sends |
+| Which answers are on their way or taken | `useQuestionAsks`, by question | a card that was answered takes nothing more while it is still listed |
 | That something waits for the person | `waitsForAnswer` | the chat, its tab, and Ask again |
 
 ```mermaid
@@ -42,7 +43,7 @@ stateDiagram-v2
     Loading --> Drawn: read
     None --> Drawn: view lists a question
     Drawn --> Open: drawn for half a second
-    Open --> Drawn: window or tab hidden
+    Open --> Drawn: another card comes to the front, or window or tab hidden
     Open --> Open: pick, words, skip or move, cards still open
     Open --> Done: every card is settled
     Done --> Open: a pick is taken back

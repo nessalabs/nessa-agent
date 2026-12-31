@@ -29,6 +29,7 @@ export type DeckAnswer = ReturnType<typeof questionChoices<AskedField>> | null
 export interface DeckTurn {
   readonly deck: QuestionDeck
   readonly answer?: DeckAnswer
+  readonly displaced?: string
 }
 
 export const freshDeck: QuestionDeck = { at: 0, given: new Map(), step: "next" }
@@ -118,6 +119,20 @@ export function deckAfter(
   event: DeckEvent,
 ): DeckTurn {
   const field = deckField(deck, fields)
+  const turned = turnedBy(deck, fields, event)
+  if (!field || turned.answer === null || event.kind === "words") return turned
+  const before = givenTo(deck, field).ownWords
+  return before === undefined || givenTo(turned.deck, field).ownWords !== undefined
+    ? turned
+    : { ...turned, displaced: before }
+}
+
+function turnedBy(
+  deck: QuestionDeck,
+  fields: readonly AskedField[],
+  event: DeckEvent,
+): DeckTurn {
+  const field = deckField(deck, fields)
   if (!field) return { deck }
   const { values } = givenTo(deck, field)
   switch (event.kind) {
@@ -148,9 +163,9 @@ export function deckAfter(
         focused !== undefined &&
         (field.multiSelect ? values.length === 0 : !values.includes(focused))
       if (picks) {
-        const picked = deckAfter(deck, fields, { kind: "pick", value: focused })
+        const picked = turnedBy(deck, fields, { kind: "pick", value: focused })
         return field.multiSelect && fieldSettled(picked.deck, field)
-          ? deckAfter(picked.deck, fields, { kind: "enter" })
+          ? turnedBy(picked.deck, fields, { kind: "enter" })
           : picked
       }
       if (deckDone(deck, fields)) return { deck, answer: wholeAnswer(deck, fields) }
@@ -191,5 +206,6 @@ export function deskHolding(
   const decks = new Map(desk.decks)
   if (deck === undefined) decks.delete(key)
   else decks.set(key, deck)
-  return { ...desk, decks }
+  const turned = key === desk.front && deck !== undefined && deck.at !== deskDeck(desk).at
+  return { ...desk, decks, settled: desk.settled && !turned }
 }

@@ -43,6 +43,7 @@ export interface QuestionAsks {
   readonly ready: boolean
   readonly turn: (event: DeckEvent) => void
   readonly editWords: () => void
+  readonly takesWords: (content: MessageContent) => boolean
   readonly say: (content: MessageContent) => "taken" | "held" | "message"
   readonly tryAgain: () => void
 }
@@ -51,6 +52,9 @@ const askedKey = (serverId: string, questionSetId: string) =>
   `${serverId}:${questionSetId}`
 
 const none: AskedQuestion[] = []
+
+const alone = (content: MessageContent) =>
+  content.every((part) => part.type === "text" || part.type === "pasted-text")
 
 export function useQuestionAsks(
   conversation: QuestionedConversation,
@@ -65,7 +69,16 @@ export function useQuestionAsks(
     [serverId, questions],
   )
   const [held, setHeld] = useState(emptyQuestionDesk)
-  const [flight, setFlight] = useState<{ key: string; sent: boolean }>()
+  const [flights, setFlights] = useState<ReadonlyMap<string, "sending" | "sent">>(
+    new Map(),
+  )
+  const flown = (key: string, state: "sending" | "sent" | undefined) =>
+    setFlights((now) => {
+      const next = new Map(now)
+      if (state === undefined) next.delete(key)
+      else next.set(key, state)
+      return next
+    })
   const desk = questionDeskListing(held, listed)
   if (desk !== held) setHeld(desk)
 
@@ -77,18 +90,22 @@ export function useQuestionAsks(
     ])
     for (const [key, deck] of desk.decks) {
       if (!key.startsWith(`${serverId}:`) || alive.has(key)) continue
-      if (flight?.key === key && !flight.sent) continue
-      const words = flight?.key === key ? [] : deckWords(deck)
+      const flight = flights.get(key)
+      if (flight === "sending") continue
+      const words = flight === "sent" ? [] : deckWords(deck)
       setHeld((now) => deskHolding(now, key, undefined))
+      if (flight) flown(key, undefined)
       if (words.length > 0) dispatch(wordsKept({ id, words: words.join("\n\n") }))
     }
   })
-  useEffect(() => keep(), [listed, remote?.questionsWaiting, flight])
+  useEffect(() => keep(), [listed, remote?.questionsWaiting, flights])
 
   const key = desk.front
+  const cardOf = (one: typeof desk) =>
+    one.front === undefined ? undefined : `${one.front}:${deskDeck(one).at}`
   useSettling(
-    drawn ? key : undefined,
-    (seen) => setHeld((now) => (now.front === seen ? { ...now, settled: true } : now)),
+    drawn ? cardOf(desk) : undefined,
+    (seen) => setHeld((now) => (cardOf(now) === seen ? { ...now, settled: true } : now)),
     () => setHeld((now) => (now.settled ? { ...now, settled: false } : now)),
   )
 
@@ -98,31 +115,33 @@ export function useQuestionAsks(
   const deck = deskDeck(desk)
   const field = deckField(deck, fields)
   const pending =
-    conversation.controlPending === true ||
-    (flight !== undefined && !flight.sent && flight.key === key)
+    conversation.controlPending === true || (key !== undefined && flights.has(key))
   const ready =
     front !== undefined && desk.settled && drawn && gatewayAvailable && !pending
 
-  const answer = async (from: string, choices: DeckAnswer) => {
+  const answer = async (from: string, choices: DeckAnswer, words: readonly string[]) => {
     if (!serverId) return
     const target = questionTargets({ sessionId: serverId, questions })[at]
     if (!target) return
-    setFlight({ key: from, sent: false })
+    flown(from, "sending")
     const finished = await dispatch(
       controlConversation({ id, control: { kind: "answerQuestion", target, choices } }),
     )
-    setFlight(
-      controlConversation.rejected.match(finished)
-        ? undefined
-        : { key: from, sent: true },
-    )
+    const refused = controlConversation.rejected.match(finished)
+    flown(from, refused ? undefined : "sent")
+    if (!refused && choices === null && words.length > 0)
+      dispatch(wordsKept({ id, words: words.join("\n\n") }))
   }
   const turn = (event: DeckEvent) => {
-    if (!ready || key === undefined) return
+    if (key === undefined || (event.kind === "move" ? pending : !ready)) return
     const next = deckAfter(deck, fields, event)
     if (next.deck !== deck) setHeld((now) => deskHolding(now, key, next.deck))
-    if (next.answer !== undefined) void answer(key, next.answer)
+    if (next.displaced !== undefined) dispatch(wordsKept({ id, words: next.displaced }))
+    if (next.answer !== undefined) void answer(key, next.answer, deckWords(next.deck))
   }
+
+  const takesWords = (content: MessageContent) =>
+    drawn && field?.freeText === true && alone(content)
 
   return {
     front,
@@ -134,18 +153,13 @@ export function useQuestionAsks(
     ready,
     turn,
     editWords: () => {
-      const words = field && deck.given.get(field.key)?.ownWords
-      if (!ready || !words) return
       turn({ kind: "wordsBack" })
-      dispatch(wordsKept({ id, words }))
     },
+    takesWords,
     say: (content) => {
-      if (!drawn || !field) return "message"
       const words = contentText(content).trim()
-      const alone = content.every(
-        (part) => part.type === "text" || part.type === "pasted-text",
-      )
-      if (!alone || (words && !field.freeText)) return "message"
+      if (words ? !takesWords(content) : !field || !drawn || !alone(content))
+        return "message"
       if (!ready) return "held"
       turn(words ? { kind: "words", words } : { kind: "enter" })
       return words ? "taken" : "held"

@@ -173,6 +173,7 @@ it("[PANELASK-012|test|press-then-enter] after presses with the pointer, Enter i
   expect(ended).toHaveBeenCalled()
   await say("")
   expect(title()).toBe("Asked under y")
+  await settle()
   await press("Apple")
   expect(sent()).toEqual([])
   await say("")
@@ -288,4 +289,49 @@ it("[PANELASK-012|test|skip-a-required-set] a required question among several sa
   await settle()
   await press("Skip all")
   expect(sent()).toEqual([null])
+})
+
+it("[PANELASK-011|test|double-press] the second press of a double-click does nothing to the card that came up", async () => {
+  await show(chat([ask([field("x"), field("y", { required: true })])]))
+  await settle()
+  await press("Skip")
+  await press("Skip all", 2)
+  await press("Apple", 2)
+  expect([title(), sent()]).toEqual(["Asked under y", []])
+  await settle()
+  await press("Apple")
+  await say("")
+  expect(sent()).toEqual([[{ key: "y", values: ["a"] }]])
+})
+
+it("[PANELASK-013|test|declined-words-back] declining them all gives the typed words back once it is taken", async () => {
+  await show(chat([ask([field("x"), field("y", { required: true })])]))
+  await settle()
+  await say("mine")
+  await settle()
+  await press("Skip all")
+  expect([sent(), wordsBack()]).toEqual([[null], ["mine"]])
+})
+
+it("[PANELASK-013|test|answered-in-two-chats] words sent in one chat stay sent while another chat is answered", async () => {
+  await show(chat([ask([field("x")])]))
+  await settle()
+  await say("mine")
+  const other = { id: "other", serverConversationId: SECOND }
+  await show(chat([ask([field("x")])], other))
+  await settle()
+  await say("theirs")
+  await show(chat([]))
+  await show(chat([], other))
+  expect([sent().length, wordsBack()]).toEqual([2, []])
+})
+
+it("[PANELASK-012|test|answered-once] a question that was answered takes nothing more while it is still listed", async () => {
+  await show(chat([ask([field("x")])]))
+  await settle()
+  await press("Apple")
+  await settle()
+  await press("Banana")
+  expect(await say("mine")).toBe("held")
+  expect(sent()).toHaveLength(1)
 })
