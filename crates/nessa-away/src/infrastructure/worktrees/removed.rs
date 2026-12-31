@@ -3,7 +3,7 @@ use super::{
     ignored_files::without,
     is_folder, put_secret,
     same_files::are_same,
-    sizes::{bytes_that_go_with, last_change_ms},
+    sizes::{bytes_that_go_with, has_one_of, last_change_ms},
     unless_absent, words, worktree, GitWorktrees,
 };
 use crate::{
@@ -139,6 +139,13 @@ impl KeepsRemoved for GitWorktrees {
         tokio::task::spawn_blocking(move || bytes_that_go_with(&folder))
             .await
             .map_err(git_failed)?
+            .map_err(|error| AwayError::Files(error.to_string()))
+    }
+
+    async fn has_one_of(&self, folder: &Path, others: Vec<PathBuf>) -> Result<bool, AwayError> {
+        let folder = folder.to_owned();
+        tokio::task::spawn_blocking(move || has_one_of(&folder, &others))
+            .await
             .map_err(|error| AwayError::Files(error.to_string()))
     }
 

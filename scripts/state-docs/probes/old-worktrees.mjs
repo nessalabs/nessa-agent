@@ -16,36 +16,48 @@ export const probes = [
   control(
     "Remove without saving what is there now",
     ["NothingLost"],
-    `/\\ step = "clears" /\\ canSave
+    `/\\ step = "clears" /\\ canSave /\\ Forgets
   /\\ saved' = TRUE`,
-    `/\\ step = "clears" /\\ canSave
+    `/\\ step = "clears" /\\ canSave /\\ Forgets
   /\\ saved' = FALSE`,
   ),
   control(
     "Don't ask whether it is turned on",
     ["OnlyWhenOn"],
-    `/\\ kept /\\ on /\\ IsDue /\\ IsQuiet`,
-    `/\\ kept /\\ IsDue /\\ IsQuiet`,
+    `/\\ kept /\\ on /\\ IsDue /\\ ~used /\\ IsQuiet`,
+    `/\\ kept /\\ IsDue /\\ ~used /\\ IsQuiet`,
   ),
   control(
     "Don't look for a newer change",
     ["OnlyWhatIsOld"],
-    `/\\ kept /\\ on /\\ IsDue /\\ IsQuiet`,
-    `/\\ kept /\\ on /\\ IsDue`,
+    `/\\ kept /\\ on /\\ IsDue /\\ ~used /\\ IsQuiet`,
+    `/\\ kept /\\ on /\\ IsDue /\\ ~used`,
+  ),
+  control(
+    "Don't ask whether a chat works in it",
+    ["NotUnderAChat"],
+    `/\\ IsDue /\\ ~used /\\ IsQuiet`,
+    `/\\ IsDue /\\ IsQuiet`,
+  ),
+  control(
+    "Don't look again before it goes",
+    ["NotWhileItChanges"],
+    `/\\ step = "clears" /\\ canSave /\\ Forgets`,
+    `/\\ step \\in {"clears", "used"} /\\ canSave /\\ Forgets`,
   ),
   control(
     "Let one go that can't be saved",
     ["OnlyWhatCanBeSavedGoes"],
-    `/\\ step = "clears" /\\ canSave
+    `/\\ step = "clears" /\\ canSave /\\ Forgets
   /\\ saved' = TRUE`,
-    `/\\ step = "clears"
+    `/\\ step = "clears" /\\ Forgets
   /\\ saved' = TRUE`,
   ),
   control(
     "Try again at once after it can't be saved",
     ["TriedOnceAWeek"],
-    `/\\ since' = now /\\ tried' = now`,
-    `/\\ since' = since /\\ tried' = now`,
+    `/\\ since' = now /\\ tried'`,
+    `/\\ since' = since /\\ tried'`,
   ),
   control(
     "Never count anew when the clock went back",

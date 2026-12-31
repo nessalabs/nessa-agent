@@ -132,6 +132,12 @@ impl ChannelStore for ProjectsInMemory {
     fn is_home_box(&self, _: &PlaceBox) -> ConversationFuture<'_, bool> {
         Box::pin(async { Ok(false) })
     }
+    fn folders_used(&self) -> ConversationFuture<'_, Vec<std::path::PathBuf>> {
+        let projects = self.projects.lock().unwrap();
+        let folders = projects.iter().map(|each| each.folder().path.as_path());
+        let folders = folders.map(std::path::Path::to_path_buf).collect();
+        Box::pin(async { Ok(folders) })
+    }
     fn forget(&self, _: &ConversationId) -> ConversationFuture<'_, ()> {
         unreachable!("no chat is deleted here")
     }

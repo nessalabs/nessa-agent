@@ -214,13 +214,14 @@ impl OwnCopies {
             self.end_if_gone(&copy).await?;
             return Err(NotCleared::NotKept);
         }
-        self.clears_away(&copy, asked).await
+        self.clears_away(&copy, asked, None).await
     }
 
     pub(super) async fn clears_away(
         &self,
         copy: &OwnCopy,
         Asked { cause, who }: Asked<'_>,
+        last_change: Option<u64>,
     ) -> Result<(), NotCleared> {
         let (trees, chat) = (&self.worktrees, copy.chat.as_str());
         let (place, aside) = (self.place_of(copy).await?, self.aside(chat));
@@ -230,7 +231,14 @@ impl OwnCopies {
         if place != aside {
             trees.move_folder(&place, &aside).await?;
         }
-        let mut removed = match self.saves(copy, &aside).await {
+        let saved = match self.saves(copy, &aside).await {
+            Ok(removed) => {
+                let still = self.is_still_old(copy, &aside, last_change).await;
+                still.map(|()| removed)
+            }
+            Err(why) => Err(why),
+        };
+        let mut removed = match saved {
             Ok(removed) => removed,
             Err(why) => {
                 self.settle_removed(chat).await?;

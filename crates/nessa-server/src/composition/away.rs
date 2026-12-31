@@ -286,6 +286,11 @@ struct SavedThreads {
 
 #[async_trait]
 impl Threads for SavedThreads {
+    async fn folders_used(&self) -> Result<Vec<std::path::PathBuf>, AwayError> {
+        let used = self.service.folders_used().await;
+        used.map_err(|error| AwayError::Record(error.to_string()))
+    }
+
     async fn stands(&self, thread: &str) -> Result<ThreadStands, AwayError> {
         let unread = |error: String| AwayError::Record(error);
         let id = ConversationId::new(thread).map_err(|error| unread(format!("{error:?}")))?;

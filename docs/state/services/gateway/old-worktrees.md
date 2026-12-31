@@ -31,7 +31,9 @@ stateDiagram-v2
     Counting --> Counting: a week is over, but a file is newer, so the week counts from that file
     Counting --> Kept: the clock was set back
     Counting --> Clears: a week is over, nothing is newer, and it is turned on
+    Counting --> Counting: a week is over, but a project is in it, so a new week begins
     Clears --> Counting: it can't be saved whole, so it is tried again in a week
+    Clears --> Counting: something changed or began to work in it meanwhile
     Clears --> Removed: saved, and gone
     Removed --> Kept: brought back
 ```
@@ -43,23 +45,27 @@ week first.
 The files are looked at only when the week is over. A worktree in use costs one reading of its
 folder a week, and not one every 30 seconds.
 
-A change between that look and the removal is not lost. Removing saves what is there after the
-folder has moved out of its place.
+Removing moves the folder out of its place and saves what is there then. After that, Nessa looks once
+more at the newest change and at who works in it. If either is new, the folder goes back. This also
+covers files that are not saved, such as those Git ignores. What is left is the moment between this
+second look and the removal.
 
 ## Rules
 
 | Rule | Meaning |
 | --- | --- |
-| `NothingLost` | What was there last is saved before the worktree goes. |
+| `NothingLost` | What was there last, and Git would take, is saved before the worktree goes. |
 | `OnlyWhenOn` | Nessa starts to clear one only while that is turned on. |
 | `OnlyWhatIsOld` | Nothing in it changed for a week. One that came back was built then, so all of it is new. |
+| `NotUnderAChat` | A folder that a project, or another worktree, needs is not cleared. |
+| `NotWhileItChanges` | A folder that something changed or began to use during the save stays. |
 | `OnlyWhatCanBeSavedGoes` | One that can't be saved whole stays. |
 | `TriedOnceAWeek` | One that can't be saved is not tried again for a week. |
-| `NeverStuck` | A time ahead of the clock is counted anew, and a week that is over leads somewhere. |
+| `NeverStuck` | A time ahead of the clock is counted anew, and a week that is over leads somewhere. A file that keeps changing can still keep it forever. |
 
 ## Scenario
 
-One worktree over four days, with a week of two. Anyone may write in it, remove it, bring it
+One worktree over four days, with a week of two. Anyone may write in it, work in it, remove it, bring it
 back or turn this on and off at any time. The clock can go back. Nessa can stop between the look
 and the removal. Removing is one step here; its own steps are in
 [Removing a kept worktree](removed-copies.md).
@@ -71,6 +77,8 @@ and the removal. Removing is one step here; its own steps are in
 | Remove without saving what is there now | `NothingLost` |
 | Don't ask whether it is turned on | `OnlyWhenOn` |
 | Don't look for a newer change | `OnlyWhatIsOld` |
+| Don't ask whether a chat works in it | `NotUnderAChat` |
+| Don't look again before it goes | `NotWhileItChanges` |
 | Let one go that can't be saved | `OnlyWhatCanBeSavedGoes` |
 | Try again at once after it can't be saved | `TriedOnceAWeek` |
 | Never count anew when the clock went back | `NeverStuck` |

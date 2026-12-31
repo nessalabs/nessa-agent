@@ -797,6 +797,17 @@ impl ChannelStore for LocalChannelStore {
         })
     }
 
+    fn folders_used(&self) -> ConversationFuture<'_, Vec<PathBuf>> {
+        self.run(|connection| {
+            let used = "SELECT folder FROM channels UNION SELECT value FROM channels, json_each(resources)";
+            let mut used = connection.prepare(used).map_err(failed)?;
+            let used = used.query_map([], |row| row.get::<_, String>(0));
+            let used = used.map_err(failed)?;
+            used.map(|folder| folder.map(PathBuf::from).map_err(failed))
+                .collect()
+        })
+    }
+
     fn transfer(
         &self,
         channel: &ChannelId,

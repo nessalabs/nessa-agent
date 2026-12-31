@@ -226,7 +226,7 @@ impl OwnCopies {
         let Some(chat) = named.filter(|_| among_copies) else {
             return Ok(None);
         };
-        let Some(copy) = self.of(chat)? else {
+        let Some(copy) = self.of(chat)?.or(self.records.read_kept(chat)?) else {
             return Ok(None);
         };
         let there = self.worktrees.project(&copy.folder).await?;

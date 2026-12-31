@@ -69,7 +69,7 @@ export function keptWords(
   const why = contents.heldBy ? heldWords[contents.heldBy] : keptWhy
   const size = contents.freesBytes === undefined ? undefined : bytes(contents.freesBytes)
   const isGoing = goesAtMs !== undefined && !contents.heldBy
-  const when = isGoing ? `goes ${dayWords(goesAtMs, language)}` : undefined
+  const when = isGoing ? `goes after ${dayWords(goesAtMs, language)}` : undefined
   return [why, size, when].filter(Boolean).join(" · ")
 }
 

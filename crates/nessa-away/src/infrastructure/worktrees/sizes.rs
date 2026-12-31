@@ -25,6 +25,22 @@ pub(super) fn bytes_that_go_with(folder: &Path) -> std::io::Result<u64> {
     Ok(bytes)
 }
 
+fn real(place: &Path) -> PathBuf {
+    let ancestors = place.ancestors();
+    let there = ancestors.filter_map(|one| Some((one, one.canonicalize().ok()?)));
+    let mut there = there.map(|(one, real)| match place.strip_prefix(one) {
+        Ok(rest) if rest.as_os_str().is_empty() => real,
+        Ok(rest) => real.join(rest),
+        Err(_) => place.to_owned(),
+    });
+    there.next().unwrap_or_else(|| place.to_owned())
+}
+
+pub(super) fn has_one_of(folder: &Path, others: &[PathBuf]) -> bool {
+    let folder = real(folder);
+    others.iter().any(|other| real(other).starts_with(&folder))
+}
+
 pub(super) fn last_change_ms(folder: &Path) -> std::io::Result<u64> {
     let mut newest = UNIX_EPOCH;
     let mut waiting = vec![folder.to_owned()];

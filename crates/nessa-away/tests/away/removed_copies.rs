@@ -81,7 +81,7 @@ impl Kept {
         matches!(self.stands().await[..], [CopyStands::Removed { .. }]) && !self.folder.exists()
     }
 
-    fn aside(&self) -> PathBuf {
+    pub fn aside(&self) -> PathBuf {
         self.root.join("moving").join(CHAT)
     }
 
@@ -104,7 +104,7 @@ impl Kept {
     }
 }
 
-fn asks_for(project: &Path) -> AskForStart {
+pub fn asks_for(project: &Path) -> AskForStart {
     AskForStart {
         chat: CHAT.into(),
         folder: Some(project.to_owned()),

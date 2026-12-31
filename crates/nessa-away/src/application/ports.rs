@@ -246,6 +246,7 @@ pub struct Filling {
 pub trait KeepsRemoved: Send + Sync {
     async fn frees(&self, folder: &Path) -> Result<u64, AwayError>;
     async fn last_change_ms(&self, folder: &Path) -> Result<u64, AwayError>;
+    async fn has_one_of(&self, folder: &Path, others: Vec<PathBuf>) -> Result<bool, AwayError>;
     async fn cannot_be_saved(&self, folder: &Path) -> Result<Option<HeldWork>, AwayError>;
     async fn save_whole(
         &self,
@@ -439,6 +440,7 @@ pub enum ThreadStands {
 #[async_trait]
 pub trait Threads: Send + Sync {
     async fn stands(&self, thread: &str) -> Result<ThreadStands, AwayError>;
+    async fn folders_used(&self) -> Result<Vec<PathBuf>, AwayError>;
 }
 
 pub trait Told: Send + Sync {

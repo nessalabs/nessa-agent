@@ -80,7 +80,7 @@ export default story(
       await openSettingsTab(page, abort, "Chat", "Worktrees")
       const panel = page.locator(settingsPanel)
       const row = panel.locator(`[data-worktree-kept="${deleted.sessionId}"]`)
-      await row.getByText(/Its chat was deleted · .* · goes /).waitFor()
+      await row.getByText(/Its chat was deleted · .* · goes after /).waitFor()
       const choice = panel.locator('[data-setting="clear-old-worktrees"] [role="switch"]')
       await choice.click()
       await row.getByText(/Its chat was deleted · [^·]*$/).waitFor()

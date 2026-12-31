@@ -87,7 +87,7 @@ The rules it has to keep are in
 | --- | --- |
 | `NothingLost` | Nessa never removes a folder that holds work, or a branch with commits that nothing else has. |
 | `NeverForgotten` | A folder that is still there always has its record. |
-| `KeptStays` | Nessa never removes a kept folder, only a person does. |
+| `KeptStays` | The step that removes unused copies never takes a kept one. [Clearing up](old-worktrees.md) and a person do, after saving it. |
 | `UnusedCopyGoes` | A copy whose chat is gone always has a step that ends it or marks it as kept. |
 
 ## Order
