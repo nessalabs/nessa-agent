@@ -655,6 +655,7 @@ async fn an_agent_goes_on_where_a_part_ended() {
 
 fn copy(path: &str, missing: Option<MissingDatabase>) -> ChatDatabase {
     ChatDatabase {
+        is_on_a_server: false,
         path: path.into(),
         source: Some(path.into()),
         missing,
