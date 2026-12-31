@@ -104,6 +104,7 @@ export function MissedPreview({ name }: { name: string }) {
           gatewayAvailable
           agentName="Claude"
           onOpenPaste={() => {}}
+          onOpenQuote={() => {}}
           onSendAgain={() => {}}
         />
       </div>

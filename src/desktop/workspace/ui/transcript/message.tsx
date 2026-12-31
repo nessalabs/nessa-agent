@@ -11,7 +11,7 @@ import {
   type OpenedImage,
   nudgeList,
 } from "../../../../conversation"
-import { quotedMessageOf } from "../../model/quoted-selections"
+import { quotedMessageOf } from "../../../../conversation"
 import { SentQuoteChips } from "../../../ui/composer-quotes"
 import { Fragment, memo, useId, type ReactNode } from "react"
 import { PlanInChat } from "./plan-in-chat"

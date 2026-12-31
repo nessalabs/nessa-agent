@@ -90,7 +90,7 @@ Sources:
 
 ## Plan
 
-- [x] `unit` `src-tauri/src/ask/tests.rs` walks every state of the held keys
+- [x] `unit` `src-tauri/tests/ask/ask.rs` walks every state of the held keys
   with every input, and checks what waits for the panel.
 - [x] `unit` `src/ask/application/ask-bar.test.ts` for the bar.
 - [x] `unit` `src/panel/application/send-asks.test.ts` and
@@ -101,7 +101,7 @@ Sources:
 ## Verification
 
 - `verification/eval/desktop/stories/hold-to-ask.ts`
-- `src-tauri/src/ask/tests.rs`
+- `src-tauri/tests/ask/ask.rs`
 - `src-tauri/src/settings.rs`
 - `src-tauri/tests/speech/speech.rs`
 - `src/ask/application/ask-bar.test.ts`

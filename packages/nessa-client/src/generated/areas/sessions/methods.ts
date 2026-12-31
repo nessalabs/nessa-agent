@@ -92,8 +92,10 @@ import type {
   SessionViewFollowed,
   SessionsAddNoteParams,
   SessionsAddWorkParams,
+  SessionsAnswerSetupParams,
   SessionsArchiveParams,
   SessionsCloseParams,
+  SessionsCloseSetupParams,
   SessionsCreateParams,
   SessionsDeleteParams,
   SessionsFollowListParams,
@@ -114,6 +116,8 @@ import type {
   SessionsGetReceiptResult,
   SessionsGetRecordsHeadParams,
   SessionsGetRecordsHeadResult,
+  SessionsGetSetupParams,
+  SessionsGetSetupResult,
   SessionsGetTranscriptParams,
   SessionsGetWebhookCursorParams,
   SessionsGetWebhookCursorResult,
@@ -138,6 +142,7 @@ import type {
   SessionsResetSandboxResult,
   SessionsResetWebhookCursorParams,
   SessionsResetWebhookCursorResult,
+  SessionsRetrySetupParams,
   SessionsSearchTranscriptParams,
   SessionsSetAgentParams,
   SessionsSetAgentResult,
@@ -147,6 +152,7 @@ import type {
   SessionsSetModelParams,
   SessionsSetModelResult,
   SessionsSetProfileParams,
+  SessionsSetupResult,
   SessionsStartFreshParams,
   SessionsUndoWorkParams,
   SessionsWorkResult,
@@ -1304,6 +1310,53 @@ export interface AreaMethods {
       | "approval_mode_uncertain"
       | "model_change_uncertain"
   }
+  "sessions.getSetup": {
+    params: SessionsGetSetupParams
+    result: SessionsGetSetupResult
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+  }
+  "sessions.answerSetup": {
+    params: Omit<SessionsAnswerSetupParams, "requestId">
+    result: SessionsSetupResult
+    requestId: true
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+  }
+  "sessions.retrySetup": {
+    params: Omit<SessionsRetrySetupParams, "requestId">
+    result: SessionsSetupResult
+    requestId: true
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+  }
+  "sessions.closeSetup": {
+    params: Omit<SessionsCloseSetupParams, "requestId">
+    result: SessionsSetupResult
+    requestId: true
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+  }
   "sessions.getWork": {
     params: SessionsGetWorkParams
     result: SessionsGetWorkResult
@@ -1622,6 +1675,10 @@ export const areaMethodNames = {
   SessionsSetModel: "sessions.setModel",
   SessionsSetAgent: "sessions.setAgent",
   SessionsStartFresh: "sessions.startFresh",
+  SessionsGetSetup: "sessions.getSetup",
+  SessionsAnswerSetup: "sessions.answerSetup",
+  SessionsRetrySetup: "sessions.retrySetup",
+  SessionsCloseSetup: "sessions.closeSetup",
   SessionsGetWork: "sessions.getWork",
   SessionsAddWork: "sessions.addWork",
   SessionsUndoWork: "sessions.undoWork",
@@ -1722,6 +1779,10 @@ export const areaReadyMethods = [
   "sessions.setModel",
   "sessions.setAgent",
   "sessions.startFresh",
+  "sessions.getSetup",
+  "sessions.answerSetup",
+  "sessions.retrySetup",
+  "sessions.closeSetup",
   "sessions.getWork",
   "sessions.addWork",
   "sessions.undoWork",
@@ -1822,6 +1883,10 @@ export const areaMethodGrants = {
   "sessions.setModel": "sessions.change",
   "sessions.setAgent": "sessions.change",
   "sessions.startFresh": "sessions.change",
+  "sessions.getSetup": "sessions.read",
+  "sessions.answerSetup": "sessions.change",
+  "sessions.retrySetup": "sessions.change",
+  "sessions.closeSetup": "sessions.change",
   "sessions.getWork": "sessions.read",
   "sessions.addWork": "sessions.change",
   "sessions.undoWork": "sessions.change",

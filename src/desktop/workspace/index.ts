@@ -59,6 +59,7 @@ export { DecisionPortsProvider } from "./ui/decisions/decision-ports"
 export type {
   ChangesSource,
   WorkSource,
+  SetupSource,
   DecisionInsightsSource,
   DecisionSource,
   DecisionsCallSource,

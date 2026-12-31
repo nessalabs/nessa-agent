@@ -4632,6 +4632,7 @@ dependencies = [
  "nessa-gateway-frame",
  "nessa-handover-core",
  "nessa-local-storage",
+ "nessa-processes",
  "nessa-product-values",
  "nessa-protocol",
  "nessa-session-store",

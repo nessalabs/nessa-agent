@@ -11,7 +11,7 @@ const outputPath = resolve(
   "src/desktop/live-docs/adapters/generated/protocol-limits.ts",
 )
 
-function parseRustIntConst(source, name) {
+export function parseRustIntConst(source, name) {
   const match = source.match(
     new RegExp(`pub\\s+const\\s+${name}:\\s*(?:u8|usize)\\s*=\\s*([^;]+);`),
   )

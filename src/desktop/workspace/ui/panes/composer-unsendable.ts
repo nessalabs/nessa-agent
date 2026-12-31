@@ -5,7 +5,7 @@ import { selectChatMoving, selectHandover } from "../../adapters/store/selectors
 import type { ComposerDraft } from "../../application/workspace-state"
 import { isFileLost, type DraftImage } from "../../model/draft-images"
 import { standing, takesMessages } from "../../model/handover"
-import { quotedMessageText, type QuotedPassage } from "../../model/quoted-selections"
+import { quotedMessageText, type QuotedPassage } from "../../../../conversation"
 import type { ComposerNote } from "../../../ui/composer"
 import { messageTooLongCopy } from "../failure-copy"
 

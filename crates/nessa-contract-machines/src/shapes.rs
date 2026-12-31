@@ -4327,3 +4327,24 @@ pub struct WorktreeSettingsChange {
 pub struct WorktreeSettings {
     pub share_disk_space: bool,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreeSetup {
+    pub folder: String,
+    pub commands: Vec<String>,
+    pub is_on: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreesSetSetupParams {
+    pub request_id: String,
+    pub folder: String,
+    pub commands: Vec<String>,
+    pub is_on: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorktreesListSetupsResult {
+    pub items: Vec<WorktreeSetup>,
+    pub truncated: bool,
+}

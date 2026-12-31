@@ -1,4 +1,5 @@
 import type { ReplyStyles, WorktreeSettings } from "@nessa/client/internal"
+import type { RepositorySetup } from "../model/worktree-setups"
 import {
   createAgentDescriptions,
   windowAgents,
@@ -144,6 +145,24 @@ export function environmentsFixture(
     local: { shareDiskSpace: true },
     box: { shareDiskSpace: true },
   })
+  const setups = new Map<string, readonly RepositorySetup[]>([
+    [
+      "local",
+      [
+        {
+          folder: "/Users/sam/code/desktop-app",
+          commands: ["pnpm install --frozen-lockfile"],
+          isOn: true,
+        },
+        {
+          folder: "/Users/sam/code/home-lab",
+          commands: ["uv sync --frozen", "make database"],
+          isOn: false,
+        },
+      ],
+    ],
+    ["box", [{ folder: "/home/sam/gateway", commands: ["npm ci"], isOn: true }]],
+  ])
   const made = new Map<string, WorkspaceSettingsGateways>()
   const gatewaysOf = (id: string): WorkspaceSettingsGateways => {
     const held = made.get(id)
@@ -160,6 +179,14 @@ export function environmentsFixture(
       worktreeSettings: {
         read: () => worktrees.read(id),
         set: (settings) => worktrees.change(id, settings),
+        setups: async () => ({ setups: setups.get(id) ?? [], areMore: false }),
+        setSetup: async (setup) => {
+          const kept = setups.get(id) ?? []
+          setups.set(
+            id,
+            kept.map((each) => (each.folder === setup.folder ? setup : each)),
+          )
+        },
       },
       ...gateways(id),
     } as WorkspaceSettingsGateways
