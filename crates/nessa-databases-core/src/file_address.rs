@@ -31,10 +31,10 @@ pub fn with_files_elsewhere(
     elsewhere: impl Fn(&str) -> Option<String>,
 ) -> Option<String> {
     let mut known = known.clone();
-    for entry in entries(text) {
-        known.goes_by(&entry);
-    }
     let mut work = Work::default();
+    for entry in entries(text) {
+        known.goes_by(&entry, &mut work)?;
+    }
     let mut out = String::with_capacity(text.len());
     for entry in entries(text) {
         let mut value = entry.value.to_owned();
@@ -51,7 +51,7 @@ pub fn with_files_elsewhere(
             value.replace_range(written, &now);
             left = left.checked_sub(1)?;
         }
-        known.goes_by(&entry);
+        known.goes_by(&entry, &mut work)?;
         if open_braces(&value) != open_braces(entry.value) {
             return None;
         }

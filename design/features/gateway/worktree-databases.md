@@ -63,7 +63,8 @@ address in one still opens the project's own file. A SQLite file that Git ignore
   forgotten, and an address could still name the project's data.
 - **The address of a server isn't followed.** `postgresql://${USER}:${PASS}@${HOST}/${NAME}` names no file, and with a
   few `.env` files it can be put together in thousands of ways. Followed, it left out ordinary files.
-- **A line is used once in a value.** `PATH=$PATH:./bin` adds to every other value, never to its own.
+- **A line is used once in a value.** `PATH=$PATH:./bin` adds to what the line before it gives, or another file
+  when there is none, never to its own.
 - **Only the part that names the project's folder changes.** `${ROOT}/${NAME}.db` keeps `${NAME}`, so a test file that
   sets it still gets its own database. An address that is one variable stays as it is, and the files that set the
   variable change. When Git follows one of those files, it doesn't change, so the address is written out.
@@ -72,7 +73,7 @@ address in one still opens the project's own file. A SQLite file that Git ignore
 ## Limits
 
 - An address in a `.env` file that Git follows, in code or in another file can still name the project's own database.
-- A path with a variable that no `.env` file beside it sets stays as it is. So does one in a comment.
+- A path with a variable that no `.env` file beside it sets, or only a later line, stays as it is. So does one in a comment.
 - A path inside the address of a server, such as `postgresql://…?sslcert=/project/a.db`, stays as it is.
 - An address put together from quoted pieces, as a shell does it, stays: `DB="$ROOT"/dev.db`.
 - An agent that commits by hand can still commit a `-wal` file. It is told not to.

@@ -4,6 +4,7 @@ use std::ops::Range;
 pub(crate) const UNKNOWN: char = '\0';
 
 const MOST_VALUES: usize = 64;
+const MOST_WAYS: usize = 1024;
 const DEEPEST: usize = 8;
 const MOST_READINGS: usize = 4096;
 const MOST_LETTERS: usize = 64 * 1024;
@@ -40,6 +41,7 @@ pub struct Known {
 pub(crate) struct Value {
     text: String,
     from: BTreeSet<usize>,
+    last: Option<usize>,
 }
 
 pub(crate) type Picked<'a> = BTreeMap<&'a str, Option<&'a Value>>;
@@ -148,67 +150,96 @@ impl Known {
     }
 
     pub fn learn(&mut self, texts: &[String]) {
-        let entries = texts.iter().flat_map(|text| entries(text));
-        let entries = entries.filter(|entry| !is_of_a_server(entry.value));
-        let entries: Vec<_> = entries.collect();
+        let files = texts.iter().enumerate();
+        let entries = files.flat_map(|(file, text)| entries(text).map(move |one| (file, one)));
+        let entries: Vec<_> = entries.filter(|(_, entry)| entry.name.is_some()).collect();
+        let lines = Lines::of(&entries);
         let mut work = Work::default();
-        for _ in 0..MOST_STEPS {
+        let is_whole = (0..MOST_STEPS).any(|_| {
             let mut is_new = false;
-            for (at, entry) in entries.iter().enumerate() {
+            for (at, (_, entry)) in entries.iter().enumerate() {
                 let Some(name) = entry.name.filter(|name| !self.cut.contains(*name)) else {
                     continue;
                 };
-                let of_it = self.learn_one(name, entry.value, at, &mut work);
+                let by = lines.used_by(at, name);
+                let of_it = self.learn_one(name, entry.value, by.as_ref(), &mut work);
                 is_new |= of_it.unwrap_or_else(|| self.cut.insert(name.to_owned()));
             }
-            if !is_new {
-                return;
-            }
+            !is_new
+        });
+        if !is_whole {
+            self.knows_not_all();
         }
-        self.knows_not_all();
+        for values in self.values.values_mut() {
+            let texts: BTreeSet<_> = values.drain(..).map(|value| value.text).collect();
+            values.extend(texts.into_iter().map(Value::from));
+        }
     }
 
     pub fn knows_not_all(&mut self) {
         self.is_cut_short = true;
     }
 
-    fn learn_one(&mut self, name: &str, text: &str, at: usize, work: &mut Work) -> Option<bool> {
-        let others: Vec<_> = self.values.get(name).cloned().unwrap_or_default();
-        let mut values = others.clone();
-        for picked in self.readings(text, Some(at), work)? {
-            let value = in_letters(text, &picked)?;
-            work.takes(value.len() * WORK_OF_A_LETTER)?;
+    fn learn_one(
+        &mut self,
+        name: &str,
+        text: &str,
+        by: Option<&By>,
+        work: &mut Work,
+    ) -> Option<bool> {
+        let mut values = self.values.get(name).cloned().unwrap_or_default();
+        let before = values.len();
+        let readings = match is_of_a_server(text) {
+            true => Vec::new(),
+            false => self.readings(text, by, work)?,
+        };
+        let known = readings.iter().map(|picked| {
             let used = picked.values().flatten().flat_map(|value| &value.from);
-            let from: BTreeSet<_> = used.copied().chain([at]).collect();
-            let is_known = |one: &Value| one.text == value && one.from.is_subset(&from);
+            let from = by.map(|by| used.copied().chain([by.at]).collect());
+            Some((in_letters(text, picked)?, from.unwrap_or_default()))
+        });
+        let unknown = is_of_a_server(text).then(|| Some((UNKNOWN.to_string(), BTreeSet::new())));
+        let last = by.map(|by| by.at);
+        for made in known.chain(unknown) {
+            let (text, from) = made?;
+            work.takes((text.len() + values.len()) * WORK_OF_A_LETTER)?;
+            let is_known =
+                |one: &Value| one.text == text && one.last == last && one.from.is_subset(&from);
             if values.iter().any(is_known) {
                 continue;
             }
-            if values.len() == MOST_VALUES || value.len() > MOST_LETTERS {
+            let texts: BTreeSet<_> = values.iter().map(|one| &one.text).collect();
+            let is_one_more = texts.len() == MOST_VALUES && !texts.contains(&text);
+            if is_one_more || values.len() == MOST_WAYS || text.len() > MOST_LETTERS {
                 return None;
             }
-            values.push(Value { text: value, from });
+            values.push(Value { text, from, last });
         }
-        let is_new = values.len() > others.len();
+        let is_new = values.len() > before;
         self.values.insert(name.to_owned(), values);
         Some(is_new)
     }
 
-    pub(crate) fn goes_by(&mut self, entry: &Entry<'_>) {
-        let Some(name) = entry.name else { return };
+    pub(crate) fn goes_by(&mut self, entry: &Entry<'_>, work: &mut Work) -> Option<()> {
+        let Some(name) = entry.name else {
+            return Some(());
+        };
+        work.takes(cost_of(entry.value))?;
         let picked = |(name, has_another)| (name, self.choices(name, has_another, None)[0]);
         let picked = names_in(entry.value).map(|names| names.into_iter().map(picked).collect());
         let value = picked.and_then(|picked| in_letters(entry.value, &picked));
+        work.takes(value.as_ref().map_or(0, String::len) * WORK_OF_A_LETTER)?;
         match value {
             Some(value) => self.in_force.insert(name.to_owned(), Value::from(value)),
             None => self.in_force.remove(name),
         };
+        Some(())
     }
 
     pub(crate) fn readings<'a>(
         &'a self,
         text: &'a str,
-        by: Option<usize>,
+        by: Option<&By>,
         work: &mut Work,
     ) -> Option<Vec<Picked<'a>>> {
         let names = names_in(text)?;
@@ -223,10 +254,13 @@ impl Known {
         let many = choices.iter().try_fold(1_usize, |many, (_, choices)| {
             Some(many * choices.len()).filter(|many| *many <= MOST_READINGS)
         })?;
-        let closing = text.matches("${").count() * text.len().min(MOST_LETTERS_INSIDE);
-        work.takes(many * (text.len() + closing + choices.len() * WORK_OF_A_LETTER))?;
-        let mut readings = vec![Picked::new()];
-        for (name, choices) in choices {
+        work.takes(many * (cost_of(text) + choices.len() * WORK_OF_A_LETTER))?;
+        let (of_one, others): (Vec<_>, Vec<_>) = choices
+            .into_iter()
+            .partition(|(_, choices)| choices.len() == 1);
+        let of_one = of_one.into_iter().map(|(name, choices)| (name, choices[0]));
+        let mut readings: Vec<Picked<'a>> = vec![of_one.collect()];
+        for (name, choices) in others {
             let with = |choice: &Option<&'a Value>| {
                 let picked = readings.iter().map(|picked: &Picked<'a>| {
                     let mut picked = picked.clone();
@@ -240,11 +274,11 @@ impl Known {
         Some(readings)
     }
 
-    fn choices(&self, name: &str, has_another: bool, by: Option<usize>) -> Vec<Option<&Value>> {
+    fn choices(&self, name: &str, has_another: bool, by: Option<&By>) -> Vec<Option<&Value>> {
         let mut choices: Vec<&Value> = self.in_force.get(name).into_iter().collect();
         for one in self.values.get(name).into_iter().flatten() {
             let is_there = match by {
-                Some(by) => one.from.contains(&by),
+                Some(by) => !by.can_use(name, one),
                 None => choices.iter().any(|other| other.text == one.text),
             };
             if !is_there {
@@ -261,9 +295,73 @@ impl Known {
 
 impl From<String> for Value {
     fn from(text: String) -> Self {
-        let from = BTreeSet::new();
-        Self { text, from }
+        let (from, last) = (BTreeSet::new(), None);
+        Self { text, from, last }
     }
+}
+
+pub(crate) struct By {
+    at: usize,
+    own: String,
+    before: BTreeSet<usize>,
+}
+
+impl By {
+    fn can_use(&self, name: &str, value: &Value) -> bool {
+        let is_before = |last| name != self.own || self.before.contains(&last);
+        !value.from.contains(&self.at) && value.last.is_none_or(is_before)
+    }
+}
+
+struct Lines<'a> {
+    of: BTreeMap<&'a str, Vec<(usize, usize)>>,
+}
+
+impl<'a> Lines<'a> {
+    fn of(entries: &[(usize, Entry<'a>)]) -> Self {
+        let mut uses: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        let mut of: BTreeMap<&str, Vec<_>> = BTreeMap::new();
+        for (at, (file, entry)) in entries.iter().enumerate() {
+            let Some(name) = entry.name else { continue };
+            let used = names_in(entry.value).unwrap_or_default();
+            uses.entry(name).or_default().extend(used.into_keys());
+            of.entry(name).or_default().push((*file, at));
+        }
+        for _ in 0..MOST_STEPS {
+            let used: BTreeSet<_> = uses.values().flatten().copied().collect();
+            let before = uses.len();
+            let names: BTreeSet<_> = uses.keys().copied().collect();
+            uses.retain(|name, uses| used.contains(name) && !uses.is_disjoint(&names));
+            if uses.len() == before {
+                break;
+            }
+        }
+        of.retain(|name, _| uses.contains_key(name));
+        Self { of }
+    }
+
+    fn used_by(&self, at: usize, name: &str) -> Option<By> {
+        let lines = self.of.get(name)?;
+        let own = lines.iter().find(|line| line.1 == at)?.0;
+        let before = lines
+            .iter()
+            .rev()
+            .find(|(file, line)| *file == own && *line < at);
+        let others = lines.iter().filter(|(file, _)| *file != own).copied();
+        let before = match before {
+            Some((_, line)) => BTreeSet::from([*line]),
+            None => others.collect::<BTreeMap<_, _>>().into_values().collect(),
+        };
+        Some(By {
+            at,
+            own: name.to_owned(),
+            before,
+        })
+    }
+}
+
+fn cost_of(text: &str) -> usize {
+    text.len() + text.matches("${").count() * text.len().min(MOST_LETTERS_INSIDE)
 }
 
 pub(crate) struct Work(usize);

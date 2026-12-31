@@ -319,6 +319,18 @@ fn spec_owndata_002_an_ordinary_file_stays() {
         let now = with_files_elsewhere(file, &known, elsewhere);
         assert_eq!(now.as_ref(), Some(file));
     }
+    let one = |at: usize| {
+        format!("H=h{at}\nU=u{at}\nN=n{at}\nIMG=$H/$U/$N\nTAG=$IMG-x\nO=-Xmx{at}g\nO=\"$O -a\"\nO=\"$O -b\"\nO=\"$O -c\"\nO=\"$O -d\"\nO=\"$O -e\"\nRUN=$O\n")
+    };
+    let files: Vec<_> = (0..3).map(one).collect();
+    let mut many = home();
+    many.learn(&files);
+    for file in &files {
+        assert_eq!(
+            with_files_elsewhere(file, &many, elsewhere).as_ref(),
+            Some(file)
+        );
+    }
     let run = "RUN=\"PATH=$PATH tool $O /home/sam/my app/a.db\"\n";
     let now = with_files_elsewhere(run, &known, elsewhere).unwrap();
     assert_eq!(now, "RUN=\"PATH=$PATH tool $O /copies/a.db\"\n");
@@ -338,6 +350,10 @@ fn spec_owndata_002_a_value_that_adds_to_itself() {
     known.learn(&[own.to_owned(), "SUB='/my app'\n".to_owned()]);
     let now = from_project(project, own, known).unwrap();
     assert!(now.contains("DB=\"/copies/one two/dev.db\""), "{now}");
+    let mut known = home();
+    known.learn(&["URL=redis://h\n".to_owned()]);
+    let now = from_project(project, "DB=${URL:+'/home/sam/my app/dev.db'}\n", known);
+    assert!(now.is_none_or(|now| !now.contains("/home/sam")));
     for tilde in ["B=~\nDB=$B/my app/dev.db\n", "DB=${X:-~}/my app/dev.db\n"] {
         let now = moved(tilde);
         assert!(now.contains("/copies/one two/dev.db"), "{now}");
@@ -352,7 +368,10 @@ fn spec_owndata_002_work_ends_in_time() {
     text.push_str(&"${B:-".repeat(700));
     let began = std::time::Instant::now();
     let _ = from_project("/home/sam/my app", &format!("{text}\"\n"), home());
-    assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
+    let names: String = (0..30_000).map(|at| format!("$N{at}")).collect();
+    let _ = from_project("/home/sam/my app", &format!("X={names}\n"), home());
+    let _ = from_project("/home/sam/my app", &"X=$X/\n".repeat(100_000), home());
+    assert!(began.elapsed().as_secs() < 15, "{:?}", began.elapsed());
 }
 
 #[test]
