@@ -40,16 +40,18 @@ export function SendSteers({
         <span className="scorecard-foot-words" role="status">
           {count(steerIds.length)} selected
         </span>
-        {steersCommand ? <CopyCommand command={steersCommand(steerIds)} /> : null}
-        <Button
-          ref={start}
-          type="button"
-          size="sm"
-          disabled={isWaiting || agents.length === 0}
-          onClick={open}
-        >
-          Send to an agent
-        </Button>
+        <span className="scorecard-foot-acts">
+          {steersCommand ? <CopyCommand command={steersCommand(steerIds)} /> : null}
+          <Button
+            ref={start}
+            type="button"
+            size="sm"
+            disabled={isWaiting || agents.length === 0}
+            onClick={open}
+          >
+            Send to an agent
+          </Button>
+        </span>
       </footer>
     )
   const isSending = state === "sending"

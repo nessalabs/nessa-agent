@@ -577,7 +577,7 @@ it("[CHATSCORE-009|test|lost-answer] keeps the text, picks and request in anothe
 it("[CHATSCORE-009|test|held-while-sending] opens the chat when the answer comes in another tab", async () => {
   let answer: () => void = () => {}
   const well = sampleScorecard()
-  const { onOpenChat } = await show(
+  const { onOpenChat, onClose } = await show(
     {
       ...well,
       send: async (...sent) => {
@@ -591,6 +591,8 @@ it("[CHATSCORE-009|test|held-while-sending] opens the chat when the answer comes
   await press(button("Send to an agent"))
   await press(button("Start chat"))
   await press(all(".scorecard-tabs button")[0])
+  await escape(document.querySelector('[role="dialog"]'))
+  expect(onClose).not.toHaveBeenCalled()
   await act(async () => answer())
   expect(onOpenChat).toHaveBeenCalledOnce()
 })
@@ -635,4 +637,48 @@ it("drops a late “moved” of a list that was searched since", async () => {
   expect(
     all("[data-group]").every((each) => each.dataset.group?.includes("sidebar")),
   ).toBe(true)
+})
+
+it("[CHATSCORE-009|test|lost-answer] keeps picks from a later part in another tab", async () => {
+  const [first] = sampleSteers
+  if (!first) throw new Error("no steers")
+  const send = vi.fn<ScorecardSource["send"]>(async () => ({
+    ok: false,
+    why: "unanswered",
+  }))
+  const steers = Array.from({ length: 30 }, (_, at) => ({
+    ...first,
+    id: `steer-${at}`,
+    isThisChat: true,
+  }))
+  await show({ ...sampleScorecard({ steers }), send }, { openOn: "steers" })
+  await press(all(".scorecard-more")[0])
+  await press(all('[aria-label="Select all"]')[0])
+  await press(button("Send to an agent"))
+  await press(button("Start chat"))
+  await press(all(".scorecard-tabs button")[0])
+  await press(all(".scorecard-tabs button")[3])
+  await press(button("Start chat"))
+  expect(send.mock.calls.map(([, { steerIds }]) => steerIds.length)).toEqual([30, 30])
+  expect(new Set(send.mock.calls.map(([, { requestId }]) => requestId)).size).toBe(1)
+})
+
+it("[CHATSCORE-008|test|escape-in-steps] closes at once when a refused filter took the form away", async () => {
+  const well = sampleScorecard()
+  const { onClose } = await show(
+    {
+      ...well,
+      steers: async (chat, ask, limit) =>
+        ask.place === "chat"
+          ? well.steers(chat, ask, limit)
+          : { ok: false, why: "unanswered" },
+    },
+    { openOn: "steers" },
+  )
+  await press(picked()[0])
+  await press(button("Send to an agent"))
+  await choose("Steers from", "All projects")
+  expect(document.querySelector("textarea")).toBeNull()
+  await escape(document.querySelector('[role="dialog"]'))
+  expect(onClose).toHaveBeenCalledOnce()
 })

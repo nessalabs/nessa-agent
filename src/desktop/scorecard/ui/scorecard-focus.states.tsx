@@ -136,7 +136,7 @@ export const Steers = pressing(
 export const SendingSteers = pressing(
   showing(sampleScorecard(), "steers"),
   ".scorecard-check input",
-  ".scorecard-foot > :last-child",
+  ".scorecard-foot-acts > :last-child",
 )
 export const NoSteers = showing(sampleScorecard({ steers: [] }), "steers")
 export const Looking = showing({ ...sampleScorecard(), overview: never })

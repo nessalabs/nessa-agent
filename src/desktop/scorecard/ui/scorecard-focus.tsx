@@ -64,14 +64,17 @@ function ScorecardOf({
 }: ScorecardFocusProps) {
   const { source, sessionId } = steers
   const [tab, setTab] = useState(openOn)
+  const [hasSteers, setHasSteers] = useState(openOn === "steers")
   const [ask, setAsk] = useState<ToolAsk>(everyTool)
   const [steerAsk, setSteerAsk] = useState<SteerAsk>(chatSteers)
   const draft = useSteerDraft(source, sessionId, onOpenChat)
+  const { state } = draft.sender
   const about =
     tab === "steers" ? placeNames(projectName, chatTitle)[steerAsk.place] : chatTitle
   const goTo = (next: ScorecardTab, find = "") => {
     setAsk({ ...everyTool, find })
     setTab(next)
+    if (next === "steers") setHasSteers(true)
   }
   return (
     <FocusView
@@ -84,7 +87,7 @@ function ScorecardOf({
         const { target } = event
         if (target instanceof Element && target.closest("[data-clearable]"))
           event.preventDefault()
-        else if (tab === "steers" && draft.sender.state !== "closed") {
+        else if (state === "sending" || (tab === "steers" && state === "writing")) {
           event.preventDefault()
           draft.sender.cancel()
         }
@@ -114,15 +117,18 @@ function ScorecardOf({
         </>
       }
     >
-      {tab === "steers" ? (
-        <SteersTab
-          {...steers}
-          projectName={projectName}
-          ask={steerAsk}
-          onAsk={setSteerAsk}
-          draft={draft}
-        />
-      ) : (
+      {hasSteers ? (
+        <div className="scorecard-steers" hidden={tab !== "steers"}>
+          <SteersTab
+            {...steers}
+            projectName={projectName}
+            ask={steerAsk}
+            onAsk={setSteerAsk}
+            draft={draft}
+          />
+        </div>
+      ) : null}
+      {tab === "steers" ? null : (
         <div key={tab} className="scorecard-page">
           {tab === "overview" ? (
             <Overview

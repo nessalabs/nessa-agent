@@ -47,14 +47,16 @@ export function useSend(
     [sending],
   )
   const { state, refused } = sending
+  const open = useCallback(() => dispatch({ kind: "opened" }), [])
+  const cancel = useCallback(() => dispatch({ kind: "cancelled" }), [])
   return useMemo(
     () => ({
       state,
       refused,
-      open: () => dispatch({ kind: "opened" }),
-      cancel: () => dispatch({ kind: "cancelled" }),
+      open,
+      cancel,
       send,
     }),
-    [state, refused, send],
+    [state, refused, open, cancel, send],
   )
 }

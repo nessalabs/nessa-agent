@@ -60,6 +60,11 @@ export function SteersTab({
       [source, sessionId, ask],
     ),
   )
+  const isGone = read.value === undefined && read.refused !== null
+  const { cancel } = props.draft.sender
+  useEffect(() => {
+    if (isGone) cancel()
+  }, [cancel, isGone])
   const isHeld = props.draft.sender.state === "sending"
   const names = placeNames(projectName)
   const filters = (

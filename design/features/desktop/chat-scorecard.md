@@ -53,6 +53,7 @@ Nothing in the app shows these components yet, so nobody sees example data as if
   every newer run is already there.
 - **The overview is read again when the chat changes. A list is not**: it would move under the
   person's pointer. It is read when its tab opens, when the question changes, and on "Try again".
+  Steers are read once and kept until the view closes, with what was picked.
 - **The link to all rules opens the project's rules page that exists.** This adds no second one.
 
 ## States
@@ -115,7 +116,8 @@ stateDiagram-v2
 | Which answer is shown | `model/latest.ts` |
 | Which parts of a list are shown | `model/parts.ts` |
 | The words for each state | `model/words.ts` |
-| Which steers are picked, and the text to send | the Steers tab, until it closes |
+| Which steers are picked, and the text to send | `ui/use-steer-draft.ts`, until the view closes |
+| Whether a send is out, and its request ID | `model/send.ts` |
 
 ## Plan
 
