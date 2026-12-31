@@ -7,7 +7,7 @@ import {
   useState,
   type RefObject,
 } from "react"
-import { inModal } from "./modal"
+import { inModal } from "../../dom/modal"
 import {
   edgePeekHidden,
   stepEdgePeek,

@@ -16,6 +16,7 @@ import { ConversationControls } from "./conversation-controls"
 import { ConversationViews } from "./conversation-views"
 import { PlanCard } from "./plan-card"
 import { QuoteSelection } from "./quote-selection"
+import type { QuoteRefusal } from "./use-quoted-words"
 import * as React from "react"
 import {
   ChatBubble,
@@ -42,7 +43,6 @@ import {
   type Note,
   type PublishedFile,
   type QuotedPassage,
-  type QuotedSelectionRefusal,
   type Receipt,
   type Turn,
   type UserTurn,
@@ -62,7 +62,7 @@ type TranscriptProps = {
   gatewayAvailable: boolean
   onOpenPaste: (text: string) => void
   onOpenQuote: (passage: QuotedPassage) => void
-  onQuote?: (passage: QuotedPassage) => QuotedSelectionRefusal | null
+  onReply?: (passage: QuotedPassage) => QuoteRefusal | null
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
   onUsageLimitAutoContinue?: (enabled: boolean) => Promise<void>
@@ -101,7 +101,7 @@ function transcriptPropsEqual(prev: TranscriptProps, next: TranscriptProps): boo
     prev.gatewayAvailable === next.gatewayAvailable &&
     prev.onOpenPaste === next.onOpenPaste &&
     prev.onOpenQuote === next.onOpenQuote &&
-    prev.onQuote === next.onQuote &&
+    prev.onReply === next.onReply &&
     prev.onProviderSignIn === next.onProviderSignIn &&
     prev.canSignInToProvider === next.canSignInToProvider &&
     prev.onUsageLimitAutoContinue === next.onUsageLimitAutoContinue &&
@@ -122,7 +122,7 @@ export const Transcript = React.memo(function Transcript({
   gatewayAvailable,
   onOpenPaste,
   onOpenQuote,
-  onQuote,
+  onReply,
   onProviderSignIn,
   canSignInToProvider,
   onUsageLimitAutoContinue,
@@ -150,6 +150,17 @@ export const Transcript = React.memo(function Transcript({
     () => normalized.turns.map((turn, index) => agentTurnView(turn, normalized, index)),
     [normalized],
   )
+  const lastRow = rows.at(-1)
+  const lastTurn = conversation.turns.filter((turn) => turn.from === "assistant").at(-1)
+  const isWriting = lastTurn?.parts?.at(-1)?.kind === "text"
+  const isBusy =
+    conversation.phase === "thinking" ||
+    (conversation.phase === "streaming" && !isWriting)
+  const isWorking =
+    !waits &&
+    isBusy &&
+    (!lastRow || lastRow.status === "running") &&
+    (!conversation.error || conversation.remote?.running === true)
   const segments = rows.flatMap((row) => row.content)
   const missedLast = (rows.at(-1)?.content ?? []).filter(
     (part) => part.skipped !== undefined,
@@ -363,11 +374,7 @@ export const Transcript = React.memo(function Transcript({
             ))}
             {conversation.remote?.unreadableTruncated ? <UnreadableOverflowLine /> : null}
             {waits ? <WaitingForAnswer /> : null}
-            {!waits &&
-            conversation.phase === "thinking" &&
-            (rows.length === 0 || rows.at(-1)?.status === "running") &&
-            !conversation.readError &&
-            !conversation.error ? (
+            {isWorking && !conversation.readError ? (
               <Thinking motion={animateMount} />
             ) : null}
             {conversation.phase === "starting" &&
@@ -377,7 +384,7 @@ export const Transcript = React.memo(function Transcript({
             ) : null}
             <ConversationControls conversation={conversation} />
           </MessageScrollerContent>
-          {onQuote ? <QuoteSelection surface={viewport} onQuote={onQuote} /> : null}
+          {onReply ? <QuoteSelection surface={viewport} onReply={onReply} /> : null}
         </MessageScrollerViewport>
         <MessageScrollerButton className="nessa-latest-button" />
       </MessageScroller>

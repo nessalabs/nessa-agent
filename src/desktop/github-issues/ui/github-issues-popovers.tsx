@@ -50,7 +50,7 @@ import {
   type SortKey,
 } from "../model/github-issues-model"
 import { safeHttpsUrl } from "../model/safe-https-url"
-import { composing } from "../../ui/composing"
+import { composing } from "../../../dom/composing"
 
 export interface PopoverPos {
   readonly top: number

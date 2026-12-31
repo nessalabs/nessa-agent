@@ -1,9 +1,9 @@
 import type {
   DictationController,
   DictationSnapshot,
-} from "../../../dictation/application/dictation-controller"
-import type { SpeechEngine } from "../../../dictation/application/ports"
-import { nothingHeard, type ToldModel } from "../../../dictation/model/dictation"
+} from "../application/dictation-controller"
+import type { SpeechEngine } from "../application/ports"
+import { nothingHeard, type ToldModel } from "../model/dictation"
 import type { WindowDictation } from "../ui/dictation-context"
 
 const initialSnapshot: DictationSnapshot = {
@@ -16,7 +16,15 @@ const initialSnapshot: DictationSnapshot = {
 
 type LoadedController = Pick<
   DictationController,
-  "snapshot" | "subscribe" | "level" | "press" | "done" | "cancel" | "show" | "leave"
+  | "snapshot"
+  | "subscribe"
+  | "level"
+  | "press"
+  | "done"
+  | "cancel"
+  | "show"
+  | "leave"
+  | "away"
 >
 
 export function lazyDictation({
@@ -162,6 +170,10 @@ export function lazyDictation({
           if (!stillShown) clearPending()
         }
       }
+    },
+    away: () => {
+      if (real) real.away()
+      else clearPending()
     },
     leave: (sessionId) => {
       if (real) {

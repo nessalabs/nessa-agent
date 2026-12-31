@@ -8,7 +8,8 @@ import {
   type MessageContent,
 } from "../../model"
 import { emptyLocalTabs, type LocalTabs } from "../local-tabs"
-import { addQuote, commentOnQuote, quoteRefusal, removeQuote } from "./draft-quotes"
+import { replaceConversation } from "../internal"
+import { commentOnQuote, removeQuote } from "./draft-quotes"
 import { beginSend, declineReason, draftMessage } from "./send-draft"
 import { moveDraftAside } from "./send-aside"
 import { addWordsToDraft, setDraft } from "./set-draft"
@@ -20,7 +21,13 @@ const at = (tabs: LocalTabs, index: number) => {
   return item
 }
 const quoted = (tabs = emptyLocalTabs(), quote = "the cache", comment = "is it safe?") =>
-  addQuote(tabs, { id, quote, comment })
+  replaceConversation(tabs, {
+    ...at(tabs, 0),
+    draft: [
+      ...at(tabs, 0).draft,
+      ...quoteContent([{ quote, comment }]).map((part) => ({ ...part, id: quote })),
+    ],
+  })
 const quotesOf = (tabs: LocalTabs) =>
   contentQuotes(at(tabs, 0).draft).map(({ quote, comment }) => [quote, comment])
 const WRITTEN = "<chat-quote>\n> the cache\n\nis it safe?\n</chat-quote>\n\ncheck"
@@ -47,14 +54,6 @@ it("[QUOTE-005|test|draft-keeps-quotes] edits and removes one quote by its id", 
     ["the disk", "why?"],
   ])
   expect(commentOnQuote(two, { id, quoteId: "gone", comment: "x" })).toBe(two)
-})
-
-it("[QUOTE-005|test|draft-keeps-quotes] refuses a ninth quote and an empty one", () => {
-  let tabs = emptyLocalTabs()
-  for (let index = 0; index < 8; index += 1) tabs = quoted(tabs, `line ${index}`)
-  expect(quoteRefusal(at(tabs, 0), { quote: "one more", comment: "" })).toBe("too-many")
-  expect(quoted(tabs, "one more")).toBe(tabs)
-  expect(quoted(tabs, "   ")).toBe(tabs)
 })
 
 it("[QUOTE-005|test|sends-with-quotes] a quote goes with the words, or alone", () => {
@@ -84,6 +83,31 @@ it("[QUOTE-005|test|sends-with-quotes] a quote goes with the words, or alone", (
   const turn = at(sent, 0).turns[0]
   if (turn?.from !== "user") throw new Error("the message is shown")
   expect(contentQuotes(turn.content)).toHaveLength(1)
+})
+
+it("[QUOTE-005|test|replies-beside-draft] a reply goes with its quote and leaves what is being written", () => {
+  const tabs = setDraft(emptyLocalTabs(), { id, draft: textContent("half a thought") })
+  const content = draftMessage(
+    at(tabs, 0),
+    [
+      ...quoteContent([{ quote: "the cache", comment: "" }]),
+      ...textContent("is it safe?"),
+    ],
+    true,
+  )
+  const sent = beginSend(tabs, {
+    conversationId: id,
+    executionId: "e1",
+    actionId: "a1",
+    mode: "steering",
+    besideDraft: true,
+    content,
+  })
+  expect(contentMessage(content)).toBe(
+    "<chat-quote>\n> the cache\n</chat-quote>\n\nis it safe?",
+  )
+  expect(at(sent, 0).draft).toEqual(textContent("half a thought"))
+  expect(at(sent, 0).turns).toHaveLength(1)
 })
 
 it("[QUOTE-005|test|sends-with-quotes] a new tab takes the quotes along", () => {

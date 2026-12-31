@@ -1,15 +1,11 @@
-import type { CaptureArbiter } from "../../../capture"
-import { dictationMicrophone } from "../../../dictation/adapters/microphone"
-import { hostSpeech } from "../../../dictation/adapters/host-speech"
-import { DictationController } from "../../../dictation/application/dictation-controller"
-import type {
-  DictationDrafts,
-  DictationTimers,
-  Hearing,
-} from "../../../dictation/application/ports"
-import type { DictationNotice } from "../../../dictation/model/dictation"
+import type { CaptureArbiter } from "../../capture"
+import { dictationMicrophone } from "./microphone"
+import { hostSpeech } from "./host-speech"
+import { DictationController } from "../application/dictation-controller"
+import type { DictationDrafts, DictationTimers, Hearing } from "../application/ports"
+import type { DictationNotice } from "../model/dictation"
 
-export function createDesktopDictation({
+export function createDictation({
   capture,
   hearsSpeech,
   sampleHearing,

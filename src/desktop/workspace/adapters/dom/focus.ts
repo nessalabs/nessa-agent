@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from "react"
 import { gridOf, marks } from "../../../split-panes"
 import { focusedPane } from "../../../split-panes/model/pane-layout"
-import { inModal } from "../../../adapters/modal"
+import { inModal } from "../../../../dom/modal"
 import { composerFieldSelector } from "../../../model/composer-field"
 import type { DesktopStore } from "../../../store"
 import { widgetBodyAttribute } from "../../../widgets"

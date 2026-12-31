@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react"
 import { DesktopIcon } from "../../../ui/icons"
-import { ListeningBars } from "../../../ui/listening-bars"
+import { ListeningBars } from "../../../../dictation/ui/listening-bars"
 import { isSpeaking } from "../../application/workspace-state"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectHandover } from "../../adapters/store/selectors"

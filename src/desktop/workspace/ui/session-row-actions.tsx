@@ -15,7 +15,7 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../adapters/store/ho
 import { selectDeleteAsked, selectRenameDraft } from "../adapters/store/selectors"
 import { focusRowPlace, rowPlace, type RowPlace } from "./row-focus"
 import "./session-row-actions.css"
-import { composing } from "../../ui/composing"
+import { composing } from "../../../dom/composing"
 
 export interface SessionRowActions {
   readonly ref: (node: HTMLElement | null) => void

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, type RefObject } from "react"
 import type { DesktopStore } from "../../../store"
 import { escapeStack, type EscapeStack } from "../../../widgets"
-import { inModal } from "../../../adapters/modal"
+import { inModal } from "../../../../dom/modal"
 import { showContent } from "../store/commands"
 import { selectWindowWidget } from "../store/selectors"
 

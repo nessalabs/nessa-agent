@@ -29,8 +29,8 @@ it("[APPCHATS-005|ui|sender-is-the-plugin] says a plugin wrote a waiting message
     remote: {
       queueComplete: true,
       pending: [
-        { ...message, executionId: "mine", text: "Ship it" },
-        { ...message, executionId: "theirs", text: "Sum it up", plugin: "week-helper" },
+        { ...message, turnId: "mine", text: "Ship it" },
+        { ...message, turnId: "theirs", text: "Sum it up", plugin: "week-helper" },
       ],
     },
   } as unknown as Conversation
@@ -44,5 +44,20 @@ it("[APPCHATS-005|ui|sender-is-the-plugin] says a plugin wrote a waiting message
   expect(shown).toContain("Plugin: Sum it up")
   expect(document.querySelector('[aria-label="Plugin: Sum it up"]')).not.toBeNull()
   expect(shown).not.toContain("Plugin: Ship it")
+  await act(async () => root.unmount())
+})
+
+it("[PANELSEND-005|ui|own-notes-do-not-wait] shows no queue for Nessa's own note to the agent", async () => {
+  const note = { turnId: "note", text: "", attachments: [], files: [], mode: "queued" }
+  const conversation = {
+    id: "conversation",
+    remote: { queueComplete: true, pending: [note] },
+  } as unknown as Conversation
+  const host = document.body.appendChild(document.createElement("div"))
+  const root = createRoot(host)
+  await act(async () =>
+    root.render(<ConversationQueue conversation={conversation} gatewayAvailable />),
+  )
+  expect(host.innerHTML).toBe("")
   await act(async () => root.unmount())
 })

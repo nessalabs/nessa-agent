@@ -11,7 +11,12 @@ Saurav, the same day: "when i type a prompt and press command enter take that
 prompt and spin up a new tab with that please? dont take me to that tab just in
 the background".
 
-Tracking issue: `#3361`.
+Saurav, 2026-12-31, about an empty "Queued 1" after sending one message: "see why
+[it shows] things as queued even when things are not queued and its empty". And
+about the "Running" line under it: "get rid of that running text because that
+bubble is meant to show that already".
+
+Tracking issues: `#3361`, `#3387`.
 
 ## Observations and assumptions
 
@@ -19,6 +24,9 @@ Tracking issue: `#3361`.
   unless other messages already wait, so nothing typed later overtakes one typed
   earlier ([mid-turn input](../agents/mid-turn-input.md)). The panel takes the
   same rule from the same function.
+- Nessa also puts its own notes to the agent in the queue, such as the result of a
+  background task. The gateway sends them with nothing in them, so that a new
+  order of the queue can still name them. They are not messages anyone sent.
 - A new chat asks before it acts, whatever the chat it was typed in may do.
 - Images are stored per chat, so a prompt with images uploads them again to the
   new chat before it is sent.
@@ -46,6 +54,10 @@ Tracking issue: `#3361`.
   Required scenarios: refused-prompt-stays, waits-for-its-images, failed-image-keeps-the-prompt, edited-while-it-waits, closed-while-it-waits, gateway-away-while-it-waits, return-while-it-waits, marks-what-was-not-sent
 - **PANELSEND-004**: A chat behind the one on screen is followed for as long as it works. Its dot glows until it is done, and also while its prompt waits for images.
   Required scenarios: follows-while-it-works, leaves-room-for-the-chat-on-screen
+- **PANELSEND-005**: Only messages with something in them count as waiting. Nessa's own note to the agent is not drawn in the queue, does not hold back a message sent after it, and keeps its place when the person moves the others.
+  Required scenarios: own-notes-do-not-wait, own-notes-keep-their-place, panel-hides-own-notes
+- **PANELSEND-006**: While an answer works and nothing waits for the person (PANELASK-014), the bubble with moving dots is the only sign of it. It stays while tools run, also after some of the answer is written and beside a message that could not be sent. It goes while words are being written, because they show it themselves.
+  Required scenarios: dots-say-it-works
 
 ## Order of events
 
@@ -63,8 +75,12 @@ Tracking issue: `#3361`.
 ## Verification
 
 - `src/conversation/model/joins-answer.test.ts`
+- `src/conversation/model/said-waiting.test.ts`
+- `src/conversation/ui/conversation-queue.test.tsx`
+- `src/conversation/ui/transcript-activity.test.tsx`
 - `src/conversation/application/usecases/send-aside.test.ts`
 - `src/panel/application/unsent-tab.test.ts`
 - `src/panel/ui/send-aside.test.ts`
 - `src/panel/ui/composer-keys.test.ts` and `src/panel/ui/use-composer.test.ts`
 - `verification/eval/desktop/stories/panel-send-aside.ts`
+- `verification/eval/desktop/stories/panel-own-notes.ts`

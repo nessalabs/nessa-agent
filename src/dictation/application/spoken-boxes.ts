@@ -1,9 +1,5 @@
-import {
-  placeOfWords,
-  spokenInto,
-  type SpokenMark,
-} from "../../workspace/model/spoken-words"
-import type { DictationDrafts } from "../../../dictation/application/ports"
+import { placeOfWords, spokenInto, type SpokenMark } from "../model/spoken-words"
+import type { DictationDrafts } from "./ports"
 
 export interface SpokenBox {
   readonly name: string
@@ -130,4 +126,13 @@ export function draftsAndBoxes(
       isBox(id) ? boxes.cancel(id, words) : drafts.cancel(id, words),
     onChange: (listener) => drafts.onChange(listener),
   }
+}
+
+export const noDrafts: DictationDrafts = {
+  mark: (_, at) => ({ at, revision: null }),
+  begin: () => false,
+  speaking: () => null,
+  end: () => {},
+  cancel: () => {},
+  onChange: () => () => {},
 }

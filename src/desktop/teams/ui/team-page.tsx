@@ -23,7 +23,7 @@ import { PersonActions, PersonNameField } from "./person-actions"
 import { TeamMark } from "./team-marks"
 import { useTeamChanges, withNameSent } from "./use-team-changes"
 import "./teams.css"
-import { composing } from "../../ui/composing"
+import { composing } from "../../../dom/composing"
 
 type TeamPageProps = {
   tree: TeamTree

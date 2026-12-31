@@ -3,12 +3,14 @@ import * as React from "react"
 export function ComposerNotices({
   link,
   update,
+  speech,
   attachments,
   session,
   conversation,
 }: {
   link: React.ReactNode
   update: React.ReactNode
+  speech: React.ReactNode
   attachments: React.ReactNode
   session: React.ReactNode
   conversation: React.ReactNode
@@ -22,6 +24,7 @@ export function ComposerNotices({
     >
       {link}
       {update}
+      {speech}
       {attachments}
       {session}
       {conversation}
