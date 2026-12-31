@@ -594,8 +594,9 @@ impl Worktrees for GitWorktrees {
         self.add(project, folder, branch, "HEAD", None, false)
             .await?;
         self.fill(folder, &tree).await?;
-        for path in self.secrets_missing(project, folder).await? {
-            put_secret(project, folder, folder, &path)?;
+        let secrets = self.secrets_missing(project, folder).await?;
+        for path in &secrets {
+            put_secret(project, folder, folder, (path, &secrets))?;
         }
         Ok(())
     }
@@ -638,8 +639,9 @@ impl Worktrees for GitWorktrees {
         let until = how.longest.map(|longest| clock::now() + longest);
         self.add(project, folder, branch, from, until, how.shares)
             .await?;
-        for path in in_time(until, self.secrets_missing(project, folder)).await? {
-            if let Err(error) = put_secret(project, folder, folder, &path) {
+        let secrets = in_time(until, self.secrets_missing(project, folder)).await?;
+        for path in &secrets {
+            if let Err(error) = put_secret(project, folder, folder, (path, &secrets)) {
                 tracing::warn!(%error, path, "a file git ignores is not in the new copy");
             }
         }

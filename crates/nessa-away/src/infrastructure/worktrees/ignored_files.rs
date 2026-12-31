@@ -115,12 +115,12 @@ pub(super) fn put_secret(
     project: &Path,
     folder: &Path,
     lands: &Path,
-    path: &str,
+    (path, secrets): (&str, &[String]),
 ) -> Result<(), AwayError> {
     let from = project.join(path);
     let place = place_in(folder, path)?;
     let put = match is_env_file(path) {
-        true => put_env(&from, &place, project, lands),
+        true => put_env((path, secrets), &place, project, lands),
         false => fs::copy(&from, &place).map(|_| ()),
     };
     match put {
@@ -131,10 +131,17 @@ pub(super) fn put_secret(
     }
 }
 
-fn put_env(from: &Path, place: &Path, project: &Path, lands: &Path) -> std::io::Result<()> {
+fn put_env(
+    (path, secrets): (&str, &[String]),
+    place: &Path,
+    project: &Path,
+    lands: &Path,
+) -> std::io::Result<()> {
+    let from = &project.join(path);
     let text = fs::read(from)?;
     let rights = fs::metadata(from)?.permissions().mode();
-    let Some(text) = naming_own_places(text, from, project, lands) else {
+    let Some(text) = naming_own_places(text, &known_beside(project, path, secrets), project, lands)
+    else {
         tracing::warn!(file = %from.display(), "a file's addresses can't name the worktree");
         return Ok(());
     };
@@ -149,7 +156,12 @@ fn put_env(from: &Path, place: &Path, project: &Path, lands: &Path) -> std::io::
     })
 }
 
-fn naming_own_places(text: Vec<u8>, from: &Path, project: &Path, lands: &Path) -> Option<Vec<u8>> {
+fn naming_own_places(
+    text: Vec<u8>,
+    known: &Known,
+    project: &Path,
+    lands: &Path,
+) -> Option<Vec<u8>> {
     let projects = names_of(project);
     let own = |path: &str| {
         let path = Path::new(path);
@@ -160,7 +172,7 @@ fn naming_own_places(text: Vec<u8>, from: &Path, project: &Path, lands: &Path) -
         lands.join(within).to_str().map(str::to_owned)
     };
     let read = String::from_utf8_lossy(&text);
-    let now = with_files_elsewhere(&read, &known_beside(from), own)?;
+    let now = with_files_elsewhere(&read, known, own)?;
     let is_as_it_was = now == read;
     let is_text = matches!(read, std::borrow::Cow::Borrowed(_));
     match (is_as_it_was, is_text) {
@@ -174,7 +186,7 @@ pub(super) fn databases_named(
     project: &Path,
     folder: &Path,
     lands: &Path,
-    path: &str,
+    (path, secrets): (&str, &[String]),
 ) -> Vec<String> {
     let Ok(text) = fs::read(folder.join(path)) else {
         return Vec::new();
@@ -183,7 +195,7 @@ pub(super) fn databases_named(
     let own = [lands.to_owned()];
     let _ = with_files_elsewhere(
         &String::from_utf8_lossy(&text),
-        &known_beside(&project.join(path)),
+        &known_beside(project, path, secrets),
         |path| {
             let within = within(Path::new(path), &own)?;
             let theirs = project.join(&within);
@@ -198,25 +210,40 @@ pub(super) fn databases_named(
     named.into_inner()
 }
 
-fn known_beside(env: &Path) -> Known {
+fn known_beside(project: &Path, path: &str, secrets: &[String]) -> Known {
     let home = std::env::home_dir();
     let mut known = Known::home(home.as_deref().and_then(Path::to_str));
-    let beside = env.parent().and_then(|folder| fs::read_dir(folder).ok());
-    let beside = beside.into_iter().flatten().flatten();
-    let is_one = |entry: &fs::DirEntry| entry.file_name().to_str().is_some_and(is_env);
-    let mut beside: Vec<_> = beside.filter(is_one).map(|entry| entry.path()).collect();
+    let folder = Path::new(path).parent().unwrap_or(Path::new(""));
+    let beside = fs::read_dir(project.join(folder)).into_iter().flatten();
+    let beside = beside.flatten().filter_map(|entry| {
+        let name = entry.file_name().into_string().ok()?;
+        is_env(&name).then(|| folder.join(name))
+    });
+    let mut beside: Vec<_> = beside.collect();
     beside.sort();
-    let texts = beside.iter().filter_map(|path| fs::read(path).ok());
-    let texts: Vec<_> = texts
-        .map(|text| String::from_utf8_lossy(&text).into_owned())
-        .collect();
-    known.learn(&texts);
+    let text = |path: PathBuf| {
+        let text = fs::read(project.join(&path)).ok()?;
+        let is_put = secrets.iter().any(|secret| Path::new(secret) == path);
+        Some((String::from_utf8_lossy(&text).into_owned(), is_put))
+    };
+    let texts = beside.into_iter().filter_map(text);
+    let (put, stays): (Vec<_>, Vec<_>) = texts.partition(|(_, is_put)| *is_put);
+    let only = |texts: Vec<(String, bool)>| texts.into_iter().map(|(text, _)| text);
+    let stays: Vec<_> = only(stays).collect();
+    known.learn_fixed(&stays);
+    let all: Vec<_> = only(put).chain(stays).collect();
+    known.learn(&all);
     known
 }
 
-pub(super) fn why_left_out(project: &Path, lands: &Path, path: &str) -> WhyMissing {
-    let from = project.join(path);
-    match fs::read(&from).map(|text| naming_own_places(text, &from, project, lands)) {
+pub(super) fn why_left_out(
+    project: &Path,
+    lands: &Path,
+    (path, secrets): (&str, &[String]),
+) -> WhyMissing {
+    let known = known_beside(project, path, secrets);
+    let text = fs::read(project.join(path));
+    match text.map(|text| naming_own_places(text, &known, project, lands)) {
         Ok(None) => WhyMissing::Address,
         _ => WhyMissing::Failed,
     }

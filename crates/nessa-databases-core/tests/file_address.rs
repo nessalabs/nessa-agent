@@ -118,7 +118,7 @@ fn spec_owndata_002_an_address_put_together() {
     let text = "DB=\"${PLACE}/dev.db\"\nALL=\"$BOTH\"\n";
     assert_eq!(
         from_project("/home/sam/my app", text, known).unwrap(),
-        "DB=\"file:/copies/one two/dev.db\"\nALL=\"/copies/one two/a.db:/copies/one two/b.db\"\n"
+        "DB=\"file:/copies/one two/dev.db\"\nALL=\"$BOTH\"\n"
     );
 }
 
@@ -150,20 +150,22 @@ fn a_file_sqlite_keeps_beside_a_database() {
 }
 
 #[test]
-fn spec_owndata_002_the_files_own_value_comes_first() {
-    let dev =
-        "BASE=/srv\nAPP=my app\nDB_PATH=/home/sam/my app/dev.db\nURL=file:${DB_PATH}\nN=dev\n";
-    let test = "DB_PATH=/home/sam/my app/test.db\nURL='file:${DB_PATH}'\nN=test\nBY='~/my app/$N.db'\nN=next\nBY='~/my app/$N.db'\n";
+fn spec_owndata_002_a_variable_stays_a_variable() {
+    let dev = "BASE=/srv\nAPP=my app\nDB_PATH='/home/sam/my app/dev.db'\nURL=file:${DB_PATH}\nN=dev\nROOT='/home/sam/my app'\nBY=\"${ROOT}/${N}.db\"\n";
+    let test = "DB_PATH='/home/sam/my app/test.db'\nN=test\n";
     let local = "BASE=/home/sam\nAPP=other\n";
-    let both = "DB='${BASE}/${APP}/all.db'\n";
     let mut known = home();
     known.learn(&[dev, test, local].map(str::to_owned));
-    let now = from_project("/home/sam/my app", test, known.clone()).unwrap();
+    let project = "/home/sam/my app";
     let to = "/copies/one two";
-    let expected = format!("DB_PATH=\"{to}/test.db\"\nURL='file:{to}/test.db'\nN=test\nBY='{to}/test.db'\nN=next\nBY='{to}/next.db'\n");
+    let now = from_project(project, dev, known.clone()).unwrap();
+    let expected = format!("BASE=/srv\nAPP=my app\nDB_PATH='{to}/dev.db'\nURL=file:${{DB_PATH}}\nN=dev\nROOT='/home/sam/my app'\nBY=\"{to}/${{N}}.db\"\n");
     assert_eq!(now, expected);
-    let now = from_project("/home/sam/my app", both, known).unwrap();
+    let now = from_project(project, "DB='${BASE}/${APP}/all.db'\n", known.clone()).unwrap();
     assert_eq!(now, format!("DB='{to}/all.db'\n"));
+    known.learn_fixed(&["DB_PATH='/home/sam/my app/dev.db'".to_owned()]);
+    let now = from_project(project, "URL='file:${DB_PATH}'\n", known).unwrap();
+    assert_eq!(now, format!("URL='file:{to}/dev.db'\n"));
 }
 
 #[test]

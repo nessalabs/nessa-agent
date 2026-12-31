@@ -1,4 +1,4 @@
-use crate::env_entries::{entries, is_before_a_path, spelled_out, Known, Letter, UNKNOWN};
+use crate::env_entries::{entries, is_before_a_path, name_in, spelled_out, Known, Letter, UNKNOWN};
 use std::iter::once;
 use std::ops::Range;
 
@@ -26,6 +26,9 @@ pub fn with_files_elsewhere(
     elsewhere: impl Fn(&str) -> Option<String>,
 ) -> Option<String> {
     let mut known = known.clone();
+    for entry in entries(text) {
+        known.goes_by(&entry);
+    }
     let mut out = String::with_capacity(text.len());
     for entry in entries(text) {
         let mut value = entry.value.to_owned();
@@ -59,7 +62,11 @@ fn found(
     elsewhere: &impl Fn(&str) -> Option<String>,
 ) -> Option<Option<Found>> {
     for picked in known.readings(value) {
-        let found = found_in(&spelled_out(value, &picked)?, elsewhere);
+        let is_named_there = |written: &Range<usize>| {
+            let named = value[written.clone()].strip_prefix('$').and_then(name_in);
+            named.is_some_and(|named| !known.is_fixed(named.name))
+        };
+        let found = found_in(&spelled_out(value, &picked)?, &is_named_there, elsewhere);
         if found.is_some() {
             return Some(found);
         }
@@ -88,7 +95,11 @@ fn begins_a_path(letters: &[Letter], at: usize) -> bool {
     before.last().is_none_or(|last| is_before_a_path(last.is)) || ends_with("file://localhost")
 }
 
-fn found_in(letters: &[Letter], elsewhere: &impl Fn(&str) -> Option<String>) -> Option<Found> {
+fn found_in(
+    letters: &[Letter],
+    is_named_there: &impl Fn(&Range<usize>) -> bool,
+    elsewhere: &impl Fn(&str) -> Option<String>,
+) -> Option<Found> {
     let begins = (0..letters.len()).filter(|at| begins_a_path(letters, *at));
     let begins: Vec<_> = begins.collect();
     let ends = begins.iter().skip(1).copied().chain(once(letters.len()));
@@ -110,6 +121,11 @@ fn found_in(letters: &[Letter], elsewhere: &impl Fn(&str) -> Option<String>) -> 
                 continue;
             }
             if let Some(now) = moved(&path, elsewhere) {
+                let path = &letters[*from..=at];
+                let is_of_one = path.iter().all(|letter| letter.written == path[0].written);
+                if is_of_one && is_named_there(&path[0].written) {
+                    return None;
+                }
                 return Some(replaced(letters, *from..at + 1, &now));
             }
         }
@@ -125,6 +141,17 @@ fn moved(path: &str, elsewhere: &impl Fn(&str) -> Option<String>) -> Option<Stri
 }
 
 fn replaced(letters: &[Letter], path: Range<usize>, now: &str) -> Found {
+    let same_ending = letters[path.clone()].iter().rev().zip(now.chars().rev());
+    let same_ending = same_ending.take_while(|(letter, now)| letter.is == *now);
+    let stays = |length: &usize| {
+        let at = path.end - length;
+        at == letters.len() || at > 0 && letters[at].written != letters[at - 1].written
+    };
+    let stays = (0..=same_ending.count()).rev().find(stays).unwrap_or(0);
+    let path = path.start..path.end - stays;
+    let changes = now.chars().count() - stays;
+    let now: String = now.chars().take(changes).collect();
+
     let (first, last) = (&letters[path.start].written, &letters[path.end - 1].written);
     let of = |part: &[Letter], written: &Range<usize>| -> String {
         let same = part.iter().filter(|letter| letter.written == *written);

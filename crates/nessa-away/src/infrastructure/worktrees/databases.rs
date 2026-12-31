@@ -34,15 +34,16 @@ impl FillsDatabases for GitWorktrees {
 
         let mut named = others;
         let mut left_out = Vec::new();
-        for path in self.secrets_missing(project, folder).await? {
-            if !ignored_files::is_env_file(&path) {
+        let secrets = self.secrets_missing(project, folder).await?;
+        for path in &secrets {
+            if !ignored_files::is_env_file(path) {
                 continue;
             }
-            if is_missing(&path) {
-                left_out.push(path);
+            if is_missing(path) {
+                left_out.push(path.clone());
                 continue;
             }
-            let names = ignored_files::databases_named(project, folder, lands, &path);
+            let names = ignored_files::databases_named(project, folder, lands, (path, &secrets));
             let is_new = |path: &String| is_missing(path) && !paths.contains(path);
             named.extend(names.into_iter().filter(is_new));
         }
@@ -53,7 +54,11 @@ impl FillsDatabases for GitWorktrees {
             stays_away: Some(WhyMissing::NotLookedFor),
         }));
         found.extend(left_out.into_iter().map(|path| FoundDatabase {
-            stays_away: Some(ignored_files::why_left_out(project, lands, &path)),
+            stays_away: Some(ignored_files::why_left_out(
+                project,
+                lands,
+                (&path, &secrets),
+            )),
             path,
         }));
         Ok(found)

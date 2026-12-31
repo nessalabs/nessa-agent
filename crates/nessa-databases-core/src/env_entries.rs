@@ -1,9 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 pub(crate) const UNKNOWN: char = '\0';
 
 const MOST_VALUES: usize = 8;
+const MOST_NAMES: usize = 32;
 const MOST_READINGS: usize = 64;
 const MOST_LETTERS: usize = 64 * 1024;
 const MOST_STEPS: usize = 8;
@@ -13,6 +14,7 @@ const MOST_BYTES_OF_A_VALUE: usize = 4096;
 pub struct Known {
     values: BTreeMap<String, Vec<String>>,
     in_force: BTreeMap<String, String>,
+    fixed: BTreeSet<String>,
 }
 
 pub(crate) type Picked<'a> = BTreeMap<&'a str, Option<&'a str>>;
@@ -109,6 +111,16 @@ impl Known {
         known
     }
 
+    pub fn learn_fixed(&mut self, texts: &[String]) {
+        let names = texts.iter().flat_map(|text| entries(text));
+        let names = names.filter_map(|entry| entry.name.map(str::to_owned));
+        self.fixed.extend(names);
+    }
+
+    pub(crate) fn is_fixed(&self, name: &str) -> bool {
+        self.fixed.contains(name)
+    }
+
     pub fn learn(&mut self, texts: &[String]) {
         let entries: Vec<_> = texts.iter().flat_map(|text| entries(text)).collect();
         for _ in 0..MOST_STEPS {
@@ -151,7 +163,7 @@ impl Known {
             names.entry("HOME").or_default();
         }
         let mut readings = vec![Picked::new()];
-        for (name, has_another) in names {
+        for (name, has_another) in names.into_iter().take(MOST_NAMES) {
             let choices = self.choices(name, has_another);
             let with = |choice: &Option<&'a str>| {
                 let picked = readings.iter().map(|picked: &Picked<'a>| {
@@ -259,13 +271,13 @@ pub(crate) fn spelled_out(text: &str, picked: &Picked<'_>) -> Option<Vec<Letter>
     Some(letters)
 }
 
-struct Named<'a> {
-    name: &'a str,
+pub(crate) struct Named<'a> {
+    pub(crate) name: &'a str,
     length: usize,
     has_another: bool,
 }
 
-fn name_in(rest: &str) -> Option<Named<'_>> {
+pub(crate) fn name_in(rest: &str) -> Option<Named<'_>> {
     let is_braced = rest.starts_with('{');
     let inside = if is_braced { &rest[1..] } else { rest };
     let ends = inside.find(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_');

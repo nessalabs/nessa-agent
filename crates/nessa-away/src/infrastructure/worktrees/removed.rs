@@ -248,8 +248,9 @@ impl KeepsRemoved for GitWorktrees {
                     .await?;
             }
         }
-        for path in self.secrets_missing(project, folder).await? {
-            if let Err(error) = put_secret(project, folder, lands, &path) {
+        let secrets = self.secrets_missing(project, folder).await?;
+        for path in &secrets {
+            if let Err(error) = put_secret(project, folder, lands, (path, &secrets)) {
                 tracing::warn!(%error, path, "a file git ignores did not come back");
             }
         }
