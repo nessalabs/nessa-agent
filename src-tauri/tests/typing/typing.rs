@@ -3,9 +3,10 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::application::{
-    Copied, Field, Fields, Front, Mac, Now, Reading, Request, Seen, Typed, LATE_MS, SHOW_MS,
+    Copied, Field, Fields, Front, Mac, Now, Reading, Request, Typed, LATE_MS, SHOW_MS,
 };
 use super::domain::{around, shown, words, Cannot, Lines, Look, Shown};
+use crate::card::domain::Sight;
 use crate::clicking::application::Turns;
 use crate::clicking::domain::Kind;
 use crate::screen_limits::{MAX_CLICK_NAME_CHARS, MAX_FIELD_NAME_CHARS, MAX_READ_CHARS};
@@ -291,11 +292,14 @@ impl Mac for Handle {
             field,
         })
     }
-    fn seen(&self) -> Option<Seen> {
-        self.0.world().front.map(|process| Seen {
-            app: format!("App {process}"),
-            process,
-        })
+    fn seen_app(&self) -> Option<String> {
+        self.0.world().front.map(|process| format!("App {process}"))
+    }
+    fn sight(&self) -> Sight {
+        Sight {
+            menus_of: self.0.world().front,
+            ..Sight::default()
+        }
     }
     fn front_process(&self) -> Option<i32> {
         self.0.called().front
@@ -854,7 +858,7 @@ fn spec_onscreen_028_a_click_counts_for_the_whole_ask() {
 fn spec_onscreen_032_a_message_from_the_panel_opens_the_screen_without_a_field() {
     let at = desk(World::new("see you soon", 8..8));
     assert_eq!(at.fields.open("panel"), Some("App 7".into()));
-    assert_eq!(at.fields.pictured("panel"), None);
+    assert_eq!(at.fields.pictured("panel"), []);
     assert_eq!(at.fields.process_of("panel"), None);
     assert_eq!(at.fields.read("panel"), Err(Cannot::Over));
     let request = Request {
@@ -870,22 +874,24 @@ fn spec_onscreen_032_a_message_from_the_panel_opens_the_screen_without_a_field()
 }
 
 #[test]
-fn spec_onscreen_033_a_picture_names_the_app_it_shows_until_the_next_one() {
+fn spec_onscreen_033_a_picture_keeps_what_was_on_the_screen_until_the_next_one() {
     let at = desk(World::new("see you soon", 8..8));
-    assert_eq!(at.fields.pictured("turn"), Some(APP));
+    let of = |front| Sight {
+        menus_of: Some(front),
+        ..Sight::default()
+    };
+    assert_eq!(at.fields.pictured("turn"), [of(APP)]);
     at.fields.open("panel");
-    let seen = at.fields.looks("panel").unwrap();
-    assert_eq!((seen, at.fields.pictured("panel")), (Some(APP), None));
-    at.fields.saw("panel", seen);
-    assert_eq!(at.fields.pictured("panel"), Some(APP));
-    assert!(at.fields.is_seen(APP));
+    let before = at.fields.looks("panel").unwrap();
+    assert_eq!(at.fields.pictured("panel"), []);
     at.mac.world().front = Some(9);
-    assert!(!at.fields.is_seen(APP));
-    let seen = at.fields.looks("panel").unwrap();
-    at.fields.saw("panel", seen);
-    assert_eq!(at.fields.pictured("panel"), Some(9));
+    let after = at.fields.looks("panel").unwrap();
+    at.fields.saw("panel", before, after);
+    assert_eq!(at.fields.pictured("panel"), [of(APP), of(9)]);
+    at.fields.saw("panel", of(9), of(9));
+    assert_eq!(at.fields.pictured("panel"), [of(9), of(9)]);
     at.fields.over("panel");
     assert_eq!(at.fields.looks("panel"), Err(Cannot::Over));
-    at.fields.saw("panel", Some(APP));
-    assert_eq!(at.fields.pictured("panel"), None);
+    at.fields.saw("panel", of(9), of(9));
+    assert_eq!(at.fields.pictured("panel"), []);
 }

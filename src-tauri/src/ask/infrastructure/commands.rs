@@ -119,13 +119,13 @@ pub(crate) async fn screen_look(
     near: PointWire,
 ) -> Result<Response, &'static str> {
     only(&window, MAIN_WINDOW).map_err(|_| FAILED)?;
-    let seen = deps.fields.looks(&turn).map_err(|_| "over")?;
+    let before = deps.fields.looks(&turn).map_err(|_| "over")?;
     let picture = deps.asks.look(near.into()).await.map_err(why_not)?;
-    let is_same = deps.fields.looks(&turn).map_err(|_| "over")? == seen;
-    if !is_same || picture.len() > MAX_PICTURE_BYTES {
+    let after = deps.fields.looks(&turn).map_err(|_| "over")?;
+    if picture.len() > MAX_PICTURE_BYTES {
         return Err(FAILED);
     }
-    deps.fields.saw(&turn, seen);
+    deps.fields.saw(&turn, before, after);
     Ok(as_response(picture))
 }
 

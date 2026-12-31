@@ -1,31 +1,19 @@
-use std::ffi::c_void;
 use std::time::Duration;
 
 use objc2::msg_send;
-use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSRunningApplication, NSScreen, NSWorkspace};
-use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSRect, NSString, NSURL};
+use objc2_foundation::{NSRect, NSString, NSURL};
 use tauri::AppHandle;
 
 use super::main_thread::{on_main, primary_height};
 use crate::permission_grant::application::{SettingsFailure, SystemSettings};
+use crate::platform::app_windows;
 use nessa_permission_grant_core::{display_holding, Display, Permission, Rect, SettingsWindow};
 
 const SETTINGS_BUNDLE: &str = "com.apple.systempreferences";
 const QUIT_LOOK_EVERY: Duration = Duration::from_millis(50);
 const QUIT_LOOKS: u32 = 40;
-const ON_SCREEN_ONLY: u32 = 1;
-const EXCLUDE_DESKTOP: u32 = 1 << 4;
-const NO_WINDOW: u32 = 0;
 const SMALLEST_SETTINGS_WIDTH: f64 = 200.0;
-
-#[link(name = "CoreGraphics", kind = "framework")]
-extern "C" {
-    fn CGWindowListCopyWindowInfo(option: u32, relative_to_window: u32) -> *mut c_void;
-}
-
-type WindowEntry = NSDictionary<NSString, AnyObject>;
 
 pub(crate) struct Settings {
     app: AppHandle,
@@ -43,31 +31,6 @@ fn settings_pids() -> Vec<i32> {
         .iter()
         .map(|app| unsafe { msg_send![&*app, processIdentifier] })
         .collect()
-}
-
-fn number(entry: &WindowEntry, key: &str) -> Option<f64> {
-    let value = entry.objectForKey(&NSString::from_str(key))?;
-    value
-        .downcast::<NSNumber>()
-        .ok()
-        .map(|number| number.doubleValue())
-}
-
-fn bounds(entry: &WindowEntry) -> Option<Rect> {
-    let value = entry.objectForKey(&NSString::from_str("kCGWindowBounds"))?;
-    let bounds = value.downcast::<NSDictionary>().ok()?;
-    let bounds: Retained<WindowEntry> = unsafe { Retained::cast_unchecked(bounds) };
-    Some(Rect::new(
-        number(&bounds, "X")?,
-        number(&bounds, "Y")?,
-        number(&bounds, "Width")?,
-        number(&bounds, "Height")?,
-    ))
-}
-
-fn windows() -> Option<Retained<NSArray<WindowEntry>>> {
-    let list = unsafe { CGWindowListCopyWindowInfo(ON_SCREEN_ONLY | EXCLUDE_DESKTOP, NO_WINDOW) };
-    unsafe { Retained::from_raw(list.cast::<NSArray<WindowEntry>>()) }
 }
 
 impl SystemSettings for Settings {
@@ -105,15 +68,14 @@ impl SystemSettings for Settings {
         if pids.is_empty() {
             return None;
         }
-        windows()?
-            .iter()
-            .filter_map(|entry| {
-                let owner = number(&entry, "kCGWindowOwnerPID")? as i32;
-                let layer = number(&entry, "kCGWindowLayer")?;
-                let frame = bounds(&entry)?;
-                (pids.contains(&owner) && layer == 0.0 && frame.width >= SMALLEST_SETTINGS_WIDTH)
-                    .then_some(frame)
+        app_windows()
+            .into_iter()
+            .filter(|window| {
+                window.is_ordinary
+                    && pids.contains(&window.process)
+                    && window.width >= SMALLEST_SETTINGS_WIDTH
             })
+            .map(|window| Rect::new(window.x, window.y, window.width, window.height))
             .max_by(|one, other| (one.width * one.height).total_cmp(&(other.width * other.height)))
             .map(|frame| SettingsWindow {
                 frame,

@@ -9,6 +9,7 @@ mod traffic_lights;
 mod vibrancy;
 mod viewport;
 mod window_controls;
+mod window_list;
 
 #[allow(clippy::disallowed_types)]
 use std::{process::Command, thread};
@@ -20,6 +21,7 @@ use crate::host::PanelSize;
 use crate::platform::{Host, TrackpadTap};
 
 pub(crate) use quiet_panel::person_types_here;
+pub(crate) use window_list::app_windows;
 
 pub struct Macos;
 

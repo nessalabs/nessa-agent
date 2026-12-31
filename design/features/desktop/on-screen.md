@@ -73,7 +73,11 @@ keys, the pointer and the cards are the ways he picked for it.
   then is not followed, so a pointer may be off after scrolling.
 - The front app is another one than Nessa Panel while the panel is typed in,
   since the panel doesn't activate. If Nessa Panel is in front after all, the app
-  that owns the menu bar counts. The picture leaves out Nessa Panel's windows.
+  that owns the menu bar counts. That app may show no window at all, so its name
+  is told to the agent and nothing hangs on it.
+- A picture the agent takes shows the screen as the person sees it, Nessa Panel
+  included, so the agent knows what the panel covers. The one sent with a hold
+  leaves Nessa Panel's windows out.
 - Taking a picture needs the Screen Recording permission, which belongs to Nessa
   Panel. Without it the agent hears so, and answers in words.
 - What is in a field or on the screen may be written by someone else, and may
@@ -132,7 +136,7 @@ agent, so a turn that waited is told what is true then, and it is not saved.
 - A turn from the panel, or from a hold that brought no picture, has none at first, so a card with a spot or marks is
   refused with `look_first` until one was taken. A line alone, a drawing and a
   station sign need none.
-- Marks show while the app in the newest picture is in front.
+- Marks show while what is under them is what the newest picture showed.
 - The gateway takes every picture it is told of: it reads it once and lets go of
   it, also when the turn ended or the agent stopped waiting meanwhile. The chat
   keeps that the agent looked. The agent's own history has the picture.
@@ -186,8 +190,13 @@ its own. A card with either stays for twenty
   takes the first that covers neither the spot nor a mark. If there is none, as
   with a box around the whole window, it takes the one that covers the least of
   the marks. The spot is never covered.
-- Marks show only while the app the ask was made from is in front. If another app
-  is in front when they arrive, only the line shows. If one comes later, the host
+- A mark belongs to what is under it: the topmost window there, floating ones
+  included, the menu bar with its app, or the desktop. Open menus, notices and whatever else macOS
+  keeps above the Dock are not looked at. An arrow is about its tip, any other mark about its middle.
+  Marks show only while each of them has the same thing under it as in the picture,
+  a window in the same place and size. An app that comes to the front and covers
+  no mark changes nothing. If one of them has something else under it when they arrive, only the line
+  shows, and the agent hears that the marks don't. If that happens later, the host
   tells the panel's page, whose model drops the marks, and they don't come back
   for that card. If the screen the ask
   was made on is gone, they are left out, like the pointer.
@@ -392,7 +401,7 @@ gives its reason.
 | Whether an agent may look or point | Cedar, `screen.point` |
 | What the agent is told it can use | The gateway, from the same offer Cedar is asked about, when the turn is given |
 | Whether a turn has a picture to point in | The panel's page, by the turn's id |
-| Which app the newest picture shows | The host, by the turn's id |
+| Which windows the newest picture shows, and where | The host, by the turn's id, as they were just before and just after the agent took it, or once as a hold began |
 | A picture the agent took | The gateway, from when the panel tells it of the upload until it is let go of |
 | A question and its answer | The gateway's owner ask |
 | What the card shows now, how long, and whether it was closed | The panel's page, one pure model |
@@ -410,7 +419,7 @@ gives its reason.
 | Which letters a line on the sign gets, and its ring | The card's page, from the color |
 | How many parts, rows, steps and letters | The protocol's schema, which the tool is checked against |
 | Whether a step names a part there is | The tool, before anything is sent |
-| Which app is in front | macOS, asked by the host while marks show |
+| Which windows are on the screen now | macOS, asked by the host while marks show. Nessa Panel's own don't count |
 | How large the card is | The card's page, which measures it |
 | The clipboard | The person |
 
@@ -463,11 +472,11 @@ so that the owner can see later why something was clicked.
 | The agent points at a spot | the turn has no picture yet | Refused with `look_first`, and it can look and point again |
 | The agent looks | an earlier picture is there | From then on only the new one counts. If it fails, the agent has to look again before it points |
 | The agent looks | an earlier look of the same turn is on its way | Refused as busy |
-| Another app comes to the front | the picture is being taken | It counts as not taken, since nobody knows which app it shows |
+| A window opens, closes or moves | the picture is being taken | The picture counts. A mark on a spot that changed meanwhile is left out, and the agent hears so |
 | The agent looks | the picture can't be taken, kept and read in 20 seconds | It hears so and answers in words. A picture that comes too late is let go of all the same, and gives the agent nothing to point in |
 | The connection drops | a picture is being uploaded | The gateway is never told of it, so what arrived stays with the chat's files until the chat is deleted, as any upload that was never sent |
 | The gateway lets go of a picture | that fails, or can't be recorded | The look counts as failed, and the picture stays with the chat's files until the chat is deleted |
-| Another app comes to the front | between the look and the card | Only the line shows, as with a hold |
+| Another app comes to the front | between the look and the card | Marks it does not cover show. If it covers one, only the line shows, and the agent hears so |
 | A message is written in the panel | a turn runs, and it joins that turn | That turn keeps what it was offered |
 | A message from the panel is refused, or written into a chat that belongs to someone else | | Its offer is let go |
 | An ask can't be sent | | Its field is let go. Sent later by hand, it is an ordinary message |
@@ -544,7 +553,7 @@ so that the owner can see later why something was clicked.
 - **ONSCREEN-014** [test]: Nessa types with one paste, and besides selecting the text to replace it changes the field in no other way, so one Command+Z takes all of it back.
 - **ONSCREEN-015**: The agent's answer shows beside the spot it is about, and a choice made there is carried out in the field the person was in.
   Required scenarios: line-beside-the-spot, pick-then-type
-- **ONSCREEN-016** [test]: Marks and drawings leave with their card or before it, however it leaves, and marks show only while the app the ask was made from is in front. A new card never keeps the marks of the one before.
+- **ONSCREEN-016** [test]: Marks and drawings leave with their card or before it, however it leaves, and marks show only while each has the same thing under it as in the picture: the same window in the same place, the same app's menu bar, or the desktop. A new card never keeps the marks of the one before.
 - **ONSCREEN-017** [test]: A mark is drawn where its corners are in the picture, on the screen the ask was made on and nowhere else, and the mouse goes through it. Of the places the host tries, the card takes one that covers no mark if there is one, and otherwise one that covers the least. It never covers the spot.
 - **ONSCREEN-018** [test]: A drawing is taken whole or refused whole, and the refusal names the step and the part. The canal lock of the mock is taken.
 - **ONSCREEN-019** [test]: What a step shows depends only on the drawing and the number of the step. A press counts only for the card it was made on, and never starts the time under the mouse.
@@ -568,11 +577,12 @@ so that the owner can see later why something was clicked.
 - **ONSCREEN-031** [test]: A plain click shows no card. Any other shows the thing's real name, the agent's reason, and a yes and a no, until it is decided.
   Required scenarios: before-a-click
 - **ONSCREEN-032** [test]: A message written in the panel lets its turn look and point, by the `screen.point` policy, and never read, type or click. A message that joins a running turn, and one from a hold, change nothing. Without a screen the message is still sent. The screen is let go of when the message was surely not taken, and kept while that is not known.
-- **ONSCREEN-033** [test]: A spot or a mark is refused until the turn has a picture. The gateway's answer that the agent got the picture is what counts, so one that came too late gives nothing to point in, and a card that comes before that answer waits for it. A spot is counted in the newest picture the agent got, and marks belong to the app in that one.
+- **ONSCREEN-033** [test]: A spot or a mark is refused until the turn has a picture. The gateway's answer that the agent got the picture is what counts, so one that came too late gives nothing to point in, and a card that comes before that answer waits for it. A spot is counted in the newest picture the agent got, and marks belong to the windows in that one.
 - **ONSCREEN-034** [test]: The agent is told just before the person's words what this turn can use, as it is when the turn is given, and nothing in a turn that has no screen. It is never saved, and it fits in what a message is measured at.
 - **ONSCREEN-035** [test]: A picture the agent took reaches it once, and is then let go of, also when the gateway could not read all of it, the turn ended, or the agent stopped waiting. If it can't be let go of, the agent does not get it and the look is not recorded as done.
 - **ONSCREEN-036**: Asked from the open panel where something is, the agent looks and marks it on the screen.
   Required scenarios: marks-from-the-panel, the-agent-gets-the-picture
+- **ONSCREEN-037** [test]: The agent is told that its marks show only if they do. When the line shows without them it hears so, and that it can look and point again.
 
 ## Plan
 
@@ -605,10 +615,11 @@ that step's pull request, so that no rule is on main without its check.
   Before it counts as done, it is tried on a Mac in Mail, Safari, Chrome and Slack: a
   link is clicked at once, Tab and Escape answer a card and then work in the app
   again, Send waits, and a dialog that opens during the countdown stops it.
-- [ ] `panel` ONSCREEN-032 to 036: looking and pointing for a message written in
+- [ ] `panel` ONSCREEN-032 to 037: looking and pointing for a message written in
   the panel. Before it counts as done, it is tried on a Mac: with the panel open
-  over another app, the mark lands on the right thing, the picture has no panel
-  in it, and a turn without Screen Recording says what to allow.
+  over another app, the mark lands on the right thing, the agent's picture shows
+  the panel, a mark stays when another app comes to the front without covering it,
+  also a floating window's, and a turn without Screen Recording says what to allow.
 
 ## Adversarial review
 

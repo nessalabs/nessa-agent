@@ -121,7 +121,7 @@ person was in when they held the keys to ask, and `show_card {text, at, copy}`
 shows them one line beside a spot on their screen. `look_at_screen {}` takes a
 picture of their screen and gives it to the agent; a spot is counted in the
 newest picture, and a card with a spot is refused with `look_first` while there
-is none. The message says so on the wire, as `screen {app, reach}` on
+is none. `moved` means that the line shows without its marks, since something else is under one now. The message says so on the wire, as `screen {app, reach}` on
 `sessions.send`; it is saved nowhere. `reach` is `all` for a message sent by
 holding the keys and `point` for one written in the small panel. When its turn is
 given to the agent, one line just before the person's words says which of these

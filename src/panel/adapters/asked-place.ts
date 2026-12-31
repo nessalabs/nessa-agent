@@ -175,7 +175,8 @@ export function askedPlace(
         ...(reply ? { reply } : {}),
       }
       return card.said({ turn, near: held.near }, line).then(
-        () => ({ outcome: "shown" }),
+        (hasMarks) =>
+          hasMarks ? { outcome: "shown" } : { outcome: "refused", code: "moved" },
         () => ({ outcome: "unsure" }),
       )
     }

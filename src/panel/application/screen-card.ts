@@ -33,7 +33,7 @@ export interface CarriedPlace {
 }
 
 export interface ScreenCardPorts {
-  draw(card: CardShown | null): Promise<void>
+  draw(card: CardShown | null): Promise<boolean>
   takesClicks(): Promise<boolean>
   letGo(turn: string): Promise<void>
   carry(from: string, to: string): Promise<CarriedPlace | null>
@@ -123,7 +123,7 @@ export function screenCard(ports: ScreenCardPorts) {
     return effect.do === "reply" ? reply(effect) : ports.letGo(effect.turn)
   }
 
-  function step(event: CardEvent): Promise<void> {
+  function step(event: CardEvent): Promise<boolean> {
     const next = cardNext(state, event, timers.now())
     state = next.state
     timers.clearTimeout(timer)
@@ -136,7 +136,7 @@ export function screenCard(ports: ScreenCardPorts) {
     for (const effect of next.effects) void act(effect)
     const card = shownCard(state)
     const wanted = JSON.stringify(card)
-    if (wanted === drawn) return Promise.resolve()
+    if (wanted === drawn) return Promise.resolve(true)
     drawn = wanted
     const done = ports.draw(card)
     done.catch((error: unknown) => console.warn("Ask: the card was not drawn", error))

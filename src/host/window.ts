@@ -794,7 +794,7 @@ export function panelPageTry(from: number, name: string): Promise<void> {
   return invokeHost("panel_page_try", { from, name })
 }
 
-export function drawCard(card: HostCardGiven | null): Promise<void> {
+export function drawCard(card: HostCardGiven | null): Promise<boolean> {
   return invokeHost("card_draw", { card })
 }
 

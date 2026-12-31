@@ -78,6 +78,45 @@ pub struct Screen {
     pub free: Rect,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SeenWindow {
+    pub id: u32,
+    pub area: Rect,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sight {
+    pub windows: Vec<SeenWindow>,
+    pub menus_of: Option<i32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Under {
+    Window(SeenWindow),
+    Menus(Option<i32>),
+    Desktop,
+}
+
+impl Sight {
+    pub fn under(&self, screen: Screen, at: Point) -> Under {
+        let top = self.windows.iter().find(|window| window.area.holds(at));
+        match top {
+            Some(window) => Under::Window(*window),
+            None if at.y < screen.free.y => Under::Menus(self.menus_of),
+            None => Under::Desktop,
+        }
+    }
+}
+
+pub fn is_as_seen(seen: &[Sight], now: &Sight, screen: Screen, spots: &[Point]) -> bool {
+    !seen.is_empty()
+        && spots.iter().all(|spot| {
+            let at = screen.all.spot(*spot);
+            let under = now.under(screen, at);
+            seen.iter().all(|sight| sight.under(screen, at) == under)
+        })
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {
     pub window: Rect,
@@ -282,9 +321,15 @@ fn put_card(spot: Point, marks: &[Rect], size: Size, free: Rect) -> Rect {
     best
 }
 
+pub fn screen_of(screens: &[Screen], near: Point) -> Option<Screen> {
+    screens
+        .iter()
+        .find(|screen| screen.all.holds(near))
+        .copied()
+}
+
 pub fn spot_on(screens: &[Screen], near: Point, at: Point) -> Option<Point> {
-    let screen = screens.iter().find(|screen| screen.all.holds(near))?;
-    Some(screen.all.spot(at))
+    Some(screen_of(screens, near)?.all.spot(at))
 }
 
 pub fn place(
@@ -294,8 +339,8 @@ pub fn place(
     marks: &[Marked],
     card: Size,
 ) -> Option<Place> {
-    let asked_on = screens.iter().find(|screen| screen.all.holds(near));
-    let screen = asked_on.or(screens.first())?;
+    let asked_on = screen_of(screens, near);
+    let screen = asked_on.or(screens.first().copied())?;
     let all = screen.all;
     let tip = at.filter(|_| asked_on.is_some()).map(|at| all.spot(at));
     let spot = match (tip, asked_on) {

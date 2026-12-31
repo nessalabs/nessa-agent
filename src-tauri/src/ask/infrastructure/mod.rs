@@ -146,7 +146,11 @@ fn camera() -> Arc<dyn ScreenCamera> {
         fn pointer(&self) -> Option<Point> {
             None
         }
-        fn take(&self, _: Option<Point>) -> super::application::Takes {
+        fn take(
+            &self,
+            _: Option<Point>,
+            _: super::application::PictureOf,
+        ) -> super::application::Takes {
             Box::pin(async { Err(super::domain::NoPicture::Failed) })
         }
     }

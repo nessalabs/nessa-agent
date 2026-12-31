@@ -22,10 +22,11 @@ use super::element::{is_secret_typed, Element};
 use super::text::{from_units, to_units};
 use crate::ask::domain::Modifiers;
 use crate::ask::infrastructure::macos::{down, presses};
+use crate::card::domain::{Rect, SeenWindow, Sight};
 use crate::host_log;
 use crate::permission_grant::infrastructure::may_use_accessibility;
-use crate::platform::person_types_here;
-use crate::typing::application::{Copied, Field, Front, Mac, Now, Seen, LATE_MS};
+use crate::platform::{app_windows, person_types_here};
+use crate::typing::application::{Copied, Field, Front, Mac, Now, LATE_MS};
 use crate::typing::domain::{Cannot, Lines, Look};
 
 static READING: AtomicBool = AtomicBool::new(false);
@@ -279,16 +280,36 @@ impl Mac for ThisMac {
         })
     }
 
-    fn seen(&self) -> Option<Seen> {
+    fn seen_app(&self) -> Option<String> {
         autoreleasepool(|_| {
             let own = i32::try_from(std::process::id()).ok();
             let app = front_app()
                 .filter(|app| Some(app.processIdentifier()) != own)
                 .or_else(|| NSWorkspace::sharedWorkspace().menuBarOwningApplication())?;
-            Some(Seen {
-                app: name_of(&app),
-                process: app.processIdentifier(),
-            })
+            Some(name_of(&app))
+        })
+    }
+
+    fn sight(&self) -> Sight {
+        autoreleasepool(|_| {
+            let own = i32::try_from(std::process::id()).unwrap_or_default();
+            let windows = app_windows()
+                .into_iter()
+                .filter(|window| window.process != own && !window.is_clear)
+                .map(|window| SeenWindow {
+                    id: window.id,
+                    area: Rect {
+                        x: window.x,
+                        y: window.y,
+                        width: window.width,
+                        height: window.height,
+                    },
+                })
+                .collect();
+            let menus_of = NSWorkspace::sharedWorkspace()
+                .menuBarOwningApplication()
+                .map(|app| app.processIdentifier());
+            Sight { windows, menus_of }
         })
     }
 
