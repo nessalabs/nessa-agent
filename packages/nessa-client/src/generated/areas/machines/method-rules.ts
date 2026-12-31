@@ -632,6 +632,28 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     errors: [],
   },
   "worktrees.setSetup": { changes: true, repeat: "once", requestId: true, errors: [] },
+  "worktrees.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
+  "worktrees.getContents": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [],
+    answeredWithin: { ms: 120000 },
+  },
+  "worktrees.remove": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [],
+    answeredWithin: { ms: 240000 },
+  },
+  "worktrees.restore": {
+    changes: true,
+    repeat: "once",
+    requestId: true,
+    errors: [],
+    answeredWithin: { ms: 240000 },
+  },
   "machineFolders.listPlaces": {
     changes: false,
     repeat: "safe",

@@ -128,12 +128,14 @@ export function ComposerTray({
   disabled,
   onChoose,
   onSignOut,
+  onAllowAccess,
   onOpenNessa,
   approval,
 }: {
   disabled: boolean
   onChoose: () => void
   onSignOut?: () => void
+  onAllowAccess?: (() => void) | undefined
   onOpenNessa?: () => void
   approval?: TrayApproval
 }) {
@@ -203,7 +205,7 @@ export function ComposerTray({
     }
   }, [open, shown, close, go])
 
-  const hasMoreOptions = Boolean(onSignOut || onOpenNessa || approval)
+  const hasMoreOptions = Boolean(onSignOut || onAllowAccess || onOpenNessa || approval)
   const label = hasMoreOptions ? "More options" : "Add attachment"
   return (
     <div
@@ -292,6 +294,18 @@ export function ComposerTray({
                     aria-hidden="true"
                     className="size-4 text-muted-foreground"
                   />
+                </button>
+              ) : null}
+              {onAllowAccess ? (
+                <button
+                  type="button"
+                  className={ROW}
+                  onClick={() => {
+                    close(true)
+                    onAllowAccess()
+                  }}
+                >
+                  <span className="flex-1">Allow Mac access</span>
                 </button>
               ) : null}
               {onOpenNessa ? (

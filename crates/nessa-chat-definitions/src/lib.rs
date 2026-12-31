@@ -1,3 +1,5 @@
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+
 mod saved_starts;
 mod skill_tools;
 mod turn_numbers;

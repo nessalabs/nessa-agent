@@ -572,6 +572,32 @@
       "lane": "requests",
       "result": "WorktreeSetup"
     },
+    "worktrees.list": {
+      "params": null,
+      "grant": "machines.manage",
+      "right": "machines.read.everywhere",
+      "lane": "requests",
+      "result": "WorktreesListResult"
+    },
+    "worktrees.getContents": {
+      "params": "WorktreesGetContentsParams",
+      "grant": "machines.manage",
+      "right": "machines.read.everywhere",
+      "lane": "requests",
+      "result": "WorktreeContents"
+    },
+    "worktrees.remove": {
+      "params": "WorktreesRemoveParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "WorktreesRemoveResult"
+    },
+    "worktrees.restore": {
+      "params": "WorktreesRestoreParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "WorktreesRestoreResult"
+    },
     "machineFolders.listPlaces": {
       "params": null,
       "grant": "machines.manage",

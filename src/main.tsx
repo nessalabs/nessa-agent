@@ -54,6 +54,7 @@ import {
 import { StartupMounted, StartupRefused } from "./startup"
 import { RootBoundary } from "./startup/ui/root-boundary"
 import { reportWithComponents } from "./startup/ui/render-error"
+import { hostPanelAccess } from "./panel/adapters/panel-access"
 import { publishWindowSize } from "./panel/adapters/panel-frame"
 
 import { environmentFromVite } from "./env/vite"
@@ -102,6 +103,7 @@ const panel = (
             <ClockProvider now={dependencies.now} elapsed={elapsed}>
               <DictationProvider dictation={speech?.dictation}>
                 <App
+                  access={isPanelWindow ? hostPanelAccess : undefined}
                   onProviderSignIn={terminalSignIn.signIn}
                   canSignInToProvider={terminalSignIn.available}
                   attachmentResources={dependencies.attachments}
