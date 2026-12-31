@@ -172,7 +172,8 @@ const readsWhatChanged = (page: Page): Page => {
   const listed = page.found?.requests.find((one) => one.id === open)
   if (open === undefined || sheet?.unread === undefined || listed === undefined)
     return page
-  if (sheet.text !== undefined || listed.mark === sheet.listed.mark) return page
+  const isAsBefore = listed.mark === sheet.listed.mark && sheet.unread !== "gone"
+  if (sheet.text !== undefined || isAsBefore) return page
   return reads(withSheet(page, open, { ...sheet, listed }), open)
 }
 

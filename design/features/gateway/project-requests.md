@@ -118,7 +118,7 @@ Read in the code:
   for a project without a file: the page starts with a new request to that port. The services feature tells which ports
   answer. With services switched off, only files count.
 - **"Copy as cURL" copies the request as it reads**, with the options that keep curl from changing it. So it is also there for
-  a request to another computer or with a `{{…}}` in a header or the body, but not with one in its address. curl adds its own `User-Agent` and `Accept`. With a control letter in it, other than line breaks and tabs in the body, there is no copy: pasted in a terminal it could run.
+  a request to another computer or with a `{{…}}` in a header or the body, but not with one in its address. curl adds its own `User-Agent` and `Accept`, and the options file of the person still applies, on purpose: it may name a proxy they need. With a control letter in it, other than line breaks and tabs in the body, there is no copy: pasted in a terminal it could run.
 - **Agents are told in the description of the tool that starts a service.** That is the moment there is something to try. No tool is added: files are
   enough.
 

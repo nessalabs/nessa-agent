@@ -619,11 +619,15 @@ async function companionInAdvanced(page) {
   await page.waitForTimeout(400)
 }
 
+async function fromCompanionMenu(page, companion) {
+  await page.locator("[data-companions]").first().click()
+  await page.locator(`[role=menu] [data-companion="${companion}"]`).click()
+}
+
 async function servicesBig(page) {
   await advancedMode(page)
   await chatWithCompanions(page)
-  await page.locator("[data-companions]").first().click()
-  await page.locator('[role=menu] [data-companion="/services"]').click()
+  await fromCompanionMenu(page, "/services")
   await page.locator("[data-companion-view] [data-service]").first().waitFor()
   await page.waitForTimeout(400)
 }
@@ -703,7 +707,7 @@ const keysScreens = [
 async function databaseBig(page) {
   await advancedMode(page)
   await chatWithCompanions(page)
-  await page.locator('[data-companion="/database"]').click()
+  await fromCompanionMenu(page, "/database")
   const big = page.locator('[data-companion-view="database"]')
   await big.locator("tbody tr").first().waitFor()
   await page.waitForTimeout(400)

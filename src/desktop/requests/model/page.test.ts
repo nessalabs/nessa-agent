@@ -106,6 +106,9 @@ const steps =
     })
     return [
       ...(files === start && changed !== start ? [{ files: changed }] : []),
+      ...(files === changed && Object.keys(changed).length === 0
+        ? [{ files: start }]
+        : []),
       ...(changed === start
         ? []
         : [{ do: { did: "look" } } as const, { do: { did: "read_again" } } as const]),
@@ -254,7 +257,9 @@ const invariants: readonly Invariant<World, Step>[] = [
         ([id, { text, unread }]) =>
           unread === undefined ||
           (text === undefined
-            ? id !== page.open || fileSays(page, id) !== "other"
+            ? id !== page.open ||
+              fileSays(page, id) === "gone" ||
+              (fileSays(page, id) === "same" && unread !== "gone")
             : fileSays(page, id) !== "same"),
       ),
   },

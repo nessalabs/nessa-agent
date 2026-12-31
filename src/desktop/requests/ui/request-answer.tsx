@@ -46,9 +46,10 @@ function Answered({ answer, isChanged }: { answer: Answer; isChanged: boolean })
         <b role="status" data-kind={kindOf(status)}>
           {statusWord(status)}
         </b>
-        <span>{timeWords(milliseconds)}</span>
-        <span>{isCut && size > 0 ? `Over ${sizeWords(size)}` : sizeWords(size)}</span>
-        <span className="requests-gap" />
+        <span className="requests-facts">
+          <span>{timeWords(milliseconds)}</span>
+          <span>{isCut && size > 0 ? `Over ${sizeWords(size)}` : sizeWords(size)}</span>
+        </span>
         <SegmentedControl
           aria-label="Part of the answer"
           value={part}
