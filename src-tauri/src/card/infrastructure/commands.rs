@@ -19,13 +19,15 @@ pub(crate) fn card_draw(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,
     card: Option<CardWire>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     only(&window, MAIN_WINDOW)?;
-    match card {
+    Ok(match card {
         Some(card) => deps.cards.show(card.into()),
-        None => deps.cards.hide(),
-    }
-    Ok(())
+        None => {
+            deps.cards.hide();
+            true
+        }
+    })
 }
 
 #[tauri::command]

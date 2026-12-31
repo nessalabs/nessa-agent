@@ -400,8 +400,10 @@ export function gatewayHost({
   }
   const card = (command, args) => {
     switch (command) {
-      case "card_draw":
+      case "card_draw": {
         cardNow = args.card
+        const isCovered = window.__fakeHostIsCovered && cardNow?.marks.length > 0
+        if (isCovered) cardNow = { ...cardNow, marks: [] }
         if (cardNow?.face.kind === "click") {
           const { face, number } = cardNow
           const seconds = face.counts ? 6 : null
@@ -414,7 +416,8 @@ export function gatewayHost({
           }, 600)
         }
         cardWire.postMessage({ card: cardNow })
-        return Promise.resolve(null)
+        return Promise.resolve(!isCovered)
+      }
       case "card_takes_clicks":
         return Promise.resolve(true)
       case "card_now":

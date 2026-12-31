@@ -17,12 +17,16 @@ function bench(
   sends: () => Promise<AnswerSent> = async () => "sent",
   clicks = true,
   hasPlace = true,
+  hides = false,
 ) {
   const drawn: (CardShown | null)[] = []
   const did: string[] = []
   let turns = 0
   const card = screenCard({
-    draw: async (shown) => void drawn.push(shown),
+    draw: async (shown) => {
+      drawn.push(shown)
+      return !hides
+    },
     takesClicks: async () => clicks,
     letGo: async (turn) => void did.push(`let go ${turn}`),
     carry: async (one, other) => {
@@ -154,7 +158,9 @@ it("[ONSCREEN-010|test|not-drawn] tells when a line could not be drawn", async (
     newTurn: () => "",
     timers: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} },
   })
-  await expect(card.said(from, { text: "Here" })).resolves.toBeUndefined()
+  await expect(card.said(from, { text: "Here" })).resolves.toBe(true)
+  const hiding = bench(undefined, true, true, true).card
+  await expect(hiding.said(from, { text: "Here" })).resolves.toBe(false)
   await expect(failing.said(from, { text: "Here" })).rejects.toThrow("no window")
 })
 

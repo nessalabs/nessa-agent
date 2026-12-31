@@ -4,7 +4,9 @@ use super::application::{
     Card, Cards, Choice, Face, Mark, MarkKind, Reply, ReplyPhase, Sizes, StepTo, Surface, Told,
     KEYS_TICKS, LEAVING_TICKS,
 };
-use super::domain::{place, Marked, Place, Point, Rect, Screen, Size, PARTS, REACH};
+use super::domain::{
+    is_as_seen, place, Marked, Place, Point, Rect, Screen, SeenWindow, Sight, Size, PARTS, REACH,
+};
 use crate::clicking::application::{Count, Keys, Shows};
 
 fn at(x: f64, y: f64) -> Point {
@@ -96,7 +98,7 @@ struct Fake {
     did: Mutex<Vec<String>>,
     told: Mutex<Vec<Told>>,
     mouse: Mutex<Option<Point>>,
-    front: Mutex<i32>,
+    sight: Mutex<Sight>,
     pressed: Mutex<bool>,
     keys: Mutex<Option<bool>>,
 }
@@ -113,6 +115,27 @@ impl Fake {
     }
 }
 
+fn window(id: u32, x: f64, y: f64, width: f64, height: f64) -> SeenWindow {
+    let area = Rect {
+        x,
+        y,
+        width,
+        height,
+    };
+    SeenWindow {
+        id,
+        area,
+        is_panel: false,
+    }
+}
+
+fn covered() -> Sight {
+    Sight {
+        windows: vec![window(1, 0.0, 0.0, 1_440.0, 900.0)],
+        ..Sight::default()
+    }
+}
+
 impl Surface for Fake {
     fn screens(&self) -> Vec<Screen> {
         screens()
@@ -123,11 +146,15 @@ impl Surface for Fake {
     fn is_pressed(&self) -> bool {
         *self.pressed.lock().unwrap()
     }
-    fn app_of(&self, turn: &str) -> Option<i32> {
-        (turn == "turn").then_some(0)
+    fn pictured(&self, turn: &str) -> Vec<Sight> {
+        match turn {
+            "turn" => vec![Sight::default()],
+            "busy" => vec![Sight::default(), covered()],
+            _ => Vec::new(),
+        }
     }
-    fn is_in_front(&self, app: i32) -> bool {
-        *self.front.lock().unwrap() == app
+    fn sight(&self) -> Sight {
+        self.sight.lock().unwrap().clone()
     }
     fn draw(&self, card: Option<&Card>) {
         self.wrote(match card {
@@ -425,7 +452,7 @@ fn marked(number: u64) -> Card {
 }
 
 #[test]
-fn spec_onscreen_016_marks_leave_for_good_when_another_app_is_in_front() {
+fn spec_onscreen_016_marks_leave_for_good_when_a_window_covers_them() {
     let (fake, cards) = bench();
     let gone = |number| Told::MovedOn { number };
     cards.show(marked(1));
@@ -442,16 +469,16 @@ fn spec_onscreen_016_marks_leave_for_good_when_another_app_is_in_front() {
     assert_eq!(put.marks.len(), 1);
     cards.tick();
     assert_eq!(fake.told(), []);
-    *fake.front.lock().unwrap() = 7;
+    *fake.sight.lock().unwrap() = covered();
     cards.tick();
     cards.tick();
     assert_eq!(fake.told(), [gone(1)]);
     assert_eq!(fake.did(), ["draw 1 marked", "put", "show", "draw 1"]);
     assert_eq!(cards.shown(), Some(line(1, None)));
-    cards.show(marked(2));
+    assert!(!cards.show(marked(2)));
     assert_eq!(fake.did(), ["draw 2"]);
     assert_eq!(fake.told(), [gone(2)]);
-    *fake.front.lock().unwrap() = 0;
+    *fake.sight.lock().unwrap() = Sight::default();
     cards.tick();
     assert_eq!(cards.shown(), Some(line(2, None)));
     cards.show(Card {
@@ -459,6 +486,121 @@ fn spec_onscreen_016_marks_leave_for_good_when_another_app_is_in_front() {
         ..marked(3)
     });
     assert_eq!(fake.told(), [gone(3)]);
+    let changed_while_pictured = Card {
+        turn: "busy".into(),
+        ..marked(4)
+    };
+    assert!(!cards.show(changed_while_pictured));
+    let off_every_screen = Card {
+        near: at(9_000.0, 0.0),
+        ..marked(5)
+    };
+    assert!(!cards.show(off_every_screen));
+    assert_eq!(fake.told(), [gone(4), gone(5)]);
+    assert!(cards.show(line(6, None)));
+}
+
+#[test]
+fn spec_onscreen_016_marks_stay_while_what_is_under_them_is_what_the_picture_showed() {
+    let whole = screen(0.0, 0.0, 1_000.0, 1_000.0);
+    let under = window(1, 100.0, 100.0, 400.0, 400.0);
+    let beside = window(2, 600.0, 100.0, 300.0, 400.0);
+    let sight = |windows: &[SeenWindow], app| Sight {
+        windows: windows.to_vec(),
+        menus_of: Some(app),
+        shows_panel: true,
+    };
+    let seen = [sight(&[under, beside], 1)];
+    let stays = |spots: &[Point], now: Sight| is_as_seen(&seen, &now, whole, spots);
+    let on_it = [at(200.0, 200.0)];
+    assert!(stays(&on_it, sight(&[beside, under], 2)));
+    assert!(stays(
+        &on_it,
+        sight(&[window(3, 400.0, 400.0, 90.0, 90.0), under], 1)
+    ));
+    assert!(!stays(
+        &on_it,
+        sight(&[window(3, 150.0, 150.0, 90.0, 90.0), under], 1)
+    ));
+    assert!(!stays(
+        &on_it,
+        sight(&[window(1, 110.0, 100.0, 400.0, 400.0)], 1)
+    ));
+    assert!(!stays(&on_it, sight(&[beside], 1)));
+    let on_both = [on_it[0], at(700.0, 200.0)];
+    assert!(stays(&on_both, sight(&[under, beside], 1)));
+    assert!(!stays(&on_both, sight(&[under], 1)));
+    assert!(stays(&[at(550.0, 800.0)], sight(&[], 2)));
+    let on_the_menus = [at(200.0, 10.0)];
+    assert!(stays(&on_the_menus, sight(&[], 1)));
+    assert!(!stays(&on_the_menus, sight(&[under], 2)));
+    assert!(!is_as_seen(&[], &seen[0], whole, &on_it));
+}
+
+#[test]
+fn spec_onscreen_016_the_panel_counts_only_when_the_picture_showed_it() {
+    let whole = screen(0.0, 0.0, 1_000.0, 1_000.0);
+    let app = window(1, 0.0, 0.0, 1_000.0, 1_000.0);
+    let panel = SeenWindow {
+        is_panel: true,
+        ..window(2, 600.0, 100.0, 300.0, 400.0)
+    };
+    let sight = |windows: &[SeenWindow], shows_panel| Sight {
+        windows: windows.to_vec(),
+        shows_panel,
+        ..Sight::default()
+    };
+    let on_the_panel = [at(700.0, 200.0)];
+    let stays = |shows_panel, now: &[SeenWindow]| {
+        let seen = [sight(&[panel, app], shows_panel)];
+        is_as_seen(&seen, &sight(now, true), whole, &on_the_panel)
+    };
+    let behind_moved = window(1, 5.0, 0.0, 1_000.0, 1_000.0);
+    assert!(stays(true, &[panel, behind_moved]));
+    assert!(!stays(true, &[app]));
+    assert!(stays(false, &[app]));
+    assert!(!stays(false, &[panel, behind_moved]));
+}
+
+#[test]
+fn spec_onscreen_016_a_mark_at_the_very_edge_is_about_its_own_screen() {
+    let whole = screen(0.0, 0.0, 1_000.0, 1_000.0);
+    let seen = [Sight {
+        windows: vec![
+            window(1, 0.0, 0.0, 1_000.0, 1_000.0),
+            window(2, 1_000.0, 0.0, 500.0, 1_000.0),
+        ],
+        ..Sight::default()
+    }];
+    let without = |id| Sight {
+        windows: seen[0]
+            .windows
+            .iter()
+            .filter(|one| one.id != id)
+            .copied()
+            .collect(),
+        ..Sight::default()
+    };
+    for corner in [at(1_000.0, 500.0), at(1_000.0, 1_000.0), at(500.0, 1_000.0)] {
+        assert!(is_as_seen(&seen, &without(2), whole, &[corner]));
+        assert!(!is_as_seen(&seen, &without(1), whole, &[corner]));
+    }
+}
+
+#[test]
+fn spec_onscreen_016_an_arrow_is_about_its_tip_and_any_other_mark_about_its_middle() {
+    let (fake, cards) = bench();
+    *fake.sight.lock().unwrap() = Sight {
+        windows: vec![window(1, 400.0, 220.0, 40.0, 40.0)],
+        ..Sight::default()
+    };
+    let of = |number, kind| {
+        let mut card = marked(number);
+        card.marks[0].kind = kind;
+        card
+    };
+    assert!(cards.show(of(1, MarkKind::Arrow)));
+    assert!(!cards.show(of(2, MarkKind::Circle)));
 }
 
 #[test]
@@ -682,10 +824,18 @@ fn asks(number: u64, phase: ReplyPhase) -> Card {
 fn spec_onscreen_023_only_a_press_in_an_open_reply_gives_the_card_the_keyboard() {
     type Act = fn(&Fake, &Cards);
     let acts: [(&str, Act); 11] = [
-        ("opens", |_, cards| cards.show(asks(1, ReplyPhase::Open))),
-        ("waits", |_, cards| cards.show(asks(1, ReplyPhase::Waiting))),
-        ("sends", |_, cards| cards.show(asks(1, ReplyPhase::Sending))),
-        ("another", |_, cards| cards.show(asks(2, ReplyPhase::Open))),
+        ("opens", |_, cards| {
+            _ = cards.show(asks(1, ReplyPhase::Open))
+        }),
+        ("waits", |_, cards| {
+            _ = cards.show(asks(1, ReplyPhase::Waiting))
+        }),
+        ("sends", |_, cards| {
+            _ = cards.show(asks(1, ReplyPhase::Sending))
+        }),
+        ("another", |_, cards| {
+            _ = cards.show(asks(2, ReplyPhase::Open))
+        }),
         ("press", |_, cards| _ = cards.take_keys(1)),
         ("press another", |_, cards| _ = cards.take_keys(2)),
         ("lost", |fake, _| {

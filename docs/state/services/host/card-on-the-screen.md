@@ -24,7 +24,7 @@ sources:
   - src/card/ui/trips.tsx
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
-sourceRevision: "9d9b907246c58021e9e80b683b5e61dcc7db4d10"
+sourceRevision: "89e2e2acb08b3e4cb39354aa64a0d54486926209"
 diagramLinks: {}
 ---
 # Show a card beside the spot it is about
@@ -88,20 +88,24 @@ Both are part of the line, so whatever ends the line ends them.
 ```mermaid
 stateDiagram-v2
     [*] --> Plain: a line alone
-    [*] --> Marked: a line with marks, and the app of the ask is in front
-    [*] --> Plain: a line with marks, and another app is in front
+    [*] --> Marked: a line with marks, and each has the same thing under it as in the picture
+    [*] --> Plain: a line with marks, and something else is under one / tell the agent
     [*] --> Step: a line with a drawing / the first step
     [*] --> Asking: a line with a drawing that asks for a guess / the first step, for a minute
     Asking --> Step: the guess is checked / the second step, with what is said about it
-    Marked --> Plain: another app comes to the front / the marks don't come back
+    Marked --> Plain: something else comes under one / the marks don't come back
     Step --> Step: Next, or Back after the first step / the time starts again unless the mouse is on the card
     Step --> Step: Next on the last step / the first step
 ```
 
-The host notes which app the newest picture shows when a new card comes, since the
-turn may be over while its card still shows. It compares that app with the one in
-front as it draws the card and on every tick. When they differ it draws the card without
-the marks and tells the panel, whose card forgets them. So a later step, a
+The host notes which windows the newest picture shows when a new card comes, since the
+turn may be over while its card still shows. Under each mark it finds the topmost
+window, or the menu bar and its app, or the desktop, and compares that with what is there
+now as it draws the card and on every tick. The panel counts as a window only when the picture showed it, and the card never does. The app in front does not count: an app can own the
+menu bar without a window, and one that comes to the front may cover nothing. When
+one differs the host draws the card without the marks and tells the panel, whose card
+forgets them. The panel's page also gets the answer to its draw, and tells the agent
+`moved` instead of `shown`. So a later step, a
 reload of the card's page or a new size can't bring them back.
 
 While a drawing asks for a guess it has no Next, so nothing after the question
@@ -129,12 +133,12 @@ stateDiagram-v2
     NoPicture --> NoPicture: a spot or a mark is asked for / refused, look first
     NoPicture --> Looking: the agent looks
     Pictured --> Looking: the agent looks
-    Looking --> Pictured: the gateway says the agent got the picture / marks belong to the app in it
-    Looking --> NoPicture: it could not be, or another app came to the front meanwhile / look again
+    Looking --> Pictured: the gateway says the agent got the picture / marks belong to the windows in it
+    Looking --> NoPicture: it could not be / look again
 ```
 
-The panel's page keeps whether there is one. The host keeps which app it shows,
-and writes that down only once the picture was taken. The panel uploads the
+The panel's page keeps whether there is one. The host keeps which windows it shows,
+as they were just before and just after the agent took it, or once as a hold began, and writes that down only once the picture was taken. The panel uploads the
 picture to the chat and always tells the gateway. The gateway reads it once and lets
 go of it, whether or not the agent still waits for it.
 It lets a turn look once at a time, so no look takes away what another is reading.
@@ -177,7 +181,7 @@ is being used, as it does for the mouse, and its time stands still.
 - **Where the card is, and whether the mouse is on it**: the host. Only it can
   see the mouse while another app has the keyboard.
 - **How large the card and the labels of its marks are**: the card's page.
-- **Where a mark is on the screen, and whether its app is in front**: the host.
+- **Where a mark is on the screen, and what is under it**: the host.
 - **Which step of a drawing shows, and the guess**: the panel's page, with the card.
 - **Whether a reply is open or on its way**: the panel's page, with the card.
 - **The words being written**: the card's page.
@@ -194,7 +198,7 @@ is being used, as it does for the mouse, and its time stands still.
 | A new ask is said | an answer is on its way | The card leaves. If the answer isn't taken, the field is let go |
 | The list no longer has the question | an answer is on its way | The card leaves, and the field stays with the answer's turn |
 | A second question comes | the first still waits | The newer one shows, and the first one's field is let go |
-| Another app comes to the front | marks show | They leave, and the line stays |
+| Another app comes to the front | marks show | They leave if it covers one, and the line stays |
 | Next or Back is pressed | a newer card took its place | Nothing |
 | Check my guess is pressed | a guess was made, or a newer card took its place | Nothing |
 | A line with a station sign shows | nothing is done | It leaves after a minute, or a minute after the mouse left. It has no states of its own |
@@ -208,7 +212,7 @@ is being used, as it does for the mouse, and its time stands still.
 and all these events reach, and checks ONSCREEN-010 to 012, 016, 019, 021 and 022 on every step. It
 fails when a press on an older card counts, when a card leaves from under the
 mouse, when an answer can be picked twice, and when a field is kept or let go
-twice. The place of the card and its marks, and that marks leave with their app, are
+twice. The place of the card and its marks, and that marks leave with what is under them, are
 checked in the host's own tests (`src-tauri/tests/card/card.rs`).
 The host's tests also walk who has the keyboard, for ONSCREEN-023.
 `src/card/ui/ink.test.ts` checks that a mark is drawn within the room the host

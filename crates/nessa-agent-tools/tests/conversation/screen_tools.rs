@@ -127,4 +127,6 @@ fn spec_onscreen_032_a_refused_look_or_card_is_not_told_to_hold_the_keys() {
         pointing_meaning(SHOW_CARD_TOOL, "look_first"),
         meaning("look_first")
     );
+    let without_marks = pointing_meaning(SHOW_CARD_TOOL, "moved");
+    assert!(without_marks.contains("not the marks") && without_marks.contains(LOOK_TOOL));
 }
