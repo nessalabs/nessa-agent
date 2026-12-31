@@ -1090,8 +1090,8 @@
     "id": "C1",
     "item": "Client-side caches and outbox of a surface",
     "sites": [
-      "crates/nessa-client-core/src/outbox/infrastructure/sqlite.rs",
-      "crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs"
+      "crates/nessa-sync-client/src/outbox/infrastructure/sqlite.rs",
+      "crates/nessa-sync-client/src/read_only_sync/infrastructure/cache/records.rs"
     ],
     "parts": [
       {

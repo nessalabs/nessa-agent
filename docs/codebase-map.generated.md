@@ -116,7 +116,6 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-catalog` | 3,096 | 2 | 87,127 | legacy `whole` |
 | `nessa-changes` | 2,226 | 23 | 361,308 |  |
 | `nessa-chat-artifacts` | 4,214 | 7 | 149,131 |  |
-| `nessa-client-core` | 30,371 | 12 | 240,293 | legacy `whole` |
 | `nessa-conversation` | 77,111 | 21 | 357,195 |  |
 | `nessa-copies` | 4,517 | 2 | 65,996 | legacy `whole` |
 | `nessa-definitions` | 1,867 | 4 | 47,744 |  |
@@ -143,6 +142,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-services` | 1,069 | 3 | 46,346 |  |
 | `nessa-shared-docs` | 3,486 | 2 | 64,965 | legacy `whole` |
 | `nessa-simulators` | 2,281 | 3 | 48,635 |  |
+| `nessa-sync-client` | 30,371 | 12 | 240,293 | legacy `whole` |
 | `nessa-vault` | 2,796 | 7 | 146,809 | legacy `whole` |
 | `nessa-view-timers` | 884 | 23 | 358,659 |  |
 | `nessa-webhooks` | 6,622 | 2 | 52,727 | legacy `whole` |

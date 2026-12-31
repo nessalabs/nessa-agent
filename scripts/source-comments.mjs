@@ -104,7 +104,7 @@ export const cleanRust = [
   "crates/nessa-agent-ports/",
   "crates/nessa-agent-tools/",
   "crates/nessa-attachments/",
-  "crates/nessa-client-core/",
+  "crates/nessa-sync-client/",
   "crates/nessa-conversation-core/",
   "crates/nessa-projection/",
   "crates/nessa-projection-core/",

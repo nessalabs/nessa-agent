@@ -7,9 +7,9 @@ parent: gateway
 summary: A phone keeps one sign-in, ends each one it no longer uses at the
   service too, and says that it was removed somewhere else only when it was.
 sources:
-  - crates/nessa-client-core/src/nessa_cloud/domain/record.rs
-  - crates/nessa-client-core/src/nessa_cloud/application/book.rs
-  - crates/nessa-client-core/src/nessa_cloud/application/cloud.rs
+  - crates/nessa-sync-client/src/nessa_cloud/domain/record.rs
+  - crates/nessa-sync-client/src/nessa_cloud/application/book.rs
+  - crates/nessa-sync-client/src/nessa_cloud/application/cloud.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/PhoneCloudAccount.tla

@@ -112,7 +112,7 @@ const GROUPS = [
       "crates/nessa-session-view/",
       "crates/nessa-projection/",
       "crates/nessa-types/",
-      "crates/nessa-client-core/",
+      "crates/nessa-sync-client/",
       "crates/nessa-device-client/",
     ],
     commands: ["server:fmt:check", "server:clippy", "server:test"],

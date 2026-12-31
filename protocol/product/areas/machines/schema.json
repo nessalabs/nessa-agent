@@ -3599,7 +3599,7 @@
           },
           "minItems": 0,
           "maxItems": 256,
-          "x-whole": "crates/nessa-client-core/src/retained/follow.rs#FOLLOW_CONVERSATIONS",
+          "x-whole": "crates/nessa-sync-client/src/retained/follow.rs#FOLLOW_CONVERSATIONS",
           "description": "The sessions the stored rule replicates, in id order."
         },
         "keepBytes": {

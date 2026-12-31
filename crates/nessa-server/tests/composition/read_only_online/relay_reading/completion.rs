@@ -1,4 +1,4 @@
-use nessa_client_core::retained::{ReadFailure, ReadReport};
+use nessa_sync_client::retained::{ReadFailure, ReadReport};
 use std::time::{Duration, Instant};
 
 const PASSES: usize = 1 + 2 * 2 + 1;

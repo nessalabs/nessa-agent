@@ -39,7 +39,7 @@
     "simulator-helper:typecheck": "pnpm --dir packages/simulator-helper typecheck",
     "client:test": "vitest run --config vitest.config.ts packages/nessa-client",
     "server:build": "cargo build -p nessa-server",
-    "client-core:check": "cargo check -p nessa-client-core -p nessa-device-client --all-targets",
+    "sync-client:check": "cargo check -p nessa-sync-client -p nessa-device-client --all-targets",
     "server:fmt:check": "node scripts/rust-packages.mjs server cargo fmt CRATES -- --check",
     "server:clippy": "node scripts/rust-packages.mjs server cargo clippy CRATES --all-targets -- -D warnings",
     "auth:test": "node scripts/rust-packages.mjs auth cargo test CRATES",

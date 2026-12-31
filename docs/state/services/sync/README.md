@@ -8,10 +8,10 @@ parent: nessa
 sourceRevision: "00c030d06f414ea8af03be7446f75568e7a1f810"
 sources:
   - Cargo.toml
-  - crates/nessa-client-core/src/read_only_sync/mod.rs
-  - crates/nessa-client-core/src/read_only_sync/application/driver.rs
-  - crates/nessa-client-core/src/retained.rs
-  - crates/nessa-client-core/src/retained/carrier/live.rs
+  - crates/nessa-sync-client/src/read_only_sync/mod.rs
+  - crates/nessa-sync-client/src/read_only_sync/application/driver.rs
+  - crates/nessa-sync-client/src/retained.rs
+  - crates/nessa-sync-client/src/retained/carrier/live.rs
   - crates/nessa-gateway/src/product/record_read/probe.rs
   - crates/nessa-device-client/src/native_session/owner_record.rs
   - crates/nessa-peer-gateways/src/infrastructure/poller.rs
@@ -98,7 +98,7 @@ Followers implement the library ports by turning each port call into one of thos
 
 | Follower | What starts it |
 | --- | --- |
-| Read-only example in `nessa-client-core` | Commands `sync-records`, `check-records`, `sync-catalogue`, and `follow` |
+| Read-only example in `nessa-sync-client` | Commands `sync-records`, `check-records`, `sync-catalogue`, and `follow` |
 | `RetainedCache` | A paired device, a phone, or a peer gateway reading grants it was given |
 | Peer poller in `nessa-peer-gateways` | A cadence over enrolled peers, each through `RetainedCache::follow_grants` |
 
@@ -160,4 +160,4 @@ The library's `replication::history` module defines a recent tail and older page
 
 ## Further reading
 
-[Driver](../../../../crates/nessa-client-core/src/read_only_sync/application/driver.rs) · [Record source](../../../../crates/nessa-session-store/src/record_source.rs) · [Peer poller](../../../../crates/nessa-peer-gateways/src/infrastructure/poller.rs)
+[Driver](../../../../crates/nessa-sync-client/src/read_only_sync/application/driver.rs) · [Record source](../../../../crates/nessa-session-store/src/record_source.rs) · [Peer poller](../../../../crates/nessa-peer-gateways/src/infrastructure/poller.rs)

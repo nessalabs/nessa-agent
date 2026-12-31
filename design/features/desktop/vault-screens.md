@@ -45,7 +45,7 @@ stateDiagram-v2
 | How long to wait after wrong passwords | the gateway; the window only counts the seconds down |
 | The recovery code step | `src/vault/model/recovery-code.ts`, one for setup, change and Settings |
 | The typed password while the code is shown | the open dialog, which drops it when it closes |
-| Whether a lost answer may have changed something | `lost_answer` in `nessa-client-core`, and the host for its own pipe |
+| Whether a lost answer may have changed something | `lost_answer` in `nessa-sync-client`, and the host for its own pipe |
 
 ## Requirements
 

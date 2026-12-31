@@ -15,8 +15,8 @@ summary: "A client's tokens for a hosted gateway have one holder at a time. A
 sources:
   - docs/state/tla/services/auth/HostedTokenHolder.tla
   - docs/state/services/auth/auth-hosted-sign-in.md
-  - crates/nessa-client-core/src/hosted.rs
-  - crates/nessa-client-core/src/hosted/kept.rs
+  - crates/nessa-sync-client/src/hosted.rs
+  - crates/nessa-sync-client/src/hosted/kept.rs
   - crates/nessa-gateway-host/src/cli/infrastructure/hosted.rs
   - crates/nessa-device-client/src/native_hosted.rs
   - src/desktop/devices/ui/add-organization.tsx

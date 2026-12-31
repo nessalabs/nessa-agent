@@ -1,9 +1,9 @@
 //! Foreign adapter for the disposable Swift relay verifier only.
 use super::{NativeDeviceSession, NativePhoneStamp, NativeReadStop, NativeTranscript};
 use crate::{failures::NativeCallError, session::JoinedRetainedRoute};
-use nessa_client_core::retained::JoinedRecordDisposition;
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_session_view::domain::ConversationId;
+use nessa_sync_client::retained::JoinedRecordDisposition;
 use std::{
     io::{self, BufRead, Read},
     net::{Ipv4Addr, SocketAddr},

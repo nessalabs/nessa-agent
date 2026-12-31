@@ -11,7 +11,6 @@ use nessa_auth_pairing::{
     },
     domain::pairing::{peer_principal, ConsentClass, DeviceKey, InvitationId, PairingPhase},
 };
-use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, LocalConversationStore,
 };
@@ -30,6 +29,7 @@ use nessa_server::{
 };
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_sync_client::pairing::NativeEnrollmentClient;
 use nessa_types::agents::AgentId;
 use std::{
     net::TcpStream,

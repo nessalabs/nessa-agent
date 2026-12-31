@@ -19,7 +19,6 @@ use nessa_auth_pairing::{
     },
     domain::pairing::{peer_principal, ConsentClass, DeviceKey},
 };
-use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, LocalConversationStore, NessaCatalogueReadSource, PairedDevices,
 };
@@ -51,6 +50,7 @@ use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::read_scope::ReceiverReadScope;
 use nessa_sync::replication::domain::{Id, Scope};
+use nessa_sync_client::pairing::NativeEnrollmentClient;
 use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 use std::{

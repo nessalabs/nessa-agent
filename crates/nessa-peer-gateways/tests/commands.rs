@@ -896,7 +896,7 @@ async fn follow_reset_failure_audit(durable: bool) {
     records.apply_follow(&key, &before).unwrap();
     let after = FollowRule::new(
         vec!["00000000-0000-4000-8000-000000000001".into()],
-        nessa_client_core::retained::FOLLOW_KEEP_MAX,
+        nessa_sync_client::retained::FOLLOW_KEEP_MAX,
     )
     .unwrap();
     let audit = Arc::new(Gated {
@@ -915,7 +915,7 @@ async fn follow_reset_failure_audit(durable: bool) {
     );
     let owner = PrincipalId::new("owner").unwrap();
     drop(
-        nessa_client_core::retained::RetainedCache::open(
+        nessa_sync_client::retained::RetainedCache::open(
             &records.cache_path(&key),
             Arc::new(Wall),
             Arc::new(Still),

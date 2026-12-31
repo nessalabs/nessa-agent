@@ -28,7 +28,7 @@ SDK.
 The desktop reads `auth/surfaces/nessa-panel.token` through the host
 (`src-tauri/src/surface_credential.rs`) and connects with that owner
 credential. Another process connects the same way with its own credential.
-`crates/nessa-client-core/examples/read_only_sync.rs` is that second
+`crates/nessa-sync-client/examples/read_only_sync.rs` is that second
 process for a paired read credential: pair, sync, follow. It does not run
 an agent.
 

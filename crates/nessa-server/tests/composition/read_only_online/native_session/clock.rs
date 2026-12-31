@@ -1,6 +1,6 @@
-use nessa_client_core::retained::ReadStop;
 use nessa_device_client::NativeSession;
 use nessa_protocol::clock::Clock;
+use nessa_sync_client::retained::ReadStop;
 use std::path::Path;
 use std::sync::{
     atomic::{AtomicU64, Ordering},
