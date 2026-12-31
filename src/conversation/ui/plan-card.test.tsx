@@ -2,8 +2,9 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import type { AgentPlan } from "../model"
+import type { AgentPlan, AgentView } from "../model"
 import { PlanCard } from "./plan-card"
+import { planAnswer } from "./plan-words"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -90,4 +91,50 @@ it("keeps keyboard focus on its button when the card changes shape (CHATVIEW-012
   draw(over)
   expect(held()).toBe(field)
   field.remove()
+})
+
+const rate: AgentView = {
+  viewId: "rate",
+  version: "1.0",
+  state: "open",
+  kind: "figure",
+  figure: {
+    value: "3.7%",
+    label: "US annual inflation",
+    period: "November 2026",
+    source: "Bureau of Labor Statistics",
+  },
+  fallback: "US annual inflation: 3.7%",
+}
+const finished: AgentPlan = {
+  ...plan,
+  steps: plan.steps.map((step) => ({ ...step, status: "done" as const })),
+}
+const drawWith = (shown: AgentPlan, views: AgentView[]) =>
+  act(() => root.render(<PlanCard plan={shown} answer={planAnswer(shown, views)} />))
+
+it("turns into the number the turn showed once every step is done (CHATVIEW-032)", () => {
+  drawWith(plan, [rate])
+  expect(container.textContent).not.toContain("3.7%")
+  drawWith(finished, [rate])
+  const card = container.querySelector("[data-plan-state=answered]")
+  expect(card?.getAttribute("aria-label")).toBe("US annual inflation")
+  expect(card?.textContent).toContain("3.7%")
+  expect(card?.textContent).toContain("November 2026 · Bureau of Labor Statistics")
+  expect(card?.textContent).not.toContain("All 3 steps done")
+  toggle()
+  expect(container.querySelectorAll("ol > li")).toHaveLength(3)
+  expect(card?.textContent).toContain("3.7%")
+})
+
+it("keeps the first number, and none for a plan that failed (CHATVIEW-032)", () => {
+  const second = { ...rate, viewId: "second" }
+  expect(planAnswer(finished, [rate, second])?.viewId).toBe("rate")
+  expect(planAnswer(undefined, [rate])).toBeUndefined()
+  expect(planAnswer({ ...finished, steps: [] }, [rate])).toBeUndefined()
+  const failed = [
+    ...finished.steps.slice(1),
+    { text: "Rinse", status: "failed" as const },
+  ]
+  expect(planAnswer({ ...finished, steps: failed }, [rate])).toBeUndefined()
 })

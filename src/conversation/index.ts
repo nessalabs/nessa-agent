@@ -263,6 +263,7 @@ export {
   spoken,
   type Said,
 } from "./model/said"
+export { withoutMarkers } from "./model/answer-markers"
 export { bidiControls } from "./model/bidi-controls.mjs"
 export { Saying } from "./ui/saying"
 export {
@@ -270,8 +271,7 @@ export {
   jsonObject,
   lineDelta,
   mcpInput,
-  nessaShellNames,
-  reasonIn,
+  shellReason,
 } from "./model/tool-input"
 export { offeredChoices } from "./model/permission-choices"
 export { PermissionQuestion } from "./ui/permission-question"

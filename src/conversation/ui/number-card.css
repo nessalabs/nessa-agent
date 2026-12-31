@@ -1,0 +1,78 @@
+.number-card {
+  gap: 4px;
+  padding: 12px 12px 14px;
+}
+
+.number-card-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+}
+
+.number-card-stat {
+  display: contents;
+}
+
+.number-card-stat > [data-slot="stat-caption"] {
+  order: 1;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.number-card-stat > [data-slot="stat-figure"] {
+  grid-column: 1 / -1;
+  order: 3;
+  font-size: 30px;
+  line-height: 36px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.number-card[data-long] .number-card-stat > [data-slot="stat-figure"] {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.number-card-stat [data-slot="stat-value"] {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.number-card-from {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.number-card-head > button {
+  order: 2;
+  margin-block: -6px;
+}
+
+.number-card > div[id] {
+  margin-block-start: 8px;
+}
+
+.number-card[data-arrives] .number-card-stat > *,
+.number-card[data-arrives] .number-card-from {
+  animation: number-card-arrives var(--nessa-motion-duration-normal)
+    var(--nessa-motion-easing-standard);
+}
+
+@keyframes number-card-arrives {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .number-card[data-arrives] .number-card-stat > *,
+  .number-card[data-arrives] .number-card-from {
+    animation: none;
+  }
+}

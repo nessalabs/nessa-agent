@@ -1,3 +1,4 @@
+import { preloadReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import { WorkActivity, workSummary } from "./work-activity"
@@ -121,4 +122,21 @@ describe("the rendered line and sheet", () => {
     expect(markup.indexOf("Search")).toBeLessThan(markup.indexOf("Read"))
     expect(markup).toContain('data-status="error"')
   })
+})
+
+it("draws thoughts as markdown and says only how an unfinished step ended (PANELWORK-001, PANELWORK-002)", async () => {
+  await preloadReplyMarkdown()
+  const drawn = renderToStaticMarkup(
+    <WorkSteps
+      work={[
+        { key: "a", thought: "**Researching fines**" },
+        { key: "b", tool: tool("completed") },
+        { key: "c", tool: tool("failed") },
+      ]}
+    />,
+  )
+  expect(drawn).not.toContain("**")
+  expect(drawn).toContain("Researching fines")
+  expect(drawn).not.toContain("completed")
+  expect(drawn).toContain("failed")
 })
