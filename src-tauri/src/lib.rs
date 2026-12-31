@@ -252,6 +252,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             clicking::infrastructure::commands::card_click,
             card::infrastructure::commands::card_draw,
             card::infrastructure::commands::screen_safe,
+            card::infrastructure::commands::screen_is_one,
             card::infrastructure::commands::card_takes_clicks,
             card::infrastructure::commands::card_now,
             card::infrastructure::commands::card_sized,

@@ -127,7 +127,7 @@ The message says so on the wire, as `screen {app, reach, shown?}` on
 `sessions.send`; it is saved nowhere. `reach` is `all` for a message sent by
 holding the keys and `point` for one written in the small panel. When its turn is
 given to the agent, one line just before the person's words says which of these
-tools work in it, and what `show_card` had on the screen as the person asked (`shown`).
+tools work in it, and which card an agent had on the screen as the person asked (`shown`).
 Cedar's `screen.use` admits `read_field`, `type_text` and `click` only in the
 owner's own turn with `all`, and `screen.point` admits `look_at_screen` and
 `show_card` with either. Any other call answers `not_asked_here`. The gateway asks the connection that

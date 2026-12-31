@@ -4,6 +4,15 @@ const EDGE: f64 = 8.0;
 const CROSS: f64 = 10.0;
 const INK: f64 = 6.0;
 const BESIDE: f64 = 4.0;
+const BEND: f64 = 0.22;
+const MOST_OUTSIDE: f64 = 12.0;
+const HEAD: f64 = 16.0;
+const HEAD_ANGLE: f64 = 0.5;
+const ARROW_PIECES: u32 = 16;
+const BRACKET_ENDS: f64 = 10.0;
+const LOOP_INSIDE: f64 = 0.8;
+const LOOP_OUTSIDE: f64 = 1.05;
+const POINTER: f64 = 22.0;
 pub const PARTS: f64 = 1_000.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -191,7 +200,9 @@ pub fn parts_of(area: Rect, screen: Screen) -> Option<(Point, Point)> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ink {
     Spot(Point),
-    Line(Point, Point),
+    Underline(Point, Point),
+    Bracket(Point, Point),
+    Arrow(Point, Point),
     Sides(Point, Point),
     Round(Point, Point),
 }
@@ -200,9 +211,19 @@ impl Ink {
     fn is_on(self, screen: Screen, panel: Rect) -> bool {
         let panel = panel.grown(INK);
         let on = |at: Point| screen.all.spot(at);
+        let is_crossed = |lines: &[(Point, Point)]| {
+            let mut lines = lines.iter();
+            lines.any(|(from, to)| crosses(*from, *to, panel))
+        };
         match self {
             Self::Spot(at) => panel.holds(on(at)),
-            Self::Line(from, to) => crosses(on(from), on(to), panel),
+            Self::Underline(from, to) => {
+                let area = between(on(from), on(to));
+                let y = area.bottom();
+                is_crossed(&[(Point { x: area.x, y }, Point { x: area.right(), y })])
+            }
+            Self::Bracket(from, to) => is_crossed(&bracket(between(on(from), on(to)))),
+            Self::Arrow(from, to) => is_crossed(&arrow(on(from), on(to))),
             Self::Sides(from, to) => {
                 let area = between(on(from), on(to));
                 let is_within = panel.x > area.x
@@ -214,6 +235,50 @@ impl Ink {
             Self::Round(from, to) => rings(between(on(from), on(to)), panel),
         }
     }
+}
+
+fn bracket(area: Rect) -> [(Point, Point); 3] {
+    let at = |x: f64, y: f64| Point { x, y };
+    let (left, right) = (area.right() - BRACKET_ENDS, area.right());
+    let (top, bottom) = (area.y, area.bottom());
+    [
+        (at(left, top), at(right, top)),
+        (at(right, top), at(right, bottom)),
+        (at(left, bottom), at(right, bottom)),
+    ]
+}
+
+fn arrow(from: Point, to: Point) -> Vec<(Point, Point)> {
+    let area = between(from, to);
+    let side = if to.x < from.x { -BEND } else { BEND };
+    let near = |at: f64, low: f64, high: f64| at.clamp(low - MOST_OUTSIDE, high + MOST_OUTSIDE);
+    let (x, y) = ((from.x + to.x) / 2.0, (from.y + to.y) / 2.0);
+    let bend = Point {
+        x: near(x + side * (to.y - from.y), area.x, area.right()),
+        y: near(y - side * (to.x - from.x), area.y, area.bottom()),
+    };
+    let on_the_way = |step: u32| {
+        let (part, left) = (
+            f64::from(step) / f64::from(ARROW_PIECES),
+            1.0 - f64::from(step) / f64::from(ARROW_PIECES),
+        );
+        let mix = |from: f64, bend: f64, to: f64| {
+            left * left * from + 2.0 * left * part * bend + part * part * to
+        };
+        Point {
+            x: mix(from.x, bend.x, to.x),
+            y: mix(from.y, bend.y, to.y),
+        }
+    };
+    let angle = (to.y - bend.y).atan2(to.x - bend.x);
+    let leg = |turn: f64| Point {
+        x: to.x - HEAD * (angle + turn).cos(),
+        y: to.y - HEAD * (angle + turn).sin(),
+    };
+    (0..ARROW_PIECES)
+        .map(|step| (on_the_way(step), on_the_way(step + 1)))
+        .chain([(leg(HEAD_ANGLE), to), (leg(-HEAD_ANGLE), to)])
+        .collect()
 }
 
 pub fn is_on_panel(ink: &[Ink], screen: Screen, panel: Option<Rect>) -> bool {
@@ -248,11 +313,13 @@ fn rings(ring: Rect, area: Rect) -> bool {
         x: ring.x + wide,
         y: ring.y + high,
     };
-    let is_in =
-        |x: f64, y: f64| ((x - middle.x) / wide).powi(2) + ((y - middle.y) / high).powi(2) < 1.0;
+    let is_in = |x: f64, y: f64, part: f64| {
+        ((x - middle.x) / wide).powi(2) + ((y - middle.y) / high).powi(2) < part * part
+    };
     let nearest = is_in(
         middle.x.clamp(area.x, area.right()),
         middle.y.clamp(area.y, area.bottom()),
+        LOOP_OUTSIDE,
     );
     let corners = [
         (area.x, area.y),
@@ -260,7 +327,7 @@ fn rings(ring: Rect, area: Rect) -> bool {
         (area.x, area.bottom()),
         (area.right(), area.bottom()),
     ];
-    nearest && !corners.into_iter().all(|(x, y)| is_in(x, y))
+    nearest && !corners.into_iter().all(|(x, y)| is_in(x, y, LOOP_INSIDE))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -272,6 +339,9 @@ pub struct Place {
     pub marks: Vec<PutMark>,
     pub is_left: bool,
     pub is_above: bool,
+    pub is_tip_left: bool,
+    pub is_tip_above: bool,
+    pub beside_ink: Vec<Rect>,
 }
 
 impl Place {
@@ -338,6 +408,27 @@ impl OnScreen {
         let ink = between(self.from, self.to).grown(INK);
         self.label.map_or(ink, |label| ink.with(label))
     }
+}
+
+fn pointer_at(tip: Point, is_left: bool, is_above: bool) -> Rect {
+    let to = |at: f64, is_before: bool| {
+        if is_before {
+            at - POINTER
+        } else {
+            at + POINTER
+        }
+    };
+    between(
+        tip,
+        Point {
+            x: to(tip.x, is_left),
+            y: to(tip.y, is_above),
+        },
+    )
+}
+
+pub fn is_any_on_panel(areas: &[Rect], panel: Option<Rect>) -> bool {
+    panel.is_some_and(|panel| areas.iter().any(|area| area.meets(panel)))
 }
 
 fn between(from: Point, to: Point) -> Rect {
@@ -532,7 +623,22 @@ pub fn place(
         label: mark.label.map(|Rect { x, y, .. }| within(Point { x, y })),
         is_label_turned: mark.is_label_turned,
     };
+    let (is_left, is_above) = (card.x < spot.x, card.y < spot.y);
+    let ways = [
+        (is_left, is_above),
+        (is_left, !is_above),
+        (!is_left, is_above),
+        (!is_left, !is_above),
+    ];
+    let is_clear = |tip: Point, (is_left, is_above): (bool, bool)| {
+        !is_any_on_panel(&[pointer_at(tip, is_left, is_above)], panel)
+    };
+    let way = tip.and_then(|tip| ways.into_iter().find(|way| is_clear(tip, *way)));
+    let (is_tip_left, is_tip_above) = way.unwrap_or(ways[0]);
+    let pointer = tip.map(|tip| pointer_at(tip, is_tip_left, is_tip_above));
+    let labels = marks.iter().filter_map(|mark| mark.label);
     Some(Place {
+        beside_ink: labels.chain(pointer).collect(),
         window,
         card,
         corner: within(Point {
@@ -541,7 +647,9 @@ pub fn place(
         }),
         tip: tip.map(within),
         marks: marks.iter().map(put).collect(),
-        is_left: card.x < spot.x,
-        is_above: card.y < spot.y,
+        is_left,
+        is_above,
+        is_tip_left,
+        is_tip_above,
     })
 }

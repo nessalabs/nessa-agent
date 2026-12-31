@@ -144,7 +144,8 @@ agent, so a turn that waited is told what is true then, and it is not saved.
 - With every message that offers the screen, the agent also hears what is on it:
   the card as it shows when the person asks, with its pointer, its marks, the
   step of its drawing and the guess. Its line is cut to 280 characters. A hold
-  takes the card away as always, and this is noted right before. A message
+  takes the card away as always, and this is noted right before. Spots on
+  another screen than the one the message is about are left out. A message
   without a screen says nothing of it, and neither does one sent while no card
   shows.
 - The gateway takes every picture it is told of: it reads it once and lets go of
@@ -198,12 +199,14 @@ its own. A card with either stays for twenty
 - Nothing is drawn on Nessa's own panel. If the line of a mark, or the tip of the
   pointer, would lie on it, only the line of text shows, and the agent hears
   that. A box or a circle around the whole panel is fine, since its line is
-  beside it. When the panel is dragged onto a mark later, the marks leave. What
+  beside it. When the panel is dragged onto a mark, a label or the pointer later, they leave. What
   lies under the panel can't be pointed at, so the agent says where it is. The
   card and the labels are put beside the panel; a label with no room there is
   left out.
-- The pointer follows the rules of the marks. When it leaves, its card stays
-  where it is.
+- The pointer follows the rules of the marks, and it turns away from the panel
+  when they are side by side. When it leaves, its card stays where it is, and it
+  doesn't come back with a question. A question also doesn't point at a spot from
+  an older picture.
 - A mark takes up the rectangle of its corners and its label. The host tries a
   fixed list of places for the card, beside the spot and beside each mark, and
   takes the first that covers neither the spot nor a mark. If there is none, as

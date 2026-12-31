@@ -160,6 +160,8 @@ pub(crate) struct PlaceWire {
     marks: Vec<PutMarkWire>,
     is_left: bool,
     is_above: bool,
+    is_tip_left: bool,
+    is_tip_above: bool,
 }
 
 impl From<Place> for PlaceWire {
@@ -170,6 +172,8 @@ impl From<Place> for PlaceWire {
             marks: place.marks.into_iter().map(Into::into).collect(),
             is_left: place.is_left,
             is_above: place.is_above,
+            is_tip_left: place.is_tip_left,
+            is_tip_above: place.is_tip_above,
         }
     }
 }

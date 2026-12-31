@@ -27,7 +27,7 @@ export type CardPress =
 export interface PlaceScreen {
   readonly app: string
   readonly reach: "point" | "all"
-  readonly shown?: OnScreen
+  readonly shown?: Omit<OnScreen, "near">
 }
 
 export interface CarriedPlace {
@@ -177,6 +177,7 @@ export function screenCard(ports: ScreenCardPorts) {
       return line?.reply && line.reply.phase !== "sending" ? line.from.turn : null
     },
     shown: () => onScreen(state),
+    looked: (turn: string) => void step({ kind: "looked", turn }),
     clickOver: (click: number) => void step({ kind: "click-over", click }),
     spoken: (turn: string) => void step({ kind: "spoken", turn }),
     asks: (asks: readonly CardAsk[]) => void step({ kind: "asks", asks }),

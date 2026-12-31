@@ -42,6 +42,17 @@ pub(crate) fn screen_safe(
 }
 
 #[tauri::command]
+pub(crate) fn screen_is_one(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    one: PointWire,
+    other: PointWire,
+) -> Result<bool, String> {
+    only(&window, MAIN_WINDOW)?;
+    Ok(deps.cards.is_one_screen(one.into(), other.into()))
+}
+
+#[tauri::command]
 pub(crate) fn card_takes_clicks(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,

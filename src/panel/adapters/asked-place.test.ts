@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest"
 import type { ScreenAsk, ScreenField } from "@nessa/client/internal"
 import type { Drawn, TurnEnd } from "../application/screen-card"
 import type { HeldTurn, OnScreen, Spot } from "../model/card"
+import type { Mark } from "../model/drawing"
 import {
   askedPlace,
   type ClickAnswer,
@@ -73,6 +74,7 @@ const host = () =>
       near: { x: 8, y: 9 },
     })),
     look: vi.fn(async () => new Blob(["picture"], { type: "image/jpeg" })),
+    isOneScreen: vi.fn(async () => true),
     safe: vi.fn(async (): Promise<Area | null> => null),
     carry: vi.fn(async () => {}),
     over: vi.fn(async () => {}),
@@ -95,6 +97,7 @@ type Area = { from: Spot; to: Spot }
 
 const card = () => ({
   shown: vi.fn((): OnScreen | null => null),
+  looked: vi.fn(),
   said: vi.fn(async (): Promise<Drawn> => "shown"),
   ended: vi.fn(async (_from: HeldTurn, _end?: TurnEnd) => {}),
   lost: vi.fn(),
@@ -362,6 +365,7 @@ it("[ONSCREEN-033|test|point-after-a-look] a message from the panel points only 
   await vi.waitFor(() => expect(gateway.answers).toHaveLength(3))
   expect(gateway.answers[2]).toEqual({ commandId: 7, outcome: "looked", picture })
   expect(mac.look).toHaveBeenCalledExactlyOnceWith("turn", { x: 8, y: 9 })
+  expect(shown.looked).toHaveBeenCalledExactlyOnceWith("turn")
   expect(keep).toHaveBeenLastCalledWith("chat", expect.any(Blob))
   gateway.ask("turn", { kind: "show", text: "Here", at })
   await vi.waitFor(() => expect(gateway.answers).toHaveLength(4))
@@ -540,17 +544,38 @@ it("[ONSCREEN-038|test|says-on-panel] the agent hears why nothing points, and wh
 it("[ONSCREEN-039|test|shown-with-the-message] a message says what is on the screen as it is sent, and a retry says the same", async () => {
   current = fakeClient().client
   const shown = card()
-  const place = askedPlace(session, host(), shown, keep)
+  const mac = host()
+  const place = askedPlace(session, mac, shown, keep)
   const box = { text: "This one sends it.", at: { x: 820, y: 140 } }
-  shown.shown.mockReturnValueOnce(box)
+  const near = { x: 1, y: 1 }
+  shown.shown.mockReturnValue({ near, ...box })
   const sent = { app: "Notes", reach: "point", shown: box }
   expect(await place.open("turn", "chat")).toEqual(sent)
   expect(await place.open("turn", "chat")).toEqual(sent)
   const asked = { text: "Which one?", body: "question" } as const
-  shown.shown.mockReturnValueOnce(asked)
+  shown.shown.mockReturnValue({ near, ...asked })
   expect(await place.carry("turn", "answer")).toEqual({
     screen: { app: "Notes", reach: "point", shown: asked },
     chat: "chat",
   })
+  expect(mac.isOneScreen).toHaveBeenCalledExactlyOnceWith(near, { x: 8, y: 9 })
+  shown.shown.mockReturnValue(null)
   expect(await place.open("bare", "chat")).toEqual({ app: "Notes", reach: "point" })
+})
+
+it("[ONSCREEN-039|test|another-screen] spots on another screen than the message are left out, and so are those nobody can place", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  current = fakeClient().client
+  const shown = card()
+  const mac = host()
+  const place = askedPlace(session, mac, shown, keep)
+  const at = { x: 820, y: 140 }
+  const marks: Mark[] = [{ kind: "box", from: at, to: { x: 900, y: 200 } }]
+  shown.shown.mockReturnValue({ near: { x: 1, y: 1 }, text: "Here", at, marks })
+  mac.isOneScreen.mockResolvedValueOnce(false)
+  const bare = { app: "Notes", reach: "point", shown: { text: "Here" } }
+  expect(await place.open("one", "chat")).toEqual(bare)
+  mac.isOneScreen.mockRejectedValueOnce(new Error("gone"))
+  expect(await place.open("two", "chat")).toEqual(bare)
+  expect(await place.shownBy({ x: 2, y: 2 })).toEqual({ text: "Here", at, marks })
 })

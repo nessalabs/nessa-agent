@@ -20,6 +20,8 @@ const place = (x: number): CardPlace => ({
   tip: null,
   marks: [],
   isLeft: false,
+  isTipLeft: false,
+  isTipAbove: false,
   isAbove: false,
 })
 const size = { card: { width: 10, height: 10 }, labels: [] }

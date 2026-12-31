@@ -82,6 +82,8 @@ export interface CardPlace {
   readonly marks: readonly PutMark[]
   readonly isLeft: boolean
   readonly isAbove: boolean
+  readonly isTipLeft: boolean
+  readonly isTipAbove: boolean
 }
 
 export interface CardPageHost {

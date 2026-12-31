@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
 
 use super::domain::{
-    is_as_seen, is_on_panel, parts_of, place, safe_area, screen_of, spot_on, Ink, Marked, Place,
-    Point, Rect, Screen, Sight, Size,
+    is_any_on_panel, is_as_seen, is_on_panel, parts_of, place, safe_area, screen_of, spot_on, Ink,
+    Marked, Place, Point, Rect, Screen, Sight, Size,
 };
 use crate::clicking::application::{Count, OnShow, Shows};
 
@@ -116,17 +116,14 @@ pub struct Mark {
 }
 
 impl Mark {
-    fn ink(&self) -> Ink {
+    pub fn ink(&self) -> Ink {
         let Self { kind, from, to, .. } = *self;
-        let (left, right) = (from.x.min(to.x), from.x.max(to.x));
-        let (top, bottom) = (from.y.min(to.y), from.y.max(to.y));
-        let point = |x, y| Point { x, y };
         match kind {
             MarkKind::Circle => Ink::Round(from, to),
             MarkKind::Box => Ink::Sides(from, to),
-            MarkKind::Arrow => Ink::Line(from, to),
-            MarkKind::Underline => Ink::Line(point(left, bottom), point(right, bottom)),
-            MarkKind::Bracket => Ink::Line(point(right, top), point(right, bottom)),
+            MarkKind::Arrow => Ink::Arrow(from, to),
+            MarkKind::Underline => Ink::Underline(from, to),
+            MarkKind::Bracket => Ink::Bracket(from, to),
         }
     }
 
@@ -281,20 +278,27 @@ impl Cards {
             self.give_back_keys(&mut desk);
         }
         desk.leaving = 0;
-        let drawn = self.pointing_left(&mut card, &desk.pictured, desk.screen);
+        let drawn = self.pointing_left(&mut card, &desk.pictured, desk.screen, &[]);
         self.surface.draw(Some(&card));
         desk.card = Some(card);
         drawn
     }
 
-    fn pointing_left(&self, card: &mut Card, pictured: &[Sight], screen: Option<Screen>) -> Drawn {
+    fn pointing_left(
+        &self,
+        card: &mut Card,
+        pictured: &[Sight],
+        screen: Option<Screen>,
+        beside_ink: &[Rect],
+    ) -> Drawn {
         let spots = card.is_about();
         if spots.is_empty() {
             return Drawn::Shown;
         }
         let drawn = screen.map_or(Drawn::Moved, |screen| {
             let now = self.surface.sight();
-            if is_on_panel(&card.ink(), screen, now.panel()) {
+            let panel = now.panel();
+            if is_on_panel(&card.ink(), screen, panel) || is_any_on_panel(beside_ink, panel) {
                 Drawn::OnPanel
             } else if is_as_seen(pictured, &now, screen, &spots) {
                 Drawn::Shown
@@ -335,7 +339,9 @@ impl Cards {
         let panel = self.surface.sight().panel();
         let beside = card.at.or(desk.beside);
         let mut place = place(&screens, card.near, beside, &marks, sizes.card, panel)?;
-        place.tip = place.tip.filter(|_| card.at.is_some());
+        if card.at.is_none() && place.tip.take().is_some() {
+            place.beside_ink.pop();
+        }
         desk.place = Some(place.clone());
         self.surface.put(place.window);
         if !std::mem::replace(&mut desk.is_up, true) {
@@ -348,6 +354,12 @@ impl Cards {
         let screen = screen_of(&self.surface.screens(), near)?;
         let panel = self.surface.pictured(turn).last().and_then(Sight::panel);
         parts_of(safe_area(screen, panel)?, screen)
+    }
+
+    pub fn is_one_screen(&self, one: Point, other: Point) -> bool {
+        let screens = self.surface.screens();
+        let first = screen_of(&screens, one);
+        first.is_some() && first == screen_of(&screens, other)
     }
 
     pub fn spot(&self, near: Point, at: Point) -> Option<Point> {
@@ -507,10 +519,12 @@ impl Cards {
             card,
             pictured,
             screen,
+            place,
             ..
         } = &mut *desk;
+        let beside_ink = place.as_ref().map_or(&[][..], |place| &place.beside_ink);
         if let Some(card) = card {
-            if self.pointing_left(card, pictured, *screen) != Drawn::Shown {
+            if self.pointing_left(card, pictured, *screen, beside_ink) != Drawn::Shown {
                 self.surface.draw(Some(card));
             }
         }

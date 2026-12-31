@@ -289,6 +289,11 @@ export interface HostCommands {
     result: { from: HostPoint; to: HostPoint } | null
     role: "panel"
   }
+  screen_is_one: {
+    args: { one: HostPoint; other: HostPoint }
+    result: boolean
+    role: "panel"
+  }
   screen_carry: { args: { from: string; to: string }; result: void; role: "panel" }
   screen_over: { args: { turn: string }; result: void; role: "panel" }
   screen_read: { args: { turn: string }; result: HostScreenAnswer; role: "panel" }
@@ -515,6 +520,8 @@ export interface HostCardPlace {
   }[]
   readonly isLeft: boolean
   readonly isAbove: boolean
+  readonly isTipLeft: boolean
+  readonly isTipAbove: boolean
 }
 
 export type HostCardTold =

@@ -10,7 +10,7 @@ import type {
 } from "@nessa/client/internal"
 
 import type { CarriedPlace, PlaceScreen, ScreenCard } from "../application/screen-card"
-import type { OnScreen, Spot } from "../model/card"
+import type { Spot } from "../model/card"
 
 type Answered = Omit<WindowAnswerScreenParams, "requestId">
 type Answer = Omit<Answered, "commandId">
@@ -49,6 +49,7 @@ export interface ScreenHost {
   begin(ask: number, turn: string): Promise<void>
   open(turn: string): Promise<{ readonly app: string; readonly near: Spot } | null>
   look(turn: string, near: Spot): Promise<Blob>
+  isOneScreen(one: Spot, other: Spot): Promise<boolean>
   safe(turn: string, near: Spot): Promise<ScreenPicture["safe"] | null>
   carry(from: string, to: string): Promise<void>
   over(turn: string): Promise<void>
@@ -79,7 +80,7 @@ interface Asked {
 }
 
 interface Held extends Asked {
-  readonly shown?: OnScreen | null
+  readonly shown?: PlaceScreen["shown"] | undefined
   readonly reach: PlaceScreen["reach"]
   readonly hasPicture: Promise<boolean>
 }
@@ -106,7 +107,7 @@ export type AskedPlace = ReturnType<typeof askedPlace>
 export function askedPlace(
   session: ScreenSession,
   host: ScreenHost,
-  card: Pick<ScreenCard, "said" | "ended" | "lost" | "clickOver" | "shown">,
+  card: Pick<ScreenCard, "said" | "ended" | "lost" | "clickOver" | "shown" | "looked">,
   keepPicture: KeepPicture,
 ) {
   const turns = new Map<string, Held>()
@@ -154,9 +155,30 @@ export function askedPlace(
     turns.set(turn, { ...held, hasPicture })
   }
 
+  function shownHere(): PlaceScreen["shown"] {
+    const shown = card.shown()
+    if (!shown) return undefined
+    const { near: _, ...rest } = shown
+    return rest
+  }
+
+  async function shownBy(near: Spot): Promise<PlaceScreen["shown"]> {
+    const from = card.shown()?.near
+    const shown = shownHere()
+    if (!from || !shown || !(shown.at || shown.marks)) return shown
+    const isHere = await host.isOneScreen(from, near).catch((error: unknown) => {
+      console.warn("Ask: which screen the card is on is not known", error)
+      return false
+    })
+    if (isHere) return shown
+    const { at: _, marks: __, ...rest } = shown
+    return rest
+  }
+
   async function looked(turn: string, held: Held): Promise<Answer> {
     const { near, chat } = held
     turns.set(turn, { ...held, hasPicture: Promise.resolve(false) })
+    card.looked(turn)
     const seen = await host.look(turn, near)
     if (!turns.has(turn)) return { outcome: "refused", code: "over" }
     const safe = await host.safe(turn, near).catch((error: unknown) => {
@@ -247,13 +269,14 @@ export function askedPlace(
   follow()
   const unsubscribe = session.subscribe(follow)
   return {
+    shownBy,
     async open(turn: string, chat: string): Promise<PlaceScreen | null> {
       const held = turns.get(turn)
       if (held) return offered(held)
       const opened = await host.open(turn)
       if (!opened) return null
       const { app, near } = opened
-      const shown = card.shown()
+      const shown = await shownBy(near)
       const place = { app, near, chat, shown, reach: "point" } as const
       turns.set(turn, { ...place, hasPicture: Promise.resolve(false) })
       return offered(place)
@@ -271,7 +294,7 @@ export function askedPlace(
     async carry(from: string, to: string): Promise<CarriedPlace | null> {
       const held = turns.get(from)
       if (!held) return null
-      const carried = { ...held, shown: card.shown() }
+      const carried = { ...held, shown: shownHere() }
       turns.delete(from)
       turns.set(to, carried)
       await host.carry(from, to).catch((error: unknown) => {

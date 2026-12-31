@@ -273,6 +273,7 @@ export function gatewayHost({
       return { app: screenField.app, near: { x: 200, y: 100 } }
     }
     if (command === "screen_look") return turn ? screenPicture() : Promise.reject("over")
+    if (command === "screen_is_one") return args.one.x < 1440 === args.other.x < 1440
     if (command === "screen_safe")
       return { from: { x: 0, y: 40 }, to: { x: 700, y: 930 } }
     const refused = (code) => ({ outcome: "refused", code })
@@ -371,7 +372,8 @@ export function gatewayHost({
       }
     })
     const corner = tip ? { x: tip.x + 20, y: tip.y + 20 } : { x: 44, y: 44 }
-    return { corner, tip, marks: put, isLeft: false, isAbove: false }
+    const turns = { isTipLeft: false, isTipAbove: false }
+    return { corner, tip, marks: put, isLeft: false, isAbove: false, ...turns }
   }
   cardWire.addEventListener("message", ({ data }) => {
     if (data.told && isMainPage) window.__fakeHostEmit("nessa://card-told", data.told)
@@ -441,7 +443,8 @@ export function gatewayHost({
           x: at === null || isLeft ? 44 : 64,
           y: at === null || isAbove ? 44 : 64,
         }
-        return Promise.resolve({ corner, tip, marks: [], isLeft, isAbove })
+        const turns = { isTipLeft: isLeft, isTipAbove: isAbove }
+        return Promise.resolve({ corner, tip, marks: [], isLeft, isAbove, ...turns })
       }
       case "card_close":
         cardWire.postMessage({ told: { kind: "closed", number: args.number } })

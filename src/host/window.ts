@@ -761,6 +761,10 @@ export function screenSafe(
   return invokeHost("screen_safe", { turn, near })
 }
 
+export function screenIsOne(one: HostPoint, other: HostPoint): Promise<boolean> {
+  return invokeHost("screen_is_one", { one, other })
+}
+
 export function screenCarry(from: string, to: string): Promise<void> {
   return invokeHost("screen_carry", { from, to })
 }

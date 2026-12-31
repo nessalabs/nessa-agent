@@ -1056,7 +1056,15 @@ fn dots(ink: Ink) -> Vec<Point> {
     };
     match ink {
         Ink::Spot(spot) => vec![spot],
-        Ink::Line(from, to) => line(from, to).collect(),
+        Ink::Underline(from, to) => {
+            let y = from.y.max(to.y);
+            line(at(from.x, y), at(to.x, y)).collect()
+        }
+        Ink::Bracket(from, to) => {
+            let x = from.x.max(to.x);
+            line(at(x, from.y), at(x, to.y)).collect()
+        }
+        Ink::Arrow(..) => Vec::new(),
         Ink::Sides(from, to) => {
             let (right, left) = (at(to.x, from.y), at(from.x, to.y));
             let sides = [(from, right), (right, to), (to, left), (left, from)];
@@ -1092,8 +1100,8 @@ fn spec_onscreen_038_what_is_drawn_is_on_the_panel_when_a_part_of_its_line_is() 
         ] {
             for ink in [
                 Ink::Spot(from),
-                Ink::Line(from, to),
-                Ink::Line(to, at(from.x, to.y)),
+                Ink::Underline(from, to),
+                Ink::Bracket(from, to),
                 Ink::Sides(from, to),
                 Ink::Round(from, to),
             ] {
@@ -1110,7 +1118,12 @@ fn spec_onscreen_038_what_is_drawn_is_on_the_panel_when_a_part_of_its_line_is() 
                 };
                 let is_on = is_on_panel(&[ink], screen, Some(panel));
                 assert!(is_on || !touches(6.0), "{ink:?} {panel:?}");
-                assert!(!is_on || touches(8.0), "{ink:?} {panel:?}");
+                let room = if matches!(ink, Ink::Round(..)) {
+                    90.0
+                } else {
+                    20.0
+                };
+                assert!(!is_on || touches(room), "{ink:?} {panel:?}");
                 *(if is_on { &mut on } else { &mut off }) += 1;
             }
         }
@@ -1217,4 +1230,128 @@ fn spec_onscreen_038_the_safe_area_is_of_the_newest_picture() {
     assert_eq!((from.x, to.x), (0.0, PARTS));
     assert_eq!(cards.safe("panel left", near), beside_it);
     assert_eq!(cards.safe("turn", at(9_000.0, 0.0)), None);
+}
+
+#[derive(serde::Deserialize)]
+struct DrawnInk {
+    kind: MarkKind,
+    from: Corner,
+    to: Corner,
+    points: Vec<(f64, f64)>,
+}
+
+#[derive(Clone, Copy, serde::Deserialize)]
+struct Corner {
+    x: f64,
+    y: f64,
+}
+
+#[test]
+fn spec_onscreen_038_every_point_the_card_page_draws_counts_against_the_panel() {
+    let all = rect(0.0, 0.0, PARTS, PARTS);
+    let screen = Screen { all, free: all };
+    let drawn = include_str!("ink.jsonl").lines();
+    let drawn: Vec<DrawnInk> = drawn.map(|it| serde_json::from_str(it).unwrap()).collect();
+    assert_eq!(drawn.len(), 15);
+    for DrawnInk {
+        kind,
+        from,
+        to,
+        points,
+    } in drawn
+    {
+        let mark = Mark {
+            kind,
+            from: at(from.x, from.y),
+            to: at(to.x, to.y),
+            label: None,
+        };
+        let ink = [mark.ink()];
+        for (x, y) in &points {
+            let dot = rect(*x, *y, 0.5, 0.5);
+            assert!(is_on_panel(&ink, screen, Some(dot)), "{kind:?} {x} {y}");
+        }
+        let far = rect(940.0, 940.0, 50.0, 50.0);
+        assert!(!is_on_panel(&ink, screen, Some(far)), "{kind:?}");
+        if kind == MarkKind::Arrow {
+            let (x, y) = ((from.x + to.x) / 2.0, (from.y + to.y) / 2.0);
+            let straight = rect(x, y, 0.5, 0.5);
+            assert!(
+                !is_on_panel(&ink, screen, Some(straight)),
+                "{from_x}",
+                from_x = from.x
+            );
+        }
+    }
+}
+
+#[test]
+fn spec_onscreen_038_the_pointer_turns_away_from_the_panel_and_leaves_when_it_comes() {
+    let all = screens();
+    let near = at(300.0, 300.0);
+    let spot = at(500.0, 500.0);
+    let tip = at(720.0, 450.0);
+    for (panel, is_left, is_above) in [
+        (rect(730.0, 100.0, 300.0, 700.0), Some(true), None),
+        (rect(410.0, 100.0, 300.0, 700.0), Some(false), None),
+        (rect(500.0, 460.0, 500.0, 300.0), None, Some(true)),
+        (rect(500.0, 100.0, 500.0, 340.0), None, Some(false)),
+    ] {
+        for size in SIZES {
+            let (width, height) = size;
+            let size = Size { width, height };
+            let put = place(&all, near, Some(spot), &[], size, Some(panel)).unwrap();
+            assert!(is_left.is_none_or(|is| is == put.is_tip_left), "{put:?}");
+            assert!(is_above.is_none_or(|is| is == put.is_tip_above), "{put:?}");
+            let [body] = put.beside_ink[..] else {
+                panic!("{put:?}");
+            };
+            assert!(!touch(body, panel), "{put:?}");
+            assert!((body.x - tip.x).abs() < 23.0 && (body.y - tip.y).abs() < 23.0);
+        }
+    }
+    let (fake, cards) = bench();
+    let card = Card {
+        at: Some(spot),
+        ..line(1, None)
+    };
+    assert_eq!(cards.show(card), Drawn::Shown);
+    let put = cards.sized(1, SIZE).unwrap();
+    let [body] = put.beside_ink[..] else {
+        panic!("{put:?}");
+    };
+    let beside = if put.is_tip_left {
+        body.x - 10.0
+    } else {
+        body.right() - 4.0
+    };
+    let onto_its_body = rect(beside, body.y, 14.0, 22.0);
+    *fake.sight.lock().unwrap() = panel_at(onto_its_body);
+    cards.tick();
+    assert_eq!(fake.told(), [Told::MovedOn { number: 1 }]);
+    assert!(cards.sized(1, SIZE).unwrap().beside_ink.is_empty());
+}
+
+#[test]
+fn spec_onscreen_038_marks_leave_when_the_panel_comes_onto_a_label() {
+    let (fake, cards) = bench();
+    assert_eq!(cards.show(marked(1)), Drawn::Shown);
+    let sizes = Sizes {
+        card: SIZE.card,
+        labels: vec![Some(SIZE.card)],
+    };
+    let label = cards.sized(1, &sizes).unwrap().beside_ink[0];
+    let onto_its_end = rect(label.right() - 5.0, label.y + 5.0, 300.0, 20.0);
+    *fake.sight.lock().unwrap() = panel_at(onto_its_end);
+    cards.tick();
+    assert_eq!(fake.told(), [Told::MovedOn { number: 1 }]);
+}
+
+#[test]
+fn spec_onscreen_039_two_places_are_on_one_screen_or_not() {
+    let (_, cards) = bench();
+    let here = at(300.0, 300.0);
+    assert!(cards.is_one_screen(here, at(1_439.0, 0.0)));
+    assert!(!cards.is_one_screen(here, at(1_441.0, 200.0)));
+    assert!(!cards.is_one_screen(at(9_000.0, 0.0), at(9_000.0, 0.0)));
 }
