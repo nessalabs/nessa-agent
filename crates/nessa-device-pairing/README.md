@@ -8,7 +8,7 @@ device reaches this gateway through, whose ingress hands each upgraded
 connection to the same listener.
 
 ```text
-nessa-server ──▶ nessa-device-pairing ──▶ nessa-auth, nessa-protocol, nessa-client-core
+nessa-server ──▶ nessa-device-pairing ──▶ nessa-auth, nessa-protocol, nessa-sync-client
                                      └──▶ nessa-local-storage, nessa-timer,
                                           nessa-https-archives (TLS backend), shepherd
 ```

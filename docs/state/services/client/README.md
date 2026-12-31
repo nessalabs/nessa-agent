@@ -20,7 +20,7 @@ diagramLinks:
 The product client connects a Nessa surface to the gateway. It authenticates, sends requests and reports replies or uncertainty.
 
 This area covers the TypeScript surface client and the Swift native submission
-wrapper. The separate Rust `nessa-client-core` owns device enrollment, private caches and [retained history reads](../sdk/runtime/an-authorized-receiver-reads-physical-history-without-opening-an-agent.md).
+wrapper. The separate Rust `nessa-sync-client` owns device enrollment, private caches and [retained history reads](../sdk/runtime/an-authorized-receiver-reads-physical-history-without-opening-an-agent.md).
 
 The gateway and SDK own the work after acceptance. Losing a client connection can end the wait without ending that work.
 

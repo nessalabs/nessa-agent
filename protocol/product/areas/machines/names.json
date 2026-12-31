@@ -1159,6 +1159,30 @@
       "client": "machines.setWorktreeSetup",
       "permission": "machines.manage",
       "right": null
+    },
+    "worktrees.list": {
+      "area": "machines",
+      "client": "machines.listWorktrees",
+      "permission": "machines.manage",
+      "right": "machines.read.everywhere"
+    },
+    "worktrees.getContents": {
+      "area": "machines",
+      "client": "machines.getWorktreeContents",
+      "permission": "machines.manage",
+      "right": "machines.read.everywhere"
+    },
+    "worktrees.remove": {
+      "area": "machines",
+      "client": "machines.removeWorktree",
+      "permission": "machines.manage",
+      "right": null
+    },
+    "worktrees.restore": {
+      "area": "machines",
+      "client": "machines.restoreWorktree",
+      "permission": "machines.manage",
+      "right": null
     }
   },
   "events": {

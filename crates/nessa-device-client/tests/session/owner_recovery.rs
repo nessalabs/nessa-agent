@@ -19,11 +19,6 @@ use nessa_auth_pairing::{
     },
 };
 use nessa_auth_ports::domain::{AudienceId, MembershipId, OrganizationId, PrincipalId, Resource};
-use nessa_client_core::pairing::{OwnerPhoneSettlement, OwnerPhoneSettlementFailure};
-#[cfg(feature = "joined-record-pilot")]
-use nessa_client_core::retained::{
-    JoinedRecordDisposition, JoinedRecordRequest, RecordPilotEndpoint,
-};
 use nessa_local_storage::create_directory_beneath;
 use nessa_protocol::pairing::{
     wire::{self, NativePairingRequest},
@@ -33,6 +28,11 @@ use nessa_protocol::pairing::{
 use nessa_protocol::relay::{read_frame, write_frame, RelayFrame};
 #[cfg(feature = "joined-record-pilot")]
 use nessa_sync::replication::domain::{Id, Scope};
+use nessa_sync_client::pairing::{OwnerPhoneSettlement, OwnerPhoneSettlementFailure};
+#[cfg(feature = "joined-record-pilot")]
+use nessa_sync_client::retained::{
+    JoinedRecordDisposition, JoinedRecordRequest, RecordPilotEndpoint,
+};
 use std::{
     fs,
     net::TcpListener,
@@ -1126,7 +1126,7 @@ fn exact_saved_original_selects_actual_product_ready_and_response_on_original_en
     let response = ticket.wait();
     assert!(matches!(
         response.value(),
-        nessa_client_core::product::ProductCompletion::Response(_)
+        nessa_sync_client::product::ProductCompletion::Response(_)
     ));
     parent.close().unwrap();
     assert_eq!(fixture.state.generic.load(Ordering::SeqCst), 0);

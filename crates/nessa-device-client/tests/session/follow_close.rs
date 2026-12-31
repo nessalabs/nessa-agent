@@ -1,7 +1,6 @@
 use super::*;
 use crate::infrastructure::{Monotonic, Wall};
 use nessa_auth_pairing::adapters::pairing::{NativeIdentity, NativeTransport, OsEntropy};
-use nessa_client_core::retained::{ReaderAccess, ReaderRole, RetainedCache};
 use nessa_contract_sessions::shapes::{
     CompactionReportingSupport, ElicitationForwardingSupport, IncomingElicitationSupport,
     ModelSwitchReportingSupport, NativeHookSuppressionSupport, PermissionDeferralSupport,
@@ -17,6 +16,7 @@ use nessa_protocol::pairing::{
     encode_frame, wire::decode_request, EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES,
 };
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, ResponseFrame};
+use nessa_sync_client::retained::{ReaderAccess, ReaderRole, RetainedCache};
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpListener;
 use std::thread::{self, JoinHandle};

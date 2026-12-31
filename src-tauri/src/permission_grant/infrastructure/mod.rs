@@ -32,6 +32,9 @@ pub(crate) fn assemble(app: &AppHandle, executable: Option<&Path>) -> Permission
         let session = GrantSession::new(
             Arc::new(macos::SystemProbe),
             Arc::new(macos::Settings::new(app.clone())),
+            Arc::new(macos::Records::new(
+                bundle.as_ref().map(|_| app.config().identifier.clone()),
+            )),
             surface,
             scheduler,
         );
@@ -46,6 +49,7 @@ pub(crate) fn assemble(app: &AppHandle, executable: Option<&Path>) -> Permission
         let session = GrantSession::new(
             Arc::new(unsupported::NoProbe),
             Arc::new(unsupported::NoSettings),
+            Arc::new(unsupported::NoRecords),
             surface,
             scheduler,
         );

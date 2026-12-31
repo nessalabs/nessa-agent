@@ -5,11 +5,11 @@ use crate::{
     serialization::{bounded_json, SerializationFailure},
 };
 use nessa_auth_ports::application::ports::Clock as WallClock;
-use nessa_client_core::retained::{ReadFailure, RetainedCache, RetainedTranscript};
 use nessa_protocol::clock::Clock;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::MAX_VIEW_BYTES;
 use nessa_sync::replication::domain::Scope;
+use nessa_sync_client::retained::{ReadFailure, RetainedCache, RetainedTranscript};
 use serde::Serialize;
 use std::{
     error::Error,

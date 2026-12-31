@@ -3,6 +3,8 @@
   "sessions.retrySetup": "The person tries a failed setup again or closes it in Nessa's own window, after reading why. No agent, CLI or MCP call does; an agent waits with wait_for_setup.",
   "sessions.closeSetup": "The person tries a failed setup again or closes it in Nessa's own window, after reading why. No agent, CLI or MCP call does; an agent waits with wait_for_setup.",
   "worktrees.setSetup": "Which commands Nessa runs by itself in a chat's new worktree is the person's own choice, made in Nessa's own window. An agent could otherwise allow its own. No agent, CLI or MCP call answers or changes it.",
+  "worktrees.remove": "A person removes a kept worktree or brings it back in Nessa's own window, after seeing what is in it. No agent, CLI or MCP call does; an agent can list them with worktrees.list.",
+  "worktrees.restore": "A person removes a kept worktree or brings it back in Nessa's own window, after seeing what is in it. No agent, CLI or MCP call does; an agent can list them with worktrees.list.",
   "secrets.set": "A key is typed or pasted by the person into Nessa's own window, never into an agent, a command line or an MCP call.",
   "secrets.lend": "The person decides in Nessa's own window which chat gets a key. An agent with a command line could otherwise lend itself one.",
   "secrets.replace": "A key is typed or pasted by the person into Nessa's own window, never into an agent, a command line or an MCP call.",
@@ -116,5 +118,8 @@
   "apiRequests.get": "The person's own window. An agent reads the files of its own session, and an agent with a command line could otherwise reach another session's.",
   "databases.list": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's.",
   "databases.listTables": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's.",
-  "databases.listRows": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's."
+  "databases.listRows": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's.",
+  "keptPages.add": "The person's own panel, which only they arrange.",
+  "keptPages.remove": "The person's own panel, which only they arrange.",
+  "keptPages.follow": "Follows the pages in the person's own panel by a stream of events after the answer. One call would drop the stream."
 }

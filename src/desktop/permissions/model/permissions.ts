@@ -20,17 +20,21 @@ export function permissionName(permission: Permission): string {
   return permissionEntry(permission)?.name ?? permission
 }
 
-export function guideSentence(permission: Permission, stage: GuideStage): string {
+export function guideSentence(
+  permission: Permission,
+  stage: GuideStage,
+  app: string,
+): string {
   const entry = permissionEntry(permission)
   switch (stage) {
     case "waiting":
-      return "Drag Nessa into the list above"
+      return `Drag ${app} into the list above`
     case "dragging":
       return "Drop it on the list"
     case "dropped":
       return entry?.takesEffect === "after-relaunch"
-        ? "Added. macOS may ask to reopen Nessa"
-        : "Added. Switch Nessa on if it's off"
+        ? `Added. Reopen ${app} to finish`
+        : `Added. Switch ${app} on if it's off`
     case "granted":
       return entry?.granted ?? "Allowed"
   }
@@ -42,6 +46,8 @@ export function statusWords(status: GrantStatus): string {
       return "Allowed"
     case "not-granted":
       return "Not allowed"
+    case "after-reopening":
+      return "Allowed after you reopen Nessa"
     case "unreadable":
       return "Unknown"
     case "not-applicable":

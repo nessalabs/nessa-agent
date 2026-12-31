@@ -402,7 +402,8 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
         noticeKind !== undefined &&
         noticeKind !== "review" &&
         noticeKind !== "hook" &&
-        noticeKind !== "deadline"
+        noticeKind !== "deadline" &&
+        noticeKind !== "question"
       )
         throw new Error("Conversation local notice has no source")
       if (kind === "tool") {
@@ -415,7 +416,7 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
         throw new Error("Conversation non-tool part has a tool identity")
       }
       if (kind === "local_notice") {
-        if (noticeKind !== "review" && noticeKind !== "hook" && noticeKind !== "deadline")
+        if (noticeKind === undefined)
           throw new Error("Conversation local notice has no source")
         if (
           !/^[1-9][0-9]{0,19}$/.test(noticeId) ||
@@ -438,6 +439,8 @@ function transcriptTurns(item: Record<string, unknown>, targetsListed: boolean) 
         identity(skipped, "toolId")
         identity(skipped, "toolName")
       }
+      if ((part.answered !== undefined) !== (noticeKind === "question"))
+        throw new Error("Conversation question notice and its answer do not agree")
       if (part.messageId !== undefined) identity(part, "messageId")
     }
     const userText = text(message, "userText", 65536)

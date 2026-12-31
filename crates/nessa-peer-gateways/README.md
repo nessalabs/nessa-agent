@@ -5,7 +5,7 @@ key, into another gateway's peer invitation, keeps one private record per
 peer, audits every change, and polls each kept peer for what it granted.
 
 ```text
-nessa-server ──▶ nessa-peer-gateways ──▶ nessa-client-core, nessa-protocol, nessa-auth
+nessa-server ──▶ nessa-peer-gateways ──▶ nessa-sync-client, nessa-protocol, nessa-auth
                                     └──▶ nessa-local-storage, nessa-timer
 ```
 

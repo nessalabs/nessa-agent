@@ -26,7 +26,7 @@ const TEXT_OR_COMMENT =
 const CALL_THROUGH_THE_CLIENT = [
   "crates/nessa-account-sign-in/src/",
   "crates/nessa-builders/src/",
-  "crates/nessa-client-core/src/nessa_cloud/",
+  "crates/nessa-sync-client/src/nessa_cloud/",
   "crates/nessa-copies/src/",
   "crates/nessa-gateway-cloud/src/nessa_cloud/",
   "crates/nessa-publish/src/",

@@ -2,6 +2,7 @@ mod artifact;
 mod change;
 mod comments;
 mod folders;
+mod kept_pages;
 mod library;
 mod ports;
 mod store;
@@ -20,6 +21,7 @@ pub use comments::{CommentWrite, CommentWritten, CommentsRead, RepliesRead};
 pub use folders::{
     Arrange, ArrangeAsk, Arranged, Folder, FolderAction, FolderAuditEntry, FolderWalk, ListedFolder,
 };
+pub use kept_pages::{Keeping, KeptPage, PageKeep};
 #[cfg(feature = "test-support")]
 pub(crate) use library::named_with;
 pub use library::{

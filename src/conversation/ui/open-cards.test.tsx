@@ -151,7 +151,7 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it("[CHATVIEW-026|test|only-out-of-view] a pill stands only for a card that is out of view", async () => {
+it("[CHATVIEW-029|test|only-out-of-view] a pill stands only for a card that is out of view", async () => {
   await show([message("Priya"), message("Sent", { state: "answered" })])
   expect(pills()).toEqual([])
   await see(1, "Priya", "Sent")
@@ -162,7 +162,7 @@ it("[CHATVIEW-026|test|only-out-of-view] a pill stands only for a card that is o
   expect(pills()).toEqual(["PPriyaNot sent"])
 })
 
-it("[CHATVIEW-026|test|opens-the-card] a pill opens the card, which works as in the chat", async () => {
+it("[CHATVIEW-029|test|opens-the-card] a pill opens the card, which works as in the chat", async () => {
   await show([message("Priya")])
   await see(0, "Priya")
   await press(pill(0))
@@ -173,7 +173,7 @@ it("[CHATVIEW-026|test|opens-the-card] a pill opens the card, which works as in 
   expect(store.dispatch).toHaveBeenCalledTimes(1)
 })
 
-it("[CHATVIEW-026|test|the-rest-behind-one-pill] one other card opens at once, more open a list", async () => {
+it("[CHATVIEW-029|test|the-rest-behind-one-pill] one other card opens at once, more open a list", async () => {
   await show([message("Priya"), rang("Tea")])
   await see(0, "Priya", "Tea")
   expect(pills()).toEqual(["Time’s upTea", "+1"])
@@ -194,7 +194,7 @@ it("[CHATVIEW-026|test|the-rest-behind-one-pill] one other card opens at once, m
   expect(room()?.querySelector("[data-view]")?.getAttribute("data-view")).toBe("Sam")
 })
 
-it("[CHATVIEW-026|test|not-measured-yet] a new card in view never flashes a pill", async () => {
+it("[CHATVIEW-029|test|not-measured-yet] a new card in view never flashes a pill", async () => {
   await show([message("Priya")])
   await see(1, "Priya")
   await show([message("Priya"), message("Sam")])
@@ -203,7 +203,7 @@ it("[CHATVIEW-026|test|not-measured-yet] a new card in view never flashes a pill
   expect(pills()).toEqual(["SSamNot sent"])
 })
 
-it("[CHATVIEW-026|test|closes] Escape gives focus back, and a press elsewhere or the card in view closes", async () => {
+it("[CHATVIEW-029|test|closes] Escape gives focus back, and a press elsewhere or the card in view closes", async () => {
   await show([message("Priya")])
   await see(0, "Priya")
   await press(pill(0))
@@ -243,7 +243,7 @@ it("[CHATVIEW-026|test|closes] Escape gives focus back, and a press elsewhere or
   expect(pills()).toEqual([])
 })
 
-it("[CHATVIEW-026|test|keys-do-not-animate] the room moves for a press and stands still for a key", async () => {
+it("[CHATVIEW-029|test|keys-do-not-animate] the room moves for a press and stands still for a key", async () => {
   await show([message("Priya")])
   await see(0, "Priya")
   const click = (detail: number) =>
@@ -258,7 +258,7 @@ it("[CHATVIEW-026|test|keys-do-not-animate] the room moves for a press and stand
   expect(room()?.dataset["still"]).toBeUndefined()
 })
 
-it("[CHATVIEW-026|test|settled-card-leaves] a card that was sent shows that, then leaves", async () => {
+it("[CHATVIEW-029|test|settled-card-leaves] a card that was sent shows that, then leaves", async () => {
   await show([message("Priya")])
   await see(0, "Priya")
   await press(pill(0))
@@ -278,7 +278,7 @@ it("[CHATVIEW-026|test|settled-card-leaves] a card that was sent shows that, the
   expect(host.querySelector(".open-cards [data-view]")).toBeNull()
 })
 
-it("[CHATVIEW-026|test|waiting-messages] messages that wait to be sent are one more behind the pill", async () => {
+it("[CHATVIEW-029|test|waiting-messages] messages that wait to be sent are one more behind the pill", async () => {
   await show([message("Priya")], ["Ship it", "Then rest"])
   await see(0, "Priya")
   expect(pills()).toEqual(["PPriyaNot sent", "+1"])

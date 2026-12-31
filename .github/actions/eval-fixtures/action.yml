@@ -17,7 +17,7 @@ runs:
     - name: Build the peer, app server, hosted phone and port-forward examples
       shell: bash
       run: |
-        cargo build -p nessa-client-core --example read_only_sync
+        cargo build -p nessa-sync-client --example read_only_sync
         cargo build -p nessa-app-package --example app_server
         cargo build -p nessa-device-client --example hosted_phone
         cargo build -p nessa-ssh-forward --example hold

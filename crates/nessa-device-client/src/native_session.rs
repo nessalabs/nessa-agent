@@ -19,7 +19,12 @@ use nessa_auth_pairing::{
     adapters::pairing::ManualCode,
     domain::pairing::{AttemptFailure, AttemptOutcome, ConsentClass, PublicIntent, TerminalCause},
 };
-use nessa_client_core::{
+use nessa_protocol::{
+    pairing::wire::NativePairingStatus, relay::RelayAddress, tunnel::TunnelAddress,
+};
+use nessa_session_view::domain::ConversationId;
+use nessa_sync::replication::{catalogue::EntryKey, domain::Id};
+use nessa_sync_client::{
     pairing::{NativeClientError, NativeRetryOutcome},
     retained::{
         artifact_name_accepted, ArtifactFaultKind, ArtifactFetch, ArtifactFileStep,
@@ -27,11 +32,6 @@ use nessa_client_core::{
         ReadStop, RetainedCatalogueEntry, RetainedCataloguePage, RetainedPurge,
     },
 };
-use nessa_protocol::{
-    pairing::wire::NativePairingStatus, relay::RelayAddress, tunnel::TunnelAddress,
-};
-use nessa_session_view::domain::ConversationId;
-use nessa_sync::replication::{catalogue::EntryKey, domain::Id};
 use std::{net::SocketAddr, path::Path, sync::Arc};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -385,7 +385,7 @@ impl NativeStatus {
 
     /// Original outer or completed enrollment failure, without discarding purge.
     pub fn failure(&self) -> Option<Arc<NativeEnrollmentFailure>> {
-        use nessa_client_core::pairing::OwnerPhoneRecoveryFailure;
+        use nessa_sync_client::pairing::OwnerPhoneRecoveryFailure;
         let value = match &self.value {
             SessionStatus::ReadOnly(Err(value)) => Some(*value),
             SessionStatus::ReadOnly(Ok(value)) => value.enrollment().as_ref().err().copied(),

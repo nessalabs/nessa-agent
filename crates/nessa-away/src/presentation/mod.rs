@@ -2,12 +2,14 @@ mod chat_copies;
 mod chat_places;
 mod folder_calls;
 mod handovers;
+mod worktree_list;
 mod worktree_settings;
 
 pub use chat_copies::ChatCopiesArea;
 pub use chat_places::ChatPlacesArea;
 pub use folder_calls::FolderCallsArea;
 pub use handovers::HandoversArea;
+pub use worktree_list::WorktreeListArea;
 pub use worktree_settings::WorktreeSettingsArea;
 
 use crate::{application::Asker, domain::AwayError};

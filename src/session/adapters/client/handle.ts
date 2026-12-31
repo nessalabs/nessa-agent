@@ -3,6 +3,7 @@ import type { WindowClient } from "@nessa/client/internal"
 export type PanelSession = Pick<
   WindowClient,
   | "agents"
+  | "artifacts"
   | "sessions"
   | "connection"
   | "chat"

@@ -21,7 +21,7 @@ sources:
   - "crates/nessa-webhook-delivery/src/webhooks/application/admission.rs"
   - "crates/nessa-webhook-delivery/src/webhooks/application/source.rs"
   - "crates/nessa-webhook-delivery/tests/webhooks/infrastructure/source.rs"
-  - "crates/nessa-client-core/tests/protected/deadline_stream.rs"
+  - "crates/nessa-sync-client/tests/protected/deadline_stream.rs"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/RecordReadOwnership.tla
@@ -136,7 +136,7 @@ their previous source revisions.
 
 ## Further reading
 
-[Source](../../../../crates/nessa-gateway/src/product/socket.rs) · [Related source](../../../../crates/nessa-gateway/src/product/record_read/dispatch.rs) · [Related tests](../../../../crates/nessa-client-core/tests/protected/deadline_stream.rs)
+[Source](../../../../crates/nessa-gateway/src/product/socket.rs) · [Related source](../../../../crates/nessa-gateway/src/product/record_read/dispatch.rs) · [Related tests](../../../../crates/nessa-sync-client/tests/protected/deadline_stream.rs)
 
 ## Bounded rule model
 

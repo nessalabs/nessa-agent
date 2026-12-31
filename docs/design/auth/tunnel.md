@@ -93,8 +93,8 @@ next handshake. The tunnel permit is what an open session holds.
 
 | Piece | What it does | Where |
 | --- | --- | --- |
-| Bridge | Joins a WebSocket to one end of a loopback TCP pair, both ways, until either side ends; pings every 20 s so Cloudflare's idle limit never closes a quiet session | `nessa-client-core` `tunnel`, used by both sides |
-| Tunnel leg | Opens `wss://name/native` and returns the loopback end, so everything after it is the same TCP stream a direct dial returns; raced after direct like the relay leg | `nessa-client-core` `tunnel`, `retained::race` |
+| Bridge | Joins a WebSocket to one end of a loopback TCP pair, both ways, until either side ends; pings every 20 s so Cloudflare's idle limit never closes a quiet session | `nessa-sync-client` `tunnel`, used by both sides |
+| Tunnel leg | Opens `wss://name/native` and returns the loopback end, so everything after it is the same TCP stream a direct dial returns; raced after direct like the relay leg | `nessa-sync-client` `tunnel`, `retained::race` |
 | Ingress | Listens on loopback only, checks the device secret before taking a tunnel permit, accepts the upgrade on `/native` only, and feeds the bridged socket to the native listener as `Accepted::Tunneled` | `nessa-server` `tunnel` |
 | Supervisor | Keeps any helper program running: starts it, waits for it to be ready, starts it again with a backoff, and takes it back across a gateway restart. It knows nothing about Cloudflare | shepherd's service mode and kept processes (`shepherd::ServiceSupervisor`, `KeptProcesses`), composed in `composition::tunnel` |
 | Cloudflare service | The one provider today: a pinned, digest-checked `cloudflared`, what it is run with, and how its metrics say it is ready and at which address. Another way to reach the gateway is another service behind the same supervisor | `nessa-server` `tunnel` |
@@ -139,7 +139,7 @@ a request on another route.
 
 ### Local two-process check
 
-Run `cargo test -p nessa-client-core --lib two_process_routes -- --nocapture`
+Run `cargo test -p nessa-sync-client --lib two_process_routes -- --nocapture`
 from the repository root. The test process hosts loopback TCP, relay protocol
 and WebSocket endpoints. A second copy of the test executable drives the real
 product connector with a synthetic pairing and a sign-in flag. Each case uses

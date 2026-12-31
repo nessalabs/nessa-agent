@@ -20,7 +20,7 @@ const timer = (viewId: string, clock: Partial<ViewClock>) =>
 const key = { name: "KEY", service: "Service", why: "To look" }
 
 describe("open views", () => {
-  it("[CHATVIEW-026|test|what-waits] only what the person can still act on waits", () => {
+  it("[CHATVIEW-029|test|what-waits] only what the person can still act on waits", () => {
     const waits: [AgentView, boolean][] = [
       [view("message", {}), true],
       [view("answered", { state: "answered" }), false],
@@ -42,7 +42,7 @@ describe("open views", () => {
       expect(waitsForPerson(one, 100), one.viewId).toBe(expected)
   })
 
-  it("[CHATVIEW-026|test|most-urgent-first] a rung timer leads, then the next to ring", () => {
+  it("[CHATVIEW-029|test|most-urgent-first] a rung timer leads, then the next to ring", () => {
     const views = [
       view("message", {}),
       timer("paused", { state: "paused", leftMs: 1 }),
@@ -59,7 +59,7 @@ describe("open views", () => {
     ])
   })
 
-  it("[CHATVIEW-026|test|no-flicker] a card half in view stays as it was", () => {
+  it("[CHATVIEW-029|test|no-flicker] a card half in view stays as it was", () => {
     for (const half of [0.21, 0.4, 0.59]) {
       expect(isInView(true, half)).toBe(true)
       expect(isInView(false, half)).toBe(false)

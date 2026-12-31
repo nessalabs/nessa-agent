@@ -7,10 +7,10 @@ summary: How a pass chooses a position, and which disagreements refuse the write
 parent: sync
 sourceRevision: "f2d721112a96beeb4b335314d56a90083acde9e9"
 sources:
-  - crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/sources.rs
-  - crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs
-  - crates/nessa-client-core/src/read_only_sync/infrastructure/cache/catalogue.rs
-  - crates/nessa-client-core/src/read_only_sync/domain/reset.rs
+  - crates/nessa-sync-client/src/read_only_sync/infrastructure/gateway/sources.rs
+  - crates/nessa-sync-client/src/read_only_sync/infrastructure/cache/records.rs
+  - crates/nessa-sync-client/src/read_only_sync/infrastructure/cache/catalogue.rs
+  - crates/nessa-sync-client/src/read_only_sync/domain/reset.rs
   - crates/nessa-session-view/src/read_scope.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/cursor.rs
   - src/desktop/workspace/model/revision.ts
@@ -95,4 +95,4 @@ The webhook cursor refuses a record whose position is not `expected_after + 1` (
 
 ## Further reading
 
-[Gateway source adapter](../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/sources.rs) · [Record apply](../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs) · [Desktop revisions](../../../../src/desktop/workspace/model/revision.ts)
+[Gateway source adapter](../../../../crates/nessa-sync-client/src/read_only_sync/infrastructure/gateway/sources.rs) · [Record apply](../../../../crates/nessa-sync-client/src/read_only_sync/infrastructure/cache/records.rs) · [Desktop revisions](../../../../src/desktop/workspace/model/revision.ts)

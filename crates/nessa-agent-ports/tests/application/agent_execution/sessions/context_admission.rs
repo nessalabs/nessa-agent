@@ -1,6 +1,7 @@
 //! Admission boundaries are checked on custom snapshots and semantic publication.
 use super::{terminal_prefix, validate};
 use crate::agent_execution::{
+    executions::{ExecutionEvent, ExecutionUpdate},
     providers::ProviderIdentity,
     sessions::{
         queued_turn,
@@ -9,7 +10,10 @@ use crate::agent_execution::{
         ProviderContext, SessionChange, StorageError,
     },
 };
-use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
+use nessa_agent_domain::agent_execution::{
+    questions::{AgentQuestion, AnswerOption, AnswerShape, Question, QuestionChoice, QuestionId},
+    sessions::ExecutionSessionId,
+};
 
 fn context(id: &str, watermark: usize) -> ProviderContext {
     ProviderContext::recorded_after(ExecutionSessionId::new(id).unwrap(), watermark)
@@ -197,4 +201,55 @@ fn queued_admission_prevents_context_clear_without_provider_observations() {
     let mut initial_pending = saved;
     initial_pending.provider_context = ProviderContext::Absent;
     assert_eq!(validate(&initial_pending), Ok(()));
+}
+
+#[test]
+fn spec_saved_006_an_answer_must_fit_the_question_it_answers() {
+    let id = || QuestionId::new("7").unwrap();
+    let option = |value: &str| AnswerOption::new(value, value, None).unwrap();
+    let day = Question::new(
+        "day",
+        "Which day?",
+        None,
+        AnswerShape::One,
+        vec![option("sat"), option("sun")],
+        None,
+        false,
+    )
+    .unwrap();
+    let asked = ExecutionUpdate::QuestionAsked {
+        id: id(),
+        question: AgentQuestion::new("Which day?", vec![day]).unwrap(),
+    };
+    let picked = |key: &str, values: &[&str], own_words: Option<&str>| {
+        let values = values.iter().map(|value| (*value).into()).collect();
+        Some(vec![QuestionChoice::new(
+            key,
+            values,
+            own_words.map(Into::into),
+        )
+        .unwrap()])
+    };
+    for (choices, fits) in [
+        (None, true),
+        (Some(vec![]), true),
+        (picked("day", &["sun"], None), true),
+        (picked("day", &["monday"], None), false),
+        (picked("day", &["sat", "sun"], None), false),
+        (picked("day", &[], Some("never")), false),
+        (picked("place", &["sun"], None), false),
+    ] {
+        let mut answered = turn("answered", text(), Vec::new());
+        let execution = answered.request.execution_id.clone();
+        answered.events = vec![
+            ExecutionEvent::new(execution.clone(), asked.clone()),
+            ExecutionEvent::new(
+                execution,
+                ExecutionUpdate::QuestionAnswered { id: id(), choices },
+            ),
+        ];
+        let saved = validate(&snapshot(vec![answered]));
+        assert_eq!(saved.is_ok(), fits, "{saved:?}");
+        assert!(fits || matches!(saved, Err(StorageError::Corrupt(_))));
+    }
 }

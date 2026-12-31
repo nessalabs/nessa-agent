@@ -1,6 +1,7 @@
 mod bytes;
 mod comments;
 mod folders;
+mod kept_pages;
 mod library;
 
 pub use bytes::MemoryBytes;
@@ -8,10 +9,10 @@ pub use bytes::MemoryBytes;
 use crate::application::{
     owner_text, ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite,
     AuditAction, AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten,
-    CommentsRead, FacetsBound, Folder, FolderAuditEntry, FolderWalk, LibraryFacet, LibraryWalk,
-    Linked, LinkedArtifact, ListedArtifact, ListedFolder, Marked, OpenedMark, Released,
-    RemovedArtifact, RepliesRead, RequestScope, UnlinkBy, VersionAsk, VersionDraft, WriteRequest,
-    WriteTarget, WritingChat, Written,
+    CommentsRead, FacetsBound, Folder, FolderAuditEntry, FolderWalk, Keeping, KeptPage,
+    LibraryFacet, LibraryWalk, Linked, LinkedArtifact, ListedArtifact, ListedFolder, Marked,
+    OpenedMark, PageKeep, Released, RemovedArtifact, RepliesRead, RequestScope, UnlinkBy,
+    VersionAsk, VersionDraft, WriteRequest, WriteTarget, WritingChat, Written,
 };
 use crate::application::{ArtifactRecords, RecordsError, StoredFile};
 use crate::domain::{
@@ -95,6 +96,7 @@ struct State {
     link_receipts: HashMap<ArtifactId, VecDeque<LinkAnswer>>,
     audit: Vec<AuditEntry>,
     opened: HashMap<(String, ArtifactId), u64>,
+    kept_pages: Vec<PageKeep>,
     comment_writes: Vec<(String, u64)>,
     folders: Folders,
 }
@@ -643,6 +645,7 @@ impl State {
         self.receipts.remove(&RequestScope::Artifact(id));
         self.link_receipts.remove(&id);
         self.opened.retain(|(_, artifact), _| artifact != &id);
+        self.kept_pages.retain(|kept| kept.artifact != id);
         self.keep(
             event,
             AuditAction::Deleted,
@@ -1132,6 +1135,19 @@ impl ArtifactRecords for MemoryRecords {
 
     async fn mark_opened(&self, mark: OpenedMark) -> Result<Marked, RecordsError> {
         self.state().mark_opened(&mark)
+    }
+
+    async fn keep_page(&self, keep: PageKeep) -> Result<Keeping, RecordsError> {
+        self.state().keep_page(keep)
+    }
+
+    async fn drop_page(&self, person: String, artifact: ArtifactId) -> Result<(), RecordsError> {
+        self.state().drop_page(&person, &artifact);
+        Ok(())
+    }
+
+    async fn kept_pages(&self, person: String) -> Result<Vec<KeptPage>, RecordsError> {
+        Ok(self.state().kept_pages(&person))
     }
 
     async fn published(

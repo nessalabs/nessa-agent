@@ -10,7 +10,7 @@ const ROOM = ".open-cards-room[data-open]"
 
 export default story(
   {
-    rule: "CHATVIEW-027",
+    rule: "CHATVIEW-030",
     scenario: "act-on-a-card-out-of-view",
     needs: ["world.local", "agent.mock", "world.window.chromium", "world.window.host"],
     world: { gateway: gateway.local(), agents: { kiro: mock.kiro() } },

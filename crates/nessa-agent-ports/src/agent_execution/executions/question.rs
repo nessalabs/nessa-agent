@@ -3,7 +3,7 @@
 
 use super::{ExecutionEvent, ExecutionUpdate};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_domain::agent_execution::questions::{AgentQuestion, QuestionId};
+use nessa_agent_domain::agent_execution::questions::{AgentQuestion, QuestionId, QuestionResponse};
 use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 
 /// An admitted ask's provider session, execution, identity and original contents.
@@ -72,13 +72,24 @@ impl AdmittedQuestion {
             },
         )
     }
-    /// Project closure of this ask, including after its execution has settled.
-    /// The adapter decides when closure occurs; this performs no state change or I/O.
-    pub fn closed_event(&self) -> ExecutionEvent {
+    /// Project how this ask ended, including after its execution has settled.
+    ///
+    /// An answer or a decline is [`ExecutionUpdate::QuestionAnswered`]; an ask
+    /// nobody answered is [`ExecutionUpdate::QuestionClosed`]. The adapter
+    /// decides when it ended; this performs no state change or I/O.
+    pub fn ended_event(&self, response: &QuestionResponse) -> ExecutionEvent {
+        let id = self.id.clone();
         ExecutionEvent::new(
             self.execution_id.clone(),
-            ExecutionUpdate::QuestionClosed {
-                id: self.id.clone(),
+            match response {
+                QuestionResponse::Answered(accepted) => ExecutionUpdate::QuestionAnswered {
+                    id,
+                    choices: Some(accepted.choices().to_vec()),
+                },
+                QuestionResponse::Declined => {
+                    ExecutionUpdate::QuestionAnswered { id, choices: None }
+                }
+                QuestionResponse::Cancelled(_) => ExecutionUpdate::QuestionClosed { id },
             },
         )
     }

@@ -272,6 +272,31 @@ body {
   border-radius: 9999px;
 }
 
+.nessa-kept-page-tab {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  padding: 4px 12px 12px;
+}
+
+.nessa-kept-page-letter {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+  color: var(--foreground);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.nessa-chrome [data-kind="file"] [data-slot="chat-tab-dot"] {
+  border-radius: 2px;
+}
+
 .nessa-update-tab-dot {
   display: block;
   width: 7px;
@@ -446,14 +471,17 @@ body {
 }
 
 .nessa-panel[data-compositor="layout"] [data-slot="pill-composer-row"] {
-  padding: 6px;
+  padding: var(--composer-row-inset, 6px);
   background-color: var(--card);
-  border: 1px solid transparent;
+  border: var(--composer-row-edge, 1px) solid transparent;
   border-radius: 999px;
   color: var(--card-foreground);
 }
 
-.nessa-panel[data-compositor="layout"] [data-slot="pill-composer"][data-generating] {
+.nessa-panel[data-compositor="layout"]
+  [data-slot="pill-composer"]:is([data-generating], :has(> .question-dock)) {
+  --composer-row-inset: 0px;
+  --composer-row-edge: 0px;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -546,7 +574,8 @@ body {
   [data-slot="pill-composer"][data-multiline]
   [data-slot="pill-composer-row"],
 .nessa-panel[data-compositor="layout"]
-  [data-slot="pill-composer"][data-generating][data-multiline] {
+  [data-slot="pill-composer"][data-generating][data-multiline],
+.nessa-panel[data-compositor="layout"] [data-slot="pill-composer"]:has(> .question-dock) {
   border-radius: var(--radius-3xl);
 }
 

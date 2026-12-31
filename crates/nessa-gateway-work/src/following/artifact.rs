@@ -68,7 +68,7 @@ impl FollowCheck for ArtifactFollowCheck {
     }
 }
 
-fn closed_to_not_read(closed: Closed) -> NotRead {
+pub(super) fn closed_to_not_read(closed: Closed) -> NotRead {
     match closed {
         Closed::NoChat => not_read(SessionErrorCode::SessionNotFound),
         Closed::OthersChat => not_admitted(SessionErrorCode::CapabilitiesRefused.as_str()),

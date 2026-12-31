@@ -22,7 +22,6 @@ use nessa_auth_pairing::{
     application::pairing::{ClientPendingStore, DeviceCredential, GatewayKeyStore, PairingStore},
     domain::pairing::TerminalCause,
 };
-use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::alerts::{
     application::{AlertChange, AlertKind, DeviceToken, PhoneAlerts, PushService, WantedAlerts},
@@ -30,6 +29,7 @@ use nessa_device_pairing::alerts::{
 };
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_server::app::dependencies::RuntimeDependencies;
+use nessa_sync_client::pairing::NativeEnrollmentClient;
 use serde_json::{json, Value};
 use std::{
     io::Write,

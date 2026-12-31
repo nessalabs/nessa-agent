@@ -77,7 +77,11 @@ impl GitWorktrees {
         Ok(false)
     }
 
-    async fn is_out_elsewhere(&self, project: &Path, branch: &str) -> Result<bool, AwayError> {
+    pub(super) async fn is_out_elsewhere(
+        &self,
+        project: &Path,
+        branch: &str,
+    ) -> Result<bool, AwayError> {
         let here = project.canonicalize().map_err(git_failed)?;
         let listed = words(["worktree", "list", "--porcelain", "-z"]);
         let listed = self.run(project, None, listed).await?;

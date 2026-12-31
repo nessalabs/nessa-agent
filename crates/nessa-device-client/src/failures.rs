@@ -11,8 +11,8 @@ use nessa_auth_pairing::{
     },
     domain::pairing::{IntroductionRefusal, PairingError},
 };
-use nessa_client_core::{pairing::NativeClientError, retained::ReadFailure};
 use nessa_protocol::pairing::wire::NativeWireError;
+use nessa_sync_client::{pairing::NativeClientError, retained::ReadFailure};
 use std::{
     error::Error,
     fmt::{Display, Formatter, Result as FormatResult},
@@ -430,13 +430,13 @@ pub enum NativePhoneFence {
     /// The receiver has a successful purge receipt.
     Purged,
 }
-impl From<nessa_client_core::retained::PhoneFence> for NativePhoneFence {
-    fn from(value: nessa_client_core::retained::PhoneFence) -> Self {
+impl From<nessa_sync_client::retained::PhoneFence> for NativePhoneFence {
+    fn from(value: nessa_sync_client::retained::PhoneFence) -> Self {
         match value {
-            nessa_client_core::retained::PhoneFence::Unbound => Self::Unbound,
-            nessa_client_core::retained::PhoneFence::Closed => Self::Closed,
-            nessa_client_core::retained::PhoneFence::Replaced => Self::Replaced,
-            nessa_client_core::retained::PhoneFence::Purged => Self::Purged,
+            nessa_sync_client::retained::PhoneFence::Unbound => Self::Unbound,
+            nessa_sync_client::retained::PhoneFence::Closed => Self::Closed,
+            nessa_sync_client::retained::PhoneFence::Replaced => Self::Replaced,
+            nessa_sync_client::retained::PhoneFence::Purged => Self::Purged,
         }
     }
 }

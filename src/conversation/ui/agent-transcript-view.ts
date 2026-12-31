@@ -27,6 +27,7 @@ export type AgentTurnContentView = {
   running?: boolean
   notice?: string
   skipped?: SkippedAsk
+  questionNotice?: string
 }
 function rawText(raw: JsonValue, key: string): string {
   if (raw === null || Array.isArray(raw) || typeof raw !== "object") return ""
@@ -47,6 +48,7 @@ function nullableRawText(raw: Record<string, JsonValue>, key: string): string | 
 function noticeContentKey(kind: string, id: string): string {
   if (kind === "hook") return `notice:hook:${id}`
   if (kind === "deadline") return `notice:deadline:${id}`
+  if (kind === "question") return `notice:question:${id}`
   return `notice:${id}`
 }
 function localNotice(
@@ -59,7 +61,8 @@ function localNotice(
   if (!Object.hasOwn(value, "id") || !Object.hasOwn(value, "text")) return undefined
   if (typeof value.id !== "string" || typeof value.text !== "string") return undefined
   const kind =
-    Object.hasOwn(value, "kind") && (value.kind === "hook" || value.kind === "deadline")
+    Object.hasOwn(value, "kind") &&
+    (value.kind === "hook" || value.kind === "deadline" || value.kind === "question")
       ? value.kind
       : "review"
   const skipped = Object.hasOwn(value, "skipped")
@@ -240,6 +243,7 @@ export function agentTurnView(
           key: noticeContentKey(notice.kind, notice.id),
           notice: notice.text,
           ...(notice.skipped ? { skipped: notice.skipped } : {}),
+          ...(notice.kind === "question" ? { questionNotice: notice.id } : {}),
         })
       }
     }

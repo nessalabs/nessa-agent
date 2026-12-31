@@ -19,8 +19,8 @@ use nessa_gateway_definitions::DefinitionsArea;
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_work::artifacts::{
     AppSaves, ArtifactDoor, Artifacts, ArtifactsArea, AskedRange, Closed, Contents, ContentsArea,
-    FilesArea, HeldBy, HeldFiles, NoRange, SavedArea, ServiceAppSaves, ServiceArtifacts,
-    ServiceContents,
+    FilesArea, HeldBy, HeldFiles, KeptPagesArea, NoRange, SavedArea, ServiceAppSaves,
+    ServiceArtifacts, ServiceContents,
 };
 use nessa_gateway_work::folders::{FoldersArea, Library, LibraryDoor, ServiceLibrary};
 use nessa_gateway_work::following::{
@@ -88,6 +88,10 @@ pub(super) fn work(
     };
     let files = FilesArea {
         files: Arc::new(ToFiles(FileAccess::over(product.clone()))),
+    };
+    let kept_pages = KeptPagesArea {
+        door: door.clone(),
+        artifacts: product.conversation.artifacts.clone(),
     };
     let folders = FoldersArea {
         door,
@@ -181,6 +185,7 @@ pub(super) fn work(
     let routes = folders
         .routes()
         .join(artifacts.routes())
+        .join(kept_pages.routes())
         .join(contents.routes())
         .join(files.routes())
         .join(saved.routes())
