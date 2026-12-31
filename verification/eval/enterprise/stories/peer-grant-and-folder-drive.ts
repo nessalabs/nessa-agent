@@ -156,7 +156,7 @@ export default story(
     const binary = join(repoRoot, "target/debug/examples/read_only_sync")
     assert.ok(
       existsSync(binary),
-      `build peer example first (cargo build -p nessa-client-core --example read_only_sync): ${binary}`,
+      `build peer example first (cargo build -p nessa-sync-client --example read_only_sync): ${binary}`,
     )
 
     assert.ok(world.gateway, "world has a gateway")

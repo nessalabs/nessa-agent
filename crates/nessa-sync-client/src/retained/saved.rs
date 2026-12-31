@@ -104,7 +104,7 @@ pub enum RetainedTranscript {
 /// this snapshot's saved progress.
 ///
 /// ```compile_fail
-/// use nessa_client_core::retained::RetainedTranscript;
+/// use nessa_sync_client::retained::RetainedTranscript;
 /// fn alter(evidence: RetainedTranscript) {
 ///     if let RetainedTranscript::Retained(mut snapshot) = evidence {
 ///         snapshot.view().messages.clear();

@@ -8,7 +8,7 @@ use nessa_auth_pairing::application::pairing::{
     OwnerPhoneAdoption, OwnerPhoneAdoptionFailure, OwnerPhoneAdoptionPhase,
     OwnerPhoneEnrollmentKind,
 };
-use nessa_client_core::{
+use nessa_sync_client::{
     pairing::{
         OwnerPhoneRecovered, OwnerPhoneRecoveryFailure, OwnerPhoneSettlement,
         OwnerPhoneSettlementFailure,

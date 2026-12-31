@@ -10,7 +10,7 @@ crate-type = ["rlib", "cdylib", "staticlib"]
 [features]
 bindgen = ["uniffi/cli"]
 # Rust opt-in by trusted host composition; this feature alone adds no foreign exports.
-joined-record-pilot = ["nessa-client-core/joined-record-pilot"]
+joined-record-pilot = ["nessa-sync-client/joined-record-pilot"]
 joined-record-app = ["joined-record-pilot"]
 # Separate library for the disposable Swift verifier. Never selected by the package builder.
 joined-record-verifier = ["joined-record-pilot"]
@@ -25,7 +25,7 @@ nessa-contract-desk = { path = "../nessa-contract-desk" }
 nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-timer = { path = "../nessa-timer" }
-nessa-client-core = { path = "../nessa-client-core", default-features = false }
+nessa-sync-client = { path = "../nessa-sync-client", default-features = false }
 nessa-auth-pairing = { path = "../nessa-auth-pairing" }
 nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-cloud-client = { path = "../nessa-cloud-client", features = ["http"] }

@@ -16,7 +16,7 @@ sources:
   - crates/nessa-auth-adapters/src/local/registry/pairing/discovery.rs
   - crates/nessa-server/src/composition/peer_discovery.rs
   - crates/nessa-server/tests/composition/peer_reading.rs
-  - crates/nessa-client-core/src/pairing/client.rs
+  - crates/nessa-sync-client/src/pairing/client.rs
   - crates/nessa-device-pairing/src/infrastructure/connection.rs
   - crates/nessa-protocol/src/pairing/wire/mod.rs
   - docs/design/auth/peer-gateways.md

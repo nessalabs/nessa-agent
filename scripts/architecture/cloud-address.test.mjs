@@ -29,7 +29,7 @@ test("what calls the service through the client never sends by itself", () => {
   const sends = "let answer = reqwest::Client::new();"
   assert.equal(found(publish, sends), 1)
   const cloud = "crates/nessa-gateway-cloud/src/nessa_cloud"
-  assert.equal(found("crates/nessa-client-core/src/nessa_cloud/calls.rs", sends), 1)
+  assert.equal(found("crates/nessa-sync-client/src/nessa_cloud/calls.rs", sends), 1)
   assert.equal(found(publish, "TcpStream::connect(to)"), 1)
   const page = "crates/nessa-gateway-cloud/src/methods/somewhere.rs"
   const route = "use nessa_cloud_contract::{Account, READ_ACCOUNT};"

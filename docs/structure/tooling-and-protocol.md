@@ -384,7 +384,7 @@ platform-independent `gateway-contract` job with bare Node and Cargo.
 `scripts/architecture/database-free-crates.mjs`, run by the same check, asks
 Cargo about nessa-session-records alone and refuses a database, one of our I/O
 tools or an adapter anywhere below it. It also refuses the session store
-anywhere below nessa-client-core.
+anywhere below nessa-sync-client.
 
 ### New-context layout from day one
 
@@ -630,8 +630,8 @@ everyone, and `connectWindow` for our own windows, which adds what only they use
 
 ### Device client core
 
-`crates/nessa-client-core` owns native device enrollment and retained sync.
-Its [module map](../../crates/nessa-client-core/README.md) connects the pairing
+`crates/nessa-sync-client` owns native device enrollment and retained sync.
+Its [module map](../../crates/nessa-sync-client/README.md) connects the pairing
 client, `read_only_sync` layers, executable composition, and matching tests.
 The gateway links this crate without its `cli` feature, which holds the
 example's command line and the retained-sync composition behind it; gateway
@@ -673,8 +673,8 @@ application and the desktop saved-tabs caller are later.
 
 ### Retained read-only example
 
-`crates/nessa-client-core/examples/read_only_sync.rs` starts the standalone example
-through `crates/nessa-client-core/src/composition/mod.rs`. Its `profile.rs` child admits the
+`crates/nessa-sync-client/examples/read_only_sync.rs` starts the standalone example
+through `crates/nessa-sync-client/src/composition/mod.rs`. Its `profile.rs` child admits the
 bounded private profile and opens the device's private enrollment state; its
 `device.rs` child pairs and reads the pinned enrollment status. Its `online.rs`
 child admits each run by that status, composes the protected native session's
@@ -684,7 +684,7 @@ driver and cache to the session port of `application/follow.rs`, the bounded
 loop of one `sessions.followView`, whose newest view the session keeps in
 `infrastructure/gateway/view_follow.rs` and whose lines
 `entrypoint/follow.rs` writes.
-Paths in this module map are relative to `crates/nessa-client-core/src/` unless
+Paths in this module map are relative to `crates/nessa-sync-client/src/` unless
 a crate is named. The `read_only_sync/entrypoint/`
 owns argument parsing and JSON output; its `online.rs` presents separate captured
 checks, confirmed durable progress, transport and core/cache refusal evidence; `online/causes.rs` owns their sanitized
@@ -698,7 +698,7 @@ checkpoints, pending physical records and their atomic progress. Offline
 transcript views use the shared bounded passive projection,
 `nessa_projection::projection`; `infrastructure/cache/purge.rs` deletes a receiver's rows with the
 receipt that fences it. Cache/command evidence lives under
-`crates/nessa-client-core/tests/read_only_sync/infrastructure/`; the [example design](../design/read-only-sync-example.md)
+`crates/nessa-sync-client/tests/read_only_sync/infrastructure/`; the [example design](../design/read-only-sync-example.md)
 names ordering and resource evidence. Real paired-credential client/gateway
 process, restart, output loss and authority-order evidence lives under
 `crates/nessa-server/tests/composition/read_only_online.rs`, with canonical gateway provisioning and
@@ -712,10 +712,10 @@ committed reads separately check incremental/full parity. The public core follow
 command resumes the rich prefix through passes woken by followed views. Independent native
 core processes compare retained views,
 progress, live suffixes and deletion after restart. Pure parser
-and JSON presentation evidence lives under `crates/nessa-client-core/tests/read_only_sync/entrypoint/`,
-the status decision's and the follow loop's under `crates/nessa-client-core/tests/read_only_sync/application/`,
-the session's follow evidence in `crates/nessa-client-core/tests/read_only_sync/gateway/session/follow_view.rs`, and the
-code-line reader's in `crates/nessa-client-core/tests/composition/read_only_device.rs`.
+and JSON presentation evidence lives under `crates/nessa-sync-client/tests/read_only_sync/entrypoint/`,
+the status decision's and the follow loop's under `crates/nessa-sync-client/tests/read_only_sync/application/`,
+the session's follow evidence in `crates/nessa-sync-client/tests/read_only_sync/gateway/session/follow_view.rs`, and the
+code-line reader's in `crates/nessa-sync-client/tests/composition/read_only_device.rs`.
 The five-mode saved-output race is in the client's
 `tests/read_only_sync/infrastructure/saved_output.rs`, beside the private cache
 hook and production formatter; the gateway retains a real public-API saved-output
@@ -730,7 +730,7 @@ against a real `nessa server` and real client processes and reports timings and
 bytes on the wire as JSON. [Two-window chat latency](../design/multiplayer-latency.md)
 records measured send-to-paint times on the owner and retained routes. `CHATSPEED-001`
 times the owner route. `ENTLOAD-002` checks that two windows stay in step.
-`crates/nessa-client-core/examples/weak_link_measure.rs` prints the #262 schedule
+`crates/nessa-sync-client/examples/weak_link_measure.rs` prints the #262 schedule
 report. `read_only_sync/domain/link.rs` decides who may copy; `read_only_sync/application/link.rs`
 runs one page only after that decision. The example copies the records of
 a session saved in a real store into the private cache, unpaced and at 8,000 payload bytes per second,

@@ -12,13 +12,13 @@ use nessa_auth_pairing::{
     },
     domain::pairing::{ConsentClass, InvitationId, PublicIntent},
 };
-use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
 use nessa_device_pairing::infrastructure::{
     NativeConnectionFailure, NativeEnrollmentConnections, PairingRuntimeError,
     RegisteredInvitation, RegistrationError, RegistrationWorker,
 };
 use nessa_protocol::pairing::{socket::NativeWakeCause, wire::NativePairingStatus};
 use nessa_server::app::dependencies::RuntimeDependencies;
+use nessa_sync_client::pairing::{NativeClientError, NativeEnrollmentClient};
 use std::{
     net::TcpStream,
     path::Path,

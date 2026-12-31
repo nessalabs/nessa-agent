@@ -4,7 +4,7 @@ The one bounded fold of a conversation's committed SDK records into the view
 the gateway answers `sessions.get` with and a device shows offline.
 
 ```text
-nessa-server ──▶ nessa-projection ◀── nessa-client-core
+nessa-server ──▶ nessa-projection ◀── nessa-sync-client
                    │          │
                    ▼          ▼
       nessa-session-view   nessa-agent-ports, nessa-agent-domain

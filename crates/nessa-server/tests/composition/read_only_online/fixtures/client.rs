@@ -3,7 +3,6 @@ use nessa_auth_pairing::{
     adapters::pairing::{FilePairingState, GatewayTrust, NativeIdentity, NativeTransport},
     application::pairing::ClientPendingStore,
 };
-use nessa_client_core::composition;
 use nessa_product_values::{
     limits::{PRODUCT_HANDSHAKE_METHOD, PRODUCT_VERSION},
     shapes::{
@@ -16,6 +15,7 @@ use nessa_protocol::pairing::{
     EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES,
 };
 use nessa_protocol::product::passive_read::encode_request;
+use nessa_sync_client::composition;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::VecDeque;

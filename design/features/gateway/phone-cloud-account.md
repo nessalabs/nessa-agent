@@ -61,7 +61,7 @@ itself.
 ## Verification
 
 - State and model: [A phone's sign-in to Nessa Cloud](../../../docs/state/services/gateway/phone-cloud-account.md), with controls that break each rule.
-- `crates/nessa-client-core/tests/nessa_cloud/`: every rule over the client's stand-in service. `orders.rs` runs every order of the steps on the pure record.
+- `crates/nessa-sync-client/tests/nessa_cloud/`: every rule over the client's stand-in service. `orders.rs` runs every order of the steps on the pure record.
 - `crates/nessa-device-client/tests/cloud/account.rs`: the object Swift calls, over the same stand-in.
 - `crates/nessa-cloud-sealing/tests/introduction.rs`: what the introduction's signature binds, and its exact bytes, which phones and computers of different versions share.
 - `crates/nessa-gateway-cloud/tests/nessa_cloud/device_introduction.rs` and `crates/nessa-server/tests/device_pairing/device_introduction.rs` for NDEV-064 to NDEV-067.

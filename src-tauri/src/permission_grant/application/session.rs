@@ -1,12 +1,13 @@
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::Duration;
 
 use crate::permission_grant::application::ports::{
     DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, PermissionProbe,
-    Scheduler, ShownView, SystemSettings,
+    Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
 };
 use nessa_permission_grant_core::{
-    view, Attempt, Effect, Event, GrantGuide, Guide, Hand, Permission, Point,
+    view, AllowedBy, Attempt, Effect, Event, GrantGuide, Guide, Hand, Permission, Point,
+    TakesEffect,
 };
 
 pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(33);
@@ -17,12 +18,18 @@ struct Shown {
     guide: GrantGuide,
     view: ShownView,
     settings_misses: (Attempt, u32),
+    added: Vec<Permission>,
+    cleared: Vec<Permission>,
+    clearing: Vec<Permission>,
+    request: u64,
 }
 
 pub(crate) struct GrantSession {
     shown: Mutex<Shown>,
+    clear_ended: Condvar,
     probe: Arc<dyn PermissionProbe>,
     settings: Arc<dyn SystemSettings>,
+    records: Arc<dyn SystemRecords>,
     surface: Arc<dyn GuideSurface>,
     scheduler: Arc<dyn Scheduler>,
     me: Weak<GrantSession>,
@@ -32,6 +39,7 @@ impl GrantSession {
     pub(crate) fn new(
         probe: Arc<dyn PermissionProbe>,
         settings: Arc<dyn SystemSettings>,
+        records: Arc<dyn SystemRecords>,
         surface: Arc<dyn GuideSurface>,
         scheduler: Arc<dyn Scheduler>,
     ) -> Arc<Self> {
@@ -43,9 +51,15 @@ impl GrantSession {
                     view: None,
                 },
                 settings_misses: (Attempt::default(), 0),
+                added: Vec::new(),
+                cleared: Vec::new(),
+                clearing: Vec::new(),
+                request: 0,
             }),
+            clear_ended: Condvar::new(),
             probe,
             settings,
+            records,
             surface,
             scheduler,
             me: me.clone(),
@@ -53,7 +67,15 @@ impl GrantSession {
     }
 
     pub(crate) fn status(&self, permission: Permission) -> GrantStatus {
-        self.probe.status(permission)
+        let status = self.probe.status(permission);
+        let reopens = status == GrantStatus::NotGranted
+            && permission.takes_effect() == TakesEffect::AfterRelaunch
+            && self.lock().added.contains(&permission);
+        if reopens {
+            GrantStatus::AfterReopening
+        } else {
+            status
+        }
     }
 
     pub(crate) fn view(&self) -> ShownView {
@@ -66,20 +88,81 @@ impl GrantSession {
     }
 
     pub(crate) fn open(&self, permission: Permission) -> GrantStatus {
-        let status = self.probe.status(permission);
+        let request = self.request();
+        let status = self.status(permission);
         if status == GrantStatus::NotApplicable {
             return status;
         }
-        self.dispatch(Event::Open {
+        if status == GrantStatus::NotGranted && self.begins_clearing(permission) {
+            tracing::info!(
+                target: "nessa.permission_grant",
+                permission = permission.id(),
+                "a person asked to allow this again; its unused entry is cleared first"
+            );
+            self.records.forget(permission);
+            self.lock().clearing.retain(|each| *each != permission);
+            self.clear_ended.notify_all();
+        }
+        if status == GrantStatus::NotGranted && permission.allowed_by() == AllowedBy::Prompt {
+            return self.prompt(permission, request);
+        }
+        let event = Event::Open {
             permission,
             already_granted: status == GrantStatus::Granted,
             screen: self.settings.home_screen(),
-        });
+        };
+        self.dispatch_for(request, event);
         status
     }
 
+    fn request(&self) -> u64 {
+        let mut shown = self.lock();
+        shown.request += 1;
+        shown.request
+    }
+
+    fn begins_clearing(&self, permission: Permission) -> bool {
+        let mut shown = self
+            .clear_ended
+            .wait_while(self.lock(), |shown| shown.clearing.contains(&permission))
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let is_first = !shown.cleared.contains(&permission);
+        if is_first {
+            shown.cleared.push(permission);
+            shown.clearing.push(permission);
+        }
+        is_first
+    }
+
+    fn prompt(&self, permission: Permission, request: u64) -> GrantStatus {
+        if !self.dispatch_for(request, Event::Close) {
+            return self.probe.status(permission);
+        }
+        match self.records.prompt(permission) {
+            Prompted::Allowed | Prompted::Refused => {}
+            Prompted::NotAsked => {
+                if self.lock().request == request {
+                    self.open_settings(permission);
+                }
+            }
+        }
+        self.probe.status(permission)
+    }
+
+    fn open_settings(&self, permission: Permission) {
+        if let Err(failure) = self.settings.open(permission) {
+            tracing::warn!(
+                target: "nessa.permission_grant",
+                permission = permission.id(),
+                ?failure,
+                "could not open System Settings"
+            );
+        }
+    }
+
     pub(crate) fn close(&self) {
-        self.dispatch(Event::Close);
+        let request = self.request();
+        self.dispatch_for(request, Event::Close);
     }
 
     pub(crate) fn drag(
@@ -163,11 +246,29 @@ impl GrantSession {
     }
 
     fn dispatch(&self, event: Event) {
+        let shown = self.lock();
+        self.apply(shown, event);
+    }
+
+    fn dispatch_for(&self, request: u64, event: Event) -> bool {
+        let shown = self.lock();
+        let is_latest = shown.request == request;
+        if is_latest {
+            self.apply(shown, event);
+        }
+        is_latest
+    }
+
+    fn apply(&self, mut shown: std::sync::MutexGuard<'_, Shown>, event: Event) {
         let effects = {
-            let mut shown = self.lock();
             let (guide, effects) = shown.guide.apply(event);
             let next = view(guide.guide());
             shown.guide = guide;
+            if let Guide::Guiding(guiding) = guide.guide() {
+                if guiding.hand == Hand::Dropped && !shown.added.contains(&guiding.permission) {
+                    shown.added.push(guiding.permission);
+                }
+            }
             if next != shown.view.view {
                 shown.view = ShownView {
                     revision: shown.view.revision + 1,
@@ -175,6 +276,7 @@ impl GrantSession {
                 };
                 self.surface.show(shown.view);
             }
+            drop(shown);
             effects
         };
         for effect in effects {
@@ -184,16 +286,7 @@ impl GrantSession {
 
     fn run(&self, effect: Effect) {
         match effect {
-            Effect::OpenSettings { permission, .. } => {
-                if let Err(failure) = self.settings.open(permission) {
-                    tracing::warn!(
-                        target: "nessa.permission_grant",
-                        permission = permission.id(),
-                        ?failure,
-                        "could not open System Settings"
-                    );
-                }
-            }
+            Effect::OpenSettings { permission, .. } => self.open_settings(permission),
             Effect::Watch { attempt } => {
                 let me = self.me.clone();
                 self.scheduler.every(
@@ -244,7 +337,8 @@ mod tests {
     use super::GrantSession;
     use crate::permission_grant::application::ports::{
         DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface,
-        PermissionProbe, Scheduler, SettingsFailure, ShownView, SystemSettings,
+        PermissionProbe, Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords,
+        SystemSettings,
     };
     use nessa_permission_grant_core::{
         samples, Guide, GuideView, Permission, Point, Rect, SettingsWindow, Stage, Target,
@@ -279,6 +373,40 @@ mod tests {
 
         fn home_screen(&self) -> Rect {
             Rect::new(0.0, 25.0, 1512.0, 920.0)
+        }
+    }
+
+    struct FakeRecords {
+        forgotten: Mutex<Vec<Permission>>,
+        prompted: Mutex<Vec<Permission>>,
+        answer: Mutex<Prompted>,
+        probe: Arc<FakeProbe>,
+        meanwhile: Mutex<Option<Once>>,
+    }
+
+    impl FakeRecords {
+        fn wait(&self) {
+            let meanwhile = self.meanwhile.lock().unwrap().take();
+            if let Some(meanwhile) = meanwhile {
+                meanwhile();
+            }
+        }
+    }
+
+    impl SystemRecords for FakeRecords {
+        fn forget(&self, permission: Permission) {
+            self.forgotten.lock().unwrap().push(permission);
+            self.wait();
+        }
+
+        fn prompt(&self, permission: Permission) -> Prompted {
+            self.prompted.lock().unwrap().push(permission);
+            self.wait();
+            let answer = *self.answer.lock().unwrap();
+            if answer == Prompted::Allowed {
+                *self.probe.0.lock().unwrap() = GrantStatus::Granted;
+            }
+            answer
         }
     }
 
@@ -336,6 +464,7 @@ mod tests {
     struct World {
         probe: Arc<FakeProbe>,
         settings: Arc<FakeSettings>,
+        records: Arc<FakeRecords>,
         surface: Arc<FakeSurface>,
         scheduler: Arc<ManualScheduler>,
         session: Arc<GrantSession>,
@@ -348,17 +477,26 @@ mod tests {
             window: Mutex::new(None),
             refuse: AtomicBool::new(false),
         });
+        let records = Arc::new(FakeRecords {
+            forgotten: Mutex::new(Vec::new()),
+            prompted: Mutex::new(Vec::new()),
+            answer: Mutex::new(Prompted::Refused),
+            probe: probe.clone(),
+            meanwhile: Mutex::new(None),
+        });
         let surface = Arc::new(FakeSurface::default());
         let scheduler = Arc::new(ManualScheduler::default());
         let session = GrantSession::new(
             probe.clone(),
             settings.clone(),
+            records.clone(),
             surface.clone(),
             scheduler.clone(),
         );
         World {
             probe,
             settings,
+            records,
             surface,
             scheduler,
             session,
@@ -400,6 +538,159 @@ mod tests {
         assert!(world.settings.opened.lock().unwrap().is_empty());
         assert!(world.surface.0.lock().unwrap().is_empty());
         assert_eq!(world.session.guide().guide(), Guide::Closed);
+    }
+
+    #[test]
+    fn spec_permgrant_008_allowing_clears_an_entry_macos_no_longer_honours() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        assert_eq!(
+            *world.records.forgotten.lock().unwrap(),
+            vec![samples::ACCESSIBILITY]
+        );
+        assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
+    }
+
+    #[test]
+    fn spec_permgrant_008_an_entry_is_cleared_once_in_a_run_and_never_when_it_works() {
+        let granted = world(GrantStatus::Granted);
+        granted.session.open(samples::ACCESSIBILITY);
+        assert!(granted.records.forgotten.lock().unwrap().is_empty());
+
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::SCREEN_RECORDING);
+        world.session.open(samples::SCREEN_RECORDING);
+        world.session.open(samples::ACCESSIBILITY);
+        assert_eq!(
+            *world.records.forgotten.lock().unwrap(),
+            vec![samples::SCREEN_RECORDING, samples::ACCESSIBILITY]
+        );
+    }
+
+    fn meanwhile(world: &World, act: impl FnOnce(&GrantSession) + Send + 'static) {
+        let session = world.session.clone();
+        *world.records.meanwhile.lock().unwrap() = Some(Box::new(move || act(&session)));
+    }
+
+    #[test]
+    fn spec_permgrant_011_a_newer_request_wins_over_one_still_clearing() {
+        for older in [samples::SCREEN_RECORDING, samples::MICROPHONE] {
+            let world = world(GrantStatus::NotGranted);
+            meanwhile(&world, |session| {
+                session.open(samples::ACCESSIBILITY);
+            });
+            world.session.open(older);
+            assert_eq!(last(&world).unwrap().permission, samples::ACCESSIBILITY);
+            assert_eq!(
+                *world.settings.opened.lock().unwrap(),
+                vec![samples::ACCESSIBILITY]
+            );
+            assert!(world.records.prompted.lock().unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn spec_permgrant_011_closing_ends_a_request_still_clearing() {
+        let world = world(GrantStatus::NotGranted);
+        meanwhile(&world, GrantSession::close);
+        world.session.open(samples::ACCESSIBILITY);
+        assert_eq!(world.session.guide().guide(), Guide::Closed);
+        assert!(world.settings.opened.lock().unwrap().is_empty());
+        world.session.open(samples::ACCESSIBILITY);
+        assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
+    }
+
+    #[test]
+    fn spec_permgrant_011_a_repeated_request_waits_for_the_clearing_it_overlaps() {
+        let world = world(GrantStatus::NotGranted);
+        let (again, repeated) = std::sync::mpsc::channel();
+        let settings = world.settings.clone();
+        let session = world.session.clone();
+        meanwhile(&world, move |_| {
+            again
+                .send(std::thread::spawn(move || {
+                    session.open(samples::ACCESSIBILITY)
+                }))
+                .unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+            assert!(settings.opened.lock().unwrap().is_empty());
+        });
+        world.session.open(samples::ACCESSIBILITY);
+        repeated.recv().unwrap().join().unwrap();
+        assert_eq!(
+            *world.settings.opened.lock().unwrap(),
+            vec![samples::ACCESSIBILITY]
+        );
+        assert_eq!(world.records.forgotten.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn spec_permgrant_011_a_newer_request_wins_over_one_still_prompting() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::MICROPHONE);
+        *world.records.answer.lock().unwrap() = Prompted::NotAsked;
+        meanwhile(&world, |session| {
+            session.open(samples::ACCESSIBILITY);
+        });
+        world.session.open(samples::MICROPHONE);
+        assert_eq!(
+            *world.settings.opened.lock().unwrap(),
+            vec![samples::ACCESSIBILITY]
+        );
+    }
+
+    #[test]
+    fn spec_permgrant_010_what_counts_after_reopening_says_so_once_added() {
+        for (permission, expected) in [
+            (samples::SCREEN_RECORDING, GrantStatus::AfterReopening),
+            (samples::ACCESSIBILITY, GrantStatus::NotGranted),
+        ] {
+            let world = world(GrantStatus::NotGranted);
+            world.session.open(permission);
+            assert_eq!(world.session.status(permission), GrantStatus::NotGranted);
+            *world.settings.window.lock().unwrap() = Some(WINDOW);
+            world.scheduler.tick();
+            let attempt = world.session.begin_drag().unwrap();
+            world
+                .session
+                .drag_ended(attempt, Some(Point { x: 700.0, y: 400.0 }));
+            assert_eq!(world.session.status(permission), expected);
+            *world.probe.0.lock().unwrap() = GrantStatus::Granted;
+            assert_eq!(world.session.status(permission), GrantStatus::Granted);
+        }
+    }
+
+    #[test]
+    fn spec_permgrant_009_a_prompted_permission_asks_without_a_guide() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        world.settings.opened.lock().unwrap().clear();
+        assert_eq!(
+            world.session.open(samples::MICROPHONE),
+            GrantStatus::NotGranted
+        );
+        assert_eq!(world.session.guide().guide(), Guide::Closed);
+        assert!(world.settings.opened.lock().unwrap().is_empty());
+        *world.records.answer.lock().unwrap() = Prompted::Allowed;
+        assert_eq!(
+            world.session.open(samples::MICROPHONE),
+            GrantStatus::Granted
+        );
+        assert_eq!(world.records.prompted.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn spec_permgrant_009_a_prompt_macos_will_not_show_opens_the_list() {
+        let world = world(GrantStatus::NotGranted);
+        *world.records.answer.lock().unwrap() = Prompted::NotAsked;
+        assert_eq!(
+            world.session.open(samples::MICROPHONE),
+            GrantStatus::NotGranted
+        );
+        assert_eq!(
+            *world.settings.opened.lock().unwrap(),
+            vec![samples::MICROPHONE]
+        );
     }
 
     #[test]

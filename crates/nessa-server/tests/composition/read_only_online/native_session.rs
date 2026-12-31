@@ -3,13 +3,13 @@ mod clock;
 use super::fixtures::{Gateway, Setup};
 use clock::{watched, ManualClock};
 use nessa_auth_pairing::domain::pairing::ConsentClass;
-use nessa_client_core::{
-    pairing::NativeClientError,
-    retained::{PhoneFence, ReadFailure, ReadStop, RetainedTranscript},
-};
 use nessa_device_client::{NativeSession, SessionFailure};
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_session_view::domain::ConversationId;
+use nessa_sync_client::{
+    pairing::NativeClientError,
+    retained::{PhoneFence, ReadFailure, ReadStop, RetainedTranscript},
+};
 use serde_json::Value;
 use std::{ffi::OsStr, net::SocketAddr, path::Path, process::Command, sync::Arc};
 use uuid::Uuid;

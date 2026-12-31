@@ -1,5 +1,5 @@
 {
-  "description": "What a hosted client makes of provider answers that refuse (or do not refuse) the app's redirect URI across callback query parameters, authorization_code token exchange, and authorize endpoint probes. Both @nessa/client and nessa-client-core run every row in their tests.",
+  "description": "What a hosted client makes of provider answers that refuse (or do not refuse) the app's redirect URI across callback query parameters, authorization_code token exchange, and authorize endpoint probes. Both @nessa/client and nessa-sync-client run every row in their tests.",
   "message": "This organization's sign-in doesn't accept this app's return address.",
   "callback": [
     {

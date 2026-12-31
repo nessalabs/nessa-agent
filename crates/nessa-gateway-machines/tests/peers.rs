@@ -4,7 +4,6 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use nessa_auth_pairing::{adapters::pairing::ManualCode, domain::pairing::DeviceKey};
 use nessa_auth_ports::domain::PrincipalId;
-use nessa_client_core::retained::FollowRule;
 use nessa_contract_machines::methods::{
     PeerGatewaysAdd, PeerGatewaysList, PeerGatewaysRemove, PeerGatewaysSetCopied,
     PeerGatewaysSetRelay,
@@ -14,6 +13,7 @@ use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_machines::{OwnersPeers, PeersArea};
 use nessa_peer_gateways::infrastructure::{FollowChoice, PeerEntry, PeerError, PeerSync};
 use nessa_protocol::relay::RelayAddress;
+use nessa_sync_client::retained::FollowRule;
 use serde_json::{json, Value};
 
 struct Peers {

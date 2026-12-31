@@ -13,10 +13,10 @@ sources:
   - crates/nessa-session-store/src/record_changes.rs
   - crates/nessa-gateway/src/product/record_read/dispatch.rs
   - crates/nessa-conversation/src/application/record_read/read.rs
-  - crates/nessa-client-core/src/read_only_sync/application/driver.rs
-  - crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/sources.rs
-  - crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs
-  - crates/nessa-client-core/src/read_only_sync/application/follow.rs
+  - crates/nessa-sync-client/src/read_only_sync/application/driver.rs
+  - crates/nessa-sync-client/src/read_only_sync/infrastructure/gateway/sources.rs
+  - crates/nessa-sync-client/src/read_only_sync/infrastructure/cache/records.rs
+  - crates/nessa-sync-client/src/read_only_sync/application/follow.rs
   - crates/nessa-peer-gateways/src/infrastructure/poller.rs
   - crates/nessa-server/src/composition/native_pairing.rs
   - crates/nessa-conversation/src/application/live_changes.rs
@@ -110,4 +110,4 @@ Catalogue revisions, desktop summary revisions, and webhook outbox positions mov
 
 ## Further reading
 
-[Record writer](../../../../crates/nessa-session-store/src/record_writer.rs) · [Follower driver](../../../../crates/nessa-client-core/src/read_only_sync/application/driver.rs) · [Gateway record source adapter](../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/sources.rs)
+[Record writer](../../../../crates/nessa-session-store/src/record_writer.rs) · [Follower driver](../../../../crates/nessa-sync-client/src/read_only_sync/application/driver.rs) · [Gateway record source adapter](../../../../crates/nessa-sync-client/src/read_only_sync/infrastructure/gateway/sources.rs)

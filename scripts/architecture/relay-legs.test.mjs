@@ -31,7 +31,7 @@ test("a reader frame built anywhere or imported by name is refused", () => {
 test("measuring a Connect frame's size is no leg", () => {
   assert.deepEqual(
     relayLegViolations(
-      "crates/nessa-client-core/src/x.rs",
+      "crates/nessa-sync-client/src/x.rs",
       "const N: usize = RelayFrame::Connect { key: [0; 32] }.encode().len();",
     ),
     [],
@@ -65,7 +65,7 @@ test("the shared join and test code may write it", () => {
 test("a test module inside a product file may write it", () => {
   const source = `fn product() {}\n#[cfg(test)]\nmod tests {\n  ${writes}\n}\n`
   assert.deepEqual(
-    relayLegViolations("crates/nessa-client-core/src/retained/joined_status.rs", source),
+    relayLegViolations("crates/nessa-sync-client/src/retained/joined_status.rs", source),
     [],
   )
 })

@@ -27,7 +27,6 @@ use nessa_auth_pairing::{
     application::pairing::{DeviceConnectionProof, PairingStoreError, PairingWorkerFault},
     domain::pairing::{DeviceKey, OwnerPhoneRequest},
 };
-use nessa_client_core::retained::TranscriptAdvanced;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::alerts::application::PhoneAlerts;
 use nessa_device_pairing::application::{Announced, LinkingAnnouncement, LinkingAnnouncer};
@@ -48,6 +47,7 @@ use nessa_peer_gateways::infrastructure::{
 };
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_session_view::fence_capture::FenceCapture;
+use nessa_sync_client::retained::TranscriptAdvanced;
 use std::{
     io::{ErrorKind, Result as IoResult},
     net::{IpAddr, SocketAddr},

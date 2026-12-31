@@ -14,7 +14,7 @@ export const PORTABLE_RUST_PACKAGES = Object.freeze([
   "nessa-product-values",
   ...CONTRACT_CRATES,
   "nessa-product-codecs",
-  "nessa-client-core",
+  "nessa-sync-client",
   "nessa-device-client",
   ...SDK_CRATES,
   "nessa-auth",
@@ -41,7 +41,7 @@ const ONE_END_ONLY = Object.freeze([
 ])
 
 export const PACKAGE_DENYLISTS = Object.freeze({
-  "nessa-client-core": Object.freeze([
+  "nessa-sync-client": Object.freeze([
     "nessa-server",
     "nessa-conversation",
     "nessa-conversation-local",

@@ -16,13 +16,13 @@ use nessa_auth_pairing::{
     domain::pairing::{ConsentClass, DeviceKey},
 };
 use nessa_auth_ports::domain::PrincipalId;
-use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
-use nessa_client_core::retained::{FollowRule, ReadStop, HANDSHAKE};
 use nessa_contract_machines::shapes::PeerErrorCode;
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::{DeadlineStream, WAKE_TICK};
 use nessa_protocol::pairing::EnrollmentChannel;
 use nessa_protocol::relay::{RelayAddress, DIRECT_HEAD_START};
+use nessa_sync_client::pairing::{NativeClientError, NativeEnrollmentClient};
+use nessa_sync_client::retained::{FollowRule, ReadStop, HANDSHAKE};
 use nessa_timer::clock;
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
