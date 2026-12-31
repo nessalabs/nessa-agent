@@ -128,22 +128,30 @@ struct Idle {
     role: Option<Arc<str>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum UrlSslMode {
-    Disable,
-    Prefer,
-    Require,
-    VerifyCa,
-    VerifyFull,
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hi = (bytes[i + 1] as char).to_digit(16);
+            let lo = (bytes[i + 2] as char).to_digit(16);
+            if let (Some(hi), Some(lo)) = (hi, lo) {
+                out.push(((hi << 4) | lo) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
-fn parse_keyword_ssl_mode(
-    url: &str,
-    map_val: impl Fn(&str) -> Option<UrlSslMode>,
-) -> (String, Option<UrlSslMode>) {
+fn parse_keyword_verify_certs(url: &str) -> (String, Option<bool>) {
     let bytes = url.as_bytes();
     let mut out = String::with_capacity(url.len());
-    let mut mode = None;
+    let mut verify_certs = None;
     let mut i = 0;
     while i < bytes.len() {
         let ws_start = i;
@@ -159,7 +167,6 @@ fn parse_keyword_ssl_mode(
             i += 1;
         }
         let key = &url[key_start..i];
-        let after_key = i;
         while i < bytes.len() && bytes[i].is_ascii_whitespace() {
             i += 1;
         }
@@ -206,53 +213,43 @@ fn parse_keyword_ssl_mode(
             (decoded, i)
         };
         if key == "sslmode" {
-            if let Some(parsed) = map_val(&unquoted) {
-                mode = Some(parsed);
-                if matches!(parsed, UrlSslMode::VerifyCa | UrlSslMode::VerifyFull) {
-                    out.push_str(&url[key_start..val_start]);
-                    out.push_str("require");
-                    continue;
-                }
+            if matches!(unquoted.as_str(), "verify-ca" | "verify-full") {
+                verify_certs = Some(true);
+                out.push_str(&url[key_start..val_start]);
+                out.push_str("require");
+                continue;
             }
+            verify_certs = Some(false);
         }
-        let _ = after_key;
         out.push_str(&url[key_start..val_end]);
     }
-    (out, mode)
+    (out, verify_certs)
 }
 
-fn parse_url_ssl_mode(url: &str) -> (String, Option<UrlSslMode>) {
-    let mut mode = None;
-    let map_val = |v: &str| match v {
-        "disable" => Some(UrlSslMode::Disable),
-        "prefer" => Some(UrlSslMode::Prefer),
-        "require" => Some(UrlSslMode::Require),
-        "verify-ca" => Some(UrlSslMode::VerifyCa),
-        "verify-full" => Some(UrlSslMode::VerifyFull),
-        _ => None,
-    };
+fn parse_url_ssl_mode(url: &str) -> (String, Option<bool>) {
     if url.starts_with("postgres://") || url.starts_with("postgresql://") {
         if let Some((base, query)) = url.split_once('?') {
+            let mut verify_certs = None;
             let mut rewritten = Vec::new();
             for pair in query.split('&') {
                 if let Some((k, v)) = pair.split_once('=') {
-                    if k == "sslmode" {
-                        if let Some(parsed) = map_val(v) {
-                            mode = Some(parsed);
-                            if matches!(parsed, UrlSslMode::VerifyCa | UrlSslMode::VerifyFull) {
-                                rewritten.push("sslmode=require".to_owned());
-                                continue;
-                            }
+                    if percent_decode(k) == "sslmode" {
+                        let decoded_v = percent_decode(v);
+                        if matches!(decoded_v.as_str(), "verify-ca" | "verify-full") {
+                            verify_certs = Some(true);
+                            rewritten.push("sslmode=require".to_owned());
+                            continue;
                         }
+                        verify_certs = Some(false);
                     }
                 }
                 rewritten.push(pair.to_owned());
             }
-            return (format!("{base}?{}", rewritten.join("&")), mode);
+            return (format!("{base}?{}", rewritten.join("&")), verify_certs);
         }
         return (url.to_owned(), None);
     }
-    parse_keyword_ssl_mode(url, map_val)
+    parse_keyword_verify_certs(url)
 }
 
 impl Pool {
@@ -262,38 +259,26 @@ impl Pool {
                 "pool size must be at least 1".into(),
             ));
         }
-        let (parsed_url, url_ssl) = parse_url_ssl_mode(url);
+        let (parsed_url, url_verify_certs) = parse_url_ssl_mode(url);
         let mut config: Config = parsed_url
             .parse()
             .map_err(|error: tokio_postgres::Error| PostgresError::Invalid(error.to_string()))?;
         config.connect_timeout(options.connect_timeout);
         let tls = match options.tls {
             TlsMode::Prefer => {
-                if config.get_ssl_mode() == SslMode::Disable || url_ssl == Some(UrlSslMode::Disable)
-                {
+                if config.get_ssl_mode() == SslMode::Disable {
                     if options.root_ca_pem.is_some() {
                         return Err(PostgresError::Invalid(
                             "root_ca_pem cannot be combined with sslmode=disable".into(),
                         ));
                     }
-                    config.ssl_mode(SslMode::Disable);
                     None
                 } else {
-                    let require_tls = options.root_ca_pem.is_some()
-                        || config.get_ssl_mode() == SslMode::Require
-                        || matches!(
-                            url_ssl,
-                            Some(
-                                UrlSslMode::Require | UrlSslMode::VerifyCa | UrlSslMode::VerifyFull
-                            )
-                        );
-                    let verify_certs = options.root_ca_pem.is_some()
-                        || matches!(url_ssl, Some(UrlSslMode::VerifyCa | UrlSslMode::VerifyFull));
-                    config.ssl_mode(if require_tls {
-                        SslMode::Require
-                    } else {
-                        SslMode::Prefer
-                    });
+                    let verify_certs =
+                        options.root_ca_pem.is_some() || url_verify_certs == Some(true);
+                    if options.root_ca_pem.is_some() {
+                        config.ssl_mode(SslMode::Require);
+                    }
                     Some(MakeRustlsConnect::new(
                         options.root_ca_pem.as_deref(),
                         verify_certs,
@@ -301,14 +286,13 @@ impl Pool {
                 }
             }
             TlsMode::Require => {
-                if config.get_ssl_mode() == SslMode::Disable || url_ssl == Some(UrlSslMode::Disable)
-                {
+                if config.get_ssl_mode() == SslMode::Disable {
                     return Err(PostgresError::Invalid(
                         "plaintext sslmode=disable requires explicit TlsMode::Disable".into(),
                     ));
                 }
-                let verify_certs = options.root_ca_pem.is_some()
-                    || !matches!(url_ssl, Some(UrlSslMode::Prefer | UrlSslMode::Require));
+                let verify_certs =
+                    options.root_ca_pem.is_some() || url_verify_certs.unwrap_or(true);
                 config.ssl_mode(SslMode::Require);
                 Some(MakeRustlsConnect::new(
                     options.root_ca_pem.as_deref(),

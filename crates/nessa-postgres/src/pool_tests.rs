@@ -257,8 +257,8 @@ fn channel_binding_selects_hash_per_rfc5929_signature_algorithm() {
 #[test]
 fn keyword_ssl_mode_preserves_quoted_whitespace_and_ssl_requirement() {
     let raw = "host=db.example password='two  spaces' sslmode='verify-full'";
-    let (rewritten, mode) = parse_url_ssl_mode(raw);
-    assert_eq!(mode, Some(UrlSslMode::VerifyFull));
+    let (rewritten, verify_certs) = parse_url_ssl_mode(raw);
+    assert_eq!(verify_certs, Some(true));
     assert_eq!(
         rewritten,
         "host=db.example password='two  spaces' sslmode=require"
@@ -266,12 +266,20 @@ fn keyword_ssl_mode_preserves_quoted_whitespace_and_ssl_requirement() {
     let parsed: Config = rewritten.parse().unwrap();
     assert_eq!(parsed.get_password(), Some(b"two  spaces".as_slice()));
 
+    let (_, uri_verify) = parse_url_ssl_mode("postgres://db/test?sslmode=%76erify-full");
+    assert_eq!(uri_verify, Some(true));
+    let (_, uri_overridden) =
+        parse_url_ssl_mode("postgres://db/test?sslmode=verify-full&sslmode=%72equire");
+    assert_eq!(uri_overridden, Some(false));
+
     for conn in [
         "host=db.example sslmode='require'",
         "host=db.example sslmode = require",
         r"host=db.example sslmode=require password=foo\ sslmode=disable",
         r"host=db.example sslmode=require password=foo?sslmode=disable",
         r"host=db.example password='x\é' sslmode=require",
+        "postgres://db/test?sslmode=disable&sslmode=%72equire",
+        "postgres://db/test?sslmode=%76erify-full",
     ] {
         let pool = Pool::new(conn, PoolOptions::default()).unwrap();
         assert_eq!(pool.inner.config.get_ssl_mode(), SslMode::Require, "{conn}");
