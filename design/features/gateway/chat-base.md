@@ -26,7 +26,7 @@ phone.
   Required scenarios: a-chat-works-in-its-own-copy, a-chats-threads-work-where-it-works, a-copy-left-from-a-chat-that-was-not-made
 - **CHATBASE-007**: `sessions.getReceipt` takes the base as it takes the model, and does not match a chat that was asked for with another one.
   Required scenarios: the-receipt-names-the-base
-- **CHATBASE-008**: A copy that no chat has any more, and that holds work, stays on disk and stays in the list of kept copies, with the reason written down. Nessa never removes a kept copy, also not once its work has a commit, and never uses it for another chat. It leaves the list once its folder is gone, and stays there while Nessa can not look at the folder. This also holds when Nessa does not know the chat, and then the branch goes only if another branch or tag, not just another name for this one, has each of its commits.
+- **CHATBASE-008**: A copy that no chat has any more, and that holds work, stays on disk and stays in the list of kept copies, with the reason written down. Nessa never removes a kept copy by itself, also not once its work has a commit, and never uses it for another chat. A person can, see [the list](worktree-list.md). It leaves the list once its folder is gone, and stays there while Nessa can not look at the folder. This also holds when Nessa does not know the chat, and then the branch goes only if another branch or tag, not just another name for this one, has each of its commits.
   Model rules: gateway-own-copies#NothingLost, gateway-own-copies#NeverForgotten, gateway-own-copies#KeptStays, gateway-own-copies#UnusedCopyGoes
   Required scenarios: a-kept-copy-stays-known, a-kept-copy-whose-folder-was-removed, a-kept-copy-that-can-not-be-looked-at, work-in-a-copy-whose-chat-is-not-known, nessa-stopped-while-it-kept-a-copy, a-deleted-chats-work-is-still-there
 - **CHATBASE-009**: A copy holds work when a change in it has no commit, also one Git was told not to look at; when it is on a commit no branch or tag has; when another repository is inside it, also in a folder Git ignores; when Git has not finished something in it, such as a rebase; or when not all of it can be read or removed. Commits that were replaced or left behind do not count.
@@ -61,8 +61,7 @@ repositories in the copy, so those copies are kept as well. That costs disk spac
 is chosen over running Git in a folder an agent made, which could start a program the
 agent named there.
 
-A window or a command that shows kept copies is not part of this feature yet. Until
-then, `own-copies/records/kept` and the audit say where they are. A thread that came
+[The list of worktrees](worktree-list.md) shows the kept copies. A thread that came
 home from another machine leaves its folder in the same cases, but only its audit
 says where.
 

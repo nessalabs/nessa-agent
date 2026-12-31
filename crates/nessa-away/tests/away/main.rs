@@ -9,6 +9,7 @@ mod handovers;
 mod keys;
 mod own_copies;
 mod provider;
+mod removed_copies;
 mod rules;
 mod setup_runner;
 mod setups;
