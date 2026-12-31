@@ -8,7 +8,7 @@ pub use chats::{
     ApprovalMode, Between, BoxProject, CameBack, ChatCard, ChatRecord, ChatRoot, ChatRuns, Giver,
     HandedChat, ReceivedChat, Seat, Theirs, Wish,
 };
-pub use databases::{OwnDatabase, OwnDatabases, SetBack, WhyMissing};
+pub use databases::{OwnDatabase, OwnDatabases, ServerCopy, SetBack, WhyMissing};
 use nessa_away_core::{Away, Machine, Site};
 pub use setup::{
     can_be_commands, cause_of, commands_for, files_that_say, Setup, SetupAnswer, SetupCause,

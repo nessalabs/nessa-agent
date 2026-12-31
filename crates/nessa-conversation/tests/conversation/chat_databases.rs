@@ -2,6 +2,8 @@ use super::{ChatDatabase, ChatDatabases, DatabaseSetBack, MissingDatabase};
 
 fn one(path: &str, missing: Option<MissingDatabase>) -> ChatDatabase {
     ChatDatabase {
+        is_on_a_server: false,
+        name_there: None,
         path: path.into(),
         source: None,
         missing,
@@ -29,7 +31,7 @@ fn spec_owndata_003_the_agent_is_told() {
         says.contains("`big.db` has no copy here: it is larger"),
         "{says}"
     );
-    assert!(says.contains("Don't open the project's own file"), "{says}");
+    assert!(says.contains("Don't use the project's own data"), "{says}");
 
     let says = told(Vec::new(), false).expect("a search that failed is told");
     assert!(says.contains("may be missing here"), "{says}");
@@ -85,7 +87,7 @@ fn spec_owndata_003_a_long_list_fits() {
         assert!(says.contains("more back to what the project has"), "{says}");
         assert!(says.contains("more have no copy here."), "{says}");
         assert!(says.contains("may be missing here"), "{says}");
-        assert!(says.contains("Don't open the project's own file"), "{says}");
+        assert!(says.contains("Don't use the project's own data"), "{says}");
         assert_ne!(says, all(2));
     }
 }
@@ -100,4 +102,43 @@ fn spec_owndata_003_nothing_after_something() {
     let now = none.told_after(Some("before")).expect("a change is told");
     assert!(now.contains("no longer holds"), "{now}");
     assert_eq!(none.told_after(Some(&now)), Some(now));
+}
+
+#[test]
+fn spec_serverdata_003_shared_is_said() {
+    let on_a_server = |path: &str, missing| ChatDatabase {
+        is_on_a_server: true,
+        name_there: None,
+        ..one(path, missing)
+    };
+    let own = on_a_server("localhost:5432/shop", None);
+    let says = told(vec![own.clone()], true).expect("told");
+    assert!(
+        says.contains("own copy of the project's Postgres data: `localhost:5432/shop`."),
+        "{says}"
+    );
+    assert!(
+        !says.contains("SQLite") && !says.contains("instead"),
+        "{says}"
+    );
+    let shared = on_a_server("db.example.com:5432/shop", Some(MissingDatabase::Shared));
+    let says = told(vec![own.clone(), shared.clone()], true).expect("told");
+    assert!(
+        says.contains("shared with everyone who uses them: `db.example.com:5432/shop`."),
+        "{says}"
+    );
+    assert!(
+        !says.contains("has no copy here") && !says.contains("instead"),
+        "{says}"
+    );
+    let off = on_a_server("localhost:5433/shop", Some(MissingDatabase::ServerOff));
+    let says = told(vec![own, off, shared], true).expect("told");
+    assert!(
+        says.contains("`localhost:5433/shop` has no copy here: its server couldn't be reached."),
+        "{says}"
+    );
+    assert!(
+        says.contains("Don't use the project's own data instead."),
+        "{says}"
+    );
 }

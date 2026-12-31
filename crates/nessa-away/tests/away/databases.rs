@@ -25,7 +25,7 @@ const FILLS: Filling = Filling {
     shares: false,
 };
 
-const CHAT: &str = "99999999-2222-4333-8444-777777777777";
+pub const CHAT: &str = "99999999-2222-4333-8444-777777777777";
 
 pub struct Reader {
     pub files: Mutex<Option<SqliteFiles>>,
@@ -117,17 +117,17 @@ impl RunsCommands for Sees {
     }
 }
 
-struct Setting {
-    world: World,
-    root: PathBuf,
-    notes: Arc<Notes>,
+pub struct Setting {
+    pub world: World,
+    pub root: PathBuf,
+    pub notes: Arc<Notes>,
     reader: Arc<Reader>,
-    chat: Arc<Standing>,
-    own: Arc<OwnCopies>,
+    pub chat: Arc<Standing>,
+    pub own: Arc<OwnCopies>,
 }
 
 impl Setting {
-    fn with(ignored: &[&str]) -> Self {
+    pub fn with(ignored: &[&str]) -> Self {
         let world = World::new();
         let rules = "*.db\n.env\n.env.*\n";
         std::fs::write(world.project.join(".gitignore"), rules).unwrap();
@@ -172,7 +172,11 @@ impl Setting {
         Arc::new(own)
     }
 
-    fn has(&self, path: &str, text: &str) {
+    pub fn finds_nothing_out(&self) {
+        *self.reader.files.lock().unwrap() = None;
+    }
+
+    pub fn has(&self, path: &str, text: &str) {
         let at = self.world.project.join(path);
         std::fs::create_dir_all(at.parent().unwrap()).unwrap();
         std::fs::write(at, text).unwrap();
@@ -198,7 +202,7 @@ impl Setting {
         Ok(self.own.folder(CHAT).unwrap())
     }
 
-    async fn starts(&self) -> PathBuf {
+    pub async fn starts(&self) -> PathBuf {
         let base = StartsFrom::Branch {
             branch: "main".into(),
             own_copy: true,
@@ -206,7 +210,7 @@ impl Setting {
         self.asks(base).await.unwrap().unwrap()
     }
 
-    fn databases(&self) -> OwnDatabases {
+    pub fn databases(&self) -> OwnDatabases {
         self.own.of(CHAT).unwrap().unwrap().databases.unwrap()
     }
 
@@ -230,6 +234,8 @@ fn copied(path: &str) -> OwnDatabase {
         path: path.into(),
         missing: None,
         set_back: None,
+        is_on_a_server: false,
+        name_there: None,
     }
 }
 
@@ -238,6 +244,8 @@ fn missing(path: &str, why: WhyMissing) -> OwnDatabase {
         path: path.into(),
         missing: Some(why),
         set_back: None,
+        is_on_a_server: false,
+        name_there: None,
     }
 }
 

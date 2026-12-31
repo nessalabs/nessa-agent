@@ -108,7 +108,7 @@ export interface DatabaseOrder {
   /** Largest first. */
   isDown: boolean
 }
-/** Why a worktree has no copy of a database of its project. in_use: another program kept it locked. too_large: it is larger than Nessa copies. too_slow: copying took too long. no_room: the disk was full. not_ignored: Git doesn't ignore it. not_looked_for: it is in a place where Nessa doesn't look. address: a .env file names the project's data in a way Nessa can't change, so that file was left out. failed: it could not be read. */
+/** Why a worktree has no copy of a database of its project. in_use: another program kept it locked. too_large: it is larger than Nessa copies. too_slow: copying took too long. no_room: the disk was full. not_ignored: Git doesn't ignore it. not_looked_for: it is in a place where Nessa doesn't look. address: a .env file names the project's data in a way Nessa can't change, so an ignored file was left out, and a committed one stays as it is. failed: it could not be read. server_off: its server could not be reached. not_allowed: its user can't sign in there, or may not make databases. no_program: others are using it, and pg_dump for its version is not here. shared: it is on another computer, so everyone who uses it shares it. */
 export const DatabaseCopyMissing = {
   InUse: "in_use",
   TooLarge: "too_large",
@@ -118,15 +118,21 @@ export const DatabaseCopyMissing = {
   NotLookedFor: "not_looked_for",
   Address: "address",
   Failed: "failed",
+  ServerOff: "server_off",
+  NotAllowed: "not_allowed",
+  NoProgram: "no_program",
+  Shared: "shared",
 } as const
 export type DatabaseCopyMissing =
   (typeof DatabaseCopyMissing)[keyof typeof DatabaseCopyMissing]
 /** How one of the project's databases stands in the session's own worktree. */
 export interface DatabaseCopy {
-  /** The file, from the worktree's folder. Names it in databases.setBack. */
+  /** The file, from the worktree's folder. Names it in databases.setBack. For a database on a server, its host, port and name in the project. */
   path: string
   /** The file as Database.source names it, from the session's folder. Left out when it is outside that folder. */
   source?: string
+  /** For a database on a server of this computer: its name there as the session's worktree has it, also when there is no copy. Database.name says the same. */
+  name?: string
   /** Why there is no copy. Left out when there is one. */
   missing?: DatabaseCopyMissing
   /** Whether it can be set back to what the project has, or tried again when it is missing. */

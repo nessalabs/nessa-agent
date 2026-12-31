@@ -1,4 +1,4 @@
-use nessa_databases_core::{addresses, Address, Place};
+use nessa_databases_core::{addresses, Address, Known, Place};
 
 fn read(text: &str) -> Address {
     Address::read(text).unwrap_or_else(|| panic!("{text}"))
@@ -132,6 +132,7 @@ fn spec_database_001_env_files() {
          PORT=3000\n\
          TWICE=postgres://localhost/first\n\
          TWICE=postgres://localhost/second\n",
+        &Known::default().with_servers(),
     );
     let names: Vec<_> = found
         .iter()
@@ -148,5 +149,5 @@ fn spec_database_001_env_files() {
             ("TWICE", "second"),
         ]
     );
-    assert_eq!(found[0].1.user.as_deref(), Some("ada"));
+    assert_eq!(found["BUILT"].user.as_deref(), Some("ada"));
 }

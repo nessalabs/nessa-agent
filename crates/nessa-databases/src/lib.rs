@@ -8,12 +8,14 @@ pub use program::read_database;
 
 use nessa_databases_talk::{
     Answer, Asked, Column, Database, Engine, Field, Found, PointsTo, Question, Refusal, Rows,
-    TableName, Tables, MAX_ANSWER_BYTES, MOST_COLUMNS, MOST_DATABASES, MOST_FOR_A_READ,
+    Secret, TableName, Tables, MAX_ANSWER_BYTES, MOST_COLUMNS, MOST_DATABASES, MOST_FOR_A_READ,
     MOST_FOR_THE_PROGRAM, MOST_TABLES, QUESTION_VARIABLE,
 };
 
 use infrastructure::folder::{file_inside, find, open, Source};
-use infrastructure::{file, server};
+use infrastructure::programs::ProgramsHere;
+use infrastructure::{file, server, server_copy};
+use nessa_databases_core::Address;
 use std::path::Path;
 use std::time::Duration;
 
@@ -46,6 +48,21 @@ pub fn answer_within(question: &Question, most: Duration) -> Answer {
             Some((_, Source::Postgres(_))) => Err(Refusal::NotUnderstood),
             None => Err(Refusal::Gone),
         },
+        Question::CopyServer {
+            address,
+            name,
+            may_replace,
+            most_ms,
+        } => here(address).and_then(|address| {
+            let most = Duration::from_millis(*most_ms);
+            server_copy::copy(&ProgramsHere, &address, name, *may_replace, most)
+        }),
+        Question::DropServer {
+            address,
+            name,
+            most_ms,
+        } => here(address)
+            .and_then(|address| server_copy::drop(&address, name, Duration::from_millis(*most_ms))),
         Question::PutBack {
             folder,
             source,
@@ -56,6 +73,12 @@ pub fn answer_within(question: &Question, most: Duration) -> Answer {
         },
     };
     answered.unwrap_or_else(|refusal| Answer::Refused { refusal })
+}
+
+fn here(address: &Secret) -> Result<Address, Refusal> {
+    let address = Address::read(&address.0).ok_or(Refusal::NotUnderstood)?;
+    let is_here = address.place.is_here();
+    is_here.then_some(address).ok_or(Refusal::Elsewhere)
 }
 
 fn opened(folder: &str, database: &Database) -> Result<Source, Refusal> {
