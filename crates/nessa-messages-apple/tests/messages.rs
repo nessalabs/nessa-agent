@@ -457,7 +457,7 @@ fn spec_messages_018_a_number_has_a_name_and_a_picture() {
     person("Cy", "604 555 0105", &large);
     person("Di", "604 555 0106", &[&[1], JPEG].concat());
     person("Ed", "604 555 0106", &[&[1], JPEG].concat());
-    let library = OnThisMac::new(mac.home().into());
+    let library = OnThisMac::new(mac.home());
     let behind = |number: &str| {
         let behind = library.behind(number).unwrap();
         let kind = behind.picture.map(|picture| (picture.kind, picture.bytes));
