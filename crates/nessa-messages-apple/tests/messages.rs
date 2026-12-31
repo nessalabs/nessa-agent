@@ -477,3 +477,20 @@ fn spec_messages_018_a_number_has_a_name_and_a_picture() {
         assert_eq!(behind(number), (name.to_owned(), None));
     }
 }
+
+#[test]
+fn spec_messages_018_contacts_that_cannot_be_read_are_not_an_empty_answer() {
+    let mac = Mac::new();
+    let book = mac.book(None);
+    let person = contact(&book, "Mia", "Lee", None);
+    phone(&book, person, "604 555 0101");
+    let library = OnThisMac::new(mac.home());
+    assert_eq!(library.behind("+16045550101").unwrap().names, ["Mia Lee"]);
+    let other = mac.book(Some("B1"));
+    other.execute_batch("drop table ZABCDRECORD").unwrap();
+    assert!(matches!(
+        library.behind("+16045550101"),
+        Err(Refused::Failed(_))
+    ));
+    assert!(library.chats(false, 5).is_ok());
+}

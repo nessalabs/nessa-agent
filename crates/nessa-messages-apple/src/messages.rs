@@ -36,17 +36,20 @@ impl OnThisMac {
         self.home.join("Library/Messages/chat.db")
     }
 
+    fn contacts(&self) -> Result<Contacts, String> {
+        Contacts::read(&self.home.join("Library/Application Support/AddressBook"))
+    }
+
     fn open(&self) -> Result<Open, Refused> {
         if let Some(missing) = self.missing()? {
             return Err(Refused::NotReady(missing));
         }
         let database = open(&self.database()).map_err(failed)?;
         database.execute_batch("begin").map_err(failed)?;
-        let contacts = Contacts::read(&self.home.join("Library/Application Support/AddressBook"))
-            .unwrap_or_else(|error| {
-                tracing::warn!(%error, "Contacts could not be read; messages are told by number");
-                Contacts::default()
-            });
+        let contacts = self.contacts().unwrap_or_else(|error| {
+            tracing::warn!(%error, "Contacts could not be read; messages are told by number");
+            Contacts::default()
+        });
         let chats = chats(&database).map_err(failed)?;
         Ok(Open {
             home: self.home.clone(),
@@ -516,7 +519,10 @@ impl Library for OnThisMac {
     }
 
     fn behind(&self, address: &str) -> Result<Behind, Refused> {
-        Ok(self.open()?.contacts.behind(address))
+        if let Some(missing) = self.missing()? {
+            return Err(Refused::NotReady(missing));
+        }
+        Ok(self.contacts().map_err(Refused::Failed)?.behind(address))
     }
 
     fn chats(&self, only_unread: bool, most: usize) -> Result<(Vec<Chat>, bool), Refused> {

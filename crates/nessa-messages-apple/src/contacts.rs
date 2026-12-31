@@ -1,5 +1,5 @@
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use nessa_messages::{same_address, Address, Behind};
 
@@ -63,10 +63,10 @@ impl Contacts {
         }
     }
 
-    pub(crate) fn read(folder: &Path) -> rusqlite::Result<Self> {
+    pub(crate) fn read(folder: &Path) -> Result<Self, String> {
         let mut all: Vec<Contact> = Vec::new();
-        for book in books(folder) {
-            for contact in in_book(&book)? {
+        for book in books(folder).map_err(|error| error.to_string())? {
+            for contact in in_book(&book).map_err(|error| error.to_string())? {
                 let known = all.iter_mut().find(|known| {
                     known.name == contact.name
                         && contact.addresses.iter().any(|one| known.has(&one.address))
@@ -86,18 +86,22 @@ impl Contacts {
     }
 }
 
-fn books(folder: &Path) -> Vec<PathBuf> {
-    let sources = fs::read_dir(folder.join("Sources"));
-    let mut books: Vec<_> = sources
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|source| source.path().join(BOOK))
-        .collect();
-    books.sort();
-    books.insert(0, folder.join(BOOK));
-    books.retain(|book| book.exists());
-    books
+fn books(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut sources = match fs::read_dir(folder.join("Sources")) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+        sources => sources?
+            .map(|source| Ok(source?.path()))
+            .collect::<io::Result<Vec<_>>>()?,
+    };
+    sources.sort();
+    let mut books = Vec::new();
+    for source in [vec![folder.to_owned()], sources].concat() {
+        let book = source.join(BOOK);
+        if book.try_exists()? {
+            books.push(book);
+        }
+    }
+    Ok(books)
 }
 
 fn in_book(path: &Path) -> rusqlite::Result<Vec<Contact>> {
