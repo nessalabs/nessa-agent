@@ -24,7 +24,7 @@ sources:
   - src/card/ui/trips.tsx
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
-sourceRevision: "9472952c72832a5a13b8b30c77f4785eccf9507d"
+sourceRevision: "4776a6388cfaa1241c5bb0d16745313b03d81a07"
 diagramLinks: {}
 ---
 # Show a card beside the spot it is about
