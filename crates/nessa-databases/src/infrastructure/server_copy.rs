@@ -1,3 +1,4 @@
+use super::programs::Programs;
 use super::server::{alone, not_connected, plainly_connected, refused};
 use super::server_tools::carried;
 use crate::{Answer, Refusal};
@@ -11,6 +12,7 @@ const EVERY_SERVER_HAS: &str = "postgres";
 const ENDS_CONNECTIONS_ITSELF: i32 = 130_000;
 
 pub(crate) fn copy(
+    programs: &impl Programs,
     address: &Address,
     name: &str,
     may_replace: bool,
@@ -30,7 +32,8 @@ pub(crate) fn copy(
             return Err(Refusal::TooLarge);
         }
         drops(&client, &aside).await?;
-        let made = nessa_timer::clock::timeout(most, made(&client, address, &aside, most)).await;
+        let made =
+            nessa_timer::clock::timeout(most, made(programs, &client, address, &aside, most)).await;
         let named = async {
             made.unwrap_or(Err(Refusal::TooSlow))?;
             if may_replace {
@@ -74,6 +77,7 @@ pub(crate) fn drop(address: &Address, name: &str, most: Duration) -> Result<Answ
 }
 
 async fn made(
+    programs: &impl Programs,
     client: &Client,
     address: &Address,
     aside: &str,
@@ -103,7 +107,7 @@ async fn made(
     );
     client.batch_execute(&empty).await.map_err(changes)?;
     let version = number(client, "current_setting('server_version_num')::bigint").await?;
-    carried(address, aside, version / 10_000, most).await
+    carried(programs, address, aside, version / 10_000, most).await
 }
 
 fn is_worth_another_way(error: &Error) -> bool {
