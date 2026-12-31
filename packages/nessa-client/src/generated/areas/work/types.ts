@@ -3580,7 +3580,7 @@ export interface DefinitionsConvertParams {
 export interface DefinitionsConvertResult {
   /** The other tool's file. */
   text: string
-  /** What became of every field. */
+  /** What became of every field. Comments are not fields: they may be gone without a word. */
   fields: DefinitionFieldReport[]
 }
 /** What is wrong with a file. missing: it, or the field, is not there. unreadable: it can't be read as what it should be. unknown_field: an AGENT.md has no such field, or an agent no such file. path: the path leaves the folder, or can't be a path everywhere. twice: it is there two times. too_many: more files, fields or skills than fit. too_large: too long. other_name: the file says another name than the one it is saved under. */

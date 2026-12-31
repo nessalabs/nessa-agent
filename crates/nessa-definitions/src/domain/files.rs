@@ -74,7 +74,7 @@ impl Files {
     }
 }
 
-pub fn json_text_bytes(text: &str) -> usize {
+fn json_text_bytes(text: &str) -> usize {
     let bytes = text.bytes().map(|byte| match byte {
         b'"' | b'\\' | b'\n' | b'\r' | b'\t' | 0x08 | 0x0c => 2,
         0x00..=0x1f => 6,

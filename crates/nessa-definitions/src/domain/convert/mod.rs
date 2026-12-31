@@ -58,6 +58,18 @@ pub fn convert(text: &str, from: Format, to: Format) -> Result<Converted, Invali
         Format::Claude => claude::read(text)?,
         Format::Codex => codex::read(text)?,
     };
+    if from == to {
+        if from == Format::Nessa {
+            report = nessa_fields(&agent);
+        }
+        for told in &mut report {
+            told.fate = Fate::Same;
+        }
+        return Ok(Converted {
+            text: text.to_owned(),
+            report: fitting(from, report)?,
+        });
+    }
     let (text, written) = match to {
         Format::Nessa => (written(&agent)?, Vec::new()),
         Format::Claude => claude::write(&agent)?,
@@ -65,11 +77,7 @@ pub fn convert(text: &str, from: Format, to: Format) -> Result<Converted, Invali
     };
     for told in &mut report {
         if told.fate == Fate::KeptAside && to != Format::Nessa {
-            told.fate = if to == from {
-                Fate::Same
-            } else {
-                Fate::Dropped
-            };
+            told.fate = Fate::Dropped;
         }
     }
     for told in written {
@@ -80,6 +88,13 @@ pub fn convert(text: &str, from: Format, to: Format) -> Result<Converted, Invali
             None => {}
         }
     }
+    Ok(Converted {
+        text,
+        report: fitting(from, report)?,
+    })
+}
+
+fn fitting(from: Format, report: Vec<Reported>) -> Result<Vec<Reported>, Invalid> {
     let long = |told: &&Reported| told.field.chars().count() > MAX_FIELD_CHARACTERS;
     if let Some(told) = report.iter().find(long) {
         return Err(Invalid::field(from.file(), &told.field, Why::TooLarge));
@@ -87,7 +102,25 @@ pub fn convert(text: &str, from: Format, to: Format) -> Result<Converted, Invali
     if report.len() > MAX_REPORTED {
         return Err(Invalid::file(from.file(), Why::TooMany));
     }
-    Ok(Converted { text, report })
+    Ok(report)
+}
+
+fn nessa_fields(agent: &Agent) -> Vec<Reported> {
+    let fields = [
+        ("name", true),
+        ("description", true),
+        ("agent", agent.agent.is_some()),
+        ("model", agent.model.is_some()),
+        ("effort", agent.effort.is_some()),
+        ("skills", !agent.skills.is_empty()),
+        ("x-claude", agent.claude.is_some()),
+        ("x-codex", agent.codex.is_some()),
+        ("instructions", true),
+    ];
+    let there = fields.into_iter().filter(|(_, there)| *there);
+    there
+        .map(|(field, _)| Reported::new(field, Fate::Same))
+        .collect()
 }
 
 fn written(agent: &Agent) -> Result<String, Invalid> {
@@ -101,6 +134,11 @@ fn written(agent: &Agent) -> Result<String, Invalid> {
 
 fn runs_on(agent: &Agent, tool: &str) -> bool {
     agent.agent.as_deref().is_none_or(|named| named == tool)
+}
+
+fn takes_model(agent: &Agent, tool: &str) -> bool {
+    let claudes = agent.model.as_deref().is_some_and(claude::is_claudes);
+    agent.agent.is_some() || claudes == (tool == claude::TOOL)
 }
 
 fn plain_name(name: &str) -> Option<Name> {

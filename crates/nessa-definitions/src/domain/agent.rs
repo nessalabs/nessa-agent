@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 
 use nessa_agent_domain::mcp_skills::FrontmatterValue;
 
-use super::header::{block, quoted, Fields, Header};
+use super::header::{kept_word_for_word, name_word, quoted, Fields, Header};
 use super::skill::described;
 use super::{Files, Invalid, Name, Why, MAX_AGENT_DESCRIPTION_CHARACTERS, MAX_VERSIONS};
 
@@ -92,7 +92,7 @@ impl Agent {
         let mut line = |key: &str, value: &str| {
             let _ = writeln!(out, "{key}: {value}");
         };
-        line("name", self.name.as_str());
+        line("name", &name_word(self.name.as_str()));
         line("description", &quoted(&self.description));
         for (key, value) in [
             ("agent", &self.agent),
@@ -106,12 +106,12 @@ impl Agent {
         if !self.skills.is_empty() {
             line("skills", "");
             for skill in &self.skills {
-                let _ = writeln!(out, "  - {}", skill.written());
+                let _ = writeln!(out, "  - {}", name_word(&skill.written()));
             }
         }
         for (key, kept) in [("x-claude", &self.claude), ("x-codex", &self.codex)] {
             if let Some(kept) = kept {
-                let _ = write!(out, "{key}: |\n{}", block(kept));
+                let _ = write!(out, "{key}: {}", kept_word_for_word(AGENT_FILE, kept));
             }
         }
         out.push_str("---\n\n");

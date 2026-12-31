@@ -2,7 +2,7 @@ use toml::{Table, Value};
 
 use super::super::skill::described;
 use super::super::{Agent, Invalid, Why, AGENT_FILE, MAX_AGENT_DESCRIPTION_CHARACTERS};
-use super::{plain_name, runs_on, Fate, Reported};
+use super::{plain_name, runs_on, takes_model, Fate, Reported};
 
 pub(super) const FILE: &str = "Codex agent";
 const TOOL: &str = "codex";
@@ -60,10 +60,14 @@ pub(super) fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
     let mut table: Table = aside.parse().map_err(|_| unreadable())?;
     let mut report = Vec::new();
     let text = |text: &str| Value::String(text.to_owned());
-    if !table.contains_key("name") {
+    let named = table.get("name").and_then(Value::as_str);
+    let still = named.is_some_and(|named| plain_name(named).as_ref() == Some(&agent.name));
+    if still {
+        report.push(Reported::new("name", Fate::Changed));
+    } else {
         table.insert("name".into(), text(agent.name.as_str()));
+        report.push(Reported::new("name", Fate::Same));
     }
-    report.push(Reported::new("name", Fate::Same));
     table.insert("description".into(), text(&agent.description));
     report.push(Reported::new("description", Fate::Same));
     let ours = runs_on(agent, TOOL);
@@ -76,7 +80,7 @@ pub(super) fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
         ("effort", EFFORT, &agent.effort),
     ] {
         match value {
-            Some(value) if ours => {
+            Some(value) if ours && (field != "model" || takes_model(agent, TOOL)) => {
                 table.insert(key.into(), text(value));
                 report.push(Reported::new(field, Fate::Same));
             }

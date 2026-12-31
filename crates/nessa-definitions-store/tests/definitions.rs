@@ -4,7 +4,7 @@ use std::sync::Arc;
 use nessa_data::local::rusqlite::{params, Connection};
 use nessa_definitions::application::{By, ChangeProblem, Definitions, Done, Save, MAX_DEFINITIONS};
 use nessa_definitions::domain::{
-    DefinitionId, Files, Kind, Name, Owner, Refusal, AGENT_FILE, SKILL_FILE,
+    DefinitionId, Files, Kind, Name, Owner, Refusal, AGENT_FILE, MAX_VERSIONS, SKILL_FILE,
 };
 use nessa_definitions_store::{CedarDefinitionPolicy, SqlDefinitions};
 use tempfile::TempDir;
@@ -242,6 +242,50 @@ async fn spec_defs_008_a_repeat_is_answered_and_not_made_again() {
 }
 
 #[tokio::test]
+async fn spec_defs_008_a_repeated_switch_is_answered_and_not_made_again() {
+    let kept = kept();
+    let (dana, review) = (owner("dana"), skill("review"));
+    kept.save(&review, "1", 0, "one").await.unwrap();
+    kept.save(&review, "2", 1, "two").await.unwrap();
+    let (forward, back) = (by("forward"), by("back"));
+    let moved = |by, version, seen| {
+        let definitions = &kept.definitions;
+        definitions.use_version(&dana, &review, by, version, seen)
+    };
+    let first = moved(&forward, 2, 1).await.unwrap();
+    moved(&back, 1, 2).await.unwrap();
+    assert_eq!(moved(&forward, 2, 1).await.unwrap(), first);
+    assert_eq!(kept.body(&review, None).await, "one");
+    let other = moved(&forward, 1, 1).await;
+    assert_eq!(other, Err(ChangeProblem::RequestReused));
+
+    let (away, again) = (by("away"), by("again"));
+    let put = |by, archived| kept.definitions.put_away(&dana, &review, by, archived);
+    let first = put(&away, true).await.unwrap();
+    put(&again, false).await.unwrap();
+    assert_eq!(put(&away, true).await.unwrap(), first);
+    assert!(kept.save(&review, "3", 2, "three").await.is_ok());
+}
+
+#[tokio::test]
+async fn spec_defs_008_a_change_without_its_record_is_not_made() {
+    let kept = kept();
+    let review = skill("review");
+    kept.save(&review, "1", 0, "one").await.unwrap();
+    let raw = Connection::open(file(&kept.folder)).unwrap();
+    raw.execute_batch(
+        "CREATE TRIGGER no_record BEFORE INSERT ON changes
+         BEGIN SELECT RAISE(ABORT, 'full'); END;",
+    )
+    .unwrap();
+    let refused = kept.save(&review, "2", 1, "two").await;
+    assert!(matches!(refused, Err(ChangeProblem::Unavailable(_))));
+    raw.execute_batch("DROP TRIGGER no_record").unwrap();
+    let saved = kept.save(&review, "2", 1, "two").await.unwrap();
+    assert_eq!(saved.version, 2);
+}
+
+#[tokio::test]
 async fn spec_defs_008_the_record_says_who_and_what_was_there() {
     let kept = kept();
     let (dana, review) = (owner("dana"), skill("review"));
@@ -353,4 +397,24 @@ async fn spec_defs_011_one_more_than_the_most_is_refused() {
     let refused = kept.save(&skill("last"), "2", 0, "one").await;
     assert_eq!(refused, Err(ChangeProblem::TooManyDefinitions));
     assert!(kept.save(&skill("first"), "3", 1, "two").await.is_ok());
+}
+
+#[tokio::test]
+async fn spec_defs_011_a_thousand_versions_are_kept_and_no_more() {
+    let kept = kept();
+    let review = skill("review");
+    kept.save(&review, "1", 0, "one").await.unwrap();
+    let raw = Connection::open(file(&kept.folder)).unwrap();
+    raw.execute(
+        "INSERT INTO versions SELECT organization, person, kind, name, ?1, description,
+         digest, note, files, who, at_ms FROM versions",
+        [MAX_VERSIONS],
+    )
+    .unwrap();
+    raw.execute("UPDATE definitions SET latest = ?1", [MAX_VERSIONS])
+        .unwrap();
+    let refused = kept.save(&review, "2", MAX_VERSIONS, "two").await;
+    assert_eq!(refused, Err(ChangeProblem::Refused(Refusal::Full)));
+    let same = kept.save(&review, "3", MAX_VERSIONS, "one").await.unwrap();
+    assert_eq!(same.version, MAX_VERSIONS);
 }

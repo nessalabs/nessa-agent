@@ -10,8 +10,8 @@ use nessa_contract_work::shapes::{
 };
 use nessa_definitions::application::{ChangeProblem, Done, Listed, Made, Page, Read};
 use nessa_definitions::domain::{
-    json_text_bytes, Converted, DefinitionId, Fate, Files, Format, Invalid, Kind, Name, Refusal,
-    Why, MAX_FIELD_CHARACTERS, MAX_FILES_JSON_BYTES, MAX_PATH_BYTES,
+    Converted, DefinitionId, Fate, Files, Format, Invalid, Kind, Name, Refusal, Why,
+    MAX_FIELD_CHARACTERS, MAX_PATH_BYTES,
 };
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
@@ -126,10 +126,6 @@ pub fn changed(done: Done) -> DefinitionChanged {
 }
 
 pub fn turned(turned: Converted, to: Format) -> Result<DefinitionsConvertResult, Invalid> {
-    let bytes = json_text_bytes(&turned.text);
-    if bytes > MAX_FILES_JSON_BYTES {
-        return Err(Invalid::file(to.file(), Why::TooLarge));
-    }
     let fields = turned.report.into_iter().map(|told| DefinitionFieldReport {
         field: told.field,
         fate: match told.fate {
@@ -139,10 +135,16 @@ pub fn turned(turned: Converted, to: Format) -> Result<DefinitionsConvertResult,
             Fate::Dropped => DefinitionFieldFate::Dropped,
         },
     });
-    Ok(DefinitionsConvertResult {
+    let result = DefinitionsConvertResult {
         text: turned.text,
         fields: fields.collect(),
-    })
+    };
+    let alone = [(to.file().to_owned(), result.text.clone())];
+    let bytes = serde_json::to_vec(&result).map_or(usize::MAX, |bytes| bytes.len());
+    if Files::new(alone).is_err() || bytes > LISTED_ROOM_BYTES {
+        return Err(Invalid::file(to.file(), Why::TooLarge));
+    }
+    Ok(result)
 }
 
 fn clipped(text: &str, most: usize) -> String {

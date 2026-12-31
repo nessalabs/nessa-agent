@@ -5,7 +5,10 @@ use nessa_contract_work::methods::{
     DefinitionsConvert, DefinitionsGet, DefinitionsList, DefinitionsListVersions, DefinitionsSave,
     DefinitionsSetArchived, DefinitionsSetInUse,
 };
-use nessa_definitions::application::Definitions;
+use nessa_definitions::application::{
+    Admission, Decision, DefinitionPolicyEvaluator, Definitions, PolicyUnavailable,
+};
+use nessa_definitions::domain::Owner;
 use nessa_definitions_store::{CedarDefinitionPolicy, SqlDefinitions};
 use nessa_gateway_definitions::DefinitionsArea;
 use nessa_gateway_frame::testing::{admitted, ask, owner, person, Said};
@@ -24,15 +27,26 @@ struct Desk {
 }
 
 fn desk() -> Desk {
+    desk_under(Arc::new(CedarDefinitionPolicy::new().unwrap()))
+}
+
+fn desk_under(policy: Arc<dyn DefinitionPolicyEvaluator>) -> Desk {
     let folder = tempfile::tempdir().unwrap();
     let private = folder.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
     let store = SqlDefinitions::open(&private.join("definitions.sqlite3")).unwrap();
-    let policy = CedarDefinitionPolicy::new().unwrap();
-    let definitions = Definitions::new(Arc::new(store), Arc::new(policy));
+    let definitions = Definitions::new(Arc::new(store), policy);
     Desk {
         area: DefinitionsArea::new(Some(definitions)),
         _folder: folder,
+    }
+}
+
+struct Silent;
+
+impl DefinitionPolicyEvaluator for Silent {
+    fn may_use(&self, _: &Owner, _: &str, _: Admission) -> Result<Decision, PolicyUnavailable> {
+        Err(PolicyUnavailable)
     }
 }
 
@@ -227,6 +241,20 @@ async fn spec_defs_009_only_the_person_themselves_is_answered() {
 }
 
 #[tokio::test]
+async fn spec_defs_009_nothing_is_shown_when_the_policy_gives_no_answer() {
+    let desk = desk_under(Arc::new(Silent));
+    let listed = desk
+        .ask::<DefinitionsList>(json!({ "kind": "skill" }))
+        .await;
+    assert_eq!(listed.unwrap_err().1, "unavailable");
+    let files = skill("plainly", "d", "b");
+    let saved = desk
+        .ask::<DefinitionsSave>(save("plainly", 0, &files))
+        .await;
+    assert_eq!(saved.unwrap_err().1, "unavailable");
+}
+
+#[tokio::test]
 async fn spec_defs_011_an_answer_fits_one_frame() {
     let desk = desk();
     let long = "é".repeat(1_000);
@@ -261,6 +289,16 @@ async fn spec_defs_011_an_answer_fits_one_frame() {
     let mut whole = save("whole", 0, &skill("whole", "d", &"\n".repeat(27_000)));
     whole["note"] = json!("\u{1}".repeat(500));
     desk.ask::<DefinitionsSave>(whole).await.unwrap();
+    let fields: String = (0..60)
+        .map(|n| format!("{n:02}{}: 1\n", "語".repeat(62)))
+        .collect();
+    let body = "b".repeat(40_000);
+    let text = format!("---\nname: a\ndescription: b\n{fields}---\n{body}");
+    assert!(text.len() < 55_000);
+    let turns = json!({ "from": "claude", "to": "claude", "text": text });
+    let refused = desk.ask::<DefinitionsConvert>(turns).await.unwrap_err();
+    assert_eq!(refused.2.unwrap()["problem"], "too_large");
+
     let read = json!({ "kind": "skill", "name": "whole" });
     let read = desk.ask::<DefinitionsGet>(read).await.unwrap();
     assert!((55_000..FRAME_BYTES - 1_024).contains(&read.to_string().len()));

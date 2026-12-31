@@ -9526,7 +9526,7 @@
           "items": {
             "$ref": "#/$defs/DefinitionFieldReport"
           },
-          "description": "What became of every field."
+          "description": "What became of every field. Comments are not fields: they may be gone without a word."
         }
       },
       "required": ["text", "fields"]

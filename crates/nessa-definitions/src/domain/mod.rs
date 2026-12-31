@@ -7,7 +7,7 @@ mod skill;
 
 pub use agent::{Agent, SkillRef, AGENT_FILE};
 pub use convert::{convert, Converted, Fate, Format, Reported, MAX_FIELD_CHARACTERS, MAX_REPORTED};
-pub use files::{json_text_bytes, Files, MAX_FILES, MAX_FILES_JSON_BYTES, MAX_PATH_BYTES};
+pub use files::{Files, MAX_FILES, MAX_FILES_JSON_BYTES, MAX_PATH_BYTES};
 pub use header::{Invalid, Why};
 pub use identity::{DefinitionId, Kind, Name, Owner, MAX_NAME_BYTES};
 pub use nessa_definitions_core::{Refusal, Versions, MAX_VERSIONS};

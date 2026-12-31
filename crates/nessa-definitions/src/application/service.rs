@@ -99,9 +99,10 @@ impl Definitions {
         save: Save,
     ) -> Result<Done, ChangeProblem> {
         let description = described(id, &save.files).map_err(ChangeProblem::Invalid)?;
-        if id.kind == Kind::Agent {
-            self.its_skills_exist(owner, &save.files).await?;
-        }
+        let skills_there = match id.kind {
+            Kind::Agent => self.its_skills_exist(owner, &save.files).await?,
+            Kind::Skill => true,
+        };
         let Save {
             files,
             note,
@@ -116,19 +117,24 @@ impl Definitions {
             files,
         });
         let decides: Decides = Box::new(move |kept: Option<&Kept>, count| {
+            if !skills_there {
+                return Err(ChangeProblem::SkillNotFound);
+            }
             let Some(kept) = kept else {
                 return began(seen_latest, count, new);
             };
             let versions = kept.versions;
-            let after = versions.added(seen_latest);
-            let after = after.map_err(ChangeProblem::Refused)?;
-            if kept.latest_digest == new.digest {
-                return Ok(Change {
-                    after: versions,
-                    version: versions.latest(),
-                    add: None,
-                });
-            }
+            let same = kept.latest_digest == new.digest;
+            let after = match versions.added(seen_latest) {
+                Ok(_) | Err(Refusal::Full) if same => {
+                    return Ok(Change {
+                        after: versions,
+                        version: versions.latest(),
+                        add: None,
+                    });
+                }
+                after => after.map_err(ChangeProblem::Refused)?,
+            };
             Ok(Change {
                 after,
                 version: after.latest(),
@@ -188,7 +194,7 @@ impl Definitions {
             .await
     }
 
-    async fn its_skills_exist(&self, owner: &Owner, files: &Files) -> Result<(), ChangeProblem> {
+    async fn its_skills_exist(&self, owner: &Owner, files: &Files) -> Result<bool, ChangeProblem> {
         let agent = Agent::of(files).map_err(ChangeProblem::Invalid)?;
         for skill in agent.skills {
             let id = DefinitionId {
@@ -202,10 +208,10 @@ impl Definitions {
                     .is_none_or(|version| kept.versions.has(version))
             });
             if !there {
-                return Err(ChangeProblem::SkillNotFound);
+                return Ok(false);
             }
         }
-        Ok(())
+        Ok(true)
     }
 }
 

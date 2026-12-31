@@ -109,6 +109,29 @@ pub(super) fn read(file: &str, text: &str) -> Result<Fields, Invalid> {
     Ok(read.fields().clone())
 }
 
+pub(super) fn name_word(name: &str) -> String {
+    const OTHERWISE_READ: [&str; 7] = ["true", "false", "null", "yes", "no", "on", "off"];
+    let other = name.starts_with(|first: char| first.is_ascii_digit());
+    if other || OTHERWISE_READ.contains(&name) {
+        quoted(name)
+    } else {
+        name.to_owned()
+    }
+}
+
+pub(super) fn kept_word_for_word(file: &str, raw: &str) -> String {
+    let block = format!("|\n{}", block(raw));
+    let text = format!("---\nname: agent\ndescription: agent\nkept: {block}---\n");
+    let same = read(file, &text).is_ok_and(
+        |fields| matches!(fields.get("kept"), Some(FrontmatterValue::String(kept)) if kept == raw),
+    );
+    if same {
+        block
+    } else {
+        format!("{}\n", quoted(raw))
+    }
+}
+
 pub(super) fn quoted(text: &str) -> String {
     let mut out = String::from("\"");
     for letter in text.chars() {
@@ -125,7 +148,7 @@ pub(super) fn quoted(text: &str) -> String {
     out
 }
 
-pub(super) fn block(raw: &str) -> String {
+fn block(raw: &str) -> String {
     let lines = raw.lines().map(|line| {
         if line.trim().is_empty() {
             "\n".to_owned()

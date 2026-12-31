@@ -139,7 +139,13 @@ fn spec_defs_006_a_file_turned_into_its_own_format_loses_nothing() {
     let same = convert(REVIEWER, Format::Claude, Format::Claude).unwrap();
     assert!(same.report.iter().all(|told| told.fate == Fate::Same));
     let same = convert(EXPLORER, Format::Codex, Format::Codex).unwrap();
+    assert!(same.report.iter().all(|told| told.fate == Fate::Same));
     assert_eq!(fate(&same, "features"), Some(Fate::Same));
+    assert_eq!(same.text, EXPLORER);
+    let ours = convert(REVIEWER, Format::Claude, Format::Nessa).unwrap();
+    let same = convert(&ours.text, Format::Nessa, Format::Nessa).unwrap();
+    assert_eq!(same.text, ours.text);
+    assert_eq!(fate(&same, "x-claude"), Some(Fate::Same));
 }
 
 #[test]
@@ -239,4 +245,76 @@ fn spec_defs_005_the_digest_tells_apart_where_a_text_ends() {
         one.digest(),
         files(&[("d", "e"), ("a", "bc")]).unwrap().digest()
     );
+}
+
+#[test]
+fn spec_defs_006_kept_text_survives_blank_lines_and_tabs() {
+    for aside in [
+        "tools: Read\n\n",
+        "tools: Read\n\nmodel: sonnet\n",
+        "hooks: |\n  if x; then\n  \ty\n  fi\n",
+    ] {
+        let claude = format!("---\nname: a\ndescription: b\n{aside}---\nGo.");
+        let ours = convert(&claude, Format::Claude, Format::Nessa).unwrap();
+        assert!(Agent::read(&ours.text).is_ok(), "{aside:?}");
+        let theirs = convert(&ours.text, Format::Nessa, Format::Claude).unwrap();
+        let first = aside.lines().next().unwrap();
+        assert!(theirs.text.contains(first), "{aside:?}");
+        let again = convert(&theirs.text, Format::Claude, Format::Nessa).unwrap();
+        assert_eq!(again.text, ours.text, "{aside:?}");
+    }
+}
+
+#[test]
+fn spec_defs_006_a_name_changed_in_nessa_wins_over_the_one_kept_aside() {
+    let claude = "---\nname: Code Reviewer\ndescription: \"caf\\u00e9\"\n---\nGo.";
+    let ours = convert(claude, Format::Claude, Format::Nessa).unwrap();
+    assert_eq!(Agent::read(&ours.text).unwrap().description, "café");
+    for (ours, format) in [
+        (ours.text, Format::Claude),
+        (
+            convert(EXPLORER, Format::Codex, Format::Nessa)
+                .unwrap()
+                .text,
+            Format::Codex,
+        ),
+    ] {
+        let kept = convert(&ours, Format::Nessa, format).unwrap();
+        assert_eq!(fate(&kept, "name"), Some(Fate::Changed));
+        let mut agent = Agent::read(&ours).unwrap();
+        agent.name = Name::new("security").unwrap();
+        let renamed = convert(&agent.written(), Format::Nessa, format).unwrap();
+        assert_eq!(fate(&renamed, "name"), Some(Fate::Same));
+        assert!(renamed.text.contains("security"));
+        assert!(!renamed.text.contains("Reviewer") && !renamed.text.contains("explorer"));
+    }
+}
+
+#[test]
+fn spec_defs_007_a_model_goes_only_to_the_tool_that_runs_it() {
+    let with = |model: &str| format!("---\nname: a\ndescription: b\nmodel: {model}\n---\n");
+    for (model, format, told) in [
+        ("claude-sonnet-5-6", Format::Claude, Fate::Same),
+        ("claude-sonnet-5-6", Format::Codex, Fate::Dropped),
+        ("gpt-5.6-sol", Format::Claude, Fate::Dropped),
+        ("gpt-5.6-sol", Format::Codex, Fate::Same),
+    ] {
+        let turned = convert(&with(model), Format::Nessa, format).unwrap();
+        assert_eq!(fate(&turned, "model"), Some(told), "{model}");
+        assert_eq!(turned.text.contains(model), told == Fate::Same, "{model}");
+    }
+}
+
+#[test]
+fn spec_defs_006_a_name_that_reads_as_something_else_is_still_a_name() {
+    for name in ["123", "true", "2026-01-01"] {
+        let ours = format!("---\nname: \"{name}\"\ndescription: b\nskills: [\"{name}\"]\n---\n");
+        let agent = Agent::read(&ours).unwrap();
+        assert_eq!(Agent::read(&agent.written()).unwrap(), agent);
+        for format in [Format::Claude, Format::Codex] {
+            let theirs = convert(&ours, Format::Nessa, format).unwrap();
+            let back = convert(&theirs.text, format, Format::Nessa).unwrap();
+            assert_eq!(Agent::read(&back.text).unwrap().name.as_str(), name);
+        }
+    }
 }

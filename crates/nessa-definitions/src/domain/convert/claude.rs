@@ -3,12 +3,12 @@ use std::fmt::Write as _;
 use nessa_agent_domain::mcp_skills::FrontmatterValue;
 
 use super::super::agent::{description, skills};
-use super::super::header::{quoted, Entry, Fields, Header};
+use super::super::header::{name_word, quoted, Entry, Fields, Header};
 use super::super::{Agent, Invalid, SkillRef, Why};
-use super::{plain_name, runs_on, Fate, Reported};
+use super::{plain_name, runs_on, takes_model, Fate, Reported};
 
 pub(super) const FILE: &str = "Claude agent";
-const TOOL: &str = "claude";
+pub(super) const TOOL: &str = "claude";
 const READ: [&str; 5] = ["name", "description", "model", "effort", "skills"];
 
 pub(super) fn read(text: &str) -> Result<(Agent, Vec<Reported>), Invalid> {
@@ -46,7 +46,7 @@ pub(super) fn read(text: &str) -> Result<(Agent, Vec<Reported>), Invalid> {
             Ok(None)
         }
     };
-    let model = word("model", |model| model.starts_with("claude-"))?;
+    let model = word("model", is_claudes)?;
     let effort = word("effort", |effort| {
         effort.bytes().all(|byte| byte.is_ascii_lowercase())
     })?;
@@ -90,14 +90,24 @@ pub(super) fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
     let aside = agent.claude.as_deref().unwrap_or_default();
     let kept = Header::split(FILE, &format!("---\n{aside}---\n")).map_err(|_| unreadable())?;
     let kept = kept.entries;
-    let has = |key: &str| kept.iter().any(|entry| entry.key == key);
+    let named = kept.iter().find(|entry| entry.key == "name");
+    let named = scalar(named, "name")?;
+    let still = |named: &String| plain_name(named).as_ref() == Some(&agent.name);
+    let named = named.filter(still);
 
     let mut report = Vec::new();
     let mut out = String::from("---\n");
-    if !has("name") {
-        let _ = writeln!(out, "name: {}", agent.name.as_str());
-    }
-    report.push(Reported::new("name", Fate::Same));
+    let fate = match &named {
+        Some(named) => {
+            let _ = writeln!(out, "name: {}", quoted(named));
+            Fate::Changed
+        }
+        None => {
+            let _ = writeln!(out, "name: {}", name_word(agent.name.as_str()));
+            Fate::Same
+        }
+    };
+    report.push(Reported::new("name", fate));
     let _ = writeln!(out, "description: {}", quoted(&agent.description));
     report.push(Reported::new("description", Fate::Same));
 
@@ -106,10 +116,10 @@ pub(super) fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
         let fate = if ours { Fate::Same } else { Fate::Dropped };
         report.push(Reported::new("agent", fate));
     }
-    let mut written = vec!["description"];
+    let mut written = vec!["name", "description"];
     for (key, value) in [("model", &agent.model), ("effort", &agent.effort)] {
         match value {
-            Some(value) if ours => {
+            Some(value) if ours && (key != "model" || takes_model(agent, TOOL)) => {
                 let _ = writeln!(out, "{key}: {}", quoted(value));
                 report.push(Reported::new(key, Fate::Same));
                 written.push(key);
@@ -121,7 +131,7 @@ pub(super) fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
     if !agent.skills.is_empty() {
         let names = agent.skills.iter().map(|skill| skill.name.as_str());
         let names: Vec<_> = names.collect();
-        let _ = writeln!(out, "skills: {}", names.join(", "));
+        let _ = writeln!(out, "skills: {}", name_word(&names.join(", ")));
         let pinned = |skill: &SkillRef| skill.version.is_some();
         let fate = if agent.skills.iter().any(pinned) {
             Fate::Changed
@@ -147,6 +157,10 @@ pub(super) fn write(agent: &Agent) -> Result<(String, Vec<Reported>), Invalid> {
     report.push(Reported::new("instructions", Fate::Same));
     read(&out).map_err(|_| unreadable())?;
     Ok((out, report))
+}
+
+pub(super) fn is_claudes(model: &str) -> bool {
+    model.starts_with("claude-")
 }
 
 fn fields(entries: &[Entry]) -> Result<Fields, Invalid> {

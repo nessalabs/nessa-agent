@@ -28,9 +28,11 @@ numbers for each version come next, on the same issue.
   refuses to change or delete them, and a file changed on disk is not served.
 - **Saving is not using.** The first version is in use at once. A later one is used
   when somebody says so, so it can be tried first.
-- **An `AGENT.md` holds only what Nessa applies.** Another tool's own fields are kept
-  word for word under `x-claude` or `x-codex`, and only go back into that tool's file.
-- **Turning a file says what became of each field.** Nothing is lost in silence.
+- **An `AGENT.md` holds only what Nessa applies.** Another tool's own fields are
+  kept under `x-claude` or `x-codex`, and only go back into that tool's file.
+- **Turning a file says what became of each field.** What the other tool has
+  no place for is told, not left out in silence. Comments are the exception: they are not
+  fields, and only those inside a kept field stay.
 - **They are a person's own.** Not a team's and not a project's.
 
 ## AGENT.md
@@ -74,24 +76,24 @@ use when a chat starts.
   Required scenarios: an-archived-one-is-kept-and-takes-no-change
 - **DEFS-005**: Files stay inside their folder, and a skill or an agent that a tool could not read is refused with the file, the field and the reason.
   Required scenarios: an-unusable-file-is-refused-by-its-field, files-stay-inside-and-under-the-limits, the-digest-tells-apart-where-a-text-ends, a-refusal-says-which-file-and-field
-- **DEFS-006**: An agent turned from Claude's or Codex's file into an `AGENT.md` and back has everything it had. What was changed in Nessa since then wins over what was kept aside.
-  Required scenarios: a-claude-agent-comes-back-with-everything-it-had, a-codex-agent-comes-back-with-everything-it-had, a-file-turned-into-its-own-format-loses-nothing, a-model-chosen-in-nessa-wins-over-the-one-kept-aside
+- **DEFS-006**: An agent turned from Claude's or Codex's file into an `AGENT.md` and back has every field it had. Comments outside a kept field are not carried over. What was changed in Nessa since then wins over what was kept aside.
+  Required scenarios: a-claude-agent-comes-back-with-everything-it-had, a-codex-agent-comes-back-with-everything-it-had, a-file-turned-into-its-own-format-loses-nothing, a-model-chosen-in-nessa-wins-over-the-one-kept-aside, a-name-changed-in-nessa-wins-over-the-one-kept-aside, kept-text-survives-blank-lines-and-tabs, a-name-that-reads-as-something-else-is-still-a-name
 - **DEFS-007**: Turning a file says for every field whether it stayed the same, was changed, was kept aside or was dropped.
-  Required scenarios: what-the-other-tool-has-no-place-for-is-told-as-dropped, a-turned-agent-is-told-field-by-field
+  Required scenarios: a-model-goes-only-to-the-tool-that-runs-it, what-the-other-tool-has-no-place-for-is-told-as-dropped, a-turned-agent-is-told-field-by-field
 - **DEFS-008**: The same request again is answered as before and not made again; the same request id with other content is refused. Every change leaves a record with who made it and what was there before, written with the change or not at all.
-  Required scenarios: a-repeat-is-answered-and-not-made-again, the-record-says-who-and-what-was-there
+  Required scenarios: a-repeat-is-answered-and-not-made-again, a-repeated-switch-is-answered-and-not-made-again, a-change-without-its-record-is-not-made, the-record-says-who-and-what-was-there
 - **DEFS-009**: Only the person themselves reads and changes their agents and skills. A plugin, a guest, a visitor and a device with a grant are refused by the Cedar policy, and the refusal is logged. When the policy gives no answer, nothing is shown.
-  Required scenarios: each-person-has-their-own, the-policy-admits-only-the-person-themselves, a-policy-without-a-name-is-refused, only-the-person-themselves-is-answered
+  Required scenarios: each-person-has-their-own, the-policy-admits-only-the-person-themselves, a-policy-without-a-name-is-refused, only-the-person-themselves-is-answered, nothing-is-shown-when-the-policy-gives-no-answer
 - **DEFS-010**: An agent can be saved only when the skills it names, and the versions it names of them, are there.
   Required scenarios: an-agent-names-only-skills-that-are-there
 - **DEFS-011**: At most 500 agents and skills and 1,000 versions of each are kept for a person. One more is refused and nothing is dropped. A long list is read in pages.
-  Required scenarios: a-long-list-comes-in-pages-by-name, one-more-than-the-most-is-refused, an-answer-fits-one-frame
+  Required scenarios: a-long-list-comes-in-pages-by-name, one-more-than-the-most-is-refused, a-thousand-versions-are-kept-and-no-more, an-answer-fits-one-frame
 
 ## When something fails
 
 | What | What happens |
 |---|---|
-| The store can't be opened | Every call says `not_supported`, and the rest of Nessa runs |
+| The store can't be opened, or the policy can't be read at start | Every call says `not_supported`, and the rest of Nessa runs |
 | The store fails during a change | `unavailable`; the change and its record are both there or neither is, so the same request can be sent again |
 | The policy gives no answer | `unavailable`, nothing is shown |
 
