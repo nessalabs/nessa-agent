@@ -94,6 +94,7 @@ const PROCESS_ADAPTERS = [
   "src-tauri/src/app_link/infrastructure/process.rs",
   "src-tauri/src/gateway/infrastructure/macos.rs",
   "src-tauri/src/gateway/infrastructure/macos/control.rs",
+  "src-tauri/src/permission_grant/infrastructure/macos/records.rs",
   "src-tauri/src/platform/linux/mod.rs",
   "src-tauri/src/platform/macos/mod.rs",
   "src-tauri/src/platform/macos/provider_login.rs",

@@ -281,6 +281,20 @@ fn show_setup_from_start(app: &AppHandle) {
     host.reveal_overlay(&window);
 }
 
+#[tauri::command]
+pub(crate) fn reveal_panel(
+    window: WebviewWindow,
+    shell: tauri::State<'_, crate::composition::ShellDeps>,
+) -> Result<(), String> {
+    if window.label() != MAIN_WINDOW {
+        return Err("only the panel shows itself".into());
+    }
+    if window.is_visible().unwrap_or(false) {
+        return Ok(());
+    }
+    show(&window, &shell.settings.load()).map_err(|error| error.to_string())
+}
+
 pub fn show(window: &WebviewWindow, settings: &Settings) -> tauri::Result<()> {
     let _ = anchor_to_edge(window, settings);
     ready_to_show(window);
