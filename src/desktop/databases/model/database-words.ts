@@ -47,7 +47,7 @@ const why: Readonly<Record<DatabaseRefusal, string>> = {
   chat_works: "The chat is at work. Try again when it’s done.",
   no_copy: "This chat has no copy of it.",
   there_now: "The chat has made this database itself by now.",
-  in_use: "Another program is using it.",
+  in_use: "Another program is using it, or left its files beside it.",
   too_large: "It is larger than 1 GB.",
   no_room: "The disk is full.",
   not_ignored: "Git doesn’t ignore it, so a copy would be added with this chat’s work.",
@@ -65,7 +65,7 @@ const whyMissing: Readonly<Record<WhyMissing, string>> = {
 }
 
 export const missingWords = ({ missing }: DatabaseCopy): string =>
-  whyMissing[missing ?? "failed"]
+  missing === undefined ? why.gone : whyMissing[missing]
 
 export const copyName = ({ path }: DatabaseCopy): string =>
   path.slice(path.lastIndexOf("/") + 1)

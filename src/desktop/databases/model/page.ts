@@ -140,8 +140,8 @@ const finds = (page: Page, databases: FoundHere): Page => {
 const refused = (page: Page, asked: Question, failed: Failed): Page => {
   const isFirst = page.failed === undefined
   const now: Page = { ...without(page, "waiting"), failed }
-  if (failed.why === "there_now" && isFirst) return find(now)
-  if (asked.about === "find" || asked.about === "set_back" || !isFirst) return now
+  if (asked.about === "find" || !isFirst) return now
+  if (asked.about === "set_back") return find(now)
   if (failed.why === "gone") return find(without(now, "open"))
   if (failed.why === "another_now") return find(now)
   if (failed.why === "no_table" && asked.about === "rows")

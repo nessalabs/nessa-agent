@@ -116,10 +116,14 @@ export const copyOf = (
     ? copies?.items.find(({ source }) => source === open.source)
     : undefined
 
-export const lackingIn = ({ items, copies }: FoundHere): readonly DatabaseCopy[] =>
+export const lackingIn = ({
+  items,
+  hasMore,
+  copies,
+}: FoundHere): readonly DatabaseCopy[] =>
   (copies?.items ?? []).filter(
     ({ missing, source }) =>
-      missing !== undefined && !items.some((one) => one.source === source),
+      !items.some((one) => one.source === source) && (missing !== undefined || !hasMore),
   )
 
 export const isTable = (a: Table, b: Table) => a.name === b.name && a.schema === b.schema

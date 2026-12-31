@@ -254,6 +254,25 @@ fn spec_owndata_006_never_the_projects_file() {
         assert_eq!(answered, refused(Refusal::Gone), "{source}");
     }
     assert_eq!(number(&at.join("project.db"), "SELECT n FROM a"), 9);
+
+    let wal = format!("PRAGMA journal_mode = wal; {}", sql(9));
+    let project = made(at, "live.db", &wal);
+    drop(made(at, "own.db", &sql(2)));
+    for ending in ["-wal", "-shm", "-journal"] {
+        let theirs = at.join(format!("live.db{ending}"));
+        if ending == "-journal" {
+            fs::write(&theirs, [0; 64]).expect("made");
+        }
+        let before = fs::read(&theirs).expect("read");
+        let beside = at.join(format!("own.db{ending}"));
+        fs::hard_link(&theirs, &beside).expect("linked");
+        let answered = put_back(at, "own.db", &at.join("from.db"));
+        assert_eq!(answered, refused(Refusal::Gone), "{ending}");
+        assert_eq!(fs::read(&theirs).expect("read"), before, "{ending}");
+        fs::remove_file(beside).expect("unlinked");
+    }
+    drop(project);
+    assert_eq!(put_back(at, "own.db", &at.join("from.db")), Answer::Copied);
 }
 
 #[test]

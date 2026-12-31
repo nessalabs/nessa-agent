@@ -27,14 +27,14 @@ const FILLS: Filling = Filling {
 
 const CHAT: &str = "99999999-2222-4333-8444-777777777777";
 
-struct Reader {
-    files: Mutex<Option<SqliteFiles>>,
+pub struct Reader {
+    pub files: Mutex<Option<SqliteFiles>>,
     fails: Mutex<HashMap<String, NotCopied>>,
     holds: Mutex<bool>,
     began: Notify,
     most: Mutex<Vec<Duration>>,
     puts: Mutex<Puts>,
-    meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    pub meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 type Puts = Result<(), NotCopied>;
@@ -90,6 +90,7 @@ impl ProjectDatabases for Reader {
         from: &Path,
         _: Duration,
     ) -> Result<(), NotCopied> {
+        clock::sleep(Duration::from_millis(20)).await;
         let puts = *self.puts.lock().unwrap();
         if !matches!(puts, Err(NotCopied::InUse)) {
             std::fs::copy(from, worktree.join(path)).unwrap();

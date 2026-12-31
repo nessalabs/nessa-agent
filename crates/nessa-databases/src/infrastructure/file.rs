@@ -1,6 +1,6 @@
 use crate::part::{field, listed, Part};
 use crate::{Answer, Asked, Column, Field, PointsTo, Refusal, TableName, MOST_TABLES};
-use nessa_databases_core::Kind;
+use nessa_databases_core::{Kind, BESIDE_SQLITE};
 use nessa_databases_talk::{written, Table, MAX_CELL_CHARS, MOST_BYTES_OF_A_COPY};
 use nessa_timer::clock;
 use rusqlite::backup::{Backup, StepResult};
@@ -9,7 +9,8 @@ use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::limits::Limit;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, Error, ErrorCode, OpenFlags, OptionalExtension};
-use std::fs::{metadata, OpenOptions, Permissions};
+use std::ffi::OsStr;
+use std::fs::{metadata, symlink_metadata, OpenOptions, Permissions};
 use std::io::ErrorKind;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
@@ -100,7 +101,7 @@ pub(crate) fn copy(file: &Path, to: &Path, most: Duration) -> Result<Answer, Ref
 
 pub(crate) fn put_back(from: &Path, to: &Path, most: Duration) -> Result<Answer, Refusal> {
     let source = opened(from, most)?;
-    if metadata(to).map_err(|_| Refusal::Gone)?.nlink() > 1 {
+    if !is_its_own(to) {
         return Err(Refusal::Gone);
     }
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
@@ -137,6 +138,19 @@ fn copied_into(source: &Connection, mut target: Connection) -> Result<Answer, Re
         clock::os::sleep(BETWEEN_TRIES);
     }
     Ok(Answer::Copied)
+}
+
+fn is_its_own(file: &Path) -> bool {
+    let is_own = |path: &OsStr| match symlink_metadata(path) {
+        Ok(there) => there.is_file() && there.nlink() == 1,
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    };
+    let beside = |ending: &&str| {
+        let mut path = file.as_os_str().to_owned();
+        path.push(ending);
+        is_own(&path)
+    };
+    file.is_file() && is_own(file.as_os_str()) && BESIDE_SQLITE.iter().all(beside)
 }
 
 fn as_private_as(file: &Path, to: &Path) -> std::io::Result<()> {

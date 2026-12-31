@@ -124,10 +124,13 @@ impl OwnCopies {
     }
 
     async fn tries(&self, copy: &mut OwnCopy, path: &str, may_replace: bool) -> Result<(), Undone> {
-        if let Some(setups) = self.setups.get() {
-            let at_rest = setups.at_rest(&copy.chat).await?;
-            at_rest.ok_or(NotSetBack::SetupRuns)?;
-        }
+        let _no_setup_starts = match self.setups.get() {
+            Some(setups) => {
+                let at_rest = setups.at_rest(&copy.chat).await?;
+                Some(at_rest.ok_or(NotSetBack::SetupRuns)?)
+            }
+            None => None,
+        };
         let named = |one: &OwnDatabase| one.path == path && one.can_be_set_back();
         let found = copy.databases.iter().flat_map(|all| &all.found);
         if !found.into_iter().any(named) {
