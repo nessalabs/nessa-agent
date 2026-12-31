@@ -24,6 +24,7 @@ use std::{path::Path, time::Duration};
 const S3_CALL_TIMEOUT: Duration = Duration::from_secs(30);
 #[cfg(unix)]
 const SWEEP_EVERY: Duration = Duration::from_secs(3600);
+#[cfg(unix)]
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 
 #[cfg(unix)]
