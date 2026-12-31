@@ -129,6 +129,17 @@ pub(crate) const PAGE_BUILDERS: SqlStoreSpec = SqlStoreSpec {
     opening: |path, error| opening_sql(crate::core::Dataset::PageBuilders, path, error),
 };
 
+fn agent_sql(kind: &str, path: &Path, error: nessa_data::SqlError) -> RunError {
+    RunError::Agent(format!("{kind} store at {}: {error}", path.display()))
+}
+
+pub(crate) const PAGES: SqlStoreSpec = SqlStoreSpec {
+    name: "pages",
+    file: "pages.sqlite3",
+    schema: nessa_publish::infrastructure::SCHEMA,
+    opening: |path, error| agent_sql("pages", path, error),
+};
+
 #[cfg(unix)]
 pub(crate) const MACHINE_KEYS: SqlStoreSpec = SqlStoreSpec {
     name: "machinekeys",
@@ -141,33 +152,21 @@ pub(crate) const ENTERPRISE: SqlStoreSpec = SqlStoreSpec {
     name: "enterprise",
     file: "enterprise-authority.sqlite3",
     schema: nessa_enterprise::infrastructure::sql::SCHEMA,
-    opening: |path, error| {
-        RunError::Agent(format!("enterprise store at {}: {error}", path.display()))
-    },
+    opening: |path, error| agent_sql("enterprise", path, error),
 };
 
 pub(crate) const ENTERPRISE_OF_ONE: SqlStoreSpec = SqlStoreSpec {
     name: "enterpriseofone",
     file: "enterprise-of-one.sqlite3",
     schema: nessa_enterprise::infrastructure::sql::SCHEMA,
-    opening: |path, error| {
-        RunError::Agent(format!(
-            "enterprise-of-one store at {}: {error}",
-            path.display()
-        ))
-    },
+    opening: |path, error| agent_sql("enterprise-of-one", path, error),
 };
 
 pub(crate) const ENTERPRISE_LINK: SqlStoreSpec = SqlStoreSpec {
     name: "enterpriselink",
     file: "enterprise-link.sqlite3",
     schema: nessa_enterprise::link::infrastructure::link_store::SCHEMA,
-    opening: |path, error| {
-        RunError::Agent(format!(
-            "enterprise-link store at {}: {error}",
-            path.display()
-        ))
-    },
+    opening: |path, error| agent_sql("enterprise-link", path, error),
 };
 
 const SQL_STORES: &[SqlStoreSpec] = &[
@@ -180,6 +179,7 @@ const SQL_STORES: &[SqlStoreSpec] = &[
     CLOUD_COPIES,
     LIVE_DOCS,
     PAGE_BUILDERS,
+    PAGES,
     #[cfg(unix)]
     MACHINE_KEYS,
     ENTERPRISE,

@@ -29,7 +29,7 @@ use nessa_docs::{
 use nessa_docs_core::binary_sync::{SyncErrorCode, SyncFrame, SyncMessage};
 use nessa_gateway_cloud::live_docs::{
     binary_ws_router, BinaryDocTickets, BinaryLibraryDoor, BinaryWsAuth, DocHub, DocOwner,
-    LIVE_DOCS_TICKET_PATH, LIVE_DOCS_WS_PATH,
+    MemoryTicketRedemptions, LIVE_DOCS_TICKET_PATH, LIVE_DOCS_WS_PATH,
 };
 use nessa_product_values::SharedRefusal;
 use nessa_timer::clock;
@@ -425,8 +425,8 @@ async fn issue_ticket_enforces_expiry_cedar_library_door_and_preserves_identity(
     let (status, body) = post_ticket(addr, "valid-token").await;
     assert_eq!(status, StatusCode::OK.as_u16());
     let parsed: Value = serde_json::from_str(&body).unwrap();
-    let ticket_id = Uuid::parse_str(parsed["ticket"].as_str().unwrap()).unwrap();
-    let (minted_owner, _) = tickets.take(ticket_id).unwrap();
+    let ticket = parsed["ticket"].as_str().unwrap();
+    let (minted_owner, _) = tickets.take(ticket).await.unwrap();
     assert_eq!(minted_owner.app, AppNamespace::DEFAULT);
     assert_eq!(minted_owner.surface, "cred-1");
 
@@ -638,4 +638,303 @@ async fn revoked_between_ticket_issue_and_redemption_closes_immediately() {
         .unwrap();
     assert!(matches!(closed, Some(Ok(WsMessage::Close(_))) | None));
     server.abort();
+}
+
+#[tokio::test]
+async fn cross_pod_signed_tickets_mint_redeem_reject_tamper_expiry_and_replay() {
+    let secret = b"multi-pod-shared-hmac-secret-32b";
+    let redemptions = Arc::new(MemoryTicketRedemptions::default());
+    let pod_a = BinaryDocTickets::with_secret(secret, redemptions.clone());
+    let pod_b = BinaryDocTickets::with_secret(secret, redemptions.clone());
+    let pod_c = BinaryDocTickets::with_secret(
+        b"different-pod-hmac-secret-32byte",
+        Arc::new(MemoryTicketRedemptions::default()),
+    );
+
+    let expected = owner("alice");
+    let ticket = pod_a.mint(expected.clone()).unwrap();
+    assert!(pod_c.take(&ticket).await.is_none());
+
+    let (payload, tag) = ticket.split_once('.').unwrap();
+    let mut bad_payload = payload.as_bytes().to_vec();
+    bad_payload[0] = if bad_payload[0] == b'A' { b'B' } else { b'A' };
+    let tampered_payload = format!("{}.{tag}", String::from_utf8(bad_payload).unwrap());
+    assert!(pod_b.take(&tampered_payload).await.is_none());
+
+    let mut bad_tag = tag.as_bytes().to_vec();
+    bad_tag[0] = if bad_tag[0] == b'A' { b'B' } else { b'A' };
+    let tampered_tag = format!("{payload}.{}", String::from_utf8(bad_tag).unwrap());
+    assert!(pod_b.take(&tampered_tag).await.is_none());
+
+    let (redeemed, session) = pod_b.take(&ticket).await.unwrap();
+    assert_eq!(redeemed.organization, expected.organization);
+    assert_eq!(redeemed.principal, expected.principal);
+    assert_eq!(redeemed.app, expected.app);
+    assert_eq!(redeemed.surface, expected.surface);
+    assert!(session.is_none());
+    assert!(pod_b.take(&ticket).await.is_none());
+    assert!(pod_a.take(&ticket).await.is_none());
+
+    let raced = pod_a.mint(owner("alice")).unwrap();
+    let (res_a, res_b) = tokio::join!(pod_a.take(&raced), pod_b.take(&raced));
+    assert_eq!(
+        usize::from(res_a.is_some()) + usize::from(res_b.is_some()),
+        1
+    );
+
+    let short_a =
+        BinaryDocTickets::with_secret(secret, redemptions).with_ttl(Duration::from_millis(15));
+    let expired = short_a.mint(owner("bob")).unwrap();
+    clock::sleep(Duration::from_millis(35)).await;
+    assert!(pod_b.take(&expired).await.is_none());
+}
+
+#[tokio::test]
+async fn cross_pod_ws_upgrade_redeems_ticket_from_pod_a_on_pod_b_and_enforces_standing() {
+    let (docs, _, doc) = setup_docs("cross-pod");
+    let hub = DocHub::new(docs, None);
+    let secret = b"cross-pod-live-docs-ticket-key-1";
+    let redemptions = Arc::new(MemoryTicketRedemptions::default());
+    let tickets_a = Arc::new(BinaryDocTickets::with_secret(secret, redemptions.clone()));
+    let tickets_b = Arc::new(BinaryDocTickets::with_secret(secret, redemptions));
+    let access = Arc::new(TestAccess {
+        snapshot: Mutex::new(sample_snapshot(Some(500))),
+    });
+    let policy = Arc::new(TestPolicy {
+        allow_read: AtomicBool::new(true),
+        allow_change: AtomicBool::new(true),
+    });
+    let test_clock = Arc::new(TestClock(AtomicU64::new(100)));
+    let auth = BinaryWsAuth {
+        verifier: Arc::new(TestVerifier {
+            credential_id: CredentialId::new("cred-1").unwrap(),
+            expires_at: Some(500),
+        }),
+        access: access.clone(),
+        policy,
+        clock: test_clock,
+        audience: AudienceId::new("gateway").unwrap(),
+        gateway: gateway_resource(),
+        library: Arc::new(TestLibrary(AtomicBool::new(true))),
+        revisions: None,
+        closing: None,
+        recheck_interval: Duration::from_secs(60),
+    };
+    let app_a = binary_ws_router(
+        hub.clone(),
+        tickets_a,
+        Some(auth.clone()),
+        ServedOrigin::Loopback,
+        Duration::from_secs(5),
+    );
+    let app_b = binary_ws_router(
+        hub,
+        tickets_b,
+        Some(auth),
+        ServedOrigin::Loopback,
+        Duration::from_secs(5),
+    );
+
+    let listener_a = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr_a = listener_a.local_addr().unwrap();
+    let server_a = tokio::spawn(async move {
+        let _ = axum::serve(listener_a, app_a).await;
+    });
+    let listener_b = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr_b = listener_b.local_addr().unwrap();
+    let server_b = tokio::spawn(async move {
+        let _ = axum::serve(listener_b, app_b).await;
+    });
+
+    let (status, body) = post_ticket(addr_a, "valid-token").await;
+    assert_eq!(status, StatusCode::OK.as_u16());
+    let resp: Value = serde_json::from_str(&body).unwrap();
+    let ticket = resp["ticket"].as_str().unwrap().to_owned();
+
+    let (mut ws, _) = connect_async(format!("ws://{addr_b}{LIVE_DOCS_WS_PATH}"))
+        .await
+        .unwrap();
+    ws.send(WsMessage::Text(ticket.clone().into()))
+        .await
+        .unwrap();
+    let join = SyncFrame::new(doc.as_str(), SyncMessage::sync_step_1([]).unwrap())
+        .unwrap()
+        .encode();
+    ws.send(WsMessage::Binary(join.into())).await.unwrap();
+    let step2 = match ws.next().await.unwrap().unwrap() {
+        WsMessage::Binary(bytes) => SyncFrame::decode(&bytes).unwrap(),
+        other => panic!("expected SyncStep2 on Pod B, got {other:?}"),
+    };
+    assert!(matches!(step2.message(), SyncMessage::SyncStep2 { .. }));
+    let _ = ws.close(None).await;
+
+    let (mut replay_ws_b, _) = connect_async(format!("ws://{addr_b}{LIVE_DOCS_WS_PATH}"))
+        .await
+        .unwrap();
+    replay_ws_b
+        .send(WsMessage::Text(ticket.clone().into()))
+        .await
+        .unwrap();
+    let closed_b = clock::timeout(Duration::from_secs(2), replay_ws_b.next())
+        .await
+        .unwrap();
+    assert!(matches!(closed_b, Some(Ok(WsMessage::Close(_))) | None));
+
+    let (mut replay_ws_a, _) = connect_async(format!("ws://{addr_a}{LIVE_DOCS_WS_PATH}"))
+        .await
+        .unwrap();
+    replay_ws_a
+        .send(WsMessage::Text(ticket.into()))
+        .await
+        .unwrap();
+    let closed_a = clock::timeout(Duration::from_secs(2), replay_ws_a.next())
+        .await
+        .unwrap();
+    assert!(matches!(closed_a, Some(Ok(WsMessage::Close(_))) | None));
+
+    let (status, body) = post_ticket(addr_a, "valid-token").await;
+    assert_eq!(status, StatusCode::OK.as_u16());
+    let resp: Value = serde_json::from_str(&body).unwrap();
+    let ticket_before_revoke = resp["ticket"].as_str().unwrap().to_owned();
+    {
+        let mut snap = access.snapshot.lock().unwrap();
+        let transition = snap
+            .credential
+            .revoke(120, Initiator::LocalOperator)
+            .unwrap()
+            .unwrap();
+        let revocation = CredentialRevocation::restore(
+            CredentialTransitionDto::record(&transition, 2, 2, None),
+            &snap.credential,
+        )
+        .unwrap();
+        snap.revocation = Some(revocation);
+        snap.revision = 2;
+    }
+    let (mut revoked_ws, _) = connect_async(format!("ws://{addr_b}{LIVE_DOCS_WS_PATH}"))
+        .await
+        .unwrap();
+    revoked_ws
+        .send(WsMessage::Text(ticket_before_revoke.into()))
+        .await
+        .unwrap();
+    let closed = clock::timeout(Duration::from_secs(2), revoked_ws.next())
+        .await
+        .unwrap();
+    assert!(matches!(closed, Some(Ok(WsMessage::Close(_))) | None));
+
+    server_a.abort();
+    server_b.abort();
+}
+
+#[tokio::test]
+async fn cross_pod_enforces_earlier_proof_expiry_pre_upgrade_and_mid_session() {
+    let (docs, _, doc) = setup_docs("expiry-check");
+    let hub = DocHub::new(docs, None);
+    let secret = b"cross-pod-proof-expiry-secret-32";
+    let redemptions = Arc::new(MemoryTicketRedemptions::default());
+    let tickets_a = Arc::new(BinaryDocTickets::with_secret(secret, redemptions.clone()));
+    let tickets_b = Arc::new(BinaryDocTickets::with_secret(secret, redemptions));
+    let access = Arc::new(TestAccess {
+        snapshot: Mutex::new(sample_snapshot(Some(500))),
+    });
+    let policy = Arc::new(TestPolicy {
+        allow_read: AtomicBool::new(true),
+        allow_change: AtomicBool::new(true),
+    });
+    let test_clock = Arc::new(TestClock(AtomicU64::new(100)));
+    let auth = BinaryWsAuth {
+        verifier: Arc::new(TestVerifier {
+            credential_id: CredentialId::new("cred-1").unwrap(),
+            expires_at: Some(200),
+        }),
+        access,
+        policy,
+        clock: test_clock.clone(),
+        audience: AudienceId::new("gateway").unwrap(),
+        gateway: gateway_resource(),
+        library: Arc::new(TestLibrary(AtomicBool::new(true))),
+        revisions: None,
+        closing: None,
+        recheck_interval: Duration::from_secs(60),
+    };
+    let app_a = binary_ws_router(
+        hub.clone(),
+        tickets_a,
+        Some(auth.clone()),
+        ServedOrigin::Loopback,
+        Duration::from_secs(5),
+    );
+    let app_b = binary_ws_router(
+        hub,
+        tickets_b,
+        Some(auth),
+        ServedOrigin::Loopback,
+        Duration::from_secs(5),
+    );
+
+    let listener_a = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr_a = listener_a.local_addr().unwrap();
+    let server_a = tokio::spawn(async move {
+        let _ = axum::serve(listener_a, app_a).await;
+    });
+    let listener_b = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr_b = listener_b.local_addr().unwrap();
+    let server_b = tokio::spawn(async move {
+        let _ = axum::serve(listener_b, app_b).await;
+    });
+
+    let (status, body) = post_ticket(addr_a, "valid-token").await;
+    assert_eq!(status, StatusCode::OK.as_u16());
+    let mid_ticket = serde_json::from_str::<Value>(&body).unwrap()["ticket"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (status, body) = post_ticket(addr_a, "valid-token").await;
+    assert_eq!(status, StatusCode::OK.as_u16());
+    let pre_ticket = serde_json::from_str::<Value>(&body).unwrap()["ticket"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let (mut ws, _) = connect_async(format!("ws://{addr_b}{LIVE_DOCS_WS_PATH}"))
+        .await
+        .unwrap();
+    ws.send(WsMessage::Text(mid_ticket.into())).await.unwrap();
+    let join = SyncFrame::new(doc.as_str(), SyncMessage::sync_step_1([]).unwrap())
+        .unwrap()
+        .encode();
+    ws.send(WsMessage::Binary(join.into())).await.unwrap();
+    let step2 = match ws.next().await.unwrap().unwrap() {
+        WsMessage::Binary(bytes) => SyncFrame::decode(&bytes).unwrap(),
+        other => panic!("expected SyncStep2 on Pod B, got {other:?}"),
+    };
+    assert!(matches!(step2.message(), SyncMessage::SyncStep2 { .. }));
+
+    test_clock.0.store(250, Ordering::SeqCst);
+
+    let update = SyncFrame::new(doc.as_str(), SyncMessage::update(0, vec![1, 2]).unwrap())
+        .unwrap()
+        .encode();
+    ws.send(WsMessage::Binary(update.into())).await.unwrap();
+    let closed = clock::timeout(Duration::from_secs(2), ws.next())
+        .await
+        .unwrap();
+    assert!(matches!(closed, Some(Ok(WsMessage::Close(_))) | None));
+
+    let (mut pre_ws, _) = connect_async(format!("ws://{addr_b}{LIVE_DOCS_WS_PATH}"))
+        .await
+        .unwrap();
+    pre_ws
+        .send(WsMessage::Text(pre_ticket.into()))
+        .await
+        .unwrap();
+    let pre_closed = clock::timeout(Duration::from_secs(2), pre_ws.next())
+        .await
+        .unwrap();
+    assert!(matches!(pre_closed, Some(Ok(WsMessage::Close(_))) | None));
+
+    server_a.abort();
+    server_b.abort();
 }

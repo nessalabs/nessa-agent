@@ -2,6 +2,7 @@ mod cell_worker;
 mod host;
 mod merge;
 mod ports;
+mod room_runtime;
 mod service;
 mod session;
 mod tending;
@@ -21,4 +22,4 @@ pub use service::{
     JoinedDoc, KeptDoc, LiveDocs, LiveId, NewText, Outside, OutsidePresence, RoomCarry, Save,
     MAX_KEPT_NUMBERS,
 };
-pub use tending::{keep_tended, TEND_EVERY};
+pub use tending::{keep_cell_leases, keep_tended, TEND_EVERY};

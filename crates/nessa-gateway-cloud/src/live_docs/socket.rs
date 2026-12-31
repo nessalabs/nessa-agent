@@ -10,6 +10,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use nessa_auth::{
     application::{
         authorization::AuthorizeAction,
@@ -18,31 +19,50 @@ use nessa_auth::{
             AccessError, AccessReader, Clock as AuthClock, CredentialEvidence, CredentialVerifier,
             Decision, PolicyEvaluator,
         },
-        session::{admit_session, AuthenticateSession, AuthenticatedSession, ReadCurrentSession},
+        session::{
+            admit_session, AuthenticateSession, AuthenticatedSession, ReadCurrentSession,
+            StandingSession,
+        },
     },
-    domain::{Action, AudienceId, Resource},
+    domain::{
+        Action, AppNamespace, AudienceId, CredentialId, OrganizationId, PrincipalId, Resource,
+    },
 };
 use nessa_browser_sessions::served_origin::{BearerOrigin, ServedOrigin};
 use nessa_docs_core::binary_sync::{
     SyncErrorCode, SyncFrame, SyncMessage, MAX_DOC_ID_BYTES, MAX_FRAME_PAYLOAD,
 };
 use nessa_product_values::SharedRefusal;
-use nessa_timer::clock::{self, Instant};
-use serde::Serialize;
+use nessa_timer::clock;
+use ring::hmac;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError},
-    time::Duration,
+    time::{Duration, UNIX_EPOCH},
 };
 use tokio::sync::watch;
 use uuid::Uuid;
+use zeroize::Zeroize;
 
 pub const LIVE_DOCS_WS_PATH: &str = "/ws/live-docs";
 pub const LIVE_DOCS_TICKET_PATH: &str = "/ws/live-docs/ticket";
 const MAX_WS_MESSAGE_BYTES: usize = MAX_FRAME_PAYLOAD + MAX_DOC_ID_BYTES + 16;
 const TICKET_TTL: Duration = Duration::from_secs(30);
+const TICKET_VERSION: u8 = 1;
+const TICKET_DOMAIN: &[u8] = b"nessa-live-docs-ticket-v1:";
+const MAX_TICKET_BYTES: usize = 2048;
 const MAX_PENDING_TICKETS: usize = 4096;
+const MAX_TRACKED_NONCES: usize = 16_384;
 const POLICY_CLOSE_CODE: u16 = 1008;
+
+fn wall_ms() -> u64 {
+    clock::wall_now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| u64::try_from(elapsed.as_millis()).ok())
+        .unwrap_or(0)
+}
 
 #[async_trait]
 pub trait BinaryLibraryDoor: Send + Sync {
@@ -68,54 +88,214 @@ struct TicketResponse {
     ticket: String,
 }
 
-struct PendingTicket {
+#[derive(Serialize, Deserialize)]
+struct TicketClaims {
+    v: u8,
+    n: String,
+    o: String,
+    p: String,
+    a: String,
+    s: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    c: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    r: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    se: Option<u64>,
+    e: u64,
+}
+
+struct RedeemedTicket {
     owner: DocOwner,
     session: Option<AuthenticatedSession>,
-    expires: Instant,
+    credential_id: Option<CredentialId>,
+    auth_revision: Option<u64>,
+    session_expires_at: Option<u64>,
+}
+
+#[async_trait]
+pub trait TicketRedemptions: Send + Sync {
+    async fn consume(&self, nonce: Uuid, expires_at_ms: u64, now_ms: u64) -> bool;
 }
 
 #[derive(Default)]
+pub struct MemoryTicketRedemptions {
+    used_nonces: Mutex<HashMap<Uuid, u64>>,
+}
+
+#[async_trait]
+impl TicketRedemptions for MemoryTicketRedemptions {
+    async fn consume(&self, nonce: Uuid, expires_at_ms: u64, now_ms: u64) -> bool {
+        let mut used = self
+            .used_nonces
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        used.retain(|_, exp| *exp > now_ms);
+        if used.contains_key(&nonce) || used.len() >= MAX_TRACKED_NONCES {
+            return false;
+        }
+        used.insert(nonce, expires_at_ms);
+        true
+    }
+}
+
 pub struct BinaryDocTickets {
-    pending: Mutex<HashMap<Uuid, PendingTicket>>,
+    key: hmac::Key,
+    ttl: Duration,
+    redemptions: Arc<dyn TicketRedemptions>,
+    local_sessions: Mutex<HashMap<Uuid, (AuthenticatedSession, u64)>>,
+}
+
+impl Default for BinaryDocTickets {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl BinaryDocTickets {
     pub fn new() -> Self {
-        Self::default()
+        let mut secret = [0u8; 32];
+        getrandom::fill(&mut secret).expect("os randomness for live docs ticket secret");
+        let tickets = Self::with_secret(&secret, Arc::new(MemoryTicketRedemptions::default()));
+        secret.zeroize();
+        tickets
     }
 
-    pub fn mint(&self, owner: DocOwner) -> Option<Uuid> {
+    pub fn with_secret(secret: &[u8], redemptions: Arc<dyn TicketRedemptions>) -> Self {
+        assert!(
+            !secret.is_empty(),
+            "ticket signing secret must not be empty"
+        );
+        Self {
+            key: hmac::Key::new(hmac::HMAC_SHA256, secret),
+            ttl: TICKET_TTL,
+            redemptions,
+            local_sessions: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn with_ttl(mut self, ttl: Duration) -> Self {
+        self.ttl = ttl;
+        self
+    }
+
+    fn sign(&self, payload_b64: &str) -> String {
+        let mut ctx = hmac::Context::with_key(&self.key);
+        ctx.update(TICKET_DOMAIN);
+        ctx.update(payload_b64.as_bytes());
+        URL_SAFE_NO_PAD.encode(ctx.sign().as_ref())
+    }
+
+    fn verify(&self, payload_b64: &str, tag_b64: &str) -> bool {
+        let Ok(tag) = URL_SAFE_NO_PAD.decode(tag_b64) else {
+            return false;
+        };
+        let mut signed = Vec::with_capacity(TICKET_DOMAIN.len() + payload_b64.len());
+        signed.extend_from_slice(TICKET_DOMAIN);
+        signed.extend_from_slice(payload_b64.as_bytes());
+        hmac::verify(&self.key, &signed, &tag).is_ok()
+    }
+
+    pub fn mint(&self, owner: DocOwner) -> Option<String> {
         self.mint_entry(owner, None)
     }
 
-    pub fn mint_session(&self, owner: DocOwner, session: AuthenticatedSession) -> Option<Uuid> {
+    pub fn mint_session(&self, owner: DocOwner, session: AuthenticatedSession) -> Option<String> {
         self.mint_entry(owner, Some(session))
     }
 
-    fn mint_entry(&self, owner: DocOwner, session: Option<AuthenticatedSession>) -> Option<Uuid> {
-        let now = clock::now();
-        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
-        pending.retain(|_, entry| entry.expires > now);
-        if pending.len() >= MAX_PENDING_TICKETS {
+    fn mint_entry(&self, owner: DocOwner, session: Option<AuthenticatedSession>) -> Option<String> {
+        let now = wall_ms();
+        let ttl_ms = u64::try_from(self.ttl.as_millis()).unwrap_or(u64::MAX);
+        let expires_at_ms = now.saturating_add(ttl_ms);
+        let nonce = Uuid::new_v4();
+        let claims = TicketClaims {
+            v: TICKET_VERSION,
+            n: nonce.to_string(),
+            o: owner.organization.as_str().to_owned(),
+            p: owner.principal.as_str().to_owned(),
+            a: owner.app.as_str().to_owned(),
+            s: owner.surface,
+            c: session
+                .as_ref()
+                .map(|s| s.context().credential_id().as_str().to_owned()),
+            r: session.as_ref().map(AuthenticatedSession::auth_revision),
+            se: session.as_ref().and_then(AuthenticatedSession::expires_at),
+            e: expires_at_ms,
+        };
+        let payload = serde_json::to_vec(&claims).ok()?;
+        let payload_b64 = URL_SAFE_NO_PAD.encode(payload);
+        let tag_b64 = self.sign(&payload_b64);
+        let encoded = format!("{payload_b64}.{tag_b64}");
+        if encoded.len() > MAX_TICKET_BYTES {
             return None;
         }
-        let ticket = Uuid::new_v4();
-        pending.insert(
-            ticket,
-            PendingTicket {
-                owner,
-                session,
-                expires: now + TICKET_TTL,
-            },
-        );
-        Some(ticket)
+        if let Some(session) = session {
+            let mut local = self
+                .local_sessions
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            local.retain(|_, (_, exp)| *exp > now);
+            if local.len() >= MAX_PENDING_TICKETS {
+                return None;
+            }
+            local.insert(nonce, (session, expires_at_ms));
+        }
+        Some(encoded)
     }
 
-    pub fn take(&self, ticket: Uuid) -> Option<(DocOwner, Option<AuthenticatedSession>)> {
-        let now = clock::now();
-        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
-        let entry = pending.remove(&ticket)?;
-        (entry.expires > now).then_some((entry.owner, entry.session))
+    pub async fn take(&self, ticket: &str) -> Option<(DocOwner, Option<AuthenticatedSession>)> {
+        self.take_redeemed(ticket)
+            .await
+            .map(|redeemed| (redeemed.owner, redeemed.session))
+    }
+
+    async fn take_redeemed(&self, ticket: &str) -> Option<RedeemedTicket> {
+        if ticket.is_empty() || ticket.len() > MAX_TICKET_BYTES {
+            return None;
+        }
+        let (payload_b64, tag_b64) = ticket.split_once('.')?;
+        if tag_b64.contains('.') || !self.verify(payload_b64, tag_b64) {
+            return None;
+        }
+        let payload = URL_SAFE_NO_PAD.decode(payload_b64).ok()?;
+        let claims: TicketClaims = serde_json::from_slice(&payload).ok()?;
+        if claims.v != TICKET_VERSION {
+            return None;
+        }
+        let nonce = Uuid::parse_str(&claims.n).ok()?;
+        let now = wall_ms();
+        if claims.e <= now {
+            return None;
+        }
+        let owner = DocOwner {
+            organization: OrganizationId::new(claims.o).ok()?,
+            principal: PrincipalId::new(claims.p).ok()?,
+            app: AppNamespace::parse(&claims.a).ok()?,
+            surface: claims.s,
+        };
+        let credential_id = match claims.c {
+            Some(id) => Some(CredentialId::new(id).ok()?),
+            None => None,
+        };
+        if !self.redemptions.consume(nonce, claims.e, now).await {
+            return None;
+        }
+        let session = {
+            let mut local = self
+                .local_sessions
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            local.retain(|_, (_, exp)| *exp > now);
+            local.remove(&nonce).map(|(session, _)| session)
+        };
+        Some(RedeemedTicket {
+            owner,
+            session,
+            credential_id,
+            auth_revision: claims.r,
+            session_expires_at: claims.se,
+        })
     }
 }
 
@@ -247,9 +427,7 @@ async fn issue_ticket(headers: HeaderMap, State(state): State<LiveDocsWsState>) 
     };
     (
         [(header::CACHE_CONTROL, "no-store")],
-        Json(TicketResponse {
-            ticket: ticket.to_string(),
-        }),
+        Json(TicketResponse { ticket }),
     )
         .into_response()
 }
@@ -268,10 +446,14 @@ async fn upgrade(
         .into_response()
 }
 
-async fn read_ticket(socket: &mut WebSocket) -> Option<Uuid> {
+async fn read_ticket(socket: &mut WebSocket) -> Option<String> {
     loop {
         match socket.recv().await?.ok()? {
-            Message::Text(word) => return Uuid::parse_str(word.as_str()).ok(),
+            Message::Text(word) => {
+                let text = word.as_str();
+                return (!text.is_empty() && text.len() <= MAX_TICKET_BYTES)
+                    .then(|| text.to_owned());
+            }
             Message::Ping(_) | Message::Pong(_) => {}
             Message::Binary(_) | Message::Close(_) => return None,
         }
@@ -316,7 +498,11 @@ fn close_reason_for(error: AccessError) -> &'static str {
 async fn verify_standing(
     auth: &BinaryWsAuth,
     session: &AuthenticatedSession,
+    effective_expiry: Option<u64>,
 ) -> Result<(), &'static str> {
+    if effective_expiry.is_some_and(|exp| auth.clock.unix_seconds() >= exp) {
+        return Err("credential_expired");
+    }
     let snapshot = (ReadCurrentSession {
         access: auth.access.as_ref(),
         clock: auth.clock.as_ref(),
@@ -340,11 +526,70 @@ async fn verify_standing(
     Ok(())
 }
 
+async fn resolve_session(
+    auth: &BinaryWsAuth,
+    redeemed: &RedeemedTicket,
+) -> Result<AuthenticatedSession, &'static str> {
+    if let Some(session) = &redeemed.session {
+        verify_standing(auth, session, redeemed.session_expires_at).await?;
+        return Ok(session.clone());
+    }
+    let Some(credential_id) = &redeemed.credential_id else {
+        return Err("unauthorized");
+    };
+    if redeemed
+        .session_expires_at
+        .is_some_and(|exp| auth.clock.unix_seconds() >= exp)
+    {
+        return Err("credential_expired");
+    }
+    let (session, snapshot) = (StandingSession {
+        policy: auth.policy.as_ref(),
+        access: auth.access.as_ref(),
+        clock: auth.clock.as_ref(),
+    })
+    .execute(credential_id, &auth.audience)
+    .await
+    .map_err(close_reason_for)?;
+    if redeemed
+        .auth_revision
+        .is_some_and(|rev| snapshot.revision < rev)
+    {
+        return Err("session_ended");
+    }
+    if session.context().organization_id() != &redeemed.owner.organization
+        || session.context().principal_id() != &redeemed.owner.principal
+        || session.context().app_namespace() != &redeemed.owner.app
+    {
+        return Err("unauthorized");
+    }
+    let decision = auth
+        .policy
+        .evaluate(
+            session.context(),
+            &docs_action("docs.read"),
+            &auth.gateway,
+            &snapshot,
+        )
+        .map_err(close_reason_for)?;
+    if decision != Decision::Allow {
+        return Err("forbidden");
+    }
+    if auth.library.open(&session).await.is_err() {
+        return Err("forbidden");
+    }
+    Ok(session)
+}
+
 async fn authorize_frame(
     auth: &BinaryWsAuth,
     session: &AuthenticatedSession,
+    effective_expiry: Option<u64>,
     action: &'static str,
 ) -> FrameAuth {
+    if effective_expiry.is_some_and(|exp| auth.clock.unix_seconds() >= exp) {
+        return FrameAuth::SessionEnded("credential_expired");
+    }
     let snapshot = match (ReadCurrentSession {
         access: auth.access.as_ref(),
         clock: auth.clock.as_ref(),
@@ -370,11 +615,8 @@ async fn authorize_frame(
     }
 }
 
-async fn wait_expiry(auth: Option<&BinaryWsAuth>, session: Option<&AuthenticatedSession>) {
-    let (Some(auth), Some(session)) = (auth, session) else {
-        return std::future::pending().await;
-    };
-    let Some(expires_at) = session.expires_at() else {
+async fn wait_expiry(auth: Option<&BinaryWsAuth>, expires_at: Option<u64>) {
+    let (Some(auth), Some(expires_at)) = (auth, expires_at) else {
         return std::future::pending().await;
     };
     loop {
@@ -410,16 +652,34 @@ async fn serve(mut socket: WebSocket, state: LiveDocsWsState) {
         .await
         .ok()
         .flatten();
-    let Some((owner, auth_session)) = ticket.and_then(|id| state.tickets.take(id)) else {
+    let redeemed = match ticket {
+        Some(raw) => state.tickets.take_redeemed(&raw).await,
+        None => None,
+    };
+    let Some(redeemed) = redeemed else {
         close_with_reason(&mut socket, "unauthorized").await;
         return;
     };
-    if let (Some(auth), Some(auth_session)) = (state.auth.as_ref(), auth_session.as_ref()) {
-        if let Err(reason) = verify_standing(auth, auth_session).await {
-            close_with_reason(&mut socket, reason).await;
-            return;
+    let auth_session = if let Some(auth) = state.auth.as_ref() {
+        match resolve_session(auth, &redeemed).await {
+            Ok(session) => Some(session),
+            Err(reason) => {
+                close_with_reason(&mut socket, reason).await;
+                return;
+            }
         }
-    }
+    } else {
+        redeemed.session
+    };
+    let effective_expiry = match (
+        auth_session
+            .as_ref()
+            .and_then(AuthenticatedSession::expires_at),
+        redeemed.session_expires_at,
+    ) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    };
     let mut revocations = state
         .revocations
         .clone()
@@ -434,8 +694,8 @@ async fn serve(mut socket: WebSocket, state: LiveDocsWsState) {
             return;
         }
     }
-    let (session, mut outbound) = state.hub.connect_binary(owner);
-    let expiry = wait_expiry(state.auth.as_ref(), auth_session.as_ref());
+    let (session, mut outbound) = state.hub.connect_binary(redeemed.owner);
+    let expiry = wait_expiry(state.auth.as_ref(), effective_expiry);
     tokio::pin!(expiry);
     let recheck = wait_recheck(state.auth.as_ref(), auth_session.is_some());
     tokio::pin!(recheck);
@@ -454,7 +714,7 @@ async fn serve(mut socket: WebSocket, state: LiveDocsWsState) {
             }
             () = wait_watch(&mut revocations) => {
                 if let (Some(auth), Some(auth_session)) = (state.auth.as_ref(), auth_session.as_ref()) {
-                    if let Err(reason) = verify_standing(auth, auth_session).await {
+                    if let Err(reason) = verify_standing(auth, auth_session, effective_expiry).await {
                         close_with_reason(&mut socket, reason).await;
                         break;
                     }
@@ -463,7 +723,7 @@ async fn serve(mut socket: WebSocket, state: LiveDocsWsState) {
             () = &mut recheck => {
                 recheck.set(wait_recheck(state.auth.as_ref(), auth_session.is_some()));
                 if let (Some(auth), Some(auth_session)) = (state.auth.as_ref(), auth_session.as_ref()) {
-                    if let Err(reason) = verify_standing(auth, auth_session).await {
+                    if let Err(reason) = verify_standing(auth, auth_session, effective_expiry).await {
                         close_with_reason(&mut socket, reason).await;
                         break;
                     }
@@ -493,7 +753,7 @@ async fn serve(mut socket: WebSocket, state: LiveDocsWsState) {
                                 _ => None,
                             };
                             if let Some(action) = action {
-                                match authorize_frame(auth, auth_session, action).await {
+                                match authorize_frame(auth, auth_session, effective_expiry, action).await {
                                     FrameAuth::Allowed => {}
                                     FrameAuth::Denied => {
                                         if let Ok(err) = SyncFrame::new(
