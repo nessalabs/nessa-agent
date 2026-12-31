@@ -1,0 +1,83 @@
+.pull-checks-place {
+  position: relative;
+  width: 100%;
+  max-width: 21rem;
+}
+
+.pull-checks-link {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 18px;
+}
+
+.pull-checks-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.pull-checks-place .agent-view-card.pull-checks {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 20px;
+}
+
+.pull-checks-ring {
+  flex: none;
+  width: 60px;
+  height: 60px;
+}
+
+.pull-checks-count {
+  color: var(--foreground);
+  font-size: 19px;
+  line-height: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pull-checks-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 18px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.pull-checks-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.pull-checks-failed {
+  white-space: nowrap;
+  color: var(--nessa-view-red);
+}
+
+.pull-checks-now {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pull-checks-link:has(+ div .pull-checks) {
+  border-radius: 20px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pull-checks-link:hover {
+    background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  }
+}

@@ -18,8 +18,8 @@ pub(in crate::application) struct Fixture {
     _public_parent: tempfile::TempDir,
     directory: tempfile::TempDir,
     pub(in crate::application) service: ConversationService,
-    provider: Arc<ProviderFactory>,
-    attachments: Arc<MemoryAttachments>,
+    pub(in crate::application) provider: Arc<ProviderFactory>,
+    pub(in crate::application) attachments: Arc<MemoryAttachments>,
     audit: Arc<RecordingFileLinkAudit>,
     pub(in crate::application) id: ConversationId,
 }

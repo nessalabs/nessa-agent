@@ -19,6 +19,8 @@ pub const MAX_FIGURE_VALUE_CHARS: usize = 24;
 pub const MAX_FIGURE_LINE_CHARS: usize = 60;
 pub const MAX_PAGE_BYTES: u64 = 256 * 1024;
 pub const PAGE_MEDIA_TYPE: &str = "text/html";
+pub const MAX_REPOSITORY_CHARS: usize = 140;
+pub const MAX_PULL_NUMBER: u64 = 9_007_199_254_740_991;
 pub const KEY_READY: &str = "ready";
 pub const KEY_NOT_NOW: &str = "not_now";
 
@@ -170,6 +172,13 @@ pub struct PageAsk {
     pub file: Option<PageFile>,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PullAsk {
+    pub repository: String,
+    pub number: u64,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ViewKind {
@@ -177,15 +186,17 @@ pub enum ViewKind {
     Timer,
     Key,
     Page,
+    Checks,
     Figure,
 }
 
 impl ViewKind {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Message,
         Self::Timer,
         Self::Key,
         Self::Page,
+        Self::Checks,
         Self::Figure,
     ];
 
@@ -195,6 +206,7 @@ impl ViewKind {
             Self::Timer => "timer",
             Self::Key => "key",
             Self::Page => "page",
+            Self::Checks => "checks",
             Self::Figure => "figure",
         }
     }
@@ -228,6 +240,12 @@ pub struct ViewContent {
         skip_serializing_if = "Option::is_none"
     )]
     pub page: Option<PageAsk>,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub checks: Option<PullAsk>,
     #[serde(
         default,
         deserialize_with = "supplied",
@@ -354,6 +372,14 @@ fn page_ask(page: PageAsk) -> Option<PageAsk> {
     })
 }
 
+fn pull_ask(pull: PullAsk) -> Option<PullAsk> {
+    (1..=MAX_PULL_NUMBER).contains(&pull.number).then_some(())?;
+    Some(PullAsk {
+        repository: line(&pull.repository, MAX_REPOSITORY_CHARS)?,
+        ..pull
+    })
+}
+
 fn figure(facts: FigureFacts) -> Option<FigureFacts> {
     let more = |text: Option<String>| match text {
         Some(text) => line(&text, MAX_FIGURE_LINE_CHARS).map(Some),
@@ -379,6 +405,7 @@ pub fn asking_for_key(ask: KeyAsk) -> Result<ViewContent, ViewRefusal> {
         message: None,
         timer: None,
         page: None,
+        checks: None,
         figure: None,
         actions: vec![
             button(
@@ -418,6 +445,7 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         ViewKind::Timer => content.timer.is_some(),
         ViewKind::Key => content.key.is_some(),
         ViewKind::Page => content.page.is_some(),
+        ViewKind::Checks => content.checks.is_some(),
         ViewKind::Figure => content.figure.is_some(),
     };
     let given = [
@@ -425,6 +453,7 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         content.timer.is_some(),
         content.key.is_some(),
         content.page.is_some(),
+        content.checks.is_some(),
         content.figure.is_some(),
     ];
     if !named || given.into_iter().filter(|given| *given).count() != 1 {
@@ -434,8 +463,9 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
     let timer = said(content.timer, length)?;
     let key = said(content.key, key_ask)?;
     let page = said(content.page, page_ask)?;
+    let checks = said(content.checks, pull_ask)?;
     let figure = said(content.figure, figure)?;
-    if (timer.is_some() || figure.is_some()) && !content.actions.is_empty() {
+    if (timer.is_some() || checks.is_some() || figure.is_some()) && !content.actions.is_empty() {
         return Err(ViewRefusal::Action);
     }
     if content.actions.len() > MAX_VIEW_ACTIONS {
@@ -461,6 +491,7 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         timer,
         key,
         page,
+        checks,
         figure,
         actions,
         fallback: line(&content.fallback, MAX_VIEW_FALLBACK_CHARS).ok_or(ViewRefusal::Fallback)?,

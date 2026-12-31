@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import type { ScreenAsk, ScreenField } from "@nessa/client/internal"
 import type { TurnEnd } from "../application/screen-card"
-import type { HeldTurn } from "../model/card"
+import type { HeldTurn, Spot } from "../model/card"
 import {
   askedPlace,
   type ClickAnswer,
@@ -23,8 +23,14 @@ const field: ScreenField = {
 function fakeClient() {
   const handlers = new Map<string, (event: never) => void>()
   const answers: unknown[] = []
+  const settles = vi.fn((): boolean | Promise<boolean> => true)
   const client: ScreenClient = {
-    window: { answerScreen: async (answer) => void answers.push(answer) },
+    window: {
+      answerScreen: async (answer) => {
+        answers.push(answer)
+        return { settled: await settles() }
+      },
+    },
     on(event: string, handler: (event: never) => void) {
       handlers.set(event, handler)
       return () => void handlers.delete(event)
@@ -33,6 +39,7 @@ function fakeClient() {
   return {
     client,
     answers,
+    settles,
     handlers,
     ask: (turnId: string, action: ScreenAsk["action"]) =>
       handlers.get("window.screenAsked")?.({
@@ -61,6 +68,11 @@ const found = { name: "Send now", kind: "changes" } as const
 const host = () =>
   ({
     begin: vi.fn(async () => {}),
+    open: vi.fn(async (): Promise<{ app: string; near: Spot } | null> => ({
+      app: "Notes",
+      near: { x: 8, y: 9 },
+    })),
+    look: vi.fn(async () => new Blob(["picture"], { type: "image/jpeg" })),
     carry: vi.fn(async () => {}),
     over: vi.fn(async () => {}),
     read: vi.fn(async () => ({ outcome: "read" as const, field })),
@@ -69,7 +81,14 @@ const host = () =>
     clickEnded: vi.fn(async (): Promise<ClickEnd> => clickedNow),
   }) satisfies ScreenHost
 
-const held = { app: "Mail", near: { x: 4, y: 5 }, chat: "chat" }
+const held = { app: "Mail", near: { x: 4, y: 5 }, chat: "chat", isPictured: true }
+
+const picture = {
+  digest: `sha256:${"a".repeat(64)}`,
+  mediaType: "image/jpeg",
+  size: 7,
+} as const
+const keep = vi.fn(async (_chat: string, _picture: Blob) => picture)
 
 const card = () => ({
   said: vi.fn(async () => {}),
@@ -86,7 +105,7 @@ it("[ONSCREEN-008|test|asks-the-host] answers the agent with what the host found
   const gateway = fakeClient()
   current = gateway.client
   const mac = host()
-  const place = askedPlace(session, mac, card())
+  const place = askedPlace(session, mac, card(), keep)
   await place.begin(3, "turn", held)
   gateway.ask("turn", { kind: "read" })
   await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
@@ -104,7 +123,7 @@ it("[ONSCREEN-008|test|only-its-turns] touches nothing for a turn it did not beg
   current = gateway.client
   const mac = host()
   const shown = card()
-  const place = askedPlace(session, mac, shown)
+  const place = askedPlace(session, mac, shown, keep)
   await place.begin(3, "turn", held)
   gateway.end("turn")
   expect(shown.ended).toHaveBeenCalledTimes(1)
@@ -125,7 +144,7 @@ it("[ONSCREEN-008|test|connection-ends] lets every field go when the connection 
   const after = fakeClient()
   current = before.client
   const mac = host()
-  const place = askedPlace(session, mac, card())
+  const place = askedPlace(session, mac, card(), keep)
   await place.begin(3, "turn", held)
   current = after.client
   listener()
@@ -141,7 +160,7 @@ it("[ONSCREEN-003|test|lost-answer] is unsure when the host does not say whether
   const mac = host()
   mac.type.mockRejectedValue(new Error("gone"))
   mac.read.mockRejectedValue(new Error("gone"))
-  const place = askedPlace(session, mac, card())
+  const place = askedPlace(session, mac, card(), keep)
   await place.begin(3, "turn", held)
   gateway.ask("turn", { kind: "type", text: "at six", reading: 1 })
   gateway.ask("turn", { kind: "read" })
@@ -158,7 +177,7 @@ it("[ONSCREEN-010|test|shows-a-line] shows what the agent said for its own turn,
   const gateway = fakeClient()
   current = gateway.client
   const shown = card()
-  const place = askedPlace(session, host(), shown)
+  const place = askedPlace(session, host(), shown, keep)
   await place.begin(3, "turn", held)
   gateway.ask("turn", { kind: "show", text: "Here", at: { x: 1, y: 2 } })
   gateway.ask("another", { kind: "show", text: "Not mine" })
@@ -184,7 +203,7 @@ it("[ONSCREEN-025|test|shows-the-board] hands the station sign on as it came", a
   const gateway = fakeClient()
   current = gateway.client
   const shown = card()
-  await askedPlace(session, host(), shown).begin(3, "turn", held)
+  await askedPlace(session, host(), shown, keep).begin(3, "turn", held)
   const trips = {
     title: "To Atlantic Av",
     rows: [{ line: "2", color: "#ee352e", text: "Times Sq" }],
@@ -201,7 +220,7 @@ it("[ONSCREEN-012|test|carries-the-field] moves a turn's field once, and lets it
   current = gateway.client
   const mac = host()
   const shown = card()
-  const place = askedPlace(session, mac, shown)
+  const place = askedPlace(session, mac, shown, keep)
   await place.begin(3, "turn", held)
   gateway.end("turn", "question")
   gateway.end("another", "question")
@@ -209,7 +228,7 @@ it("[ONSCREEN-012|test|carries-the-field] moves a turn's field once, and lets it
   expect(shown.ended).toHaveBeenCalledExactlyOnceWith(from, { askId: "question" })
   expect(mac.over).not.toHaveBeenCalled()
   expect(await place.carry("turn", "answer")).toEqual({
-    app: "Mail",
+    screen: { app: "Mail", reach: "all" },
     chat: "chat",
   })
   expect(await place.carry("turn", "answer")).toBeNull()
@@ -233,7 +252,7 @@ it("[ONSCREEN-031|test|clicks-at-once] tells the agent what was clicked, with no
   current = gateway.client
   const mac = host()
   const shown = card()
-  await askedPlace(session, mac, shown).begin(3, "turn", held)
+  await askedPlace(session, mac, shown, keep).begin(3, "turn", held)
   gateway.ask("turn", click)
   await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
   expect(mac.click).toHaveBeenCalledExactlyOnceWith("turn", {
@@ -285,7 +304,7 @@ it("[ONSCREEN-031|test|waits-for-the-person] shows the real name with the reason
       }),
     )
     shown.said.mockRejectedValue(new Error("no window"))
-    await askedPlace(session, mac, shown).begin(3, "turn", held)
+    await askedPlace(session, mac, shown, keep).begin(3, "turn", held)
     gateway.ask("turn", click)
     await vi.waitFor(() => expect(shown.said).toHaveBeenCalledTimes(1))
     expect(shown.said).toHaveBeenCalledWith(
@@ -302,5 +321,163 @@ it("[ONSCREEN-031|test|waits-for-the-person] shows the real name with the reason
     await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
     expect(gateway.answers[0]).toEqual({ commandId: 7, ...told })
     expect(shown.clickOver).toHaveBeenCalledExactlyOnceWith(4)
+  }
+})
+
+it("[ONSCREEN-033|test|point-after-a-look] a message from the panel points only in a picture it has taken", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const mac = host()
+  const shown = card()
+  const place = askedPlace(session, mac, shown, keep)
+  expect(await place.open("turn", "chat")).toEqual({ app: "Notes", reach: "point" })
+  const at = { x: 1, y: 2 }
+  const marks = [{ kind: "circle", from: at, to: { x: 9, y: 9 } }] as const
+  gateway.ask("turn", { kind: "show", text: "Here", at })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+  gateway.ask("turn", { kind: "show", text: "Here", marks: [...marks] })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
+  const lookFirst = { commandId: 7, outcome: "refused", code: "look_first" }
+  expect(gateway.answers).toEqual([lookFirst, lookFirst])
+  expect(shown.said).not.toHaveBeenCalled()
+  gateway.ask("turn", { kind: "look" })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(3))
+  expect(gateway.answers[2]).toEqual({ commandId: 7, outcome: "looked", picture })
+  expect(mac.look).toHaveBeenCalledExactlyOnceWith("turn", { x: 8, y: 9 })
+  expect(keep).toHaveBeenLastCalledWith("chat", expect.any(Blob))
+  gateway.ask("turn", { kind: "show", text: "Here", at })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(4))
+  expect(shown.said).toHaveBeenCalledExactlyOnceWith(
+    { turn: "turn", near: { x: 8, y: 9 } },
+    { text: "Here", at },
+  )
+  expect(await place.carry("turn", "answer")).toEqual({
+    screen: { app: "Notes", reach: "point" },
+    chat: "chat",
+  })
+})
+
+it("[ONSCREEN-033|test|says-why-not] says why there is no picture, and points at nothing then", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  const gateway = fakeClient()
+  current = gateway.client
+  const mac = host()
+  const place = askedPlace(session, mac, card(), keep)
+  await place.open("turn", "chat")
+  const looks: [() => void, string][] = [
+    [() => mac.look.mockRejectedValueOnce("not-allowed"), "not_allowed"],
+    [() => mac.look.mockRejectedValueOnce("failed"), "not_pictured"],
+    [() => mac.look.mockRejectedValueOnce("over"), "over"],
+    [() => keep.mockRejectedValueOnce(new Error("offline")), "not_pictured"],
+  ]
+  for (const [fails, code] of looks) {
+    fails()
+    gateway.answers.length = 0
+    gateway.ask("turn", { kind: "look" })
+    await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+    expect(gateway.answers).toEqual([{ commandId: 7, outcome: "refused", code }])
+  }
+  gateway.ask("turn", { kind: "show", text: "Here", at: { x: 1, y: 2 } })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
+  expect(gateway.answers[1]).toMatchObject({ code: "look_first" })
+  mac.open.mockResolvedValue(null)
+  expect(await place.open("another", "chat")).toBeNull()
+})
+
+it("[ONSCREEN-033|test|newest-picture-only] a look that fails leaves nothing to point in, and a hold without a picture has none", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  const gateway = fakeClient()
+  current = gateway.client
+  const mac = host()
+  const shown = card()
+  const place = askedPlace(session, mac, shown, keep)
+  const points = async (outcome: string) => {
+    gateway.answers.length = 0
+    gateway.ask("turn", { kind: "show", text: "Here", at: { x: 1, y: 2 } })
+    await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+    expect(gateway.answers[0]).toMatchObject(
+      outcome === "shown" ? { outcome } : { outcome: "refused", code: outcome },
+    )
+  }
+  await place.begin(3, "turn", { ...held, isPictured: false })
+  await points("look_first")
+  await place.begin(4, "turn", held)
+  await points("shown")
+  mac.look.mockRejectedValueOnce("failed")
+  gateway.ask("turn", { kind: "look" })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
+  await points("look_first")
+})
+
+it("[ONSCREEN-033|test|over-before-kept] a picture of a turn that ended meanwhile is not uploaded, and one that was is told to the gateway", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const mac = host()
+  const place = askedPlace(session, mac, card(), keep)
+  const opened = await place.open("turn", "chat")
+  expect(await place.open("turn", "chat")).toEqual(opened)
+  expect(mac.open).toHaveBeenCalledOnce()
+  keep.mockClear()
+  mac.look.mockImplementationOnce(async () => {
+    await place.over("turn")
+    return new Blob()
+  })
+  gateway.ask("turn", { kind: "look" })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+  expect(gateway.answers[0]).toMatchObject({ outcome: "refused", code: "over" })
+  expect(keep).not.toHaveBeenCalled()
+  await place.open("next", "chat")
+  keep.mockImplementationOnce(async () => {
+    await place.over("next")
+    return picture
+  })
+  gateway.ask("next", { kind: "look" })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
+  expect(gateway.answers[1]).toMatchObject({ outcome: "looked", picture })
+})
+
+it("[ONSCREEN-033|test|only-a-picture-it-got] a picture that comes too late for the agent, after a retry failed, leaves nothing to point in", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  const gateway = fakeClient()
+  current = gateway.client
+  const mac = host()
+  const place = askedPlace(session, mac, card(), keep)
+  await place.open("turn", "chat")
+  let upload = (_: typeof picture) => {}
+  keep.mockImplementationOnce(() => new Promise((done) => void (upload = done)))
+  gateway.ask("turn", { kind: "look" })
+  await vi.waitFor(() => expect(mac.look).toHaveBeenCalledOnce())
+  mac.look.mockRejectedValueOnce("failed")
+  gateway.ask("turn", { kind: "look" })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+  gateway.settles.mockReturnValueOnce(false)
+  upload(picture)
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
+  expect(gateway.answers[1]).toMatchObject({ outcome: "looked", picture })
+  gateway.ask("turn", { kind: "show", text: "Here", at: { x: 1, y: 2 } })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(3))
+  expect(gateway.answers[2]).toMatchObject({ code: "look_first" })
+})
+
+it("[ONSCREEN-033|test|word-on-its-way] a card that comes before the gateway's word on its picture waits for that word", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const place = askedPlace(session, host(), card(), keep)
+  for (const [turn, isHandedOn, expected] of [
+    ["one", true, { outcome: "shown" }],
+    ["two", false, { outcome: "refused", code: "look_first" }],
+  ] as const) {
+    gateway.answers.length = 0
+    await place.open(turn, "chat")
+    let settle = (_: boolean) => {}
+    gateway.settles.mockReturnValueOnce(new Promise((done) => void (settle = done)))
+    gateway.ask(turn, { kind: "look" })
+    await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+    gateway.ask(turn, { kind: "show", text: "Here", at: { x: 1, y: 2 } })
+    await new Promise((done) => setTimeout(done, 0))
+    expect(gateway.answers).toHaveLength(1)
+    settle(isHandedOn)
+    await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
+    expect(gateway.answers[1]).toMatchObject(expected)
   }
 })

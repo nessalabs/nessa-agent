@@ -1470,6 +1470,7 @@ pub enum AttachmentReleaseCause {
     ConversationClosed,
     ConversationDeleted,
     RevisionSettled,
+    PictureTaken,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

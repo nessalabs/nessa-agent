@@ -224,8 +224,8 @@ pub mod prompts {
         AppModelContext, ArtifactAsk, ArtifactId, ArtifactShown, CarriedHistory, CarriedTurn,
         ImageReference, LinkedFile, McpAppSource, MessageSender, NoteAuthor, NoteContext,
         PersonWords, ProjectRuleContext, PromptContribution, PromptContributionView, PromptSource,
-        PromptSourceKind, PromptText, SystemPrompt, SystemPromptBuilder, UploadedFileReference,
-        UserMessage, ViewId, ViewPress, ViewVersion,
+        PromptSourceKind, PromptText, SystemPrompt, SystemPromptBuilder, TurnOffer,
+        UploadedFileReference, UserMessage, ViewId, ViewPress, ViewVersion,
     };
 }
 
@@ -298,8 +298,8 @@ pub mod sessions {
         SessionSaveBackend, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
         SessionSnapshot, SessionStorage, SessionStorageLease, ShownArtifacts, SteeringFailure,
         StorageError, StorageFuture, StorageShutdownFailure, StreamIncarnation,
-        SubmissionAcknowledgement, SubmissionEffect, TurnOutcomeError, TurnOutcomeRecord,
-        UnknownApp, UnreadablePart, ViewRecordError,
+        SubmissionAcknowledgement, SubmissionEffect, TurnOffers, TurnOutcomeError,
+        TurnOutcomeRecord, UnknownApp, UnreadablePart, ViewRecordError,
     };
 }
 

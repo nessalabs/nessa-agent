@@ -179,6 +179,18 @@ impl Asks {
         }
     }
 
+    pub fn pointer(&self) -> Point {
+        self.camera.pointer().unwrap_or_default()
+    }
+
+    pub fn look(&self, near: Point) -> Takes {
+        if self.camera.may_take() {
+            self.camera.take(Some(near))
+        } else {
+            Box::pin(async { Err(NoPicture::NotAllowed) })
+        }
+    }
+
     fn begin(&self) {
         let seen = self.camera.may_take();
         let pointer = self.camera.pointer();

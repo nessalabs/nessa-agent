@@ -29,10 +29,11 @@ use tokio::sync::OwnedMutexGuard;
 pub use super::tool_names::{
     ASK_OWNER_TOOL, CHANGE_BOOKMARKS_TOOL, CLICK_TOOL, CLOSE_THREAD_TOOL, CREATE_THREAD_TOOL,
     EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL,
-    LOAD_SKILL_TOOL, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL,
-    READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
-    REQUEST_ACCESS_TOOL, SCREEN_TOOLS, SEND_MESSAGE_TOOL, SET_CHANGE_GUIDE_TOOL, SET_TIMER_TOOL,
-    SHOW_CARD_TOOL, SHOW_NUMBER_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
+    LOAD_SKILL_TOOL, LOOK_TOOL, POINT_TOOLS, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL,
+    READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL,
+    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_OFFERED_ALL, SCREEN_OFFERED_POINT,
+    SCREEN_TOOLS, SEND_MESSAGE_TOOL, SET_CHANGE_GUIDE_TOOL, SET_TIMER_TOOL, SHOW_CARD_TOOL,
+    SHOW_NUMBER_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -746,7 +747,7 @@ impl ConversationService {
                 self.decide_project_read(subject, facts)
             }
         });
-        let screen_offered = self.screen_offered(tool.as_str(), &source, execution.as_str());
+        let screen_reach = self.screen_reach(tool.as_str(), &source, execution.as_str());
         let decision = self.inner.access_policy.evaluate(&AccessAsk {
             subject,
             action: match tool.as_str() {
@@ -777,6 +778,7 @@ impl ConversationService {
                 }
                 UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
                 SHOW_VIEW_TOOL | SET_TIMER_TOOL | SHOW_NUMBER_TOOL => AccessAction::ViewShow,
+                tool if POINT_TOOLS.contains(&tool) => AccessAction::ScreenPoint,
                 tool if SCREEN_TOOLS.contains(&tool) => AccessAction::ScreenUse,
                 POST_MESSAGE_TOOL => AccessAction::Post,
                 LIST_RECORDS_TOOL | READ_RECORD_TOOL => AccessAction::AppRecordsRead,
@@ -794,7 +796,7 @@ impl ConversationService {
             request: RequestShape {
                 app_holds: app_holds.as_deref(),
                 app_needs,
-                screen_offered,
+                screen_reach,
                 ..RequestShape::default()
             },
             target: None,

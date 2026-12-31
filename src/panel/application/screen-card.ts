@@ -22,8 +22,13 @@ export type CardPress =
   | { readonly kind: "guessed"; readonly number: number; readonly at: number }
   | { readonly kind: "movedOn"; readonly number: number }
 
-export interface CarriedPlace {
+export interface PlaceScreen {
   readonly app: string
+  readonly reach: "point" | "all"
+}
+
+export interface CarriedPlace {
+  readonly screen: PlaceScreen
   readonly chat: string
 }
 
@@ -36,13 +41,13 @@ export interface ScreenCardPorts {
     readonly askId: string
     readonly label: string
     readonly turn: string
-    readonly screen: { readonly app: string } | null
+    readonly screen: PlaceScreen | null
   }): Promise<AnswerSent>
   reply(reply: {
     readonly chat: string
     readonly text: string
     readonly turn: string
-    readonly screen: { readonly app: string }
+    readonly screen: PlaceScreen
   }): Promise<AnswerSent>
   newTurn(): string
   readonly timers: {
@@ -92,7 +97,7 @@ export function screenCard(ports: ScreenCardPorts) {
     from,
   }: Extract<CardEffect, { do: "answer" }>): Promise<void> {
     const { sent } = await handed(from.turn, (turn, place) =>
-      ports.answer({ askId, label, turn, screen: place && { app: place.app } }),
+      ports.answer({ askId, label, turn, screen: place && place.screen }),
     )
     void step(
       sent === "refused"
@@ -107,7 +112,7 @@ export function screenCard(ports: ScreenCardPorts) {
   }: Extract<CardEffect, { do: "reply" }>): Promise<void> {
     const { isBack } = await handed(from.turn, async (turn, place) =>
       place
-        ? ports.reply({ chat: place.chat, text, turn, screen: { app: place.app } })
+        ? ports.reply({ chat: place.chat, text, turn, screen: place.screen })
         : "gone",
     )
     void step({ kind: isBack ? "reply-not-sent" : "reply-over", turn: from.turn })

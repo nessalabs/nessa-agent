@@ -1605,19 +1605,17 @@ impl Agent {
         index: usize,
         input: &ExecutionRequest,
     ) -> Result<(ExecutionRequest, Option<HandoffId>), AgentError> {
-        let notes = self
-            .inner
-            .manager
+        let manager = &self.inner.manager;
+        let notes = manager
             .taken_notes(index)
             .await
             .map_err(AgentError::Storage)?;
-        let (history, taking) = self
-            .inner
-            .manager
+        let (history, taking) = manager
             .carried_history(index)
             .await
             .map_err(AgentError::Storage)?;
         let input = self.with_artifact_shown(input.clone()).await?;
+        let input = manager.with_turn_offer(input);
         if notes.is_empty() && history.is_none() {
             return Ok((input, taking));
         }

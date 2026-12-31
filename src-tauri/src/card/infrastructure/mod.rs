@@ -87,11 +87,11 @@ impl Surface for NativeCard {
     }
 
     fn app_of(&self, turn: &str) -> Option<i32> {
-        self.fields.process_of(turn)
+        self.fields.pictured(turn)
     }
 
     fn is_in_front(&self, app: i32) -> bool {
-        self.fields.is_in_front(app)
+        self.fields.is_seen(app)
     }
 
     fn draw(&self, card: Option<&Card>) {

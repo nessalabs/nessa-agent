@@ -3,6 +3,7 @@ use super::*;
 fn screen(connection: u64) -> SubmittedScreen {
     SubmittedScreen {
         app: "Mail".into(),
+        reach: ScreenReach::All,
         connection,
     }
 }
@@ -189,4 +190,58 @@ fn spec_onscreen_012_a_turn_ends_with_the_question_it_asked() {
         };
         assert_eq!(told.try_recv(), Ok(ended));
     }
+}
+
+#[test]
+fn spec_onscreen_034_the_agent_is_told_what_this_turn_may_use_and_nothing_once_it_is_over() {
+    let asks = Arc::new(ScreenAsks::default());
+    let _panel = asks.open(1);
+    let offers = ChatScreenOffers {
+        asks: asks.clone(),
+        conversation: turn("held").conversation,
+    };
+    let told = |execution: &str| {
+        let offer = offers.offer(&ExecutionId::new(execution).unwrap());
+        offer.map(|offer| offer.text().to_owned())
+    };
+    assert!(asks.offer(&turn("held"), screen(1)));
+    let point = SubmittedScreen {
+        reach: ScreenReach::Point,
+        ..screen(1)
+    };
+    assert!(asks.offer(&turn("panel"), point));
+    assert_eq!(told("held").as_deref(), Some(SCREEN_OFFERED_ALL));
+    assert_eq!(told("panel").as_deref(), Some(SCREEN_OFFERED_POINT));
+    assert_eq!(told("elsewhere"), None);
+    asks.over(&turn("panel"));
+    assert_eq!(told("panel"), None);
+}
+
+#[test]
+fn spec_onscreen_033_a_turn_looks_once_at_a_time() {
+    let asks = Arc::new(ScreenAsks::default());
+    let _panel = asks.open(1);
+    assert!(asks.offer(&turn("one"), screen(1)) && asks.offer(&turn("two"), screen(1)));
+    let looking = asks.look(&turn("one")).unwrap();
+    assert_eq!(asks.look(&turn("one")).err(), Some(NotAsked::Busy));
+    assert!(asks.look(&turn("two")).is_ok());
+    drop(looking);
+    assert!(asks.look(&turn("one")).is_ok());
+    asks.over(&turn("one"));
+    assert_eq!(asks.look(&turn("one")).err(), Some(NotAsked::Gone));
+}
+
+#[test]
+fn spec_onscreen_032_a_panel_hears_that_its_offer_was_not_taken() {
+    let asks = Arc::new(ScreenAsks::default());
+    let (_panel, mut told) = asks.open(1);
+    for connection in [1, 2] {
+        let offered = OfferedScreen::by(false, asks.clone(), turn("theirs"), screen(connection));
+        assert!(offered.is_none());
+    }
+    let execution = "theirs".to_owned();
+    let end = ScreenEnd::Taken;
+    assert_eq!(told.try_recv(), Ok(ScreenTold::Ended { execution, end }));
+    assert!(told.try_recv().is_err());
+    assert_eq!(asks.offered(&turn("theirs")), None);
 }

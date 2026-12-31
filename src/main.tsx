@@ -18,6 +18,7 @@ import {
   createMessageEdits,
   HeldFilesProvider,
   MessageEditsProvider,
+  PullChecksProvider,
   type AgentPages,
   type LivePage,
 } from "./conversation"
@@ -56,8 +57,10 @@ import {
 import { StartupMounted, StartupRefused } from "./startup"
 import { RootBoundary } from "./startup/ui/root-boundary"
 import { reportWithComponents } from "./startup/ui/render-error"
+import type { AskedPlace } from "./panel/adapters/asked-place"
 import { hostPanelAccess } from "./panel/adapters/panel-access"
 import { publishWindowSize } from "./panel/adapters/panel-frame"
+import { offersScreen } from "./panel/adapters/panel-screen"
 
 import { environmentFromVite } from "./env/vite"
 import { gatewaySignIn } from "./provider-authentication/adapters/gateway-sign-in"
@@ -70,7 +73,11 @@ void installMenuShortcuts()
 
 const environment = environmentFromVite()
 const dependencies = createDependencies({ environment })
-const store = makeStore(dependencies)
+let askedPlace: AskedPlace | null = null
+const store = makeStore({
+  ...dependencies,
+  conversation: offersScreen(dependencies.conversation, () => askedPlace),
+})
 
 const container = document.getElementById("root")
 if (!container) throw new Error("missing #root")
@@ -147,7 +154,7 @@ async function pagesOf(): Promise<AgentPages | undefined> {
     return undefined
   } finally {
     reportPanelUse(store, edits, tellPanelUse)
-    startAsks(store, dependencies)
+    askedPlace = startAsks(store, dependencies)
   }
 }
 
@@ -181,13 +188,15 @@ void Promise.all([
     )
   return renderApplication(
     <AgentPagesProvider value={pages}>
-      {!hasNativeHost() && environment.conversation.backend === "local" ? (
-        <ClipboardProvider write={writeClipboardText}>
-          <BrowserApplication environment={environment} pages={pages} />
-        </ClipboardProvider>
-      ) : (
-        panel
-      )}
+      <PullChecksProvider value={dependencies.pullChecks}>
+        {!hasNativeHost() && environment.conversation.backend === "local" ? (
+          <ClipboardProvider write={writeClipboardText}>
+            <BrowserApplication environment={environment} pages={pages} />
+          </ClipboardProvider>
+        ) : (
+          panel
+        )}
+      </PullChecksProvider>
     </AgentPagesProvider>,
   )
 })

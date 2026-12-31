@@ -1,4 +1,4 @@
-use super::{ConversationCaller, HeldGrant, ReceiverBinding};
+use super::{ConversationCaller, HeldGrant, ReceiverBinding, ScreenReach};
 use crate::domain::{Capabilities, ChannelId, Conversation, ConversationRefusal, Setting};
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_auth_ports::domain::{
@@ -97,6 +97,7 @@ pub enum AccessAction {
     ChangesGuideWrite,
     PlanWrite,
     ViewShow,
+    ScreenPoint,
     ScreenUse,
     Post,
     AppRecordsRead,
@@ -141,7 +142,7 @@ pub enum AccessAction {
 }
 
 impl AccessAction {
-    pub const ALL: [Self; 86] = [
+    pub const ALL: [Self; 87] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -187,6 +188,7 @@ impl AccessAction {
         Self::ChangesGuideWrite,
         Self::PlanWrite,
         Self::ViewShow,
+        Self::ScreenPoint,
         Self::ScreenUse,
         Self::Post,
         Self::AppRecordsRead,
@@ -277,6 +279,7 @@ impl AccessAction {
             Self::ChangesGuideWrite => "changes.guide_write",
             Self::PlanWrite => "plan.write",
             Self::ViewShow => "view.show",
+            Self::ScreenPoint => "screen.point",
             Self::ScreenUse => "screen.use",
             Self::Post => "conversation.post",
             Self::AppRecordsRead => "app.records.read",
@@ -525,7 +528,7 @@ pub struct RequestShape<'a> {
     pub team_profiles: bool,
     pub thread_access: Option<ThreadAccess>,
     pub person_words: bool,
-    pub screen_offered: Option<bool>,
+    pub screen_reach: Option<ScreenReach>,
     pub settle: Option<SettleFact>,
     pub explain: Option<ExplainFact<'a>>,
     pub follow_up: Option<&'a Initiator>,

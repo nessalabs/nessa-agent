@@ -1171,6 +1171,7 @@ async fn spec_onscreen_007_a_message_sent_again_inside_the_gateway_keeps_its_fie
                 }],
                 screen: Some(crate::application::SubmittedScreen {
                     app: "Mail".into(),
+                    reach: crate::application::ScreenReach::All,
                     connection: 4,
                 }),
                 ..SubmittedMessage::default()
