@@ -48,14 +48,14 @@ impl FillsDatabases for GitWorktrees {
         }
         named.sort();
         named.dedup();
-        let away = |why| {
-            move |path| FoundDatabase {
-                path,
-                stays_away: Some(why),
-            }
-        };
-        found.extend(named.into_iter().map(away(WhyMissing::NotLookedFor)));
-        found.extend(left_out.into_iter().map(away(WhyMissing::Address)));
+        found.extend(named.into_iter().map(|path| FoundDatabase {
+            path,
+            stays_away: Some(WhyMissing::NotLookedFor),
+        }));
+        found.extend(left_out.into_iter().map(|path| FoundDatabase {
+            stays_away: Some(ignored_files::why_left_out(project, lands, &path)),
+            path,
+        }));
         Ok(found)
     }
 

@@ -1,6 +1,6 @@
 use super::{
-    git_failed, is_folder, put_secret, same_files::are_same, sizes::bytes_that_go_with,
-    unless_absent, words, worktree, GitWorktrees,
+    git_failed, ignored_files::without, is_folder, put_secret, same_files::are_same,
+    sizes::bytes_that_go_with, unless_absent, words, worktree, GitWorktrees,
 };
 use crate::{
     application::{CarriesWork, HeldWork, KeepsRemoved, Worktrees},
@@ -121,7 +121,8 @@ impl GitWorktrees {
             "--",
         ];
         let mut lists = words(lists);
-        lists.extend(self.what_counts(folder).await?);
+        lists.push(":/".into());
+        lists.extend(without(&self.what_does_not_count(folder).await?));
         self.told(None, folder, &lists, &[]).await
     }
 }

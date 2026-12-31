@@ -147,3 +147,19 @@ fn spec_owndata_003_too_large() {
     let answered = copy(at, "dev.db", &at.join("copy"));
     assert_eq!(answered, refused(Refusal::TooLarge));
 }
+
+#[test]
+fn spec_owndata_001_into_a_folder_by_another_name() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let at = folder.path();
+    drop(made(
+        at,
+        "dev.db",
+        "CREATE TABLE a (n); INSERT INTO a VALUES (7);",
+    ));
+    std::fs::create_dir(at.join("real")).expect("made");
+    std::os::unix::fs::symlink(at.join("real"), at.join("link")).expect("linked");
+    let to = at.join("link/0");
+    assert_eq!(copy(at, "dev.db", &to), Answer::Copied);
+    assert_eq!(number(&to, "SELECT n FROM a"), 7);
+}

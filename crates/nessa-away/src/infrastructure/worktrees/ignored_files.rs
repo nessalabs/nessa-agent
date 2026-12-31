@@ -1,5 +1,5 @@
 use super::{place_in, words, GitWorktrees};
-use crate::domain::AwayError;
+use crate::domain::{AwayError, WhyMissing};
 use nessa_databases_core::{
     database_it_is_beside, is_env, is_named_as_sqlite, learn, with_files_elsewhere, Known,
     BESIDE_SQLITE, SQLITE_START,
@@ -16,31 +16,39 @@ use std::{
 const OWNER_ONLY: u32 = 0o600;
 
 impl GitWorktrees {
-    pub(super) async fn what_counts(&self, folder: &Path) -> Result<Vec<OsString>, AwayError> {
-        let mut listed = words(["ls-files", "--others", "--exclude-standard", "--full-name"]);
-        listed.extend(words(["-z", "--"]));
-        let ending = |ending| format!(":(top,glob)**/*{ending}").into();
-        listed.extend(BESIDE_SQLITE.map(ending));
-        let there = self.run(folder, None, listed).await?;
-        let databases: Vec<_> = there
-            .split('\0')
+    async fn nobodys_work(
+        &self,
+        folder: &Path,
+        paths: impl Iterator<Item = &str>,
+    ) -> Result<Vec<String>, AwayError> {
+        let beside: Vec<_> = paths
             .filter_map(|path| Some((path, database_it_is_beside(path)?.to_owned())))
             .collect();
-        let mut counts = words([":/"]);
-        if databases.is_empty() {
-            return Ok(counts);
+        if beside.is_empty() {
+            return Ok(Vec::new());
         }
-        let paths: Vec<_> = databases.iter().map(|(_, path)| path.clone()).collect();
-        let ignored = self.ignored(folder, &paths, &[]).await?;
-        let of_ignored = databases.iter().filter(|(_, path)| ignored.contains(path));
-        counts.extend(of_ignored.map(|(path, _)| format!(":(top,exclude,literal){path}").into()));
-        Ok(counts)
+        let databases: Vec<_> = beside.iter().map(|(_, path)| path.clone()).collect();
+        let ignored = self.ignored(folder, &databases, &[]).await?;
+        let of_ignored = beside.iter().filter(|(_, path)| ignored.contains(path));
+        Ok(of_ignored.map(|(path, _)| (*path).to_owned()).collect())
     }
 
-    pub(super) async fn open_changes(&self, folder: &Path) -> Result<String, AwayError> {
-        let mut open = words(["status", "--porcelain", "--ignore-submodules=none", "--"]);
-        open.extend(self.what_counts(folder).await?);
-        self.run(folder, None, open).await
+    pub(super) async fn what_does_not_count(
+        &self,
+        folder: &Path,
+    ) -> Result<Vec<String>, AwayError> {
+        let mut listed = words(["ls-files", "--others", "--exclude-standard", "-z", "--"]);
+        listed.extend(beside_any());
+        let there = self.run(folder, None, listed).await?;
+        self.nobodys_work(folder, there.split('\0')).await
+    }
+
+    pub(super) async fn has_open(&self, folder: &Path) -> Result<bool, AwayError> {
+        let open = ["status", "--porcelain", "-z", "--ignore-submodules=none"];
+        let open = self.run(folder, None, words(open)).await?;
+        let open: Vec<_> = open.split('\0').filter(|line| !line.is_empty()).collect();
+        let unknown = open.iter().filter_map(|line| line.strip_prefix("?? "));
+        Ok(self.nobodys_work(folder, unknown).await?.len() < open.len())
     }
 
     pub(super) async fn adds_all(
@@ -48,10 +56,35 @@ impl GitWorktrees {
         folder: &Path,
         index: Option<&Path>,
     ) -> Result<(), AwayError> {
-        let mut adds = words(["add", "--all", "--"]);
-        adds.extend(self.what_counts(folder).await?);
-        self.run(folder, index, adds).await.map(|_| ())
+        let mut adds = words(["add", "--all", "--", ":/"]);
+        adds.extend(without(&self.what_does_not_count(folder).await?));
+        self.run(folder, index, adds).await?;
+        let new = ["diff", "--cached", "--no-renames", "--name-only"];
+        let mut new = words(new);
+        new.extend(words(["--diff-filter=A", "-z", "HEAD", "--"]));
+        new.extend(beside_any());
+        let new = self.run(folder, index, new).await?;
+        let came = self.nobodys_work(folder, new.split('\0')).await?;
+        if came.is_empty() {
+            return Ok(());
+        }
+        let mut leaves = words(["rm", "--cached", "--quiet", "--force", "--"]);
+        leaves.extend(
+            came.iter()
+                .map(|path| format!(":(top,literal){path}").into()),
+        );
+        self.run(folder, index, leaves).await.map(|_| ())
     }
+}
+
+fn beside_any() -> impl Iterator<Item = OsString> {
+    let any = |ending| format!(":(top,glob)**/*{ending}").into();
+    BESIDE_SQLITE.into_iter().map(any)
+}
+
+pub(super) fn without(paths: &[String]) -> impl Iterator<Item = OsString> + '_ {
+    let out = |path: &String| format!(":(top,exclude,literal){path}").into();
+    paths.iter().map(out)
 }
 
 pub(super) fn is_env_file(path: &str) -> bool {
@@ -145,26 +178,38 @@ pub(super) fn databases_named(
     named.into_inner()
 }
 
-fn known_beside(env: &Path) -> Known {
+fn known_beside(env: &Path) -> Vec<Known> {
     let home = std::env::home_dir();
     let home = home.as_deref().and_then(Path::to_str);
     let home = home.map(|home| ("HOME".to_owned(), home.trim_end_matches('/').to_owned()));
-    let mut known: Known = home.into_iter().collect();
+    let home: Known = home.into_iter().collect();
     let beside = env.parent().and_then(|folder| fs::read_dir(folder).ok());
-    let mut beside: Vec<_> = beside
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|entry| entry.file_name().to_str().is_some_and(is_env))
-        .map(|entry| entry.path())
-        .collect();
+    let beside = beside.into_iter().flatten().flatten();
+    let is_one = |entry: &fs::DirEntry| entry.file_name().to_str().is_some_and(is_env);
+    let mut beside: Vec<_> = beside.filter(is_one).map(|entry| entry.path()).collect();
     beside.sort();
-    for path in beside {
-        if let Ok(text) = fs::read(path) {
-            learn(&String::from_utf8_lossy(&text), &mut known);
-        }
+    let texts = beside.iter().filter_map(|path| fs::read(path).ok());
+    let texts = texts.map(|text| String::from_utf8_lossy(&text).into_owned());
+    let mut texts: Vec<_> = texts.collect();
+    if texts.is_empty() {
+        texts.push(String::new());
     }
-    known
+    let last = |last: &String| {
+        let mut known = home.clone();
+        for text in texts.iter().chain([last]) {
+            learn(text, &mut known);
+        }
+        known
+    };
+    texts.iter().map(last).collect()
+}
+
+pub(super) fn why_left_out(project: &Path, lands: &Path, path: &str) -> WhyMissing {
+    let from = project.join(path);
+    match fs::read(&from).map(|text| naming_own_places(text, &from, project, lands)) {
+        Ok(None) => WhyMissing::Address,
+        _ => WhyMissing::Failed,
+    }
 }
 
 fn within(path: &Path, folders: &[PathBuf]) -> Option<PathBuf> {

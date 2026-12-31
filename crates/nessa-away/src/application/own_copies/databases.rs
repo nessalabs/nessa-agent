@@ -31,9 +31,7 @@ impl OwnCopies {
         let ends = until.map_or(ends, |until| until.min(ends));
         let left = || ends.saturating_duration_since(clock::now());
         let (trees, project) = (&self.worktrees, &copy.project);
-        let Ok(files) = databases.of(project, left()).await else {
-            return Ok(Some(UNKNOWN));
-        };
+        let files = databases.of(project, left()).await.unwrap_or_default();
         let there = trees.databases_missing(project, folder, &copy.folder, &files.paths);
         let there = match there.await {
             Ok(there) => there,
@@ -42,8 +40,14 @@ impl OwnCopies {
                 return Ok(Some(UNKNOWN));
             }
         };
-        let is_all = files.is_all && there.len() <= MOST_DATABASES_COPIED;
-        let there = there.into_iter().take(MOST_DATABASES_COPIED).enumerate();
+        let mut can_come = 0;
+        let is_within = |one: &FoundDatabase| {
+            can_come += usize::from(one.stays_away.is_none());
+            one.stays_away.is_some() || can_come <= MOST_DATABASES_COPIED
+        };
+        let there: Vec<_> = there.into_iter().filter(is_within).collect();
+        let is_all = files.is_all && can_come <= MOST_DATABASES_COPIED;
+        let there = there.into_iter().enumerate();
         let copied = there.map(|(at, FoundDatabase { path, stays_away })| async move {
             let copies = || async {
                 let aside = trees.beside(folder, at).await?;

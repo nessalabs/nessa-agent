@@ -2,8 +2,8 @@ use crate::support::*;
 use async_trait::async_trait;
 use nessa_away::{
     application::{
-        AskForStart, CarriesWork, NotStarted, OwnCopies, Ran, RanTo, RunsCommands, StartsFrom,
-        ThreadStands, MOST_DATABASES_COPIED,
+        AskForStart, CarriesWork, Filling, FillsDatabases, FoundDatabase, NotStarted, OwnCopies,
+        Ran, RanTo, RunsCommands, StartsFrom, ThreadStands, Worktrees, MOST_DATABASES_COPIED,
     },
     domain::{AwayError, OwnDatabase, OwnDatabases, WhyMissing},
     infrastructure::{FileCopyRecords, GitWorktrees},
@@ -12,12 +12,17 @@ use nessa_databases_talk::{NotCopied, ProjectDatabases, SqliteFiles};
 use nessa_timer::clock;
 use std::{
     collections::HashMap,
-    os::unix::fs::PermissionsExt,
+    os::unix::{ffi::OsStrExt, fs::PermissionsExt},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Duration,
 };
 use tokio::sync::{watch, Notify};
+
+const FILLS: Filling = Filling {
+    longest: None,
+    shares: false,
+};
 
 const CHAT: &str = "99999999-2222-4333-8444-777777777777";
 
@@ -430,6 +435,8 @@ async fn spec_owndata_001_what_sqlite_keeps_beside_a_database_is_nobodys_work() 
     std::fs::write(folder.join("dev.db-wal"), "own").unwrap();
     assert!(!trees.has_open_changes(&folder).await.unwrap());
     assert_eq!(trees.tree_with_open_changes(&folder).await.unwrap(), None);
+    git(&folder, &["add", "-f", "dev.db-wal"]);
+    assert_eq!(trees.tree_with_open_changes(&folder).await.unwrap(), None);
     for path in ["new.sqlite", "new.sqlite-wal", "app/song-wal"] {
         std::fs::create_dir_all(folder.join("app")).unwrap();
         std::fs::write(folder.join(path), "work").unwrap();
@@ -468,6 +475,24 @@ async fn spec_owndata_002_what_can_not_name_the_worktree_is_left_out() {
     assert!(!folder.join(".env.odd").exists());
     let found = vec![missing(".env.odd", WhyMissing::Address)];
     assert_eq!(setting.databases().found, found);
+    let trees = GitWorktrees::default();
+    let many: Vec<_> = (0..=MOST_DATABASES_COPIED)
+        .map(|at| format!("{at}.db"))
+        .collect();
+    let all: Vec<_> = many.iter().map(String::as_str).collect();
+    let setting = Setting::with(&all);
+    let there = setting.world.project.display();
+    setting.has(".env", &format!("DB='{there}/dev.db'\n"));
+    let place = setting.world.dir.path().join("made/a'b");
+    let made = trees.make_from(&setting.world.project, &place, "made", "main", FILLS);
+    made.await.unwrap();
+    assert!(!place.join(".env").exists());
+    let found = trees.databases_missing(&setting.world.project, &place, &place, &many);
+    let left_out = FoundDatabase {
+        path: ".env".into(),
+        stays_away: Some(WhyMissing::Address),
+    };
+    assert!(found.await.unwrap().contains(&left_out));
 }
 
 #[tokio::test]
@@ -512,4 +537,41 @@ async fn spec_owndata_001_again_when_a_worktree_comes_back() {
     assert_eq!(text(&folder, "dev.db"), "newer");
     assert_eq!(text(&folder, ".env"), before);
     assert_eq!(setting.noted().last().unwrap().3, "ada");
+}
+
+#[tokio::test]
+async fn spec_owndata_003_a_left_out_file_is_told_whatever_else_is_not() {
+    let many: Vec<_> = (0..=MOST_DATABASES_COPIED)
+        .map(|at| format!("{at}.db"))
+        .collect();
+    let all: Vec<_> = many.iter().map(String::as_str).collect();
+    for reads in [true, false] {
+        let setting = Setting::with(&all);
+        let mut odd = b"NAME=caf\xe9\nDB=".to_vec();
+        odd.extend(setting.world.project.join("0.db").as_os_str().as_bytes());
+        std::fs::write(setting.world.project.join(".env"), odd).unwrap();
+        if !reads {
+            *setting.reader.files.lock().unwrap() = None;
+        }
+        setting.starts().await;
+        let databases = setting.databases();
+        let left_out = missing(".env", WhyMissing::Address);
+        assert!(databases.found.contains(&left_out));
+        assert!(!databases.is_all);
+        let copied = databases.found.iter().filter(|one| one.missing.is_none());
+        let most = if reads { MOST_DATABASES_COPIED } else { 0 };
+        assert_eq!(copied.count(), most);
+    }
+}
+
+#[tokio::test]
+async fn spec_owndata_001_what_sqlite_left_does_not_keep_the_worktree() {
+    let setting = Setting::with(&["dev.db"]);
+    let folder = setting.starts().await;
+    std::fs::write(folder.join("dev.db-wal"), "own").unwrap();
+    std::fs::write(folder.join("dev.db-shm"), "own").unwrap();
+    *setting.chat.0.lock().unwrap() = ThreadStands::Deleted;
+    setting.own.look().await;
+    assert!(!folder.exists());
+    assert_eq!(setting.own.of(CHAT).unwrap(), None);
 }

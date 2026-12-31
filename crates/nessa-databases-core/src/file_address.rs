@@ -1,12 +1,13 @@
-use crate::env_file::{learn, Known};
+use crate::env_entries::{
+    entries, is_before_a_path, learn_one, spelled_out, Known, Letter, UNKNOWN,
+};
 use std::iter::once;
 use std::ops::Range;
 
 pub const SQLITE_START: &[u8; 16] = b"SQLite format 3\0";
 const SQLITE_ENDINGS: [&str; 4] = ["db", "sqlite", "sqlite3", "db3"];
 pub const BESIDE_SQLITE: [&str; 3] = ["-wal", "-shm", "-journal"];
-const MOST_IN_A_LINE: usize = 64;
-const UNKNOWN: char = '\0';
+const MOST_IN_A_VALUE: usize = 64;
 const ENDS_A_VALUE: [char; 5] = ['"', '\'', '`', '$', '\\'];
 
 pub fn is_named_as_sqlite(path: &str) -> bool {
@@ -22,28 +23,40 @@ pub fn database_it_is_beside(path: &str) -> Option<&str> {
 
 pub fn with_files_elsewhere(
     text: &str,
-    mut known: Known,
+    mut known: Vec<Known>,
     elsewhere: impl Fn(&str) -> Option<String>,
 ) -> Option<String> {
     let mut out = String::with_capacity(text.len());
-    for line in text.split_inclusive('\n') {
-        let mut line = line.to_owned();
-        if !line.trim_start().starts_with('#') {
-            let mut left = MOST_IN_A_LINE;
-            while let Some(found) = found_in(&line, &known, &elsewhere) {
-                line = put(&line, found)?;
-                left = left.checked_sub(1)?;
+    for entry in entries(text) {
+        let mut value = entry.value.to_owned();
+        let mut quote = entry.quote;
+        let mut left = MOST_IN_A_VALUE;
+        let found = |value: &str| {
+            let mut known = known.iter();
+            known.find_map(|known| found_in(value, known, &elsewhere))
+        };
+        while let Some(Found { written, now }) = found(&value) {
+            let needs_quotes = |letter: char| letter.is_whitespace() || letter == '#';
+            if now.contains(ENDS_A_VALUE) {
+                return None;
             }
+            if entry.name.is_some() && quote.is_none() && now.contains(needs_quotes) {
+                quote = Some('"');
+            }
+            value.replace_range(written, &now);
+            left = left.checked_sub(1)?;
         }
-        learn(&line, &mut known);
-        out.push_str(&line);
+        for known in &mut known {
+            learn_one(&entry, &value, known);
+        }
+        let new = quote.filter(|_| entry.quote.is_none()).map(String::from);
+        if new.is_some() && value.contains('"') {
+            return None;
+        }
+        let new = new.unwrap_or_default();
+        out.extend([entry.before, &new, &value, &new, entry.after]);
     }
     Some(out)
-}
-
-struct Letter {
-    is: char,
-    written: Range<usize>,
 }
 
 struct Found {
@@ -51,73 +64,30 @@ struct Found {
     now: String,
 }
 
-fn is_before_a_path(letter: char) -> bool {
-    letter.is_whitespace()
-        || matches!(
-            letter,
-            '=' | ':' | ',' | '"' | '\'' | '`' | '|' | '(' | '[' | '{' | '<' | '>' | '@'
-        )
-}
-
-fn spelled_out(line: &str, known: &Known) -> Vec<Letter> {
-    let mut letters: Vec<Letter> = Vec::with_capacity(line.len());
-    let mut at = 0;
-    while let Some(is) = line[at..].chars().next() {
-        let rest = &line[at..];
-        let is_before = |last: &Letter| is_before_a_path(last.is);
-        let named = match is {
-            '$' => name_in(&rest[1..]).map(|(name, length)| (known.get(name), 1 + length)),
-            '~' if rest[1..].starts_with('/') && letters.last().is_none_or(is_before) => {
-                known.get("HOME").map(|home| (Some(home), 1))
-            }
-            _ => None,
-        };
-        let (value, length) = match named {
-            Some((Some(value), length)) => (value.as_str(), length),
-            Some((None, length)) => ("\0", length),
-            None => (&rest[..is.len_utf8()], is.len_utf8()),
-        };
-        let written = at..at + length;
-        letters.extend(value.chars().map(|is| Letter {
-            is,
-            written: written.clone(),
-        }));
-        at += length;
+fn begins_a_path(letters: &[Letter], at: usize) -> bool {
+    let next = letters.get(at + 1).map(|next| next.is);
+    if letters[at].is != '/' || next == Some('/') {
+        return false;
     }
-    letters
-}
-
-fn name_in(rest: &str) -> Option<(&str, usize)> {
-    let is_name = |name: &str| {
-        let is_right = |letter: char| letter.is_ascii_alphanumeric() || letter == '_';
-        !name.is_empty() && name.chars().all(is_right)
+    let before = &letters[..at];
+    let slashes = before.iter().rev().take_while(|letter| letter.is == '/');
+    let before = &before[..before.len() - slashes.count()];
+    let ends_with = |text: &str| {
+        let length = text.chars().count();
+        let last = before.len().checked_sub(length).map(|from| &before[from..]);
+        last.is_some_and(|last| last.iter().map(|letter| letter.is).eq(text.chars()))
     };
-    if let Some(inside) = rest.strip_prefix('{') {
-        let (name, _) = inside.split_once('}')?;
-        return is_name(name).then_some((name, name.len() + 2));
-    }
-    let ends = rest.find(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_');
-    let name = &rest[..ends.unwrap_or(rest.len())];
-    is_name(name).then_some((name, name.len()))
+    before.last().is_none_or(|last| is_before_a_path(last.is)) || ends_with("file://localhost")
 }
 
 fn found_in(
-    line: &str,
+    value: &str,
     known: &Known,
     elsewhere: &impl Fn(&str) -> Option<String>,
 ) -> Option<Found> {
-    let letters = spelled_out(line, known);
-    let begins = |at: usize| {
-        let next = letters.get(at + 1).map(|next| next.is);
-        letters[at].is == '/'
-            && next != Some('/')
-            && letters[..at]
-                .iter()
-                .rev()
-                .find(|before| before.is != '/')
-                .is_none_or(|before| is_before_a_path(before.is))
-    };
-    let begins: Vec<_> = (0..letters.len()).filter(|at| begins(*at)).collect();
+    let letters = spelled_out(value, known);
+    let begins = (0..letters.len()).filter(|at| begins_a_path(&letters, *at));
+    let begins: Vec<_> = begins.collect();
     let ends = begins.iter().skip(1).copied().chain(once(letters.len()));
     begins.iter().zip(ends).find_map(|(from, most)| {
         let mut path = String::new();
@@ -160,33 +130,6 @@ fn replaced(letters: &[Letter], path: Range<usize>, now: &str) -> Found {
         written: first.start..last.end,
         now: format!("{before}{now}{after}"),
     }
-}
-
-fn put(line: &str, Found { written, now }: Found) -> Option<String> {
-    let whole = |line: &str, now: &str| {
-        let (before, after) = (&line[..written.start], &line[written.end..]);
-        format!("{before}{now}{after}")
-    };
-    if now.contains(ENDS_A_VALUE) {
-        return None;
-    }
-    let is_plain = !now.contains(|letter: char| letter.is_whitespace() || letter == '#');
-    let begins = match line.split_once('=') {
-        Some((name, value)) if name.len() < written.start => {
-            line.len() - value.trim_start_matches([' ', '\t']).len()
-        }
-        _ => return Some(whole(line, &now)),
-    };
-    if is_plain || line[begins..].starts_with(['"', '\'', '`']) {
-        return Some(whole(line, &now));
-    }
-    let after = &line[written.end..];
-    let ends = [" #", "\t#"].iter().filter_map(|mark| after.find(mark));
-    let ends = written.end + ends.min().unwrap_or(after.len());
-    let ends = begins + line[begins..ends].trim_end().len();
-    let (before, rest) = (&line[begins..written.start], &line[written.end..ends]);
-    let value = format!("{before}{now}{rest}");
-    (!value.contains('"')).then(|| format!("{}\"{value}\"{}", &line[..begins], &line[ends..]))
 }
 
 fn without_codes(path: &str) -> Option<String> {

@@ -92,9 +92,7 @@ pub(crate) fn copy(file: &Path, to: &Path, most: Duration) -> Result<Answer, Ref
         ErrorKind::StorageFull | ErrorKind::QuotaExceeded => Refusal::NoRoom,
         _ => Refusal::query(&error.to_string()),
     })?;
-    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
-        | OpenFlags::SQLITE_OPEN_NO_MUTEX
-        | OpenFlags::SQLITE_OPEN_NOFOLLOW;
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let mut target = Connection::open_with_flags(to, flags).map_err(not_copied)?;
     source.busy_timeout(Duration::ZERO).map_err(not_copied)?;
     let backup = Backup::new(&source, &mut target).map_err(not_copied)?;

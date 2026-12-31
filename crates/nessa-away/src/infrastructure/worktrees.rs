@@ -680,7 +680,7 @@ impl Worktrees for GitWorktrees {
             return Ok(Cleared::Stays(work));
         }
         let listed = self.listed(folder).await?;
-        let open = self.open_changes(folder).await?;
+        let has_open = self.has_open(folder).await?;
         let named = words([
             "for-each-ref",
             "--count=1",
@@ -689,11 +689,14 @@ impl Worktrees for GitWorktrees {
             "refs/tags",
             "refs/remotes",
         ]);
-        if listed.hides_changes || !open.is_empty() {
+        if listed.hides_changes || has_open {
             return Ok(Cleared::Stays(HeldWork::NoCommit));
         }
         if self.run(folder, None, named).await?.is_empty() {
             return Ok(Cleared::Stays(HeldWork::NoBranch));
+        }
+        for path in self.what_does_not_count(folder).await? {
+            unless_absent(std::fs::remove_file(folder.join(path)))?;
         }
         let home = self.home(project, folder).await;
         self.run(&home, None, worktree("remove", &[folder.as_os_str()]))

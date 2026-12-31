@@ -179,7 +179,7 @@ impl CarriesWork for GitWorktrees {
     }
 
     async fn has_open_changes(&self, folder: &Path) -> Result<bool, AwayError> {
-        Ok(!self.open_changes(folder).await?.is_empty())
+        self.has_open(folder).await
     }
 
     async fn tree_with_open_changes(&self, folder: &Path) -> Result<Option<String>, AwayError> {
