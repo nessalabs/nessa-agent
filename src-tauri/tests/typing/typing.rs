@@ -298,6 +298,7 @@ impl Mac for Handle {
     fn sight(&self) -> Sight {
         Sight {
             menus_of: self.0.world().front,
+            shows_panel: true,
             ..Sight::default()
         }
     }
@@ -878,9 +879,14 @@ fn spec_onscreen_033_a_picture_keeps_what_was_on_the_screen_until_the_next_one()
     let at = desk(World::new("see you soon", 8..8));
     let of = |front| Sight {
         menus_of: Some(front),
+        shows_panel: true,
         ..Sight::default()
     };
-    assert_eq!(at.fields.pictured("turn"), [of(APP)]);
+    let held = Sight {
+        shows_panel: false,
+        ..of(APP)
+    };
+    assert_eq!(at.fields.pictured("turn"), [held]);
     at.fields.open("panel");
     let before = at.fields.looks("panel").unwrap();
     assert_eq!(at.fields.pictured("panel"), []);

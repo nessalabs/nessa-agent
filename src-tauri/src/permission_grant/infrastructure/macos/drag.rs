@@ -14,11 +14,11 @@ use objc2_foundation::{
 };
 use tauri::{AppHandle, Manager};
 
-use super::main_thread::primary_height;
 use crate::permission_grant::application::{
     bundle_of, DragFailure, DragListener, DragPicture, GuideDrag,
 };
 use crate::permission_grant::infrastructure::surface::GUIDE_LABEL;
+use crate::platform::primary_height;
 use nessa_permission_grant_core::{Holder, Point};
 
 const ICON_SIZE: f64 = 64.0;

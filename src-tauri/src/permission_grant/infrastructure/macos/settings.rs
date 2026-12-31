@@ -5,9 +5,9 @@ use objc2_app_kit::{NSRunningApplication, NSScreen, NSWorkspace};
 use objc2_foundation::{NSRect, NSString, NSURL};
 use tauri::AppHandle;
 
-use super::main_thread::{on_main, primary_height};
 use crate::permission_grant::application::{SettingsFailure, SystemSettings};
 use crate::platform::app_windows;
+use crate::platform::{on_main, primary_height};
 use nessa_permission_grant_core::{display_holding, Display, Permission, Rect, SettingsWindow};
 
 const SETTINGS_BUNDLE: &str = "com.apple.systempreferences";

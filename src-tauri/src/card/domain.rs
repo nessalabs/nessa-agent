@@ -82,12 +82,14 @@ pub struct Screen {
 pub struct SeenWindow {
     pub id: u32,
     pub area: Rect,
+    pub is_panel: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sight {
     pub windows: Vec<SeenWindow>,
     pub menus_of: Option<i32>,
+    pub shows_panel: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -98,8 +100,10 @@ pub enum Under {
 }
 
 impl Sight {
-    pub fn under(&self, screen: Screen, at: Point) -> Under {
-        let top = self.windows.iter().find(|window| window.area.holds(at));
+    fn under(&self, screen: Screen, at: Point, with_panel: bool) -> Under {
+        let counts = |window: &&SeenWindow| with_panel || !window.is_panel;
+        let mut windows = self.windows.iter().filter(counts);
+        let top = windows.find(|window| window.area.holds(at));
         match top {
             Some(window) => Under::Window(*window),
             None if at.y < screen.free.y => Under::Menus(self.menus_of),
@@ -112,8 +116,10 @@ pub fn is_as_seen(seen: &[Sight], now: &Sight, screen: Screen, spots: &[Point]) 
     !seen.is_empty()
         && spots.iter().all(|spot| {
             let at = screen.all.spot(*spot);
-            let under = now.under(screen, at);
-            seen.iter().all(|sight| sight.under(screen, at) == under)
+            seen.iter().all(|sight| {
+                let with_panel = sight.shows_panel;
+                sight.under(screen, at, with_panel) == now.under(screen, at, with_panel)
+            })
         })
 }
 

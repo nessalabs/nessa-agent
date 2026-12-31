@@ -122,13 +122,17 @@ fn window(id: u32, x: f64, y: f64, width: f64, height: f64) -> SeenWindow {
         width,
         height,
     };
-    SeenWindow { id, area }
+    SeenWindow {
+        id,
+        area,
+        is_panel: false,
+    }
 }
 
 fn covered() -> Sight {
     Sight {
         windows: vec![window(1, 0.0, 0.0, 1_440.0, 900.0)],
-        menus_of: None,
+        ..Sight::default()
     }
 }
 
@@ -504,6 +508,7 @@ fn spec_onscreen_016_marks_stay_while_what_is_under_them_is_what_the_picture_sho
     let sight = |windows: &[SeenWindow], app| Sight {
         windows: windows.to_vec(),
         menus_of: Some(app),
+        shows_panel: true,
     };
     let seen = [sight(&[under, beside], 1)];
     let stays = |spots: &[Point], now: Sight| is_as_seen(&seen, &now, whole, spots);
@@ -533,11 +538,36 @@ fn spec_onscreen_016_marks_stay_while_what_is_under_them_is_what_the_picture_sho
 }
 
 #[test]
+fn spec_onscreen_016_the_panel_counts_only_when_the_picture_showed_it() {
+    let whole = screen(0.0, 0.0, 1_000.0, 1_000.0);
+    let app = window(1, 0.0, 0.0, 1_000.0, 1_000.0);
+    let panel = SeenWindow {
+        is_panel: true,
+        ..window(2, 600.0, 100.0, 300.0, 400.0)
+    };
+    let sight = |windows: &[SeenWindow], shows_panel| Sight {
+        windows: windows.to_vec(),
+        shows_panel,
+        ..Sight::default()
+    };
+    let on_the_panel = [at(700.0, 200.0)];
+    let stays = |shows_panel, now: &[SeenWindow]| {
+        let seen = [sight(&[panel, app], shows_panel)];
+        is_as_seen(&seen, &sight(now, true), whole, &on_the_panel)
+    };
+    let behind_moved = window(1, 5.0, 0.0, 1_000.0, 1_000.0);
+    assert!(stays(true, &[panel, behind_moved]));
+    assert!(!stays(true, &[app]));
+    assert!(stays(false, &[app]));
+    assert!(!stays(false, &[panel, behind_moved]));
+}
+
+#[test]
 fn spec_onscreen_016_an_arrow_is_about_its_tip_and_any_other_mark_about_its_middle() {
     let (fake, cards) = bench();
     *fake.sight.lock().unwrap() = Sight {
         windows: vec![window(1, 400.0, 220.0, 40.0, 40.0)],
-        menus_of: None,
+        ..Sight::default()
     };
     let of = |number, kind| {
         let mut card = marked(number);

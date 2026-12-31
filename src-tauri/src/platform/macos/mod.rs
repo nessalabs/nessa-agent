@@ -1,6 +1,7 @@
 mod desktop_viewport;
 mod install;
 mod live_resize;
+mod main_thread;
 mod overlay;
 mod provider_login;
 mod quiet_panel;
@@ -20,8 +21,9 @@ use tauri::{AppHandle, WebviewWindow};
 use crate::host::PanelSize;
 use crate::platform::{Host, TrackpadTap};
 
+pub(crate) use main_thread::{on_main, primary_height};
 pub(crate) use quiet_panel::person_types_here;
-pub(crate) use window_list::app_windows;
+pub(crate) use window_list::{app_windows, window_number};
 
 pub struct Macos;
 

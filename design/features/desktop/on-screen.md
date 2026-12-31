@@ -419,7 +419,7 @@ gives its reason.
 | Which letters a line on the sign gets, and its ring | The card's page, from the color |
 | How many parts, rows, steps and letters | The protocol's schema, which the tool is checked against |
 | Whether a step names a part there is | The tool, before anything is sent |
-| Which windows are on the screen now | macOS, asked by the host while marks show. Nessa Panel's own don't count |
+| Which windows are on the screen now | macOS, asked by the host while marks show. Of Nessa Panel's own only the panel counts, and only when the picture shows it |
 | How large the card is | The card's page, which measures it |
 | The clipboard | The person |
 

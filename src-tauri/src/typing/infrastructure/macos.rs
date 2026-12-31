@@ -1,6 +1,6 @@
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, OnceLock};
 use std::time::Duration;
 
 use objc2::rc::{autoreleasepool, Retained};
@@ -24,8 +24,9 @@ use crate::ask::domain::Modifiers;
 use crate::ask::infrastructure::macos::{down, presses};
 use crate::card::domain::{Rect, SeenWindow, Sight};
 use crate::host_log;
+use crate::panel::MAIN_WINDOW;
 use crate::permission_grant::infrastructure::may_use_accessibility;
-use crate::platform::{app_windows, person_types_here};
+use crate::platform::{app_windows, person_types_here, window_number};
 use crate::typing::application::{Copied, Field, Front, Mac, Now, LATE_MS};
 use crate::typing::domain::{Cannot, Lines, Look};
 
@@ -198,6 +199,7 @@ fn is_refused(board: &NSPasteboard) -> bool {
 
 pub struct ThisMac {
     paste_key: Arc<AtomicU16>,
+    panel: OnceLock<u32>,
     app: AppHandle,
 }
 
@@ -205,8 +207,17 @@ impl ThisMac {
     pub fn new(app: AppHandle) -> Self {
         Self {
             paste_key: Arc::new(AtomicU16::new(V_ON_MOST_KEYBOARDS)),
+            panel: OnceLock::new(),
             app,
         }
+    }
+
+    fn panel(&self) -> Option<u32> {
+        let found = self.panel.get().copied();
+        found.or_else(|| {
+            let id = window_number(&self.app, MAIN_WINDOW)?;
+            Some(*self.panel.get_or_init(|| id))
+        })
     }
 
     fn find_paste_key(&self) {
@@ -293,11 +304,14 @@ impl Mac for ThisMac {
     fn sight(&self) -> Sight {
         autoreleasepool(|_| {
             let own = i32::try_from(std::process::id()).unwrap_or_default();
+            let panel = self.panel();
             let windows = app_windows()
                 .into_iter()
-                .filter(|window| window.process != own && !window.is_clear)
+                .filter(|window| window.process != own || Some(window.id) == panel)
+                .filter(|window| !window.is_clear)
                 .map(|window| SeenWindow {
                     id: window.id,
+                    is_panel: Some(window.id) == panel,
                     area: Rect {
                         x: window.x,
                         y: window.y,
@@ -309,7 +323,11 @@ impl Mac for ThisMac {
             let menus_of = NSWorkspace::sharedWorkspace()
                 .menuBarOwningApplication()
                 .map(|app| app.processIdentifier());
-            Sight { windows, menus_of }
+            Sight {
+                windows,
+                menus_of,
+                shows_panel: true,
+            }
         })
     }
 

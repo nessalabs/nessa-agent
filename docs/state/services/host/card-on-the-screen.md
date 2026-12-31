@@ -101,7 +101,7 @@ stateDiagram-v2
 The host notes which windows the newest picture shows when a new card comes, since the
 turn may be over while its card still shows. Under each mark it finds the topmost
 window, or the menu bar and its app, or the desktop, and compares that with what is there
-now as it draws the card and on every tick. The app in front does not count: an app can own the
+now as it draws the card and on every tick. The panel counts as a window only when the picture showed it, and the card never does. The app in front does not count: an app can own the
 menu bar without a window, and one that comes to the front may cover nothing. When
 one differs the host draws the card without the marks and tells the panel, whose card
 forgets them. The panel's page also gets the answer to its draw, and tells the agent
