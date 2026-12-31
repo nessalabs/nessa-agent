@@ -108,6 +108,11 @@ export function BackTo({ steps, step }: { steps: readonly run.Step[]; step: run.
   )
 }
 
+export function Who({ step }: { step: run.Step }) {
+  const words = run.whoWords(step)
+  return words ? <span className="steady-who">{` ${words}`}</span> : null
+}
+
 const Setting = ({ label, children }: { label: string; children: ReactNode }) => (
   <>
     <span className="steady-setting">{label}</span>
@@ -130,6 +135,49 @@ function Settings({
   const before = steps[at - 1]
   return (
     <div className="steady-settings">
+      <Setting label="Who">
+        <Pick
+          label="Who"
+          value={step.who ?? "same"}
+          options={[
+            { id: "same", name: "The chat’s agent", about: "It knows what was said" },
+            {
+              id: run.freshAgent,
+              name: "A new agent",
+              about: "It sees the work, not the chat",
+            },
+            ...run.savedAgents,
+          ]}
+          onPick={(who) =>
+            run.changeStep(
+              place,
+              step.id,
+              run.asWho(step, who === "same" ? undefined : who),
+            )
+          }
+        />
+      </Setting>
+      <Setting label="Model">
+        <Pick
+          label="Model"
+          value={step.model ?? "same"}
+          options={[
+            {
+              id: "same",
+              name:
+                step.who && step.who !== run.freshAgent
+                  ? "The agent’s own"
+                  : "Same as the chat",
+            },
+            ...run.modelsFor(step.who).map(({ id, name }) => ({ id, name })),
+          ]}
+          onPick={(model) =>
+            run.changeStep(place, step.id, {
+              model: model === "same" ? undefined : model,
+            })
+          }
+        />
+      </Setting>
       <Setting label="Done when">
         <Pick
           label="Done when"
@@ -222,6 +270,15 @@ function NewRow({
   const blocks = run
     .blocksFor(place)
     .filter((block) => block.name.toLowerCase().includes(words.trim().toLowerCase()))
+  const asked = /(?:^|\s)@([^@]*)$/.exec(words)?.[1]?.toLowerCase()
+  const agents =
+    asked === undefined
+      ? []
+      : run.savedAgents.filter(
+          (each) =>
+            each.name.toLowerCase().startsWith(asked) &&
+            each.name.toLowerCase() !== asked.trim(),
+        )
   const add = () => {
     if (words.trim()) run.addWritten(place, words)
     setWords("")
@@ -254,7 +311,20 @@ function NewRow({
           }}
         />
       </div>
-      {blocks.length ? (
+      {agents.length ? (
+        <div className="steady-offers">
+          {agents.map((each) => (
+            <button
+              key={each.id}
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setWords(words.replace(/@[^@]*$/, `@${each.name} `))}
+            >
+              @{each.name}
+            </button>
+          ))}
+        </div>
+      ) : blocks.length ? (
         <div className="steady-offers">
           {blocks.map((block) => (
             <button
@@ -379,7 +449,10 @@ export function DraftList({ place }: { place: run.Place }) {
                   }}
                 >
                   <span className="steady-number">{at + 1}</span>
-                  <span className="steady-text">{step.text}</span>
+                  <span className="steady-text">
+                    {step.text}
+                    <Who step={step} />
+                  </span>
                   <span className="steady-when">
                     {step.done.by === "agent" ? "" : run.proofWords(step.done)}
                   </span>

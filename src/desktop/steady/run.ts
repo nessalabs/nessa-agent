@@ -11,6 +11,8 @@ export interface Step {
   readonly id: string
   readonly text: string
   readonly skill?: string
+  readonly who?: string
+  readonly model?: string
   readonly done: Proof
   readonly beside?: boolean
   readonly ticks: number
@@ -20,6 +22,40 @@ export interface Step {
   readonly missedFirst?: string
   readonly back?: { readonly to: string; readonly most: number }
 }
+
+export const freshAgent = "fresh"
+export const savedAgents: readonly { readonly id: string; readonly name: string }[] = [
+  { id: "bug-hunter", name: "Bug hunter" },
+  { id: "release-manager", name: "Release manager" },
+  { id: "docs-writer", name: "Docs writer" },
+  { id: "support-helper", name: "Support helper" },
+]
+export interface Model {
+  readonly id: string
+  readonly name: string
+  readonly chat: boolean
+}
+let models: readonly Model[] = []
+export const offerModels = (offered: readonly Model[]) => {
+  models = offered
+}
+const modelName = (id: string | undefined) =>
+  models.find((each) => each.id === id)?.name ?? null
+export const modelWords = (step: Step) => modelName(step.model)
+export const modelsFor = (who: string | undefined): readonly Model[] =>
+  models.filter((each) => who !== undefined || each.chat)
+export const asWho = (step: Step, who: string | undefined): Partial<Step> => ({
+  who,
+  model: modelsFor(who).find((each) => each.id === step.model)?.id,
+})
+export const whoName = (who: string | undefined): string | null =>
+  who === undefined
+    ? null
+    : who === freshAgent
+      ? "New agent"
+      : `@${savedAgents.find((each) => each.id === who)?.name ?? who}`
+export const whoWords = (step: Step): string =>
+  [whoName(step.who), modelWords(step)].filter(Boolean).join(", ")
 
 export type StepState =
   "pending" | "in_progress" | "checking" | "done" | "failed" | "skipped"
@@ -126,6 +162,7 @@ const careful: readonly Step[] = [
   {
     id: "plan",
     text: "Write down what will change",
+    model: "deep",
     done: { by: "you" },
     ticks: 4,
     says: "I'd build the file on the computer from the rows that are already there, and mark it “as of 3:12 PM” when it may be behind. The server path stays for exports over 100,000 rows. Two files change, nothing is removed.",
@@ -152,6 +189,8 @@ const careful: readonly Step[] = [
   {
     id: "second",
     text: "Review by another agent",
+    who: "fresh",
+    model: "outside",
     skill: "code-review",
     done: { by: "second", what: "Another agent" },
     back: { to: "change", most: 3 },
@@ -198,6 +237,7 @@ const bug: readonly Step[] = [
   {
     id: "look",
     text: "Get a second look from another agent",
+    who: "fresh",
     skill: "code-review",
     done: { by: "second", what: "Another agent" },
     ticks: 5,
@@ -260,6 +300,7 @@ const generic: readonly Step[] = [
   {
     id: "g-second",
     text: "Get a second look from another agent",
+    who: "fresh",
     skill: "code-review",
     done: { by: "second", what: "Another agent" },
     ticks: 5,
@@ -313,6 +354,7 @@ const shipped: readonly Block[] = [
   } as const,
   {
     text: "Review by another agent",
+    who: "fresh",
     done: { by: "second", what: "Another agent" },
     ticks: 5,
     says: "Another agent looked at it without my notes.",
@@ -672,8 +714,20 @@ export const placeStep = (place: Place, id: string, index: number) => {
 export const setSteps = (place: Place, steps: readonly Step[]) =>
   put(place, { ...runAt(place), steps: inOrder(steps) })
 const written = (words: string): Step => {
-  const text = asStep(words.trim())
-  return { ...ownStep(0), text, done: doneFor(text) }
+  const named = savedAgents.find((each) =>
+    words.toLowerCase().includes(`@${each.name.toLowerCase()}`),
+  )
+  const spoken = named
+    ? words.replace(new RegExp(`(\\b(with|by|to)\\s+)?@${named.name}`, "i"), " ")
+    : words
+  const text = asStep(spoken.replace(/\s+/g, " ").trim())
+  const done = doneFor(text)
+  return {
+    ...ownStep(0),
+    text,
+    done,
+    who: named?.id ?? (done.by === "second" ? freshAgent : undefined),
+  }
 }
 export const addWritten = (place: Place, words: string) =>
   setSteps(place, [...runAt(place).steps, written(words)])
@@ -686,6 +740,22 @@ export const revise = (place: Place, words: string): string => {
       run.steps.filter((step) => step !== drop),
     )
     return `Took out “${drop.text}”.`
+  }
+  const model = modelsFor(freshAgent).find((each) =>
+    words.toLowerCase().includes(each.name.toLowerCase().split(/[ -]/)[0] ?? each.name),
+  )
+  const agent = savedAgents.find((each) =>
+    words.toLowerCase().includes(each.name.toLowerCase()),
+  )
+  const about = model || agent ? meant(run, words) : undefined
+  if (about) {
+    const who = agent?.id ?? about.who ?? (model && !model.chat ? freshAgent : undefined)
+    const next = { ...about, who, model: model?.id ?? about.model }
+    setSteps(
+      place,
+      run.steps.map((step) => (step === about ? next : step)),
+    )
+    return `“${about.text}” is now for ${whoWords(next)}.`
   }
   const [what = words, side, where = ""] = words.split(/\b(before|after)\b/i)
   const near = !side

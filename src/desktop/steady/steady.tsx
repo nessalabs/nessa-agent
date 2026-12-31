@@ -19,7 +19,7 @@ import {
 } from "../ui/menu"
 import { AgentProse } from "../workspace/ui/transcript/rich-text"
 import { ToolSteps } from "../workspace/ui/transcript/tool-steps"
-import { BackTo, DraftList, Loop, hasLoop } from "./draft"
+import { BackTo, DraftList, Loop, Who, hasLoop } from "./draft"
 import * as run from "./run"
 import "./steady.css"
 
@@ -77,18 +77,20 @@ function Inspect({
   return (
     <div className="steady-inspect">
       <dl>
+        <dt>Who</dt>
+        <dd>{run.whoName(step.who) ?? "The chat’s agent"}</dd>
+        {step.model ? (
+          <>
+            <dt>Model</dt>
+            <dd>{run.modelWords(step)}</dd>
+          </>
+        ) : null}
         <dt>Done when</dt>
         <dd>{run.exactWords(step.done)}</dd>
         {over ? (
           <>
             <dt>What was seen</dt>
             <dd>{went.proof}</dd>
-          </>
-        ) : null}
-        {step.skill ? (
-          <>
-            <dt>Skill</dt>
-            <dd>{step.skill}</dd>
           </>
         ) : null}
         {went.note ? (
@@ -180,7 +182,10 @@ export function StepsList({
               >
                 {now.phase === "draft" ? null : <Glyph state={went.state} />}
                 <span className="steady-number">{now.steps.indexOf(step) + 1}</span>
-                <span className="steady-text">{step.text}</span>
+                <span className="steady-text">
+                  {step.text}
+                  <Who step={step} />
+                </span>
                 {now.held ? <ProofTag step={step} went={went} /> : null}
               </button>
               {now.phase === "draft" ? <BackTo steps={now.steps} step={step} /> : null}
@@ -658,7 +663,10 @@ export function TaskSteps() {
         >
           <Glyph state={went.state} />
           <span className="steady-node-words">
-            <span className="steady-text">{step.text}</span>
+            <span className="steady-text">
+              {step.text}
+              <Who step={step} />
+            </span>
             <ProofTag step={step} went={went} />
           </span>
         </button>

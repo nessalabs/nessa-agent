@@ -10,6 +10,7 @@ import {
 import {
   choose,
   happen,
+  offerModels,
   onOpening,
   runOf,
   subscribe,
@@ -20,6 +21,14 @@ import {
 type Dispatch = (action: Action | WorkspaceCommand) => unknown
 
 export function seedParkingMock(dispatch: Dispatch, places: () => PlacesState) {
+  offerModels([
+    { id: "deep", name: "Fable 5.2", chat: true },
+    { id: "strong", name: "Opus 5.6", chat: true },
+    { id: "quick", name: "Sonnet 5.6", chat: true },
+    { id: "small", name: "Haiku 5.5", chat: true },
+    { id: "outside", name: "GPT-6.3 Astra", chat: false },
+    { id: "outside-quick", name: "GPT-6.2 Sol", chat: false },
+  ])
   const project = "desktop-app"
   const asked = new URLSearchParams(location.hash.slice(1)).get("place") ?? "ahead"
   const place: Place = asked === "task" ? "task" : "ahead"
