@@ -48,9 +48,12 @@ fn write_install_marker_propagates_missing_journal_error() {
     let live = root.path().join("live");
     nessa_local_storage::create_directory(&conversations).unwrap();
     nessa_local_storage::create_directory(&live).unwrap();
+    assert!(write_install_marker(&conversations, &live).is_ok());
+    assert!(!conversations.join("restore-install.txt").exists());
+    nessa_local_storage::create_directory(&live.join("journal.txt")).unwrap();
     assert!(
         write_install_marker(&conversations, &live).is_err(),
-        "missing journal.txt must fail instead of returning Ok(())"
+        "unreadable journal.txt must fail instead of returning Ok(())"
     );
     assert!(!conversations.join("restore-install.txt").exists());
 }

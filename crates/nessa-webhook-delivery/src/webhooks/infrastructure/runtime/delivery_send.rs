@@ -53,9 +53,6 @@ impl WebhookRuntime {
                     PrepareFailure::TimedOut => WebhookRefusal::PreparationTimedOut,
                     PrepareFailure::Destination => WebhookRefusal::DestinationRefused,
                 });
-                self.record_registration_failure(pending.registration.id);
-                tracing::warn!(registration = %pending.registration.id, ?reason,
-                    "webhook preparation refused; backing off registration");
                 return Ok(());
             }
         };
@@ -144,15 +141,7 @@ impl WebhookRuntime {
             Err(error) => return Err(store_failure(error)),
         }
         if scope != pending.scope || source_head < pending.position {
-            self.record_registration_failure(pending.registration.id);
-            tracing::warn!(
-                registration = %pending.registration.id,
-                conversation = %pending.conversation,
-                source_head,
-                position = pending.position,
-                "webhook delivery source scope or head diverged; backing off registration"
-            );
-            return Ok(());
+            return Err(CycleFailure::Fatal);
         }
         let deadline = clock::now() + POST_DEADLINE;
         let hold = match self

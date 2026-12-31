@@ -559,7 +559,7 @@ pub fn clear_stale_temporaries(directory: &Path) -> io::Result<()> {
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
         let name = entry.file_name();
-        if !is_private_temporary_name(&name) {
+        if !crate::is_stale_temporary_name(&name) {
             continue;
         }
         let path = entry.path();

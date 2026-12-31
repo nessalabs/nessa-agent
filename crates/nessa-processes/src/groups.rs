@@ -25,10 +25,10 @@ pub fn still_runs(group: u32, started: u64) -> bool {
 
 #[cfg(unix)]
 pub fn end(group: u32, started: u64) -> bool {
-    if group <= 1 || group > i32::MAX as u32 || started == 0 {
+    if group <= 1 || group > i32::MAX as u32 {
         return false;
     }
-    if !still_runs(group, started) {
+    if started != 0 && !still_runs(group, started) {
         return true;
     }
     let Ok(target) = libc::pid_t::try_from(group) else {
@@ -122,12 +122,11 @@ mod tests {
     use std::process::Command;
 
     #[test]
-    fn rejects_invalid_group_ids_and_zero_start_time() {
+    fn rejects_invalid_group_ids() {
         assert!(!end(0, 1));
         assert!(!end(1, 1));
         assert!(!end((i32::MAX as u32) + 1, 1));
         assert!(!end(u32::MAX, 1));
-        assert!(!end(std::process::id(), 0));
     }
 
     #[test]

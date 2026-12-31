@@ -83,7 +83,7 @@ impl PeerAddressPolicy {
         Self {
             allowed_subnets: Vec::new(),
             allow_private: true,
-            allow_loopback: false,
+            allow_loopback: true,
         }
     }
 

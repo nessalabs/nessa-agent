@@ -84,7 +84,12 @@ async fn connect(
         tracing::warn!("team connectors are off: their credential key is unusable");
         return Ok(product);
     };
-    let Some(http) = HttpsOAuth::hosted() else {
+    let http = if leader.is_local() {
+        HttpsOAuth::new()
+    } else {
+        HttpsOAuth::hosted()
+    };
+    let Some(http) = http else {
         tracing::warn!(
             "the HTTPS client for connector sign-in could not be built; team connectors are off"
         );

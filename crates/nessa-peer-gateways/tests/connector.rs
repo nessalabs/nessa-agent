@@ -247,6 +247,13 @@ fn enrolled_peers_policy_allows_lan_and_tailscale_while_blocking_imds_and_specia
             "{allowed} must be allowed for enrolled peers"
         );
     }
+    for loopback in ["127.0.0.1", "::1"] {
+        let ip: IpAddr = loopback.parse().unwrap();
+        assert!(
+            policy.allows(ip),
+            "{loopback} must be allowed for enrolled peers"
+        );
+    }
     for blocked in [
         "169.254.169.254",
         "::ffff:169.254.169.254",
@@ -256,8 +263,6 @@ fn enrolled_peers_policy_allows_lan_and_tailscale_while_blocking_imds_and_specia
         "224.0.0.1",
         "255.255.255.255",
         "ff02::1",
-        "127.0.0.1",
-        "::1",
     ] {
         let ip: IpAddr = blocked.parse().unwrap();
         assert!(!policy.allows(ip), "{blocked} must be rejected");

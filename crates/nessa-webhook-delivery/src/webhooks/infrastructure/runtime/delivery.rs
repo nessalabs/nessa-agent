@@ -181,13 +181,8 @@ impl WebhookRuntime {
             if !self.accepting_delivery() {
                 return Ok(());
             }
-            let Ok(credential) = CredentialId::new(&intent.issue.credential_id) else {
-                tracing::warn!(
-                    credential_id = %intent.issue.credential_id,
-                    "webhook intent carries invalid credential id; skipping"
-                );
-                continue;
-            };
+            let credential = CredentialId::new(&intent.issue.credential_id)
+                .map_err(|_| CredentialAdminError::Unavailable)?;
             let Some(registration) = self
                 .owner
                 .store
@@ -226,21 +221,7 @@ impl WebhookRuntime {
                         Some(WebhookRefusal::SourceUnavailable);
                     continue;
                 }
-                Err(error) => {
-                    *self
-                        .owner
-                        .last_refusal
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner) =
-                        Some(WebhookRefusal::SourceUnavailable);
-                    self.record_registration_failure(registration.id);
-                    tracing::warn!(
-                        registration = %registration.id,
-                        ?error,
-                        "webhook registration conversation listing failed; backing off registration"
-                    );
-                    continue;
-                }
+                Err(_) => return Err(CycleFailure::Fatal),
             };
             for (conversation, epoch) in conversations {
                 if !self.accepting_delivery() {

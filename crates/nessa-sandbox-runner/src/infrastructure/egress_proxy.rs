@@ -102,11 +102,41 @@ async fn read_head(stream: &mut TcpStream) -> io::Result<(Vec<u8>, Vec<u8>)> {
     }
 }
 
+fn reachable_literal_ip(ip: IpAddr) -> bool {
+    let ip = match ip {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(IpAddr::V6(v6), IpAddr::V4),
+        v4 => v4,
+    };
+    match ip {
+        IpAddr::V4(v4) => {
+            !(v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_multicast()
+                || v4.is_broadcast())
+        }
+        IpAddr::V6(v6) => {
+            !(v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || v6.is_unicast_link_local())
+        }
+    }
+}
+
 async fn dial(dialer: Dialer, host: &str, port: u16) -> io::Result<TcpStream> {
-    let addresses: Vec<SocketAddr> = lookup_host((host, port))
-        .await?
-        .filter(|address| reachable(address.ip()))
-        .collect();
+    let addresses: Vec<SocketAddr> = if let Ok(literal) = host.parse::<IpAddr>() {
+        if reachable_literal_ip(literal) {
+            vec![SocketAddr::new(literal, port)]
+        } else {
+            Vec::new()
+        }
+    } else {
+        lookup_host((host, port))
+            .await?
+            .filter(|address| reachable(address.ip()))
+            .collect()
+    };
     let mut last = io::Error::new(io::ErrorKind::NotFound, "no reachable address");
     for address in addresses {
         match nessa_timer::clock::timeout(CONNECT_TIMEOUT, dialer.connect(address)).await {

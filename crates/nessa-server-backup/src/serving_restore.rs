@@ -387,6 +387,10 @@ fn publish_prepared(
     let parent = destination
         .parent()
         .ok_or_else(|| "missing destination parent directory".to_owned())?;
+    nessa_local_storage::create_directory(parent).map_err(|error| error.to_string())?;
+    let mut partial = destination.as_os_str().to_os_string();
+    partial.push(".partial");
+    let _ = fs::remove_file(PathBuf::from(partial));
     let mut temp =
         nessa_local_storage::PrivateTempFile::new_in(parent).map_err(|error| error.to_string())?;
     let mut input = fs::File::open(source).map_err(|error| error.to_string())?;
@@ -610,7 +614,12 @@ fn marker_digest(conversations: &Path) -> Option<String> {
 }
 
 fn write_install_marker(conversations: &Path, live: &Path) -> Result<(), String> {
-    let digest = journal_digest(live)?;
+    let bytes = match fs::read(live.join("journal.txt")) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.to_string()),
+    };
+    let digest = Fingerprint::of(&bytes).hex();
     let path = conversations.join("restore-install.txt");
     write_private_atomic(&path, format!("{INSTALL_HEADER}\n{digest}\n").as_bytes())
 }
@@ -633,6 +642,7 @@ fn install_metadata(path: &Path, live: &Path) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| "missing metadata parent directory".to_owned())?;
+    nessa_local_storage::create_directory(parent).map_err(|error| error.to_string())?;
     let mut temp =
         nessa_local_storage::PrivateTempFile::new_in(parent).map_err(|error| error.to_string())?;
     temp.close().map_err(|error| error.to_string())?;

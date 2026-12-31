@@ -477,7 +477,7 @@ pub fn sync_directory_beneath(root: &Path, relative: &Path) -> io::Result<()> {
 pub fn clear_stale_temporaries(directory: &Path) -> io::Result<()> {
     let dir = open_root(directory)?;
     for name in read_directory_names(&dir)? {
-        if !is_private_temporary_name(std::ffi::OsStr::from_bytes(name.as_bytes())) {
+        if !crate::is_stale_temporary_name(std::ffi::OsStr::from_bytes(name.as_bytes())) {
             continue;
         }
         let fd = unsafe {

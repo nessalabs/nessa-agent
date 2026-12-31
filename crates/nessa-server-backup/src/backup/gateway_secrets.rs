@@ -260,6 +260,31 @@ fn has_raw_secret_marker(text: &str) -> bool {
     false
 }
 
+const BINARY_SECRET_KEYS: &[&str] = &[
+    "privatekey",
+    "signingkey",
+    "encryptionkey",
+    "masterkey",
+    "mackey",
+    "verifier",
+    "refreshtoken",
+    "accesstoken",
+    "clientsecret",
+    "apikey",
+    "password",
+    "passwd",
+    "passphrase",
+    "sessionsecret",
+    "secretkey",
+    "accesskey",
+    "secretaccesskey",
+];
+
+fn is_binary_secret_key_name(key: &str) -> bool {
+    let normalized = normalize_key(key);
+    BINARY_SECRET_KEYS.contains(&normalized.as_str())
+}
+
 fn has_raw_secret_bytes(bytes: &[u8]) -> bool {
     let mut i = 0;
     while i < bytes.len() {
@@ -292,7 +317,7 @@ fn has_raw_secret_bytes(bytes: &[u8]) -> bool {
                                     after_colon[m..].strip_prefix(b"null").is_some_and(|rest| {
                                         rest.is_empty() || !rest[0].is_ascii_alphanumeric()
                                     });
-                                if is_secret_key_name(candidate) && !is_null {
+                                if is_binary_secret_key_name(candidate) && !is_null {
                                     return true;
                                 }
                             }
