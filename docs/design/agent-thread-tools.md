@@ -85,9 +85,11 @@ says its `origin` (`person`, `grant`, `agent`, `resumed`, `continued`, `event`,
 origin the chain starts at.
 
 `show_view {kind, message, actions, fallback}` puts a small card in the chat:
-today a message the agent wrote for somebody, with up to three buttons. The
-answer gives `viewId` and `revision`; passing them back as `viewId` and
-`ifRevision` changes the card, or ends it with `end: true`. A card on another
+today a message the agent wrote for somebody, with one to three buttons. One
+without a button is refused, since the person could not answer it. The answer
+gives `viewId` and `revision`, and `buttons`, the labels on an open message;
+passing the first two back as `viewId` and `ifRevision` changes the card, or ends it with
+`end: true`. A card on another
 revision answers `view_changed:N`, with the revision it is at. Cedar's `view.show` admits a turn of the
 owner's agents on their own live conversation, as it does for `update_plan`.
 Pressing a button sends that button's `answer` as the person's next message,
@@ -100,6 +102,15 @@ version that is no longer open is `view_changed`, and one whose text is not that
 button's answer is `invalid_request`; neither saves a message. The audit's
 `queue_admitted` record names the pressed view, version and button beside the
 person who pressed. Showing a card sends nothing and allows nothing.
+
+`set_timer {label, seconds}` puts a timer in the chat, which is a card too: it
+answers its `viewId` and `revision`, and `show_view` with `end: true` cancels it.
+
+Claude Code shows an agent the bare names of most tools and lets it look one up
+([tool search](https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search)).
+So a tool is named for what the person asks for, and `ask_owner`, `show_view`,
+`set_timer` and `show_card` carry `anthropic/alwaysLoad`: the agent has their
+descriptions from its first message.
 
 `read_field {}` and `type_text {text, reading, replace}` use the text field the
 person was in when they held the keys to ask, and `show_card {text, at, copy}`

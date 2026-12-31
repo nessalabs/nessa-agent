@@ -14,8 +14,9 @@ Sources:
   [mock](https://claude.ai/artifact/Cu8FnTsotWertUu35ApHXp) and the
   [plan](https://claude.ai/artifact/Udk77dQyxZnACCEPW5SsoK).
 - State pages: [a view and its presses](../../../docs/state/services/gateway/agent-view.md),
-  [a timer](../../../docs/state/services/gateway/view-timer.md) and
-  [editing a message](../../../docs/state/services/desktop/chat/edit-a-message-in-its-card.md).
+  [a timer](../../../docs/state/services/gateway/view-timer.md),
+  [editing a message](../../../docs/state/services/desktop/chat/edit-a-message-in-its-card.md) and
+  [keeping a page](../../../docs/state/services/gateway/kept-pages.md).
 
 ## Observations and assumptions
 
@@ -59,7 +60,7 @@ Sources:
   Tier: merge
 - **CHATVIEW-009** [test]: A press the gateway refuses sends nothing: in the panel its message is taken back and the person reads why; in the main window it stays as an unsent message that says why and offers to send it again or dismiss it. What they were typing is left alone in both.
 - **CHATVIEW-010** [test]: The gateway saves a view and the press on it with the chat, and refuses a saved one that breaks its limits instead of drawing it.
-- **CHATVIEW-011** [test]: Only the chat's own agent shows, changes or ends its views, by the `view.show` policy, at most four in one turn. Each view offers only a kind that both windows can draw.
+- **CHATVIEW-011** [test]: Only the chat's own agent shows, changes or ends its views, by the `view.show` policy, at most four in one turn. Each view offers only a kind that both windows can draw, and each tool shows only what its name says.
 - **CHATVIEW-012**: The panel shows an agent's plan as one card under the answer that set it: how far it is, the step it is on, and every step on request. Once that work is over it is a small card that says whether every step was done, which one failed or where it stopped. The calls that set the plan are no steps of their own.
   Required scenarios: plan-shows-in-the-panel
   Tier: merge
@@ -81,6 +82,24 @@ Sources:
   Required scenarios: page-shows-and-cannot-act, page-shows-and-cannot-act-webkit
   Tier: merge
 - **CHATVIEW-022** [test]: One page is live at a time in a window. Only the newest one in the chat opens by itself. Every other one is a small card with its name and Open, and its buttons for the agent come with the open page. An answered or ended one is a small card that runs nothing.
+- **CHATVIEW-023**: An agent knows from its first message how to ask the person a question, show a card, set a timer and mark a spot on the screen. It does not have to look those tools up first.
+  Required scenarios: timer-without-looking-it-up
+  Tier: merge
+- **CHATVIEW-024** [test]: An agent cannot show a message card without a button, and the answer to its call names the buttons the card has, so it never speaks of one that is not there.
+- **CHATVIEW-025**: Timer and message cards stay compact in the panel, also in one narrower than a person can make it: no wider than 336 pixels, a timer on one line of at most 64 pixels at the panel's narrowest and on two below that, every button inside the card, none over another, and nothing cut off.
+  Required scenarios: cards-stay-compact, cards-stay-compact-webkit
+  Tier: merge
+- **CHATVIEW-026** [model]: The dots of the kept pages are the list the gateway told last, on every connection. A deleted page has no dot, and a page that loses its dot leaves the screen.
+  Model rules: gateway-kept-pages#KeptIsThere, gateway-kept-pages#WithinLimit, gateway-kept-pages#OnScreenIsKept, gateway-kept-pages#Settled
+- **CHATVIEW-027** [test]: A person keeps at most eight pages, in the order they were kept. The ninth is refused with words and nothing is dropped. Keeping a newer card of a kept page moves that dot to the newer version. Only a page the person may read can be kept. Only a person's own window reads and changes a list, and only that person's: a plugin, a guest, a visitor and a paired device are refused.
+- **CHATVIEW-028**: Keep on a page's card in the panel gives the page its own dot. The dot opens it at full height, starting afresh each time, with no buttons for the agent and no composer. Closing the dot removes the page from the panel, and the card offers Keep again. The shortcut that closes a tab only goes back to the chat.
+  Required scenarios: keep-a-page-in-the-panel
+  Tier: merge
+- **CHATVIEW-029** [test]: While the panel's chat has a card that waits for the person and is out of view, one pill above the message box stands for it: a rung timer first, then the timer that ends next, then the rest in the chat's order. The others, and messages that wait to be sent, are behind one "+N" beside it. With no such card, waiting messages have the pill. An agent's page gets none, since only one page is live at a time. A card the person already answered gets none, also when the agent leaves it open. Pressing a pill opens the card itself above the message box, where it works as in the chat; Escape, a press elsewhere, or the card coming into view closes it. Once answered it leaves after a moment, and a cancelled timer after six seconds, so Undo is at hand; in the chat Undo stays longer. A pill stays as it is while its card is only partly in view.
+  Required scenarios: what-waits, most-urgent-first, no-flicker, not-measured-yet, only-out-of-view, opens-the-card, the-rest-behind-one-pill, closes, settled-card-leaves, waiting-messages
+- **CHATVIEW-030**: From the panel against a real gateway, a person sends a message from the card above the message box after its place in the chat has scrolled away, and the agent hears that button's answer.
+  Required scenarios: act-on-a-card-out-of-view
+  Tier: merge
 
 ## Plan
 
@@ -95,7 +114,7 @@ request that builds it.
 - [x] `timer` The timer record, its alarm and its notice.
 - [x] `draft` Editing the message before it is sent.
 - [x] `own-pages` The agent's own pages in both windows, and a panel that [comes back](../desktop/panel-page-watch.md) when one hangs.
-- [ ] `keep` Keep, which gives a view its own dot in the panel.
+- [x] `keep` [Keep](../../../docs/state/services/gateway/kept-pages.md), which gives a page its own dot in the panel.
 - [ ] `more-views` PR checks, weather and flight, with shaders.
 
 ## Adversarial review
@@ -124,5 +143,14 @@ request that builds it.
 - A page linked to this chat but made in another one is not held by this chat, so
   both windows read it by its artifact.
 - A page keeps nothing once its card closes. It starts afresh when opened again.
+- The list was first planned with a revision, because the answer to a call also
+  carried it. The panel now learns it from one ordered follow only, so nothing can
+  overtake and there is no revision to keep alive after the last page goes.
+- A page that hung was remembered by its card, so its dot could have hung the panel
+  again. It is remembered by its bytes.
+- Keep is offered in the panel only. The panel belongs to one computer's gateway,
+  while a chat in the main window can be on another, and its dot would never show.
+- A kept page was first planned to come back after a hang. The panel shows the chat
+  instead, so a page that hangs cannot hang it twice in a row.
 - The main window draws artifacts and apps in the same frame today and is not
   watched, so a page that hangs there stops that window, as an app does.

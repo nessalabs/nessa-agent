@@ -260,6 +260,8 @@ pub enum SessionsCreateError {
     BranchNotFound,
     FolderOnOtherBranch,
     OwnCopyNotMade,
+    DefinitionNotFound,
+    DefinitionNotUsable,
 }
 impl ErrorCode for SessionsCreateError {
     fn code(&self) -> &'static str {
@@ -306,6 +308,8 @@ impl ErrorCode for SessionsCreateError {
             Self::BranchNotFound => "branch_not_found",
             Self::FolderOnOtherBranch => "folder_on_other_branch",
             Self::OwnCopyNotMade => "own_copy_not_made",
+            Self::DefinitionNotFound => "definition_not_found",
+            Self::DefinitionNotUsable => "definition_not_usable",
         }
     }
     fn details(&self) -> Option<Value> {
@@ -362,6 +366,8 @@ impl ReadBack for SessionsCreateError {
             "branch_not_found" => Some(Self::BranchNotFound),
             "folder_on_other_branch" => Some(Self::FolderOnOtherBranch),
             "own_copy_not_made" => Some(Self::OwnCopyNotMade),
+            "definition_not_found" => Some(Self::DefinitionNotFound),
+            "definition_not_usable" => Some(Self::DefinitionNotUsable),
             _ => None,
         }
     }

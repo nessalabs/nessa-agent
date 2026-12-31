@@ -13,7 +13,9 @@ export interface RepositorySetups {
 
 const partsOf = (folder: string) => folder.split(/[\\/]/).filter((part) => part !== "")
 
-export function setupNames(setups: readonly RepositorySetup[]): readonly string[] {
+export function setupNames(
+  setups: readonly Pick<RepositorySetup, "folder">[],
+): readonly string[] {
   const last = setups.map(({ folder }) => partsOf(folder).at(-1) ?? folder)
   return setups.map(({ folder }, at) => {
     const isAlone = last.filter((each) => each === last[at]).length === 1

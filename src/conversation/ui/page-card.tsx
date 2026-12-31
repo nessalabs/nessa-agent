@@ -1,24 +1,11 @@
 import { AppWindow } from "lucide-react"
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ComponentType,
-  type ReactNode,
-} from "react"
+import type { ReactNode } from "react"
 import {
   MiniView,
   MiniViewAction,
   MiniViewNote,
   MiniViewTile,
 } from "@nessa-ui/react/mini-view"
-import type { LivePage, PageStanding } from "../application/live-page"
-import type { HeldFile } from "../model/held-files"
 import {
   pressedLabel,
   type AgentView,
@@ -26,111 +13,10 @@ import {
   type PageAsk,
   type PageFile,
 } from "../model/agent-view"
+import { useKeepPage } from "./use-kept-pages"
+import { MADE_BY, useLivePage } from "./use-live-page"
 import { ViewActions } from "./view-actions"
 import "./page-card.css"
-
-const MADE_BY = "Made by the agent"
-
-export type PageLeft = "took-keys" | "broken"
-
-export type PageFrame = ComponentType<{
-  html: string
-  title: string
-  onLeft: (why: PageLeft) => void
-}>
-
-export type PageReader = (
-  page: { readonly sessionId: string; readonly artifactId: string },
-  file: HeldFile,
-  signal: AbortSignal,
-) => Promise<Blob>
-
-export type AgentPages = {
-  readonly live: LivePage
-  readonly Frame: PageFrame
-  readonly read: PageReader
-}
-
-const AgentPagesContext = createContext<AgentPages | undefined>(undefined)
-
-export const AgentPagesProvider = AgentPagesContext.Provider
-
-const unwatchedPage: PageStanding = { kind: "refused" }
-const unwatched = () => () => undefined
-
-function usePageText(
-  read: PageReader | undefined,
-  sessionId: string | undefined,
-  artifactId: string,
-  file: PageFile,
-  isOpen: boolean,
-) {
-  const { digest, size } = file
-  const [text, setText] = useState<string>()
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    if (!isOpen || text !== undefined || failed) return
-    if (!read || !sessionId) return setFailed(true)
-    const reading = new AbortController()
-    read(
-      { sessionId, artifactId },
-      { digest, size, mediaType: "text/html" },
-      reading.signal,
-    )
-      .then((bytes) => bytes.text())
-      .then(
-        (words) => reading.signal.aborted || setText(words),
-        () => reading.signal.aborted || setFailed(true),
-      )
-    return () => reading.abort()
-  }, [read, sessionId, artifactId, digest, size, isOpen, text, failed])
-  return { text, failed, again: () => setFailed(false) }
-}
-
-function useOnceGone(gone: () => void) {
-  const isHere = useRef(false)
-  useEffect(() => {
-    isHere.current = true
-    return () => {
-      isHere.current = false
-      queueMicrotask(() => {
-        if (!isHere.current) gone()
-      })
-    }
-  }, [gone])
-}
-
-function OpenPage({
-  live,
-  mount,
-  Frame,
-  html,
-  title,
-  onLeft,
-}: { live: LivePage; mount: number; html: string | undefined } & Pick<
-  AgentPages,
-  "Frame"
-> & {
-    title: string
-    onLeft: (why: PageLeft) => void
-  }) {
-  useOnceGone(useCallback(() => live.left(mount), [live, mount]))
-  return html === undefined ? null : <Frame html={html} title={title} onLeft={onLeft} />
-}
-
-const resting: Readonly<
-  Record<
-    Exclude<PageStanding["kind"], "opening" | "shown"> | PageLeft,
-    { says: string; button: string }
-  >
-> = {
-  closed: { says: MADE_BY, button: "Open" },
-  stopped: { says: "This page stopped responding", button: "Try again" },
-  full: { says: "There is too much unsent text to open a page", button: "Try again" },
-  refused: { says: "This page could not open", button: "Try again" },
-  broken: { says: "This page could not open", button: "Try again" },
-  "took-keys": { says: "Closed because it kept taking the keyboard", button: "Open" },
-}
 
 type PageCardProps = {
   view: AgentView
@@ -203,40 +89,15 @@ function OpenPageCard({
   disabled,
   onPress,
 }: PageCardProps) {
-  const pages = useContext(AgentPagesContext)
-  const live = pages?.live
-  const name = `${view.viewId}:${file.digest}`
-  const standing = useSyncExternalStore(live?.subscribe ?? unwatched, () =>
-    live ? live.standing(name) : unwatchedPage,
-  )
-  const isOpen = standing.kind === "opening" || standing.kind === "shown"
-  const { text, failed, again } = usePageText(
-    pages?.read,
-    sessionId,
-    page.artifactId,
+  const at = useLivePage({
+    place: view.viewId,
+    artifactId: page.artifactId,
     file,
-    isOpen,
-  )
-  useLayoutEffect(() => {
-    if (opensPage) live?.offer(name)
-  }, [live, name, opensPage])
-  useOnceGone(useCallback(() => live?.away(name), [live, name]))
-  useEffect(() => {
-    if (failed) live?.close(name)
-  }, [live, name, failed])
-  const [left, setLeft] = useState<PageLeft>()
-  const card = useRef<HTMLElement>(null)
-  const wasPressed = useRef(false)
-  useEffect(() => {
-    if (!isOpen || !wasPressed.current) return
-    wasPressed.current = false
-    card.current?.focus({ preventScroll: true })
-  }, [isOpen])
-
-  if (standing.kind !== "opening" && standing.kind !== "shown") {
-    const { kind } = standing
-    const why = failed ? "refused" : kind === "closed" ? (left ?? kind) : kind
-    const { says, button } = resting[why]
+    sessionId,
+    opens: opensPage ? "offered" : "asked",
+  })
+  if (at.rests) {
+    const { why, says, button, open } = at.rests
     return (
       <PageNote
         view={view}
@@ -244,16 +105,8 @@ function OpenPageCard({
         why={why}
         detail={why === "closed" ? says : <span role="status">{says}</span>}
         action={
-          live ? (
-            <MiniViewAction
-              size="small"
-              onClick={() => {
-                wasPressed.current = true
-                setLeft(undefined)
-                again()
-                live.tryAgain(name)
-              }}
-            >
+          open ? (
+            <MiniViewAction size="small" onClick={open}>
               {button}
             </MiniViewAction>
           ) : null
@@ -263,41 +116,17 @@ function OpenPageCard({
   }
   return (
     <MiniView
-      ref={card}
+      ref={at.box}
       tabIndex={-1}
       label={page.title}
       data-view={view.viewId}
       data-view-state={view.state}
-      data-page={standing.kind}
+      data-page={at.kind}
       className="agent-view-card agent-view page-card"
     >
-      <header className="agent-view-to">
-        {tile}
-        <span className="agent-view-name nessa-text-5">
-          <span>{page.title}</span>
-          <span className="agent-view-subject">{MADE_BY}</span>
-        </span>
-      </header>
+      <PageHeader page={page} file={file} />
       <div className="page-card-frame" data-height={page.height}>
-        {pages && standing.kind === "shown" ? (
-          <OpenPage
-            key={standing.mount}
-            live={pages.live}
-            mount={standing.mount}
-            Frame={pages.Frame}
-            html={text}
-            title={page.title}
-            onLeft={(why) => {
-              setLeft(why)
-              pages.live.close(name)
-            }}
-          />
-        ) : null}
-        {standing.kind === "opening" || text === undefined ? (
-          <p role="status" className="page-card-opening nessa-text-3">
-            Opening
-          </p>
-        ) : null}
+        {at.stage(page.title)}
       </div>
       <ViewActions
         actions={view.actions}
@@ -306,5 +135,40 @@ function OpenPageCard({
         onChoose={(action) => onPress(action, crypto.randomUUID())}
       />
     </MiniView>
+  )
+}
+
+function PageHeader({ page, file }: { page: PageAsk; file: PageFile }) {
+  const keep = useKeepPage({
+    artifactId: page.artifactId,
+    version: file.version,
+    title: page.title,
+  })
+  return (
+    <header className="agent-view-to">
+      {tile}
+      <span className="agent-view-name nessa-text-4">
+        <span>{page.title}</span>
+        {keep?.says ? (
+          <span key="says" role="alert" className="agent-view-subject">
+            {keep.says}
+          </span>
+        ) : (
+          <span key="made" className="agent-view-subject">
+            {MADE_BY}
+          </span>
+        )}
+      </span>
+      {keep ? (
+        <MiniViewAction
+          size="small"
+          className="page-card-keep"
+          aria-disabled={keep.isKept || undefined}
+          onClick={keep.press}
+        >
+          {keep.isKept ? "Kept" : "Keep"}
+        </MiniViewAction>
+      ) : null}
+    </header>
   )
 }

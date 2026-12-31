@@ -460,15 +460,15 @@ const unasked = (conversation: Conversation): Conversation => ({
   remote: conversation.remote ? { ...conversation.remote, permissions: [] } : undefined,
 })
 
-it("renders one working status and leaves the permission question to the composer", async () => {
+it("[PANELSEND-006|ui|dots-say-it-works] shows only the dots while an answer works, and leaves the permission question to the composer", async () => {
   await render(workingConversation("first"))
   expect(container.textContent).not.toContain("Approve shell")
   await render(unasked(workingConversation("first")))
 
-  const activities = container.querySelectorAll('[data-slot="agent-activity"]')
-  expect(activities).toHaveLength(1)
-  expect(activities.item(0).textContent).toBe("Running")
-  expect(activities.item(0).querySelector("button")).toBeNull()
+  expect(container.querySelector('[data-slot="agent-activity"]')).toBeNull()
+  expect(container.querySelectorAll('[aria-label="Nessa is typing"]')).toHaveLength(1)
+  expect(container.textContent).not.toContain("Running")
+  expect(container.textContent).not.toContain("Approve shell")
 })
 
 it("opens a finished turn's working in order, and clears a stale or foreign selection", async () => {
@@ -809,6 +809,58 @@ it("hides an authentication diagnostic beside sign-in unless required work faile
 })
 
 it.each([
+  ["a tool runs after some text", ["text", "tool"], 1],
+  ["a tool runs after text, a tool and text", ["text", "tool", "text", "tool"], 1],
+  ["a thought follows some text", ["text", "thought"], 1],
+  ["a notice follows a tool", ["text", "tool", "notice"], 1],
+  ["text is being written", ["tool", "text"], 0],
+] as const)(
+  "[PANELSEND-006|ui|dots-say-it-works] the dots are right when %s, also beside an unrelated error",
+  async (_, kinds, dots) => {
+    const chat = unasked(workingConversation("first"))
+    const turns = chat.turns.map((turn) =>
+      turn.from === "assistant"
+        ? {
+            ...turn,
+            text: "Looking.",
+            parts: kinds.map((kind, offset) => ({
+              offset,
+              kind,
+              text: kind === "tool" || kind === "notice" ? "" : "Looking.",
+              toolId: kind === "tool" ? (offset > 1 ? "two" : "one") : "",
+              noticeId: "",
+            })),
+          }
+        : turn,
+    )
+    for (const error of [undefined, "Message is too long"]) {
+      await render({
+        ...chat,
+        turns,
+        error,
+        remote: { ...chat.remote, running: true },
+      } as Conversation)
+      expect(container.querySelectorAll('[aria-label="Nessa is typing"]')).toHaveLength(
+        dots,
+      )
+    }
+  },
+)
+
+it.each([
+  ["idle", "a message that was not sent"],
+  ["starting", "an agent that starts"],
+] as const)(
+  "[PANELSEND-006|ui|dots-say-it-works] no dots while %s, for %s",
+  async (phase, _) => {
+    const chat = unasked(workingConversation("first"))
+    const unanswered = chat.turns.filter((turn) => turn.from === "user")
+    await render({ ...chat, phase, turns: unanswered } as Conversation)
+    expect(container.querySelector('[aria-label="Nessa is typing"]')).toBeNull()
+  },
+)
+
+it.each([
   [
     "a permission",
     { reviewsWaiting: [{ reviewId: "r", toolName: "Bash", failed: false }] },
@@ -837,3 +889,37 @@ it.each([
     expect(container.textContent).not.toContain("Waiting for your answer")
   },
 )
+
+it("[PANELASK-016|test|card-in-the-chat] an answered question is a card where it was answered, with every option and the picked one", async () => {
+  const option = (label: string) => ({ value: label.toLowerCase(), label })
+  await render(
+    terminalConversation("completed", [
+      {
+        offset: 0,
+        kind: "local_notice",
+        noticeKind: "question",
+        noticeId: "7",
+        toolId: "",
+        text: "Which day?\nSunday",
+        answered: {
+          message: "Which day?",
+          questions: [
+            {
+              key: "day",
+              prompt: "Which day?",
+              options: [option("Saturday"), option("Sunday")],
+            },
+          ],
+          choices: [{ key: "day", values: ["sunday"] }],
+        },
+      },
+      { offset: 1, kind: "text", noticeId: "", toolId: "", text: "Sunday it is." },
+    ]),
+  )
+  const card = container.querySelector("[data-answered-question]")
+  expect(
+    [...(card?.querySelectorAll("li") ?? [])].map((each) => each.textContent),
+  ).toEqual(["Saturday", "Sunday, picked"])
+  expect(container.textContent?.match(/Which day\?/g)).toHaveLength(1)
+  expect(container.textContent).toContain("Sunday it is.")
+})

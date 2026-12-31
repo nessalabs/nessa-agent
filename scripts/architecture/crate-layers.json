@@ -51,6 +51,10 @@
       "layer": "domain",
       "only": []
     },
+    "nessa-reminders-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-panel-watch-core": {
       "layer": "domain",
       "only": []
@@ -373,7 +377,7 @@
       "layer": "use cases",
       "beside": ["nessa-artifacts", "nessa-docs", "nessa-projection"]
     },
-    "nessa-client-core": {
+    "nessa-sync-client": {
       "layer": "use cases",
       "beside": [
         "nessa-auth-pairing",
@@ -381,7 +385,8 @@
         "nessa-projection",
         "nessa-protocol"
       ],
-      "whole": true
+      "whole": true,
+      "movedFrom": "nessa-client-core"
     },
     "nessa-conversation": {
       "layer": "use cases",
@@ -407,7 +412,7 @@
       "layer": "use cases",
       "beside": [
         "nessa-auth-pairing",
-        "nessa-client-core",
+        "nessa-sync-client",
         "nessa-peer-gateways",
         "nessa-protocol"
       ],
@@ -474,7 +479,7 @@
     },
     "nessa-peer-gateways": {
       "layer": "use cases",
-      "beside": ["nessa-auth-pairing", "nessa-client-core", "nessa-protocol"],
+      "beside": ["nessa-auth-pairing", "nessa-sync-client", "nessa-protocol"],
       "whole": true
     },
     "nessa-product-codecs": {
@@ -592,6 +597,20 @@
     "nessa-services": {
       "layer": "use cases",
       "only": ["nessa-conversation-core", "nessa-services-core", "nessa-timer"]
+    },
+    "nessa-reminders": {
+      "layer": "use cases",
+      "only": ["nessa-reminders-core"]
+    },
+    "nessa-reminders-store": {
+      "layer": "adapters",
+      "only": [
+        "nessa-reminders",
+        "nessa-cedar",
+        "nessa-data",
+        "nessa-telemetry",
+        "nessa-timer"
+      ]
     },
     "nessa-bookmarks-store": {
       "layer": "adapters",
@@ -763,6 +782,9 @@
     "nessa-gateway-sessions": {
       "layer": "adapters",
       "area": "sessions"
+    },
+    "nessa-chat-definitions": {
+      "layer": "adapters"
     },
     "nessa-gateway-definitions": {
       "layer": "adapters",
@@ -950,7 +972,7 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-client-core",
+      "to": "nessa-sync-client",
       "piece": "P"
     },
     {

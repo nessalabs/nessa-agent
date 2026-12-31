@@ -4967,6 +4967,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-chat-definitions"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-agent-domain",
+ "nessa-agent-ports",
+ "nessa-auth-ports",
+ "nessa-conversation",
+ "nessa-definitions",
+ "nessa-definitions-store",
+ "nessa-local-storage",
+ "nessa-mcp-servers",
+ "nessa-product-values",
+ "nessa-session-view",
+ "nessa-types",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nessa-chat-ports"
 version = "0.1.0"
 dependencies = [
@@ -4978,57 +5001,6 @@ dependencies = [
  "nessa-session-view",
  "nessa-types",
  "tokio",
-]
-
-[[package]]
-name = "nessa-client-core"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "futures-util",
- "hex",
- "nessa-agent-domain",
- "nessa-agent-ports",
- "nessa-auth-pairing",
- "nessa-auth-ports",
- "nessa-cloud-client",
- "nessa-cloud-sealing",
- "nessa-contract-desk",
- "nessa-contract-machines",
- "nessa-contract-people",
- "nessa-contract-sessions",
- "nessa-contract-work",
- "nessa-data",
- "nessa-local-storage",
- "nessa-product-codecs",
- "nessa-product-values",
- "nessa-projection",
- "nessa-protocol",
- "nessa-routing-core",
- "nessa-session-records",
- "nessa-session-store",
- "nessa-session-view",
- "nessa-sync",
- "nessa-timer",
- "regex",
- "reqwest 0.13.4",
- "rustls",
- "rustls-platform-verifier",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "socket2",
- "tempfile",
- "tokio",
- "tokio-rustls",
- "tokio-tungstenite",
- "tracing",
- "tracing-subscriber",
- "tungstenite",
- "url",
- "uuid",
- "zeroize",
 ]
 
 [[package]]
@@ -5529,7 +5501,6 @@ version = "0.1.0"
 dependencies = [
  "nessa-auth-pairing",
  "nessa-auth-ports",
- "nessa-client-core",
  "nessa-cloud-client",
  "nessa-contract-desk",
  "nessa-contract-machines",
@@ -5540,6 +5511,7 @@ dependencies = [
  "nessa-protocol",
  "nessa-session-view",
  "nessa-sync",
+ "nessa-sync-client",
  "nessa-timer",
  "serde",
  "serde_json",
@@ -5564,13 +5536,13 @@ dependencies = [
  "mdns-sd",
  "nessa-auth-pairing",
  "nessa-auth-ports",
- "nessa-client-core",
  "nessa-https-archives",
  "nessa-local-storage",
  "nessa-peer-gateways",
  "nessa-protocol",
  "nessa-routing-core",
  "nessa-session-view",
+ "nessa-sync-client",
  "nessa-telemetry",
  "nessa-timer",
  "serde",
@@ -5713,7 +5685,6 @@ dependencies = [
  "nessa-changes",
  "nessa-chat-artifacts",
  "nessa-chat-ports",
- "nessa-client-core",
  "nessa-cloud-box-core",
  "nessa-contract-apis",
  "nessa-contract-cloud",
@@ -5760,6 +5731,7 @@ dependencies = [
  "nessa-session-store",
  "nessa-session-view",
  "nessa-sync",
+ "nessa-sync-client",
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
@@ -5944,7 +5916,6 @@ dependencies = [
  "nessa-auth-ports",
  "nessa-bookmarks",
  "nessa-bookmarks-store",
- "nessa-client-core",
  "nessa-contract-desk",
  "nessa-conversation-core",
  "nessa-gateway-follows",
@@ -5957,8 +5928,11 @@ dependencies = [
  "nessa-processes",
  "nessa-product-values",
  "nessa-protocol",
+ "nessa-reminders",
+ "nessa-reminders-store",
  "nessa-session-view",
  "nessa-ssh-forward",
+ "nessa-sync-client",
  "nessa-telemetry",
  "nessa-terminal-core",
  "nessa-timer",
@@ -6053,7 +6027,6 @@ dependencies = [
  "nessa-auth",
  "nessa-auth-pairing",
  "nessa-browser-sessions",
- "nessa-client-core",
  "nessa-contract-machines",
  "nessa-contract-people",
  "nessa-conversation",
@@ -6072,6 +6045,7 @@ dependencies = [
  "nessa-protocol",
  "nessa-sandbox",
  "nessa-ssh-forward",
+ "nessa-sync-client",
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
@@ -6133,7 +6107,6 @@ dependencies = [
  "nessa-auth-ports",
  "nessa-aws-setup",
  "nessa-catalog",
- "nessa-client-core",
  "nessa-cloud-box-core",
  "nessa-compute",
  "nessa-contract-machines",
@@ -6164,6 +6137,7 @@ dependencies = [
  "nessa-session-store",
  "nessa-session-view",
  "nessa-ssh-forward",
+ "nessa-sync-client",
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
@@ -6868,12 +6842,12 @@ dependencies = [
  "mdns-sd",
  "nessa-auth-pairing",
  "nessa-auth-ports",
- "nessa-client-core",
  "nessa-contract-machines",
  "nessa-local-storage",
  "nessa-protocol",
  "nessa-session-view",
  "nessa-sync",
+ "nessa-sync-client",
  "nessa-telemetry",
  "nessa-timer",
  "serde",
@@ -7054,12 +7028,12 @@ dependencies = [
  "hyper-util",
  "nessa-auth-pairing",
  "nessa-auth-ports",
- "nessa-client-core",
  "nessa-deployment",
  "nessa-device-pairing",
  "nessa-enterprise",
  "nessa-protocol",
  "nessa-sandbox",
+ "nessa-sync-client",
  "nessa-timer",
  "rcgen",
  "socket2",
@@ -7067,6 +7041,37 @@ dependencies = [
  "tokio-rustls",
  "tracing",
  "zeroize",
+]
+
+[[package]]
+name = "nessa-reminders"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-reminders-core",
+ "tokio",
+]
+
+[[package]]
+name = "nessa-reminders-core"
+version = "0.1.0"
+
+[[package]]
+name = "nessa-reminders-store"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-cedar",
+ "nessa-data",
+ "nessa-local-storage",
+ "nessa-policy-table",
+ "nessa-reminders",
+ "nessa-telemetry",
+ "nessa-timer",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -7250,8 +7255,8 @@ dependencies = [
  "nessa-changes",
  "nessa-changes-git",
  "nessa-chat-artifacts",
+ "nessa-chat-definitions",
  "nessa-chat-ports",
- "nessa-client-core",
  "nessa-cloud-client",
  "nessa-cloud-contract",
  "nessa-cloud-sealing",
@@ -7326,6 +7331,8 @@ dependencies = [
  "nessa-protocol",
  "nessa-publish",
  "nessa-relay",
+ "nessa-reminders",
+ "nessa-reminders-store",
  "nessa-sandbox",
  "nessa-sandbox-host",
  "nessa-sdk",
@@ -7339,6 +7346,7 @@ dependencies = [
  "nessa-simulators-apple",
  "nessa-ssh-forward",
  "nessa-sync",
+ "nessa-sync-client",
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
@@ -7585,6 +7593,57 @@ dependencies = [
  "sha2 0.10.9",
  "tokio",
  "yrs",
+ "zeroize",
+]
+
+[[package]]
+name = "nessa-sync-client"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "futures-util",
+ "hex",
+ "nessa-agent-domain",
+ "nessa-agent-ports",
+ "nessa-auth-pairing",
+ "nessa-auth-ports",
+ "nessa-cloud-client",
+ "nessa-cloud-sealing",
+ "nessa-contract-desk",
+ "nessa-contract-machines",
+ "nessa-contract-people",
+ "nessa-contract-sessions",
+ "nessa-contract-work",
+ "nessa-data",
+ "nessa-local-storage",
+ "nessa-product-codecs",
+ "nessa-product-values",
+ "nessa-projection",
+ "nessa-protocol",
+ "nessa-routing-core",
+ "nessa-session-records",
+ "nessa-session-store",
+ "nessa-session-view",
+ "nessa-sync",
+ "nessa-timer",
+ "regex",
+ "reqwest 0.13.4",
+ "rustls",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "socket2",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "tracing",
+ "tracing-subscriber",
+ "tungstenite",
+ "url",
+ "uuid",
  "zeroize",
 ]
 

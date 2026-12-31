@@ -26,12 +26,12 @@ retain the source checkpoint and outcomes.
   recovery; a separate single-command test observes real terminal persistence,
   execution and receipt replay after caller cancellation. This separates the
   ownership invariant from concurrent filesystem latency.
-- `cargo test -p nessa-server -p nessa-protocol -p nessa-client-core -p nessa-device-client --no-fail-fast`
+- `cargo test -p nessa-server -p nessa-protocol -p nessa-sync-client -p nessa-device-client --no-fail-fast`
   ran all selected targets. The server library had **3,755 passed, one failed,
   ten ignored**. Its integration targets and the other package targets passed.
   Ignored fixture helpers retain their existing annotations. The sole failure
   is the unchanged cleanup test described below.
-- `cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-protocol -p nessa-client-core -p nessa-device-client -p nessa-sdk --all-targets -- -D warnings`
+- `cargo clippy -p nessa-local-storage -p nessa-auth -p nessa-server -p nessa-protocol -p nessa-sync-client -p nessa-device-client -p nessa-sdk --all-targets -- -D warnings`
   passed. Rust emits the existing long-running constant-evaluation diagnostic
   for the allowed lease fingerprint calculation; the command still exits zero.
 - The affected package formatter and architecture check passed.

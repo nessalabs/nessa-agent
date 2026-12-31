@@ -3264,6 +3264,8 @@ pub enum LibraryErrorCode {
     ArtifactStorageFull,
     #[serde(rename = "link_limit_reached")]
     LinkLimitReached,
+    #[serde(rename = "kept_page_limit_reached")]
+    KeptPageLimitReached,
     #[serde(rename = "request_reused")]
     RequestReused,
     #[serde(rename = "unavailable")]
@@ -3284,6 +3286,7 @@ impl LibraryErrorCode {
             Self::LibraryLimitReached => "library_limit_reached",
             Self::ArtifactStorageFull => "artifact_storage_full",
             Self::LinkLimitReached => "link_limit_reached",
+            Self::KeptPageLimitReached => "kept_page_limit_reached",
             Self::RequestReused => "request_reused",
             Self::Unavailable => "unavailable",
         }
@@ -3293,6 +3296,39 @@ impl nessa_product_values::ErrorCode for LibraryErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptPagesAddParams {
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    pub title: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptPagesRemoveParams {
+    pub request_id: String,
+    pub artifact_id: ArtifactId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptPagesFollowParams {
+    pub follow_id: FollowId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptPage {
+    pub artifact_id: ArtifactId,
+    pub version: ArtifactVersion,
+    pub title: String,
+    pub digest: String,
+    pub size: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptPagesFollowed {
+    pub pages: Vec<KeptPage>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4275,6 +4311,95 @@ impl nessa_product_values::ErrorCode for DefinitionErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsListNumbersParams {
+    pub kind: DefinitionKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionNumbers {
+    pub version: u64,
+    pub turns: u64,
+    pub finished: u64,
+    pub stopped: u64,
+    pub failed: u64,
+    pub turns_loaded: u64,
+    pub duration_ms: u64,
+    pub turns_with_tokens: u64,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub tool_calls: u64,
+    pub tool_failures: u64,
+    pub tool_denials: u64,
+    pub last_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsListNumbersResult {
+    pub items: Vec<DefinitionNumbers>,
+    pub more: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsListTurnsParams {
+    pub kind: DefinitionKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<u64>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DefinitionTurnOutcome {
+    #[serde(rename = "finished")]
+    Finished,
+    #[serde(rename = "stopped")]
+    Stopped,
+    #[serde(rename = "failed")]
+    Failed,
+}
+impl DefinitionTurnOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Finished => "finished",
+            Self::Stopped => "stopped",
+            Self::Failed => "failed",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionTurn {
+    pub number: u64,
+    pub version: u64,
+    pub session_id: String,
+    pub turn_id: String,
+    pub outcome: DefinitionTurnOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    pub ended_at_ms: u64,
+    pub duration_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_tokens: Option<u64>,
+    pub tool_calls: u64,
+    pub tool_failures: u64,
+    pub tool_denials: u64,
+    pub loads: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsListTurnsResult {
+    pub items: Vec<DefinitionTurn>,
+    pub more: bool,
 }
 impl From<nessa_types::app_rights::PluginRight> for PluginRight {
     fn from(right: nessa_types::app_rights::PluginRight) -> Self {

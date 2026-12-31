@@ -1,4 +1,5 @@
 import {
+  AnsweredCard,
   named,
   Saying,
   type Said,
@@ -344,6 +345,8 @@ function MessageRow({
               </Fragment>
             )
           }
+          if (group.kind === "answered")
+            return <AnsweredCard key={index} ask={group.ask} />
           if (group.kind === "list")
             return (
               <ul key={index} className="workspace-list-items">

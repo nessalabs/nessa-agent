@@ -34,10 +34,6 @@ use nessa_auth::{
 use nessa_auth_pairing::domain::pairing::{
     ConsentClass, OwnerPhoneContext, OwnerPhoneRequestId, OwnerPhoneSource,
 };
-use nessa_client_core::{
-    pairing::{prepare_owner_phone, NativeEnrollmentClient},
-    retained::RetainedEnrollmentClient,
-};
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_sdk::providers::ProviderIdentity;
@@ -48,6 +44,10 @@ use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::read_scope::ReceiverReadScope;
 use nessa_sync::replication::domain::Id;
+use nessa_sync_client::{
+    pairing::{prepare_owner_phone, NativeEnrollmentClient},
+    retained::RetainedEnrollmentClient,
+};
 use nessa_types::agents::AgentId;
 use serde_json::json;
 use std::io::{self, Write};
@@ -493,7 +493,13 @@ async fn gateway_child() {
         Some(listener) => prepared.on_socket(listener),
         None => prepared,
     };
-    let (sessions, follows) = crate::composition::sessions_area::sessions(&state, None, None);
+    let (sessions, follows) = crate::composition::sessions_area::sessions(
+        &state,
+        None,
+        None,
+        Arc::new(nessa_gateway_sessions::NothingSetAside),
+        None,
+    );
     let state = state.with_areas(sessions).with_follow_openers(
         nessa_gateway_frame::FollowOpeners::new()
             .and(Arc::new(follows))

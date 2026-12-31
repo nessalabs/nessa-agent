@@ -9,6 +9,7 @@ use nessa_permission_grant_core::{GuideView, Permission, Point, Rect, SettingsWi
 pub(crate) enum GrantStatus {
     Granted,
     NotGranted,
+    AfterReopening,
     NotApplicable,
 }
 
@@ -27,6 +28,19 @@ pub(crate) trait SystemSettings: Send + Sync {
     fn open(&self, permission: Permission) -> Result<(), SettingsFailure>;
     fn window(&self) -> Option<SettingsWindow>;
     fn home_screen(&self) -> Rect;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Prompted {
+    Allowed,
+    Refused,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    NotAsked,
+}
+
+pub(crate) trait SystemRecords: Send + Sync {
+    fn forget(&self, permission: Permission);
+    fn prompt(&self, permission: Permission) -> Prompted;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

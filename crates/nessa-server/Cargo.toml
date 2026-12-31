@@ -23,6 +23,7 @@ eval = ["nessa-eval-control/active", "nessa-data/eval", "nessa-enterprise/eval"]
 
 [dependencies]
 nessa-bookmarks-store = { path = "../nessa-bookmarks-store" }
+nessa-reminders-store = { path = "../nessa-reminders-store" }
 nessa-server-backup = { path = "../nessa-server-backup" }
 nessa-auth-adapters = { path = "../nessa-auth-adapters" }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
@@ -44,6 +45,7 @@ nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-gateway-cloud = { path = "../nessa-gateway-cloud" }
 nessa-away = { path = "../nessa-away" }
 nessa-bookmarks = { path = "../nessa-bookmarks" }
+nessa-reminders = { path = "../nessa-reminders" }
 nessa-services = { path = "../nessa-services" }
 nessa-services-host = { path = "../nessa-services-host" }
 nessa-away-core = { path = "../nessa-away-core" }
@@ -62,6 +64,7 @@ nessa-gateway-chat-work = { path = "../nessa-gateway-chat-work" }
 nessa-gateway-project-files = { path = "../nessa-gateway-project-files" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
 nessa-definitions = { path = "../nessa-definitions" }
+nessa-chat-definitions = { path = "../nessa-chat-definitions" }
 nessa-definitions-store = { path = "../nessa-definitions-store" }
 nessa-gateway-definitions = { path = "../nessa-gateway-definitions" }
 nessa-gateway-timers = { path = "../nessa-gateway-timers" }
@@ -128,7 +131,7 @@ nessa-protocol = { path = "../nessa-protocol" }
 nessa-projection = { path = "../nessa-projection" }
 # A peer gateway dials another gateway as a client (ADR 483, amended for slice
 # H of ADR 252). Without the example's command line.
-nessa-client-core = { path = "../nessa-client-core", default-features = false }
+nessa-sync-client = { path = "../nessa-sync-client", default-features = false }
 nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 # `postgres`: a shared deployment keeps its records in Postgres (ADR 1705).
 nessa-sdk = { path = "../nessa-sdk", features = ["postgres"] }
@@ -207,7 +210,7 @@ nessa-conversation-local = { path = "../nessa-conversation-local", features = ["
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 time = "0.3"
 # Online process tests drive the example's command entry point.
-nessa-client-core = { path = "../nessa-client-core", features = ["cli", "test-support"] }
+nessa-sync-client = { path = "../nessa-sync-client", features = ["cli", "test-support"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
 # Actual native-session tests share the existing paired gateway process fixture.
 nessa-device-client = { path = "../nessa-device-client", features = ["joined-record-app"] }

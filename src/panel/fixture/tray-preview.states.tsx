@@ -43,3 +43,9 @@ export const AutoAccessQuestion = {
 export const FullAccessQuestion = {
   render: page("/tray-preview.html?permission=full", { height: 520, ready: "main" }),
 }
+export const OpenCards = {
+  render: page("/tray-preview.html?quiet&open=many", { height: 760, ready: "main" }),
+}
+export const TwoOpenCards = {
+  render: page("/tray-preview.html?quiet&open=two", { height: 760, ready: "main" }),
+}

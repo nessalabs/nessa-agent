@@ -24,13 +24,13 @@ mod away;
 mod away_keys;
 mod aws;
 mod bookmark_tools;
+mod chat_tools;
 #[cfg(unix)]
 mod cloud_aws;
 mod companion_views;
 mod credential_registry;
 #[cfg(unix)]
 mod current_agent;
-mod definitions;
 #[cfg(unix)]
 mod github;
 mod github_app;
@@ -145,6 +145,7 @@ mod thread_machine_tools;
 mod previews;
 mod provisioning;
 mod references;
+mod reminders;
 
 #[cfg(unix)]
 mod warm_up;

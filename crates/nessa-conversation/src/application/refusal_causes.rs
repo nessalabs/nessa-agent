@@ -133,6 +133,7 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::RevokedAfterSave => "revoked-after-save",
         E::UnavailableAfterSave => "unavailable-after-save",
         E::DeletionIncomplete(failures) => return deletion(out, failures),
+        E::SavedStart(problem) => return typed(out, "saved-start", problem),
         E::AgentNotConfigured => "agent-not-configured",
         E::AgentUnsupported => "agent-unsupported",
         E::AgentUnavailable => "agent-unavailable",

@@ -62,7 +62,9 @@ writing the full defaults on first launch is buying.
   `publish-ask.ts`, `tool-input.ts`).
   The agent's own question is `src/conversation/ui/ask-card.tsx` in the same place,
   and `src/conversation/model/question-deck.ts` decides what a press, words or Enter
-  does to it.
+  does to it. Once answered it stays in the chat as
+  `src/conversation/ui/answered-card.tsx`, which the main window draws too;
+  `src/conversation/model/answered-ask.ts` says what was picked.
   Clock-driven labels share the provider-scoped publication in
   `src/clock/ui/provider.tsx`; `src/clock/index.ts` is its public module map.
   Conversation and workspace supply both clocks at their composition roots:
@@ -84,6 +86,11 @@ writing the full defaults on first launch is buying.
   `src/panel/adapters/ask-chat.ts` remembers the one lasting chat, and
   `src/conversation/adapters/store/ask.ts` sends to it beside the person's draft
   ([rules](../../design/features/desktop/hold-to-ask.md)).
+- What macOS must allow the panel is one list, `src/panel/model/access.ts`. It
+  decides when the list stands in for the chat, `src/panel/ui/use-panel-access.ts`
+  asks macOS through `src/panel/adapters/panel-access.ts`, and
+  `src/panel/ui/access-view.tsx` draws it
+  ([rules](../../design/features/desktop/panel-access.md)).
 - What an agent does on the screen goes through the panel's page too.
   `src-tauri/src/typing/` owns the field the person was in, and the words typed
   there. `src-tauri/src/card/` owns where the card is and whether the mouse is on
@@ -94,14 +101,14 @@ writing the full defaults on first launch is buying.
   `src/panel/adapters/card-asks.ts` finds the question a card asks
   ([rules](../../design/features/desktop/on-screen.md)).
 - The composer's vertical budget belongs to the composer, not to any notice.
-  Five producers say things above the pill — a link that went nowhere, an
-  update, the draft's files, the session, the conversation — and none excludes
+  Six producers say things above the pill — a link that went nowhere, an
+  update, the microphone, the draft's files, the session, the conversation — and none excludes
   the others, so the column used to push the pill out of a short window.
   `src/panel/ui/composer-notices.tsx` owns both halves of that: the room they
   may have, which is a third of the panel and scrolls (`.nessa-composer-notices`
   in `src/styles.css`), and the order they are said in. Nothing is dropped or
-  collapsed. The queue badge stays outside the box, pinned above the pill,
-  because it is a control rather than a statement. What Return and
+  collapsed. The pills of open cards (`OpenCards`) stay outside the box, pinned above
+  the message box, because they are controls rather than statements. What Return and
   Command+Return send has [its own rules](../../design/features/desktop/panel-composer-send.md).
   Two checks hold it up, and they are apart because of where each can run. The
   JSX half is the `nessa/composer-notices` lint rule

@@ -1,12 +1,13 @@
 use nessa_agent_domain::agent_execution::prompts::{ViewId, ViewPress, ViewVersion};
 use nessa_contract_sessions::shapes::{
-    ImageAttachment, LinkedFile, SessionArtifactReference, SessionBase, SessionExpectedSelection,
-    SessionSendParams, SessionViewPress, SessionsCreateParams, SessionsGetReceiptParams,
-    UploadedFileAttachment,
+    ImageAttachment, LinkedFile, SavedVersion, SessionArtifactReference, SessionBase,
+    SessionExpectedSelection, SessionSendParams, SessionStart, SessionViewPress,
+    SessionsCreateParams, SessionsGetReceiptParams, UploadedFileAttachment,
 };
 use nessa_conversation::application::{
-    Base, RequestedAgent, RequestedConversation, SentFrom, SubmittedArtifact, SubmittedFile,
-    SubmittedImage, SubmittedMessage, SubmittedScreen, SubmittedUpload,
+    AskedStart, AskedVersion, Base, RequestedAgent, RequestedConversation, SentFrom,
+    SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedScreen,
+    SubmittedUpload,
 };
 use nessa_conversation::domain::ChannelId;
 use nessa_session_view::domain::ConversationModelId;
@@ -128,6 +129,7 @@ pub(super) fn asks_for_a_chat(params: &SessionsGetReceiptParams) -> bool {
         || params.approval_mode.is_some()
         || params.environment.is_some()
         || params.base.is_some()
+        || params.starts_with.is_some()
 }
 
 pub(super) fn says_something(params: &SessionsGetReceiptParams) -> bool {
@@ -149,6 +151,14 @@ fn base(base: SessionBase) -> Result<Base, Malformed> {
     }
 }
 
+fn starts_with(start: SessionStart) -> Result<AskedStart, Malformed> {
+    let version =
+        |asked: SavedVersion| AskedVersion::new(asked.name, asked.version).ok_or(Malformed);
+    let agent = start.agent.map(version).transpose()?;
+    let skills = start.skills.unwrap_or_default().into_iter().map(version);
+    AskedStart::new(agent, skills.collect::<Result<_, _>>()?).ok_or(Malformed)
+}
+
 fn agent(name: &str) -> RequestedAgent {
     AgentId::parse(name).map_or(RequestedAgent::Unknown, RequestedAgent::Known)
 }
@@ -167,11 +177,9 @@ pub(super) fn wanted(params: SessionsCreateParams) -> Result<RequestedConversati
         approval_mode: params.approval_mode.map(mode),
         environment: params.environment,
         channel: project(params.project_id)?,
-        begun_by: None,
-        fork: false,
-        side_of: None,
-        effort: None,
         base: params.base.map(base).transpose()?,
+        starts_with: params.starts_with.map(starts_with).transpose()?,
+        ..RequestedConversation::default()
     })
 }
 
@@ -181,16 +189,15 @@ pub(super) fn wanted_before(
     if params.turn_id.is_some() || says_something(&params) {
         return Err(Malformed);
     }
-    Ok(RequestedConversation {
-        agent: params.agent.as_deref().map(agent),
+    wanted(SessionsCreateParams {
+        session_id: params.session_id,
+        request_id: params.of_request_id,
+        agent: params.agent,
         model: params.model,
-        approval_mode: params.approval_mode.map(mode),
+        approval_mode: params.approval_mode,
         environment: params.environment,
-        channel: project(params.project_id)?,
-        begun_by: None,
-        fork: false,
-        side_of: None,
-        effort: None,
-        base: params.base.map(base).transpose()?,
+        project_id: params.project_id,
+        base: params.base,
+        starts_with: params.starts_with,
     })
 }

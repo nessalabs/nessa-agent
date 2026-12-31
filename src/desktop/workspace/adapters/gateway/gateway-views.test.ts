@@ -215,7 +215,7 @@ describe("a conversation view as a transcript", () => {
         fallback: "A message to Mia is ready.",
       },
     ]
-    const drawn = (status: "completed" | "failed") =>
+    const drawn = (status: "completed" | "failed", name = "show_view") =>
       transcriptFrom(
         view("a", {
           messages: [
@@ -228,7 +228,7 @@ describe("a conversation view as a transcript", () => {
             tool({
               toolId: "v1",
               status,
-              mcp: { server: "nessa-agents", tool: "show_view" },
+              mcp: { server: "nessa-agents", tool: name },
             }),
           ],
         }),
@@ -237,6 +237,7 @@ describe("a conversation view as a transcript", () => {
         GATEWAY_NOW_MS,
       ).messages.find((message) => message.role === "agent")
     expect(drawn("completed")).toMatchObject({ parts: [], views })
+    expect(drawn("completed", "set_timer")).toMatchObject({ parts: [], views })
     expect(drawn("failed")).toMatchObject({ parts: [{ kind: "step" }], views })
   })
 
@@ -1059,6 +1060,35 @@ describe("a conversation view as a transcript", () => {
     const ids = transcript.messages.map((message) => message.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(ids[0]).toBe(inputId("a"))
+  })
+
+  it("[PANELASK-016|test|card-in-the-window] an answered question is a part of its own, not words of the agent's", () => {
+    const answered = { message: "Which day?", questions: [], choices: [] }
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            parts: [
+              textPart("Before", 0),
+              {
+                ...textPart("Which day?\nSunday", 1),
+                kind: "local_notice",
+                noticeKind: "question",
+                noticeId: "7",
+                answered,
+              },
+            ],
+          }),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    expect(transcript.messages[1]?.parts).toEqual([
+      { kind: "text", text: "Before" },
+      { kind: "answered", ask: answered },
+    ])
   })
 
   it("joins text the provider names as one message, and nothing else; thoughts are not shown", () => {

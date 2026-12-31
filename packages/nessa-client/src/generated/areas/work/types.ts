@@ -2797,7 +2797,7 @@ export const ArtifactErrorCode = {
   AttachmentNotFound: "attachment_not_found",
 } as const
 export type ArtifactErrorCode = (typeof ArtifactErrorCode)[keyof typeof ArtifactErrorCode]
-/** Why the gateway refused to change or list artifacts and folders. artifact_not_found, folder_not_found, project_not_found and session_not_found also answer for one the caller may not reach. revision_moved: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. different_owner: a folder holds only what its own owner, a person or a team, has. type_changed: a new name keeps the artifact's type, which its extension says. library_limit_reached: the owner has as many folders, or folders inside each other, as the gateway keeps. artifact_storage_full: the artifacts hold as many bytes as the gateway keeps. link_limit_reached: the chat links as many artifacts as it may. request_reused: the request id was already used for something else. unavailable: the store did not answer, so a change may have been made; the same request again answers what became of it. */
+/** Why the gateway refused to change or list artifacts and folders. artifact_not_found, folder_not_found, project_not_found and session_not_found also answer for one the caller may not reach. revision_moved: it changed since the caller read it. folder_cycle: a folder can't go inside itself or a folder it holds. different_owner: a folder holds only what its own owner, a person or a team, has. type_changed: a new name keeps the artifact's type, which its extension says. library_limit_reached: the owner has as many folders, or folders inside each other, as the gateway keeps. artifact_storage_full: the artifacts hold as many bytes as the gateway keeps. link_limit_reached: the chat links as many artifacts as it may. kept_page_limit_reached: the person keeps as many pages in the panel as they may. request_reused: the request id was already used for something else. unavailable: the store did not answer, so a change may have been made; the same request again answers what became of it. */
 export const LibraryErrorCode = {
   InvalidRequest: "invalid_request",
   ArtifactNotFound: "artifact_not_found",
@@ -2811,10 +2811,51 @@ export const LibraryErrorCode = {
   LibraryLimitReached: "library_limit_reached",
   ArtifactStorageFull: "artifact_storage_full",
   LinkLimitReached: "link_limit_reached",
+  KeptPageLimitReached: "kept_page_limit_reached",
   RequestReused: "request_reused",
   Unavailable: "unavailable",
 } as const
 export type LibraryErrorCode = (typeof LibraryErrorCode)[keyof typeof LibraryErrorCode]
+/** Keep one version of a page an agent made in the caller's own panel. It goes after the pages kept before it; a page that is kept already stays in its place and shows this version and title from now on. The artifact must be an HTML page a view could show, and one the caller may read. Only a connection signed in as a person on their own gateway may ask. */
+export interface KeptPagesAddParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact the page is. */
+  artifactId: ArtifactId
+  /** The version to keep. */
+  version: ArtifactVersion
+  /** What the page is called where it is kept. */
+  title: string
+}
+/** Take a page out of the caller's own panel. The artifact stays. A page that is not kept changes nothing. Only a connection signed in as a person on their own gateway may ask. */
+export interface KeptPagesRemoveParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The artifact the page is. */
+  artifactId: ArtifactId
+}
+/** Follow the pages the caller keeps in their panel: all of them at once, and again after each change. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. Only a connection signed in as a person on their own gateway may ask. */
+export interface KeptPagesFollowParams {
+  followId: FollowId
+}
+/** A page the person keeps in their panel. */
+export interface KeptPage {
+  /** The artifact the page is. */
+  artifactId: ArtifactId
+  /** The version that is kept. */
+  version: ArtifactVersion
+  /** What it is called here. */
+  title: string
+  /** What that version is read by. */
+  digest: string
+  /** Its bytes. */
+  size: number
+}
+/** Every page the caller keeps now, in the order they were kept. */
+export interface KeptPagesFollowed {
+  /** The pages. */
+  pages: KeptPage[]
+}
 /** An artifact's name and place after a change. */
 export interface ArtifactPlacement {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
@@ -3617,6 +3658,112 @@ export const DefinitionErrorCode = {
 } as const
 export type DefinitionErrorCode =
   (typeof DefinitionErrorCode)[keyof typeof DefinitionErrorCode]
+/** Count how each version of a saved agent or skill has done (definitions.listNumbers), the newest version first, a page at a time. Versions no turn ran on are left out. */
+export interface DefinitionsListNumbersParams {
+  /** Whether it is an agent or a skill. */
+  kind: DefinitionKind
+  /** Its name, which never changes. An agent and a skill may have the same one. */
+  name: string
+  /** Only versions older than this one: the last one of the page before. */
+  before?: number
+}
+/** The turns of all chats started with one version, added up. A turn counts once it has ended. Turns that ran while Nessa stopped are not in it. A turn that finished says the agent came to its end by itself, not that its answer was right. */
+export interface DefinitionNumbers {
+  /** The version. */
+  version: number
+  /** Turns that ended. The next three add up to it. */
+  turns: number
+  /** Turns that came to their end by themselves. */
+  finished: number
+  /** Turns that were stopped before their end. */
+  stopped: number
+  /** Turns that ended in an error. definitions.listTurns says which. */
+  failed: number
+  /** For a skill: turns in which the agent read it. Always 0 for an agent. */
+  turnsLoaded: number
+  /** How long the turns took together, in milliseconds. */
+  durationMs: number
+  /** Turns whose agent said how many tokens it used. The next two are only of these. */
+  turnsWithTokens: number
+  /** Tokens read. */
+  inputTokens: number
+  /** Tokens written. */
+  outputTokens: number
+  /** Tools called. */
+  toolCalls: number
+  /** Tool calls that were allowed and failed. */
+  toolFailures: number
+  /** Tool calls that were not allowed. */
+  toolDenials: number
+  /** When the last of these turns ended, in Unix milliseconds. */
+  lastAtMs: number
+}
+/** A page of versions with their numbers. */
+export interface DefinitionsListNumbersResult {
+  /** The newest version first. */
+  items: DefinitionNumbers[]
+  /** Whether there are older ones than the last one here. */
+  more: boolean
+}
+/** List the turns that ran on a saved agent or skill (definitions.listTurns), the last one first, a page at a time. */
+export interface DefinitionsListTurnsParams {
+  /** Whether it is an agent or a skill. */
+  kind: DefinitionKind
+  /** Its name, which never changes. An agent and a skill may have the same one. */
+  name: string
+  /** Only the turns of this version. */
+  version?: number
+  /** Only turns before this one: the number of the last one of the page before. */
+  before?: number
+}
+/** How a turn ended. finished: it came to its end by itself. stopped: it was stopped before that. failed: it ended in an error. */
+export const DefinitionTurnOutcome = {
+  Finished: "finished",
+  Stopped: "stopped",
+  Failed: "failed",
+} as const
+export type DefinitionTurnOutcome =
+  (typeof DefinitionTurnOutcome)[keyof typeof DefinitionTurnOutcome]
+/** One turn that ended. */
+export interface DefinitionTurn {
+  /** Its place among all turns kept. Later turns have higher ones. */
+  number: number
+  /** The version it ran on. */
+  version: number
+  /** The chat. It may be deleted by now. */
+  sessionId: string
+  /** The turn in that chat. */
+  turnId: string
+  /** How it ended. */
+  outcome: DefinitionTurnOutcome
+  /** What kind of error ended it, such as output_limit, request_limit or refused. */
+  error?: string
+  /** The model it ran on. */
+  model?: string
+  /** When it ended, in Unix milliseconds. */
+  endedAtMs: number
+  /** How long it took, in milliseconds. */
+  durationMs: number
+  /** Tokens read, when the agent said. */
+  inputTokens?: number
+  /** Tokens written, when the agent said. */
+  outputTokens?: number
+  /** Tools called. */
+  toolCalls: number
+  /** Tool calls that were allowed and failed. */
+  toolFailures: number
+  /** Tool calls that were not allowed. */
+  toolDenials: number
+  /** For a skill: how often the agent read it in this turn. Always 0 for an agent. */
+  loads: number
+}
+/** A page of turns. */
+export interface DefinitionsListTurnsResult {
+  /** The last turn first. */
+  items: DefinitionTurn[]
+  /** Whether there are older ones than the last one here. */
+  more: boolean
+}
 /** Every right each right gives, itself among them. */
 export const appRightsIncluded: Readonly<Record<PluginRight, readonly PluginRight[]>> = {
   "sessions.read": ["sessions.read"],

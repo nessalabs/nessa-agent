@@ -10,7 +10,7 @@ use nessa_contract_sessions::shapes::{
     SessionsForkParams, SessionsGetNoteParams, SessionsGetReceiptParams, SessionsSetProfileParams,
     TurnsStopParams,
 };
-use nessa_conversation::application::{RulePrincipal, SubmissionMode};
+use nessa_conversation::application::{RequestedConversation, RulePrincipal, SubmissionMode};
 use nessa_conversation::domain::ProfileId;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::SessionMutationResult;
@@ -47,6 +47,19 @@ impl SendingArea {
             .map_err(NotOpened::told)
     }
 
+    async fn may_start(
+        &self,
+        caller: &Caller,
+        call: &'static str,
+        wanted: &RequestedConversation,
+    ) -> Result<(), SharedRefusal> {
+        if wanted.starts_with.is_none() {
+            return Ok(());
+        }
+        let saved = self.saved.as_ref().ok_or(SharedRefusal::NotSupported)?;
+        saved.may_start(caller, call).await
+    }
+
     async fn may_remember(&self, caller: &Caller) -> bool {
         matches!(self.standings.of(caller).await, Ok(RulePrincipal::Owner))
     }
@@ -64,6 +77,7 @@ impl SendingArea {
             .commanded::<M>(caller, &params.session_id, &params.request_id)
             .await?;
         let id = params.turn_id.clone();
+        let request = params.request_id.clone();
         let queued =
             matches!(mode, SubmissionMode::Queue).then(|| self.times.asked_now(&by.chat.chat, &id));
         let turn = SentTurn {
@@ -74,8 +88,13 @@ impl SendingArea {
             mode,
             queued,
         };
-        let submitted = self.turns.submit(by, turn).await;
-        Ok(receipts::submitted(submitted.map_err(refused)?))
+        let chat = by.chat.chat.clone();
+        let came = self.set_aside.came(caller).await;
+        let submitted = self.turns.submit(by, turn).await.map_err(refused)?;
+        if let Some(came) = came {
+            self.set_aside.answered(caller, &chat, &request, came).await;
+        }
+        Ok(receipts::submitted(submitted))
     }
 }
 
@@ -92,6 +111,9 @@ impl Handle<SessionsCreate> for SendingArea {
             .await?
             .chat;
         let wanted = message::wanted(params).map_err(malformed)?;
+        self.may_start(caller, SessionsCreate::NAME, &wanted)
+            .await
+            .map_err(Refused::Shared)?;
         self.chats.create(chat, wanted).await.map_err(refused)?;
         Ok(SessionCreateResult { session_id: id })
     }
@@ -198,6 +220,9 @@ impl Handle<SessionsGetReceipt> for SendingArea {
         let mode = match params.operation {
             SessionCommandOperation::Create => {
                 let wanted = message::wanted_before(params).map_err(malformed)?;
+                self.may_start(caller, SessionsGetReceipt::NAME, &wanted)
+                    .await
+                    .map_err(Refused::Shared)?;
                 let created = self.chats.created(by.chat, wanted).await;
                 return Ok(receipts::found_chat(request_id, created.map_err(refused)?));
             }

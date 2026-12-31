@@ -5,7 +5,7 @@ pub(super) async fn library() -> SubscriptionFixture {
     without_folders().await.with_folders()
 }
 
-async fn without_folders() -> SubscriptionFixture {
+pub(super) async fn without_folders() -> SubscriptionFixture {
     let (_store, chat_parts, built_artifacts) =
         crate::conversation_test_support::memory_chat_artifacts_wiring();
     let mut fixture = SubscriptionFixture::new_with_wiring(|_, _| {

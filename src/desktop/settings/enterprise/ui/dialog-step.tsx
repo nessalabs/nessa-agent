@@ -4,7 +4,7 @@ import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
 import "../../../teams/ui/teams.css"
 import "./enterprise.css"
-import { composing } from "../../../ui/composing"
+import { composing } from "../../../../dom/composing"
 
 export function DialogStep({
   title,

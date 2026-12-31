@@ -1,3 +1,17 @@
+.agent-view-card.page-card,
+.agent-view-card.page-card-note {
+  max-width: 26rem;
+}
+
+.page-card-note > button,
+.kept-page-rests > button,
+.page-card-keep {
+  height: 30px;
+  padding-inline: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .page-card-frame {
   position: relative;
   overflow: hidden;
@@ -45,4 +59,15 @@
   from {
     visibility: hidden;
   }
+}
+
+.page-card-keep {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.page-card .page-card-keep[aria-disabled="true"] {
+  opacity: 1;
+  color: var(--muted-foreground);
+  cursor: default;
 }

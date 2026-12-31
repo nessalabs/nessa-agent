@@ -1,5 +1,7 @@
+mod blobs;
 mod comments;
 mod folders;
+mod kept_pages;
 mod library;
 mod rows;
 mod schema;
@@ -9,10 +11,10 @@ pub use schema::SCHEMA;
 use crate::application::{
     owner_text, ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite,
     AuditAction, AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten,
-    CommentsRead, FacetsBound, FencedChat, Folder, FolderAuditEntry, FolderWalk, LibraryFacet,
-    LibraryWalk, Linked, LinkedArtifact, ListedArtifact, ListedFolder, Marked, OpenedMark,
-    Released, RemovedArtifact, RepliesRead, RequestScope, UnlinkBy, WriteRequest, WriteTarget,
-    WritingChat, Written,
+    CommentsRead, FacetsBound, FencedChat, Folder, FolderAuditEntry, FolderWalk, Keeping, KeptPage,
+    LibraryFacet, LibraryWalk, Linked, LinkedArtifact, ListedArtifact, ListedFolder, Marked,
+    OpenedMark, PageKeep, Released, RemovedArtifact, RepliesRead, RequestScope, UnlinkBy,
+    WriteRequest, WriteTarget, WritingChat, Written,
 };
 use crate::application::{ArtifactRecords, RecordsError, StoredFile};
 use crate::domain::{
@@ -1070,6 +1072,7 @@ fn remove(
         "version_people",
         "versions",
         "opened",
+        "kept_pages",
         "comment_threads",
         "comment_replies",
         "comment_receipts",
@@ -1686,6 +1689,20 @@ impl ArtifactRecords for SqlArtifactRecords {
             .await
     }
 
+    async fn keep_page(&self, keep: PageKeep) -> Result<Keeping, RecordsError> {
+        self.write_with(move |tx| kept_pages::keep(tx, &keep)).await
+    }
+
+    async fn drop_page(&self, person: String, artifact: ArtifactId) -> Result<(), RecordsError> {
+        self.write_with(move |tx| kept_pages::drop(tx, &person, &artifact))
+            .await
+    }
+
+    async fn kept_pages(&self, person: String) -> Result<Vec<KeptPage>, RecordsError> {
+        self.read_with(move |tx| kept_pages::list(tx, &person))
+            .await
+    }
+
     async fn published(
         &self,
         conversation: ConversationId,
@@ -1696,35 +1713,14 @@ impl ArtifactRecords for SqlArtifactRecords {
     }
 
     async fn named_blobs(&self) -> Result<HashSet<BlobName>, RecordsError> {
-        self.write_with(|tx| {
-            tx.query("SELECT blob FROM versions", params![])?
-                .iter()
-                .map(|row| rows::blob(&row.get::<String>(0)?))
-                .collect()
-        })
-        .await
+        self.write_with(blobs::named).await
     }
 
     async fn removed_blobs(&self) -> Result<Vec<BlobName>, RecordsError> {
-        self.write_with(|tx| {
-            tx.query("SELECT blob FROM removed_blobs", params![])?
-                .iter()
-                .map(|row| rows::blob(&row.get::<String>(0)?))
-                .collect()
-        })
-        .await
+        self.write_with(blobs::removed).await
     }
 
     async fn forget_blobs(&self, blobs: Vec<BlobName>) -> Result<(), RecordsError> {
-        self.write_with(move |tx| {
-            for blob in blobs {
-                tx.execute(
-                    "DELETE FROM removed_blobs WHERE blob = ?",
-                    params![blob.to_string()],
-                )?;
-            }
-            Ok(())
-        })
-        .await
+        self.write_with(move |tx| blobs::forget(tx, &blobs)).await
     }
 }

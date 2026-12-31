@@ -1,6 +1,7 @@
 import type { SignInAgent } from "../../provider-authentication/model/recovery"
 import type { FollowConversationChoices } from "../adapters/agent-choices"
 import type { AttachmentResources } from "../adapters/attachment-resources"
+import type { SpeechNotices } from "../application/speech-notices"
 import * as React from "react"
 import {
   ArrowUp,
@@ -35,16 +36,17 @@ import {
   ConversationTabMenu,
   ConversationDetails,
   AGENT_HUES,
-  ConversationQueue,
   ConversationNotification,
   PermissionQuestion,
   keepsWorking,
   usePermissionAsks,
   useQuestionAsks,
   waitsForAnswer,
+  OpenCards,
   OpenNessa,
   Transcript,
   useConversation,
+  useKeptPages,
   useOwnerAsks,
   waitsOnPerson,
   contentText,
@@ -55,6 +57,11 @@ import {
 } from "../../conversation"
 import { host, startResizeFromLeftEdge, type CompositorKind } from "../../host"
 import { PanelAccessAsk } from "./access-ask"
+import { AccessView } from "./access-view"
+import { useAccessFocus } from "./use-access-focus"
+import { usePanelAccess } from "./use-panel-access"
+import type { PanelAccessPort } from "../adapters/panel-access"
+import { PANEL_ACCESS } from "../model/access"
 import { PanelOwnerAsk } from "./owner-ask"
 import { useSession } from "../../session"
 import { useColorScheme } from "../adapters/color-scheme"
@@ -69,6 +76,8 @@ import { UPDATE_TAB_ID } from "../application/update-surface"
 import {
   composerHidden,
   dropShowsDraft,
+  keptTabId,
+  keptTabOf,
   MESSAGES_TAB_ID,
   stripOrder,
   tabClosed,
@@ -77,13 +86,17 @@ import { keepsUnsent } from "../application/unsent-tab"
 import { tabAfter, tabAt } from "../application/tab-navigation"
 import { UpdateTab } from "./update-tab"
 import { MessagesTab } from "./messages-tab"
+import { KeptPageTab, keptPageItem } from "./kept-page-tab"
+import { useKeptPageTab } from "./use-kept-page-tab"
 import { useMessagesTab } from "./use-messages-tab"
 import { MessagesIcon } from "./messages-icon"
 import { useComposer } from "./use-composer"
 import { useQuotes } from "./use-quotes"
+import { SpeechNotice } from "./speech-notice"
+import { useSpeechNotice } from "./use-speech-notice"
 import { QuoteSheet } from "./quote-sheet"
 import { QuoteTile } from "./quote-tile"
-import { useFileAttachments } from "./use-file-attachments"
+import { useFileAttachments, type AttachmentDestination } from "./use-file-attachments"
 import { useAttachmentUploads } from "./use-attachment-uploads"
 import { useFolderDrop } from "./use-folder-drop"
 import { useContentDrop } from "./use-content-drop"
@@ -116,6 +129,7 @@ function panelClass(surface: Surface, compositor: CompositorKind): string {
 }
 
 export function App({
+  access: accessPort,
   attachmentResources,
   canChoosePaths,
   digest,
@@ -125,7 +139,9 @@ export function App({
   followConversationChoices,
   onProviderSignIn,
   canSignInToProvider,
+  speechNotices,
 }: {
+  access?: PanelAccessPort | undefined
   attachmentResources: AttachmentResources
   canChoosePaths: boolean
   digest: (bytes: Blob) => Promise<string>
@@ -135,6 +151,7 @@ export function App({
   followConversationChoices: FollowConversationChoices
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
+  speechNotices?: SpeechNotices
 }) {
   const scheme = useColorScheme()
   const ground = scheme === "dark" ? "ink" : "paper"
@@ -207,14 +224,35 @@ export function App({
   const update = useUpdate()
   const { messages, move: moveMessages } = useMessagesTab(() => chat.forgetListNotices())
   const link = usePanelLinkNotice()
-  const drawn = !composerHidden(update.viewing, messages)
+  const ownerAsk = chat.active.serverConversationId
+    ? asks.get(chat.active.serverConversationId)?.ask
+    : undefined
+  const access = usePanelAccess(
+    PANEL_ACCESS,
+    accessPort,
+    chat.active.phase !== "idle" ||
+      chat.active.remote?.running === true ||
+      [
+        chat.active.remote?.permissions,
+        chat.active.remote?.reviewsWaiting,
+        chat.active.remote?.questions,
+        chat.active.remote?.questionsWaiting,
+      ].some((waiting) => waiting !== undefined && waiting.length > 0) ||
+      ownerAsk !== undefined ||
+      sessionError !== undefined ||
+      startup.status?.state === "failed",
+  )
+  const kept = useKeptPages()
+  const keptTab = useKeptPageTab(kept.pages, chat.active.id)
+  const keptPage = keptTab.page
+  const covered = composerHidden(update.viewing, messages, keptPage !== undefined)
+  const asksAccess = access.shown && !covered
+  const drawn = !access.shown && !covered
+  const speech = useSpeechNotice(speechNotices)
   const permissions = usePermissionAsks(chat.active, {
     gatewayAvailable: chat.gatewayAvailable,
     drawn,
   })
-  const ownerAsk = chat.active.serverConversationId
-    ? asks.get(chat.active.serverConversationId)?.ask
-    : undefined
   const questioned = permissions.total === 0 && ownerAsk?.access === undefined
   const questions = useQuestionAsks(chat.active, {
     gatewayAvailable: chat.gatewayAvailable,
@@ -246,14 +284,22 @@ export function App({
     modelValue && { ...modelValue, approvalMode: "ask" },
     questions.say,
   )
+  const { listRef, askForAccess } = useAccessFocus({
+    ask: access.ask,
+    isListDrawn: asksAccess,
+    isComposerDrawn: drawn,
+    focusComposer,
+  })
   const quotes = useQuotes(chat, focusComposer)
   const closeSheets = () => {
     closePaste()
     quotes.close()
   }
   const revealDraft = React.useEffectEvent((target: string = chat.active.id) => {
-    if (!dropShowsDraft(messages, target, chat.active.id)) return false
+    if (!dropShowsDraft(messages, keptPage !== undefined, target, chat.active.id))
+      return false
     moveMessages("leave")
+    keptTab.leave()
     return true
   })
   const intoDraft =
@@ -261,6 +307,12 @@ export function App({
     (...args: A) => {
       revealDraft()
       return add(...args)
+    }
+  const intoItsDraft =
+    <A, R>(add: (what: A, destination: AttachmentDestination) => R) =>
+    (what: A, destination: AttachmentDestination) => {
+      if (attachments.isCurrent(destination)) revealDraft(destination.conversationId)
+      return add(what, destination)
     }
   const focusRevealed = () => {
     if (revealDraft()) requestAnimationFrame(focusComposer)
@@ -274,23 +326,18 @@ export function App({
   })
   const hostDrop = useHostDrop({
     captureDestination: attachments.captureDestination,
-    addChosenFiles: (chosen, destination) => {
-      if (attachments.isCurrent(destination)) revealDraft(destination.conversationId)
-      void attachments.addChosenFiles(chosen, destination)
-    },
-    addImageUrl: (url, destination) => {
-      if (attachments.isCurrent(destination)) revealDraft(destination.conversationId)
-      void attachments.addImageUrl(url, destination)
-    },
+    addChosenFiles: intoItsDraft(attachments.addChosenFiles),
+    addImageUrl: intoItsDraft(attachments.addImageUrl),
     consumeDropDestination: attachments.consumeDropDestination,
     focusComposer: focusRevealed,
     pasteAttachment,
-    refuse: attachments.refuse,
+    refuse: intoItsDraft(attachments.refuse),
   })
   const showConversation = React.useEffectEvent((show: () => void) => {
     closeSheets()
     update.setViewing(false)
     moveMessages("leave")
+    keptTab.leave()
     show()
   })
   const openTab = React.useEffectEvent(() =>
@@ -301,11 +348,15 @@ export function App({
   )
   const closeActiveTab = React.useEffectEvent(() => {
     closeSheets()
-    switch (tabClosed(update.viewing, messages)) {
+    switch (tabClosed(update.viewing, messages, keptPage !== undefined)) {
       case "update":
         return update.close()
       case "messages":
         return moveMessages("close")
+      case "kept-page":
+        keptTab.leave()
+        requestAnimationFrame(focusComposer)
+        return
       case "conversation":
         return chat.closeConversation(chat.active.id)
     }
@@ -315,28 +366,41 @@ export function App({
       stripOrder(
         messages,
         chat.conversations.map((item) => item.id),
+        kept.pages.map((page) => page.artifactId),
         update.tab ? UPDATE_TAB_ID : null,
       ),
-    [messages, chat.conversations, update.tab],
+    [messages, chat.conversations, kept.pages, update.tab],
   )
   const selectedId = update.viewing
     ? UPDATE_TAB_ID
     : messages === "viewing"
       ? MESSAGES_TAB_ID
-      : chat.active.id
+      : keptPage
+        ? keptTabId(keptPage.artifactId)
+        : chat.active.id
 
   const showTab = React.useEffectEvent((id: string | undefined) => {
     if (id === undefined) return
     if (id === UPDATE_TAB_ID) {
       closeSheets()
       moveMessages("leave")
+      keptTab.leave()
       update.setViewing(true)
       return
     }
     if (id === MESSAGES_TAB_ID) {
       closeSheets()
       update.setViewing(false)
+      keptTab.leave()
       moveMessages("show")
+      return
+    }
+    const page = keptTabOf(id)
+    if (page !== undefined) {
+      closeSheets()
+      update.setViewing(false)
+      moveMessages("leave")
+      keptTab.show(page)
       return
     }
     showConversation(() => chat.setActive(id))
@@ -363,6 +427,7 @@ export function App({
     `${chat.active.id}:${chat.active.phase}:${chat.active.turns.length}`,
   )
 
+  const transcriptRegion = React.useRef<HTMLDivElement>(null)
   const setUsageLimitAutoContinueRef = React.useRef(chat.setUsageLimitAutoContinue)
   setUsageLimitAutoContinueRef.current = chat.setUsageLimitAutoContinue
   const handleUsageLimitAutoContinue = React.useCallback(
@@ -412,6 +477,14 @@ export function App({
     closeable: true,
     icon: <MessagesIcon className="nessa-messages-icon" />,
   })
+  for (const page of kept.pages)
+    tabItems.set(
+      keptTabId(page.artifactId),
+      keptPageItem(
+        page,
+        page === keptPage ? undefined : kept.dropRefused(page.artifactId),
+      ),
+    )
   if (update.tab)
     tabItems.set(UPDATE_TAB_ID, {
       id: UPDATE_TAB_ID,
@@ -440,7 +513,7 @@ export function App({
       />
       <AttachmentDropZone
         onFiles={intoDraft(attachments.addFiles)}
-        onRefused={attachments.refuse}
+        onRefused={intoDraft(attachments.refuse)}
       >
         <div
           ref={edge.panelRef}
@@ -480,7 +553,9 @@ export function App({
             <ChatTabs
               variant="dots"
               wrapTab={(tab, node) =>
-                tab.id === UPDATE_TAB_ID || tab.id === MESSAGES_TAB_ID ? (
+                tab.id === UPDATE_TAB_ID ||
+                tab.id === MESSAGES_TAB_ID ||
+                keptTabOf(tab.id) !== undefined ? (
                   node
                 ) : (
                   <ConversationTabMenu
@@ -511,6 +586,11 @@ export function App({
                   moveMessages("close")
                   return
                 }
+                const page = keptTabOf(id)
+                if (page !== undefined) {
+                  kept.drop(page)
+                  return
+                }
                 chat.closeConversation(id)
               }}
               onNew={() => openTab()}
@@ -531,7 +611,10 @@ export function App({
             />
           </div>
 
-          <div className="nessa-transcript-region relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={transcriptRegion}
+            className="nessa-transcript-region relative flex min-h-0 flex-1 flex-col"
+          >
             {update.viewing && update.tab ? (
               <UpdateTab tab={update.tab} onRetry={update.install} />
             ) : messages === "viewing" ? (
@@ -539,6 +622,10 @@ export function App({
                 onSelect={(target) => showConversation(() => chat.openRow(target))}
                 onNew={() => openTab()}
               />
+            ) : keptPage ? (
+              <KeptPageTab page={keptPage} />
+            ) : asksAccess ? (
+              <AccessView ref={listRef} access={access} />
             ) : (
               <>
                 <OpenNessa value={onOpenNessa}>
@@ -553,7 +640,7 @@ export function App({
                     gatewayAvailable={chat.gatewayAvailable}
                     onOpenPaste={openPaste}
                     onOpenQuote={quotes.openSent}
-                    onQuote={quotes.add}
+                    onReply={quotes.reply}
                     onProviderSignIn={onProviderSignIn}
                     canSignInToProvider={canSignInToProvider}
                     onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
@@ -656,6 +743,11 @@ export function App({
                   />
                 ) : null
               }
+              speech={
+                speech.notice ? (
+                  <SpeechNotice notice={speech.notice} onDismiss={speech.dismiss} />
+                ) : null
+              }
               attachments={
                 <AttachmentNotices
                   canChoosePaths={canChoosePaths}
@@ -695,10 +787,13 @@ export function App({
                 </>
               }
             />
-            <ConversationQueue
-              key={`queue:${chat.active.id}`}
+            <OpenCards
+              key={`open:${chat.active.id}`}
               conversation={chat.active}
               gatewayAvailable={chat.gatewayAvailable}
+              chat={transcriptRegion}
+              onOpenNessa={onOpenNessa}
+              onReturnFocus={focusComposer}
             />
             <PillComposer
               key={`composer:${chat.active.id}`}
@@ -785,6 +880,7 @@ export function App({
                   disabled={attachments.reading}
                   onChoose={attachments.chooseFiles}
                   onSignOut={onSignOut}
+                  onAllowAccess={access.canAsk ? askForAccess : undefined}
                   onOpenNessa={onOpenNessa}
                   approval={
                     !chat.active.serverConversationId && selectedAgent && selectedModel

@@ -12,7 +12,7 @@ export {
   UNNAMED_PERSON,
 } from "./model"
 export { ConversationNotification } from "./ui/conversation-notification"
-export { ConversationQueue } from "./ui/conversation-queue"
+export { OpenCards } from "./ui/open-cards"
 export { ConversationList } from "./ui/conversation-list"
 export { commandErrorCleared } from "./adapters/store/history"
 export { Transcript } from "./ui/transcript"
@@ -26,6 +26,8 @@ export { agentFileRenderers } from "./ui/agent-file-renderers"
 export { UsageLimitCard } from "./ui/usage-limit-card"
 export { AgentViewCard } from "./ui/agent-view"
 export { stackWhenCrowded } from "./ui/view-actions"
+export { AnsweredCard } from "./ui/answered-card"
+export type { AnsweredAsk } from "./model/answered-ask"
 export { KeyAskCard } from "./ui/key-ask"
 export { MessageEditsProvider, useArrival, usePressedTurns } from "./ui/message-edits"
 export { OpenNessa } from "./ui/open-nessa"
@@ -106,6 +108,7 @@ export {
   answerRuns,
   joinedByTurn,
   joinsRunningAnswer,
+  isSaid,
   contentQuotes,
   writtenContent,
   QUOTED_SELECTION_LIMITS,
@@ -115,6 +118,7 @@ export {
   quotedMessageLine,
   quotedMessageOf,
   quotedMessageText,
+  quoteContent,
   quotedPassageOf,
   quotedSelectionRefusal,
   type QuotedPassage,
@@ -184,7 +188,15 @@ export {
   type PageFrame,
   type PageLeft,
   type PageReader,
-} from "./ui/page-card"
+} from "./ui/use-live-page"
+export { KeptPageView } from "./ui/kept-page"
+export { useKeptPages } from "./ui/use-kept-pages"
+export {
+  createKeptPages,
+  type KeptPage,
+  type KeptPages,
+  type KeptPagesSource,
+} from "./application/kept-pages"
 export {
   createLivePage,
   type DrawAnswer,
@@ -208,9 +220,11 @@ export {
 } from "./application/queries/attachment-resources"
 
 export { selectionPlace } from "./ui/selection-place"
-export { loadQuotePill } from "./ui/quote-selection"
-export type { QuotePillProps } from "./ui/quote-pill"
-export { useQuotedWords, type QuotedWords } from "./ui/use-quoted-words"
+export {
+  useQuotedWords,
+  type QuotedWords,
+  type QuoteRefusal,
+} from "./ui/use-quoted-words"
 
 export { keepsWorking } from "./application/queries/keeps-working"
 export { waitsForAnswer } from "./application/queries/waits-for-answer"

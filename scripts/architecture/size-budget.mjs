@@ -62,11 +62,37 @@ export function parseSizeBudgets(rawText, { label, keyDescription, allowEmpty = 
     : { budgets: parsed, failures: [] }
 }
 
+export function crateRenamesFromLayers(crates, currentCrates, baseCrates) {
+  if (
+    !isPlainObject(crates) ||
+    !(currentCrates instanceof Set) ||
+    !(baseCrates instanceof Set)
+  ) {
+    return new Map()
+  }
+  const claimed = new Map()
+  const duplicated = new Set()
+  for (const [name, entry] of Object.entries(crates)) {
+    if (!isPlainObject(entry) || !Object.hasOwn(entry, "movedFrom")) continue
+    const oldName = entry.movedFrom
+    if (typeof oldName !== "string" || oldName === "" || oldName === name) continue
+    if (!currentCrates.has(name) || currentCrates.has(oldName)) continue
+    if (!baseCrates.has(oldName) || baseCrates.has(name)) continue
+    if (claimed.has(oldName)) duplicated.add(oldName)
+    else claimed.set(oldName, name)
+  }
+  const renames = new Map()
+  for (const [oldName, newName] of claimed) {
+    if (!duplicated.has(oldName)) renames.set(newName, oldName)
+  }
+  return renames
+}
+
 export function baseMonotonicityFailures(
   sizes,
   budgets,
   base,
-  { budgetPath, defaultLimit, subject },
+  { budgetPath, defaultLimit, subject, renames = null },
 ) {
   if (base === null || base === undefined) return []
   if (base.missing) {
@@ -90,11 +116,38 @@ export function baseMonotonicityFailures(
   }
   if (failures.length > 0) return failures
 
+  const reverseRenames = new Map()
+  if (renames instanceof Map) {
+    const duplicatedTargets = new Set()
+    for (const [newKey, oldKey] of renames) {
+      if (typeof oldKey !== "string" || oldKey === "" || oldKey === newKey) continue
+      if (reverseRenames.has(oldKey)) duplicatedTargets.add(oldKey)
+      else reverseRenames.set(oldKey, newKey)
+    }
+    for (const oldKey of duplicatedTargets) reverseRenames.delete(oldKey)
+  }
+
+  const consumedRenames = new Set()
   for (const name of Object.keys(budgets)) {
     const limit = Object.hasOwn(budgets, name) ? budgets[name] : undefined
     if (!isPositiveLimit(limit)) continue
+    let previousKey = null
     if (Object.hasOwn(base.table, name)) {
-      const previous = base.table[name]
+      previousKey = name
+    } else if (renames instanceof Map && renames.has(name)) {
+      const candidate = renames.get(name)
+      if (
+        typeof candidate === "string" &&
+        Object.hasOwn(base.table, candidate) &&
+        !Object.hasOwn(budgets, candidate) &&
+        !consumedRenames.has(candidate)
+      ) {
+        previousKey = candidate
+        consumedRenames.add(candidate)
+      }
+    }
+    if (previousKey !== null) {
+      const previous = base.table[previousKey]
       if (limit > previous) {
         failures.push(
           `${budgetPath}: ${name} limit rose from ${count(previous)} to ${count(limit)} against ${base.ref}; limits may only fall. Split code out instead of raising the limit`,
@@ -108,14 +161,22 @@ export function baseMonotonicityFailures(
   }
 
   for (const name of Object.keys(base.table)) {
-    if (Object.hasOwn(budgets, name) || !sizes.has(name)) continue
+    const currentName =
+      !sizes.has(name) && reverseRenames.has(name) ? reverseRenames.get(name) : name
+    if (
+      Object.hasOwn(budgets, name) ||
+      Object.hasOwn(budgets, currentName) ||
+      !sizes.has(currentName)
+    ) {
+      continue
+    }
     const previous = Object.hasOwn(base.table, name) ? base.table[name] : undefined
-    const actual = sizes.get(name)
+    const actual = sizes.get(currentName)
     const graduated =
       previous > defaultLimit && isNonNegativeSize(actual) && actual <= defaultLimit
     if (!graduated) {
       failures.push(
-        `${budgetPath}: ${name} (limit ${count(previous)} at ${base.ref}) cannot be removed from ${budgetPath} while still in the workspace unless it was grandfathered above ${count(defaultLimit)} and is now at or under ${count(defaultLimit)}. Split code out instead of raising or removing the limit`,
+        `${budgetPath}: ${currentName} (limit ${count(previous)} at ${base.ref}) cannot be removed from ${budgetPath} while still in the workspace unless it was grandfathered above ${count(defaultLimit)} and is now at or under ${count(defaultLimit)}. Split code out instead of raising or removing the limit`,
       )
     }
   }

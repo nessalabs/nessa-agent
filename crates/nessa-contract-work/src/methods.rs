@@ -104,6 +104,9 @@ pub mod names {
     pub const ARTIFACTS_LINK_SESSION: &str = "artifacts.linkSession";
     pub const ARTIFACTS_UNLINK_SESSION: &str = "artifacts.unlinkSession";
     pub const ARTIFACTS_FOLLOW: &str = "artifacts.follow";
+    pub const KEPT_PAGES_ADD: &str = "keptPages.add";
+    pub const KEPT_PAGES_REMOVE: &str = "keptPages.remove";
+    pub const KEPT_PAGES_FOLLOW: &str = "keptPages.follow";
     pub const FOLDERS_LIST: &str = "folders.list";
     pub const FOLDERS_CREATE: &str = "folders.create";
     pub const FOLDERS_RENAME: &str = "folders.rename";
@@ -127,6 +130,8 @@ pub mod names {
     pub const DEFINITIONS_LIST: &str = "definitions.list";
     pub const DEFINITIONS_GET: &str = "definitions.get";
     pub const DEFINITIONS_LIST_VERSIONS: &str = "definitions.listVersions";
+    pub const DEFINITIONS_LIST_NUMBERS: &str = "definitions.listNumbers";
+    pub const DEFINITIONS_LIST_TURNS: &str = "definitions.listTurns";
     pub const DEFINITIONS_CONVERT: &str = "definitions.convert";
     pub const DEFINITIONS_SAVE: &str = "definitions.save";
     pub const DEFINITIONS_SET_IN_USE: &str = "definitions.setInUse";
@@ -229,6 +234,9 @@ pub mod names {
         ARTIFACTS_LINK_SESSION,
         ARTIFACTS_UNLINK_SESSION,
         ARTIFACTS_FOLLOW,
+        KEPT_PAGES_ADD,
+        KEPT_PAGES_REMOVE,
+        KEPT_PAGES_FOLLOW,
         FOLDERS_LIST,
         FOLDERS_CREATE,
         FOLDERS_RENAME,
@@ -252,6 +260,8 @@ pub mod names {
         DEFINITIONS_LIST,
         DEFINITIONS_GET,
         DEFINITIONS_LIST_VERSIONS,
+        DEFINITIONS_LIST_NUMBERS,
+        DEFINITIONS_LIST_TURNS,
         DEFINITIONS_CONVERT,
         DEFINITIONS_SAVE,
         DEFINITIONS_SET_IN_USE,
@@ -2465,6 +2475,40 @@ impl ErrorCode for ArtifactsFollowError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeptPagesAddError {
+    ArtifactNotFound,
+    KeptPageLimitReached,
+}
+impl ErrorCode for KeptPagesAddError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ArtifactNotFound => "artifact_not_found",
+            Self::KeptPageLimitReached => "kept_page_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeptPagesRemoveError {}
+impl ErrorCode for KeptPagesRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeptPagesFollowError {
+    FollowLimitReached,
+}
+impl ErrorCode for KeptPagesFollowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FoldersListError {}
 impl ErrorCode for FoldersListError {
     fn code(&self) -> &'static str {
@@ -2767,6 +2811,30 @@ pub enum DefinitionsListVersionsError {
     DefinitionNotFound,
 }
 impl ErrorCode for DefinitionsListVersionsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DefinitionNotFound => "definition_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefinitionsListNumbersError {
+    DefinitionNotFound,
+}
+impl ErrorCode for DefinitionsListNumbersError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DefinitionNotFound => "definition_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefinitionsListTurnsError {
+    DefinitionNotFound,
+}
+impl ErrorCode for DefinitionsListTurnsError {
     fn code(&self) -> &'static str {
         match *self {
             Self::DefinitionNotFound => "definition_not_found",
@@ -3919,6 +3987,39 @@ impl Method for ArtifactsFollow {
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = ArtifactsFollowError;
 }
+pub struct KeptPagesAdd;
+impl Method for KeptPagesAdd {
+    const NAME: &'static str = names::KEPT_PAGES_ADD;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("artifacts.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::KeptPagesAddParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = KeptPagesAddError;
+}
+pub struct KeptPagesRemove;
+impl Method for KeptPagesRemove {
+    const NAME: &'static str = names::KEPT_PAGES_REMOVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("artifacts.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::KeptPagesRemoveParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = KeptPagesRemoveError;
+}
+pub struct KeptPagesFollow;
+impl Method for KeptPagesFollow {
+    const NAME: &'static str = names::KEPT_PAGES_FOLLOW;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("artifacts.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::KeptPagesFollowParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = KeptPagesFollowError;
+}
 pub struct FoldersList;
 impl Method for FoldersList {
     const NAME: &'static str = names::FOLDERS_LIST;
@@ -4171,6 +4272,28 @@ impl Method for DefinitionsListVersions {
     type Params = shapes::DefinitionsListVersionsParams;
     type Answer = shapes::DefinitionsListVersionsResult;
     type Error = DefinitionsListVersionsError;
+}
+pub struct DefinitionsListNumbers;
+impl Method for DefinitionsListNumbers {
+    const NAME: &'static str = names::DEFINITIONS_LIST_NUMBERS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsListNumbersParams;
+    type Answer = shapes::DefinitionsListNumbersResult;
+    type Error = DefinitionsListNumbersError;
+}
+pub struct DefinitionsListTurns;
+impl Method for DefinitionsListTurns {
+    const NAME: &'static str = names::DEFINITIONS_LIST_TURNS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsListTurnsParams;
+    type Answer = shapes::DefinitionsListTurnsResult;
+    type Error = DefinitionsListTurnsError;
 }
 pub struct DefinitionsConvert;
 impl Method for DefinitionsConvert {

@@ -9,10 +9,11 @@ mod other_machines;
 pub(super) mod owned_threads;
 pub(super) mod reply_styles;
 pub(super) mod sandboxes;
+mod saved_starts;
 pub(super) mod step_agents;
 
 use super::OpenPreparation;
-use crate::application::ConversationCreationAudit;
+use crate::application::{ConversationCreationAudit, SavedStarts};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::sessions::MessageCommitClock;
 use std::collections::HashMap;
@@ -27,16 +28,19 @@ pub(super) struct CreatingState {
     before_open: Option<Arc<dyn OpenPreparation>>,
     ownership_preparations: Mutex<HashMap<SessionId, owned_threads::PendingPreparation>>,
     reply_styles: reply_styles::ReplyStyleBinding,
+    saved_starts: Option<Arc<dyn SavedStarts>>,
     step_agents: step_agents::StepAgentBinding,
     creating: AtomicUsize,
 }
 
 impl CreatingState {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         message_commit_clock: Arc<dyn MessageCommitClock>,
         creation_audit: Arc<dyn ConversationCreationAudit>,
         before_open: Option<Arc<dyn OpenPreparation>>,
         reply_styles: Option<Arc<dyn reply_styles::ReplyStyleStore>>,
+        saved_starts: Option<Arc<dyn SavedStarts>>,
         step_agents: Option<Arc<dyn step_agents::StepAgentStore>>,
         startable_agents: Option<Arc<dyn step_agents::StartableAgents>>,
     ) -> Self {
@@ -47,6 +51,7 @@ impl CreatingState {
             before_open,
             ownership_preparations: Mutex::new(HashMap::new()),
             reply_styles: reply_styles::ReplyStyleBinding::new(reply_styles),
+            saved_starts,
             step_agents: step_agents::StepAgentBinding::new(step_agents, startable_agents),
             creating: AtomicUsize::new(0),
         }

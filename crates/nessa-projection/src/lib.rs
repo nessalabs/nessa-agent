@@ -2,6 +2,7 @@
 mod agent_views;
 mod posts;
 pub mod projection;
+mod questions;
 pub mod records;
 pub mod tool_uis;
 pub mod transcript;
@@ -10,5 +11,6 @@ mod view_of;
 
 pub use posts::{message_shows, reply_from};
 pub use projection::*;
+pub use questions::agent_question;
 pub use tool_uis::{McpToolUis, NoMcpToolUis};
 pub use view_of::{IntoView, ViewOf};

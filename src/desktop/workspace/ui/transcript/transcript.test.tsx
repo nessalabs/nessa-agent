@@ -491,6 +491,38 @@ describe("a transcript", () => {
     expect(host.querySelector("[data-usage-stop] button")).toBeNull()
   })
 
+  it("[PANELASK-016|test|card-in-the-window] shows an answered question where it was answered, with every option", async () => {
+    const options = [
+      { value: "sat", label: "Saturday" },
+      { value: "sun", label: "Sunday" },
+    ]
+    await shown(fakeSource(), {
+      ...conversation,
+      approvals: [],
+      messages: [
+        {
+          id: "m1",
+          role: "agent",
+          at: 1,
+          parts: [
+            {
+              kind: "answered",
+              ask: {
+                message: "Which day?",
+                questions: [{ key: "day", prompt: "Which day?", options }],
+                choices: [{ key: "day", values: ["sun"] }],
+              },
+            },
+          ],
+        },
+      ],
+    })
+    const card = host.querySelector("[data-answered-question]")
+    expect(
+      [...(card?.querySelectorAll("li") ?? [])].map((each) => each.textContent),
+    ).toEqual(["Saturday", "Sunday, picked"])
+  })
+
   it("[WORDS-004|test|quotes-above-the-message] shows the person's words an agent passed on as quotes", async () => {
     await shown(fakeSource(), {
       ...conversation,

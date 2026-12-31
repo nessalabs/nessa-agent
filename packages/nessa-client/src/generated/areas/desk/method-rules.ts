@@ -212,4 +212,23 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
       "bookmark_folders_full",
     ],
   },
+  "reminders.list": { changes: false, repeat: "safe", requestId: false, errors: [] },
+  "reminders.follow": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["follow_limit_reached"],
+  },
+  "reminders.set": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    errors: ["reminder_session_not_found", "reminders_full"],
+  },
+  "reminders.delete": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    errors: [],
+  },
 }

@@ -14,6 +14,9 @@ sources:
   - src/conversation/ui/ask-card.tsx
   - src/conversation/application/queries/waits-for-answer.ts
   - src/conversation/adapters/store/slice.ts
+  - src/conversation/model/answered-ask.ts
+  - src/conversation/ui/answered-card.tsx
+  - crates/nessa-projection/src/questions.rs
   - src/panel/ui/use-composer.ts
   - src/panel/ui/app.tsx
 diagramLinks: {}
@@ -34,6 +37,7 @@ message box and tucks the rest behind it. It takes the same place as
 | Which question set is in front, and that its card was drawn long enough | `QuestionDesk`, held by `useQuestionAsks` | the buttons rest until then |
 | Whether typed words are an answer or a message | `say` in `useQuestionAsks` | the message box asks before it sends |
 | Which answers are on their way or taken | `useQuestionAsks`, by question | a card that was answered takes nothing more while it is still listed |
+| What was answered, once it is over | `ExecutionUpdate::QuestionAnswered` in the chat's record | the projection adds one question notice to the turn, and `AnsweredCard` draws it with every option |
 | That something waits for the person | `waitsForAnswer` | the chat, its tab, and Ask again |
 
 ```mermaid
@@ -57,3 +61,13 @@ stateDiagram-v2
 Every order of presses, words, skips and moves is explored on the real reducer in
 `question-deck.test.ts`. The half second, the chat that is not in view and words
 that come back are tested in `ask-card.test.tsx`.
+
+An answer, or a whole ask turned down, stays in the chat as a card with the
+question, every option and the ones picked. It comes from the record, so it is there
+after a restart and on every device. An ask that ended without an answer leaves
+nothing behind.
+
+Everyone who may read the chat sees it, like the person's own messages. Only the one
+who was asked is offered the question while it waits. A chat that shows only what its
+agent posts keeps the card too. On another machine, where nobody can answer, Nessa
+turns the question down itself, and the chat there says it was skipped.

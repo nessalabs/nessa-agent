@@ -4,6 +4,7 @@ use serde_json::Value;
 use std::collections::HashSet;
 
 pub const VIEW_TOOL: &str = "show_view";
+pub const TIMER_TOOL: &str = "set_timer";
 pub const MAX_VIEW_LINE_CHARS: usize = 120;
 pub const MAX_VIEW_TEXT_CHARS: usize = 4_000;
 pub const MAX_VIEW_ANSWER_CHARS: usize = 400;
@@ -17,6 +18,15 @@ pub const MAX_PAGE_BYTES: u64 = 256 * 1024;
 pub const PAGE_MEDIA_TYPE: &str = "text/html";
 pub const KEY_READY: &str = "ready";
 pub const KEY_NOT_NOW: &str = "not_now";
+
+pub fn is_page(media_type: &str) -> bool {
+    let kind = media_type.split(';').next().unwrap_or_default();
+    kind.trim().eq_ignore_ascii_case(PAGE_MEDIA_TYPE)
+}
+
+pub fn page_title(title: &str) -> Option<String> {
+    line(title, MAX_TIMER_LABEL_CHARS)
+}
 
 fn supplied<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
@@ -138,7 +148,6 @@ pub enum ViewKind {
 
 impl ViewKind {
     pub const ALL: [Self; 4] = [Self::Message, Self::Timer, Self::Key, Self::Page];
-    pub const SHOWN_BY_AGENTS: [Self; 3] = [Self::Message, Self::Timer, Self::Page];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -293,7 +302,7 @@ fn key_ask(ask: KeyAsk) -> Option<KeyAsk> {
 
 fn page_ask(page: PageAsk) -> Option<PageAsk> {
     Some(PageAsk {
-        title: line(&page.title, MAX_TIMER_LABEL_CHARS)?,
+        title: page_title(&page.title)?,
         ..page
     })
 }

@@ -8,15 +8,11 @@ import { openPanel } from "../panel.ts"
 
 const timer = (label: string, seconds: number) => ({
   do: "tool" as const,
-  title: "Show a view",
+  title: "Set a timer",
   call: {
     server: "nessa-agents",
-    tool: "show_view",
-    arguments: {
-      kind: "timer",
-      timer: { label, seconds },
-      fallback: `A timer called ${label} is running.`,
-    },
+    tool: "set_timer",
+    arguments: { label, seconds },
   },
 })
 

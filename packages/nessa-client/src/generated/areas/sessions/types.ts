@@ -1207,6 +1207,22 @@ export interface SessionsCreateParams {
   projectId?: string
   /** Where the session works, from a branch or as the gateway decides. Omitted leaves the project's folder as it is. Refused invalid_request for a fork. Ignored when the session already exists. */
   base?: SessionBase
+  /** The caller's own saved agent and skills the session runs on for its whole life. Ignored when the session already exists. */
+  startsWith?: SessionStart
+}
+/** A saved agent, saved skills, or both, from definitions.list. The gateway settles each on one exact version when it creates the session, and the session keeps those whatever is saved or used later. The agent's coding agent, model and effort are taken where the request names none. A skill named here replaces the agent's own skill of that name. Works on Claude and Codex, where the session then loads no skills but these. A person's own requests only: not_allowed for an app, a grant or a share. definition_not_found when one is not saved, has no such version or is put away. definition_not_usable when the coding agent can't be told a saved agent, or the instructions and the list of skills are together over 98304 bytes. */
+export interface SessionStart {
+  /** The saved agent. */
+  agent?: SavedVersion
+  /** Saved skills, each name once. With the agent's own at most 32. */
+  skills?: SavedVersion[]
+}
+/** One saved agent or skill. */
+export interface SavedVersion {
+  /** Its name among the caller's own. */
+  name: string
+  /** Exactly this version. Omitted takes the one in use now. */
+  version?: number
 }
 /** Where a new session works. With ownCopy and no branch the gateway decides: the agent works in a copy of its own from the branch the project's folder is on when that folder is a Git repository with nothing uncommitted, no submodules and at most 50,000 files and 1 GiB, and otherwise, or when the copy can't be made within 30 seconds, in the project's folder. A project's coordinator, and a session in no project, always work in the folder. own_copy_not_made then means only that a copy a try left behind can't be cleared yet. With a branch the session starts from it. With ownCopy the agent works in a copy of the repository made for this session, on a new branch that begins where the named one is now; the copy goes when the session is deleted, unless it holds work no commit has. Files Git ignores are not counted as work and go with it. Without it the agent works in the project's folder, which must be on the branch already. */
 export interface SessionBase {
@@ -2084,6 +2100,8 @@ export interface SessionCommandReceipt {
 export interface SessionsGetReceiptParams {
   /** Creation hint: the base the create named. */
   base?: SessionBase
+  /** Creation hint: what the create started the session with. */
+  startsWith?: SessionStart
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
   /** Stable action identifier retained for retries of one logical command. */
@@ -2404,11 +2422,12 @@ export interface SessionRuntime {
   /** Catalog reasoning capability. */
   reasoning: boolean
 }
-/** Which local decision a notice records. review is a declined review. hook is a permission-review hook that stopped the turn or closed the session. deadline is a deadline that settled its review. The three may share one decimal id. */
+/** Which local decision a notice records. review is a declined review. hook is a permission-review hook that stopped the turn or closed the session. deadline is a deadline that settled its review. question is a question of the agent's that a person answered or declined. The four may share one decimal id. */
 export const SessionNoticeKind = {
   Review: "review",
   Hook: "hook",
   Deadline: "deadline",
+  Question: "question",
 } as const
 export type SessionNoticeKind = (typeof SessionNoticeKind)[keyof typeof SessionNoticeKind]
 /** The question nobody answered in time, which the deadline refused. */
@@ -2417,6 +2436,15 @@ export interface SessionSkippedAsk {
   toolId: string
   /** The tool as the review named it. */
   toolName: string
+}
+/** A question of the agent's that was answered or declined, as it was asked, with what was chosen. Here a key is a question's place among questions and a value is an option's place among its options, both from zero: they only join choices to what was offered, and are not the agent's own. Words that would not fit a view end in an ellipsis. */
+export interface SessionAnsweredAsk {
+  /** The agent's own framing of why it asked. */
+  message: string
+  /** What was asked, with every option it offered, in the order the agent asked it. */
+  questions: SessionAsked[]
+  /** What the person chose. A question with no entry here, or with an empty one, was skipped; none at all is a person declining to answer. */
+  choices: SessionQuestionChoice[]
 }
 /** One ordered observation fragment in a bounded execution projection; offsets may have gaps. */
 export interface SessionPart {
@@ -2428,12 +2456,14 @@ export interface SessionPart {
   text: string
   /** The tool call's identity, which names its entry in tools; empty otherwise. */
   toolId: string
-  /** Decimal identity of a local notice; empty otherwise. A review notice uses the declined-review id. A hook notice and a deadline notice use the permission id. Those identities are independent, so one decimal may name each of them; noticeKind says which decision it is. */
+  /** Decimal identity of a local notice; empty otherwise. A review notice uses the declined-review id. A hook notice and a deadline notice use the permission id. A question notice uses the place it was answered at in its turn, because an adapter may name a question in any words. Those identities are independent, so one decimal may name each of them; noticeKind says which decision it is. */
   noticeId: string
   /** Which local decision this notice is. Absent on every part that is not a local notice. */
   noticeKind?: SessionNoticeKind
   /** What was asked, on a deadline notice whose deadline refused it. Absent on every other part. */
   skipped?: SessionSkippedAsk
+  /** What was asked and what was chosen, on a question notice. Absent on every other part. */
+  answered?: SessionAnsweredAsk
   /** Opaque provider message identity; only fragments with the same identity may be combined. */
   messageId?: string
 }

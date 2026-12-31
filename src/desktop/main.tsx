@@ -79,6 +79,7 @@ import {
 import { agentPageFrame } from "./widgets/app/ui/agent-page-frame"
 import { recordedWindow } from "../diagnostics/recorded-window"
 import { ClockProvider } from "../clock"
+import { RemindersProvider } from "./reminders"
 import { environmentFromVite } from "../env/vite"
 import {
   connectBrowserSession,
@@ -450,8 +451,8 @@ function startWindow(
       ? lazyDictation({
           speech: speechAvailable ? hostSpeech : dependencies.sampleHearing?.speech,
           load: () =>
-            import("./dictation/adapters/load-dictation").then((module) =>
-              module.createDesktopDictation({
+            import("../dictation/adapters/load-dictation").then((module) =>
+              module.createDictation({
                 capture,
                 hearsSpeech: speechAvailable,
                 sampleHearing: dependencies.sampleHearing,
@@ -884,20 +885,26 @@ function startWindow(
                                                                                                                               dependencies.secrets
                                                                                                                             }
                                                                                                                           >
-                                                                                                                            <DesktopWindow
-                                                                                                                              hostKind={
-                                                                                                                                host.kind
+                                                                                                                            <RemindersProvider
+                                                                                                                              store={
+                                                                                                                                dependencies.reminders
                                                                                                                               }
-                                                                                                                              browserSurface={
-                                                                                                                                host.kind ===
-                                                                                                                                "browser"
-                                                                                                                              }
-                                                                                                                              inspectable={
-                                                                                                                                import.meta
-                                                                                                                                  .env
-                                                                                                                                  .DEV
-                                                                                                                              }
-                                                                                                                            />
+                                                                                                                            >
+                                                                                                                              <DesktopWindow
+                                                                                                                                hostKind={
+                                                                                                                                  host.kind
+                                                                                                                                }
+                                                                                                                                browserSurface={
+                                                                                                                                  host.kind ===
+                                                                                                                                  "browser"
+                                                                                                                                }
+                                                                                                                                inspectable={
+                                                                                                                                  import.meta
+                                                                                                                                    .env
+                                                                                                                                    .DEV
+                                                                                                                                }
+                                                                                                                              />
+                                                                                                                            </RemindersProvider>
                                                                                                                           </SecretsProvider>
                                                                                                                         </RequestsProvider>
                                                                                                                       </DatabasesProvider>

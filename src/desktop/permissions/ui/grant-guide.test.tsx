@@ -52,7 +52,12 @@ describe("GuideCard", () => {
     let drags = 0
     act(() =>
       root.render(
-        <GuideCard view={view({})} onDrag={() => drags++} onClose={() => {}} />,
+        <GuideCard
+          app="Nessa"
+          view={view({})}
+          onDrag={() => drags++}
+          onClose={() => {}}
+        />,
       ),
     )
     const badge = badgeOf(host)
@@ -70,7 +75,12 @@ describe("GuideCard", () => {
 
   it("empties the holder while dragging and settles the pill when it comes back", () => {
     const card = (stage: GuideView["stage"]) => (
-      <GuideCard view={view({ stage })} onDrag={() => {}} onClose={() => {}} />
+      <GuideCard
+        app="Nessa"
+        view={view({ stage })}
+        onDrag={() => {}}
+        onClose={() => {}}
+      />
     )
     act(() => root.render(card("waiting")))
     expect(badgeOf(host).getAttribute("data-settle")).toBeNull()
@@ -84,17 +94,18 @@ describe("GuideCard", () => {
     expect(badgeOf(host).getAttribute("data-settle")).toBe("b")
   })
 
-  it("says macOS may reopen Nessa after the drop for Screen Recording", () => {
+  it("says to reopen Nessa after the drop for Screen Recording", () => {
     act(() =>
       root.render(
         <GuideCard
+          app="Nessa"
           view={view({ stage: "dropped" })}
           onDrag={() => {}}
           onClose={() => {}}
         />,
       ),
     )
-    expect(host.textContent).toContain("reopen Nessa")
+    expect(host.textContent).toContain("Reopen Nessa")
   })
 
   it("does not drag while the badge is already in flight", () => {
@@ -102,6 +113,7 @@ describe("GuideCard", () => {
     act(() =>
       root.render(
         <GuideCard
+          app="Nessa"
           view={view({ stage: "dragging" })}
           onDrag={() => drags++}
           onClose={() => {}}

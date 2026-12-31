@@ -7,6 +7,7 @@ import { STEP_MS } from "../turns/turns.ts"
 
 const MESSAGES = '[data-slot="chat-tabs-messages"]'
 const LIST_ROW = "[data-slot=conversation-history-item]"
+const COMPOSER = '.nessa-panel [data-slot="chat-composer-editor"]'
 
 export async function openPanel(
   beside: Page,
@@ -31,5 +32,11 @@ export async function openPanel(
   await panel.locator(MESSAGES).click({ timeout: STEP_MS })
   const row = panel.locator(LIST_ROW).filter({ hasText: title })
   await row.first().click({ timeout: STEP_MS })
-  return { panel, errors }
+  const composer = panel.locator(COMPOSER)
+  const type = async (text: string, key: string) => {
+    await composer.click({ timeout: STEP_MS })
+    await panel.keyboard.type(text)
+    await panel.keyboard.press(key)
+  }
+  return { panel, errors, composer, type }
 }

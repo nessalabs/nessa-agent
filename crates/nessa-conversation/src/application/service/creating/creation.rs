@@ -2,7 +2,7 @@ use super::super::{
     conversation_session, load_conversation, ConversationCaller, ConversationError, ConversationId,
     ConversationService, RequestedAgent, RequestedConversation,
 };
-use crate::application::Base;
+use crate::application::{AskedVersion, Base};
 use nessa_agent_domain::agent_execution::subagents::{SpawnBinding, TaskDigest};
 use nessa_agent_engine::agent_execution::commands::CreationCoordinator;
 use nessa_agent_engine::handles::{Phase, StartFault};
@@ -298,6 +298,7 @@ impl ConversationService {
                 side_of: None,
                 effort: requested.effort.clone(),
                 base: None,
+                starts_with: None,
             },
         )
         .await
@@ -451,6 +452,14 @@ fn binding(
         };
         digest.update(place);
         digest.update(branch);
+    }
+    if let Some(start) = &requested.starts_with {
+        let saved = |asked: &AskedVersion| (asked.name.clone(), asked.version);
+        let agent = start.agent.as_ref().map(saved);
+        let skills: Vec<_> = start.skills.iter().map(saved).collect();
+        let canonical = serde_json::to_vec(&(agent, skills));
+        digest.update(b"\0starts-with\0");
+        digest.update(canonical.map_err(|_| ConversationError::InvalidInput)?);
     }
     if let Some(source) = &requested.side_of {
         digest.update(b"\0beside\0");

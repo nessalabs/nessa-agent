@@ -59,6 +59,7 @@ export {
   onPermissionGuideView,
   openPermissionGrant,
   permissionGrantStatus,
+  revealPanel,
 } from "./window"
 export {
   dragCallPill,
@@ -111,6 +112,7 @@ export {
   readSpeechModel,
   getSpeechModel,
   cancelSpeechModel,
+  onSpeechElsewhere,
   onSpeechModel,
   openSpeech,
   hearSpeech,

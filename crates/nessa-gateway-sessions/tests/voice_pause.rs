@@ -20,7 +20,7 @@ use nessa_gateway_sessions::voice::application::{
 };
 use nessa_gateway_sessions::voice::decision::CallSetup;
 use nessa_gateway_sessions::voice::domain::{CallGrant, CallTransport, VoiceKey};
-use nessa_gateway_sessions::SessionsArea;
+use nessa_gateway_sessions::{NothingSetAside, SessionsArea};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::OwnerDecision;
 use nessa_vault::application::{SecretStore, SecretUnavailable};
@@ -113,6 +113,7 @@ async fn spec_sessarea_018_the_service_knows_the_call() {
         read.decisions[0].auto_pick_paused
     };
     let voice = SessionsArea {
+        set_aside: Arc::new(NothingSetAside),
         door: Arc::new(StandInDoor::default()),
         call_door: Arc::new(StandInCallDoor::default()),
         views: Arc::new(KeptReads::default()),
@@ -123,6 +124,7 @@ async fn spec_sessarea_018_the_service_knows_the_call() {
         rules: None,
         issues: None,
         teams: None,
+        saved: None,
         attachments: None,
         access: Arc::new(SignedIn::now("person", "org", MembershipRole::Member)),
         clock: Arc::new(Stopped),

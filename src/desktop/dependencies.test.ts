@@ -42,11 +42,17 @@ const settingsParts = {
     follow: () => {
       throw new Error("No artifact is followed here")
     },
+    followKeptPages: () => {
+      throw new Error("No kept page is followed here")
+    },
   },
   window: {
     ...describedCalls.window,
     followBookmarks: () => {
       throw new Error("No bookmarks are followed here")
+    },
+    followReminders: () => {
+      throw new Error("No reminders are followed here")
     },
   },
   issues: {
@@ -392,7 +398,11 @@ function fixtureCalls(
     ...settingsParts,
     ...calls,
     ...client,
-    artifacts: { ...calls.artifacts, follow: settingsParts.artifacts.follow },
+    artifacts: {
+      ...calls.artifacts,
+      follow: settingsParts.artifacts.follow,
+      followKeptPages: settingsParts.artifacts.followKeptPages,
+    },
     records: settingsParts.records,
     workflows: { ...settingsParts.workflows, ...calls.workflows },
     issues: { ...calls.issues, follow: settingsParts.issues.follow },
@@ -407,6 +417,7 @@ function fixtureCalls(
       ...calls.window,
       ...client.window,
       followBookmarks: settingsParts.window.followBookmarks,
+      followReminders: settingsParts.window.followReminders,
     },
   }
 }

@@ -207,6 +207,7 @@ mod tests {
             notice_id: String::new(),
             notice_kind: String::new(),
             skipped: None,
+            answered: None,
         }
     }
 

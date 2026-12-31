@@ -20,8 +20,9 @@ use nessa_gateway_frame::{Allowed, Gate, Handle, NotAdmitted, Refused};
 use nessa_gateway_project_files::{ProjectFilesArea, ServiceProjectFiles};
 use nessa_gateway_sessions::{
     voice::application::VoiceCalls, Between, CallDoor, ChatDoor, ChatViews, FollowDoor,
-    FollowListScope, Followed, FollowedView, LiveRoute, NotPlaced, Opened, PairedGrantEntry,
-    ReplyTimes, SessionFollows, SessionsArea, SharedCatalogueRows, Shut, Unread, WebhookPlaces,
+    FollowListScope, Followed, FollowedView, LiveRoute, NotPlaced, NothingSetAside, Opened,
+    PairedGrantEntry, ReplyTimes, SessionFollows, SessionsArea, SharedCatalogueRows, Shut, Unread,
+    WebhookPlaces,
 };
 use nessa_gateway_timers::{ServiceTimers, TimerDoor, TimersArea};
 use nessa_gateway_work::mcp_apps::{AppCalls, McpAppsArea, ServiceAppCalls};
@@ -270,9 +271,11 @@ fn area(state: &ProductRouteState, calls: Option<Arc<VoiceCalls>>) -> SessionsAr
             .as_ref()
             .and_then(|issues| issues.sources().cloned()),
         teams: state.accounts.group_admission.clone(),
+        saved: None,
         attachments: state.files.attachments.clone(),
         access: state.access.clone(),
         clock: state.clock.clone(),
+        set_aside: Arc::new(NothingSetAside),
     }
 }
 

@@ -37,8 +37,12 @@ import type {
   DefinitionsConvertResult,
   DefinitionsGetParams,
   DefinitionsGetResult,
+  DefinitionsListNumbersParams,
+  DefinitionsListNumbersResult,
   DefinitionsListParams,
   DefinitionsListResult,
+  DefinitionsListTurnsParams,
+  DefinitionsListTurnsResult,
   DefinitionsListVersionsParams,
   DefinitionsListVersionsResult,
   DefinitionsSaveParams,
@@ -118,6 +122,10 @@ import type {
   IssuesSyncSourceResult,
   IssuesUpdateParams,
   IssuesUpdateResult,
+  KeptPagesAddParams,
+  KeptPagesFollowParams,
+  KeptPagesFollowed,
+  KeptPagesRemoveParams,
   LibraryChangeResult,
   McpAppsCallToolParams,
   McpAppsCallToolResult,
@@ -1098,6 +1106,24 @@ export interface AreaMethods {
     change: ArtifactsFollowed
     errors: "follow_limit_reached" | "artifact_not_found"
   }
+  "keptPages.add": {
+    params: Omit<KeptPagesAddParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: "artifact_not_found" | "kept_page_limit_reached"
+  }
+  "keptPages.remove": {
+    params: Omit<KeptPagesRemoveParams, "requestId">
+    result: EmptyResult
+    requestId: true
+    errors: never
+  }
+  "keptPages.follow": {
+    params: KeptPagesFollowParams
+    result: EmptyResult
+    change: KeptPagesFollowed
+    errors: "follow_limit_reached"
+  }
   "folders.list": { params: FoldersListParams; result: FoldersListResult; errors: never }
   "folders.create": {
     params: Omit<FoldersCreateParams, "requestId">
@@ -1236,6 +1262,16 @@ export interface AreaMethods {
     result: DefinitionsListVersionsResult
     errors: "definition_not_found"
   }
+  "definitions.listNumbers": {
+    params: DefinitionsListNumbersParams
+    result: DefinitionsListNumbersResult
+    errors: "definition_not_found"
+  }
+  "definitions.listTurns": {
+    params: DefinitionsListTurnsParams
+    result: DefinitionsListTurnsResult
+    errors: "definition_not_found"
+  }
   "definitions.convert": {
     params: DefinitionsConvertParams
     result: DefinitionsConvertResult
@@ -1370,6 +1406,9 @@ export const areaMethodNames = {
   ArtifactsLinkSession: "artifacts.linkSession",
   ArtifactsUnlinkSession: "artifacts.unlinkSession",
   ArtifactsFollow: "artifacts.follow",
+  KeptPagesAdd: "keptPages.add",
+  KeptPagesRemove: "keptPages.remove",
+  KeptPagesFollow: "keptPages.follow",
   FoldersList: "folders.list",
   FoldersCreate: "folders.create",
   FoldersRename: "folders.rename",
@@ -1393,6 +1432,8 @@ export const areaMethodNames = {
   DefinitionsList: "definitions.list",
   DefinitionsGet: "definitions.get",
   DefinitionsListVersions: "definitions.listVersions",
+  DefinitionsListNumbers: "definitions.listNumbers",
+  DefinitionsListTurns: "definitions.listTurns",
   DefinitionsConvert: "definitions.convert",
   DefinitionsSave: "definitions.save",
   DefinitionsSetInUse: "definitions.setInUse",
@@ -1496,6 +1537,9 @@ export const areaReadyMethods = [
   "artifacts.linkSession",
   "artifacts.unlinkSession",
   "artifacts.follow",
+  "keptPages.add",
+  "keptPages.remove",
+  "keptPages.follow",
   "folders.list",
   "folders.create",
   "folders.rename",
@@ -1519,6 +1563,8 @@ export const areaReadyMethods = [
   "definitions.list",
   "definitions.get",
   "definitions.listVersions",
+  "definitions.listNumbers",
+  "definitions.listTurns",
   "definitions.convert",
   "definitions.save",
   "definitions.setInUse",
@@ -1622,6 +1668,9 @@ export const areaMethodGrants = {
   "artifacts.linkSession": "artifacts.change",
   "artifacts.unlinkSession": "artifacts.change",
   "artifacts.follow": "artifacts.read",
+  "keptPages.add": "artifacts.read",
+  "keptPages.remove": "artifacts.read",
+  "keptPages.follow": "artifacts.read",
   "folders.list": "artifacts.read",
   "folders.create": "artifacts.change",
   "folders.rename": "artifacts.change",
@@ -1645,6 +1694,8 @@ export const areaMethodGrants = {
   "definitions.list": "agents.read",
   "definitions.get": "agents.read",
   "definitions.listVersions": "agents.read",
+  "definitions.listNumbers": "agents.read",
+  "definitions.listTurns": "agents.read",
   "definitions.convert": "agents.read",
   "definitions.save": "agents.change",
   "definitions.setInUse": "agents.change",

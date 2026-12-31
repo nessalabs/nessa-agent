@@ -65,6 +65,7 @@ export {
   type QuotedSelectionRefusal,
 } from "./quoted-selections"
 export { joinsRunningAnswer } from "./joins-answer"
+export { isSaid, saidInOrder } from "./said-waiting"
 export {
   contentMessage,
   contentQuotes,

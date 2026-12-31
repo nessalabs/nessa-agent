@@ -40,7 +40,7 @@ const graph = workspaceGraph([
   {
     dir: "crates/nessa-protocol",
     manifest: manifest("nessa-protocol", ["nessa-sdk"]),
-    text: `"../../nessa-client-core/src/hosted/http.rs" "src/hostname.ts"`,
+    text: `"../../nessa-sync-client/src/hosted/http.rs" "src/hostname.ts"`,
   },
   {
     dir: "crates/nessa-server",

@@ -3,11 +3,11 @@ use crate::{
     serialization::{bounded_json, SerializationFailure},
     session::SessionProduct,
 };
-use nessa_client_core::product::{
-    ProductCompletion, ProductEventBatch, ProductFailure, ProductSettlement, ProductTicket,
-};
 use nessa_product_values::shapes::{ConnectionCloseReason, ConnectionReady};
 use nessa_protocol::{pairing::MAX_PROTECTED_RESPONSE_BYTES, product_contract::ConnectionOutcome};
+use nessa_sync_client::product::{
+    ProductCompletion, ProductEventBatch, ProductFailure, ProductSettlement, ProductTicket,
+};
 use std::{
     error::Error,
     fmt::{Display, Formatter, Result as FormatResult},

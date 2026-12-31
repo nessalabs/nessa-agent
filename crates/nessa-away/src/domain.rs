@@ -142,6 +142,29 @@ pub struct OwnCopy {
     pub steps: Vec<WorkStep>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedWork {
+    pub head: String,
+    pub branch: Option<String>,
+    pub commit: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RemovedStep {
+    Clears,
+    Builds,
+    ComesBack,
+    IsClear,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovedCopy {
+    pub copy: OwnCopy,
+    pub saved: SavedWork,
+    pub at_ms: u64,
+    pub step: RemovedStep,
+}
+
 const MOST_STEPS: usize = 20;
 
 impl OwnCopy {

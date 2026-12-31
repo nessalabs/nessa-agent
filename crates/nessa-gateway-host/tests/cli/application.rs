@@ -1,7 +1,7 @@
 use crate::cli::application::{
     issue_token, BrowserToken, CliError, Gateway, GatewayCallError, GatewayIdentity, TokenRequest,
 };
-use nessa_client_core::local_product::MAX_SAFE_TIMESTAMP;
+use nessa_sync_client::local_product::MAX_SAFE_TIMESTAMP;
 struct Fake {
     identity: GatewayIdentity,
     requests: Vec<TokenRequest>,

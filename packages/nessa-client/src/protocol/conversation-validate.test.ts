@@ -55,7 +55,8 @@ function messageParts(value: ReturnType<typeof view>) {
     text: string
     toolId: string
     noticeId: string
-    noticeKind?: "review" | "hook" | "deadline"
+    noticeKind?: "review" | "hook" | "deadline" | "question"
+    answered?: unknown
   }>
 }
 
@@ -708,6 +709,28 @@ describe("conversation view agreement", () => {
         (part) => part.noticeKind,
       ),
     ).toEqual([undefined, "review", "hook", "deadline"])
+    const question = {
+      offset: 4,
+      kind: "local_notice",
+      text: "Which day?\nSunday",
+      toolId: "",
+      noticeId: "7",
+      noticeKind: "question" as const,
+    }
+    const answered = { message: "Which day?", questions: [], choices: [] }
+    parts.push({ ...question, answered })
+    expect(conversationView(value, CONVERSATION).messages[1]?.parts[4]?.answered).toEqual(
+      answered,
+    )
+    parts.pop()
+    for (const wrong of [
+      question,
+      { ...question, noticeKind: "hook" as const, noticeId: "8", answered },
+    ]) {
+      parts.push(wrong)
+      expect(() => conversationView(value, CONVERSATION)).toThrow()
+      parts.pop()
+    }
     parts.push({
       offset: 4,
       kind: "local_notice",

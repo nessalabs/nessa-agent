@@ -841,7 +841,8 @@ so commentary before tools stays before tools, while final replies follow them.
 Unknown timestamps and usage remain absent; raw DTOs retain partial tool output.
 Local user attachments and delivery receipts stay correlated by the prompt event ID.
 
-Waiting messages use the composer queue badge and sheet. Reorder, promote, and
+Waiting messages have a pill above the message box, beside those of open cards,
+which opens their sheet. Reorder, promote, and
 remove retain execution identities; promotion preserves the steering priority
 partition. A message sent while an answer runs joins it, unless others already
 wait. Stop shows

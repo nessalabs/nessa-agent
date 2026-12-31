@@ -384,3 +384,49 @@ test("checked-in file-size-budgets.json parses cleanly with sorted keys and posi
     assert.ok(Number.isSafeInteger(limit) && limit > FILE_SIZE_LIMIT)
   }
 })
+
+test("[FSIZE-003] files in a renamed crate carry over their previous limit and cannot raise it", () => {
+  const sizes = new Map([["crates/nessa-renamed/src/hub.rs", 2_100]])
+  const base = {
+    ref: "origin/main",
+    table: { "crates/nessa-big/src/hub.rs": 2_127 },
+  }
+  const crateRenames = new Map([["nessa-renamed", "nessa-big"]])
+
+  assert.deepEqual(
+    fileSizeFailures(
+      sizes,
+      { "crates/nessa-renamed/src/hub.rs": 2_127 },
+      base,
+      crateRenames,
+    ),
+    [],
+  )
+
+  const raised = fileSizeFailures(
+    sizes,
+    { "crates/nessa-renamed/src/hub.rs": 2_128 },
+    base,
+    crateRenames,
+  )
+  assert.equal(raised.length, 1)
+  assert.match(
+    raised[0],
+    /crates\/nessa-renamed\/src\/hub\.rs limit rose from 2,127 to 2,128/,
+  )
+
+  const droppedSubDefault = fileSizeFailures(
+    new Map([["crates/nessa-uncapped/src/lib.rs", 750]]),
+    {},
+    {
+      ref: "origin/main",
+      table: { "crates/nessa-capped/src/lib.rs": 600 },
+    },
+    new Map([["nessa-uncapped", "nessa-capped"]]),
+  )
+  assert.equal(droppedSubDefault.length, 1)
+  assert.match(
+    droppedSubDefault[0],
+    /crates\/nessa-uncapped\/src\/lib\.rs.*cannot be removed/,
+  )
+})

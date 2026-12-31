@@ -343,6 +343,25 @@ describe("dictation", () => {
     },
   )
 
+  it.each(["asking", "getting"] as const)(
+    "[DICTATE-005|unit|closed-panel-stops-listening] stops %s when the window goes away, and lets the model finish",
+    async (phase) => {
+      const here = world(
+        phase === "getting" ? { model: { kind: "missing", problem: null } } : {},
+      )
+      await here.settle()
+      here.controller.press("a", 0)
+      await here.settle()
+      expect(here.controller.snapshot().phase).toBe(phase)
+      here.controller.away()
+      here.model({ kind: "ready" })
+      await here.settle()
+      expect(here.controller.snapshot().phase).toBe("idle")
+      expect(here.speech.cancelModel).not.toHaveBeenCalled()
+      expect(here.microphones.every(({ signal }) => signal.aborted)).toBe(true)
+    },
+  )
+
   it("gets the model on the first press, then listens", async () => {
     const here = world({ model: { kind: "missing", problem: null } })
     await here.settle()

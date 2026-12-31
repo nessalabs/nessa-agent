@@ -16,7 +16,7 @@ import { SiteIcon } from "./site-icon"
 import { useBrowserOverlay } from "./browser-runtime"
 import { Kbd } from "@nessa-ui/react/kbd"
 import "./address-bar.css"
-import { composing } from "../ui/composing"
+import { composing } from "../../dom/composing"
 
 export type AddressControls = { edit(): void }
 

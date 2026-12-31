@@ -7,7 +7,7 @@ import type { AgentView } from "../model/agent-view"
 import type { ViewClock } from "../model/view-timer"
 import { AgentViewCard } from "./agent-view"
 import { MessageEditsProvider } from "./message-edits"
-import { AgentPagesProvider, type PageFrame } from "./page-card"
+import { AgentPagesProvider, type PageFrame } from "./use-live-page"
 
 export default {
   title: "Conversation/Agent view",

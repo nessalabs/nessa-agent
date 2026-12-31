@@ -47,3 +47,9 @@ pub struct DefinitionId {
     pub kind: Kind,
     pub name: Name,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Exact {
+    pub name: Name,
+    pub version: u32,
+}

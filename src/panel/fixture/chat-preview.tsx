@@ -10,6 +10,7 @@ type Chat = {
   answered: string
   running: boolean
   shows: Record<string, unknown>
+  onReply?: ComponentProps<typeof Transcript>["onReply"]
 }
 
 const chat = ({ asked, answered, running, shows }: Chat): Conversation =>
@@ -69,6 +70,7 @@ export function ChatPreview(props: Chat) {
           onOpenPaste={() => {}}
           onOpenQuote={() => {}}
           onSendAgain={() => {}}
+          onReply={props.onReply}
         />
       </div>
     </Provider>

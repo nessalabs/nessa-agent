@@ -17,7 +17,7 @@ nessa-auth-pairing = { path = "../nessa-auth-pairing" }
 nessa-auth-ports = { path = "../nessa-auth-ports" }
 # A peer gateway dials another gateway as a client (ADR 483, amended for
 # slice H of ADR 252). Without the example's command line.
-nessa-client-core = { path = "../nessa-client-core", default-features = false, features = ["joined-record-pilot"] }
+nessa-sync-client = { path = "../nessa-sync-client", default-features = false, features = ["joined-record-pilot"] }
 nessa-sync.workspace = true
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-telemetry = { path = "../nessa-telemetry" }

@@ -287,7 +287,7 @@ calls of one connection.
 | `crates/nessa-github-access` | What connecting, keeping and ending a GitHub sign-in does, for a person and for a team's app, and the ports it needs ([work area](../../design/features/gateway/work-area.md)) |
 | `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../../design/features/gateway/work-area.md)) |
 | `crates/nessa-gateway-cloud` | Handlers for Nessa Cloud: the account (`methods/account.rs`), webhooks, pages, copies, the devices of the account and live documents. Each group has a struct with its ports and its routes, `methods/its_person.rs` asks whose account it is, and `methods/refusal.rs` says whether a change may have happened. Pages, copies and the account key each have a `refusals.rs` that gives a reason its code. `nessa_cloud/`, `live_docs/` and `external_events/` are what the handlers work with. The gateway does not name this crate: `nessa-server/src/composition/cloud_area.rs` hands it the area's routes, what the area does for a connection, and what it hears when the vault opens ([cloud area](../../design/features/gateway/cloud-area.md)) |
-| `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal_methods/` answers the `terminals.` methods, `gateway_methods/` the `gateway.` ones, `window_methods/` the `window.` ones, `browser_pages.rs` what the desktop's browser has open and visited ([browser pages](../../design/features/gateway/browser-pages.md)), `bookmarks.rs` the person's bookmarks ([bookmarks](../../design/features/gateway/bookmarks.md)), `local_pages.rs` one request to a page that runs on the computer ([local pages](../../design/features/gateway/local-pages.md)), and `references.rs` a chat an app asks to have opened ([desk area](../../design/features/gateway/desk-area.md)). `terminal/` is the person's terminals ([terminals](../design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. Its arguments are read by the gateway's command line. The gateway does not name this crate: `nessa-server` hands it the area's routes and the `/preview/{channel}` WebSocket |
+| `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal_methods/` answers the `terminals.` methods, `gateway_methods/` the `gateway.` ones, `window_methods/` the `window.` ones, `browser_pages.rs` what the desktop's browser has open and visited ([browser pages](../../design/features/gateway/browser-pages.md)), `bookmarks.rs` the person's bookmarks ([bookmarks](../../design/features/gateway/bookmarks.md)), `reminders.rs` the chats a person set aside ([reminders](../../design/features/gateway/reminders.md)), `local_pages.rs` one request to a page that runs on the computer ([local pages](../../design/features/gateway/local-pages.md)), and `references.rs` a chat an app asks to have opened ([desk area](../../design/features/gateway/desk-area.md)). `terminal/` is the person's terminals ([terminals](../design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. Its arguments are read by the gateway's command line. The gateway does not name this crate: `nessa-server` hands it the area's routes and the `/preview/{channel}` WebSocket |
 | `crates/nessa-local-pages` | One HTTP request to a page that runs on this computer: `request.rs` what may be sent, `answer.rs` an answer in parts that fit a message, `kept.rs` how many are kept and for how long, `infrastructure/` the loopback connection and the ports this process listens on ([local pages](../../design/features/gateway/local-pages.md)) |
 | `crates/nessa-relay` | Out-of-band TCP relay (`relay`, `nessa relay serve` and gateway relay accept legs) and HA leader relay (`leader_relay`, standby forwarding and leader endpoint) adapters |
 | `crates/nessa-sandbox-host` | Sandbox runner hub (`sandbox_runner`: WebSocket route, runner frames, egress policy, turn-token/git-credential minting, MCP channels, and runs) and local team host (`local_team`: turn gate, unix-socket token helper, and local team runs) adapters |
@@ -711,6 +711,21 @@ answers `bookmarks.list`, `bookmarks.change` and `bookmarks.follow`, and
 `nessa-server/src/composition/bookmark_tools.rs` gives agents the same steps as the
 built-in `nessa-bookmarks` tools.
 
+The chats a person set aside ([reminders](../../design/features/gateway/reminders.md))
+are one fact for a person and a chat: until a time, or with none.
+`crates/nessa-reminders-core/` decides what an ask does to it, with no I/O and Kani
+proofs. `crates/nessa-reminders/` owns the ports and says who asked and why.
+`crates/nessa-reminders-store/` keeps them, and the record of changes, in
+`reminders.sqlite3`, with the policy for who may use them in `src/cedar/`.
+`nessa-gateway-desk/src/reminders.rs` answers `reminders.list`, `reminders.follow`,
+`reminders.set` and `reminders.delete`. `nessa-gateway-sessions/src/set_aside.rs` is
+the port that tells of an accepted message, and
+`nessa-server/src/composition/reminders.rs` clears the reminder then, and every
+reminder of a chat whose deletion is recorded. The window's
+side is `src/desktop/reminders/`, whose clock says what is due, and
+`src/desktop/issues/ui/set-aside.tsx`, the menus and the card
+([reminders in the window](../../design/features/desktop/chat-reminders.md)).
+
 A person's saved agents and skills ([definitions](../../design/features/gateway/definitions.md)).
 `crates/nessa-definitions-core/` decides which version is newest and in use, with no
 I/O and Kani proofs. `crates/nessa-definitions/` says what an `AGENT.md` and a
@@ -719,7 +734,14 @@ I/O and Kani proofs. `crates/nessa-definitions/` says what an `AGENT.md` and a
 and `DefinitionPolicyEvaluator`. `crates/nessa-definitions-store/` keeps every version
 and the record of changes in `definitions.sqlite3`, and its `src/cedar/` holds the
 policy for who may use them. `crates/nessa-gateway-definitions/` answers `definitions.*`,
-and `nessa-server/src/composition/definitions.rs` opens the store.
+and `nessa-server/src/composition/chat_tools.rs` opens the store.
+
+A chat can start with saved versions. `nessa-conversation/src/application/saved_start.rs`
+has the port `SavedStarts`, and `crates/nessa-chat-definitions/src/saved_starts.rs` answers it
+from `nessa-definitions`. The exact versions are kept with the chat's pinned start.
+`skill_tools.rs` beside it is the built-in `nessa-skills` server with `load_skill`, given
+only to chats with skills, and `turn_numbers.rs` reads the spans of such a chat's turns
+and keeps one row for each in `definitions.sqlite3`.
 
 An app's records ([plugin records](../../design/features/gateway/plugin-records.md))
 follow the same layers: `nessa-apps-core/src/record.rs` decides revisions, limits

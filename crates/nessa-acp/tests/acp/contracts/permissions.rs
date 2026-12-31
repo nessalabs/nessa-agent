@@ -1,6 +1,7 @@
 mod answers;
 mod deadlines;
 use super::support::*;
+use nessa_agent_ports::agent_execution::traces::SpanStatus;
 
 #[tokio::test]
 async fn permission_is_typed_once_only_and_can_be_denied() {
@@ -1165,10 +1166,19 @@ async fn a_question_reaches_a_host_and_its_answer_reaches_the_agent() {
         .map_err(ProviderOperationFailure::into_error);
     assert!(matches!(repeated, Err(AgentError::InvalidInput(_))));
 
-    let ExecutionUpdate::QuestionClosed { id: closed } = next(&mut opened).await else {
-        panic!("expected the question to close");
+    let ExecutionUpdate::QuestionAnswered {
+        id: closed,
+        choices: Some(chosen),
+    } = next(&mut opened).await
+    else {
+        panic!("expected the question to close with what was chosen");
     };
     assert_eq!(closed, id);
+    let [chosen] = chosen.as_slice() else {
+        panic!("one question was answered: {chosen:?}");
+    };
+    assert_eq!(chosen.values().collect::<Vec<_>>(), ["staging"]);
+    assert_eq!(chosen.own_words(), Some("and only the eu region"));
 
     let ExecutionUpdate::Message(chunk) = next(&mut opened).await else {
         panic!("expected the turn to continue");
@@ -1278,12 +1288,12 @@ async fn two_asks_whose_ids_share_their_text_are_answered_separately() {
     answer_with(&opened, &first, "staging").await;
     assert!(matches!(
         next(&mut opened).await,
-        ExecutionUpdate::QuestionClosed { .. }
+        ExecutionUpdate::QuestionAnswered { .. }
     ));
     answer_with(&opened, &second, "production").await;
     assert!(matches!(
         next(&mut opened).await,
-        ExecutionUpdate::QuestionClosed { .. }
+        ExecutionUpdate::QuestionAnswered { .. }
     ));
     assert_eq!(
         timeout(Duration::from_secs(3), active)
@@ -2198,4 +2208,34 @@ async fn stopping_cancels_the_turns_open_review_and_question() {
         .session
         .shutdown(SessionCloseRequest::Explicit(close_action()))
         .await;
+}
+
+#[tokio::test]
+async fn spec_defs_016_a_turn_that_ends_in_an_error_is_told_as_failed() {
+    let _process_slot = process_test_slot().await;
+    let (_root, binding) = test_acp_binding("permission-provider-error", 16);
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let active = start(&opened, "write").await;
+    next(&mut opened).await;
+    next(&mut opened).await;
+    active.await.unwrap().unwrap_err();
+    let _ = opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await;
+    let traces = binding.traces().unwrap();
+    let spans = traces.read("write");
+    let turn = spans
+        .iter()
+        .find(|span| span.operation() == "invoke_agent")
+        .unwrap();
+    assert_eq!(
+        turn.status(),
+        &SpanStatus::Error {
+            error_type: "turn_failed".into()
+        }
+    );
 }

@@ -54,6 +54,7 @@ import { probes as webhookTurn } from "./probes/webhook-turn.mjs"
 import { probes as cloudSocket } from "./probes/cloud-socket.mjs"
 import { probes as pageBuilders } from "./probes/page-builders.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
+import { probes as keptPages } from "./probes/kept-pages.mjs"
 import { probes as artifactStore } from "./probes/artifact-store.mjs"
 import { probes as libraryFolders } from "./probes/library-folders.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
@@ -94,6 +95,7 @@ import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
 import { probes as awayPlace } from "./probes/away-place.mjs"
 import { probes as ownCopies } from "./probes/own-copies.mjs"
 import { probes as placeByItself } from "./probes/place-by-itself.mjs"
+import { probes as removedCopies } from "./probes/removed-copies.mjs"
 import { probes as sharedFiles } from "./probes/shared-files.mjs"
 import { probes as worktreeSetup } from "./probes/worktree-setup.mjs"
 import { probes as chatWork } from "./probes/chat-work.mjs"
@@ -274,6 +276,7 @@ const probes = [
   ...artifactThreadWorking,
   ...namedFileNudge,
   ...artifactRecents,
+  ...keptPages,
   ...cloudArea,
   ...cloudCall,
   ...cloudSignIn,
@@ -320,6 +323,7 @@ const probes = [
   ...awayPlace,
   ...ownCopies,
   ...placeByItself,
+  ...removedCopies,
   ...sharedFiles,
   ...worktreeSetup,
   ...chatWork,

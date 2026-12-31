@@ -43,7 +43,7 @@ stateDiagram-v2
 | --- | --- |
 | Whether the panel still answers | the panel's host, by numbered asks. The window never judges itself |
 | Which page is on screen | the window. It names the page to the host before it draws it |
-| Which page stopped answering | the host, by view and version, until the person tries it again or the panel quits. A changed page may draw |
+| Which page stopped answering | the host, by its artifact and bytes, whichever card or dot drew it, until the person tries it again or the panel quits. A changed page may draw |
 | Tabs, typed words, changed cards and unsent messages | the window. The host holds the latest copy it was sent, in memory only |
 | Chats, views, timers and receipts | the gateway. The new window reads them again |
 | Whether the panel is wanted on screen | the host. The tray, the keys and closing the panel change it |

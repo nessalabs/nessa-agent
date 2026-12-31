@@ -35,6 +35,40 @@ describe("the Chats tab's groups", () => {
     ])
   })
 
+  it("[CHATREMIND-001|test|one-group-for-a-chat] puts a chat set aside under Set aside until its time, then under Reminders", () => {
+    const reminders = new Map([
+      ["lead", 5],
+      ["ask", 90],
+      ["run-old", null],
+      ["b", 70],
+      ["a", 10],
+    ])
+    const at = (now: number) =>
+      ids(
+        chatsGroups(sessions, {
+          project: "p",
+          lead: "lead",
+          query: "",
+          sort: "name",
+          models: [],
+          reminders,
+          now,
+        }),
+      )
+    expect(at(10)).toEqual([
+      ["coordinator", ["lead"]],
+      ["due", ["a"]],
+      ["working", ["run-new"]],
+      ["aside", ["b", "ask", "run-old"]],
+    ])
+    expect(at(90)).toEqual([
+      ["coordinator", ["lead"]],
+      ["due", ["a", "b", "ask"]],
+      ["working", ["run-new"]],
+      ["aside", ["run-old"]],
+    ])
+  })
+
   it("sorts every group but Working by the chosen order", () => {
     const by = (sort: "name" | "created") =>
       ids(

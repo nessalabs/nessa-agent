@@ -22,6 +22,7 @@ mod reply_styles;
 mod room;
 mod running;
 mod sending;
+mod set_aside;
 #[cfg(feature = "contract-tests")]
 pub mod stand_ins;
 mod standings;
@@ -64,8 +65,10 @@ pub use refusals::{Beside, NotRun};
 pub use reply_styles::{ReplyStyleArea, ReplyStyleChoices, StylesFailed};
 pub use running::{HowItRuns, RunningArea, WaitingTurns};
 pub use sending::{
-    Fork, LeftNote, NewChats, Notes, Progress, ReplyTimes, SendingArea, SentTurn, Turns,
+    Fork, LeftNote, NewChats, Notes, Progress, ReplyTimes, SavedStartDoor, SendingArea, SentTurn,
+    Turns,
 };
+pub use set_aside::{CameAt, NothingSetAside, SetAside};
 pub use standings::Standings;
 pub use step_agents::{StepAgentArea, StepAgentChoices, StepsFailed};
 pub use upkeep::{ChatUpkeep, UpkeepArea};

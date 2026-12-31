@@ -1287,7 +1287,7 @@ impl StorageError {
     #[doc(hidden)]
     pub const DIAGNOSTIC_BYTES: usize = 4096;
     /// `schemaVersion` written on every session-record batch and transcript checkpoint.
-    pub const SCHEMA_VERSION: u64 = 6;
+    pub const SCHEMA_VERSION: u64 = 7;
     fn measure(
         mut pending: Vec<(&StorageError, usize)>,
         mut usage: StorageErrorUsage,

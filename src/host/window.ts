@@ -90,6 +90,7 @@ const HOST_EVENTS = {
   callPillPicture: "nessa://call-pill-picture",
   callPillPress: "nessa://call-pill-press",
   speechModel: "nessa://speech-model",
+  speechElsewhere: "nessa://speech-elsewhere",
   askHold: "nessa://ask-hold",
   asked: "nessa://asked",
   card: "nessa://card",
@@ -676,6 +677,11 @@ export async function onSpeechModel(
 ): Promise<() => void> {
   if (!inTauri) return () => undefined
   return listenHost(HOST_EVENTS.speechModel, handler)
+}
+
+export async function onSpeechElsewhere(handler: () => void): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  return listenHost(HOST_EVENTS.speechElsewhere, handler)
 }
 
 export function openSpeech(token: string): Promise<void> {
@@ -1780,6 +1786,11 @@ export async function permissionGrantStatus(
 export async function openPermissionGrant(permission: Permission): Promise<GrantStatus> {
   if (!inTauri) return "not-applicable"
   return parseGrantStatus(await invokeHost("permission_grant_open", { permission }))
+}
+
+export async function revealPanel(): Promise<void> {
+  if (!inTauri) return
+  await invokeHost("reveal_panel")
 }
 
 export async function closePermissionGrant(): Promise<void> {

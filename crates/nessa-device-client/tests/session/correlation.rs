@@ -4,9 +4,9 @@ use nessa_auth_pairing::domain::pairing::{
     AttemptId, ConsentIntentId, DisclosedConsent, InvitationId,
 };
 use nessa_auth_ports::domain::{AudienceId, CredentialId, OrganizationId, Resource, ResourceId};
-use nessa_client_core::retained::{ArtifactFault, PhoneLease};
 use nessa_local_storage::create_directory_beneath;
 use nessa_sync::replication::domain::MAX_ID_BYTES;
+use nessa_sync_client::retained::{ArtifactFault, PhoneLease};
 use std::{io::ErrorKind, net::TcpListener, path::Path, sync::Arc};
 
 fn intent(class: ConsentClass, attempt: u8) -> PublicIntent {
