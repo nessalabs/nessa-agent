@@ -261,7 +261,7 @@ export const streamOwners = [
     stream: "the GitHub issues and pull requests feed",
     owners: {
       "src/desktop/": "src/desktop/github-issues/adapters/github-feed-gateway.ts",
-      "src/": null,
+      "src/": "src/conversation/adapters/gateway/pull-checks.ts",
     },
     fakes: [],
     patterns: [

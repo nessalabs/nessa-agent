@@ -3150,8 +3150,16 @@ pub struct SessionAgentView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<SessionPageAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<SessionPullAsk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<SessionViewAction>>,
     pub fallback: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionPullAsk {
+    pub repository: String,
+    pub number: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

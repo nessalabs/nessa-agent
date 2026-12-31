@@ -64,7 +64,7 @@ fn spec_chatsecret_001_a_key_is_not_asked_for_here() {
     assert_eq!(checked(ask).err().as_deref(), Some("view_kind"));
     assert_eq!(
         definition()["inputSchema"]["properties"]["kind"]["enum"],
-        json!(["message", "page"])
+        json!(["message", "page", "checks"])
     );
 }
 
@@ -90,7 +90,7 @@ fn spec_chatview_011_each_tool_shows_only_what_its_name_says() {
     assert_eq!(checked(timer).err().as_deref(), Some("view_kind"));
     assert_eq!(
         definition()["inputSchema"]["properties"]["kind"]["enum"],
-        json!(["message", "page"])
+        json!(["message", "page", "checks"])
     );
 }
 
@@ -163,4 +163,22 @@ fn spec_chatview_020_an_agent_names_a_page_but_not_its_file() {
         checked(ask(&with_file)).err().as_deref(),
         Some("invalid_request")
     );
+}
+
+#[test]
+fn spec_chatview_030_an_agent_only_names_the_pull_request() {
+    let pull = json!({"repository": "nessalabs/nessa-agent", "number": 12});
+    let ask = |pull: &Value| json!({"kind": "checks", "checks": pull, "fallback": "Checks."});
+    assert!(matches!(checked(ask(&pull)), Ok(ViewWrite::Show(_))));
+    for (field, value) in [("title", json!("Fix")), ("passed", json!(14))] {
+        let mut told = pull.clone();
+        told[field] = value;
+        assert_eq!(
+            checked(ask(&told)).err().as_deref(),
+            Some("invalid_request")
+        );
+    }
+    let mut with_button = ask(&pull);
+    with_button["actions"] = json!([{"id": "merge", "label": "Merge", "answer": "Merge it."}]);
+    assert_eq!(checked(with_button).err().as_deref(), Some("view_action"));
 }

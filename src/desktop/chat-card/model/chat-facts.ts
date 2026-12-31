@@ -1,3 +1,4 @@
+import { pullFreshMs } from "../../../conversation"
 export interface ChatPull {
   readonly number: number
   readonly url: string
@@ -205,7 +206,7 @@ export function stepFacts(
   }
 }
 
-export const freshMs = { settled: 60_000, moving: 15_000, retry: 5_000 } as const
+export const freshMs = { ...pullFreshMs, retry: 5_000 } as const
 
 function moving(answer: PullAnswer | null): boolean {
   if (answer?.kind !== "found") return false

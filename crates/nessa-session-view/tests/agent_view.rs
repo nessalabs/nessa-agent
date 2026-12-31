@@ -170,3 +170,31 @@ fn spec_chatview_020_a_page_is_named_and_reads_back_as_itself() {
         Err(ViewRefusal::InvalidRequest)
     );
 }
+
+#[test]
+fn spec_chatview_030_a_pull_request_is_a_repository_and_a_number() {
+    let asked = |repository: &str, number: u64| {
+        json!({
+            "kind": "checks",
+            "checks": {"repository": repository, "number": number},
+            "fallback": "The checks of a pull request.",
+        })
+    };
+    let read = checked(asked("nessalabs/nessa-agent", MAX_PULL_NUMBER)).unwrap();
+    let again = checked(serde_json::to_value(&read).unwrap()).unwrap();
+    assert_eq!(read, again);
+    for (repository, number) in [
+        ("nessalabs", 1),
+        ("nessalabs/..", 1),
+        ("nessalabs/a/b", 1),
+        ("-a/b", 1),
+        ("a/b", 0),
+        ("a/b", MAX_PULL_NUMBER + 1),
+    ] {
+        assert_eq!(
+            checked(asked(repository, number)),
+            Err(ViewRefusal::Text),
+            "{repository} #{number}"
+        );
+    }
+}

@@ -1,3 +1,4 @@
+use nessa_types::github_repository::is_github_repository;
 use nessa_types::view_action::is_view_action_id;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -16,6 +17,7 @@ pub const MAX_TIMER_LABEL_CHARS: usize = 60;
 pub const MAX_TIMER_SECONDS: u64 = 24 * 60 * 60;
 pub const MAX_PAGE_BYTES: u64 = 256 * 1024;
 pub const PAGE_MEDIA_TYPE: &str = "text/html";
+pub const MAX_PULL_NUMBER: u64 = 9_007_199_254_740_991;
 pub const KEY_READY: &str = "ready";
 pub const KEY_NOT_NOW: &str = "not_now";
 
@@ -137,6 +139,13 @@ pub struct PageAsk {
     pub file: Option<PageFile>,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PullAsk {
+    pub repository: String,
+    pub number: u64,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ViewKind {
@@ -144,10 +153,17 @@ pub enum ViewKind {
     Timer,
     Key,
     Page,
+    Checks,
 }
 
 impl ViewKind {
-    pub const ALL: [Self; 4] = [Self::Message, Self::Timer, Self::Key, Self::Page];
+    pub const ALL: [Self; 5] = [
+        Self::Message,
+        Self::Timer,
+        Self::Key,
+        Self::Page,
+        Self::Checks,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -155,6 +171,7 @@ impl ViewKind {
             Self::Timer => "timer",
             Self::Key => "key",
             Self::Page => "page",
+            Self::Checks => "checks",
         }
     }
 }
@@ -187,6 +204,12 @@ pub struct ViewContent {
         skip_serializing_if = "Option::is_none"
     )]
     pub page: Option<PageAsk>,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub checks: Option<PullAsk>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<ViewAction>,
     pub fallback: String,
@@ -307,6 +330,12 @@ fn page_ask(page: PageAsk) -> Option<PageAsk> {
     })
 }
 
+fn pull_ask(pull: PullAsk) -> Option<PullAsk> {
+    let (owner, name) = pull.repository.split_once('/')?;
+    (is_github_repository(owner, name) && (1..=MAX_PULL_NUMBER).contains(&pull.number))
+        .then_some(pull)
+}
+
 pub fn asking_for_key(ask: KeyAsk) -> Result<ViewContent, ViewRefusal> {
     let KeyAsk { name, service, why } = key_ask(ask).ok_or(ViewRefusal::Text)?;
     let button = |id: &str, label: &str, answer: String| ViewAction {
@@ -319,6 +348,7 @@ pub fn asking_for_key(ask: KeyAsk) -> Result<ViewContent, ViewRefusal> {
         message: None,
         timer: None,
         page: None,
+        checks: None,
         actions: vec![
             button(
                 KEY_READY,
@@ -357,12 +387,14 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         ViewKind::Timer => content.timer.is_some(),
         ViewKind::Key => content.key.is_some(),
         ViewKind::Page => content.page.is_some(),
+        ViewKind::Checks => content.checks.is_some(),
     };
     let given = [
         content.message.is_some(),
         content.timer.is_some(),
         content.key.is_some(),
         content.page.is_some(),
+        content.checks.is_some(),
     ];
     if !named || given.into_iter().filter(|given| *given).count() != 1 {
         return Err(ViewRefusal::InvalidRequest);
@@ -371,7 +403,8 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
     let timer = said(content.timer, length)?;
     let key = said(content.key, key_ask)?;
     let page = said(content.page, page_ask)?;
-    if timer.is_some() && !content.actions.is_empty() {
+    let checks = said(content.checks, pull_ask)?;
+    if (timer.is_some() || checks.is_some()) && !content.actions.is_empty() {
         return Err(ViewRefusal::Action);
     }
     if content.actions.len() > MAX_VIEW_ACTIONS {
@@ -397,6 +430,7 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         timer,
         key,
         page,
+        checks,
         actions,
         fallback: line(&content.fallback, MAX_VIEW_FALLBACK_CHARS).ok_or(ViewRefusal::Fallback)?,
     })

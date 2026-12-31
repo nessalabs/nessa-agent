@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+import { act, StrictMode } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { createPullChecks } from "../application/pull-checks"
+import type { AgentView } from "../model/agent-view"
+import { pullFreshMs, type PullRead } from "../model/pull-checks"
+import { AgentViewCard } from "./agent-view"
+import { PullChecksProvider } from "./pull-checks-card"
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const running: PullRead = {
+  kind: "read",
+  pull: {
+    title: "Fix the export menu",
+    state: "open",
+    checks: "pending",
+    runs: [
+      { name: "Lint", status: "pass", detail: "Successful" },
+      { name: "Unit tests", status: "pending", detail: "Running" },
+    ],
+    everyCheckTold: true,
+  },
+}
+
+const view: AgentView = {
+  viewId: "view",
+  version: "1.0",
+  state: "open",
+  kind: "checks",
+  checks: { repository: "nessalabs/nessa-agent", number: 3 },
+  fallback: "The checks passed.",
+}
+
+let sights: { seen: (isIntersecting: boolean) => void }[] = []
+let host: HTMLDivElement
+let root: Root
+let visibility: DocumentVisibilityState = "visible"
+const read = vi.fn<() => Promise<PullRead>>()
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  sights = []
+  visibility = "visible"
+  read.mockReset().mockResolvedValue(running)
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(changed: IntersectionObserverCallback) {
+        sights.push({
+          seen: (isIntersecting) =>
+            changed(
+              [{ isIntersecting } as IntersectionObserverEntry],
+              this as unknown as IntersectionObserver,
+            ),
+        })
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility)
+  host = document.body.appendChild(document.createElement("div"))
+  root = createRoot(host)
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+const onScreen = async (isIntersecting: boolean) => {
+  await act(async () => sights.at(-1)?.seen(isIntersecting))
+  await pass(0)
+}
+const windowShows = async (state: DocumentVisibilityState) => {
+  visibility = state
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")))
+  await pass(0)
+}
+
+const start = Date.now()
+const show = (shown: AgentView = view) => {
+  const reads = {
+    checks: createPullChecks({
+      elapsed: () => Date.now() - start,
+      after: (ms, run) => {
+        const timer = setTimeout(run, ms)
+        return () => clearTimeout(timer)
+      },
+    }),
+    placeOf: () => ({ gateway: "here", read }),
+  }
+  return act(async () =>
+    root.render(
+      <StrictMode>
+        <PullChecksProvider value={reads}>
+          <AgentViewCard
+            view={shown}
+            sessionId="chat"
+            onPress={() => {}}
+            onTimer={async () => {}}
+          />
+        </PullChecksProvider>
+      </StrictMode>,
+    ),
+  )
+}
+
+it("reads while it is on screen in a window that shows (CHATVIEW-029)", async () => {
+  await show()
+  await pass(pullFreshMs.settled)
+  expect(read).not.toHaveBeenCalled()
+  expect(host.textContent).toContain("nessalabs/nessa-agent #3")
+  await onScreen(true)
+  expect(read).toHaveBeenCalledTimes(1)
+  expect(host.textContent).toContain("1 of 2 passed")
+  expect(host.textContent).toContain("Running Unit tests")
+  await windowShows("hidden")
+  await pass(pullFreshMs.settled)
+  expect(read).toHaveBeenCalledTimes(1)
+  await windowShows("visible")
+  expect(read).toHaveBeenCalledTimes(2)
+  await onScreen(false)
+  await pass(pullFreshMs.settled)
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
+it("reads nothing once the agent ended it (CHATVIEW-029)", async () => {
+  await show({ ...view, state: "ended" })
+  await onScreen(true)
+  await pass(pullFreshMs.settled)
+  expect(read).not.toHaveBeenCalled()
+  expect(host.textContent).toContain("The checks passed.")
+})
+
+it("says why, and nothing where the person may not read it (CHATVIEW-030)", async () => {
+  read.mockResolvedValue({ kind: "trouble", why: "signedOut" })
+  await show()
+  await onScreen(true)
+  expect(host.textContent).toContain("Connect GitHub in Settings")
+  read.mockResolvedValue({ kind: "notTheirs" })
+  await pass(pullFreshMs.settled)
+  expect(host.textContent).toBe("nessalabs/nessa-agent #3")
+  expect(host.querySelector("a")?.href).toBe(
+    "https://github.com/nessalabs/nessa-agent/pull/3",
+  )
+})

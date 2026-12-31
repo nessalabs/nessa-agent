@@ -95,6 +95,12 @@ Sources:
 - **CHATVIEW-028**: Keep on a page's card in the panel gives the page its own dot. The dot opens it at full height, starting afresh each time, with no buttons for the agent and no composer. Closing the dot removes the page from the panel, and the card offers Keep again. The shortcut that closes a tab only goes back to the chat.
   Required scenarios: keep-a-page-in-the-panel
   Tier: merge
+- **CHATVIEW-029** [model]: A card of a pull request asks for its checks only while it is on screen in a window that shows, one read at a time. It shows nothing that another GitHub sign-in read, and until the pull request is merged a card on screen always reads again.
+  Model rules: desktop-chat-pull-checks-card#StartsOnlyWhileSeen, desktop-chat-pull-checks-card#OneReadAtATime, desktop-chat-pull-checks-card#NeverGoesBack, desktop-chat-pull-checks-card#ShownIsOfThisSignIn, desktop-chat-pull-checks-card#NeverLeftWaiting
+- **CHATVIEW-030** [test]: An agent only names the pull request a card is about. Its title and its checks come from GitHub, so a card never says that checks passed because an agent wrote so. It gives a number only when every check was told. What cannot be read says why, and a person who may not read it sees only its name.
+- **CHATVIEW-031**: A card of a pull request counts its checks while one runs and is a small card once none does, in both windows. Pressing it opens the pull request.
+  Required scenarios: pull-checks-in-a-card
+  Tier: merge
 
 ## Plan
 
@@ -110,7 +116,8 @@ request that builds it.
 - [x] `draft` Editing the message before it is sent.
 - [x] `own-pages` The agent's own pages in both windows, and a panel that [comes back](../desktop/panel-page-watch.md) when one hangs.
 - [x] `keep` [Keep](../../../docs/state/services/gateway/kept-pages.md), which gives a page its own dot in the panel.
-- [ ] `more-views` PR checks, weather and flight, with shaders.
+- [x] `pull-checks` The [checks of a pull request](../../../docs/state/services/desktop/chat/watch-a-pull-requests-checks-in-its-card.md).
+- [ ] `more-views` Weather and flight, with shaders.
 
 ## Adversarial review
 

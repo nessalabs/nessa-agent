@@ -17,6 +17,7 @@ import { useMessageEdit } from "./message-edits"
 import { TimerCard } from "./timer-card"
 import { KeyAskCard } from "./key-ask"
 import { PageCard } from "./page-card"
+import { PullChecksCard } from "./pull-checks-card"
 import { ViewActions } from "./view-actions"
 import "./agent-view.css"
 
@@ -179,6 +180,8 @@ export function AgentViewCard({
       <TimerCard view={view} facts={view.timer} disabled={disabled} onTimer={onTimer} />
     )
   if (view.key) return <KeyAskCard view={view} ask={view.key} giving={giving} />
+  if (view.checks)
+    return <PullChecksCard view={view} pull={view.checks} sessionId={sessionId} />
   if (view.page?.file)
     return (
       <PageCard

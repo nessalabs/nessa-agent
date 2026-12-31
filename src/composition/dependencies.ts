@@ -1,5 +1,8 @@
 import { FOLLOW_RETRY_MS, gatewayEffects } from "../conversation/adapters/gateway/effects"
 import { gatewayKeptPages } from "../conversation/adapters/gateway/kept-pages"
+import { readPull } from "../conversation/adapters/gateway/pull-checks"
+import { createPullChecks, type ReadsPullChecks } from "../conversation"
+import { monotonicElapsed } from "../clock"
 import { followAgentChoices } from "../panel/adapters/agent-choices"
 import { createAttachmentResources } from "../panel/adapters/attachment-resources"
 import { sha256Digest } from "../conversation/adapters/browser/sha256"
@@ -85,9 +88,21 @@ export function createDependencies(
     neverListed,
     retryAfter,
   )
+  const readPullThere: ReturnType<ReadsPullChecks["placeOf"]>["read"] = async (pull) => {
+    const client = session.get()
+    if (!client) throw new Error("This window is not connected")
+    return readPull(client, pull)
+  }
   const followAgain = () =>
     new Promise<void>((resolve) => setTimeout(resolve, FOLLOW_RETRY_MS))
   return {
+    pullChecks: {
+      checks: createPullChecks({ elapsed: monotonicElapsed(), after: retryAfter }),
+      placeOf: () => {
+        const gateway = session.get()?.productSession.gatewayId ?? "none"
+        return { gateway, read: readPullThere }
+      },
+    },
     keptPages: gatewayKeptPages(() => session.get(), followAgain),
     followConversationChoices: followAgentChoices(
       () => session.get(),

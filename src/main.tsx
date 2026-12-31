@@ -18,6 +18,7 @@ import {
   createMessageEdits,
   HeldFilesProvider,
   MessageEditsProvider,
+  PullChecksProvider,
   type AgentPages,
   type LivePage,
 } from "./conversation"
@@ -178,13 +179,15 @@ void Promise.all([
     )
   return renderApplication(
     <AgentPagesProvider value={pages}>
-      {!hasNativeHost() && environment.conversation.backend === "local" ? (
-        <ClipboardProvider write={writeClipboardText}>
-          <BrowserApplication environment={environment} pages={pages} />
-        </ClipboardProvider>
-      ) : (
-        panel
-      )}
+      <PullChecksProvider value={dependencies.pullChecks}>
+        {!hasNativeHost() && environment.conversation.backend === "local" ? (
+          <ClipboardProvider write={writeClipboardText}>
+            <BrowserApplication environment={environment} pages={pages} />
+          </ClipboardProvider>
+        ) : (
+          panel
+        )}
+      </PullChecksProvider>
     </AgentPagesProvider>,
   )
 })

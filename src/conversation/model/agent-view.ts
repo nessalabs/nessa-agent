@@ -1,3 +1,4 @@
+import type { PullAsk } from "./pull-checks"
 import { clockOnClient, type TimerFacts, type ViewClock } from "./view-timer"
 
 export type AgentViewAction = { id: string; label: string; answer: string }
@@ -21,12 +22,13 @@ export type AgentView = {
   state: "open" | "answered" | "ended"
   pressed?: string
   words?: string
-  kind: "message" | "timer" | "key" | "page"
+  kind: "message" | "timer" | "key" | "page" | "checks"
   message?: MessageDraft
   timer?: TimerFacts
   clock?: ViewClock
   key?: KeyAsk
   page?: PageAsk
+  checks?: PullAsk
   actions?: AgentViewAction[]
   fallback: string
 }
