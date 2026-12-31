@@ -144,7 +144,7 @@ fn wait_for_the_new_window(app: &AppHandle, state: &PanelWatch) {
     while state.watch().is_replacing() {
         if nessa_timer::clock::os::now() > deadline {
             host_log::warn("the new panel window did not start; starting the panel again");
-            crate::startup::restart_nessa(app.clone());
+            crate::restart_with_teardown(app, "panel_watch");
             return;
         }
         nessa_timer::clock::os::sleep(Duration::from_millis(100));
