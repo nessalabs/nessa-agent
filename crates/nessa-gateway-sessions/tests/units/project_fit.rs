@@ -16,6 +16,7 @@ fn a_project(id: &str, folder: usize) -> Project {
         notes: String::new(),
         coordinator_session_id: None,
         coordinator_on: false,
+        own_branches: true,
         created_at_ms: 0,
         place: ProjectPlace {
             revision: 0,

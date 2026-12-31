@@ -404,6 +404,7 @@ async fn spec_sharedisk_005_a_choice_that_can_not_be_read() {
             chat: chat.clone(),
             folder: Some(world.project.clone()),
             base: Some(StartsFrom::ByItself),
+            about: None,
             who: "owner".into(),
         };
         let own = &own;

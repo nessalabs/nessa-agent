@@ -378,6 +378,13 @@
       "destructive": false
     },
     {
+      "name": "projects.setOwnBranches",
+      "params": "ProjectsSetOwnBranchesParams",
+      "grant": "projects.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "projects.setDefaults",
       "params": "ProjectsSetDefaultsParams",
       "grant": "projects.change",

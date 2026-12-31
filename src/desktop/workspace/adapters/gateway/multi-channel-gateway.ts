@@ -139,6 +139,14 @@ export function multiChannelGateway(backing: MultiGatewayChannelBacking): Channe
       return qualifyChannel(gateway.gatewayId, updated)
     },
 
+    async setOwnBranches(channelId, on, requestId) {
+      const { gatewayId, rawId } = parseQualifiedId(channelId)
+      const gateway = resolveGateway(gatewayId)
+      if (!gateway.channels.setOwnBranches) throw new ChannelCreationError("unavailable")
+      const updated = await gateway.channels.setOwnBranches(rawId, on, requestId)
+      return qualifyChannel(gateway.gatewayId, updated)
+    },
+
     async stepAgents(channelId) {
       const { gatewayId, rawId } = parseQualifiedId(channelId)
       const { channels } = resolveGateway(gatewayId)

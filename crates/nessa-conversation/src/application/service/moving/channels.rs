@@ -6,7 +6,8 @@ use crate::application::{
 };
 use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelParts, ChannelPath, ChannelPlace,
-    ChannelRequest, ChannelResources, ChannelTwin, Conversation, PlaceBox, MAX_CHANNELS_PER_OWNER,
+    ChannelRequest, ChannelResources, ChannelSwitch, ChannelTwin, Conversation, PlaceBox,
+    MAX_CHANNELS_PER_OWNER,
 };
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
@@ -47,9 +48,10 @@ pub trait ChannelStore: Send + Sync {
     ) -> ConversationFuture<'_, HashMap<ConversationId, ChannelId>>;
     fn forget(&self, conversation: &ConversationId) -> ConversationFuture<'_, ()>;
     fn remove(&self, channel: &ChannelId) -> ConversationFuture<'_, bool>;
-    fn set_coordinator_on(
+    fn set_switch(
         &self,
         channel: &ChannelId,
+        switch: ChannelSwitch,
         on: bool,
     ) -> ConversationFuture<'_, Option<Channel>>;
     fn set_defaults(
@@ -298,6 +300,14 @@ pub struct ChannelListing {
 
 const MAIN_AGENT: &str = "
 You are the main agent for this channel. Coordinate the user's work here. Use the nessa-agents MCP server: create_thread creates a separate Nessa thread and hands it its work as message, in one call; send_message gives a thread more work. Use those tools for channel delegation rather than the harness runtime’s built-in subagent or fork tools, which do not allocate Nessa workspaces. Child Nessa threads inherit this channel and run on this computer. Report what Nessa actually returned, naming each thread the way Nessa's own instructions say. You run only when there is work or a report to handle.
+";
+
+const THREADS_HAVE_BRANCHES: &str = "
+A thread you start here with create_thread may work in a folder of its own, on a Git branch of its own that begins at the last commit in your folder. Commit what it needs before you start it. Its work is not in your folder until you merge the branch it names in its report. Merge the ones you want.
+";
+
+const REPORTS_A_BRANCH: &str = "
+Another chat started this one. Commit your work on your branch, and name the branch when you report, so that chat can merge it.
 ";
 
 #[derive(Default)]
@@ -763,68 +773,6 @@ impl ConversationService {
             .map(|_| ())
     }
 
-    pub async fn set_channel_coordinator(
-        &self,
-        caller: &ConversationCaller,
-        id: &ChannelId,
-        on: bool,
-    ) -> Result<Channel, ChannelError> {
-        let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
-        if id.is_default() {
-            return Err(ChannelError::Forbidden);
-        }
-        let store = self.channel_store().ok_or(ChannelError::Forbidden)?;
-        let _switch = self.inner.moving.channel_switches.lock().await;
-        let current = match self
-            .channel_for_action(caller, id, AccessAction::ChannelSettings)
-            .await
-        {
-            Ok(found) => found,
-            Err(ConversationError::Unavailable) => return Err(ChannelError::Unavailable),
-            Err(ConversationError::ChannelNotFound) => return Err(ChannelError::Forbidden),
-            Err(error) => return Err(error.into()),
-        };
-        if current.coordinator_on() == on {
-            return Ok(current);
-        }
-        let operation = uuid::Uuid::new_v4().to_string();
-        let record = |outcome| SettingsAuditRecord {
-            operation_id: operation.clone(),
-            caller: caller.clone(),
-            change: SettingsChange::ChannelCoordinator {
-                channel: id.clone(),
-                before: current.coordinator_on(),
-                after: on,
-                coordinator: current.coordinator_id(),
-            },
-            outcome,
-        };
-        self.record_setting(record(SettingsOutcome::Requested))
-            .await
-            .map_err(|_| ChannelError::Unavailable)?;
-        let changed = match store.set_coordinator_on(id, on).await {
-            Ok(Some(changed)) => changed,
-            failed => {
-                if self
-                    .record_setting(record(SettingsOutcome::Failed))
-                    .await
-                    .is_err()
-                {
-                    tracing::warn!(channel_id = %id, "a failed coordinator switch was not recorded");
-                }
-                return Err(failed.map_or_else(ChannelError::from, |_| ChannelError::Forbidden));
-            }
-        };
-        self.record_setting(record(SettingsOutcome::Applied {
-            changed: true,
-            coordinator: Some(changed.coordinator_id()),
-        }))
-        .await
-        .map_err(|_| ChannelError::Unavailable)?;
-        tracing::info!(channel_id = %id, on, "channel coordinator switched");
-        Ok(changed)
-    }
-
     async fn channel_to_set(
         &self,
         caller: &ConversationCaller,
@@ -1239,10 +1187,14 @@ impl ConversationService {
         id: &ConversationId,
     ) -> Result<Option<AgentPlace>, ConversationError> {
         let place = self.project_place(id).await?;
-        Ok(match self.own_folder(id)? {
-            Some(folder) => Some(AgentPlace::own(folder, place)),
-            None => place,
-        })
+        let Some(folder) = self.own_folder(id)? else {
+            return Ok(place);
+        };
+        let mut place = AgentPlace::own(folder, place);
+        if self.has_a_branch_from_its_starter(id)? {
+            place.instructions.push_str(REPORTS_A_BRANCH);
+        }
+        Ok(Some(place))
     }
 
     async fn project_place(
@@ -1262,6 +1214,9 @@ impl ConversationService {
         let mut place = AgentPlace::of(&found);
         if *id == found.coordinator_id() {
             place.instructions.push_str(MAIN_AGENT);
+        }
+        if found.own_branches() {
+            place.instructions.push_str(THREADS_HAVE_BRANCHES);
         }
         Ok(Some(place))
     }

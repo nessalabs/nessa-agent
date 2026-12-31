@@ -4,6 +4,7 @@ use crate::application::{
     ConversationFuture, Environment, EnvironmentDeclaration, EnvironmentFuture, EnvironmentLease,
     PendingReport, ThreadReport, ThreadReportStore,
 };
+use crate::conversation_test_support::RecordingSettingsAudit;
 use crate::domain::Creation;
 use crate::infrastructure::{DurableOwnershipAudit, LocalThreadReports};
 use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, Resumption};

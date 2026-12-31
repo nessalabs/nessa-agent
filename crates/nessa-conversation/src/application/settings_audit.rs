@@ -10,6 +10,11 @@ pub enum SettingsChange {
     AppUntrust {
         server: String,
     },
+    OwnBranches {
+        channel: ChannelId,
+        before: bool,
+        after: bool,
+    },
     ChannelCoordinator {
         channel: ChannelId,
         before: bool,

@@ -273,6 +273,10 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   the page is on and which answer still counts, `application/found-databases.ts` knows which
   chats have one, on `src/desktop/application/chat-looks.ts`, `adapters/databases-gateway.ts` asks the gateway, and
   `workspace/ui/chat-views/chat-database.tsx` puts the page beside the chat.
+  The scorecard of a chat (CHATSCORE) is `src/desktop/scorecard/`, and nothing shows it yet:
+  `application/ports.ts` names what a gateway must answer, `model/latest.ts` owns which answer is
+  shown, `model/parts.ts` owns a list shown in parts, `ui/scorecard-row.tsx` is its row for
+  Chat details and `ui/scorecard-focus.tsx` the view that row opens.
   The requests of a project (APITEST) are `src/desktop/requests/`: `model/page.ts` owns each
   request's text, draft and answer, `model/to-send.ts` decides what is sent,
   `application/found-requests.ts` knows which chats have some, also from the ports that

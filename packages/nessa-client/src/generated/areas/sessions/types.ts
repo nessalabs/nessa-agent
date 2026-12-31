@@ -1230,6 +1230,8 @@ export interface SessionBase {
   branch?: string
   /** Whether the session gets its own copy of the repository. */
   ownCopy: boolean
+  /** What the session is for, such as the start of its first message. The new branch is named after its first plain words. It names nothing else, so a retry is not told apart by it. */
+  about?: string
 }
 /** Session ready for read and admission. */
 export interface SessionCreateResult {
@@ -3626,6 +3628,8 @@ export interface Project {
   coordinatorSessionId: string | null
   /** Whether the project's coordinator is on; a project starts with it on unless projects.create said otherwise. Off keeps coordinatorSessionId and its threads, but the project is not opened at that session; on again, the same session is its coordinator (projects.setCoordinator). */
   coordinatorOn: boolean
+  /** Whether a session an agent starts here works in a copy of its own, on a branch of its own; a project starts with it on. One with twinOf has it off, and turning it on there answers not_allowed. The copy is not made when the folder is not a Git repository, has work no commit has, or is too large: the session then works where the one that started it does. */
+  ownBranches: boolean
   /** Where the project's new sessions start, and its twins on Cloud Boxes. Only projects.setHome changes it. */
   place: ProjectPlace
   /** The root project this one is a twin of, as projects.create was told; null for any other project. */
@@ -3702,6 +3706,19 @@ export interface ProjectsSetCoordinatorParams {
 }
 /** The project as projects.setCoordinator left it. */
 export interface ProjectsSetCoordinatorResult {
+  project: Project
+}
+/** Choose whether a session an agent starts in this project works on a branch of its own (projects.setOwnBranches). It holds for sessions made from now; the others stay where they are. A project the caller may not change is refused not_allowed. */
+export interface ProjectsSetOwnBranchesParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The made project to change. */
+  projectId: string
+  /** Whether new threads get a branch of their own from now. */
+  on: boolean
+}
+/** The project as projects.setOwnBranches left it. */
+export interface ProjectsSetOwnBranchesResult {
   project: Project
 }
 /** Choose the agent and model a project's new sessions start on (projects.setDefaults). Sessions already made keep theirs. Only an agent the gateway offers and a model that agent admits are taken, and in a team's project only a model the team's key lists; anything else is refused invalid_request and nothing changes. A project the caller may not change is refused not_allowed. */

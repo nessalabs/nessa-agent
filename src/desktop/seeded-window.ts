@@ -206,7 +206,12 @@ function withCoordinators(index: WorkspaceIndex): WorkspaceIndex {
         )
       const coordinatorConversationId =
         channel.id === last || !newest ? `${channel.id}-coordinator` : newest.id
-      return { ...channel, coordinatorConversationId, coordinatorOn: true }
+      return {
+        ...channel,
+        coordinatorConversationId,
+        coordinatorOn: true,
+        ownBranches: true,
+      }
     }),
   }
 }

@@ -19,7 +19,7 @@ pub fn reset_older_stores(root: &Path) -> io::Result<bool> {
     remove_if_present(&aside)?;
     let found = [
         found(&root.join(METADATA_FILE), super::store::schema())?,
-        found(&root.join(CHANNELS_FILE), super::channels::schema())?,
+        found(&root.join(CHANNELS_FILE), super::channels_schema::schema())?,
     ];
     if found.contains(&Found::Newer) || !found.contains(&Found::Older) {
         return Ok(false);

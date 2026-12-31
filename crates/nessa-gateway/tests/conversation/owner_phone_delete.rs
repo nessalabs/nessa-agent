@@ -91,6 +91,8 @@ async fn someone_elses_chat(
                 fork: false,
                 side_of: None,
                 effort: None,
+                about: None,
+                is_placed: false,
                 starts_with: None,
             },
         )

@@ -6,6 +6,7 @@ use nessa_away::{
     },
     infrastructure::{FileCopyRecords, GitWorktrees},
 };
+use nessa_conversation::domain::BranchWords;
 use nessa_timer::clock;
 use std::{
     path::{Path, PathBuf},
@@ -49,6 +50,7 @@ impl Project {
             chat: CHAT.into(),
             folder,
             base: Some(StartsFrom::ByItself),
+            about: None,
             who: "owner".into(),
         };
         self.own.start(ask).await?;
@@ -58,6 +60,21 @@ impl Project {
     async fn starts(&self) -> Option<PathBuf> {
         let folder = Some(self.world.project.clone());
         self.starts_in(folder).await.unwrap()
+    }
+
+    async fn branch_for(&self, chat: &str, about: Option<&str>) -> String {
+        let ask = AskForStart {
+            chat: chat.into(),
+            folder: Some(self.world.project.clone()),
+            base: Some(StartsFrom::ByItself),
+            about: about.and_then(BranchWords::of).map(|it| it.as_str().into()),
+            who: "owner".into(),
+        };
+        self.own.start(ask).await.unwrap();
+        let folder = self.own.folder(chat).unwrap().unwrap();
+        git(&folder, &["branch", "--show-current"])
+            .trim()
+            .to_owned()
     }
 
     fn git(&self, args: &[&str]) -> String {
@@ -273,4 +290,102 @@ async fn spec_chatbase_010_a_branch_that_moves_after_the_look() {
     let copy = project.starts_in(Some(app)).await.unwrap().unwrap();
     assert_eq!(project.git(&["ls-tree", "-r", "main"]), "");
     assert_eq!(read(&copy, "a.txt"), "one\n");
+}
+
+#[tokio::test]
+async fn spec_threadbranch_001_from_the_starters_last_commit() {
+    let project = Project::new();
+    let first = project.starts().await.unwrap();
+    std::fs::write(first.join("mine.txt"), "mine\n").unwrap();
+    git(&first, &["add", "."]);
+    git(&first, &["commit", "-qm", "Mine"]);
+    let ask = |chat: &str| AskForStart {
+        chat: chat.into(),
+        folder: Some(first.clone()),
+        base: Some(StartsFrom::ByItself),
+        about: None,
+        who: "owner".into(),
+    };
+    let chat = "99999999-2222-4333-8444-777777777777";
+    project.own.start(ask(chat)).await.unwrap();
+    let below = project.own.folder(chat).unwrap().unwrap();
+    assert_ne!(below, first);
+    assert_eq!(read(&below, "mine.txt"), "mine\n");
+    let stands = project.own.work(chat).await.unwrap().unwrap();
+    assert_eq!(stands.into, format!("nessa/chat-{CHAT}"));
+    std::fs::write(first.join("open.txt"), "open\n").unwrap();
+    let shares = "99999999-2222-4333-8444-888888888888";
+    project.own.start(ask(shares)).await.unwrap();
+    assert_eq!(project.own.folder(shares).unwrap(), None);
+}
+
+#[tokio::test]
+async fn spec_threadbranch_001_an_unreadable_record_keeps_the_folder() {
+    let project = Project::new();
+    let first = project.starts().await.unwrap();
+    let records = project.world.dir.path().join("own/records");
+    let of_first = std::fs::read_dir(&records)
+        .unwrap()
+        .map(|each| each.unwrap().path())
+        .find(|path| path.to_str().unwrap().contains(CHAT))
+        .unwrap();
+    std::fs::write(of_first, "{").unwrap();
+    let chat = "99999999-2222-4333-8444-777777777777";
+    let ask = AskForStart {
+        chat: chat.into(),
+        folder: Some(first),
+        base: Some(StartsFrom::ByItself),
+        about: None,
+        who: "owner".into(),
+    };
+    project.own.start(ask).await.unwrap();
+    assert_eq!(project.own.folder(chat).unwrap(), None);
+}
+
+#[tokio::test]
+async fn spec_threadbranch_005_a_name_from_the_first_words() {
+    let project = Project::new();
+    let about = Some("Fix the login button, please and thanks");
+    let branch = project.branch_for(CHAT, about).await;
+    assert_eq!(branch, "nessa/fix-the-login-button-please-99999999");
+}
+
+#[tokio::test]
+async fn spec_threadbranch_005_no_words_to_use() {
+    let project = Project::new();
+    let branch = project.branch_for(CHAT, Some("修正 登录 42")).await;
+    assert_eq!(branch, format!("nessa/chat-{CHAT}"));
+}
+
+#[test]
+fn spec_threadbranch_005_nothing_that_could_be_a_secret() {
+    for (text, words) in [
+        ("use sk-abc123 here", Some("use-here")),
+        ("open /home/sam/notes now", Some("open-now")),
+        ("open /home/sam/keys now", None),
+        ("mail sam@example.com", Some("mail")),
+        ("token abcdefghijklmnop", None),
+        ("Set db-password to letmein", None),
+        ("**password** letmein", None),
+        ("`DB_PASSWORD` letmein", None),
+        ("the pwd is letmein", None),
+        ("dbPassword=x is letmein", None),
+        ("my pin is hunter", None),
+        ("accessToken is hunter", None),
+        ("my aws keys are hunter", None),
+        ("AWSKey hunter", None),
+        ("awsKey hunter", None),
+        ("the passkeys are hunter", None),
+        ("the api-key is hunter", None),
+        ("**Fix** the `login`", Some("fix-the-login")),
+        ("open the keyboard", Some("open-the-keyboard")),
+        ("rm --force ../x", Some("rm")),
+        ("a.b c/d 7", None),
+        ("the password: is swordfish", None),
+        ("My passphrase is correct horse", None),
+        ("", None),
+    ] {
+        let named = BranchWords::of(text);
+        assert_eq!(named.as_ref().map(BranchWords::as_str), words, "{text}");
+    }
 }

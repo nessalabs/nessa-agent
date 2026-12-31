@@ -302,6 +302,8 @@ pub struct RequestedConversation {
     pub fork: bool,
     pub side_of: Option<ConversationId>,
     pub base: Option<crate::application::Base>,
+    pub is_placed: bool,
+    pub about: Option<crate::domain::BranchWords>,
     pub starts_with: Option<crate::application::AskedStart>,
 }
 

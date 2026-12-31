@@ -6,7 +6,7 @@ use nessa_conversation::application::{
 };
 use nessa_conversation::domain::{
     Channel, ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPlace, ChannelRequest,
-    ChannelResources, ChannelTwin, PlaceBox, TwinOf,
+    ChannelResources, ChannelSwitch, ChannelTwin, PlaceBox, TwinOf,
 };
 use nessa_product_values::shapes::ProjectErrorCode as Code;
 use nessa_product_values::Applied;
@@ -193,17 +193,19 @@ async fn settings_are_changed_by_its_owner(harness: &dyn ProjectsHarness) {
     let model = |name: &str| ConversationModelId::new(name).expect("a model");
 
     let forbidden = Code::NotAllowed;
-    let off = kept.set_coordinator(&stranger.who, id, false).await;
-    assert_eq!(off, refused(forbidden));
     let changed = kept.set_defaults(&stranger.who, id, offered_agent(), model(OFFERED_MODEL));
     assert_eq!(changed.await, refused(forbidden));
     let moved = kept.set_home(&stranger.who, id, 0, None).await;
     assert_eq!(moved, refused(forbidden));
 
-    for on in [false, false, true] {
-        let set = kept.set_coordinator(&keeper.who, id, on).await;
-        let (set, place) = as_made(set.expect("sets"));
-        assert_eq!((set.coordinator_on(), place), (on, ChannelPlace::here()));
+    for switch in [ChannelSwitch::Coordinator, ChannelSwitch::OwnBranches] {
+        let off = kept.set_switch(&stranger.who, id, switch, false).await;
+        assert_eq!(off, refused(forbidden));
+        for on in [false, false, true] {
+            let set = kept.set_switch(&keeper.who, id, switch, on).await;
+            let (set, place) = as_made(set.expect("sets"));
+            assert_eq!((set.switched(switch), place), (on, ChannelPlace::here()));
+        }
     }
     let set = kept.set_defaults(&keeper.who, id, offered_agent(), model(OFFERED_MODEL));
     let (set, _) = as_made(set.await.expect("sets"));
@@ -221,8 +223,10 @@ async fn no_project_has_no_settings(harness: &dyn ProjectsHarness) {
     let none = ChannelId::default_channel();
     let kept = harness.kept();
     let forbidden = Code::NotAllowed;
-    let set = kept.set_coordinator(&keeper.who, &none, false).await;
-    assert_eq!(set, refused(forbidden));
+    for switch in [ChannelSwitch::Coordinator, ChannelSwitch::OwnBranches] {
+        let set = kept.set_switch(&keeper.who, &none, switch, false).await;
+        assert_eq!(set, refused(forbidden));
+    }
     let moved = kept.set_home(&keeper.who, &none, 0, None).await;
     assert_eq!(moved, refused(forbidden));
     let icon = kept.icon(&keeper.who, &none, |_| None).await;

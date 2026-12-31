@@ -68,8 +68,9 @@ does taking more than 30 seconds for either. Only a worktree that a try left beh
 that can't be cleared, or a record of one that can't be read, does: the chat could
 otherwise open beside a worktree that is half gone.
 
-A project's Coordinator isn't asked about. It lives as long as the project, so it and the
-threads it starts work in the project's folder.
+A project's Coordinator isn't asked about. It lives as long as the project, so it works in
+the project's folder. A thread it starts can get a worktree
+([thread places](thread-places.md)).
 
 ## Rules
 

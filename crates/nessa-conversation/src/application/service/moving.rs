@@ -1,4 +1,5 @@
 pub(super) mod arriving;
+mod channel_switches;
 pub(super) mod channels;
 pub(super) mod folder_copies;
 pub(super) mod group_owners;

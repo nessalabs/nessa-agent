@@ -549,6 +549,15 @@
         }
       ]
     },
+    "projects.setOwnBranches": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        {
+          "group": "reachingAProject"
+        }
+      ]
+    },
     "projects.setDefaults": {
       "changes": true,
       "repeat": "once",

@@ -1,4 +1,5 @@
 use super::{background_tasks::BackgroundRunner, ChatSetups, ConversationError, EnvironmentFuture};
+use crate::domain::BranchWords;
 use nessa_conversation_core::ConversationId;
 use std::{path::PathBuf, sync::Arc};
 
@@ -13,6 +14,7 @@ pub struct AskForBase {
     pub chat: ConversationId,
     pub folder: Option<PathBuf>,
     pub base: Option<Base>,
+    pub about: Option<BranchWords>,
     pub initiator: String,
 }
 

@@ -55,11 +55,16 @@ const hostScreenLimits = {
   },
 }
 
+const onlyOnMacos = '#[cfg(any(test, target_os = "macos"))]\n'
+
+const hostGates = new Map([["MAX_FIELD_NAME_CHARS", onlyOnMacos]])
+
 export const screenLimitsRust = (schema) => limitsRust(schema, screenLimits)
 
-export const hostScreenLimitsRust = (schema) => limitsRust(schema, hostScreenLimits)
+export const hostScreenLimitsRust = (schema) =>
+  limitsRust(schema, hostScreenLimits, hostGates)
 
-function limitsRust(schema, all) {
+function limitsRust(schema, all, gates = new Map()) {
   const bound = (path) => {
     const [shape, ...parts] = path.split("/")
     const found = parts.reduce((at, part) => at?.[part], schema.$defs[shape]?.properties)
@@ -71,7 +76,7 @@ function limitsRust(schema, all) {
       const [first, ...others] = paths.map(bound)
       if (others.some((other) => other !== first))
         throw new Error(`The screen's limits for ${name} disagree: ${paths.join(", ")}`)
-      return `pub const ${name}: ${type} = ${first};\n`
+      return `${gates.get(name) ?? ""}pub const ${name}: ${type} = ${first};\n`
     }),
   )
   return limits.join("")

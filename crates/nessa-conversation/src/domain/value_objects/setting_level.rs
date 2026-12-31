@@ -32,6 +32,7 @@ pub enum Setting {
     UsageLimitAutoContinue,
     McpServers,
     ChannelCoordinator,
+    OwnBranches,
     ChannelPlacement,
     Devices,
     CloudRuntime,
@@ -48,13 +49,14 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::ReplyStyle,
         Self::StepAgents,
         Self::Model,
         Self::UsageLimitAutoContinue,
         Self::McpServers,
         Self::ChannelCoordinator,
+        Self::OwnBranches,
         Self::ChannelPlacement,
         Self::Devices,
         Self::CloudRuntime,
@@ -77,6 +79,7 @@ impl Setting {
             }
             Self::McpServers
             | Self::ChannelCoordinator
+            | Self::OwnBranches
             | Self::ChannelPlacement
             | Self::Devices
             | Self::CloudRuntime => SettingLevel::AgentFills,
@@ -100,6 +103,7 @@ impl Setting {
             Self::UsageLimitAutoContinue => "usage_limit_auto_continue",
             Self::McpServers => "mcp_servers",
             Self::ChannelCoordinator => "channel_coordinator",
+            Self::OwnBranches => "own_branches",
             Self::ChannelPlacement => "channel_placement",
             Self::Devices => "devices",
             Self::CloudRuntime => "cloud_runtime",

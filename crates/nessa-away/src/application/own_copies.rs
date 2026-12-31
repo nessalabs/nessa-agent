@@ -17,7 +17,7 @@ use crate::domain::{own_branch_of, AwayError, AwayEvent, OwnCopy};
 use nessa_timer::clock;
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock, PoisonError},
     time::Duration,
 };
@@ -29,6 +29,7 @@ pub struct AskForStart {
     pub chat: String,
     pub folder: Option<PathBuf>,
     pub base: Option<StartsFrom>,
+    pub about: Option<String>,
     pub who: String,
 }
 
@@ -127,11 +128,11 @@ impl OwnCopies {
         let lock = self.locks.of(&ask.chat);
         let _held = lock.lock().await;
         self.ends_as_kept(&ask.chat)?;
-        let Some(base) = ask.base else {
+        let Some(base) = ask.base.clone() else {
             return Ok(self.has_no_copy(&ask.chat, &ask.who).await?);
         };
         let StartsFrom::Branch { branch, own_copy } = base else {
-            return self.starts_by_itself(ask.chat, ask.folder, ask.who).await;
+            return self.starts_by_itself(ask).await;
         };
         let folder = ask.folder.as_deref().ok_or(NotStarted::NotARepository)?;
         let project = self.worktrees.project(folder).await?;
@@ -148,7 +149,7 @@ impl OwnCopies {
             }
             return Ok(self.has_no_copy(&ask.chat, &ask.who).await?);
         }
-        let copy = self.copy_for(ask.chat, project, branch, ask.who);
+        let copy = self.copy_for(&ask, project, branch).await?;
         if let Some(mut kept) = self.records.read(&copy.chat)? {
             let is_the_same = kept.project == copy.project && kept.from == copy.from;
             if kept.is_made && is_the_same && self.worktrees.is_there(&kept.folder).await? {
@@ -169,24 +170,48 @@ impl OwnCopies {
         self.make(copy, &tip, None).await
     }
 
-    fn copy_for(&self, chat: String, project: Project, from: String, who: String) -> OwnCopy {
-        OwnCopy {
-            project: project.root,
+    async fn copy_for(
+        &self,
+        ask: &AskForStart,
+        project: Project,
+        from: String,
+    ) -> Result<OwnCopy, AwayError> {
+        let chat = ask.chat.clone();
+        let (root, begun_in) = match self.project_of(&project.root).await? {
+            Some(lasting) => (lasting, Some(project.root)),
+            None => (project.root, None),
+        };
+        Ok(OwnCopy {
+            project: root,
+            begun_in,
             within: project.within,
             from,
-            branch: own_branch_of(&chat),
+            branch: own_branch_of(&chat, ask.about.as_deref()),
             folder: self.root.join(&chat),
-            made_by: who,
+            made_by: ask.who.clone(),
             is_made: false,
             steps: Vec::new(),
             chat,
-        }
+        })
+    }
+
+    async fn project_of(&self, root: &Path) -> Result<Option<PathBuf>, AwayError> {
+        let among_copies = root.parent().and_then(Path::file_name) == self.root.file_name();
+        let named = root.file_name().and_then(|name| name.to_str());
+        let Some(chat) = named.filter(|_| among_copies) else {
+            return Ok(None);
+        };
+        let Some(copy) = self.of(chat)? else {
+            return Ok(None);
+        };
+        let there = self.worktrees.project(&copy.folder).await?;
+        Ok((there.root == root).then_some(copy.project))
     }
 
     async fn has_no_copy(&self, chat: &str, who: &str) -> Result<(), AwayError> {
         match self.records.read(chat)? {
             Some(kept) => {
-                let cause = "the chat works in its project's folder";
+                let cause = "no worktree is asked for now";
                 self.make_way(&kept, cause, who).await
             }
             None => Ok(()),

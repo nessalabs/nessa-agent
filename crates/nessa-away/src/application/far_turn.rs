@@ -209,6 +209,12 @@ impl Aways {
             .to_owned();
         self.ask(
             hand,
+            "projects.setOwnBranches",
+            json!({ "projectId": channel, "requestId": conversation, "on": false }),
+        )
+        .await?;
+        self.ask(
+            hand,
             "sessions.create",
             json!({
                 "sessionId": conversation,

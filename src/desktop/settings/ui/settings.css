@@ -12,6 +12,8 @@
   --settings-margin: 32px;
   --settings-column-w: min(var(--settings-column), 100cqw - 2 * var(--settings-margin));
   --settings-arrive: 220ms;
+  --settings-focus-outline: 2px solid var(--desktop-focus-ring);
+  --settings-focus-offset: 2px;
 }
 
 .settings {
@@ -26,11 +28,6 @@
   line-height: 1.4;
   letter-spacing: -0.005em;
   outline: none;
-}
-
-.settings {
-  --settings-focus-outline: 2px solid var(--desktop-focus-ring);
-  --settings-focus-offset: 2px;
 }
 
 :where(.settings)
