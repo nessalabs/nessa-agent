@@ -1,11 +1,13 @@
+use async_trait::async_trait;
 use nessa_auth_ports::domain::{AppNamespace, OrganizationId};
 use nessa_docs::{
     application::{
-        AccessAsk, CellRouteError, CellWorker, DocCheckpoints, DocMerge, DocPorts, LiveDocs, Piece,
+        AccessAsk, CellRouteError, CellWorker, DocCheckpoints, DocLeases, DocMerge, DocPorts,
+        DocVersions, LiveDocs, Piece,
     },
     domain::{
-        Author, AuthorKind, Caller, CheckpointPolicy, DocId, DocRefusal, PersonId, WorkerId,
-        WriterId,
+        Author, AuthorKind, Caller, CheckpointPolicy, DocId, DocLeaseGrant, DocRefusal, LeaseEpoch,
+        LeaseRefusal, PersonId, WorkerId, WriterId,
     },
     infrastructure::{LocalDocCheckpoints, YrsMerge},
     stand_ins::{
@@ -14,7 +16,11 @@ use nessa_docs::{
     },
 };
 use nessa_docs_core::edits::Splice;
-use std::sync::Arc;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
+use std::time::Duration;
 use tempfile::tempdir;
 
 fn caller(person: &str) -> Caller {
@@ -260,4 +266,179 @@ async fn live_docs_local_disk_checkpoints_compact_prune_and_recover() {
     let dir = tempdir().unwrap();
     let checkpoints: Arc<dyn DocCheckpoints> = Arc::new(LocalDocCheckpoints::new(dir.path()));
     assert_live_docs_checkpoint_compact_and_recover(checkpoints, "doc-local-cp").await;
+}
+
+struct FlakyReleaseLeases {
+    inner: MemoryDocLeases,
+    fail_release: AtomicBool,
+}
+
+#[async_trait]
+impl DocLeases for FlakyReleaseLeases {
+    async fn acquire(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        now_ms: u64,
+        ttl_ms: u64,
+    ) -> Result<DocLeaseGrant, LeaseRefusal> {
+        self.inner.acquire(doc, worker, now_ms, ttl_ms).await
+    }
+
+    async fn renew(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        epoch: LeaseEpoch,
+        now_ms: u64,
+        ttl_ms: u64,
+    ) -> Result<DocLeaseGrant, LeaseRefusal> {
+        self.inner.renew(doc, worker, epoch, now_ms, ttl_ms).await
+    }
+
+    async fn release(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        epoch: LeaseEpoch,
+    ) -> Result<(), LeaseRefusal> {
+        if self.fail_release.load(Ordering::SeqCst) {
+            return Err(LeaseRefusal::Unavailable("transient db failure".into()));
+        }
+        self.inner.release(doc, worker, epoch).await
+    }
+
+    async fn verify(
+        &self,
+        doc: &DocId,
+        worker: &WorkerId,
+        epoch: LeaseEpoch,
+        now_ms: u64,
+    ) -> Result<(), LeaseRefusal> {
+        self.inner.verify(doc, worker, epoch, now_ms).await
+    }
+}
+
+#[tokio::test]
+async fn live_docs_failed_release_retries_release_instead_of_renewing_abandoned_lease() {
+    let doc = DocId::new("doc-flaky-release");
+    let ana = PersonId::new("ana");
+    let log = Arc::new(MemoryDocLog::default());
+    let versions = Arc::new(MemoryVersions::new(200));
+    versions.publish(&doc, "initial");
+    let access = Arc::new(MemoryAccess::default());
+    access.allow(&doc, &ana, Some(AccessAsk::Write));
+    let clock = Arc::new(ManualClock::default());
+    let leases = Arc::new(FlakyReleaseLeases {
+        inner: MemoryDocLeases::new(),
+        fail_release: AtomicBool::new(false),
+    });
+
+    let worker_a = Arc::new(
+        CellWorker::new(
+            WorkerId::new("pod-a").unwrap(),
+            0,
+            1,
+            10_000,
+            leases.clone(),
+            clock.clone(),
+        )
+        .unwrap(),
+    );
+    let worker_b = Arc::new(
+        CellWorker::new(
+            WorkerId::new("pod-b").unwrap(),
+            0,
+            1,
+            10_000,
+            leases.clone(),
+            clock.clone(),
+        )
+        .unwrap(),
+    );
+
+    let docs_a = Arc::new(
+        LiveDocs::new(ports(log, versions, access, clock.clone()))
+            .with_cell_worker(worker_a.clone()),
+    );
+
+    let joined = docs_a.join(&doc, caller("ana"), None).await.unwrap();
+    assert_eq!(worker_a.held_count(), 1);
+
+    leases.fail_release.store(true, Ordering::SeqCst);
+    docs_a.leave(&joined.live).await;
+    assert_eq!(worker_a.held_count(), 0);
+    assert!(matches!(
+        worker_b.claim_room(&doc).await,
+        Err(CellRouteError::HeldByOther { .. })
+    ));
+
+    let (renewed, evicted) = worker_a.renew_all_with_epochs().await;
+    assert_eq!(renewed, 0);
+    assert!(evicted.is_empty());
+
+    leases.fail_release.store(false, Ordering::SeqCst);
+    let (renewed, evicted) = worker_a.renew_all_with_epochs().await;
+    assert_eq!(renewed, 0);
+    assert!(evicted.is_empty());
+
+    assert!(worker_b.claim_room(&doc).await.is_ok());
+}
+
+#[tokio::test(start_paused = true)]
+async fn live_docs_evict_room_schedules_unsettled_recovery_for_unversioned_edits() {
+    let doc = DocId::new("doc-evict-recover");
+    let ana = PersonId::new("ana");
+    let log = Arc::new(MemoryDocLog::default());
+    let versions = Arc::new(MemoryVersions::new(200));
+    versions.publish(&doc, "seed");
+    let access = Arc::new(MemoryAccess::default());
+    access.allow(&doc, &ana, Some(AccessAsk::Write));
+    let clock = Arc::new(ManualClock::default());
+    let leases = Arc::new(MemoryDocLeases::new());
+
+    let worker = Arc::new(
+        CellWorker::new(
+            WorkerId::new("pod-a").unwrap(),
+            0,
+            1,
+            10_000,
+            leases,
+            clock.clone(),
+        )
+        .unwrap(),
+    );
+    let docs = Arc::new(
+        LiveDocs::new(ports(log, versions.clone(), access, clock.clone()))
+            .with_cell_worker(worker.clone()),
+    );
+
+    let joined = docs.join(&doc, caller("ana"), None).await.unwrap();
+    let epoch = worker.verify_held(&doc).await.unwrap();
+    let mut local = YrsMerge.open(joined.live.writer).unwrap();
+    local.merge(&joined.change).unwrap();
+    let delta = local
+        .splice(&[Splice {
+            at: 4,
+            delete: 0,
+            insert: " saved".into(),
+        }])
+        .unwrap()
+        .unwrap();
+    let piece = Piece {
+        at: 0,
+        data: &delta,
+        more: false,
+    };
+    assert!(docs.change(&joined.live, piece).await.unwrap().is_some());
+    assert_eq!(versions.newest(&doc).await.unwrap().text, "seed");
+
+    docs.evict_room_if_epoch(&doc, epoch).await;
+    assert_eq!(worker.held_count(), 0);
+
+    nessa_timer::clock::sleep(Duration::from_secs(61)).await;
+    clock.advance(61_000);
+    docs.tick().await;
+
+    assert_eq!(versions.newest(&doc).await.unwrap().text, "seed saved");
 }

@@ -211,19 +211,17 @@ impl LiveDocs {
             return;
         };
         let mut session = slot.session.lock().await;
-        if let Some(want) = expected {
-            if session
-                .as_ref()
-                .is_none_or(|open| open.lease_epoch() != Some(want))
-            {
-                return;
-            }
+        if expected
+            .is_some_and(|want| session.as_ref().and_then(Session::lease_epoch) != Some(want))
+        {
+            return;
         }
-        let epoch = session.take().and_then(|mut open| {
-            let epoch = open.lease_epoch();
-            open.end(ConnectionEnd::Reload);
-            epoch
-        });
+        let Some(mut open) = session.take() else {
+            return;
+        };
+        let epoch = open.lease_epoch();
+        open.end(ConnectionEnd::Reload);
+        slot.look_again(true);
         self.runtime
             .release_room_epoch(doc, expected.or(epoch))
             .await;
