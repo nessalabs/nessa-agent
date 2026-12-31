@@ -881,9 +881,7 @@ pub(super) async fn product_state(
                     policy: policy.clone(),
                     clock: Arc::new(SystemClock),
                 },
-                builders_store: leader
-                    .sql(&super::leader::PAGE_BUILDERS)
-                    .map(|opened| opened.store),
+                stores: super::pages::Stores::from_leader(leader),
                 #[cfg(unix)]
                 shared_account: Some(cloud.account.clone()),
             });
@@ -1934,7 +1932,7 @@ struct ConversationPagesSettings {
     accounts: Arc<nessa_gateway_cloud::nessa_cloud::publish::SignedInAccounts>,
     pages_url: url::Url,
     approvers: Approvers,
-    builders_store: Option<nessa_data::SqlStore>,
+    stores: super::pages::Stores,
     #[cfg(unix)]
     shared_account: Option<super::cloud_account::CloudAccount>,
 }
@@ -2962,7 +2960,7 @@ async fn conversations(
                                 accounts: pages.accounts,
                                 pages_url: pages.pages_url,
                                 artifacts: chat_artifacts.clone(),
-                                builders_store: pages.builders_store,
+                                stores: pages.stores,
                                 approvers: pages.approvers,
                                 signed_in: pages_signed_in,
                             },

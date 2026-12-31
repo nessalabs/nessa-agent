@@ -4521,6 +4521,7 @@ dependencies = [
  "nessa-timer",
  "tempfile",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -7075,6 +7076,7 @@ dependencies = [
  "nessa-cloud-contract",
  "nessa-data",
  "nessa-local-storage",
+ "nessa-postgres",
  "nessa-publish",
  "nessa-publish-core",
  "nessa-telemetry",

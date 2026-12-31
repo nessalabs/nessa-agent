@@ -8,7 +8,6 @@ use nessa_builders::{
     infrastructure::{DurableBuildersAudit, SqlReleaseRecords, UnixMilliseconds, WirePages},
 };
 use nessa_conversation::application::AgentPages;
-use nessa_data::SqlStore;
 use nessa_gateway_cloud::nessa_cloud::{
     builders::{ArtifactShelf, BuildersGate, PublishedReleases},
     publish::{
@@ -19,13 +18,13 @@ use nessa_gateway_cloud::nessa_cloud::{
 use nessa_gateway_cloud::{PageBuilding, SignedInBuilding};
 use nessa_publish::{
     application::{AccountProblem, Ledger, Pages, SharedContent, World},
-    infrastructure::SqliteLedger,
+    infrastructure::{SqlLedger, SqliteLedger},
 };
 use nessa_sdk::sessions::PublishedFile;
 use url::Url;
 
 use super::super::local_auth::SystemClock;
-use super::Composed;
+use super::{Composed, Stores};
 
 pub(in super::super) struct Inputs<'a> {
     pub(in super::super) directory: &'a Path,
@@ -33,7 +32,7 @@ pub(in super::super) struct Inputs<'a> {
     pub(in super::super) pages_url: Url,
     pub(in super::super) artifacts: Arc<nessa_chat_artifacts::ChatArtifacts>,
     pub(in super::super) approvers: Approvers,
-    pub(in super::super) builders_store: Option<SqlStore>,
+    pub(in super::super) stores: Stores,
     pub(in super::super) signed_in: Option<Arc<SignedIn>>,
 }
 
@@ -47,22 +46,27 @@ pub(in super::super) fn compose(
         pages_url,
         artifacts,
         approvers,
-        builders_store,
+        stores,
         signed_in,
     } = inputs;
-    let folder = directory.join("pages");
-    if let Err(error) = nessa_local_storage::create_directory(&folder) {
-        tracing::error!(%error, "publishing is off this run: its folder could not be made");
-        return None;
-    }
-    let ledger = match SqliteLedger::open(&folder.join("pages.sqlite3")) {
-        Ok(ledger) => Arc::new(ledger),
-        Err(error) => {
-            tracing::error!(
-                ?error,
-                "publishing is off this run: its records could not be opened"
-            );
-            return None;
+    let ledger: Arc<dyn Ledger> = match stores.pages {
+        Some(store) => Arc::new(SqlLedger::new(store)),
+        None => {
+            let folder = directory.join("pages");
+            if let Err(error) = nessa_local_storage::create_directory(&folder) {
+                tracing::error!(%error, "publishing is off this run: its folder could not be made");
+                return None;
+            }
+            match SqliteLedger::open(&folder.join("pages.sqlite3")) {
+                Ok(ledger) => Arc::new(ledger),
+                Err(error) => {
+                    tracing::error!(
+                        ?error,
+                        "publishing is off this run: its records could not be opened"
+                    );
+                    return None;
+                }
+            }
         }
     };
     let gate = Arc::new(BuildersGate::default());
@@ -92,7 +96,7 @@ pub(in super::super) fn compose(
         approvers,
         pages_url.clone(),
     ));
-    let builders = builders_store.map(|store| {
+    let builders = stores.builders.map(|store| {
         let records = Arc::new(SqlReleaseRecords::new(store));
         let now: UnixMilliseconds = Arc::new(|| SystemClock.unix_milliseconds());
         let nobodys = Arc::new(pages.signed_in_as(Err(AccountProblem::NotConnected)));

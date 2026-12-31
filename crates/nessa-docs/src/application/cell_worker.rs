@@ -238,6 +238,49 @@ impl CellWorker {
         (renewed, evicted)
     }
 
+    pub async fn release_room(&self, doc: &DocId) -> Result<(), CellRouteError> {
+        let gate = {
+            let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+            held.get(doc).map(|slot| slot.gate.clone())
+        };
+        let Some(gate) = gate else {
+            return Ok(());
+        };
+        let _doc_guard = gate.lock().await;
+        let existing_epoch = self
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(doc)
+            .and_then(|slot| slot.grant.as_ref())
+            .map(DocLeaseGrant::epoch);
+        let Some(epoch) = existing_epoch else {
+            let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+            let should_remove = held
+                .get(doc)
+                .is_some_and(|slot| slot.grant.is_none() && Arc::strong_count(&slot.gate) == 2);
+            if should_remove {
+                held.remove(doc);
+            }
+            return Ok(());
+        };
+        match self.leases.release(doc, &self.worker_id, epoch).await {
+            Ok(()) | Err(LeaseRefusal::Fenced | LeaseRefusal::HeldByOther { .. }) => {
+                let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+                if let Some(slot) = held.get_mut(doc) {
+                    if slot.grant.as_ref().map(DocLeaseGrant::epoch) == Some(epoch) {
+                        slot.grant = None;
+                    }
+                    if slot.grant.is_none() && Arc::strong_count(&slot.gate) == 2 {
+                        held.remove(doc);
+                    }
+                }
+                Ok(())
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
     pub async fn drain(&self) -> usize {
         {
             let mut draining = self.lifecycle.write().await;

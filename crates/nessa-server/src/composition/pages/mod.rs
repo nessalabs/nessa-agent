@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 #[cfg(unix)]
 use nessa_conversation::application::AgentPages;
+use nessa_data::SqlStore;
 #[cfg(unix)]
 use nessa_gateway_cloud::nessa_cloud::publish::PagesFollow;
 use nessa_gateway_cloud::PageBuilding;
@@ -12,6 +13,23 @@ mod composing;
 
 #[cfg(unix)]
 pub(super) use composing::{compose, Inputs};
+
+#[cfg_attr(not(unix), allow(dead_code))]
+pub(super) struct Stores {
+    pub(super) pages: Option<SqlStore>,
+    pub(super) builders: Option<SqlStore>,
+}
+
+impl Stores {
+    pub(super) fn from_leader(leader: &super::leader::Leader) -> Self {
+        Self {
+            pages: leader.sql(&super::leader::PAGES).map(|opened| opened.store),
+            builders: leader
+                .sql(&super::leader::PAGE_BUILDERS)
+                .map(|opened| opened.store),
+        }
+    }
+}
 
 pub(super) struct Composed {
     pub(super) pages: Arc<Pages>,

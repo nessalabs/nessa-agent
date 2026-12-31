@@ -1,7 +1,7 @@
 use super::merge::HostedMerge;
 use super::ports::{
-    AccessAsk, ClaimedLog, DocAccess, DocLog, DocLogError, DocPorts, DocVersions, LogEntry,
-    OwedRecord, SavedChange, VersionRefusal,
+    AccessAsk, ClaimedLog, DocAccess, DocCheckpoints, DocLog, DocLogError, DocPorts, DocVersions,
+    LogEntry, OwedRecord, SavedChange, VersionRefusal,
 };
 use crate::domain::{Author, Caller, DocId, DocRefusal, PersonId, Request, RequestId, ThreadId};
 use nessa_docs_core::version_ledger::OwedVersion;
@@ -51,16 +51,36 @@ pub struct Versions {
     pub typed: Vec<Typed>,
 }
 
-pub struct HostedLog(pub Arc<dyn DocLog>);
+pub struct HostedLog {
+    log: Arc<dyn DocLog>,
+    checkpoints: Option<Arc<dyn DocCheckpoints>>,
+}
+
+impl HostedLog {
+    pub fn new(log: Arc<dyn DocLog>) -> Self {
+        Self {
+            log,
+            checkpoints: None,
+        }
+    }
+
+    pub fn with_checkpoints(mut self, checkpoints: Option<Arc<dyn DocCheckpoints>>) -> Self {
+        self.checkpoints = checkpoints;
+        self
+    }
+}
 
 pub struct HostedAccess {
     access: Arc<dyn DocAccess>,
     versions: Arc<dyn DocVersions>,
 }
 
-pub(super) fn engine_ports(ports: &DocPorts) -> Ports<MarkdownHost> {
+pub(super) fn engine_ports(
+    ports: &DocPorts,
+    checkpoints: Option<Arc<dyn DocCheckpoints>>,
+) -> Ports<MarkdownHost> {
     Ports {
-        store: Arc::new(HostedLog(ports.log.clone())),
+        store: Arc::new(HostedLog::new(ports.log.clone()).with_checkpoints(checkpoints)),
         access: Arc::new(HostedAccess {
             access: ports.access.clone(),
             versions: ports.versions.clone(),
@@ -201,7 +221,33 @@ fn kept(copy: Copy, unversioned: Vec<Typed>) -> Vec<SavedChange> {
 
 impl LogStore<MarkdownHost> for HostedLog {
     async fn claim(&self, log: &Id) -> Result<Claimed<Author, Versions>, StoreProblem> {
-        split(read(log, self.0.claim(&DocId::new(log.as_str())).await)?)
+        let doc = DocId::new(log.as_str());
+        let mut claimed = split(read(log, self.log.claim(&doc).await)?)?;
+        if let Some(checkpoints) = &self.checkpoints {
+            match checkpoints.latest_checkpoint(&doc).await {
+                Ok(Some(record)) => {
+                    let current_copy = claimed.copy.as_ref().map_or(0, |copy| copy.through);
+                    let seq = record.seq();
+                    let covers_no_owed = claimed.state.owed.iter().all(|one| one.owed.seq > seq);
+                    if seq > current_copy && seq <= claimed.state.head && covers_no_owed {
+                        claimed.copy = Some(Copy {
+                            through: seq,
+                            bytes: record.bytes().to_vec(),
+                        });
+                        claimed.changes.retain(|change| change.place > seq);
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    tracing::warn!(
+                        doc = log.as_str(),
+                        ?error,
+                        "latest checkpoint could not be read; replaying log"
+                    );
+                }
+            }
+        }
+        Ok(claimed)
     }
 
     async fn write(
@@ -237,7 +283,7 @@ impl LogStore<MarkdownHost> for HostedLog {
             version: took_version,
         };
         let doc = DocId::new(log.as_str());
-        read(log, self.0.write(&doc, session, entry).await)
+        read(log, self.log.write(&doc, session, entry).await)
     }
 
     async fn save_copy(
@@ -250,7 +296,7 @@ impl LogStore<MarkdownHost> for HostedLog {
         let doc = DocId::new(log.as_str());
         let through = copy.through;
         let kept = kept(copy, fact.unversioned);
-        read(log, self.0.copy(&doc, session, through, kept).await)
+        read(log, self.log.copy(&doc, session, through, kept).await)
     }
 
     async fn receipt(
@@ -260,7 +306,7 @@ impl LogStore<MarkdownHost> for HostedLog {
         request: &Id,
     ) -> Result<Option<Receipt>, StoreProblem> {
         let (doc, request) = (DocId::new(log.as_str()), RequestId::new(request.as_str()));
-        let receipt = read(log, self.0.receipt(&doc, person, &request).await)?;
+        let receipt = read(log, self.log.receipt(&doc, person, &request).await)?;
         let of_engine = |receipt: super::Receipt| {
             Some(Receipt {
                 place: receipt.seq,
@@ -279,7 +325,7 @@ impl LogStore<MarkdownHost> for HostedLog {
         person: &PersonId,
     ) -> Result<WriterId, StoreProblem> {
         let doc = DocId::new(log.as_str());
-        read(log, self.0.new_writer(&doc, session, person).await)
+        read(log, self.log.new_writer(&doc, session, person).await)
     }
 
     async fn hold_writer(
@@ -290,16 +336,19 @@ impl LogStore<MarkdownHost> for HostedLog {
         person: &PersonId,
     ) -> Result<PersonId, StoreProblem> {
         let doc = DocId::new(log.as_str());
-        let held = self.0.hold_outside_writer(&doc, session, writer, person);
+        let held = self.log.hold_outside_writer(&doc, session, writer, person);
         read(log, held.await)
     }
 
     async fn holder(&self, log: &Id, writer: WriterId) -> Result<Option<PersonId>, StoreProblem> {
-        read(log, self.0.holder(&DocId::new(log.as_str()), writer).await)
+        read(
+            log,
+            self.log.holder(&DocId::new(log.as_str()), writer).await,
+        )
     }
 
     async fn remove(&self, log: &Id) -> Result<(), StoreProblem> {
-        read(log, self.0.drop_doc(&DocId::new(log.as_str())).await)
+        read(log, self.log.drop_doc(&DocId::new(log.as_str())).await)
     }
 }
 
