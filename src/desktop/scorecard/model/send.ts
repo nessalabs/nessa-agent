@@ -20,6 +20,11 @@ export const notSending: Sending = {
   unanswered: new Map(),
 }
 
+export const reopened = (unanswered: Sending["unanswered"]): Sending => ({
+  ...notSending,
+  unanswered,
+})
+
 export const requestIdFor = ({ unanswered }: Sending, content: string, newId: string) =>
   unanswered.get(content) ?? newId
 

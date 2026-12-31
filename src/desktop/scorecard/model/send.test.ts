@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 import { checkReachable } from "../../model/check-reachable"
 import type { Refusal } from "./latest"
-import { notSending, requestIdFor, stepSend, type Sending } from "./send"
+import { notSending, reopened, requestIdFor, stepSend, type Sending } from "./send"
 
 interface Out {
   readonly requestId: string
@@ -15,7 +15,7 @@ interface World {
   readonly lost: Readonly<Record<string, string>>
 }
 type Step =
-  | { readonly do: "open" | "cancel" }
+  | { readonly do: "open" | "cancel" | "reopen" }
   | { readonly do: "send"; readonly content: string }
   | { readonly do: "answer" | "lose" | "deny"; readonly to: Out }
 
@@ -30,6 +30,7 @@ const explore = (rule: typeof stepSend) =>
     actions: ({ out, ids }) => [
       { do: "open" },
       { do: "cancel" },
+      { do: "reopen" },
       ...(ids < 4 ? ["a", "b"].map((content) => ({ do: "send", content }) as const) : []),
       ...out.flatMap((to): Step[] => [
         { do: "answer", to },
@@ -40,6 +41,17 @@ const explore = (rule: typeof stepSend) =>
     step: (world, step) => {
       if (step.do === "open")
         return { ...world, state: rule(world.state, { kind: "opened" }) }
+      if (step.do === "reopen")
+        return {
+          ...world,
+          state: reopened(world.state.unanswered),
+          out: [],
+          started: [...world.started, ...world.out],
+          lost: world.out.reduce(
+            (lost, { content, requestId }) => ({ ...lost, [content]: requestId }),
+            world.lost,
+          ),
+        }
       if (step.do === "send") {
         if (world.state.state !== "writing") return world
         const { content } = step
@@ -92,7 +104,7 @@ const explore = (rule: typeof stepSend) =>
           ),
       },
       {
-        name: "while a send is out, it can’t be left",
+        name: "while a send is out, its form can’t be left",
         check: ({ state, out }) => out.length === 0 || state.state === "sending",
       },
     ],
@@ -119,7 +131,7 @@ it("starts one chat however often a lost answer is tried again", () => {
   expect(chatsFor(started, "a")).toBe(1)
 })
 
-it("notices a rule that lets a send be left while it is out", () => {
+it("notices a rule that lets the form be left while it is out", () => {
   const broken: typeof stepSend = (now, event) =>
     event.kind === "cancelled" ? { ...now, state: "closed" } : stepSend(now, event)
   expect(explore(broken).violation).toBeDefined()

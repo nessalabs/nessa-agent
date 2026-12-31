@@ -21,6 +21,6 @@ export function useSteerDraft(
   const [picked, onPick] = useState<ReadonlySet<string>>(new Set())
   const [text, onText] = useState(sendPrompt)
   const [agentId, onAgent] = useState<string>()
-  const sender = useSend((send) => source.send(sessionId, send), onStarted)
+  const sender = useSend(source, sessionId, onStarted)
   return { picked, onPick, text, onText, agentId, onAgent, sender }
 }

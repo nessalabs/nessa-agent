@@ -83,7 +83,8 @@ stateDiagram-v2
 | A steer that was picked leaves the list by a filter | It is no longer picked, and is not sent |
 | Sending is refused | The text and the picked steers stay |
 | The answer to a send is lost and the person tries again | The same request goes out again |
-| Cancel, Escape, another pick or filter while a send is out | Nothing changes until its answer |
+| Cancel, another pick or filter while a send is out | Nothing changes until its answer |
+| The view is closed while a send is out or after its answer got lost, and the same is sent again | The same request goes out again, so it gives the chat of the first |
 | Another tab is opened while a send is out, or after its answer got lost | The text, the picks and the request stay |
 | "Moved" comes for a list that isn't shown any more | It is dropped |
 | The next part of a list can't be found any more | The list is read again from the top |
@@ -103,9 +104,9 @@ stateDiagram-v2
   Required scenarios: each-rule-state
 - **CHATSCORE-007**: Steers can be filtered by place, kind, days and whether they were sent, picked one by one or all that are shown, and sent to an agent with a text in one go. A refusal keeps the text and what was picked.
   Required scenarios: filter-pick-send, filtered-out-not-sent, send-refused
-- **CHATSCORE-008**: Each tab says when it is looking, when it can't be read, and when it is empty, and can try again. Escape clears a search and leaves the sending form before it closes the view.
+- **CHATSCORE-008**: Each tab says when it is looking, when it can't be read, and when it is empty, and can try again. Escape clears a search and leaves the sending form before it closes the view. While a send is out, it closes the view at once.
   Required scenarios: each-state, escape-in-steps
-- **CHATSCORE-009** [property]: However sends, lost answers, refusals and cancels fall together, one send is out at most, it can't be left while it is out, and the same steers and text are always sent as the same request until it is answered.
+- **CHATSCORE-009** [property]: However sends, lost answers, refusals and cancels fall together, a view has one send out at most, its form can't be changed while it is out, and the same steers and text are always sent as the same request until the view has had its answer.
   Required scenarios: lost-answer, held-while-sending
 
 ## Who owns what
@@ -118,6 +119,7 @@ stateDiagram-v2
 | The words for each state | `model/words.ts` |
 | Which steers are picked, and the text to send | `ui/use-steer-draft.ts`, until the view closes |
 | Whether a send is out, and its request ID | `model/send.ts` |
+| The requests without an answer, once the view is closed | `application/unanswered-sends.ts`, for each source and chat until the window closes |
 
 ## Plan
 
@@ -179,7 +181,9 @@ The rest:
   Decision Helper read a question first is not in it. `waitedOnYouMs` is part of `totalMs`.
 - `days` is `null` for this chat: its steers have no limit in time.
 - `send` with a `requestId` you have seen gives the chat it started the first time. It marks the
-  steers as sent only when the chat has started.
+  steers as sent only when the chat has started. The same
+  `requestId` can come while the first is still being worked on: it gives that same chat. If
+  that send was refused, it is tried afresh.
 
 To put it into the app: provide the source at composition; put `ScorecardRow` above the Decisions
 row in `workspace/ui/chrome/chat-context.tsx`; add a `scorecard` view to

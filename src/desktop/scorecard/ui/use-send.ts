@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react"
-import { unanswered, type Answer } from "../application/ports"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { unanswered, type ScorecardSource } from "../application/ports"
+import { keepUnanswered, unansweredOf } from "../application/unanswered-sends"
 import type { SteerSend } from "../model/scorecard"
-import { notSending, requestIdFor, stepSend, type Sending } from "../model/send"
+import {
+  reopened,
+  requestIdFor,
+  stepSend,
+  type SendEvent,
+  type Sending,
+} from "../model/send"
 
 export interface Sender extends Pick<Sending, "state" | "refused"> {
   readonly open: () => void
@@ -10,10 +17,20 @@ export interface Sender extends Pick<Sending, "state" | "refused"> {
 }
 
 export function useSend(
-  onSend: (send: SteerSend) => Promise<Answer<{ readonly sessionId: string }>>,
+  source: ScorecardSource,
+  sessionId: string,
   onStarted: (sessionId: string) => void,
 ): Sender {
-  const [sending, dispatch] = useReducer(stepSend, notSending)
+  const [sending, setSending] = useState(() => reopened(unansweredOf(source, sessionId)))
+  const latest = useRef(sending)
+  const step = useCallback(
+    (event: SendEvent) => {
+      latest.current = stepSend(latest.current, event)
+      keepUnanswered(source, sessionId, latest.current.unanswered)
+      setSending(latest.current)
+    },
+    [source, sessionId],
+  )
   const isHere = useRef(true)
   useEffect(() => {
     isHere.current = true
@@ -21,34 +38,34 @@ export function useSend(
       isHere.current = false
     }
   }, [])
-  const now = useRef({ onSend, onStarted })
+  const started = useRef(onStarted)
   useEffect(() => {
-    now.current = { onSend, onStarted }
-  }, [onSend, onStarted])
+    started.current = onStarted
+  }, [onStarted])
   const send = useCallback<Sender["send"]>(
     (content) => {
-      if (sending.state !== "writing") return
+      if (latest.current.state !== "writing") return
       const key = JSON.stringify(content)
-      const requestId = requestIdFor(sending, key, crypto.randomUUID())
-      dispatch({ kind: "sent", content: key, newId: requestId })
-      void now.current
-        .onSend({ ...content, requestId })
+      const requestId = requestIdFor(latest.current, key, crypto.randomUUID())
+      step({ kind: "sent", content: key, newId: requestId })
+      void source
+        .send(sessionId, { ...content, requestId })
         .catch(() => unanswered)
         .then((answer) => {
           if (!isHere.current) return
-          dispatch(
+          step(
             answer.ok
               ? { kind: "started", requestId }
               : { kind: "refused", requestId, why: answer.why },
           )
-          if (answer.ok) now.current.onStarted(answer.value.sessionId)
+          if (answer.ok) started.current(answer.value.sessionId)
         })
     },
-    [sending],
+    [source, sessionId, step],
   )
   const { state, refused } = sending
-  const open = useCallback(() => dispatch({ kind: "opened" }), [])
-  const cancel = useCallback(() => dispatch({ kind: "cancelled" }), [])
+  const open = useCallback(() => step({ kind: "opened" }), [step])
+  const cancel = useCallback(() => step({ kind: "cancelled" }), [step])
   return useMemo(
     () => ({
       state,

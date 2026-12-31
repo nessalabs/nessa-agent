@@ -87,7 +87,7 @@ function ScorecardOf({
         const { target } = event
         if (target instanceof Element && target.closest("[data-clearable]"))
           event.preventDefault()
-        else if (state === "sending" || (tab === "steers" && state === "writing")) {
+        else if (tab === "steers" && state === "writing") {
           event.preventDefault()
           draft.sender.cancel()
         }

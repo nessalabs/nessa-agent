@@ -442,7 +442,7 @@ it("[CHATSCORE-009|test|lost-answer] tries a lost send again as the same request
   expect(new Set(ids).size).toBe(1)
 })
 
-it("[CHATSCORE-009|test|held-while-sending] can’t be left or changed while it sends", async () => {
+it("[CHATSCORE-009|test|held-while-sending] can’t be changed while it sends, but the view can be closed", async () => {
   let answer: () => void = () => {}
   const well = sampleScorecard()
   const { onOpenChat, onClose } = await show(
@@ -462,9 +462,52 @@ it("[CHATSCORE-009|test|held-while-sending] can’t be left or changed while it 
   expect(picked().every((each) => each.disabled)).toBe(true)
   await escape(document.querySelector("textarea"))
   expect(button("Starting")).toBeDefined()
-  expect(onClose).not.toHaveBeenCalled()
+  expect(onClose).toHaveBeenCalledOnce()
   await act(async () => answer())
   expect(onOpenChat).toHaveBeenCalledOnce()
+})
+
+const sendFirst = async () => {
+  await press(picked()[0])
+  await press(button("Send to an agent"))
+  await press(button("Start chat"))
+}
+const requests = (send: { mock: { calls: Parameters<ScorecardSource["send"]>[] } }) =>
+  new Set(send.mock.calls.map(([, { requestId }]) => requestId)).size
+
+it.each([
+  ["got no answer", async () => ({ ok: false, why: "unanswered" }) as const],
+  ["was still out", () => new Promise<never>(() => {})],
+])(
+  "[CHATSCORE-009|test|lost-answer] sends the same request when the view was closed and the first %s",
+  async (_, answer) => {
+    const send = vi.fn<ScorecardSource["send"]>(answer)
+    const source = { ...sampleScorecard(), send }
+    for (const _ of [1, 2]) {
+      await show(source, { openOn: "steers" })
+      await sendFirst()
+      await act(async () => root.render(null))
+    }
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(requests(send)).toBe(1)
+  },
+)
+
+it("[CHATSCORE-009|test|lost-answer] sends a new request after the first opened its chat", async () => {
+  const send = vi.fn<ScorecardSource["send"]>(async () => {
+    await new Promise((go) => setTimeout(go))
+    return { ok: true, value: { sessionId: "started" } }
+  })
+  const source = { ...sampleScorecard(), send }
+  for (const _ of [1, 2]) {
+    const onOpenChat = vi.fn(() => root.render(null))
+    await show(source, { openOn: "steers", onOpenChat })
+    await sendFirst()
+    await act(async () => new Promise((go) => setTimeout(go, 5)))
+    expect(onOpenChat).toHaveBeenCalledOnce()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  }
+  expect(requests(send)).toBe(2)
 })
 
 it("gets more of the list it shows, not of a search still out", async () => {
@@ -577,7 +620,7 @@ it("[CHATSCORE-009|test|lost-answer] keeps the text, picks and request in anothe
 it("[CHATSCORE-009|test|held-while-sending] opens the chat when the answer comes in another tab", async () => {
   let answer: () => void = () => {}
   const well = sampleScorecard()
-  const { onOpenChat, onClose } = await show(
+  const { onOpenChat } = await show(
     {
       ...well,
       send: async (...sent) => {
@@ -591,8 +634,6 @@ it("[CHATSCORE-009|test|held-while-sending] opens the chat when the answer comes
   await press(button("Send to an agent"))
   await press(button("Start chat"))
   await press(all(".scorecard-tabs button")[0])
-  await escape(document.querySelector('[role="dialog"]'))
-  expect(onClose).not.toHaveBeenCalled()
   await act(async () => answer())
   expect(onOpenChat).toHaveBeenCalledOnce()
 })
