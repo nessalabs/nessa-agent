@@ -3006,8 +3006,8 @@ export interface SessionAgentView {
   pressed?: string
   /** For kind message: the text to show in place of the agent's, from the last press on this version of the message. Absent when none changed it. */
   words?: string
-  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key. */
-  kind: "message" | "timer" | "key"
+  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page. */
+  kind: "message" | "timer" | "key" | "page"
   /** For kind message. */
   message?: SessionMessageDraft
   /** For kind timer. */
@@ -3016,10 +3016,34 @@ export interface SessionAgentView {
   clock?: SessionViewClock
   /** For kind key. */
   key?: SessionKeyAsk
+  /** For kind page. */
+  page?: SessionPageAsk
   /** Its buttons, the main one first. Absent when it has none. */
   actions?: SessionViewAction[]
   /** What the card shows in one sentence, for a place that cannot draw it. */
   fallback: string
+}
+/** A small page an agent made. A window draws it apart from everything else, with no network and no way to act for the person. */
+export interface SessionPageAsk {
+  /** The artifact the page is kept in. */
+  artifactId: ArtifactId
+  /** What the page is. */
+  title: string
+  /** How much room it takes. */
+  height: "short" | "medium" | "tall"
+  /** The page as it was when the agent showed it. */
+  file?: SessionPageFile
+}
+/** The one version of a page that a card shows. */
+export interface SessionPageFile {
+  /** Its file name. */
+  name: string
+  /** Which version of the artifact it is. */
+  version: ArtifactVersion
+  /** What it is read by. */
+  digest: string
+  /** Its bytes. */
+  size: number
 }
 /** The timer an agent was asked for. */
 export interface SessionTimerFacts {

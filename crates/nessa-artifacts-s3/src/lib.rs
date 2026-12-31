@@ -6,15 +6,16 @@ pub use checkpoints::S3DocCheckpoints;
 
 use async_trait::async_trait;
 use nessa_artifacts::{
-    application::{ArtifactBytes, BytesError},
+    application::{ArtifactBytes, BytesError, ListedBlob},
     domain::BlobName,
 };
 use nessa_aws::s3::{S3Bucket, S3Error};
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 
 const DEFAULT_PREFIX: &str = "blobs";
 const DEFAULT_CONCURRENT: usize = 32;
+pub const DEFAULT_SWEEP_GRACE: Duration = Duration::from_secs(10 * 60);
 
 /// S3-compatible `ArtifactBytes` adapter for multi-tenant Nessa Cloud cells (ADR 3132).
 ///
@@ -25,6 +26,7 @@ pub struct S3ArtifactBytes {
     bucket: Arc<S3Bucket>,
     prefix: String,
     in_flight: Arc<Semaphore>,
+    sweep_grace: Duration,
 }
 
 impl S3ArtifactBytes {
@@ -43,11 +45,17 @@ impl S3ArtifactBytes {
             bucket,
             prefix,
             in_flight: Arc::new(Semaphore::new(DEFAULT_CONCURRENT)),
+            sweep_grace: DEFAULT_SWEEP_GRACE,
         }
     }
 
     pub fn with_concurrency(mut self, max_concurrent: usize) -> Self {
         self.in_flight = Arc::new(Semaphore::new(max_concurrent.max(1)));
+        self
+    }
+
+    pub fn with_sweep_grace(mut self, grace: Duration) -> Self {
+        self.sweep_grace = grace;
         self
     }
 
@@ -105,7 +113,7 @@ impl ArtifactBytes for S3ArtifactBytes {
         self.bucket.delete(&key).await.map_err(map_s3_error)
     }
 
-    async fn list(&self) -> Result<Vec<BlobName>, BytesError> {
+    async fn list(&self) -> Result<Vec<ListedBlob>, BytesError> {
         let _permit = self.permit().await?;
         let objects = self
             .bucket
@@ -114,8 +122,18 @@ impl ArtifactBytes for S3ArtifactBytes {
             .map_err(map_s3_error)?;
         let blobs = objects
             .into_iter()
-            .filter_map(|object| object.key.rsplit('/').next().and_then(BlobName::parse))
+            .filter_map(|object| {
+                let blob = object.key.rsplit('/').next().and_then(BlobName::parse)?;
+                Some(ListedBlob {
+                    blob,
+                    modified_ms: Some(object.modified_ms),
+                })
+            })
             .collect();
         Ok(blobs)
+    }
+
+    fn sweep_grace(&self) -> Duration {
+        self.sweep_grace
     }
 }

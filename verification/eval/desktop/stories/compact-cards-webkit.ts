@@ -3,7 +3,7 @@ import { compactCards } from "../compact-cards.ts"
 
 export default story(
   {
-    rule: "CHATVIEW-023",
+    rule: "CHATVIEW-024",
     scenario: "cards-stay-compact-webkit",
     needs: ["world.local", "world.window.webkit"],
     world: { gateway: gateway.local() },

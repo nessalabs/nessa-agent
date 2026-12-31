@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::permission_grant::application::{DragPicture, ShownView};
 
-use crate::permission_grant::domain::{GuideView, Permission, Point, Rect, Stage, Target};
+use nessa_permission_grant_core::{GuideView, Permission, Point, Rect, Stage, Target};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -152,9 +152,7 @@ impl From<GuideView> for WireGuideView {
 mod tests {
     use super::{WireDragPicture, WirePermission, WireShownView};
     use crate::permission_grant::application::ShownView;
-    use crate::permission_grant::domain::{
-        samples, GuideView, Permission, Point, Rect, Stage, Target,
-    };
+    use nessa_permission_grant_core::{samples, GuideView, Permission, Point, Rect, Stage, Target};
 
     #[test]
     fn spec_permgrant_005_view_reaches_the_page_in_its_wire_shape() {

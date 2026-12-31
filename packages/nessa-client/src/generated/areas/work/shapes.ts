@@ -18,6 +18,16 @@ export type AreaShapeName =
   | "ArtifactsListVersionsResult"
   | "ArtifactsMarkOpenedResult"
   | "ArtifactsReadResult"
+  | "DefinitionChanged"
+  | "DefinitionFieldFate"
+  | "DefinitionFieldReport"
+  | "DefinitionFile"
+  | "DefinitionSummary"
+  | "DefinitionVersion"
+  | "DefinitionsConvertResult"
+  | "DefinitionsGetResult"
+  | "DefinitionsListResult"
+  | "DefinitionsListVersionsResult"
   | "FolderChangeResult"
   | "FolderPlacement"
   | "FoldersListResult"
@@ -231,6 +241,26 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"marked":{"type":["boolean"]}},"required":["marked"]}',
   ArtifactsReadResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"offset":{"type":["integer"],"minimum":0},"data":{"type":["string"],"maxLength":43692}},"required":["offset","data"]}',
+  DefinitionChanged:
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"minimum":1,"maximum":1000},"latest":{"type":["integer"],"minimum":1,"maximum":1000},"inUse":{"type":["integer"],"minimum":1,"maximum":1000},"archived":{"type":["boolean"]}},"required":["version","latest","inUse","archived"]}',
+  DefinitionFieldFate:
+    '{"type":["string"],"enum":["same","changed","kept_aside","dropped"]}',
+  DefinitionFieldReport:
+    '{"type":["object"],"additionalProperties":false,"properties":{"field":{"type":["string"],"minLength":1,"maxLength":64},"fate":{"$ref":"DefinitionFieldFate"}},"required":["field","fate"]}',
+  DefinitionFile:
+    '{"type":["object"],"additionalProperties":false,"properties":{"path":{"type":["string"],"minLength":1,"maxLength":200,"x-utf8MaxBytes":200},"text":{"type":["string"],"maxLength":55296}},"required":["path","text"]}',
+  DefinitionSummary:
+    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[a-z0-9]+(-[a-z0-9]+)*$"},"description":{"type":["string"],"maxLength":4096},"latest":{"type":["integer"],"minimum":1,"maximum":1000},"inUse":{"type":["integer"],"minimum":1,"maximum":1000},"archived":{"type":["boolean"]},"changedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["name","description","latest","inUse","archived","changedAtMs"]}',
+  DefinitionVersion:
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"minimum":1,"maximum":1000},"digest":{"type":["string"],"minLength":64,"maxLength":64,"pattern":"^[0-9a-f]{64}$"},"note":{"type":["string"],"maxLength":500},"savedBy":{"type":["string"],"maxLength":256},"savedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["version","digest","note","savedBy","savedAtMs"]}',
+  DefinitionsConvertResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"text":{"type":["string"],"maxLength":55296},"fields":{"type":["array"],"maxItems":64,"items":{"$ref":"DefinitionFieldReport"}}},"required":["text","fields"]}',
+  DefinitionsGetResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"latest":{"type":["integer"],"minimum":1,"maximum":1000},"inUse":{"type":["integer"],"minimum":1,"maximum":1000},"archived":{"type":["boolean"]},"version":{"$ref":"DefinitionVersion"},"files":{"type":["array"],"minItems":1,"maxItems":64,"items":{"$ref":"DefinitionFile"}}},"required":["latest","inUse","archived","version","files"]}',
+  DefinitionsListResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":100,"items":{"$ref":"DefinitionSummary"}},"more":{"type":["boolean"]}},"required":["items","more"]}',
+  DefinitionsListVersionsResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":20,"items":{"$ref":"DefinitionVersion"}},"more":{"type":["boolean"]}},"required":["items","more"]}',
   FolderChangeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"folder":{"$ref":"FolderPlacement"}},"required":["requestId","folder"]}',
   FolderPlacement:
@@ -697,6 +727,13 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "workflowRuns.answer": ["EmptyResult"],
   "workflowRuns.stop": ["EmptyResult"],
   "workflowRuns.retry": ["EmptyResult"],
+  "definitions.list": ["DefinitionsListResult"],
+  "definitions.get": ["DefinitionsGetResult"],
+  "definitions.listVersions": ["DefinitionsListVersionsResult"],
+  "definitions.convert": ["DefinitionsConvertResult"],
+  "definitions.save": ["DefinitionChanged"],
+  "definitions.setInUse": ["DefinitionChanged"],
+  "definitions.setArchived": ["DefinitionChanged"],
 }
 export const areaMethodChanges = {
   "records.follow": "PluginRecord",

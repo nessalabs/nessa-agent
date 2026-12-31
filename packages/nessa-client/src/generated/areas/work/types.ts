@@ -3404,6 +3404,219 @@ export const WorkflowErrorCode = {
   WorkflowSessionRefused: "workflow_session_refused",
 } as const
 export type WorkflowErrorCode = (typeof WorkflowErrorCode)[keyof typeof WorkflowErrorCode]
+/** What a definition is. */
+export const DefinitionKind = { Agent: "agent", Skill: "skill" } as const
+export type DefinitionKind = (typeof DefinitionKind)[keyof typeof DefinitionKind]
+/** Whose agent file it is. nessa: an AGENT.md. claude: a file of .claude/agents. codex: a file of .codex/agents. */
+export const DefinitionFormat = {
+  Nessa: "nessa",
+  Claude: "claude",
+  Codex: "codex",
+} as const
+export type DefinitionFormat = (typeof DefinitionFormat)[keyof typeof DefinitionFormat]
+/** One text file of an agent or a skill. */
+export interface DefinitionFile {
+  /** Where it is inside the agent or skill, with forward slashes. */
+  path: string
+  /** What it says. */
+  text: string
+}
+/** A saved agent or skill. */
+export interface DefinitionSummary {
+  /** Its name, which never changes. An agent and a skill may have the same one. */
+  name: string
+  /** What the version in use says it is for. */
+  description: string
+  /** Its newest version. Versions go 1, 2, 3 and none is left out. */
+  latest: number
+  /** The version a chat gets when it names none. */
+  inUse: number
+  /** Put away: it is kept, takes no change, and no new chat starts with it. */
+  archived: boolean
+  /** When it last changed. */
+  changedAtMs: number
+}
+/** One version. It never changes. */
+export interface DefinitionVersion {
+  /** Its number. */
+  version: number
+  /** The SHA-256 of its files. The same files have the same digest. */
+  digest: string
+  /** What its maker said about it. */
+  note: string
+  /** Who saved it. */
+  savedBy: string
+  /** When it was saved. */
+  savedAtMs: number
+}
+/** List the caller's saved agents or skills by name (definitions.list), a page at a time. Archived ones are listed too. */
+export interface DefinitionsListParams {
+  /** Whether it is an agent or a skill. */
+  kind: DefinitionKind
+  /** Start after this name: the last one of the page before. */
+  after?: string
+}
+/** A page of saved agents or skills. */
+export interface DefinitionsListResult {
+  /** In the order of their names. */
+  items: DefinitionSummary[]
+  /** Whether there are more after the last one here. */
+  more: boolean
+}
+/** Read one version of a saved agent or skill with its files (definitions.get). */
+export interface DefinitionsGetParams {
+  /** Whether it is an agent or a skill. */
+  kind: DefinitionKind
+  /** Its name, which never changes. An agent and a skill may have the same one. */
+  name: string
+  /** Which version. Left out, the one in use. */
+  version?: number
+}
+/** One version and its files. */
+export interface DefinitionsGetResult {
+  /** The newest version. */
+  latest: number
+  /** The version in use. */
+  inUse: number
+  /** Whether it is put away. */
+  archived: boolean
+  /** The version that was read. */
+  version: DefinitionVersion
+  /** All its files, in the order of their paths. */
+  files: DefinitionFile[]
+}
+/** List the versions of a saved agent or skill, the newest first (definitions.listVersions), a page at a time. */
+export interface DefinitionsListVersionsParams {
+  /** Whether it is an agent or a skill. */
+  kind: DefinitionKind
+  /** Its name, which never changes. An agent and a skill may have the same one. */
+  name: string
+  /** Only versions older than this one: the last one of the page before. */
+  before?: number
+}
+/** A page of versions, without their files. */
+export interface DefinitionsListVersionsResult {
+  /** The newest first. */
+  items: DefinitionVersion[]
+  /** Whether there are older ones than the last one here. */
+  more: boolean
+}
+/** Save a new version of an agent or a skill, or its first (definitions.save). The first version is in use at once. A later one is used once definitions.setInUse says so. Files that are the same as the newest version's make no new version. */
+export interface DefinitionsSaveParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** Whether it is an agent or a skill. */
+  kind: DefinitionKind
+  /** Its name, which never changes. An agent and a skill may have the same one. */
+  name: string
+  /** All its files: a skill has a SKILL.md and may have more, an agent has only an AGENT.md. Together at most 55,296 bytes as JSON. The name in the file is the name given here. */
+  files: DefinitionFile[]
+  /** What changed and why, for people. */
+  note?: string
+  /** The newest version the caller knows, 0 for a new one. Refused definition_changed when there is a newer one. */
+  ifLatest: number
+}
+/** Say which version of an agent or a skill is in use (definitions.setInUse). Older ones can be used again. Chats that started with another version keep it. */
+export interface DefinitionsSetInUseParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** Whether it is an agent or a skill. */
+  kind: DefinitionKind
+  /** Its name, which never changes. An agent and a skill may have the same one. */
+  name: string
+  /** The version to use from now on. */
+  version: number
+  /** The version in use the caller knows. Refused definition_changed when it is another by now. */
+  ifInUse: number
+}
+/** Put an agent or a skill away, or take it back (definitions.setArchived). Nothing of it is deleted. */
+export interface DefinitionsSetArchivedParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** Whether it is an agent or a skill. */
+  kind: DefinitionKind
+  /** Its name, which never changes. An agent and a skill may have the same one. */
+  name: string
+  /** True to put it away, false to take it back. */
+  archived: boolean
+}
+/** The agent or skill as the change left it. */
+export interface DefinitionChanged {
+  /** The version the change was about. For definitions.setArchived, the one in use. */
+  version: number
+  /** The newest version. */
+  latest: number
+  /** The version in use. */
+  inUse: number
+  /** Whether it is put away. */
+  archived: boolean
+}
+/** What became of a field. same: it says the same. changed: it had to say it another way. kept_aside: Nessa has no such field, and keeps it to give it back to the tool it came from. dropped: the other tool has no place for it. */
+export const DefinitionFieldFate = {
+  Same: "same",
+  Changed: "changed",
+  KeptAside: "kept_aside",
+  Dropped: "dropped",
+} as const
+export type DefinitionFieldFate =
+  (typeof DefinitionFieldFate)[keyof typeof DefinitionFieldFate]
+/** What became of one field. */
+export interface DefinitionFieldReport {
+  /** The field's name in the file that was sent. The text below the header, and Codex's developer_instructions, are called instructions; Codex's model_reasoning_effort is called effort. */
+  field: string
+  /** What became of it. */
+  fate: DefinitionFieldFate
+}
+/** Turn an agent's file into another tool's (definitions.convert). Nothing is saved: send the text to definitions.save to keep it. Skills need no turning, because every tool reads the same SKILL.md. */
+export interface DefinitionsConvertParams {
+  /** Whose file it is. */
+  from: DefinitionFormat
+  /** Whose file to make of it. */
+  to: DefinitionFormat
+  /** The file. */
+  text: string
+}
+/** The file, turned. */
+export interface DefinitionsConvertResult {
+  /** The other tool's file. */
+  text: string
+  /** What became of every field. Comments are not fields: they may be gone without a word. */
+  fields: DefinitionFieldReport[]
+}
+/** What is wrong with a file. missing: it, or the field, is not there. unreadable: it can't be read as what it should be. unknown_field: an AGENT.md has no such field, or an agent no such file. path: the path leaves the folder, or can't be a path everywhere. twice: it is there two times. too_many: more files, fields or skills than fit. too_large: too long. other_name: the file says another name than the one it is saved under. */
+export const DefinitionProblem = {
+  Missing: "missing",
+  Unreadable: "unreadable",
+  UnknownField: "unknown_field",
+  Path: "path",
+  Twice: "twice",
+  TooMany: "too_many",
+  TooLarge: "too_large",
+  OtherName: "other_name",
+} as const
+export type DefinitionProblem = (typeof DefinitionProblem)[keyof typeof DefinitionProblem]
+/** Attached to a refusal coded definition_invalid. */
+export interface DefinitionInvalidDetails {
+  /** What is wrong. */
+  problem: DefinitionProblem
+  /** The file it is about. */
+  file: string
+  /** The field it is about. */
+  field?: string
+}
+/** Why the gateway refused a definitions method. definition_not_found: no agent or skill of the caller has that name. definition_version_not_found: it has no such version. definition_skill_not_found: the agent names a skill, or a version of one, that is not saved. definition_invalid: a file can't be used; details say why. definition_changed: there is a newer version, or another one is in use; read it again. definition_archived: it is put away; take it back first. definitions_full: 500 agents and skills. definition_versions_full: 1,000 versions. */
+export const DefinitionErrorCode = {
+  DefinitionNotFound: "definition_not_found",
+  DefinitionVersionNotFound: "definition_version_not_found",
+  DefinitionSkillNotFound: "definition_skill_not_found",
+  DefinitionInvalid: "definition_invalid",
+  DefinitionChanged: "definition_changed",
+  DefinitionArchived: "definition_archived",
+  DefinitionsFull: "definitions_full",
+  DefinitionVersionsFull: "definition_versions_full",
+} as const
+export type DefinitionErrorCode =
+  (typeof DefinitionErrorCode)[keyof typeof DefinitionErrorCode]
 /** Every right each right gives, itself among them. */
 export const appRightsIncluded: Readonly<Record<PluginRight, readonly PluginRight[]>> = {
   "sessions.read": ["sessions.read"],

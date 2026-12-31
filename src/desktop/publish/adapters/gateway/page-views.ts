@@ -107,7 +107,7 @@ function lastSeen(lastLive: WireRelease | undefined) {
   return {
     releaseId: release,
     ...(artifactVersion === undefined ? {} : { liveVersion: artifactVersion }),
-    ...(lastLiveAt === undefined ? {} : { publishedAtMs: lastLiveAt }),
+    ...(lastLiveAt === undefined ? {} : { publishedAt: lastLiveAt }),
   }
 }
 

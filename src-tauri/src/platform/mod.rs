@@ -95,6 +95,10 @@ pub trait Host: Send + Sync {
         Ok(())
     }
 
+    fn opens_on_launch(&self) -> bool {
+        false
+    }
+
     fn after_attach(&self, _window: &WebviewWindow, _settings: &Settings) {}
 
     fn flush_compositor(&self, _window: &WebviewWindow) -> Result<(), String> {

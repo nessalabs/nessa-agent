@@ -69,6 +69,9 @@ const refusals: Readonly<Record<string, ArtifactRefusal>> = {
   comment_target_gone: "comment-target-gone",
   rate_limited: "rate-limited",
   not_supported: "unavailable",
+  capabilities_refused: "unavailable",
+  attachment_not_found: "unavailable",
+  request_reused: "unavailable",
 }
 
 function refusalOf(error: unknown): ArtifactRefusal | undefined {

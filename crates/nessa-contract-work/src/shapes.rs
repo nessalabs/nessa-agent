@@ -4019,6 +4019,263 @@ impl nessa_product_values::ErrorCode for WorkflowErrorCode {
         self.as_str()
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DefinitionKind {
+    #[serde(rename = "agent")]
+    Agent,
+    #[serde(rename = "skill")]
+    Skill,
+}
+impl DefinitionKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Agent => "agent",
+            Self::Skill => "skill",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DefinitionFormat {
+    #[serde(rename = "nessa")]
+    Nessa,
+    #[serde(rename = "claude")]
+    Claude,
+    #[serde(rename = "codex")]
+    Codex,
+}
+impl DefinitionFormat {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Nessa => "nessa",
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionFile {
+    pub path: String,
+    pub text: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionSummary {
+    pub name: String,
+    pub description: String,
+    pub latest: u64,
+    pub in_use: u64,
+    pub archived: bool,
+    pub changed_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionVersion {
+    pub version: u64,
+    pub digest: String,
+    pub note: String,
+    pub saved_by: String,
+    pub saved_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsListParams {
+    pub kind: DefinitionKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsListResult {
+    pub items: Vec<DefinitionSummary>,
+    pub more: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsGetParams {
+    pub kind: DefinitionKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsGetResult {
+    pub latest: u64,
+    pub in_use: u64,
+    pub archived: bool,
+    pub version: DefinitionVersion,
+    pub files: Vec<DefinitionFile>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsListVersionsParams {
+    pub kind: DefinitionKind,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsListVersionsResult {
+    pub items: Vec<DefinitionVersion>,
+    pub more: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsSaveParams {
+    pub request_id: String,
+    pub kind: DefinitionKind,
+    pub name: String,
+    pub files: Vec<DefinitionFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    pub if_latest: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsSetInUseParams {
+    pub request_id: String,
+    pub kind: DefinitionKind,
+    pub name: String,
+    pub version: u64,
+    pub if_in_use: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsSetArchivedParams {
+    pub request_id: String,
+    pub kind: DefinitionKind,
+    pub name: String,
+    pub archived: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionChanged {
+    pub version: u64,
+    pub latest: u64,
+    pub in_use: u64,
+    pub archived: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DefinitionFieldFate {
+    #[serde(rename = "same")]
+    Same,
+    #[serde(rename = "changed")]
+    Changed,
+    #[serde(rename = "kept_aside")]
+    KeptAside,
+    #[serde(rename = "dropped")]
+    Dropped,
+}
+impl DefinitionFieldFate {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Same => "same",
+            Self::Changed => "changed",
+            Self::KeptAside => "kept_aside",
+            Self::Dropped => "dropped",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionFieldReport {
+    pub field: String,
+    pub fate: DefinitionFieldFate,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsConvertParams {
+    pub from: DefinitionFormat,
+    pub to: DefinitionFormat,
+    pub text: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsConvertResult {
+    pub text: String,
+    pub fields: Vec<DefinitionFieldReport>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DefinitionProblem {
+    #[serde(rename = "missing")]
+    Missing,
+    #[serde(rename = "unreadable")]
+    Unreadable,
+    #[serde(rename = "unknown_field")]
+    UnknownField,
+    #[serde(rename = "path")]
+    Path,
+    #[serde(rename = "twice")]
+    Twice,
+    #[serde(rename = "too_many")]
+    TooMany,
+    #[serde(rename = "too_large")]
+    TooLarge,
+    #[serde(rename = "other_name")]
+    OtherName,
+}
+impl DefinitionProblem {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Missing => "missing",
+            Self::Unreadable => "unreadable",
+            Self::UnknownField => "unknown_field",
+            Self::Path => "path",
+            Self::Twice => "twice",
+            Self::TooMany => "too_many",
+            Self::TooLarge => "too_large",
+            Self::OtherName => "other_name",
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionInvalidDetails {
+    pub problem: DefinitionProblem,
+    pub file: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DefinitionErrorCode {
+    #[serde(rename = "definition_not_found")]
+    DefinitionNotFound,
+    #[serde(rename = "definition_version_not_found")]
+    DefinitionVersionNotFound,
+    #[serde(rename = "definition_skill_not_found")]
+    DefinitionSkillNotFound,
+    #[serde(rename = "definition_invalid")]
+    DefinitionInvalid,
+    #[serde(rename = "definition_changed")]
+    DefinitionChanged,
+    #[serde(rename = "definition_archived")]
+    DefinitionArchived,
+    #[serde(rename = "definitions_full")]
+    DefinitionsFull,
+    #[serde(rename = "definition_versions_full")]
+    DefinitionVersionsFull,
+}
+impl DefinitionErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::DefinitionNotFound => "definition_not_found",
+            Self::DefinitionVersionNotFound => "definition_version_not_found",
+            Self::DefinitionSkillNotFound => "definition_skill_not_found",
+            Self::DefinitionInvalid => "definition_invalid",
+            Self::DefinitionChanged => "definition_changed",
+            Self::DefinitionArchived => "definition_archived",
+            Self::DefinitionsFull => "definitions_full",
+            Self::DefinitionVersionsFull => "definition_versions_full",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for DefinitionErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 impl From<nessa_types::app_rights::PluginRight> for PluginRight {
     fn from(right: nessa_types::app_rights::PluginRight) -> Self {
         match right {

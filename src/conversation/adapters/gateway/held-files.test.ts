@@ -34,6 +34,7 @@ describe("heldFileReader", () => {
 
   it.each([
     ["a file not held", refused("attachment_not_found"), "not-held"],
+    ["an artifact not held", refused("artifact_not_found"), "not-held"],
     ["a deleted chat", refused("session_deleted"), "deleted"],
     ["other bytes", failed("unreadable", new FileMismatch()), "damaged"],
     ["a busy gateway", refused("busy"), "unavailable"],

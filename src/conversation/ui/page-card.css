@@ -1,0 +1,52 @@
+.agent-view-card.page-card {
+  max-width: 26rem;
+}
+
+.page-card-frame {
+  position: relative;
+  overflow: hidden;
+  height: 260px;
+  border-radius: 14px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.page-card-frame[data-height="short"] {
+  height: 160px;
+}
+
+.page-card-frame[data-height="tall"] {
+  height: 400px;
+}
+
+.page-card-frame > iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.page-card:focus {
+  outline: none;
+}
+
+.page-card-note [data-slot="mini-view-note-detail"] {
+  overflow: visible;
+  white-space: normal;
+}
+
+.page-card-opening {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--muted-foreground);
+  pointer-events: none;
+  animation: page-card-opening 1ms 600ms both;
+}
+
+@keyframes page-card-opening {
+  from {
+    visibility: hidden;
+  }
+}

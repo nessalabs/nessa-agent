@@ -767,6 +767,48 @@
       "right": "workflows.change.everywhere",
       "lane": "requests",
       "result": "EmptyResult"
+    },
+    "definitions.list": {
+      "params": "DefinitionsListParams",
+      "grant": "agents.read",
+      "lane": "requests",
+      "result": "DefinitionsListResult"
+    },
+    "definitions.get": {
+      "params": "DefinitionsGetParams",
+      "grant": "agents.read",
+      "lane": "requests",
+      "result": "DefinitionsGetResult"
+    },
+    "definitions.listVersions": {
+      "params": "DefinitionsListVersionsParams",
+      "grant": "agents.read",
+      "lane": "requests",
+      "result": "DefinitionsListVersionsResult"
+    },
+    "definitions.convert": {
+      "params": "DefinitionsConvertParams",
+      "grant": "agents.read",
+      "lane": "requests",
+      "result": "DefinitionsConvertResult"
+    },
+    "definitions.save": {
+      "params": "DefinitionsSaveParams",
+      "grant": "agents.change",
+      "lane": "requests",
+      "result": "DefinitionChanged"
+    },
+    "definitions.setInUse": {
+      "params": "DefinitionsSetInUseParams",
+      "grant": "agents.change",
+      "lane": "requests",
+      "result": "DefinitionChanged"
+    },
+    "definitions.setArchived": {
+      "params": "DefinitionsSetArchivedParams",
+      "grant": "agents.change",
+      "lane": "requests",
+      "result": "DefinitionChanged"
     }
   },
   "events": {}

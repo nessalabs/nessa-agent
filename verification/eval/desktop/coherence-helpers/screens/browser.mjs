@@ -142,6 +142,18 @@ export const screens = [
       "src/desktop/workspace/adapters/store/link-commands.ts",
     ],
   },
+  ...["empty", "written"].map((state) => ({
+    name: `browser-element-comment-${state}`,
+    page: `/__lightbox/?state=browser-comment-on-an-element--${state}`,
+    ready: "[data-quote-card]",
+    size: { width: 1440, height: 1000 },
+    sources: [
+      "src/desktop/browser/pointing.css",
+      "src/desktop/browser/pointing.states.tsx",
+      "src/desktop/browser/use-pointing.tsx",
+      "src/desktop/ui/quote-card.",
+    ],
+  })),
   {
     name: "browser-site-window-sign-in",
     page: "/__lightbox/?state=browser-site-window--sign-in",

@@ -16,27 +16,12 @@ import type { TimerPress } from "../model/view-timer"
 import { useMessageEdit } from "./message-edits"
 import { TimerCard } from "./timer-card"
 import { KeyAskCard } from "./key-ask"
+import { PageCard } from "./page-card"
+import { ViewActions } from "./view-actions"
 import "./agent-view.css"
 
 const initial = (name: string): string =>
   [...name.replace(/^[^\p{L}\p{N}]+/u, "")][0]?.toLocaleUpperCase() ?? "·"
-
-export const stackWhenCrowded = (row: HTMLElement | null) => {
-  if (!row || typeof ResizeObserver === "undefined") return
-  let width = -1
-  const place = () => {
-    if (row.clientWidth === width) return
-    width = row.clientWidth
-    row.removeAttribute("data-stacked")
-    const buttons = [...row.children] as HTMLElement[]
-    const gaps = parseFloat(getComputedStyle(row).columnGap) * (buttons.length - 1)
-    const needed = buttons.reduce((sum, button) => sum + button.offsetWidth, gaps)
-    row.toggleAttribute("data-stacked", needed > width)
-  }
-  const observer = new ResizeObserver(place)
-  observer.observe(row)
-  return () => observer.disconnect()
-}
 
 type MessageCardProps = {
   view: AgentView
@@ -161,27 +146,12 @@ function MessageCard({
           ) : null}
         </div>
       )}
-      {view.actions?.length ? (
-        <footer
-          key={view.actions.map(({ label }) => label).join("\n")}
-          ref={stackWhenCrowded}
-          className="agent-view-actions"
-        >
-          {view.actions
-            .map((action, index) => (
-              <MiniViewAction
-                key={action.id}
-                emphasis={index === 0 ? "main" : "quiet"}
-                disabled={disabled || pressing !== undefined || !message.sendable}
-                aria-busy={pressing === action.id || undefined}
-                onClick={() => choose(action)}
-              >
-                {action.label}
-              </MiniViewAction>
-            ))
-            .reverse()}
-        </footer>
-      ) : null}
+      <ViewActions
+        actions={view.actions}
+        pressing={pressing}
+        disabled={disabled || !message.sendable}
+        onChoose={choose}
+      />
     </MiniView>
   )
 }
@@ -191,12 +161,16 @@ export function AgentViewCard({
   pressing,
   disabled = false,
   editable = true,
+  sessionId,
+  opensPage = true,
   giving,
   onPress,
   onTimer,
 }: Omit<MessageCardProps, "disabled" | "editable"> & {
   disabled?: boolean
   editable?: boolean
+  sessionId?: string
+  opensPage?: boolean
   giving?: ReactNode
   onTimer: (press: TimerPress) => Promise<void>
 }) {
@@ -205,6 +179,19 @@ export function AgentViewCard({
       <TimerCard view={view} facts={view.timer} disabled={disabled} onTimer={onTimer} />
     )
   if (view.key) return <KeyAskCard view={view} ask={view.key} giving={giving} />
+  if (view.page?.file)
+    return (
+      <PageCard
+        view={view}
+        page={view.page}
+        file={view.page.file}
+        sessionId={sessionId}
+        opensPage={opensPage}
+        pressing={pressing}
+        disabled={disabled}
+        onPress={onPress}
+      />
+    )
   if (view.kind !== "message" || !view.message)
     return <p className="agent-view-fallback">{view.fallback}</p>
   return (

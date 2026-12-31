@@ -157,9 +157,10 @@ pub mod search_path {
 /// For a host: skills that MCP servers publish.
 pub mod mcp_skills {
     pub use nessa_agent_domain::mcp_skills::{
-        DirectoryChild, FrontmatterValue, McpSkillError, SkillCatalog, SkillDefinition,
-        SkillDigest, SkillEntry, SkillFile, SkillFileUri, SkillFrontmatter, SkillName,
-        SkillResourceEntry, SkillResources, SkillUri, SkillsCapability, EXTENSION,
+        parse_frontmatter, DirectoryChild, FrontmatterValue, McpSkillError, SkillCatalog,
+        SkillDefinition, SkillDigest, SkillEntry, SkillFile, SkillFileUri, SkillFrontmatter,
+        SkillName, SkillResourceEntry, SkillResources, SkillUri, SkillsCapability, EXTENSION,
+        MAX_SKILL_NAME_BYTES, SKILL_FILE_NAME,
     };
 }
 
