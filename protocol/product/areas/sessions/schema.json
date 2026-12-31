@@ -8577,8 +8577,8 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["message", "timer", "key", "page", "figure"],
-          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; figure carries figure."
+          "enum": ["message", "timer", "key", "page", "checks", "figure"],
+          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure."
         },
         "message": {
           "$ref": "#/$defs/SessionMessageDraft",
@@ -8599,6 +8599,10 @@
         "page": {
           "$ref": "#/$defs/SessionPageAsk",
           "description": "For kind page."
+        },
+        "checks": {
+          "$ref": "#/$defs/SessionPullAsk",
+          "description": "For kind checks."
         },
         "figure": {
           "$ref": "#/$defs/SessionFigureFacts",
@@ -8621,6 +8625,27 @@
         }
       },
       "required": ["viewId", "version", "state", "kind", "fallback"]
+    },
+    "SessionPullAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The pull request a card is about. It names it only: a window reads its title and checks with github.getPull.",
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Pull request number within its repository."
+        }
+      },
+      "required": ["repository", "number"]
     },
     "SessionFigureFacts": {
       "type": "object",

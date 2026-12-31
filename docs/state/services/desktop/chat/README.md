@@ -23,6 +23,7 @@ diagramLinks:
   F9: "desktop-chat-answer-a-permission-question-in-the-panel"
   F10: "desktop-chat-edit-a-message-in-its-card"
   F11: "desktop-chat-answer-an-agents-question-in-the-panel"
+  F12: "desktop-chat-pull-checks-card"
 ---
 
 # Chat
@@ -62,6 +63,8 @@ flowchart TB
     Feature --> F10
     F11["Answer an agent's question in the panel"]
     Feature --> F11
+    F12["Watch a pull request's checks in its card"]
+    Feature --> F12
 ```
 
 ## Browse flows
@@ -78,6 +81,7 @@ flowchart TB
 - [Rename a tab and inspect conversation details](rename-a-tab-and-inspect-conversation-details.md)
 - [Send and manage follow-ups](send-and-manage-follow-ups.md)
 - [Stop active and queued work](stop-active-and-queued-work.md)
+- [Watch a pull request's checks in its card](watch-a-pull-requests-checks-in-its-card.md)
 
 ## Model coverage
 

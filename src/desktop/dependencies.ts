@@ -162,6 +162,9 @@ import {
   sha256Digest,
   type HeldFileReader,
   type PageReader,
+  createPullChecks,
+  readPull,
+  type ReadsPullChecks,
 } from "../conversation"
 import { monotonicElapsed } from "../clock"
 import { drawOnCanvas } from "./simulators/adapters/browser/phone-picture"
@@ -328,6 +331,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly vault: VaultSource | undefined
   readonly heldFiles: HeldFileReader
   readonly readPage: PageReader
+  readonly pullChecks: ReadsPullChecks
   readonly subagents: SubagentSource
   readonly decisions: DecisionSource | undefined
   readonly decisionInsights: DecisionInsightsSource | undefined
@@ -742,6 +746,17 @@ export function createDesktopDependencies(
         return new Blob([text], { type: file.mediaType })
       }
   const readPage = pageReader(heldFiles, chats)
+  const pullChecks: ReadsPullChecks = {
+    checks: createPullChecks({ elapsed, after }),
+    placeOf: (sessionId) => {
+      if (sessionId === undefined) throw new Error("a card here is in a chat")
+      const { gatewayId } = chats.runsOn(sessionId)
+      return {
+        gateway: gatewayId,
+        read: async (pull) => readPull(await callsAt(gatewayId), pull),
+      }
+    },
+  }
   const artifacts = source
     ? artifactsGateway(
         async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
@@ -988,7 +1003,10 @@ export function createDesktopDependencies(
               connected: calls,
               accounts: {
                 gatewayId,
-                told: (from, accountId) => chatFacts?.account(from, accountId),
+                told: (from, accountId) => {
+                  chatFacts?.account(from, accountId)
+                  pullChecks.checks.signedInAs(from, accountId)
+                },
               },
             }),
           ),
@@ -1322,6 +1340,7 @@ export function createDesktopDependencies(
     chatFacts,
     heldFiles,
     readPage,
+    pullChecks,
   }
 }
 
