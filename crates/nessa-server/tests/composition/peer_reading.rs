@@ -25,9 +25,6 @@ use nessa_auth_pairing::{
     application::pairing::OwnerDecision,
     domain::pairing::{ConsentClass, DeviceKey},
 };
-use nessa_client_core::retained::{
-    FollowRule, RetainedCache, FOLLOW_KEEP_MAX, FOLLOW_KEEP_MIN, HANDSHAKE,
-};
 use nessa_conversation_stores::infrastructure::{
     LocalConversationStore, LocalReceiverAuthority, NessaCatalogueReadSource,
     NessaRecordReadSource, TestReadGate,
@@ -47,6 +44,9 @@ use nessa_sdk::sessions::SessionStorage;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_sync::replication::domain::Id;
+use nessa_sync_client::retained::{
+    FollowRule, RetainedCache, FOLLOW_KEEP_MAX, FOLLOW_KEEP_MIN, HANDSHAKE,
+};
 use nessa_types::agents::AgentId;
 use serde_json::Value;
 use std::future::pending;

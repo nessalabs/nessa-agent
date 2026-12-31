@@ -16,7 +16,7 @@ sources:
   - crates/nessa-gateway-host/src/cli/application/surface.rs
   - crates/nessa-gateway-host/src/cli/infrastructure/mcp.rs
   - crates/nessa-gateway-host/src/cli/infrastructure/gateway.rs
-  - crates/nessa-client-core/src/local_product.rs
+  - crates/nessa-sync-client/src/local_product.rs
   - crates/nessa-gateway/src/product/read_access.rs
   - crates/nessa-gateway/src/product/socket.rs
   - crates/nessa-gateway-host/tests/cli/surface.rs

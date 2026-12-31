@@ -1,4 +1,5 @@
 import type { ReplyStyles, WorktreeSettings } from "@nessa/client/internal"
+import type { Worktree, WorktreeContents } from "../model/worktree-list"
 import type { RepositorySetup } from "../model/worktree-setups"
 import {
   createAgentDescriptions,
@@ -163,6 +164,49 @@ export function environmentsFixture(
     ],
     ["box", [{ folder: "/home/sam/gateway", commands: ["npm ci"], isOn: true }]],
   ])
+  const worktree = (
+    chat: string,
+    project: string,
+    stands: Worktree["stands"],
+  ): Worktree => ({
+    sessionId: chat,
+    project: `/Users/sam/code/${project}`,
+    folder: `/Users/sam/.nessa/own-copies/folders/${chat}`,
+    stands,
+    ...(stands === "removed" ? { removedAtMs: Date.UTC(2026, 11, 28, 12) } : {}),
+  })
+  const worktreesOf = new Map<string, readonly Worktree[]>([
+    [
+      "local",
+      [
+        worktree("one", "desktop-app", "used"),
+        worktree("two", "desktop-app", "used"),
+        worktree("three", "home-lab", "used"),
+        worktree("four", "desktop-app", "kept"),
+        worktree("five", "home-lab", "kept"),
+        worktree("six", "desktop-app", "removed"),
+      ],
+    ],
+  ])
+  const contentsOf: Record<string, WorktreeContents> = {
+    one: { freesBytes: 1_900_000_000 },
+    two: { freesBytes: 740_000_000 },
+    three: { freesBytes: 96_000_000 },
+    four: { freesBytes: 1_300_000_000 },
+    five: { freesBytes: 410_000_000, heldBy: "other_repository" },
+    six: { freesBytes: 12_000_000 },
+  }
+  const stand = (id: string, chat: string, stands: Worktree["stands"]) => {
+    const now = worktreesOf.get(id) ?? []
+    worktreesOf.set(
+      id,
+      now.map((each) =>
+        each.sessionId === chat
+          ? { ...each, stands, removedAtMs: Date.UTC(2026, 11, 30, 12) }
+          : each,
+      ),
+    )
+  }
   const made = new Map<string, WorkspaceSettingsGateways>()
   const gatewaysOf = (id: string): WorkspaceSettingsGateways => {
     const held = made.get(id)
@@ -186,6 +230,16 @@ export function environmentsFixture(
             id,
             kept.map((each) => (each.folder === setup.folder ? setup : each)),
           )
+        },
+        worktrees: async () => ({ all: worktreesOf.get(id) ?? [], areMore: false }),
+        contents: async (chat) => contentsOf[chat] ?? {},
+        async remove(chat) {
+          stand(id, chat, "removed")
+          return "done"
+        },
+        async restore(chat) {
+          stand(id, chat, "kept")
+          return "done"
         },
       },
       ...gateways(id),

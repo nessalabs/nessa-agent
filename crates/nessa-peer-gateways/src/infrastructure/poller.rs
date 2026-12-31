@@ -8,16 +8,16 @@ use nessa_auth_pairing::{
     domain::pairing::{DeviceKey, PublicIntent},
 };
 use nessa_auth_ports::application::ports::Clock as WallClock;
-use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
-use nessa_client_core::retained::{
-    FollowRule, FollowedRead, ReadFailure, ReadReport, ReadStop, ReaderAccess, ReaderRole,
-    RetainedCache, TranscriptAdvanced,
-};
 use nessa_protocol::clock::Clock as MonotonicClock;
 use nessa_protocol::pairing::socket::WAKE_TICK;
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_protocol::relay::RelayRefusal;
 use nessa_session_view::domain::ConversationId;
+use nessa_sync_client::pairing::{NativeClientError, NativeEnrollmentClient};
+use nessa_sync_client::retained::{
+    FollowRule, FollowedRead, ReadFailure, ReadReport, ReadStop, ReaderAccess, ReaderRole,
+    RetainedCache, TranscriptAdvanced,
+};
 use nessa_telemetry::Run;
 use nessa_timer::clock;
 #[cfg(any(test, feature = "test-support"))]
@@ -1328,7 +1328,7 @@ pub fn read_granted_artifact(
     records: &Arc<PeerRecords>,
     record: &PeerRecord,
     receiver: &str,
-    file: nessa_client_core::retained::PeerArtifact<'_>,
+    file: nessa_sync_client::retained::PeerArtifact<'_>,
     clock: Arc<dyn MonotonicClock>,
 ) -> Result<Vec<u8>, ReadFailure> {
     let key = *record.key();
@@ -1340,7 +1340,7 @@ pub fn read_granted_artifact(
     let id = credential.credential().as_str().to_owned();
     let (secret, pin, _) = credential.into_enrollment().into_parts();
     let identity = NativeIdentity::restore(secret).map_err(|_| ReadFailure::Cache)?;
-    nessa_client_core::retained::read_peer_artifact(
+    nessa_sync_client::retained::read_peer_artifact(
         ReaderAccess {
             role: ReaderRole::GrantedPeer,
             address: Some(record.address()),

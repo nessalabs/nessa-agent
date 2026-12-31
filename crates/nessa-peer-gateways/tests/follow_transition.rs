@@ -6,7 +6,7 @@ fn final_marker_failure_keeps_the_original_rule_and_completed_reset() {
     let before = FollowRule::none();
     let after = FollowRule::new(
         vec!["00000000-0000-4000-8000-000000000001".into()],
-        nessa_client_core::retained::FOLLOW_KEEP_MAX,
+        nessa_sync_client::retained::FOLLOW_KEEP_MAX,
     )
     .unwrap();
     let removed = Cell::new(false);

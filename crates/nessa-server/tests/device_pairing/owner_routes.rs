@@ -18,7 +18,6 @@ use nessa_auth_pairing::{
     application::pairing::PairingStore,
     domain::pairing::{ConsentClass, InvitationId, PairingPhase},
 };
-use nessa_client_core::pairing::NativeEnrollmentClient;
 use nessa_device_pairing::tunnel::application::TunnelMode;
 use nessa_device_pairing::{
     application::{
@@ -36,6 +35,7 @@ use nessa_server::{
     server::entrypoint::http,
 };
 use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
+use nessa_sync_client::pairing::NativeEnrollmentClient;
 use serde_json::{json, Value};
 use std::{
     net::{SocketAddr, TcpStream},

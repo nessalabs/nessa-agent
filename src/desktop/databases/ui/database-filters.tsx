@@ -3,7 +3,7 @@ import { Button } from "@nessa-ui/react/button"
 import { Input } from "@nessa-ui/react/input"
 import { ChoiceMenu } from "../../ui/choice-menu"
 import { DesktopIcon } from "../../ui/icons"
-import { composing } from "../../ui/composing"
+import { composing } from "../../../dom/composing"
 import type { Column, Filter, Query, Test } from "../model/database"
 import { filterWords, takesValue, testLabels } from "../model/database-words"
 

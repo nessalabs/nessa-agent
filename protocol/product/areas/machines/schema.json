@@ -3599,7 +3599,7 @@
           },
           "minItems": 0,
           "maxItems": 256,
-          "x-whole": "crates/nessa-client-core/src/retained/follow.rs#FOLLOW_CONVERSATIONS",
+          "x-whole": "crates/nessa-sync-client/src/retained/follow.rs#FOLLOW_CONVERSATIONS",
           "description": "The sessions the stored rule replicates, in id order."
         },
         "keepBytes": {
@@ -8206,6 +8206,187 @@
         }
       },
       "required": ["items", "truncated"]
+    },
+    "Worktree": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A folder Nessa made for one chat.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat the worktree was made for."
+        },
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The project's folder on this computer."
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "The branch made for it."
+        },
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Its own folder on this computer, or where that was."
+        },
+        "stands": {
+          "$ref": "#/$defs/WorktreeStands"
+        },
+        "removedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix epoch timestamp in milliseconds when it was removed. Only for a removed one."
+        }
+      },
+      "required": ["sessionId", "project", "branch", "folder", "stands"]
+    },
+    "WorktreesListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The worktrees Nessa made on this computer.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/Worktree"
+          },
+          "description": "Sorted by project."
+        },
+        "truncated": {
+          "type": "boolean",
+          "x-continues": "items",
+          "description": "True when there are more."
+        }
+      },
+      "required": ["items", "truncated"]
+    },
+    "WorktreesGetContentsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Look into the folder of one worktree.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat the worktree was made for."
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "WorktreeContents": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What is in the folder of one worktree.",
+      "properties": {
+        "freesBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The most disk space that comes free without it. Space it shares with the project may be counted. Absent when the folder is gone."
+        },
+        "heldBy": {
+          "$ref": "#/$defs/WorktreeHeldBy"
+        }
+      },
+      "required": []
+    },
+    "WorktreesRemoveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Remove a worktree no chat works in. What is in it is saved first, except files Git ignores.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat the worktree was made for."
+        }
+      },
+      "required": ["requestId", "sessionId"]
+    },
+    "WorktreesRemoveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What became of it.",
+      "properties": {
+        "outcome": {
+          "$ref": "#/$defs/WorktreeRemoval"
+        }
+      },
+      "required": ["outcome"]
+    },
+    "WorktreesRestoreParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bring a removed worktree back, with its open changes.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat the worktree was made for."
+        }
+      },
+      "required": ["requestId", "sessionId"]
+    },
+    "WorktreesRestoreResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What became of it.",
+      "properties": {
+        "outcome": {
+          "$ref": "#/$defs/WorktreeRestoral"
+        }
+      },
+      "required": ["outcome"]
+    },
+    "WorktreeStands": {
+      "type": "string",
+      "enum": ["used", "kept", "removed"],
+      "description": "Whether a chat works in it, it stays because it has work and no chat, or it was removed and can come back."
+    },
+    "WorktreeHeldBy": {
+      "type": "string",
+      "enum": ["other_repository", "git_at_work", "hidden_changes", "not_whole"],
+      "description": "Why it can not be saved whole, so it stays: another repository is inside, Git has not finished something in it, Git was told not to look at a change in it, or it would not come back as it is."
+    },
+    "WorktreeRemoval": {
+      "type": "string",
+      "enum": [
+        "done",
+        "not_kept",
+        "other_repository",
+        "git_at_work",
+        "hidden_changes",
+        "not_whole"
+      ],
+      "description": "Done, or why it stays: a chat works in it or it is gone already, or it can not be saved whole."
+    },
+    "WorktreeRestoral": {
+      "type": "string",
+      "enum": ["done", "not_removed", "no_project", "folder_taken"],
+      "description": "Done, or why it did not come back: it is not removed, its project's folder is gone or lost what was saved, or something else is in its place."
     }
   }
 }

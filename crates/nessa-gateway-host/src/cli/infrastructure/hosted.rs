@@ -1,4 +1,4 @@
-use nessa_client_core::hosted::{
+use nessa_sync_client::hosted::{
     kept::{SlotTokenStore, TokenSlots, Turn},
     HostedError, ReturnAddress,
 };

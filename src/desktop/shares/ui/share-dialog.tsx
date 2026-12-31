@@ -11,7 +11,7 @@ import {
   MenuSeparator,
 } from "../../ui/menu"
 import { useClock } from "../../../clock"
-import { composing } from "../../ui/composing"
+import { composing } from "../../../dom/composing"
 import { DesktopIcon } from "../../ui/icons"
 import { OwnerMark, ReadFailure, type Shown } from "../../teams"
 import type { SharesGateway } from "../adapters/shares-gateway"

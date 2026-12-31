@@ -264,6 +264,12 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             vault::infrastructure::vault_command,
             vault::infrastructure::vault_biometrics,
             doc_keys::infrastructure::person_key,
+            permission_grant::infrastructure::commands::permission_grant_status,
+            permission_grant::infrastructure::commands::permission_grant_open,
+            permission_grant::infrastructure::commands::permission_grant_close,
+            permission_grant::infrastructure::commands::permission_guide_drag,
+            permission_grant::infrastructure::commands::permission_guide_view,
+            panel::reveal_panel,
             startup::host_startup,
             startup::restart_nessa,
             startup::quit_nessa,
@@ -305,6 +311,9 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
         .on_page_load(move |webview, payload| match payload.event() {
             tauri::webview::PageLoadEvent::Started => {
                 observed.observe(webview.label(), payload.url().as_str());
+                if let Some(speech) = webview.app_handle().try_state::<SpeechDeps>() {
+                    speech.hearing.page_reloading(webview.label());
+                }
                 if webview.label() == desktop_window::DESKTOP_WINDOW {
                     let app = webview.app_handle();
                     if let Some(browser) = app.try_state::<BrowserDeps>() {
@@ -315,9 +324,6 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                     }
                     if let Some(shell) = app.try_state::<ShellDeps>() {
                         shell.call_pill.desktop_page_reloading();
-                    }
-                    if let Some(speech) = app.try_state::<SpeechDeps>() {
-                        speech.hearing.page_reloading();
                     }
                 }
                 if webview.label() == panel::MAIN_WINDOW {
@@ -340,9 +346,6 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                     let app = webview.app_handle();
                     if let Some(ask) = app.try_state::<ask::infrastructure::AskDeps>() {
                         ask.asks.bar_reloading();
-                    }
-                    if let Some(speech) = app.try_state::<SpeechDeps>() {
-                        speech.hearing.page_reloading();
                     }
                 }
             }

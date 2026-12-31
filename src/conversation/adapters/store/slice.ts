@@ -23,7 +23,6 @@ import {
 import {
   type ApprovalMode,
   contentMessage,
-  type QuotedSelectionRefusal,
   conversationHistoryEmpty,
   conversationSelectionOpen,
   MAX_SENT_PREVIEW_BYTES,
@@ -45,6 +44,8 @@ import {
   type Draft,
   type GetThunkAPI,
   type PayloadAction,
+  type ThunkDispatch,
+  type UnknownAction,
 } from "@reduxjs/toolkit"
 import {
   heldWork,
@@ -71,12 +72,7 @@ import {
   moveDraftAside,
   takeAside,
 } from "../../application/usecases/send-aside"
-import {
-  addQuote,
-  commentOnQuote,
-  quoteRefusal,
-  removeQuote,
-} from "../../application/usecases/draft-quotes"
+import { commentOnQuote, removeQuote } from "../../application/usecases/draft-quotes"
 import { readyToSendAside } from "../../application/queries/ready-aside"
 import { addWordsToDraft } from "../../application/usecases/set-draft"
 import { sendEffect } from "../../model/send-effect"
@@ -420,18 +416,24 @@ export const sendAside =
     return true
   }
 
-export const quoteWords =
-  (input: { id: string; quote: string; comment: string }) =>
+export const sayBesideDraft =
+  (input: {
+    id: string
+    content: MessageContent
+    connected: boolean
+    steering?: boolean
+  }) =>
   (
-    dispatch: (action: ReturnType<typeof quoteAdded>) => unknown,
+    dispatch: ThunkDispatch<ThunkConfig["state"], ThunkConfig["extra"], UnknownAction>,
     getState: () => ThunkConfig["state"],
-  ): QuotedSelectionRefusal | null => {
-    const current = getState().conversation.conversations.find(
-      (item) => item.id === input.id,
-    )
-    const refusal = current ? quoteRefusal(current, input) : "empty"
-    if (!refusal) dispatch(quoteAdded(input))
-    return refusal
+    extra: ThunkConfig["extra"],
+  ): boolean => {
+    const said = { ...input, besideDraft: true }
+    const conv = getState().conversation.conversations.find(({ id }) => id === input.id)
+    if (!conv) return false
+    const isTaken = declineReason(conv, said, extra.canChoosePaths) === null
+    void dispatch(sendDraft(said))
+    return isTaken
   }
 
 export const sendReadyAside = createAsyncThunk<
@@ -1054,12 +1056,6 @@ const conversationSlice = createSlice({
     ) {
       return moveDraftAside(state, action.payload)
     },
-    quoteAdded(
-      state,
-      action: PayloadAction<{ id: string; quote: string; comment: string }>,
-    ) {
-      return addQuote(state, action.payload)
-    },
     quoteCommented(
       state,
       action: PayloadAction<{ id: string; quoteId: string; comment: string }>,
@@ -1261,7 +1257,6 @@ export const {
   openConversation,
   draftMovedAside,
   asideTaken,
-  quoteAdded,
   quoteCommented,
   quoteRemoved,
   chooseModel,

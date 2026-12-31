@@ -1,6 +1,7 @@
 import type { SignInAgent } from "../../provider-authentication/model/recovery"
 import type { FollowConversationChoices } from "../adapters/agent-choices"
 import type { AttachmentResources } from "../adapters/attachment-resources"
+import type { SpeechNotices } from "../application/speech-notices"
 import * as React from "react"
 import {
   ArrowUp,
@@ -55,6 +56,11 @@ import {
 } from "../../conversation"
 import { host, startResizeFromLeftEdge, type CompositorKind } from "../../host"
 import { PanelAccessAsk } from "./access-ask"
+import { AccessView } from "./access-view"
+import { useAccessFocus } from "./use-access-focus"
+import { usePanelAccess } from "./use-panel-access"
+import type { PanelAccessPort } from "../adapters/panel-access"
+import { PANEL_ACCESS } from "../model/access"
 import { PanelOwnerAsk } from "./owner-ask"
 import { useSession } from "../../session"
 import { useColorScheme } from "../adapters/color-scheme"
@@ -81,6 +87,8 @@ import { useMessagesTab } from "./use-messages-tab"
 import { MessagesIcon } from "./messages-icon"
 import { useComposer } from "./use-composer"
 import { useQuotes } from "./use-quotes"
+import { SpeechNotice } from "./speech-notice"
+import { useSpeechNotice } from "./use-speech-notice"
 import { QuoteSheet } from "./quote-sheet"
 import { QuoteTile } from "./quote-tile"
 import { useFileAttachments } from "./use-file-attachments"
@@ -116,6 +124,7 @@ function panelClass(surface: Surface, compositor: CompositorKind): string {
 }
 
 export function App({
+  access: accessPort,
   attachmentResources,
   canChoosePaths,
   digest,
@@ -125,7 +134,9 @@ export function App({
   followConversationChoices,
   onProviderSignIn,
   canSignInToProvider,
+  speechNotices,
 }: {
+  access?: PanelAccessPort | undefined
   attachmentResources: AttachmentResources
   canChoosePaths: boolean
   digest: (bytes: Blob) => Promise<string>
@@ -135,6 +146,7 @@ export function App({
   followConversationChoices: FollowConversationChoices
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
+  speechNotices?: SpeechNotices
 }) {
   const scheme = useColorScheme()
   const ground = scheme === "dark" ? "ink" : "paper"
@@ -207,14 +219,31 @@ export function App({
   const update = useUpdate()
   const { messages, move: moveMessages } = useMessagesTab(() => chat.forgetListNotices())
   const link = usePanelLinkNotice()
-  const drawn = !composerHidden(update.viewing, messages)
+  const ownerAsk = chat.active.serverConversationId
+    ? asks.get(chat.active.serverConversationId)?.ask
+    : undefined
+  const access = usePanelAccess(
+    PANEL_ACCESS,
+    accessPort,
+    chat.active.phase !== "idle" ||
+      chat.active.remote?.running === true ||
+      [
+        chat.active.remote?.permissions,
+        chat.active.remote?.reviewsWaiting,
+        chat.active.remote?.questions,
+        chat.active.remote?.questionsWaiting,
+      ].some((waiting) => waiting !== undefined && waiting.length > 0) ||
+      ownerAsk !== undefined ||
+      sessionError !== undefined ||
+      startup.status?.state === "failed",
+  )
+  const asksAccess = access.shown && !composerHidden(update.viewing, messages)
+  const drawn = !access.shown && !composerHidden(update.viewing, messages)
+  const speech = useSpeechNotice(speechNotices)
   const permissions = usePermissionAsks(chat.active, {
     gatewayAvailable: chat.gatewayAvailable,
     drawn,
   })
-  const ownerAsk = chat.active.serverConversationId
-    ? asks.get(chat.active.serverConversationId)?.ask
-    : undefined
   const questioned = permissions.total === 0 && ownerAsk?.access === undefined
   const questions = useQuestionAsks(chat.active, {
     gatewayAvailable: chat.gatewayAvailable,
@@ -246,6 +275,12 @@ export function App({
     modelValue && { ...modelValue, approvalMode: "ask" },
     questions.say,
   )
+  const { listRef, askForAccess } = useAccessFocus({
+    ask: access.ask,
+    isListDrawn: asksAccess,
+    isComposerDrawn: drawn,
+    focusComposer,
+  })
   const quotes = useQuotes(chat, focusComposer)
   const closeSheets = () => {
     closePaste()
@@ -539,6 +574,8 @@ export function App({
                 onSelect={(target) => showConversation(() => chat.openRow(target))}
                 onNew={() => openTab()}
               />
+            ) : asksAccess ? (
+              <AccessView ref={listRef} access={access} />
             ) : (
               <>
                 <OpenNessa value={onOpenNessa}>
@@ -553,7 +590,7 @@ export function App({
                     gatewayAvailable={chat.gatewayAvailable}
                     onOpenPaste={openPaste}
                     onOpenQuote={quotes.openSent}
-                    onQuote={quotes.add}
+                    onReply={quotes.reply}
                     onProviderSignIn={onProviderSignIn}
                     canSignInToProvider={canSignInToProvider}
                     onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
@@ -654,6 +691,11 @@ export function App({
                     dismissLabel={update.notice.dismissLabel}
                     onDismiss={update.dismiss}
                   />
+                ) : null
+              }
+              speech={
+                speech.notice ? (
+                  <SpeechNotice notice={speech.notice} onDismiss={speech.dismiss} />
                 ) : null
               }
               attachments={
@@ -785,6 +827,7 @@ export function App({
                   disabled={attachments.reading}
                   onChoose={attachments.chooseFiles}
                   onSignOut={onSignOut}
+                  onAllowAccess={access.canAsk ? askForAccess : undefined}
                   onOpenNessa={onOpenNessa}
                   approval={
                     !chat.active.serverConversationId && selectedAgent && selectedModel

@@ -18,7 +18,7 @@ terminal-engine = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]
 nessa-contract-desk = { path = "../nessa-contract-desk" }
 nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-bookmarks = { path = "../nessa-bookmarks" }
-nessa-client-core = { path = "../nessa-client-core", default-features = false }
+nessa-sync-client = { path = "../nessa-sync-client", default-features = false }
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-host-core = { path = "../nessa-host-core" }

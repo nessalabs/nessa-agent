@@ -5,8 +5,11 @@ import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { fakeSource, settle, testStore } from "../../workspace/testing"
-import { sampleDictation } from "../fixture/sample-dictation"
-import { DictationProvider, type WindowDictation } from "./dictation-context"
+import { sampleDictation } from "../../../dictation/fixture/sample-dictation"
+import {
+  DictationProvider,
+  type WindowDictation,
+} from "../../../dictation/ui/dictation-context"
 import { SpeakButton } from "./speak-button"
 import { useSpokenBox } from "./spoken-field"
 

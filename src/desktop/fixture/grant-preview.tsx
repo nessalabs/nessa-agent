@@ -27,7 +27,7 @@ function Card({ stage }: { stage: GuideStage }) {
       data-surface="guide"
       style={{ width: 372, height: 108 }}
     >
-      <GuideCard view={view(stage)} onDrag={() => {}} onClose={() => {}} />
+      <GuideCard app="Nessa" view={view(stage)} onDrag={() => {}} onClose={() => {}} />
     </div>
   )
 }
@@ -42,6 +42,7 @@ function Live() {
       onPointerUp={() => stage === "dragging" && setStage("waiting")}
     >
       <GuideCard
+        app="Nessa Panel"
         view={view(stage)}
         onDrag={() => setStage("dragging")}
         onClose={() => setStage("waiting")}

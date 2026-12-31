@@ -13,7 +13,17 @@ use nessa_auth_ports::{
     application::ports::Clock as WallClock,
     domain::{CredentialId, ResourceId},
 };
-use nessa_client_core::{
+use nessa_product_values::shapes::SessionViewCursor;
+use nessa_protocol::{
+    clock::Clock,
+    nessa_cloud::fingerprint::short_fingerprint_of,
+    pairing::wire::NativePairingStatus,
+    relay::{RelayAddress, RelayRefusal},
+    tunnel::TunnelAddress,
+};
+use nessa_session_view::domain::ConversationId;
+use nessa_sync::replication::{catalogue::EntryKey, domain::Scope};
+use nessa_sync_client::{
     pairing::{
         current_owner_phone, issued_owner_phone, prepare_owner_phone, restore_expected_owner_phone,
         restore_owner_phone, NativeClientError, NativeRetryOutcome, OwnerPhonePreparation,
@@ -32,16 +42,6 @@ use nessa_client_core::{
         ThreadPause, HANDSHAKE,
     },
 };
-use nessa_product_values::shapes::SessionViewCursor;
-use nessa_protocol::{
-    clock::Clock,
-    nessa_cloud::fingerprint::short_fingerprint_of,
-    pairing::wire::NativePairingStatus,
-    relay::{RelayAddress, RelayRefusal},
-    tunnel::TunnelAddress,
-};
-use nessa_session_view::domain::ConversationId;
-use nessa_sync::replication::{catalogue::EntryKey, domain::Scope};
 use std::{
     error::Error,
     fmt::{Display, Formatter, Result as FormatResult},
@@ -900,7 +900,7 @@ fn artifact_authority_refused(outcome: Result<ArtifactFreshness, ArtifactFault>)
 /// wins over a later failure. An authority refusal that ends the feed,
 /// including `follows.stop`, still asks status again when that view is kept.
 fn take_settled(
-    feed: &mut nessa_client_core::retained::ConversationFeed,
+    feed: &mut nessa_sync_client::retained::ConversationFeed,
 ) -> (Result<FollowedConversation, ReadFailure>, bool) {
     let mut latest = None;
     for _ in 0..32 {
@@ -927,7 +927,7 @@ fn take_settled(
 
 /// Whether stopping the feed refused this credential. A view already applied
 /// does not hide that refusal.
-fn close_asks_status(feed: &mut nessa_client_core::retained::ConversationFeed) -> bool {
+fn close_asks_status(feed: &mut nessa_sync_client::retained::ConversationFeed) -> bool {
     feed.close().is_err_and(|error| error.asks_status())
 }
 
@@ -1602,8 +1602,8 @@ impl NativeSession {
         let driver = operation.driver();
         driver.accept_publication(stamp)?;
         let started = driver.clock.elapsed_ms();
-        let inspected = nessa_client_core::retained::local_held_outcome(&stop, || {
-            nessa_client_core::retained::local_held_file(request, driver.artifacts.as_ref())
+        let inspected = nessa_sync_client::retained::local_held_outcome(&stop, || {
+            nessa_sync_client::retained::local_held_file(request, driver.artifacts.as_ref())
         });
         match inspected {
             Err(ReadFailure::Stopped) => return Err(SessionFailure::Stopped),

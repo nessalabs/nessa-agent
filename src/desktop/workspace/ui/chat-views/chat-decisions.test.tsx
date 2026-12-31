@@ -10,7 +10,7 @@ import {
   type WidgetPlugin,
 } from "../../../widgets"
 import { DictationProvider } from "../../../dictation"
-import { sampleDictation } from "../../../dictation/fixture/sample-dictation"
+import { sampleDictation } from "../../../../dictation/fixture/sample-dictation"
 import type { DecisionSource } from "../../application/ports"
 import {
   changeModel,

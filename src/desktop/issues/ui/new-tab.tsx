@@ -58,7 +58,7 @@ import { selectMayOpen } from "../adapters/store/places-slice"
 import { useIssuesSelector } from "./issues-selector"
 import { useStartChat } from "./use-start-chat"
 import "./new-tab.css"
-import { composing } from "../../ui/composing"
+import { composing } from "../../../dom/composing"
 
 export function NewTab({
   project,

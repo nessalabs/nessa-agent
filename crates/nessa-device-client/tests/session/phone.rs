@@ -6,12 +6,12 @@ use nessa_auth_pairing::{
     domain::pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId, PublicIntent},
 };
 use nessa_auth_ports::domain::{CredentialId, ResourceId};
-use nessa_client_core::retained::{
+use nessa_local_storage::create_directory_beneath;
+use nessa_product_values::shapes::SessionErrorCode;
+use nessa_sync_client::retained::{
     ArtifactFault, ArtifactFaultKind, ArtifactFetch, ArtifactFileStep, ArtifactFiles,
     ArtifactFreshness, ArtifactOpenError, ArtifactRequest, FetchFiles, FileStep,
 };
-use nessa_local_storage::create_directory_beneath;
-use nessa_product_values::shapes::SessionErrorCode;
 use std::fs;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 

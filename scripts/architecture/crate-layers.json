@@ -373,7 +373,7 @@
       "layer": "use cases",
       "beside": ["nessa-artifacts", "nessa-docs", "nessa-projection"]
     },
-    "nessa-client-core": {
+    "nessa-sync-client": {
       "layer": "use cases",
       "beside": [
         "nessa-auth-pairing",
@@ -381,7 +381,8 @@
         "nessa-projection",
         "nessa-protocol"
       ],
-      "whole": true
+      "whole": true,
+      "movedFrom": "nessa-client-core"
     },
     "nessa-conversation": {
       "layer": "use cases",
@@ -407,7 +408,7 @@
       "layer": "use cases",
       "beside": [
         "nessa-auth-pairing",
-        "nessa-client-core",
+        "nessa-sync-client",
         "nessa-peer-gateways",
         "nessa-protocol"
       ],
@@ -474,7 +475,7 @@
     },
     "nessa-peer-gateways": {
       "layer": "use cases",
-      "beside": ["nessa-auth-pairing", "nessa-client-core", "nessa-protocol"],
+      "beside": ["nessa-auth-pairing", "nessa-sync-client", "nessa-protocol"],
       "whole": true
     },
     "nessa-product-codecs": {
@@ -953,7 +954,7 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-client-core",
+      "to": "nessa-sync-client",
       "piece": "P"
     },
     {

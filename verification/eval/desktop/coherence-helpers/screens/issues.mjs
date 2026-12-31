@@ -646,7 +646,11 @@ export const screens = [
       await openTaskPage(page)
       await speakBeside(page, ".issue-comment-actions")
     },
-    sources: ["src/desktop/dictation/ui/", "src/desktop/issues/ui/issue-detail.tsx"],
+    sources: [
+      "src/desktop/dictation/ui/",
+      "src/dictation/ui/",
+      "src/desktop/issues/ui/issue-detail.tsx",
+    ],
   },
   {
     name: "speak-issue-answer",
@@ -658,7 +662,11 @@ export const screens = [
       await page.getByRole("button", { name: "Write it" }).click()
       await speakBeside(page, "[data-answering]")
     },
-    sources: ["src/desktop/dictation/ui/", "src/desktop/issues/ui/issue-detail.tsx"],
+    sources: [
+      "src/desktop/dictation/ui/",
+      "src/dictation/ui/",
+      "src/desktop/issues/ui/issue-detail.tsx",
+    ],
   },
   {
     name: "speak-github-comment",
@@ -680,6 +688,7 @@ export const screens = [
     },
     sources: [
       "src/desktop/dictation/ui/",
+      "src/dictation/ui/",
       "src/desktop/github-issues/ui/github-activity.tsx",
       "src/desktop/github-issues/ui/github-issues.css",
     ],

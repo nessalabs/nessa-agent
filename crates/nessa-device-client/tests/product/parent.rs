@@ -11,11 +11,11 @@ use fixtures::{CleanupConnector, Held, HeldConnector};
 use nessa_auth_pairing::application::pairing::{
     DeviceCredential, PendingEnrollment, PrivateKeyMaterial,
 };
-use nessa_client_core::product::{ConnectedProduct, ProductConnector};
 use nessa_protocol::{
     pairing::MAX_PROTECTED_RESPONSE_BYTES,
     protocol::{EventFrame, OutgoingMessage, ResponseFrame},
 };
+use nessa_sync_client::product::{ConnectedProduct, ProductConnector};
 use serde_json::{json, Value};
 use std::{
     io::{Error as IoError, Read, Result as IoResult},

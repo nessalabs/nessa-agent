@@ -84,6 +84,11 @@ writing the full defaults on first launch is buying.
   `src/panel/adapters/ask-chat.ts` remembers the one lasting chat, and
   `src/conversation/adapters/store/ask.ts` sends to it beside the person's draft
   ([rules](../../design/features/desktop/hold-to-ask.md)).
+- What macOS must allow the panel is one list, `src/panel/model/access.ts`. It
+  decides when the list stands in for the chat, `src/panel/ui/use-panel-access.ts`
+  asks macOS through `src/panel/adapters/panel-access.ts`, and
+  `src/panel/ui/access-view.tsx` draws it
+  ([rules](../../design/features/desktop/panel-access.md)).
 - What an agent does on the screen goes through the panel's page too.
   `src-tauri/src/typing/` owns the field the person was in, and the words typed
   there. `src-tauri/src/card/` owns where the card is and whether the mouse is on
@@ -94,8 +99,8 @@ writing the full defaults on first launch is buying.
   `src/panel/adapters/card-asks.ts` finds the question a card asks
   ([rules](../../design/features/desktop/on-screen.md)).
 - The composer's vertical budget belongs to the composer, not to any notice.
-  Five producers say things above the pill — a link that went nowhere, an
-  update, the draft's files, the session, the conversation — and none excludes
+  Six producers say things above the pill — a link that went nowhere, an
+  update, the microphone, the draft's files, the session, the conversation — and none excludes
   the others, so the column used to push the pill out of a short window.
   `src/panel/ui/composer-notices.tsx` owns both halves of that: the room they
   may have, which is a third of the panel and scrolls (`.nessa-composer-notices`

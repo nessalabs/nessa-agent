@@ -50,10 +50,10 @@ test("[RECORDS-001] an I/O tool or adapter of ours is refused by its layer", () 
 })
 
 test("[RECORDS-004] the client library may not reach the session store", () => {
-  const refused = STORE_FREE_CRATES["nessa-client-core"]
-  const links = "nessa-client-core v0.1.0\nbridge v0.1.0\nnessa-session-store v0.1.0\n"
-  assert.match(storeViolations("nessa-client-core", links, refused)[0], /session-store/)
-  const free = "nessa-client-core v0.1.0\nnessa-session-records v0.1.0\n"
-  assert.deepEqual(storeViolations("nessa-client-core", free, refused), [])
-  assert.equal(storeViolations("nessa-client-core", "", refused).length, 1)
+  const refused = STORE_FREE_CRATES["nessa-sync-client"]
+  const links = "nessa-sync-client v0.1.0\nbridge v0.1.0\nnessa-session-store v0.1.0\n"
+  assert.match(storeViolations("nessa-sync-client", links, refused)[0], /session-store/)
+  const free = "nessa-sync-client v0.1.0\nnessa-session-records v0.1.0\n"
+  assert.deepEqual(storeViolations("nessa-sync-client", free, refused), [])
+  assert.equal(storeViolations("nessa-sync-client", "", refused).length, 1)
 })

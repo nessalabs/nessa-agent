@@ -3,10 +3,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock as WallClock;
-use nessa_client_core::retained::{
-    EarlierMiss, PeerArtifact, ReadFailure, RetainedCache, RetainedCatalogueEntry,
-    RetainedTranscript,
-};
 use nessa_contract_sessions::shapes::SessionObserveCursor;
 use nessa_peer_gateways::infrastructure::{
     read_granted_artifact, PeerCommands, PeerEntry, PeerLiveRecordSelection, PeerPhase, PeerRecord,
@@ -22,6 +18,10 @@ use nessa_session_view::view::{
     ConversationTranscriptState, ConversationView,
 };
 use nessa_sync::replication::catalogue::{EntryKey, MAX_CATALOGUE_ENTRIES};
+use nessa_sync_client::retained::{
+    EarlierMiss, PeerArtifact, ReadFailure, RetainedCache, RetainedCatalogueEntry,
+    RetainedTranscript,
+};
 use uuid::Uuid;
 
 use super::state::ProductRouteState;
@@ -1141,7 +1141,7 @@ mod tests {
     fn a_transcript_that_cannot_be_read_leaves_the_list_incomplete() {
         let mut complete = true;
         assert!(super::listed_transcript(
-            Err(nessa_client_core::retained::ReadFailure::Cache),
+            Err(nessa_sync_client::retained::ReadFailure::Cache),
             &mut complete,
         )
         .is_none());
@@ -1149,10 +1149,10 @@ mod tests {
         let mut complete = true;
         assert!(matches!(
             super::listed_transcript(
-                Ok(nessa_client_core::retained::RetainedTranscript::NotLoaded),
+                Ok(nessa_sync_client::retained::RetainedTranscript::NotLoaded),
                 &mut complete,
             ),
-            Some(nessa_client_core::retained::RetainedTranscript::NotLoaded)
+            Some(nessa_sync_client::retained::RetainedTranscript::NotLoaded)
         ));
         assert!(complete);
     }

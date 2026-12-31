@@ -2,7 +2,7 @@ import { Input } from "@nessa-ui/react/input"
 import { useId, useState } from "react"
 import type { EasyChoiceSettings } from "../adapters/decision-settings-gateway"
 import { easyChoiceOptions } from "../../workspace/model/decision-insights"
-import { composing } from "../../ui/composing"
+import { composing } from "../../../dom/composing"
 import { setting } from "../model/settings-catalogue"
 import { useRefreshDecisions } from "../../workspace/ui/chrome/decisions-source"
 import {

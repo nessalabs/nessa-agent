@@ -78,7 +78,7 @@ Intended behavior:
 - A pre-save `revoked` mutation error says that access changed before admission and that nothing was saved, with code `revoked`, `uncertain` false, and the caller's ids. The two post-save codes keep their sentences and stay uncertain. A control carrying the same code gets the same sentence.
 - The retained-read fixture names `PairingCryptoError` by its short import. Preparation-before-peer, fallible startup, the two-second budgets, and joined-peer cleanup stay as they are.
 
-Owned scope: the `REFUSALS` entry and its regression; the one import and annotation in `crates/nessa-client-core/tests/read_only_sync/gateway/session.rs`. Whether access holds stays with the gateway. Certainty stays with `rejectedBeforeDispatch`. The panel reason map stays.
+Owned scope: the `REFUSALS` entry and its regression; the one import and annotation in `crates/nessa-sync-client/tests/read_only_sync/gateway/session.rs`. Whether access holds stays with the gateway. Certainty stays with `rejectedBeforeDispatch`. The panel reason map stays.
 
 Inspect the three sentences against the table, the export path of the test, that the wire message is not copied into `Error.message`, and that the fixture diff is the import and the annotation.
 

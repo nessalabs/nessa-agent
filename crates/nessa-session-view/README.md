@@ -5,7 +5,7 @@ passive read is admitted for. The gateway writes these and a device reads them,
 so both ends check with the same functions.
 
 ```text
-nessa-conversation, nessa-projection, nessa-gateway ──▶ nessa-session-view ◀── nessa-client-core, nessa-device-client
+nessa-conversation, nessa-projection, nessa-gateway ──▶ nessa-session-view ◀── nessa-sync-client, nessa-device-client
 nessa-session-view ──▶ nessa-conversation-core, nessa-auth-core, nessa-types, nessa-sync
 ```
 
