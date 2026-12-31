@@ -105,6 +105,12 @@ export default story(
         "login\n",
         "help\n",
       ])
+      await waitFor(
+        () => client.sessions.get({ sessionId: lead }),
+        ({ messages }) => messages.every(({ status }) => isEnded(status)),
+        abort,
+        "the lead to end the turns its threads' reports woke",
+      )
       const added = await client.sessions.addWork({
         sessionId: login.sessionId,
       })
