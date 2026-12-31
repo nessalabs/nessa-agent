@@ -96,7 +96,6 @@ async function open(library: string, device: string): Promise<Opened> {
   chmodSync(socketPath, 0o600)
   const simulator = new Simulator({
     get: (path) => ask(reach, `${helper}${path}`),
-    post: (path, sent) => ask(reach, `${helper}${path}`, sent),
     pasteboard: (sent) =>
       ask(reach, `${basePath}/pasteboard?device=${encodeURIComponent(device)}`, sent),
     input,

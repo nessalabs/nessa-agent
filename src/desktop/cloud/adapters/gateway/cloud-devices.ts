@@ -75,6 +75,7 @@ const refusals: Readonly<Record<CloudDeviceErrorCode, CloudRefusal>> = {
 
 const beforeTheDevices: ReadonlyMap<string | undefined, CloudRefusal> = new Map([
   ["not_allowed", { kind: "not_your_account" }],
+  ["not_supported", { kind: "not_available" }],
   ["invalid_request", { kind: "not_allowed" }],
   ["busy", { kind: "unavailable" }],
 ])

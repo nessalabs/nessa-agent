@@ -46,7 +46,13 @@ function Surface({
   declines: (conversationId: string) => boolean
   mounted?: ChatComposerEditorHandle | null
 }) {
-  const { setComposerRef, submit } = useComposer(useConversation(), declines, sent)
+  const { setComposerRef, submit } = useComposer(
+    useConversation(),
+    declines,
+    sent,
+    undefined,
+    () => "message",
+  )
   React.useEffect(() => setComposerRef(mounted), [setComposerRef, mounted])
   return React.createElement(
     "form",
@@ -211,7 +217,13 @@ it("keeps B expanded after A submit and tab switch in the same task with the rea
   store.dispatch(setActive(a))
   let hook!: ReturnType<typeof useComposer>
   function PendingSurface() {
-    hook = useComposer(useConversation(), () => false, sent)
+    hook = useComposer(
+      useConversation(),
+      () => false,
+      sent,
+      undefined,
+      () => "message",
+    )
     return null
   }
   await React.act(async () =>

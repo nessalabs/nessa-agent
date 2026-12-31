@@ -50,6 +50,7 @@ pub enum RecordsFault {
     Offline,
     Deposed,
     Malformed,
+    CommentRefused,
     OutcomeLost,
     PanicsAfter,
     Slow(Gate),
@@ -119,6 +120,9 @@ impl FaultyRecords {
             Some(RecordsFault::Offline) => Err(RecordsError::Unavailable("offline".into())),
             Some(RecordsFault::Deposed) => Err(RecordsError::Deposed),
             Some(RecordsFault::Malformed) => Err(RecordsError::Corrupt("malformed".into())),
+            Some(RecordsFault::CommentRefused) => Err(RecordsError::CommentRefused(
+                crate::domain::CommentRefusal::ThreadGone,
+            )),
             Some(RecordsFault::OutcomeLost) => {
                 let _ = call.await;
                 Err(RecordsError::Unavailable("the outcome was lost".into()))
@@ -404,7 +408,11 @@ impl ArtifactBytes for FaultyBytes {
         self.through(self.inner.remove(blob)).await
     }
 
-    async fn list(&self) -> Result<Vec<BlobName>, BytesError> {
+    async fn list(&self) -> Result<Vec<crate::application::ListedBlob>, BytesError> {
         self.through(self.inner.list()).await
+    }
+
+    fn sweep_grace(&self) -> std::time::Duration {
+        self.inner.sweep_grace()
     }
 }

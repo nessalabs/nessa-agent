@@ -1,0 +1,162 @@
+{
+  "$defs": {
+    "ApiRequestErrorCode": {
+      "type": "string",
+      "enum": [
+        "session_not_found",
+        "session_works_elsewhere",
+        "api_request_gone",
+        "api_request_too_large",
+        "api_requests_not_answered",
+        "api_requests_busy"
+      ],
+      "description": "Why no request was read from a project's files. session_not_found: the caller has no such session. session_works_elsewhere: it has no folder on this computer. api_request_gone: no file has it any more. api_request_too_large: it does not fit one answer. api_requests_not_answered: the reader ended without an answer. api_requests_busy: too many are read at once."
+    },
+    "ApiRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One HTTP request that a .http or .rest file of a project has written down.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 16,
+          "description": "Names the request while its file, its name and the number of requests of that name stay the same. Without a name, its method and address as written.",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "The file, from the session's folder."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "The name the file gives it, cut to 200 letters. Left out when it has none."
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Its HTTP method as written."
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Its address with the file's own values filled in, cut to 200 letters."
+        },
+        "mark": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 16,
+          "description": "Changes when the text of the request does.",
+          "pattern": "^[0-9a-f]{16}$"
+        }
+      },
+      "required": ["id", "file", "method", "address", "mark"]
+    },
+    "ApiRequestsListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Look for the requests in the .http and .rest files of a session's folder (apiRequests.list). The folder and four below it are looked through, by a program that is stopped when it is late.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session whose folder has the requests."
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "ApiRequestsListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The requests that were found, in the order of their files (apiRequests.list).",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/ApiRequest"
+          },
+          "description": "The requests.",
+          "x-whole": "crates/nessa-apis-talk/src/lib.rs#MOST_REQUESTS"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "description": "There are more, or not every folder was looked through.",
+          "x-continues": "items"
+        }
+      },
+      "required": ["items", "hasMore"]
+    },
+    "ApiRequestsGetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read one request whole (apiRequests.get).",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session whose folder has the requests."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 16,
+          "description": "Names the request while its file, its name and the number of requests of that name stay the same. Without a name, its method and address as written.",
+          "pattern": "^[0-9a-f]{16}$"
+        }
+      },
+      "required": ["sessionId", "id"]
+    },
+    "ApiRequestsGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One request as its file has it, with the file's own values filled in (apiRequests.get). What gets its value only when it is sent stays as {{name}}. Together at most 40 KiB.",
+      "properties": {
+        "method": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Its HTTP method as written."
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 40960,
+          "description": "Its address."
+        },
+        "headers": {
+          "type": "string",
+          "maxLength": 40960,
+          "description": "Its headers, one in a line, without comments."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 40960,
+          "description": "Its body."
+        },
+        "bodyFile": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "The file that has its body, as written. Its bytes are not read."
+        },
+        "mark": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 16,
+          "description": "Changes when the text of the request does.",
+          "pattern": "^[0-9a-f]{16}$"
+        }
+      },
+      "required": ["method", "address", "headers", "body", "mark"]
+    }
+  }
+}

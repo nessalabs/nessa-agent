@@ -28,7 +28,9 @@ export type AreaShapeName =
   | "GuessWay"
   | "LineLetters"
   | "LocalPageHeader"
+  | "LocalPageMethod"
   | "LocalPagesReadResult"
+  | "LocalPagesRequestParams"
   | "LocalPagesRequestResult"
   | "PreviewOpenResult"
   | "ScreenAction"
@@ -137,10 +139,14 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   LineLetters: '{"type":["string"],"enum":["white","black"]}',
   LocalPageHeader:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"minLength":1,"maxLength":256},"value":{"type":["string"],"maxLength":16384}},"required":["name","value"]}',
+  LocalPageMethod:
+    '{"type":["string"],"enum":["GET","HEAD","POST","PUT","PATCH","DELETE","OPTIONS"]}',
   LocalPagesReadResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"body":{"type":["string"],"minLength":4,"maxLength":61440}},"required":["body"]}',
+  LocalPagesRequestParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"projectId":{"type":["string"],"minLength":7,"maxLength":13,"pattern":"^(default|ch_[a-z2-7]{10})$"},"port":{"type":["integer"],"minimum":1,"maximum":65535},"method":{"$ref":"LocalPageMethod"},"path":{"type":["string"],"minLength":1,"maxLength":8192,"pattern":"^/"},"headers":{"type":["array"],"maxItems":64,"items":{"$ref":"LocalPageHeader"}},"body":{"type":["string"],"maxLength":43692}},"required":["requestId","projectId","port","method","path","headers"]}',
   LocalPagesRequestResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"status":{"type":["integer"],"minimum":200,"maximum":999},"headers":{"type":["array"],"maxItems":128,"items":{"$ref":"LocalPageHeader"}},"size":{"type":["integer"],"minimum":0,"maximum":4194304},"truncated":{"type":["boolean"]},"body":{"type":["string"],"maxLength":61440},"answerId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["status","headers","size","truncated","body"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"status":{"type":["integer"],"minimum":200,"maximum":999},"headers":{"type":["array"],"maxItems":128,"items":{"$ref":"LocalPageHeader"}},"size":{"type":["integer"],"minimum":0,"maximum":4194304},"truncated":{"type":["boolean"]},"body":{"type":["string"],"maxLength":61440},"answerId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"leftOut":{"type":["array"],"maxItems":64,"items":{"type":["string"],"maxLength":256}}},"required":["status","headers","size","truncated","body","leftOut"]}',
   PreviewOpenResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"ticket":{"type":["string"],"minLength":1,"maxLength":64}},"required":["ticket"]}',
   ScreenAction:

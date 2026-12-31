@@ -315,6 +315,7 @@ describe("the gateway's copies", () => {
     ["artifact_not_found", "gone"],
     ["request_reused", "changed_since"],
     ["not_allowed", "not_your_account"],
+    ["not_supported", "not_available"],
     ["invalid_request", "malformed"],
     ["busy", "unavailable"],
     ["unavailable", "unavailable"],
@@ -335,6 +336,37 @@ describe("the gateway's copies", () => {
     expect(await refusalFrom(copies.standing())).toEqual(
       kind === "unavailable" ? { kind, runId: "R1" } : { kind },
     )
+  })
+
+  it("degrades a gateway that answers not_supported to off without failing other gateways", async () => {
+    const here = scriptedGateway()
+    const unsupported = async () =>
+      answeringClient({
+        "copies.find": () => {
+          throw refusing("not_supported")
+        },
+      }).calls
+    const copies = gatewayCopies({
+      connected: here.connect,
+      clientOf: (gatewayId) => (gatewayId === "local" ? here.connect() : unsupported()),
+      changes: [],
+      after: here.after,
+    })
+    const refs = [ref(0), ref(1, "box")]
+    const found = await copies.statesOf(refs)
+    expect(refs.map((each) => found.get(artifactRefKey(each)))).toEqual(["copied", "off"])
+  })
+
+  it("deduplicates repeated artifact ids per gateway before calling copies.find", async () => {
+    const gateway = scriptedGateway()
+    const copies = copiesOf(gateway)
+    const found = await copies.statesOf([ref(0), ref(0), ref(1), ref(0)])
+    expect(found.get(artifactRefKey(ref(0)))).toBe("copied")
+    expect(found.get(artifactRefKey(ref(1)))).toBe("copied")
+    const askedIds = gateway.asked
+      .filter(({ method }) => method === "copies.find")
+      .map(({ params }) => params["artifactIds"] as string[])
+    expect(askedIds).toEqual([[id(0), id(1)]])
   })
 
   it("[CLOUDUI-014|test|gateway-refusals] every code the gateway has is told apart from a lost answer", async () => {

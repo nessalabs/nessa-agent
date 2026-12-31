@@ -1432,6 +1432,10 @@ async fn spec_gwcall_013_a_lent_key_and_moving_chats_wait_in_a_composed_server_t
             "sessionCopies.pack",
             "sessionPlaces.list",
             "sessionPlaces.move",
+            "worktrees.getSettings",
+            "worktrees.listSetups",
+            "worktrees.setSettings",
+            "worktrees.setSetup",
         ]
     );
 }
@@ -1464,6 +1468,10 @@ async fn spec_gwcall_013_a_lent_key_and_the_organization_statements_wait_without
             "shareOffers.create",
             "shareOffers.list",
             "shareOffers.revoke",
+            "worktrees.getSettings",
+            "worktrees.listSetups",
+            "worktrees.setSettings",
+            "worktrees.setSetup",
         ]
     );
 }

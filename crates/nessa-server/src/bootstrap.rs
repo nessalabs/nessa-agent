@@ -5,6 +5,7 @@ use crate::core::process_memory::{before, NativeProcessMemory};
 use crate::core::{ending, logging, Launch, RunError};
 #[cfg(unix)]
 use crate::{core::log_file, env::Environment};
+use nessa_apis::read_apis;
 use nessa_databases::read_database;
 use nessa_databases_talk::PROGRAM_WORD;
 use nessa_gateway_cloud::nessa_cloud::shared_docs::{move_app_content, MOVING_COMMAND};
@@ -38,6 +39,7 @@ fn run_protected() -> std::process::ExitCode {
     match std::env::args().nth(1).as_deref() {
         Some(MOVING_COMMAND) => return move_app_content(),
         Some(PROGRAM_WORD) => return read_database(),
+        Some(nessa_apis_talk::PROGRAM_WORD) => return read_apis(),
         Some(SCRIPT_COMMAND) => return run_workflow_script(),
         _ => {}
     }
