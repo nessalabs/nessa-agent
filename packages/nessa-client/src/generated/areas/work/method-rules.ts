@@ -1154,6 +1154,16 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     requestId: false,
     errors: ["definition_not_found", "definition_version_not_found"],
   },
+  "definitions.readFile": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [
+      "definition_not_found",
+      "definition_version_not_found",
+      "definition_file_not_found",
+    ],
+  },
   "definitions.listVersions": {
     changes: false,
     repeat: "safe",
@@ -1184,6 +1194,7 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     requestId: true,
     errors: [
       "definition_not_found",
+      "definition_version_not_found",
       "definition_skill_not_found",
       "definition_invalid",
       "definition_changed",
@@ -1208,5 +1219,31 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     repeat: "remembered",
     requestId: true,
     errors: ["definition_not_found"],
+  },
+  "definitions.setLook": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    errors: ["definition_not_found", "definition_archived"],
+  },
+  "definitions.listFound": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: [],
+  },
+  "definitions.addFound": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    errors: [
+      "definition_not_found",
+      "definition_skill_not_found",
+      "definition_invalid",
+      "definition_changed",
+      "definition_archived",
+      "definitions_full",
+      "definition_versions_full",
+    ],
   },
 }

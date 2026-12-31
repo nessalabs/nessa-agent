@@ -7,8 +7,10 @@ use nessa_bookmarks::application::PeoplesBookmarks;
 use nessa_chat_definitions::{SkillTools, SERVER_NAME};
 use nessa_conversation::application::ToldStart;
 use nessa_definitions::application::Definitions;
+use nessa_definitions_folders::AgentFolders;
 use nessa_definitions_store::{CedarDefinitionPolicy, SqlDefinitions};
 use nessa_gateway_definitions::DefinitionsArea;
+use nessa_gateway_machines::agents::infrastructure::account_folder;
 use nessa_sdk::acp::sessions::{McpServerList, McpServerSource, StdioMcpServer};
 use nessa_sdk::sessions::SessionId;
 
@@ -29,10 +31,11 @@ impl ChatTools {
     pub(super) fn open(namespace: &Path) -> Self {
         let bookmarks = super::bookmark_tools::compose(namespace);
         let definitions = definitions(namespace);
+        let folders = AgentFolders::of(&std::env::vars_os().collect(), account_folder);
         Self {
             bookmark_tools: BookmarkTools::new(bookmarks.clone()),
             skill_tools: SkillTools::new(definitions.clone()),
-            definitions_area: DefinitionsArea::new(definitions.clone()),
+            definitions_area: DefinitionsArea::new(definitions.clone(), Arc::new(folders)),
             bookmarks,
             definitions,
         }

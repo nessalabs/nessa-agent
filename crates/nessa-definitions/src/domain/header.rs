@@ -100,6 +100,47 @@ impl Header {
     }
 }
 
+fn closes_at(text: &str) -> Option<usize> {
+    let marks = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut at = text.len() - marks.len();
+    for (number, line) in marks.split_inclusive('\n').enumerate() {
+        at += line.len();
+        let closes = line.trim_end_matches(['\r', '\n']) == "---";
+        match (number, closes) {
+            (0, false) => return None,
+            (0, true) | (_, false) => {}
+            (_, true) => return Some(at),
+        }
+    }
+    None
+}
+
+pub fn body_at(text: &str) -> usize {
+    let Some(at) = closes_at(text) else {
+        return 0;
+    };
+    let rest = &text[at..];
+    at + (rest.len() - rest.trim_start_matches(['\r', '\n']).len())
+}
+
+pub(super) fn replaced(file: &str, text: &str, key: &str, value: &str) -> Result<String, Invalid> {
+    let mut header = Header::split(file, text)?;
+    let raw = format!("{key}: {value}\n");
+    match header.entries.iter_mut().find(|entry| entry.key == key) {
+        Some(entry) => entry.raw = raw,
+        None => header.entries.insert(
+            0,
+            Entry {
+                key: key.to_owned(),
+                raw,
+            },
+        ),
+    }
+    let raw: String = header.entries.into_iter().map(|entry| entry.raw).collect();
+    let rest = closes_at(text).map_or("", |at| &text[at..]);
+    Ok(format!("---\n{raw}---\n{rest}"))
+}
+
 pub(super) fn read(file: &str, text: &str) -> Result<Fields, Invalid> {
     let read = parse_frontmatter(text).map_err(|why| match why {
         McpSkillError::InvalidSkillName => Invalid::field(file, "name", Why::Unreadable),

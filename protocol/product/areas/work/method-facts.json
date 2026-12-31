@@ -1137,6 +1137,15 @@
       "repeat": "safe",
       "errors": ["definition_not_found", "definition_version_not_found"]
     },
+    "definitions.readFile": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "definition_not_found",
+        "definition_version_not_found",
+        "definition_file_not_found"
+      ]
+    },
     "definitions.listVersions": {
       "changes": false,
       "repeat": "safe",
@@ -1165,6 +1174,7 @@
       ],
       "errors": [
         "definition_not_found",
+        "definition_version_not_found",
         "definition_skill_not_found",
         "definition_invalid",
         "definition_changed",
@@ -1193,6 +1203,35 @@
         "crates/nessa-definitions-store/tests/definitions.rs::spec_defs_008_a_repeated_switch_is_answered_and_not_made_again"
       ],
       "errors": ["definition_not_found"]
+    },
+    "definitions.setLook": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-definitions-store/tests/definitions.rs::spec_defs_020_a_look_makes_no_version_and_leaves_a_record"
+      ],
+      "errors": ["definition_not_found", "definition_archived"]
+    },
+    "definitions.listFound": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "definitions.addFound": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-definitions-store/tests/found.rs::spec_defs_022_a_repeat_is_answered_also_when_the_file_is_gone"
+      ],
+      "errors": [
+        "definition_not_found",
+        "definition_skill_not_found",
+        "definition_invalid",
+        "definition_changed",
+        "definition_archived",
+        "definitions_full",
+        "definition_versions_full"
+      ]
     }
   },
   "errorDetails": {

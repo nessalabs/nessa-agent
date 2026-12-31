@@ -44,6 +44,14 @@ impl SkillRef {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Runs {
+    pub agent: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub skills: Vec<SkillRef>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Agent {
     pub name: Name,
@@ -94,6 +102,15 @@ impl Agent {
             aside: asides,
             instructions: header.body,
         })
+    }
+
+    pub fn runs(self) -> Runs {
+        Runs {
+            agent: self.agent,
+            model: self.model,
+            effort: self.effort,
+            skills: self.skills,
+        }
     }
 
     pub(super) fn aside_for(&self, tool: &str) -> &str {

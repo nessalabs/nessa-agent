@@ -1,6 +1,7 @@
 use nessa_definitions::domain::{
-    convert, described, Agent, Converted, DefinitionId, Fate, Files, Format, Invalid, Kind, Name,
-    Why, AGENT_FILE, MAX_FILES, MAX_FILES_JSON_BYTES, SKILL_FILE,
+    body_at, brought, convert, described, part, saying, Agent, Converted, DefinitionId, Fate,
+    Files, Format, Invalid, Kind, Look, Name, Piece, Place, Runs, Says, Skill, SkillRef, Source,
+    Why, AGENT_FILE, MAX_FILES, MAX_FILE_BYTES, MAX_PLACE_BYTES, SKILL_FILE,
 };
 
 fn tool(name: &str) -> Format {
@@ -229,15 +230,17 @@ fn spec_defs_005_files_stay_inside_and_under_the_limits() {
         |count: usize| Files::new((0..count).map(|number| (format!("{number}.md"), String::new())));
     assert!(many(MAX_FILES).is_ok());
     assert_eq!(many(MAX_FILES + 1).unwrap_err().why, Why::TooMany);
-    let around = r#"[{"path":"a","text":""}]"#.len();
-    let most = "x".repeat(MAX_FILES_JSON_BYTES - around);
+    let most = "x".repeat(MAX_FILE_BYTES);
     assert!(files(&[("a", &most)]).is_ok());
-    assert_eq!(
-        files(&[("a", &format!("{most}x"))]).unwrap_err().why,
-        Why::TooLarge
-    );
-    let quotes = "\"".repeat(MAX_FILES_JSON_BYTES / 2);
-    assert_eq!(files(&[("a", &quotes)]).unwrap_err().why, Why::TooLarge);
+    let more = format!("{most}x");
+    assert_eq!(files(&[("a", &more)]).unwrap_err().why, Why::TooLarge);
+    let four = [("a", &*most), ("b", &most), ("c", &most), ("d", &most)];
+    assert!(files(&four).is_ok());
+    let refused = files(&[&four[..], &[("e", "x")]].concat()).unwrap_err();
+    assert_eq!(refused.why, Why::TooLarge);
+    let long = |number: usize| (format!("{number:0200}"), String::new());
+    assert!(Files::new((0..81).map(long)).is_ok());
+    assert_eq!(Files::new((0..82).map(long)).unwrap_err().why, Why::TooMany);
 }
 
 #[test]
@@ -321,4 +324,200 @@ fn spec_defs_006_a_name_that_reads_as_something_else_is_still_a_name() {
             assert_eq!(Agent::read(&back.text).unwrap().name.as_str(), name);
         }
     }
+}
+
+#[test]
+fn spec_defs_018_the_parts_of_a_file_make_the_whole_file() {
+    let text = "語\"\n\u{1}é".repeat(700);
+    for most in [16, 40, 1_000, 100_000] {
+        let (mut read, mut from) = (String::new(), 0);
+        loop {
+            let one = part(&text, from, most).unwrap();
+            assert!(serde_json::to_string(&one.text).unwrap().len() <= most);
+            read.push_str(&one.text);
+            match one.next {
+                Some(next) => {
+                    assert!(next > from);
+                    from = next;
+                }
+                None => break,
+            }
+        }
+        assert_eq!(read, text);
+    }
+    assert_eq!(part(&text, 1, 100), None);
+    assert_eq!(part(&text, text.len() + 1, 100), None);
+    let end = part(&text, text.len(), 100).unwrap();
+    assert_eq!((end.text.as_str(), end.next), ("", None));
+}
+
+fn piece(path: &str, text: Option<&str>, start: usize, end: usize) -> Piece {
+    Piece {
+        path: path.into(),
+        text: text.map(str::to_owned),
+        start,
+        end,
+    }
+}
+
+#[test]
+fn spec_defs_018_a_change_keeps_the_rest_of_a_long_file() {
+    let base = files(&[("a", "one two three"), ("b", "語x"), ("c", "gone")]).unwrap();
+    let pieces = vec![
+        piece("a", Some("2"), 4, 6),
+        piece("b", None, 0, 0),
+        piece("d", Some("new"), 0, 0),
+    ];
+    let joined = Files::joined(Some(&base), pieces).unwrap();
+    let whole = files(&[("a", "one 2 three"), ("b", "語x"), ("d", "new")]).unwrap();
+    assert_eq!(joined, whole);
+    for wrong in [
+        piece("d", None, 0, 0),
+        piece("d", Some("x"), 1, 0),
+        piece("a", Some("x"), 8, 6),
+        piece("a", Some("x"), 0, 14),
+        piece("b", Some("x"), 1, 0),
+        piece("b", Some("x"), 0, 2),
+    ] {
+        let refused = Files::joined(Some(&base), vec![wrong.clone()]);
+        assert_eq!(refused.unwrap_err().why, Why::Missing, "{wrong:?}");
+    }
+    let refused = Files::joined(None, vec![piece("a", None, 0, 0)]);
+    assert_eq!(refused.unwrap_err().why, Why::Missing);
+}
+
+#[test]
+fn spec_defs_019_a_header_field_changes_and_the_rest_stays() {
+    let text = "---\r\nname: review\r\nlicense: MIT\r\ndescription: >\r\n  Reads\r\n  it\r\n---\r\n\r\nKeep\r\nthis.\r\n";
+    let says = |description: &str| Says {
+        description: Some(description.into()),
+        runs: None,
+    };
+    let skill = files(&[(SKILL_FILE, text), ("more.md", "x")]).unwrap();
+    let after = saying(Kind::Skill, skill.clone(), says("A \"new\" one: yes")).unwrap();
+    let read = Skill::of(&after).unwrap();
+    assert_eq!(read.description, "A \"new\" one: yes");
+    let main = after.get(SKILL_FILE).unwrap();
+    assert!(main.contains("license: MIT\n"));
+    assert!(main.ends_with("---\n\r\nKeep\r\nthis.\r\n"));
+    assert_eq!(after.get("more.md"), Some("x"));
+    let runs = Says {
+        description: None,
+        runs: Some(Runs::default()),
+    };
+    assert!(saying(Kind::Skill, skill, runs).is_err());
+
+    let text =
+        "---\nname: lead\ndescription: Old\nmodel: a\nx-claude: |\n  tools: Read\n---\n\nGo.\n";
+    let agent = files(&[(AGENT_FILE, text)]).unwrap();
+    let runs = Runs {
+        agent: Some("codex".into()),
+        model: None,
+        effort: Some("high".into()),
+        skills: vec![SkillRef::read("review@2").unwrap()],
+    };
+    let changed = Says {
+        description: Some("New".into()),
+        runs: Some(runs.clone()),
+    };
+    let after = Agent::of(&saying(Kind::Agent, agent.clone(), changed).unwrap()).unwrap();
+    assert_eq!(
+        (after.description.as_str(), after.instructions.as_str()),
+        ("New", "Go.\n")
+    );
+    assert_eq!(after.aside["claude"], "tools: Read\n");
+    assert_eq!(after.runs(), runs);
+    let same = saying(Kind::Agent, agent.clone(), Says::default()).unwrap();
+    assert_eq!(same, agent);
+}
+
+#[test]
+fn spec_defs_018_the_text_below_the_header_is_found() {
+    for (text, body) in [
+        ("---\nname: a\n---\n\nGo.", "Go."),
+        ("\u{feff}---\r\nname: a\r\n---\r\n\r\nGo.", "Go."),
+        ("---\nname: a\n---", ""),
+        ("Go.\n---\n", "Go.\n---\n"),
+        ("---\nname: a\n", "---\nname: a\n"),
+    ] {
+        assert_eq!(&text[body_at(text)..], body, "{text:?}");
+    }
+}
+
+fn place(source: Source, kind: Kind, path: &str) -> Place {
+    Place {
+        source,
+        kind,
+        path: path.into(),
+    }
+}
+
+#[test]
+fn spec_defs_021_what_is_found_becomes_what_nessa_keeps() {
+    let claude =
+        "---\nname: Code Reviewer\ndescription: Reads\nmodel: opus\nskills: review\n---\nGo.\n";
+    let file = files(&[(AGENT_FILE, claude)]).unwrap();
+    let found = brought(&place(Source::Claude, Kind::Agent, "team/r.md"), file).unwrap();
+    assert_eq!(found.id, id(Kind::Agent, "code-reviewer"));
+    assert_eq!(found.skills, [SkillRef::read("review").unwrap()]);
+    let fate = |field: &str| {
+        let mut told = found.report.iter();
+        told.find(|told| told.field == field).map(|told| told.fate)
+    };
+    assert_eq!(fate("name"), Some(Fate::Changed));
+    assert_eq!(fate("model"), Some(Fate::KeptAside));
+    let codex = "name = 'lead'\ndescription = 'Leads'\ndeveloper_instructions = 'Go.'\n";
+    let file = files(&[(AGENT_FILE, codex)]).unwrap();
+    let found = brought(
+        &place(Source::Codex, Kind::Agent, "lead.toml"),
+        file.clone(),
+    );
+    assert_eq!(found.unwrap().id, id(Kind::Agent, "lead"));
+    let refused = brought(&place(Source::Shared, Kind::Agent, "lead.toml"), file);
+    assert_eq!(refused.unwrap_err().why, Why::Unknown);
+
+    for header in ["", "name: My Skill\n"] {
+        let text = format!("---\n{header}description: d\n---\nGo.\n");
+        let file = files(&[(SKILL_FILE, &text), ("more.md", "x")]).unwrap();
+        let found = brought(&place(Source::Shared, Kind::Skill, "Write_Well"), file).unwrap();
+        assert_eq!(found.id, id(Kind::Skill, "write-well"));
+        assert_eq!(found.files.len(), 2);
+        assert_eq!(found.report.len(), 1);
+    }
+    let file = files(&[(SKILL_FILE, "---\ndescription: d\n---\n")]).unwrap();
+    let refused = brought(&place(Source::Claude, Kind::Skill, "語"), file).unwrap_err();
+    assert_eq!(refused.field.as_deref(), Some("name"));
+}
+
+#[test]
+fn spec_defs_021_the_id_of_a_found_one_reads_back() {
+    let one = place(Source::Codex, Kind::Skill, "a/b c");
+    assert_eq!(Place::read(&one.written()), Some(one));
+    for wrong in [
+        "",
+        "claude",
+        "claude/agent",
+        "claude/agent/",
+        "kiro/skill/a",
+        "claude/x/a",
+    ] {
+        assert_eq!(Place::read(wrong), None, "{wrong}");
+    }
+    let long = format!("claude/skill/{}", "x".repeat(MAX_PLACE_BYTES));
+    assert_eq!(Place::read(&long), None);
+}
+
+#[test]
+fn spec_defs_020_a_look_is_two_plain_words() {
+    let look = Look::new("coral", "cat").unwrap();
+    assert_eq!(Look::read(&look.written()), Some(look));
+    for (color, picture) in [
+        ("", "cat"),
+        ("coral", ""),
+        ("Coral", "cat"),
+        ("co ral", "cat"),
+    ] {
+        assert_eq!(Look::new(color, picture), None);
+    }
+    assert_eq!(Look::new(&"a".repeat(33), "cat"), None);
 }

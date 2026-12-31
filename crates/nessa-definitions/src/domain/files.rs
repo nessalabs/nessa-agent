@@ -5,9 +5,25 @@ use sha2::{Digest, Sha256};
 
 use super::header::{Invalid, Why};
 
-pub const MAX_FILES: usize = 64;
+pub const MAX_FILES: usize = 100;
 pub const MAX_PATH_BYTES: usize = 200;
-pub const MAX_FILES_JSON_BYTES: usize = 55_296;
+pub const MAX_PATHS_BYTES: usize = 16 * 1024;
+pub const MAX_FILE_BYTES: usize = 256 * 1024;
+pub const MAX_FILES_BYTES: usize = 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Piece {
+    pub path: String,
+    pub text: Option<String>,
+    pub start: usize,
+    pub end: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Part {
+    pub text: String,
+    pub next: Option<usize>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Files(BTreeMap<String, String>);
@@ -26,13 +42,54 @@ impl Files {
                 return Err(Invalid::file(&path, Why::TooMany));
             }
         }
-        let files = Self(kept);
-        if files.json_bytes() > MAX_FILES_JSON_BYTES {
-            let largest = files.0.iter().max_by_key(|(_, text)| text.len());
-            let path = largest.map_or("", |(path, _)| path.as_str());
-            return Err(Invalid::file(path, Why::TooLarge));
+        let paths: usize = kept.keys().map(String::len).sum();
+        let largest = kept.iter().max_by_key(|(_, text)| text.len());
+        let largest = largest.map_or(("", 0), |(path, text)| (path.as_str(), text.len()));
+        let all: usize = kept.values().map(String::len).sum();
+        if paths > MAX_PATHS_BYTES {
+            return Err(Invalid::file(largest.0, Why::TooMany));
         }
-        Ok(files)
+        if largest.1 > MAX_FILE_BYTES || all > MAX_FILES_BYTES {
+            return Err(Invalid::file(largest.0, Why::TooLarge));
+        }
+        Ok(Self(kept))
+    }
+
+    pub fn joined(base: Option<&Self>, pieces: Vec<Piece>) -> Result<Self, Invalid> {
+        let whole = |piece: Piece| {
+            let missing = || Invalid::file(&piece.path, Why::Missing);
+            let before = || {
+                base.and_then(|base| base.get(&piece.path))
+                    .ok_or_else(missing)
+            };
+            let text = match &piece.text {
+                None => before()?.to_owned(),
+                Some(text) if piece.start == 0 && piece.end == 0 => text.clone(),
+                Some(text) => {
+                    let before = before()?;
+                    let ends = before.len().checked_sub(piece.end).ok_or_else(missing)?;
+                    if piece.start > ends {
+                        return Err(missing());
+                    }
+                    let start = before.get(..piece.start).ok_or_else(missing)?;
+                    let end = before.get(ends..).ok_or_else(missing)?;
+                    format!("{start}{text}{end}")
+                }
+            };
+            Ok((piece.path, text))
+        };
+        Self::new(
+            pieces
+                .into_iter()
+                .map(whole)
+                .collect::<Result<Vec<_>, _>>()?,
+        )
+    }
+
+    pub fn with(&self, path: &str, text: String) -> Result<Self, Invalid> {
+        let mut files = self.0.clone();
+        files.insert(path.to_owned(), text);
+        Self::new(files)
     }
 
     pub fn get(&self, path: &str) -> Option<&str> {
@@ -61,18 +118,35 @@ impl Files {
                 digest.update(part);
             }
         }
-        let digest = digest.finalize();
-        digest.iter().map(|byte| format!("{byte:02x}")).collect()
+        hex(&digest.finalize())
     }
+}
 
-    fn json_bytes(&self) -> usize {
-        let files = self.0.iter();
-        let around = r#"{"path":,"text":},"#.len();
-        let each: usize = files
-            .map(|(path, text)| around + json_bytes(path) + json_bytes(text))
-            .sum();
-        1 + each
+pub fn part(text: &str, from: usize, most_json_bytes: usize) -> Option<Part> {
+    let rest = text.get(from..)?;
+    let mut taken = rest.len().min(most_json_bytes);
+    loop {
+        while !rest.is_char_boundary(taken) {
+            taken -= 1;
+        }
+        if json_bytes(&rest[..taken]) <= most_json_bytes {
+            break;
+        }
+        taken /= 2;
     }
+    let more = taken < rest.len();
+    Some(Part {
+        text: rest[..taken].to_owned(),
+        next: more.then_some(from + taken),
+    })
+}
+
+pub fn text_digest(text: &str) -> String {
+    hex(&Sha256::digest(text))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn inside(path: &str) -> bool {

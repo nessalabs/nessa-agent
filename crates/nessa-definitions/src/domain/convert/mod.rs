@@ -163,7 +163,7 @@ fn takes_model(agent: &Agent, tool: &Tool) -> bool {
     agent.agent.is_some() || agent.model.as_deref().is_some_and(tool.is_its_model)
 }
 
-fn plain_name(name: &str) -> Option<Name> {
+pub(super) fn plain_name(name: &str) -> Option<Name> {
     let mut plain = String::new();
     for letter in name.trim().chars() {
         if letter.is_ascii_alphanumeric() {

@@ -1,6 +1,8 @@
 use async_trait::async_trait;
 
-use crate::domain::{DefinitionId, Files, Invalid, Kind, Name, Owner, Refusal, Versions};
+use crate::domain::{
+    DefinitionId, Files, Invalid, Kind, Look, Name, Owner, Place, Refusal, Runs, Source, Versions,
+};
 
 use super::service::By;
 
@@ -10,6 +12,7 @@ pub struct StoreProblem(pub String);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kept {
     pub versions: Versions,
+    pub look: Option<Look>,
     pub latest_digest: String,
 }
 
@@ -19,6 +22,9 @@ pub struct Listed {
     pub description: String,
     pub versions: Versions,
     pub changed_at_ms: u64,
+    pub look: Option<Look>,
+    pub turns: u64,
+    pub runs: Option<Runs>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,6 +62,8 @@ pub enum Asked {
     Use,
     Archive,
     Restore,
+    Look,
+    AddFound,
 }
 
 impl Asked {
@@ -65,6 +73,8 @@ impl Asked {
             Self::Use => "use",
             Self::Archive => "archive",
             Self::Restore => "restore",
+            Self::Look => "look",
+            Self::AddFound => "add_found",
         }
     }
 }
@@ -78,6 +88,7 @@ pub struct Done {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
     pub after: Versions,
+    pub look: Option<Look>,
     pub version: u32,
     pub add: Option<Box<NewVersion>>,
 }
@@ -182,6 +193,13 @@ pub trait DefinitionStore: Send + Sync {
         most: usize,
     ) -> Result<Page<Made>, StoreProblem>;
 
+    async fn has_files(
+        &self,
+        owner: &Owner,
+        id: &DefinitionId,
+        digest: &str,
+    ) -> Result<bool, StoreProblem>;
+
     async fn change(
         &self,
         owner: &Owner,
@@ -191,4 +209,29 @@ pub trait DefinitionStore: Send + Sync {
         digest: String,
         decides: Decides,
     ) -> Result<Done, ChangeProblem>;
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Places {
+    pub found: Vec<Place>,
+    pub unread: Vec<Source>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lying {
+    pub files: Vec<(String, String)>,
+    pub left_out: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotRead {
+    Gone,
+    Unreadable,
+}
+
+#[async_trait]
+pub trait Elsewhere: Send + Sync {
+    async fn places(&self) -> Places;
+
+    async fn read(&self, place: &Place) -> Result<Lying, NotRead>;
 }

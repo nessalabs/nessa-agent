@@ -5453,6 +5453,19 @@ name = "nessa-definitions-core"
 version = "0.1.0"
 
 [[package]]
+name = "nessa-definitions-folders"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-definitions",
+ "nessa-telemetry",
+ "nessa-types",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nessa-definitions-store"
 version = "0.1.0"
 dependencies = [
@@ -5896,6 +5909,7 @@ dependencies = [
  "nessa-contract-work",
  "nessa-data",
  "nessa-definitions",
+ "nessa-definitions-folders",
  "nessa-definitions-store",
  "nessa-gateway-frame",
  "nessa-local-storage",
@@ -7350,6 +7364,7 @@ dependencies = [
  "nessa-databases",
  "nessa-databases-talk",
  "nessa-definitions",
+ "nessa-definitions-folders",
  "nessa-definitions-store",
  "nessa-deployment",
  "nessa-device-client",

@@ -19,8 +19,8 @@ use nessa_data::local::{
 use nessa_timer::clock;
 
 use nessa_definitions::application::{
-    Asked, Asker, By, ChangeProblem, Decides, Decision, DefinitionStore, Done, KeptTurn, Listed,
-    Made, Numbers, Page, Saved, StoreProblem, Turn, TurnStore, TurnsAsked, Used,
+    Asked, Asker, By, ChangeProblem, Decides, Decision, DefinitionStore, Done, Kept, KeptTurn,
+    Listed, Made, Numbers, Page, Saved, StoreProblem, Turn, TurnStore, TurnsAsked, Used,
 };
 use nessa_definitions::domain::{DefinitionId, Exact, Kind, Name, Owner};
 
@@ -29,7 +29,10 @@ pub use cedar::CedarDefinitionPolicy;
 use rows::{unavailable, Asking};
 
 const SCHEMA: &str = include_str!("schema.sql");
-const UPGRADES: [Upgrade; 1] = [Upgrade::new(1, include_str!("schema_from_1.sql"))];
+const UPGRADES: [Upgrade; 2] = [
+    Upgrade::new(1, include_str!("schema_from_1.sql")),
+    Upgrade::new(2, include_str!("schema_from_2.sql")),
+];
 
 #[derive(Clone)]
 pub struct SqlDefinitions {
@@ -93,15 +96,15 @@ fn change(
     let kept = rows::kept(&transaction, &asking.owner, &asking.id)?;
     let count = rows::count(&transaction, &asking.owner)?;
     let change = decides(kept.as_ref(), count)?;
-    let before = kept.map(|kept| kept.versions);
     let at = now_ms();
-    if before != Some(change.after) {
-        rows::set(&transaction, asking, change.after, at)?;
+    let same = |kept: &Kept| kept.versions == change.after && kept.look == change.look;
+    if !kept.as_ref().is_some_and(same) {
+        rows::set(&transaction, asking, &change, at)?;
     }
     if let Some(new) = &change.add {
         rows::add(&transaction, asking, change.version, new, at)?;
     }
-    rows::note(&transaction, asking, before, &change, at)?;
+    rows::note(&transaction, asking, kept.as_ref(), &change, at)?;
     transaction.commit().map_err(unavailable)?;
     Ok(Done {
         versions: change.after,
@@ -160,6 +163,17 @@ impl DefinitionStore for SqlDefinitions {
     ) -> Result<Page<Made>, StoreProblem> {
         let (owner, id) = (owner.clone(), id.clone());
         self.with(move |connection| rows::versions(connection, &owner, &id, before, most))
+            .await
+    }
+
+    async fn has_files(
+        &self,
+        owner: &Owner,
+        id: &DefinitionId,
+        digest: &str,
+    ) -> Result<bool, StoreProblem> {
+        let (owner, id, digest) = (owner.clone(), id.clone(), digest.to_owned());
+        self.with(move |connection| rows::has_files(connection, &owner, &id, &digest))
             .await
     }
 

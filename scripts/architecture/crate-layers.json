@@ -641,6 +641,10 @@
         "nessa-timer"
       ]
     },
+    "nessa-definitions-folders": {
+      "layer": "adapters",
+      "only": ["nessa-definitions", "nessa-telemetry", "nessa-types"]
+    },
     "nessa-databases": {
       "layer": "adapters",
       "only": [

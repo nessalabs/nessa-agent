@@ -45,6 +45,8 @@ impl SkillTools {
 struct Asked {
     name: String,
     path: Option<String>,
+    #[serde(default)]
+    from: usize,
 }
 
 struct Call {
@@ -88,7 +90,7 @@ async fn answered(
     definitions: Arc<Definitions>,
     asked: Call,
 ) -> Result<Vec<String>, Value> {
-    let Asked { name, path } = serde_json::from_value(asked.arguments)
+    let Asked { name, path, from } = serde_json::from_value(asked.arguments)
         .map_err(|why| refused("invalid_request", &why.to_string()))?;
     let names = AgentToolRequest {
         logical: asked.call.clone(),
@@ -111,8 +113,14 @@ async fn answered(
     let owner = owner_of(start);
     let main = Kind::Skill.file();
     let path = path.as_deref().unwrap_or(main);
-    let (text, others) = match definitions.load(&owner, &skill, path).await {
-        Ok(Loaded::File { text, others }) => (text, others),
+    let (part, others) = match definitions.load(&owner, &skill, path, from).await {
+        Ok(Loaded::File { part, others }) => (part, others),
+        Ok(Loaded::NoSuchPlace) => {
+            return Err(refused(
+                SharedRefusal::InvalidRequest.code(),
+                "This file has no such place. Take the number from the part before.",
+            ))
+        }
         Ok(Loaded::NoSuchFile(files)) => {
             return Err(json!({
                 "error": "not_found",
@@ -125,8 +133,13 @@ async fn answered(
             return Err(unavailable());
         }
     };
-    let mut told = vec![text];
-    if path == main {
+    let mut told = vec![part.text];
+    if let Some(next) = part.next {
+        told.push(format!(
+            "This file goes on. Read the next part with {LOAD}, the path {path} and from {next}."
+        ));
+    }
+    if path == main && from == 0 {
         if !others.is_empty() {
             told.push(format!(
                 "This skill has more files. Read one with {LOAD} and its path: {}",
@@ -155,7 +168,7 @@ impl BuiltInServer for SkillTools {
     }
 
     fn configuration(&self) -> Vec<String> {
-        vec!["skills/1".into()]
+        vec!["skills/2".into()]
     }
 
     fn tools(&self) -> Vec<Value> {
@@ -167,6 +180,7 @@ impl BuiltInServer for SkillTools {
                 "properties": {
                     "name": {"type": "string", "description": "The skill's name."},
                     "path": {"type": "string", "description": "One of the skill's other files. Leave it out for the instructions."},
+                    "from": {"type": "integer", "minimum": 0, "description": "Where to read on in a long file, as the part before said. Leave it out for the beginning."},
                 },
                 "required": ["name"],
                 "additionalProperties": false,

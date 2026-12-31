@@ -1,4 +1,4 @@
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 
 CREATE TABLE definitions (
     organization TEXT NOT NULL,
@@ -9,6 +9,7 @@ CREATE TABLE definitions (
     in_use INTEGER NOT NULL CHECK (in_use BETWEEN 1 AND latest),
     archived INTEGER NOT NULL CHECK (archived IN (0, 1)),
     changed_at_ms INTEGER NOT NULL,
+    look TEXT,
     PRIMARY KEY (organization, person, kind, name)
 ) STRICT;
 
@@ -72,6 +73,8 @@ CREATE TABLE changes (
     in_use INTEGER NOT NULL,
     archived INTEGER NOT NULL,
     at_ms INTEGER NOT NULL,
+    was_look TEXT,
+    look TEXT,
     UNIQUE (organization, person, who, request)
 ) STRICT;
 

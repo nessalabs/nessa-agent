@@ -6,7 +6,9 @@ use nessa_definitions::application::{
     Asked, Asker, By, Change, ChangeProblem, Decision, Done, Kept, Listed, Made, NewVersion, Page,
     Saved, StoreProblem,
 };
-use nessa_definitions::domain::{DefinitionId, Files, Kind, Name, Owner, Versions};
+use nessa_definitions::domain::{
+    Agent, DefinitionId, Files, Kind, Look, Name, Owner, Runs, Versions,
+};
 
 pub struct Asking {
     pub owner: Owner,
@@ -34,9 +36,10 @@ pub fn kept(
     owner: &Owner,
     id: &DefinitionId,
 ) -> Result<Option<Kept>, StoreProblem> {
-    let found: Option<(i64, i64, bool, String)> = connection
+    type Found = (i64, i64, bool, String, Option<String>);
+    let found: Option<Found> = connection
         .query_row(
-            "SELECT d.latest, d.in_use, d.archived, v.digest
+            "SELECT d.latest, d.in_use, d.archived, v.digest, d.look
              FROM definitions d JOIN versions v USING (organization, person, kind, name)
              WHERE d.organization = ?1 AND d.person = ?2 AND d.kind = ?3 AND d.name = ?4
                AND v.version = d.latest",
@@ -46,14 +49,23 @@ pub fn kept(
                 id.kind.as_str(),
                 id.name.as_str()
             ],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
+            },
         )
         .optional()
         .map_err(unavailable)?;
     found
-        .map(|(latest, in_use, archived, latest_digest)| {
+        .map(|(latest, in_use, archived, latest_digest, look)| {
             Ok(Kept {
                 versions: versions_of(latest, in_use, archived)?,
+                look: look.as_deref().and_then(Look::read),
                 latest_digest,
             })
         })
@@ -71,31 +83,74 @@ pub fn count(connection: &Connection, owner: &Owner) -> Result<usize, StoreProbl
     usize::try_from(count).map_err(unavailable)
 }
 
-type ListedRow = (String, String, i64, i64, bool, String, i64);
+const LISTED: &str =
+    "SELECT d.kind, d.name, d.latest, d.in_use, d.archived, v.description, d.changed_at_ms, d.look,
+         (SELECT COUNT(DISTINCT u.number) FROM turn_uses u
+          WHERE u.organization = d.organization AND u.person = d.person
+            AND u.kind = d.kind AND u.name = d.name),
+         CASE d.kind WHEN 'agent' THEN v.files END
+     FROM definitions d JOIN versions v USING (organization, person, kind, name)
+     WHERE d.organization = ?1 AND d.person = ?2 AND d.kind = ?3 AND v.version = d.in_use";
 
-fn listed_row(row: &Row<'_>) -> Result<ListedRow, nessa_data::local::rusqlite::Error> {
-    Ok((
-        row.get(0)?,
-        row.get(1)?,
-        row.get(2)?,
-        row.get(3)?,
-        row.get(4)?,
-        row.get(5)?,
-        row.get(6)?,
-    ))
+struct ListedRow {
+    kind: String,
+    name: String,
+    latest: i64,
+    in_use: i64,
+    archived: bool,
+    description: String,
+    changed: i64,
+    look: Option<String>,
+    turns: i64,
+    files: Option<String>,
 }
 
-fn listed(
-    (kind, name, latest, in_use, archived, description, changed): ListedRow,
-) -> Result<Listed, StoreProblem> {
+fn listed_row(row: &Row<'_>) -> Result<ListedRow, nessa_data::local::rusqlite::Error> {
+    Ok(ListedRow {
+        kind: row.get(0)?,
+        name: row.get(1)?,
+        latest: row.get(2)?,
+        in_use: row.get(3)?,
+        archived: row.get(4)?,
+        description: row.get(5)?,
+        changed: row.get(6)?,
+        look: row.get(7)?,
+        turns: row.get(8)?,
+        files: row.get(9)?,
+    })
+}
+
+fn files_of(files: &str) -> Result<Files, StoreProblem> {
+    let files: Vec<(String, String)> = serde_json::from_str(files).map_err(unavailable)?;
+    Files::new(files).map_err(|_| damaged())
+}
+
+fn runs_of(name: &str, files: &str) -> Option<Runs> {
+    let agent = files_of(files).ok().map(|files| Agent::of(&files));
+    let runs = agent.and_then(Result::ok).map(Agent::runs);
+    if runs.is_none() {
+        tracing::warn!(
+            name,
+            "a kept agent can't be read, so the list names no model"
+        );
+    }
+    runs
+}
+
+fn listed(row: ListedRow) -> Result<Listed, StoreProblem> {
+    let runs = row.files.as_deref();
+    let runs = runs.and_then(|files| runs_of(&row.name, files));
     Ok(Listed {
         id: DefinitionId {
-            kind: Kind::read(&kind).ok_or_else(damaged)?,
-            name: Name::new(name).map_err(|_| damaged())?,
+            kind: Kind::read(&row.kind).ok_or_else(damaged)?,
+            name: Name::new(row.name).map_err(|_| damaged())?,
         },
-        description,
-        versions: versions_of(latest, in_use, archived)?,
-        changed_at_ms: u64::try_from(changed).map_err(unavailable)?,
+        description: row.description,
+        versions: versions_of(row.latest, row.in_use, row.archived)?,
+        changed_at_ms: u64::try_from(row.changed).map_err(unavailable)?,
+        look: row.look.as_deref().and_then(Look::read),
+        turns: u64::try_from(row.turns).map_err(unavailable)?,
+        runs,
     })
 }
 
@@ -106,10 +161,7 @@ pub fn one(
 ) -> Result<Option<Listed>, StoreProblem> {
     connection
         .query_row(
-            "SELECT d.kind, d.name, d.latest, d.in_use, d.archived, v.description, d.changed_at_ms
-             FROM definitions d JOIN versions v USING (organization, person, kind, name)
-             WHERE d.organization = ?1 AND d.person = ?2 AND d.kind = ?3 AND d.name = ?4
-               AND v.version = d.in_use",
+            &format!("{LISTED} AND d.name = ?4"),
             params![
                 owner.organization,
                 owner.person,
@@ -157,13 +209,9 @@ pub fn list(
     most: usize,
 ) -> Result<Page<Listed>, StoreProblem> {
     let mut statement = connection
-        .prepare_cached(
-            "SELECT d.kind, d.name, d.latest, d.in_use, d.archived, v.description, d.changed_at_ms
-             FROM definitions d JOIN versions v USING (organization, person, kind, name)
-             WHERE d.organization = ?1 AND d.person = ?2 AND d.kind = ?3 AND d.name > ?4
-               AND v.version = d.in_use
-             ORDER BY d.name LIMIT ?5",
-        )
+        .prepare_cached(&format!(
+            "{LISTED} AND d.name > ?4 ORDER BY d.name LIMIT ?5"
+        ))
         .map_err(unavailable)?;
     let rows = statement
         .query_map(
@@ -263,13 +311,34 @@ pub fn version(
     let Some((row, files)) = found else {
         return Ok(None);
     };
-    let files: Vec<(String, String)> = serde_json::from_str(&files).map_err(unavailable)?;
-    let files = Files::new(files).map_err(|_| damaged())?;
+    let files = files_of(&files)?;
     let made = made(row)?;
     if files.digest() != made.digest {
         return Err(damaged());
     }
     Ok(Some(Saved { made, files }))
+}
+
+pub fn has_files(
+    connection: &Connection,
+    owner: &Owner,
+    id: &DefinitionId,
+    digest: &str,
+) -> Result<bool, StoreProblem> {
+    connection
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM versions
+             WHERE organization = ?1 AND person = ?2 AND kind = ?3 AND name = ?4 AND digest = ?5)",
+            params![
+                owner.organization,
+                owner.person,
+                id.kind.as_str(),
+                id.name.as_str(),
+                digest
+            ],
+            |row| row.get(0),
+        )
+        .map_err(unavailable)
 }
 
 pub fn repeated(
@@ -321,28 +390,30 @@ pub fn repeated(
 pub fn set(
     transaction: &Transaction<'_>,
     asking: &Asking,
-    versions: Versions,
+    change: &Change,
     at: i64,
 ) -> Result<(), StoreProblem> {
     transaction
         .execute(
             "INSERT INTO definitions
-             (organization, person, kind, name, latest, in_use, archived, changed_at_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             (organization, person, kind, name, latest, in_use, archived, changed_at_ms, look)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
              ON CONFLICT (organization, person, kind, name) DO UPDATE SET
                 latest = excluded.latest,
                 in_use = excluded.in_use,
                 archived = excluded.archived,
-                changed_at_ms = excluded.changed_at_ms",
+                changed_at_ms = excluded.changed_at_ms,
+                look = excluded.look",
             params![
                 asking.owner.organization,
                 asking.owner.person,
                 asking.id.kind.as_str(),
                 asking.id.name.as_str(),
-                versions.latest(),
-                versions.in_use(),
-                versions.archived(),
-                at
+                change.after.latest(),
+                change.after.in_use(),
+                change.after.archived(),
+                at,
+                change.look.as_ref().map(Look::written)
             ],
         )
         .map_err(unavailable)?;
@@ -383,16 +454,20 @@ pub fn add(
 pub fn note(
     transaction: &Transaction<'_>,
     asking: &Asking,
-    before: Option<Versions>,
+    kept: Option<&Kept>,
     change: &Change,
     at: i64,
 ) -> Result<(), StoreProblem> {
+    let before = kept.map(|kept| kept.versions);
+    let look = kept.and_then(|kept| kept.look.as_ref());
     transaction
         .execute(
             "INSERT INTO changes
              (organization, person, who, request, kind, name, asked, digest, version,
-              was_latest, was_in_use, was_archived, latest, in_use, archived, at_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+              was_latest, was_in_use, was_archived, latest, in_use, archived, at_ms,
+              was_look, look)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+              ?17, ?18)",
             params![
                 asking.owner.organization,
                 asking.owner.person,
@@ -409,7 +484,9 @@ pub fn note(
                 change.after.latest(),
                 change.after.in_use(),
                 change.after.archived(),
-                at
+                at,
+                look.map(Look::written),
+                change.look.as_ref().map(Look::written)
             ],
         )
         .map_err(unavailable)?;

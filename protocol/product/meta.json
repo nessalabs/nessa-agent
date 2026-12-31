@@ -335,7 +335,7 @@
         "holder": "work"
       },
       "agents.manage": {
-        "means": "Administer the coding agents and their accounts.",
+        "means": "Administer the coding agents and their accounts, and read the agents and skills in their folders.",
         "holder": "manage"
       },
       "agents.read": {

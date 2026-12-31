@@ -2,9 +2,12 @@ use std::fmt::Write as _;
 
 use super::ports::StoreProblem;
 use super::service::Definitions;
-use crate::domain::{Agent, DefinitionId, Exact, Kind, Name, Owner, Skill, SkillRef, MAX_SKILLS};
+use crate::domain::{
+    part, Agent, DefinitionId, Exact, Kind, Name, Owner, Part, Skill, SkillRef, MAX_SKILLS,
+};
 
 pub const MAX_TOLD_BYTES: usize = 96 * 1024;
+pub const MAX_LOADED_BYTES: usize = 40_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chosen {
@@ -31,8 +34,9 @@ fn damaged() -> StartProblem {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Loaded {
-    File { text: String, others: Vec<String> },
+    File { part: Part, others: Vec<String> },
     NoSuchFile(Vec<String>),
+    NoSuchPlace,
 }
 
 fn id(kind: Kind, name: &Name) -> DefinitionId {
@@ -142,6 +146,7 @@ impl Definitions {
         owner: &Owner,
         skill: &Exact,
         path: &str,
+        from: usize,
     ) -> Result<Loaded, StartProblem> {
         let id = id(Kind::Skill, &skill.name);
         let kept = self.store().version(owner, &id, skill.version).await?;
@@ -152,9 +157,9 @@ impl Definitions {
             .filter(|other| *other != path);
         let others = others.map(str::to_owned).collect();
         Ok(match files.get(path) {
-            Some(text) => Loaded::File {
-                text: text.to_owned(),
-                others,
+            Some(text) => match part(text, from, MAX_LOADED_BYTES) {
+                Some(part) => Loaded::File { part, others },
+                None => Loaded::NoSuchPlace,
             },
             None => Loaded::NoSuchFile(others),
         })
