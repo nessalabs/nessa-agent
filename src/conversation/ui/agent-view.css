@@ -101,6 +101,11 @@
   color: var(--muted-foreground);
 }
 
+.agent-view-undo > svg {
+  width: 15px;
+  height: 15px;
+}
+
 .agent-view-undo[data-idle] {
   visibility: hidden;
 }
@@ -144,13 +149,13 @@
 .agent-view-actions > button {
   flex: none;
   height: 30px;
-  padding-inline: 14px;
+  padding-inline: 13px;
   font-size: 13px;
   font-weight: 600;
 }
 
 .agent-view-actions > button:not(:last-child) {
-  padding-inline: 10px;
+  padding-inline: 8px;
 }
 
 .agent-view-actions > button[aria-busy="true"] {
