@@ -1752,3 +1752,4 @@ export const areaMethodGrants = {
   "definitions.listFound": "agents.manage",
   "definitions.addFound": "agents.manage",
 } as const
+export const areaEventNames = {} as const

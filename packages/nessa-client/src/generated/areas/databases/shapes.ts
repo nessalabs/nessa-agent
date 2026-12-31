@@ -42,7 +42,6 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{},"required":[]}',
 }
 export const areaEventPayloads: Readonly<Record<string, readonly string[] | null>> = {}
-export const areaEventNames = {} as const
 export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "databases.list": ["DatabasesListResult"],
   "databases.listTables": ["DatabasesListTablesResult"],
@@ -50,3 +49,53 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "databases.setBack": ["DatabasesSetBackResult"],
 }
 export const areaMethodChanges = {} as const
+export const areaMethodErrors: Readonly<Record<string, readonly string[]>> = {
+  "databases.list": [
+    "session_not_found",
+    "session_works_elsewhere",
+    "database_not_answered",
+    "databases_busy",
+  ],
+  "databases.listTables": [
+    "session_not_found",
+    "session_works_elsewhere",
+    "database_gone",
+    "database_is_another",
+    "database_elsewhere",
+    "database_query_refused",
+    "database_too_slow",
+    "database_unreachable",
+    "database_sign_in_refused",
+    "database_not_answered",
+    "database_question_replaced",
+    "databases_busy",
+  ],
+  "databases.listRows": [
+    "session_not_found",
+    "session_works_elsewhere",
+    "database_gone",
+    "database_is_another",
+    "database_elsewhere",
+    "database_table_not_found",
+    "database_query_refused",
+    "database_too_slow",
+    "database_unreachable",
+    "database_sign_in_refused",
+    "database_not_answered",
+    "database_question_replaced",
+    "databases_busy",
+  ],
+  "databases.setBack": [
+    "session_not_found",
+    "session_works_elsewhere",
+    "session_is_working",
+    "database_copy_not_found",
+    "database_there_now",
+    "database_not_ignored",
+    "database_in_use",
+    "database_too_large",
+    "database_no_room",
+    "database_too_slow",
+    "database_unreachable",
+  ],
+}

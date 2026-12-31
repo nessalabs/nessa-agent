@@ -33,7 +33,7 @@ test("the eval core job builds the gateway and the fake key service before the t
   assert.match(cache, /uses: Swatinem\/rust-cache@[0-9a-f]{40}\b/)
   assert.match(cache, /github\.event\.inputs\.rust-cache != 'cold'/)
   assert.match(cache, /shared-key: eval-core/)
-  assert.match(cache, /cache-workspace-crates: "true"/)
+  assert.doesNotMatch(workflow, /cache-workspace-crates/)
   assert.match(cache, /save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/)
   assert.match(buildStep, /timeout --kill-after=30s 2m apt-get install -y openssl/)
   assert.match(job, /uses: dtolnay\/rust-toolchain@[0-9a-f]{40}\b/)

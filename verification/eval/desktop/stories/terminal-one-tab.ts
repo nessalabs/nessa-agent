@@ -5,6 +5,7 @@ import {
   openScriptedGatewayPage,
   type ScriptedGatewayHandler,
 } from "../pages/scripted-gateway.ts"
+import { projectAnswer } from "../fixtures/project.ts"
 
 const PROJECT_ID = "ch_placeeval3"
 const PROJECT_NAME = "One terminal"
@@ -12,22 +13,11 @@ const TERMINAL_ID = `t_${"3".repeat(32)}`
 const TAB = `.project-tabs [role="tab"][data-tab="terminal:${TERMINAL_ID}"]`
 const LOOSE = '.issues-side [data-space^="~general/"]'
 
-const project = {
-  owner: { kind: "person", id: "owner" },
+const project = projectAnswer({
   projectId: PROJECT_ID,
   name: PROJECT_NAME,
-  folder: "/tmp/one-terminal",
-  folderMade: true,
-  agent: "claude",
-  model: "claude-sonnet-5",
-  approvalMode: "ask",
-  notes: "",
-  createdAtMs: 1_000,
   coordinatorSessionId: "11111111-2222-4333-8444-555555555553",
-  coordinatorOn: false,
-  place: { revision: 1, homeBox: null, twins: [] },
-  twinOf: null,
-}
+})
 
 const terminal = {
   terminalId: TERMINAL_ID,

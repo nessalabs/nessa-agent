@@ -1,3 +1,4 @@
+import "./product-shapes-at-once.js"
 import { describe, expect, it, vi } from "vitest"
 import { bounds } from "../generated/product.js"
 import {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+import { projectAnswer } from "../fixtures/project.ts"
 
 const SIDEBAR_NAV = ".workspace-sidebar nav"
 const CHANNEL_SETTINGS_DIALOG = "[data-channel-settings]"
@@ -20,26 +21,14 @@ export default story(
     const baseWindow = await people.owner.window("chromium", { host: "desktop" })
     const now = () => world.clock.wallNow()
 
-    const projectChannel = {
-      owner: { kind: "person", id: "owner" },
+    const projectChannel = projectAnswer({
       projectId: PROJECT_ID,
       name: PROJECT_NAME,
-      folder: "/tmp/place-eval-project",
-      folderMade: true,
-      agent: "claude",
-      model: "claude-sonnet-5",
-      approvalMode: "ask",
       notes: "Notes for place eval.",
-      createdAtMs: 1_000,
       coordinatorSessionId: COORDINATOR_ID,
       coordinatorOn: true,
-      place: {
-        revision: 1,
-        homeBox: null as string | null,
-        twins: [] as Array<{ box: string; channel: string }>,
-      },
-      twinOf: null,
-    }
+      place: { revision: 1, homeBox: null, twins: [] },
+    })
 
     let cloud: "disconnected" | "connected" = "disconnected"
     const boxesFor: unknown[] = []

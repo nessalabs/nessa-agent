@@ -105,7 +105,7 @@ impl Copies {
     pub(super) fn uncounted(&self, phase: Phase) -> CopiesStatus {
         let state = match phase {
             Phase::Off => CopiesState::Off,
-            Phase::Starting if self.publisher.waiting().is_some() => CopiesState::Waiting,
+            Phase::Starting if self.is_waiting() => CopiesState::Waiting,
             Phase::Starting => CopiesState::Starting,
             Phase::Stopping => CopiesState::Stopping,
             Phase::On => CopiesState::UpToDate,
@@ -165,7 +165,7 @@ impl Copies {
             after = page.next;
         }
         if status.state == CopiesState::UpToDate {
-            status.state = if self.publisher.waiting().is_some() {
+            status.state = if self.is_waiting() {
                 CopiesState::Waiting
             } else if full {
                 CopiesState::Full

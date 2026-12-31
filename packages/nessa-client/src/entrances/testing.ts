@@ -1,9 +1,10 @@
+import "../protocol/product-shapes-at-once.js"
 import { Calls } from "../application/calls.js"
 import { longestWait } from "../domain/method-waits.js"
 import { clientChat, type ClientChat } from "../application/client-chat.js"
 import type { Applied } from "../domain/model/call.js"
 import { productMethodRules } from "../generated/product-method-rules.js"
-import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
+import type { ProductMethods } from "../generated/product-methods.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import type { Link, RequestSender } from "../ports/connection.js"
 import type { ParamsOf, ResultOf } from "../ports/requester.js"
@@ -11,6 +12,7 @@ import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { clientGroups, type ClientGroups } from "../presentation/client-groups.js"
 import { checkedAnswer } from "../protocol/answer-rules.js"
+import { productListsCode } from "../protocol/product-shape.js"
 
 type Sent<M extends keyof ProductMethods> = ParamsOf<ProductMethods, M> &
   (ProductMethods[M] extends { requestId: true }
@@ -101,7 +103,7 @@ export function answeringClient(
     clock: { after: () => () => {} },
     ids: { requestId: () => `request-${++requests}` },
     rules: productMethodRules,
-    sharedRefusals,
+    listsCode: productListsCode,
     timeoutMs: ordinaryMs,
     longestWait,
     readAnswer: checkedAnswer,

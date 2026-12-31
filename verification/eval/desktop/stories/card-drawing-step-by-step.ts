@@ -93,6 +93,12 @@ export default story(
         const box = await button.boundingBox()
         return box && [box.x, box.y, box.width, box.height].map(Math.round)
       }
+      await card.waitForFunction(() => {
+        const drawn = document.querySelector(".screen-card")
+        if (!drawn) return false
+        const { transform } = getComputedStyle(drawn)
+        return transform === "none" || transform === "matrix(1, 0, 0, 1, 0, 0)"
+      })
       const place = await cornerOf(next)
       const boat = () =>
         view

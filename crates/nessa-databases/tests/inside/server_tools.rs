@@ -3,11 +3,14 @@ use super::{carried, container, Tools};
 use crate::Refusal;
 use nessa_databases_core::Address;
 use std::cell::RefCell;
+#[cfg(unix)]
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+#[cfg(unix)]
 const DOCKER: &str = r#"#!/bin/sh
 here=$(dirname "$0")
 echo "$*" >> "$here/asked"
@@ -19,11 +22,13 @@ case "$*" in
 esac
 "#;
 
+#[cfg(unix)]
 #[test]
 fn spec_serverdata_001_in_a_container() {
     super::super::server::alone(carries()).unwrap();
 }
 
+#[cfg(unix)]
 async fn carries() -> Result<(), crate::Refusal> {
     let folder = tempfile::tempdir().unwrap();
     let docker = folder.path().join("docker");

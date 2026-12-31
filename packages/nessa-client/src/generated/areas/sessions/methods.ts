@@ -1926,3 +1926,7 @@ export const areaMethodGrants = {
   "projects.listBranches": "projects.read",
   "sessions.setProfile": "sessions.change",
 } as const
+export const areaEventNames = {
+  ReviewsWaitingChanged: "reviews.waitingChanged",
+  ProjectsRuleChanged: "projects.ruleChanged",
+} as const
