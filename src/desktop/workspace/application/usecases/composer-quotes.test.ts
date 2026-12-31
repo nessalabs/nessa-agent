@@ -6,7 +6,7 @@ import {
   quotedMessageText,
   type QuotedSelection,
 } from "../../../../conversation"
-import type { DraftImage } from "../../model/draft-images"
+import type { DraftImage, DraftImageLimits } from "../../model/draft-images"
 import { listedWorkspace, testIndex } from "../../testing"
 import {
   entry,
@@ -24,9 +24,22 @@ import {
   composerTextChanged,
   messageSent,
   sendFailed,
-  unsentDiscarded,
+  unsentDiscarded as unsentDiscardedWithin,
 } from "./sessions"
 import { indexLoaded, transcriptLoaded } from "./updates"
+
+const imageLimits: DraftImageLimits = {
+  images: 10,
+  bytes: 100,
+  totalBytes: 1_000,
+  types: ["image/png"],
+  files: 10,
+  fileBytes: 1_000,
+}
+const unsentDiscarded = (
+  state: WorkspaceState,
+  unsent: { sessionId: string; messageId: string },
+) => unsentDiscardedWithin(state, unsent, imageLimits)
 
 const SESSION = "c"
 
@@ -306,7 +319,14 @@ describe("quotes on a composer's next message", () => {
 
   it("[PAGEPOINT-004|test|picture-follows-element] an element comes back with its picture when its message is let go", () => {
     const passage = { quote: "button “Save”", comment: "blue", kind: "element" } as const
-    const picture = { id: "p", kind: "image", name: "p.png", url: "blob:p" } as DraftImage
+    const picture = {
+      id: "p",
+      kind: "image",
+      name: "p.png",
+      mimeType: "image/png",
+      size: 1,
+      url: "blob:p",
+    } satisfies DraftImage
     const held = composerQuoteAdded(
       { ...start.workspace, composerImages: { [SESSION]: [picture] } },
       { sessionId: SESSION, quote: { id: "q", ...passage, pictureId: "p" } },
@@ -340,6 +360,24 @@ describe("quotes on a composer's next message", () => {
       "p",
       "p2",
     ])
+    const full = unsentDiscarded(
+      {
+        ...sendFailed(sent, {
+          sessionId: SESSION,
+          messageId: "m",
+          reason: "unavailable",
+        }),
+        composerImages: {
+          [SESSION]: Array.from({ length: imageLimits.images }, (_, at) => ({
+            ...other,
+            id: `held${at}`,
+          })),
+        },
+      },
+      { sessionId: SESSION, messageId: "m" },
+    )
+    expect(entry(full.composerImages, SESSION)).toHaveLength(imageLimits.images)
+    expect(full.composerQuotes[SESSION]).toHaveLength(1)
     const removed = composerQuoteRemoved(back, {
       sessionId: SESSION,
       quoteId: "m:quote:0",

@@ -75,6 +75,17 @@ export default story(
         abort,
         `${engine}: the page to be told its first element stays`,
       )
+      await shownPage(page, SHOP, abort)
+      await shop.getByRole("button", { name: "Undo" }).click({ force: true })
+      await comment.waitFor()
+      assert.match(
+        (await card.locator("blockquote").textContent()) ?? "",
+        /Selector: form > button:nth-of-type\(2\)|Selector: button:nth-of-type\(2\)/,
+      )
+      await card.getByRole("button", { name: "Discard comment" }).click()
+      await card.waitFor({ state: "detached" })
+
+      await shownPage(page, SHOP, abort)
       const form = shop.locator("form")
       const { width = 0 } = (await form.boundingBox()) ?? {}
       await form.click({ force: true, position: { x: width - 3, y: 3 } })
@@ -155,7 +166,12 @@ export default story(
       const bubble = page
         .locator('[data-chat-views-side] .workspace-message[data-role="user"]')
         .filter({ hasText: "Make this the brand blue" })
-      await bubble.locator(".desktop-sent-quotes .desktop-quote-chip").waitFor()
+      await bubble.locator(".desktop-sent-quotes .desktop-quote-chip").click()
+      const sent = preview.locator("[data-quote-card]")
+      await sent.waitFor()
+      await page.keyboard.press("Escape")
+      await sent.waitFor({ state: "detached" })
+      assert.ok(await preview.isVisible(), "Escape on a sent element keeps the big view")
       assert.equal(await bubble.getByText("Keep the spacing", { exact: true }).count(), 1)
       await preview.getByRole("button", { name: "Open as a tab" }).click()
       await preview.waitFor({ state: "detached" })

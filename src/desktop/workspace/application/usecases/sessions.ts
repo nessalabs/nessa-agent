@@ -12,7 +12,13 @@ import { sameModel, type ModelRef } from "../../model/workspace-index"
 import { startSession } from "../../model/session-lifecycle"
 import { messageText, type TurnMessage } from "../../model/transcript"
 import { isUnconfirmed } from "../../model/kept-draft"
-import { imagesLine, isFileLost, type DraftImage } from "../../model/draft-images"
+import {
+  draftImagesRefusal,
+  imagesLine,
+  isFileLost,
+  type DraftImage,
+  type DraftImageLimits,
+} from "../../model/draft-images"
 import {
   quotedMessageLine,
   quotedMessageOf,
@@ -385,14 +391,25 @@ function inputReturned(
   state: WorkspaceState,
   sessionId: string,
   message: TurnMessage | undefined,
+  limits: DraftImageLimits,
 ): WorkspaceState {
   if (!message) return state
   const read = quotedMessageOf(messageText(message))
   const attached = entry(state.composerImages, sessionId) ?? []
   const isLost = isFileLost(message.localImages)
-  const returned = (message.localImages ?? []).filter(
-    ({ id }) => isLost || attached.length === 0 || message.quotePictures?.includes(id),
-  )
+  const own = message.localImages ?? []
+  const returned =
+    isLost || attached.length === 0
+      ? own
+      : own
+          .filter(({ id }) => message.quotePictures?.includes(id))
+          .reduce<readonly DraftImage[]>(
+            (kept, image) =>
+              draftImagesRefusal([...attached, ...kept], [image], limits)
+                ? kept
+                : [...kept, image],
+            [],
+          )
   const images = returned.length > 0 ? [...returned, ...attached] : undefined
   const passages = read?.passages
   if (!images?.length && !passages?.length) return state
@@ -450,6 +467,7 @@ function sameIds(
 export function unsentDiscarded(
   state: WorkspaceState,
   { sessionId, messageId }: { sessionId: string; messageId: string },
+  limits: DraftImageLimits,
 ): WorkspaceState {
   const letGo = entry(state.outbox, sessionId)?.find(
     (message) =>
@@ -461,6 +479,7 @@ export function unsentDiscarded(
     withSent(state, sessionId, messageId, () => null),
     sessionId,
     letGo,
+    limits,
   )
   const session = sessionOf(discarded, sessionId)
   if (
