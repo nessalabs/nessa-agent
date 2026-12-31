@@ -644,11 +644,12 @@ that step's pull request, so that no rule is on main without its check.
   Before it counts as done, it is tried on a Mac in Mail, Safari, Chrome and Slack: a
   link is clicked at once, Tab and Escape answer a card and then work in the app
   again, Send waits, and a dialog that opens during the countdown stops it.
-- [ ] `panel` ONSCREEN-032 to 037: looking and pointing for a message written in
+- [ ] `panel` ONSCREEN-032 to 039: looking and pointing for a message written in
   the panel. Before it counts as done, it is tried on a Mac: with the panel open
   over another app, the mark lands on the right thing, the agent's picture shows
   the panel, a mark stays when another app comes to the front without covering it,
-  also a floating window's, and a turn without Screen Recording says what to allow.
+  also a floating window's, a mark leaves when the panel is dragged onto it, the
+  next message knows what is still on the screen, and a turn without Screen Recording says what to allow.
 
 ## Adversarial review
 
