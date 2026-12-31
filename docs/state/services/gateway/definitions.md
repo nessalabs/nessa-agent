@@ -11,7 +11,7 @@ sources:
   - crates/nessa-definitions-core/src/versions.rs
   - crates/nessa-definitions/src/application/service.rs
   - crates/nessa-definitions-store/src/lib.rs
-sourceRevision: "89f3ef0ad8af4a47fcea787939b7445a3e01e358"
+sourceRevision: "f7dc6eb70c0041c0bfc82bdfcdd3f56fa5f7ad61"
 diagramLinks: {}
 ---
 # Versions of a saved agent or skill
