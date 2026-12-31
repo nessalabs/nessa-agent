@@ -121,7 +121,7 @@ Before it asks what is under a mark, the host asks whether the line of the mark
 would run over the panel, wherever the panel is now. The line counts, not what it
 goes around, so a box around the panel shows. An arrow is a curve and a circle a
 loop, and `src-tauri/tests/card/ink.jsonl` ties what the card's page draws to what
-the host counts. Once the sizes are known, the labels and the pointer itself count
+the host counts, with the width of the stroke. Once the sizes are known, the labels and the pointer itself count
 too, on every tick.
 
 ## What the next message says of the card

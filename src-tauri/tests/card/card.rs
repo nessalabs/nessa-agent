@@ -1026,10 +1026,10 @@ fn spec_onscreen_038_the_safe_area_is_the_largest_free_side_of_the_panel() {
             assert!(safe.x >= free.x && safe.right() <= free.right(), "{safe:?}");
             assert!(safe.y >= free.y && safe.bottom() <= free.bottom());
             let sides = [
-                (panel.x - 8.0 - free.x) * free.height,
-                (free.right() - panel.right() - 8.0) * free.height,
-                (panel.y - 8.0 - free.y) * free.width,
-                (free.bottom() - panel.bottom() - 8.0) * free.width,
+                (panel.x - 10.0 - free.x) * free.height,
+                (free.right() - panel.right() - 10.0) * free.height,
+                (panel.y - 10.0 - free.y) * free.width,
+                (free.bottom() - panel.bottom() - 10.0) * free.width,
             ];
             let area = safe.width * safe.height;
             assert!(sides.iter().all(|side| *side <= area + 0.01), "{panel:?}");
@@ -1226,7 +1226,7 @@ fn spec_onscreen_038_the_safe_area_is_of_the_newest_picture() {
     let (_, cards) = bench();
     let near = at(300.0, 300.0);
     let (from, to) = cards.safe("turn", near).unwrap();
-    let beside_it = Some((at(423.0, from.y), to));
+    let beside_it = Some((at(424.0, from.y), to));
     assert_eq!((from.x, to.x), (0.0, PARTS));
     assert_eq!(cards.safe("panel left", near), beside_it);
     assert_eq!(cards.safe("turn", at(9_000.0, 0.0)), None);
@@ -1268,8 +1268,11 @@ fn spec_onscreen_038_every_point_the_card_page_draws_counts_against_the_panel() 
         };
         let ink = [mark.ink()];
         for (x, y) in &points {
-            let dot = rect(*x, *y, 0.5, 0.5);
-            assert!(is_on_panel(&ink, screen, Some(dot)), "{kind:?} {x} {y}");
+            for (across, down) in [(-3.0, 0.0), (3.0, 0.0), (0.0, -3.0), (0.0, 3.0)] {
+                let (x, y) = (x + across, y + down);
+                let edge = Some(rect(x, y, 0.1, 0.1));
+                assert!(is_on_panel(&ink, screen, edge), "{kind:?} {x} {y}");
+            }
         }
         let far = rect(940.0, 940.0, 50.0, 50.0);
         assert!(!is_on_panel(&ink, screen, Some(far)), "{kind:?}");

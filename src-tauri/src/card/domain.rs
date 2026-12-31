@@ -3,6 +3,7 @@ pub const AROUND: f64 = 44.0;
 const EDGE: f64 = 8.0;
 const CROSS: f64 = 10.0;
 const INK: f64 = 6.0;
+const INK_REACH: f64 = 9.0;
 const BESIDE: f64 = 4.0;
 const BEND: f64 = 0.22;
 const MOST_OUTSIDE: f64 = 12.0;
@@ -150,7 +151,7 @@ pub fn is_as_seen(seen: &[Sight], now: &Sight, screen: Screen, spots: &[Point]) 
 
 pub fn safe_area(screen: Screen, panel: Option<Rect>) -> Option<Rect> {
     let free = screen.free;
-    let panel = panel.map(|panel| panel.grown(EDGE));
+    let panel = panel.map(|panel| panel.grown(INK_REACH + 1.0));
     let Some(panel) = panel.filter(|panel| panel.shared(free) > 0.0) else {
         return Some(free);
     };
@@ -209,12 +210,10 @@ pub enum Ink {
 
 impl Ink {
     fn is_on(self, screen: Screen, panel: Rect) -> bool {
-        let panel = panel.grown(INK);
+        let panel = panel.grown(INK_REACH);
         let on = |at: Point| screen.all.spot(at);
-        let is_crossed = |lines: &[(Point, Point)]| {
-            let mut lines = lines.iter();
-            lines.any(|(from, to)| crosses(*from, *to, panel))
-        };
+        let is_crossed =
+            |lines: &[(Point, Point)]| lines.iter().any(|(from, to)| crosses(*from, *to, panel));
         match self {
             Self::Spot(at) => panel.holds(on(at)),
             Self::Underline(from, to) => {
