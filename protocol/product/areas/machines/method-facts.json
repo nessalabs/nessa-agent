@@ -635,6 +635,16 @@
       "repeat": "once",
       "errors": []
     },
+    "worktrees.listSetups": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": []
+    },
+    "worktrees.setSetup": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
     "machineFolders.listPlaces": {
       "changes": false,
       "repeat": "safe",

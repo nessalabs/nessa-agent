@@ -833,6 +833,8 @@ pub enum Action {
         on: bool,
         #[serde(default)]
         keep: Vec<String>,
+        #[serde(default)]
+        taken: Option<String>,
     },
     Zoom {
         factor: f64,
@@ -1882,13 +1884,13 @@ impl NativeBrowser for WryBrowser {
                 );
                 return Ok((Some(page), child.picture(full).map(Pending::Picture)));
             }
-            Action::Point { on, keep } => {
+            Action::Point { on, keep, taken } => {
                 let page = Page::at(
                     current_url(view)?,
                     child.ways(),
                     child.popups.passkey_asks(),
                 );
-                let asked = point::ask(view, on, &keep)?;
+                let asked = point::ask(view, on, &keep, taken.as_deref())?;
                 return Ok((Some(page), asked.map(Pending::Point)));
             }
             Action::Back

@@ -9,16 +9,17 @@ export type Pointing =
   | { readonly kind: "off" }
   | {
       readonly kind: "on"
+      readonly attempt: number
       readonly picks: readonly PointedElement[]
       readonly editing: string | null
       readonly said: string | null
     }
 
 export type PointingEvent =
-  | { readonly kind: "started" }
+  | { readonly kind: "started"; readonly attempt: number }
   | { readonly kind: "stopped" }
-  | { readonly kind: "picked"; readonly pick: PointedElement }
-  | { readonly kind: "said"; readonly message: string }
+  | { readonly kind: "picked"; readonly attempt: number; readonly pick: PointedElement }
+  | { readonly kind: "said"; readonly attempt: number; readonly message: string }
   | { readonly kind: "heard" }
   | { readonly kind: "edited"; readonly quoteId: string }
   | { readonly kind: "moved" }
@@ -30,8 +31,9 @@ export function stepPointing(state: Pointing, event: PointingEvent): Pointing {
   if (event.kind === "started")
     return state.kind === "on"
       ? state
-      : { kind: "on", picks: [], editing: null, said: null }
+      : { kind: "on", attempt: event.attempt, picks: [], editing: null, said: null }
   if (state.kind === "off") return state
+  if ("attempt" in event && event.attempt !== state.attempt) return state
   switch (event.kind) {
     case "picked":
       return {

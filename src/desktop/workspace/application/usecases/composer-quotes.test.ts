@@ -5,7 +5,8 @@ import {
   quotedMessageOf,
   quotedMessageText,
   type QuotedSelection,
-} from "../../model/quoted-selections"
+} from "../../../../conversation"
+import type { DraftImage } from "../../model/draft-images"
 import { listedWorkspace, testIndex } from "../../testing"
 import {
   entry,
@@ -301,6 +302,33 @@ describe("quotes on a composer's next message", () => {
     expect(passagesOf(taken.outbox[SESSION][0])).toEqual([
       { quote: "passage", comment: "why" },
     ])
+  })
+
+  it("[PAGEPOINT-004|test|picture-follows-element] an element comes back with its picture when its message is let go", () => {
+    const passage = { quote: "button “Save”", comment: "blue", kind: "element" } as const
+    const picture = { id: "p", kind: "image", name: "p.png", url: "blob:p" } as DraftImage
+    const held = composerQuoteAdded(
+      { ...start.workspace, composerImages: { [SESSION]: [picture] } },
+      { sessionId: SESSION, quote: { id: "q", ...passage, pictureId: "p" } },
+    )
+    const text = quotedMessageText([passage], "")
+    const sent = messageSent(held, {
+      sessionId: SESSION,
+      message: { id: "m", role: "user", at: 1, parts: [{ kind: "text", text }] },
+      initiator: "person",
+      selection: { draft: undefined, imageIds: ["p"], quoteIds: ["q"] },
+    })
+    expect(sent.composerImages).toEqual({})
+    const back = unsentDiscarded(
+      sendFailed(sent, { sessionId: SESSION, messageId: "m", reason: "unavailable" }),
+      { sessionId: SESSION, messageId: "m" },
+    )
+    expect(back.composerQuotes[SESSION]).toMatchObject([{ ...passage, pictureId: "p" }])
+    const removed = composerQuoteRemoved(back, {
+      sessionId: SESSION,
+      quoteId: "m:quote:0",
+    })
+    expect(entry(removed.composerImages, SESSION)).toBeUndefined()
   })
 
   it("[QUOTE-003|test|composer-quote-states] come back to the composer with the words when the person lets a refused message go", () => {

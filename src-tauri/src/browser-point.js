@@ -11,10 +11,27 @@
   let hovered = null
   let dirty = false
   let asked = 0
+  const whole = (text) => text.replace(/[\uD800-\uDFFF]/gu, "\uFFFD")
   const short = (text, limit) => {
-    const line = String(text ?? "").replace(/\s+/g, " ").trim()
+    const line = whole(String(text ?? "").replace(/\s+/g, " ").trim())
     const letters = [...line.slice(0, limit * 2)]
-    return letters.length <= limit ? line : `${letters.slice(0, limit - 1).join("")}…`
+    return letters.length <= limit && line.length <= limit * 2
+      ? line
+      : `${letters.slice(0, limit - 1).join("")}…`
+  }
+  const typed = (element) =>
+    element.isContentEditable === true ||
+    ["textarea", "select", "script", "style"].includes(element.localName)
+  const wordsOf = (element) => {
+    let words = ""
+    const visit = (node) => {
+      if (words.length > 2000) return
+      if (node.nodeType === 3) words += node.data.slice(0, 2000)
+      else if (node.nodeType === 1 && node !== board?.host && !typed(node))
+        for (let child = node.firstChild; child; child = child.nextSibling) visit(child)
+    }
+    visit(element)
+    return words
   }
   const styled = (element, styles) => {
     for (const [name, value] of Object.entries(styles))
@@ -54,8 +71,9 @@
   }
   const labelOf = (element) => {
     const tag = element.localName
-    const named = element.id
-      ? `#${element.id}`
+    const id = element.getAttribute("id")
+    const named = id
+      ? `#${id}`
       : [...element.classList]
           .slice(0, 2)
           .map((each) => `.${each}`)
@@ -96,8 +114,7 @@
     }
     if (element.localName === "input")
       return presses.includes(element.type) ? short(element.value, most.name) : ""
-    if (element.localName === "textarea" || element.localName === "select") return ""
-    return short((element.textContent ?? "").slice(0, 2000), most.name)
+    return short(wordsOf(element), most.name)
   }
   const alone = (root, selector) => {
     try {
@@ -110,7 +127,8 @@
     const root = element.getRootNode()
     const steps = []
     for (let at = element; at && at.nodeType === 1; at = at.parentElement) {
-      const id = at.id ? `#${CSS.escape(at.id)}` : ""
+      const own = at.getAttribute("id")
+      const id = own ? `#${CSS.escape(own)}` : ""
       if (id && alone(root, id)) {
         steps.unshift(id)
         break
@@ -190,7 +208,7 @@
         .filter(({ name }) => !secret(node, name))
         .map(({ name, value }) => ` ${name}="${quoted(short(value, most.value))}"`)
       write(`<${tag}${attributes.join("")}>`)
-      if (["script", "style", "textarea"].includes(tag)) {
+      if (tag !== "select" && typed(node)) {
         if (node.firstChild) write("…")
       } else
         for (let child = node.firstChild; child && room > 0; child = child.nextSibling)
@@ -199,7 +217,7 @@
         write(`</${tag}>`)
     }
     visit(element)
-    return written
+    return whole(written)
   }
   const describe = (id, element, { x, y }) => {
     const box = element.getBoundingClientRect()
@@ -420,7 +438,8 @@
     pointer = null
     hovered = null
   }
-  globalThis.nessaPoint = (on, held) => {
+  window.addEventListener("pagehide", close)
+  globalThis.nessaPoint = (on, held, taken) => {
     if (!on) {
       close()
       return null
@@ -429,13 +448,13 @@
     board.raised = false
     if (!board.host.isConnected) raise()
     keep = held
+    for (const pick of picks)
+      if (pick.answer && (pick.id === taken || keep.includes(pick.id))) {
+        pick.answer = null
+        pick.element.removeAttribute(marker)
+      }
     picks = picks.filter(({ id, answer }) => answer || keep.includes(id))
-    const waiting = picks.find(({ answer }) => answer)
-    if (!waiting) return null
-    const { answer } = waiting
-    waiting.answer = null
-    waiting.element.removeAttribute(marker)
     draw()
-    return answer
+    return picks.find(({ answer }) => answer)?.answer ?? null
   }
 })()

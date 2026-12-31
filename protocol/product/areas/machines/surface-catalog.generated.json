@@ -1,6 +1,10 @@
 {
   "excluded": [
     {
+      "method": "worktrees.setSetup",
+      "reason": "Which commands Nessa runs by itself in a chat's new worktree is the person's own choice, made in Nessa's own window. An agent could otherwise allow its own. No agent, CLI or MCP call answers or changes it."
+    },
+    {
       "method": "secrets.set",
       "reason": "A key is typed or pasted by the person into Nessa's own window, never into an agent, a command line or an MCP call."
     },
@@ -594,6 +598,13 @@
       "params": "WorktreeSettingsChange",
       "grant": "machines.manage",
       "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "worktrees.listSetups",
+      "params": null,
+      "grant": "machines.manage",
+      "readOnly": true,
       "destructive": false
     },
     {

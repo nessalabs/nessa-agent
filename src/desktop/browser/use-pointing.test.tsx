@@ -1,0 +1,161 @@
+// @vitest-environment jsdom
+import { act, useRef } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import type { ElementTarget } from "./element-target"
+import { usePointing, type PointingControls } from "./use-pointing"
+
+type Asked = { kind: string; on?: boolean; taken?: string | null }
+
+const host = vi.hoisted(() => ({
+  pane: (_key: string, _action: unknown): Promise<unknown> => Promise.resolve(null),
+}))
+vi.mock("../../host/window", async (original) => ({
+  ...(await original<typeof import("../../host/window")>()),
+  previewPane: (key: string, action: unknown) => host.pane(key, action),
+}))
+
+const url = "http://localhost:4173/"
+const element = {
+  id: "1-1",
+  x: 0.5,
+  y: 0.5,
+  kind: "button",
+  name: "Save",
+  label: "button",
+  selector: "button",
+  width: 10,
+  height: 10,
+  styles: "",
+  html: "<button>",
+}
+
+let root: Root
+let shown: PointingControls
+let generation = 0
+let answer: (page: unknown) => void
+let added: string[]
+let asks: Asked[]
+
+function Page({ target }: { target: ElementTarget }) {
+  const region = useRef<HTMLDivElement>(null)
+  const page = useRef({
+    key: () => "page",
+    settled: () => true,
+    generation: () => generation,
+  })
+  shown = usePointing(region, page.current, true, target)
+  return (
+    <div data-dialog="" tabIndex={-1}>
+      <div ref={region} />
+      <input aria-label="Chat" />
+      {shown.notice}
+    </div>
+  )
+}
+
+const flush = () => act(async () => void (await Promise.resolve()))
+
+async function open(accepts = true) {
+  const target: ElementTarget = {
+    elements: [],
+    add: ({ quote }) => {
+      added.push(quote)
+      return accepts
+        ? { added: true, quoteId: "q" }
+        : { added: false, message: "This message is full." }
+    },
+    edit: () => true,
+    remove: () => {},
+  }
+  await act(async () => root.render(<Page target={target} />))
+  await act(async () => shown.toggle())
+  await flush()
+}
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  const box = document.createElement("div")
+  document.body.append(box)
+  root = createRoot(box)
+  generation = 0
+  added = []
+  asks = []
+  host.pane = (_, action) => {
+    const asked = action as Asked
+    asks.push(asked)
+    if (asked.kind === "snapshot") return new Promise((done) => (answer = done))
+    return Promise.resolve(
+      asked.on ? { url, pointed: { element, component: null } } : { url },
+    )
+  }
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  document.body.innerHTML = ""
+})
+
+const pictured = (from = url) =>
+  act(async () => {
+    answer({ url: from, snapshot: null })
+    await Promise.resolve()
+  })
+
+it("[PAGEPOINT-003|test|late-pick] a pick reaches the message once its picture is taken", async () => {
+  await open()
+  await pictured()
+  expect(added).toHaveLength(1)
+})
+
+it("[PAGEPOINT-003|test|late-pick] a pick from before picking stopped is dropped, also when it started again", async () => {
+  await open()
+  const late = answer
+  await act(async () => shown.toggle())
+  await act(async () => shown.toggle())
+  await act(async () => {
+    late({ url, snapshot: null })
+    await Promise.resolve()
+  })
+  expect(added).toEqual([])
+})
+
+it("[PAGEPOINT-003|test|late-pick] a pick is dropped when the page changed while it was read", async () => {
+  await open()
+  await pictured("http://localhost:4173/next")
+  expect(added).toEqual([])
+
+  host.pane = (_, action) => {
+    if ((action as Asked).kind === "snapshot") return Promise.resolve({ url })
+    generation += 1
+    return Promise.resolve({ url, pointed: { element, component: null } })
+  }
+  await act(async () => shown.look())
+  await flush()
+  expect(added).toEqual([])
+})
+
+it("[PAGEPOINT-003|test|late-pick] a refused pick is said once and the page is told to let it go", async () => {
+  await open(false)
+  await pictured()
+  expect(document.body.textContent).toContain("This message is full.")
+  await act(async () => shown.look())
+  await flush()
+  expect(added).toHaveLength(1)
+  expect(asks.at(-1)).toMatchObject({ kind: "point", on: true, taken: "1-1" })
+})
+
+it("[PAGEPOINT-003|test|escape] Escape ends picking from the browser or the view around it, not from the chat", async () => {
+  await open()
+  const press = (from: Element | null) =>
+    act(
+      async () =>
+        void from?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        ),
+    )
+  await press(document.querySelector("input"))
+  expect(shown.on).toBe(true)
+  await press(document.querySelector("[data-dialog]"))
+  expect(shown.on).toBe(false)
+})

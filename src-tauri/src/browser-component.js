@@ -8,11 +8,12 @@
     if (!key) return null
     const names = []
     let source = null
+    const whole = (text) => text.replace(/[\uD800-\uDFFF]/gu, "\uFFFD")
     const nameOf = (type) => {
       if (!type || typeof type === "string") return null
       const made = typeof type === "function" ? type : (type.render ?? type.type)
       const name = type.displayName ?? made?.displayName ?? made?.name
-      return typeof name === "string" && name.length > 2 ? name.slice(0, 80) : null
+      return typeof name === "string" && name.length > 2 ? whole(name.slice(0, 80)) : null
     }
     const placeOf = (fiber) => {
       const written = fiber._debugSource
@@ -33,7 +34,7 @@
       const name = nameOf(at.type)
       if (name && names.at(-1) !== name) names.push(name)
     }
-    return names.length || source ? { names, source: source ? source.slice(0, 300) : null } : null
+    return names.length || source ? { names, source: source ? whole(source.slice(0, 300)) : null } : null
   } catch {
     return null
   }

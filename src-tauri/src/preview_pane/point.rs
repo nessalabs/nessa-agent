@@ -30,16 +30,25 @@ pub(super) fn page_script() -> &'static str {
     include_str!("../browser-point.js")
 }
 
-fn ask_script(on: bool, keep: &[String]) -> Result<String, String> {
-    if keep.len() > MOST_KEPT || keep.iter().any(|mark| mark.len() > LONGEST_MARK) {
+fn ask_script(on: bool, keep: &[String], taken: Option<&str>) -> Result<String, String> {
+    let mut marks = keep.iter().map(String::as_str).chain(taken);
+    if keep.len() > MOST_KEPT || marks.any(|mark| mark.len() > LONGEST_MARK) {
         return Err("Too many picked elements".to_owned());
     }
     let keep = serde_json::to_string(keep).map_err(|error| error.to_string())?;
-    Ok(format!("globalThis.nessaPoint?.({on}, {keep}) ?? null"))
+    let taken = serde_json::to_string(&taken).map_err(|error| error.to_string())?;
+    Ok(format!(
+        "globalThis.nessaPoint?.({on}, {keep}, {taken}) ?? null"
+    ))
 }
 
-pub(super) fn ask(view: &WebView, on: bool, keep: &[String]) -> Result<Option<Asked>, String> {
-    let script = ask_script(on, keep)?;
+pub(super) fn ask(
+    view: &WebView,
+    on: bool,
+    keep: &[String],
+    taken: Option<&str>,
+) -> Result<Option<Asked>, String> {
+    let script = ask_script(on, keep, taken)?;
     let (told_component, component) = channel(1);
     if on {
         view.evaluate_script_with_callback(include_str!("../browser-component.js"), move |raw| {
@@ -99,13 +108,19 @@ mod tests {
 
     #[test]
     fn spec_pagepoint_002_marks_reach_the_page_as_text_and_never_as_code() {
-        let script = ask_script(true, &["1-1".to_owned(), "\"]); alert(1".to_owned()]).unwrap();
+        let script = ask_script(
+            true,
+            &["1-1".to_owned(), "\"]); alert(1".to_owned()],
+            Some("1-2\""),
+        )
+        .unwrap();
         assert_eq!(
             script,
-            "globalThis.nessaPoint?.(true, [\"1-1\",\"\\\"]); alert(1\"]) ?? null"
+            "globalThis.nessaPoint?.(true, [\"1-1\",\"\\\"]); alert(1\"], \"1-2\\\"\") ?? null"
         );
-        assert!(ask_script(true, &vec!["1".to_owned(); MOST_KEPT + 1]).is_err());
-        assert!(ask_script(true, &["x".repeat(65)]).is_err());
+        assert!(ask_script(true, &vec!["1".to_owned(); MOST_KEPT + 1], None).is_err());
+        assert!(ask_script(true, &["x".repeat(65)], None).is_err());
+        assert!(ask_script(true, &[], Some(&"x".repeat(65))).is_err());
     }
 
     #[tokio::test]

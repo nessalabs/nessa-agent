@@ -8,7 +8,7 @@ import {
 } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectComposerQuotes } from "../../adapters/store/selectors"
-import { QUOTED_SELECTION_LIMITS, quotedCommentFits } from "../../model/quoted-selections"
+import { QUOTED_SELECTION_LIMITS, quotedCommentFits } from "../../../../conversation"
 
 type Refusal = Extract<ComposerElementAdded, { added: false }>["refusal"]
 

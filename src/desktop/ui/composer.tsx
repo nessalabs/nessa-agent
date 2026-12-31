@@ -156,7 +156,7 @@ export function Composer({
   const pictures = new Map(
     images.filter(({ id }) => owned.has(id)).map(({ id, url }) => [id, url]),
   )
-  const loose = images.filter(({ id }) => !owned.has(id))
+  const loose = images.filter(({ id, lost }) => lost || !owned.has(id))
   const quoteCount = quotes?.quotes.length ?? 0
   const empty = draft.trim() === "" && images.length === 0 && quoteCount === 0
   const latest = useRef({ onSend, empty, draft })

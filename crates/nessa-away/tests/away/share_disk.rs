@@ -429,6 +429,7 @@ async fn spec_sharedisk_005_the_choice_over_the_gateway() {
     let sharing = Arc::new(DiskSharing::new(choice, notes.clone()));
     let area = WorktreeSettingsArea {
         sharing: sharing.clone(),
+        setups: setups_in(dir.path(), notes.clone()),
     };
     let ada = owner(person("ada", "org"));
     let on = json!({ "shareDiskSpace": true });
@@ -472,7 +473,8 @@ async fn spec_sharedisk_005_the_choice_over_the_gateway() {
     };
     *notes.1.lock().unwrap() = None;
     let area = WorktreeSettingsArea {
-        sharing: Arc::new(DiskSharing::new(Arc::new(torn), notes)),
+        sharing: Arc::new(DiskSharing::new(Arc::new(torn), notes.clone())),
+        setups: setups_in(dir.path(), notes),
     };
     let unread = ask::<WorktreesGetSettings>(&area, &ada, json!({})).await;
     assert_eq!(unread.unwrap_err().1, "unavailable");

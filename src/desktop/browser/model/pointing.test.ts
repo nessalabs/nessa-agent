@@ -13,12 +13,14 @@ const quotes = ["a", "b"] as const
 const pick = (quoteId: string) => ({ mark: `m-${quoteId}`, quoteId, x: 0, y: 0 })
 
 const events: readonly PointingEvent[] = [
-  { kind: "started" },
+  { kind: "started", attempt: 1 },
+  { kind: "started", attempt: 2 },
   { kind: "stopped" },
-  { kind: "said", message: "full" },
+  { kind: "said", attempt: 1, message: "full" },
   { kind: "moved" },
   ...quotes.flatMap((quoteId): PointingEvent[] => [
-    { kind: "picked", pick: pick(quoteId) },
+    { kind: "picked", attempt: 1, pick: pick(quoteId) },
+    { kind: "picked", attempt: 2, pick: pick(quoteId) },
     { kind: "edited", quoteId },
   ]),
 ]
@@ -48,6 +50,19 @@ it("[PAGEPOINT-003|test|pointing-states] a box is open only for a pick, one at a
         check: (state, path) => path.at(-1)?.kind !== "stopped" || state === notPointing,
       },
       {
+        name: "a pick of an earlier round changes nothing",
+        check: (state) =>
+          state.kind === "off" ||
+          (["picked", "said"] as const).every((kind) => {
+            const attempt = state.attempt + 1
+            const late: PointingEvent =
+              kind === "picked"
+                ? { kind, attempt, pick: pick("a") }
+                : { kind, attempt, message: "late" }
+            return stepPointing(state, late) === state
+          }),
+      },
+      {
         name: "a page that moved has no box",
         check: (state, path) =>
           path.at(-1)?.kind !== "moved" || pickEdited(state, held) === null,
@@ -60,9 +75,9 @@ it("[PAGEPOINT-003|test|pointing-states] a box is open only for a pick, one at a
 
 it("[PAGEPOINT-003|test|pointing-states] a pick taken off the message loses its mark and its box", () => {
   const events: readonly PointingEvent[] = [
-    { kind: "started" },
-    { kind: "picked", pick: pick("a") },
-    { kind: "picked", pick: pick("b") },
+    { kind: "started", attempt: 1 },
+    { kind: "picked", attempt: 1, pick: pick("a") },
+    { kind: "picked", attempt: 1, pick: pick("b") },
   ]
   const state = events.reduce(stepPointing, notPointing)
   expect(marksKept(state, held)).toEqual(["m-a", "m-b"])

@@ -46,7 +46,12 @@ export async function installPointedPages(page: Page): Promise<void> {
   await page.exposeFunction("__inPage", inPage)
   await page.evaluate(
     ({ app, start, point, component }) => {
-      type Action = { kind: string; on?: boolean; keep?: readonly string[] }
+      type Action = {
+        kind: string
+        on?: boolean
+        keep?: readonly string[]
+        taken?: string | null
+      }
       type Answer = Record<string, unknown> | null
       const win = window as unknown as {
         __fakeBrowser: (key: string, action: Action) => Promise<Answer>
@@ -127,7 +132,7 @@ export async function installPointedPages(page: Page): Promise<void> {
           component: action.on ? await win.__inPage(key, component) : null,
           element: await win.__inPage(
             key,
-            `globalThis.nessaPoint?.(${action.on}, ${JSON.stringify(action.keep)}) ?? null`,
+            `globalThis.nessaPoint?.(${action.on}, ${JSON.stringify(action.keep)}, ${JSON.stringify(action.taken ?? null)}) ?? null`,
           ),
         }))
         lastAsk = asked.catch(() => null)

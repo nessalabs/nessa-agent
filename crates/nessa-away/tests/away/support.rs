@@ -7,11 +7,14 @@ use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away::{
     application::{
         Ask, AskForSignIn, AwayAudit, AwayRecords, AwaySettings, Aways, CallsAs, DiskSharing,
-        FarMachine, Files, Machines, MoveFailure, Opened, Place, SignIn, SignIns, ThreadStands,
-        Threads, Told, Turn, Worktrees,
+        FarMachine, Files, Machines, MoveFailure, Opened, Place, Setups, SignIn, SignIns,
+        ThreadStands, Threads, Told, Turn, Worktrees,
     },
     domain::{AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey},
-    infrastructure::{Carrier, FileAwayRecords, FileSharingChoice, GitWorktrees},
+    infrastructure::{
+        Carrier, FileAwayRecords, FileSetupRecords, FileSharingChoice, GitWorktrees,
+        LocalSetupFiles,
+    },
 };
 use nessa_away_core::{Stands, Work};
 use nessa_contract_machines::shapes as machines;
@@ -798,5 +801,13 @@ pub fn sharing_in(root: &Path) -> Arc<DiskSharing> {
     Arc::new(DiskSharing::new(
         Arc::new(choice),
         Arc::new(Notes::default()),
+    ))
+}
+
+pub fn setups_in(root: &Path, notes: Arc<Notes>) -> Arc<Setups> {
+    Arc::new(Setups::new(
+        Arc::new(FileSetupRecords::new(&root.join("setups"))),
+        Arc::new(LocalSetupFiles),
+        notes,
     ))
 }

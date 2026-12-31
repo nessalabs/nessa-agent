@@ -1,4 +1,5 @@
 mod chats;
+mod setup;
 
 pub use crate::LentKey;
 pub(crate) use chats::ENDED;
@@ -7,6 +8,10 @@ pub use chats::{
     HandedChat, ReceivedChat, Seat, Theirs, Wish,
 };
 use nessa_away_core::{Away, Machine, Site};
+pub use setup::{
+    can_be_commands, cause_of, commands_for, files_that_say, Setup, SetupAnswer, SetupCause,
+    SetupFailure, SetupStands, LONGEST_COMMAND, MOST_COMMANDS,
+};
 use std::{borrow::Cow, fmt, path::PathBuf};
 
 const MOST_NOTICES: usize = 20;

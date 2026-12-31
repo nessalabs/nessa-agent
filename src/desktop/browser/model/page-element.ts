@@ -31,6 +31,7 @@ const LONGEST = {
   html: 2000,
   names: 6,
   source: 300,
+  url: 1000,
 } as const
 
 const fieldsOf = (value: unknown): Readonly<Record<string, unknown>> | null =>
@@ -96,7 +97,7 @@ export function elementPassage(
   const made = names && source ? `${names} (${source})` : names || source
   const facts = [
     elementTitle(picked),
-    `Page: ${url}`,
+    `Page: ${line(url, LONGEST.url)}`,
     made && `React component: ${made}`,
     `Selector: ${picked.selector}`,
     `Size: ${picked.width} × ${picked.height}`,

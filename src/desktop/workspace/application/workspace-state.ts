@@ -70,7 +70,7 @@ import { noChatDetails, type ChatDetails } from "../model/chat-details"
 import { unconfirmed, type Transcript, type TurnMessage } from "../model/transcript"
 import type { DraftImage } from "../model/draft-images"
 import type { JoinedDraft } from "../model/kept-draft"
-import type { QuotedSelection } from "../model/quoted-selections"
+import type { QuotedSelection } from "../../../conversation"
 import {
   defaultAccess,
   settledBy,

@@ -22,7 +22,7 @@ import {
   type QuotedPassage,
   type QuotedSelection,
   type QuotedSelectionRefusal,
-} from "../../model/quoted-selections"
+} from "../../../../conversation"
 import { paneCount, removePane } from "../../../split-panes/model/pane-layout"
 import {
   channelOf,
@@ -134,6 +134,9 @@ export function messageSent(
         {
           ...sent,
           ...(attached.length ? { localImages: attached } : {}),
+          ...(quoted.some(({ pictureId }) => pictureId !== undefined)
+            ? { quotePictures: quoted.map(({ pictureId }) => pictureId ?? null) }
+            : {}),
           observedInput: entry(state.transcripts, sessionId)?.latestInputId ?? null,
         },
       ],
@@ -412,7 +415,7 @@ function inputReturned(
       ? {
           ...withWords.composerQuotes,
           [sessionId]: [
-            ...returnedQuotes(message.id, passages),
+            ...returnedQuotes(message, passages),
             ...(entry(withWords.composerQuotes, sessionId) ?? []),
           ],
         }
@@ -421,13 +424,17 @@ function inputReturned(
 }
 
 function returnedQuotes(
-  messageId: string,
+  { id, quotePictures }: TurnMessage,
   passages: readonly QuotedPassage[],
 ): readonly QuotedSelection[] {
-  return passages.map((passage, index) => ({
-    id: `${messageId}:quote:${index}`,
-    ...passage,
-  }))
+  return passages.map((passage, index) => {
+    const pictureId = quotePictures?.[index]
+    return {
+      id: `${id}:quote:${index}`,
+      ...passage,
+      ...(pictureId ? { pictureId } : {}),
+    }
+  })
 }
 
 function sameIds(

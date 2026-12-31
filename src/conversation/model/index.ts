@@ -48,11 +48,31 @@ export {
   type AgentPlan,
 } from "./agent-plan"
 export { answerRuns, joinedByTurn } from "./joined-messages"
+export {
+  QUOTED_SELECTION_LIMITS,
+  quotableEnd,
+  quotedComment,
+  quotedCommentFits,
+  quotedMessageLine,
+  quotedMessageOf,
+  quotedMessageText,
+  passageLine,
+  quotedPassageOf,
+  quotedSelectionRefusal,
+  type QuotedPassage,
+  type QuotedSelection,
+  type QuotedSelectionRefusal,
+} from "./quoted-selections"
 export { joinsRunningAnswer } from "./joins-answer"
 export {
+  contentMessage,
+  contentQuotes,
   contentText,
+  quoteContent,
   referencedContent,
   textContent,
+  writtenContent,
+  type QuotePart,
   type MessageContent,
   type MessagePart,
 } from "./content"

@@ -193,6 +193,9 @@ import type {
   VaultStatus,
   WorktreeSettings,
   WorktreeSettingsChange,
+  WorktreeSetup,
+  WorktreesListSetupsResult,
+  WorktreesSetSetupParams,
 } from "./types.js"
 import type { EmptyResult } from "../shared/types.js"
 
@@ -769,6 +772,17 @@ export interface AreaMethods {
   "worktrees.setSettings": {
     params: Omit<WorktreeSettingsChange, "requestId">
     result: WorktreeSettings
+    requestId: true
+    errors: never
+  }
+  "worktrees.listSetups": {
+    params: Record<string, never>
+    result: WorktreesListSetupsResult
+    errors: never
+  }
+  "worktrees.setSetup": {
+    params: Omit<WorktreesSetSetupParams, "requestId">
+    result: WorktreeSetup
     requestId: true
     errors: never
   }
@@ -1585,6 +1599,8 @@ export const areaMethodNames = {
   BoxesSetProvider: "boxes.setProvider",
   WorktreesGetSettings: "worktrees.getSettings",
   WorktreesSetSettings: "worktrees.setSettings",
+  WorktreesListSetups: "worktrees.listSetups",
+  WorktreesSetSetup: "worktrees.setSetup",
   MachineFoldersListPlaces: "machineFolders.listPlaces",
   MachineFoldersList: "machineFolders.list",
   MachineFoldersSearch: "machineFolders.search",
@@ -1745,6 +1761,8 @@ export const areaReadyMethods = [
   "boxes.setProvider",
   "worktrees.getSettings",
   "worktrees.setSettings",
+  "worktrees.listSetups",
+  "worktrees.setSetup",
   "machineFolders.listPlaces",
   "machineFolders.list",
   "machineFolders.search",
@@ -1905,6 +1923,8 @@ export const areaMethodGrants = {
   "boxes.setProvider": "machines.manage",
   "worktrees.getSettings": "machines.manage",
   "worktrees.setSettings": "machines.manage",
+  "worktrees.listSetups": "machines.manage",
+  "worktrees.setSetup": "machines.manage",
   "machineFolders.listPlaces": "machines.manage",
   "machineFolders.list": "machines.manage",
   "machineFolders.search": "machines.manage",

@@ -59,6 +59,8 @@ export function usePointing(
     now.current = { state, target }
   }, [state, target])
   const on = state.kind === "on" && active && target !== undefined
+  const attempts = useRef(0)
+  const taken = useRef<string | null>(null)
   const looking = useRef<{ again: boolean } | null>(null)
 
   const take = useCallback(
@@ -66,11 +68,16 @@ export function usePointing(
       const { state, target } = now.current
       if (state.kind === "off" || !target) return
       if (pickEdited(state, target.elements)) return
-      const keep = marksKept(state, target.elements)
-      const seen = await previewPane(key, { kind: "point", on: true, keep })
-      const picked = pickedElementOf(seen?.pointed?.element)
-      if (!seen || !picked) return
+      const { attempt } = state
       const generation = page.generation()
+      const seen = await previewPane(key, {
+        kind: "point",
+        on: true,
+        keep: marksKept(state, target.elements),
+        taken: taken.current,
+      })
+      const picked = pickedElementOf(seen?.pointed?.element)
+      if (!seen || !picked || picked.mark === taken.current) return
       const pictured = await previewPane(key, { kind: "snapshot", full: true }).catch(
         () => null,
       )
@@ -79,17 +86,20 @@ export function usePointing(
         page.key() !== key ||
         page.generation() !== generation ||
         still.state.kind === "off" ||
+        still.state.attempt !== attempt ||
+        (pictured && pictured.url !== seen.url) ||
         still.target?.add !== target.add
       )
         return
       const added = still.target.add(
         elementPassage(picked, pageComponentOf(seen.pointed?.component), seen.url),
-        pictured?.url === seen.url ? pictureFile(pictured.snapshot) : null,
+        pictureFile(pictured?.snapshot),
       )
-      if (!added.added) return step({ kind: "said", message: added.message })
+      taken.current = picked.mark
+      if (!added.added) return step({ kind: "said", attempt, message: added.message })
       void previewPane(key, { kind: "yield" }).catch(() => undefined)
       const { mark, x, y } = picked
-      step({ kind: "picked", pick: { mark, quoteId: added.quoteId, x, y } })
+      step({ kind: "picked", attempt, pick: { mark, quoteId: added.quoteId, x, y } })
     },
     [page],
   )
@@ -131,7 +141,7 @@ export function usePointing(
       clearInterval(timer)
       remember()
       for (const key of keys)
-        void previewPane(key, { kind: "point", on: false, keep: [] }).catch(
+        void previewPane(key, { kind: "point", on: false, keep: [], taken: null }).catch(
           () => undefined,
         )
     }
@@ -154,8 +164,9 @@ export function usePointing(
       if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return
       if (document.querySelector('[role="menu"][data-state="open"]')) return
       const at = event.target
-      if (at !== document.body && !(at instanceof Node && region.current?.contains(at)))
-        return
+      const browser = region.current
+      if (!(at instanceof Node && browser)) return
+      if (!browser.contains(at) && !at.contains(browser)) return
       if (at instanceof Element && at.closest(".browser-address-box")) return
       event.preventDefault()
       event.stopPropagation()
@@ -205,7 +216,10 @@ export function usePointing(
     on,
     notice,
     card,
-    toggle: () => step({ kind: on ? "stopped" : "started" }),
+    toggle: () =>
+      step(
+        on ? { kind: "stopped" } : { kind: "started", attempt: (attempts.current += 1) },
+      ),
     look: () => {
       if (on) void look()
     },

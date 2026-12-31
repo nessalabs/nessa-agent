@@ -7,8 +7,11 @@ import {
   quotedComment,
   quotedMessageText,
   type QuotedSelection,
-} from "../workspace/model/quoted-selections"
+} from "../../conversation"
+import { DictationProvider } from "../dictation"
+import { sampleDictation } from "../dictation/fixture/sample-dictation"
 import { ComposerQuoteChips } from "./composer-quotes"
+import QuoteCard from "./quote-card"
 
 const mounted: { root: Root; host: HTMLElement }[] = []
 
@@ -119,6 +122,42 @@ it("[QUOTE-002|test|quote-comment-edit-send] says nothing when the store takes t
   expect(typed.note).toBe("")
 })
 
+it("[PAGEPOINT-004|test|speak-send-discard] an element's box offers the microphone, sending only once there are words, and a cross that discards", async () => {
+  const host = document.createElement("div")
+  document.body.append(host)
+  const root = createRoot(host)
+  mounted.push({ root, host })
+  const dictation = sampleDictation()
+  const discarded = vi.fn()
+  const closed = vi.fn()
+  const draw = (comment: string) =>
+    act(async () =>
+      root.render(
+        <DictationProvider dictation={dictation}>
+          <QuoteCard
+            passage={{ kind: "element", quote: "button “Save”", comment }}
+            anchor={host}
+            onEdit={() => true}
+            onRemove={discarded}
+            onClose={closed}
+          />
+        </DictationProvider>,
+      ),
+    )
+  const button = (name: string) =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)
+  await draw("")
+  expect(button("Speak")).not.toBeNull()
+  expect(button("Add to message")).toBeNull()
+  await draw("Make it blue")
+  expect(button("Speak")).not.toBeNull()
+  await act(async () => button("Add to message")?.click())
+  expect(closed).toHaveBeenCalledOnce()
+  expect(discarded).not.toHaveBeenCalled()
+  await act(async () => button("Discard comment")?.click())
+  expect(discarded).toHaveBeenCalledOnce()
+})
+
 it("[PAGEPOINT-004|test|chip-and-card] a picked element shows its picture and first line, and its card asks what should change", async () => {
   const quote = "button “Save changes”\nSelector: #save"
   const host = document.createElement("div")
@@ -146,5 +185,5 @@ it("[PAGEPOINT-004|test|chip-and-card] a picked element shows its picture and fi
   const card = host.querySelector('[role="dialog"][aria-label="Page element"]')
   expect(card?.querySelector("summary")?.textContent).toBe("button “Save changes”")
   expect(card?.querySelector("blockquote")?.textContent).toBe("Selector: #save")
-  expect(card?.querySelector("textarea")?.placeholder).toBe("Type what should change…")
+  expect(card?.querySelector("textarea")?.placeholder).toBe("What should change?")
 })

@@ -41,11 +41,12 @@ import {
   isFileLost,
 } from "../../model/draft-images"
 import {
+  QUOTED_SELECTION_LIMITS,
   quotedMessageText,
   quotedPassageOf,
   type QuotedPassage,
   type QuotedSelectionRefusal,
-} from "../../model/quoted-selections"
+} from "../../../../conversation"
 import { composerQuoteRefusal } from "../../application/usecases/sessions"
 import {
   IMAGE_ATTACHMENT_TYPES,
@@ -530,7 +531,7 @@ export function addComposerQuote({
 
 export function addComposerElement({
   sessionId,
-  passage,
+  passage: given,
   picture,
 }: {
   sessionId: string
@@ -538,8 +539,14 @@ export function addComposerElement({
   picture: File | null
 }): WorkspaceCommand<ComposerElementAdded> {
   return (dispatch, getState, { newId }) => {
+    const passage = quotedPassageOf(
+      given.quote,
+      given.comment,
+      QUOTED_SELECTION_LIMITS,
+      given.kind,
+    )
     const refusal = composerQuoteRefusal(getState().workspace, sessionId, passage)
-    if (refusal) return { added: false, refusal }
+    if (refusal || !passage) return { added: false, refusal: refusal ?? "empty" }
     const pictured =
       picture !== null &&
       dispatch(addComposerImages({ sessionId, files: [picture] })) === null

@@ -1,4 +1,4 @@
-import type { QuotedSelection } from "../workspace/model/quoted-selections"
+import type { QuotedSelection } from "../../conversation"
 import type { ElementPassage } from "./model/page-element"
 
 export type ElementAdded =

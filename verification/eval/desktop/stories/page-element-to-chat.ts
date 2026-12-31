@@ -65,7 +65,7 @@ export default story(
         /button “Save changes”/,
       )
       await page.keyboard.type("Make this the brand blue")
-      await page.keyboard.press("Enter")
+      await card.getByRole("button", { name: "Add to message" }).click()
       await card.waitFor({ state: "detached" })
       await chips.getByRole("button", { name: /^Make this the brand blue/ }).waitFor()
 
@@ -77,7 +77,7 @@ export default story(
       )
       await shop.locator("h1").click({ force: true })
       await comment.waitFor()
-      await card.getByRole("button", { name: "Remove element" }).click()
+      await card.getByRole("button", { name: "Discard comment" }).click()
       await card.waitFor({ state: "detached" })
       assert.equal(await chips.count(), 1, "a removed element leaves the message")
 
@@ -117,6 +117,12 @@ export default story(
       await shop.locator("nessa-point").waitFor({ state: "detached" })
       await save.click()
       assert.equal(await pageClicks(page), 2, "the page has its clicks back")
+
+      await select.click()
+      await shop.locator("nessa-point").waitFor({ state: "attached" })
+      await page.keyboard.press("Escape")
+      await shop.locator("nessa-point").waitFor({ state: "detached" })
+      assert.ok(await preview.isVisible(), "Escape ends picking and leaves the big view")
 
       await select.click()
       await shop.locator("nessa-point").waitFor({ state: "attached" })

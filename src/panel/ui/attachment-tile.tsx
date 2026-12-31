@@ -10,7 +10,7 @@ import {
 } from "../../conversation"
 import { AttachmentIcon } from "./attachment-icon"
 
-const cornerButton =
+export const cornerButton =
   "absolute inline-flex size-5 items-center justify-center rounded-full bg-background text-foreground shadow-sm outline-none focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:size-3"
 
 export function AttachmentTile({

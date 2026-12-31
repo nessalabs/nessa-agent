@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 import { MAX_MESSAGE_TEXT_BYTES } from "@nessa/client/internal"
-import { QUOTED_SELECTION_LIMITS } from "../../model/quoted-selections"
+import { QUOTED_SELECTION_LIMITS } from "../../../../conversation"
 import { emptyTranscript } from "../../model/transcript"
 import { makeDesktopStore, type DesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
@@ -1322,7 +1322,18 @@ describe("composer selection", () => {
       expect(held()).toEqual([])
       expect(pictures()).toEqual([])
     }
-    for (let held = 0; held < QUOTED_SELECTION_LIMITS.quotes; held++)
+    store.dispatch(
+      addComposerElement({
+        sessionId: "a",
+        passage: { ...passage, quote: "漢".repeat(QUOTED_SELECTION_LIMITS.quoteBytes) },
+        picture: null,
+      }),
+    )
+    const [long] = store.getState().workspace.composerQuotes.a
+    expect(new TextEncoder().encode(long.quote).length).toBeLessThanOrEqual(
+      QUOTED_SELECTION_LIMITS.quoteBytes,
+    )
+    for (let held = 1; held < QUOTED_SELECTION_LIMITS.quotes; held++)
       store.dispatch(addComposerElement({ sessionId: "a", passage, picture: null }))
     expect(
       store.dispatch(addComposerElement({ sessionId: "a", passage, picture: png })),

@@ -140,7 +140,7 @@ function block(passage: QuotedPassage): string {
   return [`<${tag}>`, ...quoted, ...comment, `</${tag}>`].join("\n")
 }
 
-function escapedBody(text: string): string {
+export function unquotedMessageText(text: string): string {
   const [first = "", ...rest] = text.split("\n")
   return opens(first) ? [`\\${first}`, ...rest].join("\n") : text
 }
@@ -149,7 +149,7 @@ export function quotedMessageText(
   passages: readonly QuotedPassage[],
   text: string,
 ): string {
-  const body = escapedBody(text.trim())
+  const body = unquotedMessageText(text.trim())
   if (passages.length === 0) return body
   return [...passages.map(block), ...(body ? [body] : [])].join("\n\n")
 }

@@ -7,6 +7,7 @@ export { channelGateway } from "../../workspace/adapters/gateway/channel-gateway
 export { decisionInsightsGateway } from "../../workspace/adapters/gateway/decision-insights-gateway"
 export { linkedFoldersGateway } from "../../workspace/adapters/gateway/linked-folders-gateway"
 export { outputsGateway } from "../../workspace/adapters/gateway/outputs-gateway"
+export { setupGateway } from "../../workspace/adapters/gateway/setup-gateway"
 export { sharingGateway } from "../../workspace/adapters/gateway/sharing-gateway"
 export { workGateway } from "../../workspace/adapters/gateway/work-gateway"
 export { agentRuntimesGateway } from "./agent-runtimes-gateway"
