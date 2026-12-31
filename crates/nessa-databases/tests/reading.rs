@@ -927,14 +927,17 @@ fn a_server_s_own_answer_is_not_lost_to_another_host() {
     let port = place.database.port.expect("a port");
     let folder = tempfile::tempdir().expect("folder");
     let at = folder.path();
-    for (user, name, refusal) in [
-        ("nobody_like_that", "postgres", Refusal::SignIn),
-        ("postgres", "nothing_like_that", Refusal::Gone),
+    let url = std::env::var("NESSA_POSTGRES_URL").expect("a server");
+    let (_, rest) = url.split_once("://").expect("an address");
+    let (person, _) = rest.rsplit_once('@').expect("a person");
+    for (person, name, refusal) in [
+        ("nobody_like_that:x", "postgres", Refusal::SignIn),
+        (person, "nothing_like_that", Refusal::Gone),
     ] {
         put(
             at,
             ".env",
-            &format!("DATABASE_URL=postgres://{user}:x@localhost:{port}/{name}"),
+            &format!("DATABASE_URL=postgres://{person}@localhost:{port}/{name}"),
         );
         let told = answer(&Question::Tables {
             folder: at.display().to_string(),
