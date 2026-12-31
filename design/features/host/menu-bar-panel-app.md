@@ -178,5 +178,5 @@ Info.plist, so starting it would run a panel under Nessa's identifier.
 
 - Model rules checked by the state-models job's negative controls in `scripts/state-docs/probes/menu-bar-panel-app.mjs`.
 - Link coordinator tests with substitute ports in `src-tauri/src/roles/link_tests.rs`, and adapter tests in `src-tauri/src/app_link/infrastructure/socket.rs` and `src-tauri/src/app_link/infrastructure/disk.rs`.
-- Rust tests in `src-tauri/src/app_link/mod.rs`, `src-tauri/src/desktop_window.rs`, `src-tauri/src/settings.rs` and `src-tauri/src/settings/storage.rs`.
+- Rust tests in `src-tauri/tests/app_link/app_link.rs`, `src-tauri/src/desktop_window.rs`, `src-tauri/src/settings.rs` and `src-tauri/src/settings/storage.rs`.
 - Script tests in `scripts/desktop/panel-bundle.test.mjs`, `scripts/desktop/verify-macos-bundle.test.mjs` and `scripts/desktop/config.test.mjs`.
