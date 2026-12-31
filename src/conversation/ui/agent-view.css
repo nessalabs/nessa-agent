@@ -1,20 +1,34 @@
 .agent-view-card {
   width: 100%;
-  max-width: 26rem;
+  max-width: 21rem;
 }
 
 .agent-view {
-  gap: 14px;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 20px;
 }
 
 .agent-view-card:not(.agent-view) {
-  padding-inline-start: 18px;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 18px;
+}
+
+.agent-view-card > span > [data-slot="mini-view-note-title"] {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.agent-view-card > span > [data-slot="mini-view-note-detail"] {
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .agent-view-to {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -27,18 +41,19 @@
 }
 
 .agent-view-subject {
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 12px;
+  line-height: 16px;
   font-weight: 400;
   color: var(--muted-foreground);
 }
 
 .agent-view-words {
   display: grid;
-  border-radius: 20px;
+  border-radius: 14px;
   background: var(--agent-view-bubble, var(--nessa-chat-accent));
   color: var(--agent-view-bubble-ink, white);
-  line-height: var(--agent-view-line, inherit);
+  font-size: 14px;
+  line-height: var(--agent-view-line, 20px);
 }
 
 .agent-view-words::after {
@@ -66,7 +81,7 @@
   grid-area: 1 / 1;
   min-width: 0;
   margin: 0;
-  padding: 10px 14px;
+  padding: 7px 12px;
   font: inherit;
   letter-spacing: inherit;
   white-space: pre-wrap;
@@ -80,10 +95,15 @@
 
 .agent-view-undo {
   flex: none;
-  width: 36px;
-  height: 36px;
-  margin-inline: auto -8px;
+  width: 28px;
+  height: 28px;
+  margin-inline: auto -4px;
   color: var(--muted-foreground);
+}
+
+.agent-view-undo > svg {
+  width: 15px;
+  height: 15px;
 }
 
 .agent-view-undo[data-idle] {
@@ -96,7 +116,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0 8px;
-  margin-block: -6px;
+  margin-block: -4px;
   color: var(--muted-foreground);
 }
 
@@ -128,11 +148,14 @@
 
 .agent-view-actions > button {
   flex: none;
+  height: 30px;
+  padding-inline: 13px;
+  font-size: 13px;
   font-weight: 600;
 }
 
 .agent-view-actions > button:not(:last-child) {
-  padding-inline: 12px;
+  padding-inline: 8px;
 }
 
 .agent-view-actions > button[aria-busy="true"] {
@@ -145,8 +168,16 @@
 }
 
 .agent-view-tile {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
   border-radius: 999px;
   font-weight: 600;
+}
+
+.agent-view-tile > svg {
+  width: 15px;
+  height: 15px;
 }
 
 .agent-view-title {

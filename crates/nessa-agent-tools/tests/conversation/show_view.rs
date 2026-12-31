@@ -221,3 +221,22 @@ async fn spec_chatview_011_a_view_past_the_turns_four_or_of_another_kind_is_refu
     assert_eq!(refused(&mut tools, draft("Hi")).await, "view_limit_reached");
     let _ = release.send(());
 }
+
+#[tokio::test]
+async fn spec_chatview_024_the_answer_names_the_buttons_the_card_has_now() {
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    let first = shown(&mut tools, draft("Running late.")).await;
+    assert_eq!(first["buttons"], json!(["Send", "Shorter"]));
+
+    let mut one = naming(draft("Ten minutes late."), &first);
+    one["actions"].as_array_mut().unwrap().truncate(1);
+    let changed = shown(&mut tools, one).await;
+    assert_eq!(changed["buttons"], json!(["Send"]));
+
+    let mut end = naming(json!({}), &changed);
+    end["end"] = json!(true);
+    assert_eq!(shown(&mut tools, end).await.get("buttons"), None);
+    let _ = release.send(());
+}
