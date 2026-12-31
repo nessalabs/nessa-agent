@@ -165,6 +165,18 @@ export default story(
       assert.deepEqual([video?.width, video?.height], [1_280, 1_280])
       assert.ok(video?.seen.at(0)?.endsWith("blue"), `began open: ${video?.seen}`)
       assert.ok(video?.seen.at(-1)?.endsWith("orange"), `ended closed: ${video?.seen}`)
+      await big.getByRole("button", { name: "Send", exact: true }).first().click()
+      const sent = big.locator(".workspace-bubble video").first()
+      await sent.waitFor()
+      const passed = await sent.evaluate(async (player: HTMLVideoElement) => {
+        player.muted = true
+        await player.play()
+        await new Promise((done) =>
+          player.addEventListener("timeupdate", done, { once: true }),
+        )
+        return player.currentTime
+      })
+      assert.ok(passed > 0, "the sent video plays")
     } finally {
       phone.remove()
     }

@@ -129,7 +129,7 @@ what the person is doing.
   Required scenarios: opens, hidden
 - **SIMVIEW-021** [eval]: A person sees the phone in the chat after closing the big view, sees where the agent taps, opens the big view from it, hides it, and has it back after opening the phone from the message box.
   Required scenarios: person-watches-in-the-chat
-- **SIMVIEW-017** [eval]: A person opens a folding phone from a chat, taps its outer screen, bends it open, taps the inner one, turns it, and puts a picture and a video of it in the message.
+- **SIMVIEW-017** [eval]: A person opens a folding phone from a chat, taps its outer screen, bends it open, taps the inner one, turns it, puts a picture and a video of it in the message, sends them, and sees the video play.
   Required scenarios: person-folds-the-phone
 
 ## Who owns what

@@ -5,6 +5,7 @@ import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 import {
   imageReferenceLabel,
   isImageFile,
+  isVideoFile,
   linkedFile,
   previewableImage,
   STORED_IMAGE_EXTENSION,
@@ -12,6 +13,7 @@ import {
   type MessageContent,
   type OpenedImage,
 } from "../model"
+import { PublishedFiles } from "./published-files"
 import { heldFileFailureText, useHeldFile, useRetryHeldFile } from "./held-files"
 
 const tile = "flex h-16 items-center justify-center overflow-hidden rounded-xl bg-accent"
@@ -65,7 +67,7 @@ export function MessageImages({
           held: { digest: part.digest, mediaType: part.mediaType, size: part.size },
         },
       ]
-    if (part.type === "uploaded-file-reference")
+    if (part.type === "uploaded-file-reference" && !isVideoFile(part.mediaType))
       return [
         {
           key: `${part.digest}:${index}`,
@@ -87,29 +89,36 @@ export function MessageImages({
       ]
     return []
   })
-  if (tiles.length === 0) return null
+  const videos = content.flatMap((part) =>
+    part.type === "uploaded-file-reference" && isVideoFile(part.mediaType) ? [part] : [],
+  )
+  const films = <PublishedFiles conversationId={conversationId} files={videos} />
+  if (tiles.length === 0) return films
   return (
-    <ul
-      aria-label={tiles.length === 1 ? "1 attachment" : `${tiles.length} attachments`}
-      className="nessa-message-images m-0 flex list-none flex-wrap gap-1.5 p-0 [&:not(:first-child)]:mt-2"
-    >
-      {tiles.map((item) => (
-        <li key={item.key} title={item.title} className="inline-flex">
-          {item.held ? (
-            <HeldImageTile
-              conversationId={conversationId}
-              image={item.held}
-              label={item.label}
-              onOpen={onOpen}
-            />
-          ) : item.src ? (
-            <ChatAttachmentTile label={item.label} imageSrc={item.src} />
-          ) : (
-            <Placeholder label={item.label} file={item.file} />
-          )}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul
+        aria-label={tiles.length === 1 ? "1 attachment" : `${tiles.length} attachments`}
+        className="nessa-message-images m-0 flex list-none flex-wrap gap-1.5 p-0 [&:not(:first-child)]:mt-2"
+      >
+        {tiles.map((item) => (
+          <li key={item.key} title={item.title} className="inline-flex">
+            {item.held ? (
+              <HeldImageTile
+                conversationId={conversationId}
+                image={item.held}
+                label={item.label}
+                onOpen={onOpen}
+              />
+            ) : item.src ? (
+              <ChatAttachmentTile label={item.label} imageSrc={item.src} />
+            ) : (
+              <Placeholder label={item.label} file={item.file} />
+            )}
+          </li>
+        ))}
+      </ul>
+      {films}
+    </>
   )
 }
 
