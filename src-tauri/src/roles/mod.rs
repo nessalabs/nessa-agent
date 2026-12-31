@@ -13,8 +13,8 @@ pub use nessa_side::{NessaHost, NessaLink};
 pub use panel_side::{PanelHost, PanelLink};
 
 use crate::app_link::{
-    Applied, Launch, LinkPorts, NessaState, PanelAnswer, PanelAsk, Peer, Role, ToNessa, ToPanel,
-    TrayRect,
+    Applied, Launch, LinkPorts, NessaState, PanelAnswer, PanelAsk, Peer, Role, StartedBy, ToNessa,
+    ToPanel, TrayRect,
 };
 use crate::composition::{GatewayDeps, HostComposition, ShellDeps};
 use crate::host::GatewayStartup;
@@ -84,6 +84,24 @@ impl PanelHost for TauriPanel {
     fn leave(&self) {
         self.0.exit(0);
     }
+
+    fn is_showing(&self) -> bool {
+        crate::panel_watch::summoned(&self.0)
+    }
+
+    fn started_by(&self) -> StartedBy {
+        started_by()
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn started_by() -> StartedBy {
+    StartedBy::Process(std::os::unix::process::parent_id())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn started_by() -> StartedBy {
+    StartedBy::Anyone
 }
 
 pub fn nessa_ready(app: &AppHandle, deps: &HostComposition, settings: &Settings, links: Links) {
@@ -110,6 +128,7 @@ pub fn nessa_ready(app: &AppHandle, deps: &HostComposition, settings: &Settings,
         version: app.package_info().version.to_string(),
         gateway_home: deps.gateway.gateway_home.as_deref().map(str::to_owned),
         session,
+        process: std::process::id(),
     };
     app.manage(NessaLink::new(
         links.ports,
@@ -329,7 +348,7 @@ pub fn handle_to_nessa(app: &AppHandle, message: ToNessa) {
                 .and_then(|deps| deps.gateway.clone());
             tauri::async_runtime::spawn(crate::gateway::infrastructure::retry_for_panel(gateway));
         }
-        ToNessa::Answer { .. } => {}
+        ToNessa::Relaunch | ToNessa::Answer { .. } => {}
     }
 }
 
@@ -402,6 +421,13 @@ pub fn tell_nessa(app: &AppHandle, message: ToNessa) {
     if let Some(link) = app.try_state::<PanelLink>() {
         link.tell(message);
     }
+}
+
+pub fn relaunched_by_nessa(app: &AppHandle) -> bool {
+    cfg!(target_os = "macos")
+        && app
+            .try_state::<PanelLink>()
+            .is_some_and(|link| link.tell(ToNessa::Relaunch))
 }
 
 #[tauri::command]

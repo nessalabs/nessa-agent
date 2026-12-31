@@ -47,7 +47,7 @@ model:
       because another already does.
     PanelLaunchedAlone: The panel app is opened on its own (login, Finder) after setup is done.
     Connect: Nessa connects, names the panel build on disk, and sends its state as
-      it is now.
+      it is now. A panel it did not start leaves instead, on macOS.
     PanelReads: The panel applies the next state, numbering gateway startup itself.
     PanelAsksInstall: The panel asks Nessa to install the update it offers.
     QuitNessa: Nessa quits or crashes; the panel keeps running.
@@ -63,10 +63,10 @@ model:
 modelCheck:
   sourceRevision: "ff5a2574322e4a98fd6671ada3163f27aea6c894"
   checker: tlc-1.7.4
-  date: 2026-12-29T01:07:40.260Z
+  date: 2026-12-31T06:02:12.157Z
   config: tla/services/host/startup/MenuBarPanelApp.cfg
-  modelDigest: 9cecbf33b6aa3bd6ab92912b90dc29dabfe9f0e8e5866cafb49141e48b647293
-  states: 1853
+  modelDigest: e75ad2ef7e62485b83990013fda96d74276d993d29341c1631f30b9974c8d85c
+  states: 1830
   held:
     - TypeOK
     - OnePanel
@@ -78,6 +78,7 @@ modelCheck:
     - PageShowsNessasGateway
     - InstallNeverStranded
     - RecordedOverShownPanel
+    - PanelCountsAsNessa
     - Witness
   broke: []
   unchecked: []
@@ -92,7 +93,8 @@ menu-bar-only app (`LSUIElement`): it never has a Dock icon, and it owns the
 menu-bar item, the floating panel window and the global summon shortcut. It also
 owns the keys held to ask, the bar shown meanwhile and the sending
 ([rules](../../../../../design/features/desktop/hold-to-ask.md)), so asking works
-while Nessa is closed.
+while Nessa is closed, though typing and clicking for the person then does not
+(see [whose access it is](#whose-access-it-is)).
 
 Each process owns its own facts. Nessa owns launching from the right place,
 first-run setup, the gateway's startup, updates and the desktop window, and
@@ -131,6 +133,24 @@ Nessa also looks for the link file every two seconds without launching
 anything, so a panel that restarted, crashed or was opened at login links up
 without Nessa being reopened. Quitting Nessa Panel is therefore not undone by
 Nessa.
+
+## Whose access it is
+
+macOS counts the panel's access as Nessa's only while the Nessa that started it
+runs. So on macOS the hello carries Nessa's process id, and a panel whose parent
+is another process says it is leaving, and whether it was on screen. Nessa then
+starts the panel and, if it was, asks it to show. This replaces the panel after
+Nessa restarted, after macOS's Quit & Reopen and after it was opened by hand.
+A panel that has to reopen asks Nessa for it, is told to leave, and Nessa
+starts it once the link closes. The model covers macOS; elsewhere a panel stays with
+the next run of Nessa.
+
+The same rule holds one step up: a Nessa that another process started as its
+child is not responsible for its own children once that process ends. So a
+bundled Nessa is always opened through macOS (`open -n`), also when it restarts
+itself after an update, with its `NESSA_*` settings and home folder passed on.
+
+## What crosses the link
 
 Nessa does not send the panel events about its own facts. It sends its
 **state**: whether setup is on screen (from when its page reveals it until it

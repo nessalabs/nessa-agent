@@ -87,8 +87,14 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
     };
     let own_executable = std::env::current_exe().ok();
     let launcher: std::sync::Arc<dyn app_link::AppLauncher> = std::sync::Arc::new(
-        app_link::infrastructure::process::SpawnedApp::new(own_executable.clone()),
+        app_link::infrastructure::process::SpawnedApp::new(own_executable.clone(), role),
     );
+
+    let relauncher = launcher.clone();
+    let opens_through_macos = role == app_link::Role::Nessa
+        && own_executable
+            .as_deref()
+            .is_some_and(|own| app_link::nessa_bundle(own, role).is_some());
 
     let stage = match local_data::process_stage() {
         Ok(stage) => stage,
@@ -357,6 +363,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                 );
             }
         })
+        .manage(startup::Relaunch::new(opens_through_macos))
         .manage(preview_forward::Forwards::default())
         .manage(panel_watch::PanelWatch::default())
         .manage(clicking::infrastructure::commands::Endings::default())
@@ -561,6 +568,15 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                     (app.try_state::<ShellDeps>(), app.try_state::<GatewayDeps>())
                 {
                     stop_agents_if_asked(&*shell.settings, gateway.gateway.as_deref());
+                }
+                if app
+                    .try_state::<startup::Relaunch>()
+                    .is_some_and(|relaunch| relaunch.is_asked())
+                {
+                    if let Err(error) = relauncher.launch(app_link::Role::Nessa) {
+                        host_log::error(format!("Nessa did not open again: {error}"));
+                        host_log::flush();
+                    }
                 }
             }
         });

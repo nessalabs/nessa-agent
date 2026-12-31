@@ -50,6 +50,10 @@ owns the chart and the TLA+ model.
   Check: `cargo test -p nessa-app updater::tests::an_install_asked_for_another_release_is_refused_and_keeps_the_offer`.
 - **PANELAPP-011**: Nessa launches Nessa Panel only when the panel it launched before is no longer running, so a slow start is waited for and a panel that ended is launched again.
   Check: `cargo test -p nessa-app -- a_panel_that_is_slow_to_start_is_launched_once a_launched_panel_that_ended_is_launched_again a_launched_app_is_running_until_its_process_ends`. The interleaving is `OnePanel` in PANELAPP-001.
+- **PANELAPP-012**: On macOS a linked panel is one that this run of Nessa started, because only then does macOS count the panel's access as Nessa's. A panel that something else started leaves, Nessa starts it again, and it shows itself again when it was on screen. A panel that wants to reopen asks Nessa to do it.
+  Model rules: host-startup-menu-bar-panel-app#PanelCountsAsNessa. Check: `cargo test -p nessa-app panelapp_012`.
+- **PANELAPP-013**: A Nessa in a bundle is started and restarted through macOS (`open`), never as another process's child, and keeps its `NESSA_*` settings and home folder. As a child it would not count as the one responsible for the panel it starts.
+  Check: `cargo test -p nessa-app panelapp_013`.
 
 ## Plan
 

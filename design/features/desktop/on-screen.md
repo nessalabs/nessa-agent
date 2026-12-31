@@ -36,7 +36,7 @@ keys, the pointer and the cards are the ways he picked for it.
 
 - macOS only, like holding the keys.
 - Reading and typing in another app needs the Accessibility permission, which
-  belongs to Nessa Panel. The field is found when the hold begins, so allowing
+  belongs to Nessa. The field is found when the hold begins, so allowing
   it helps from the next hold on. The agent says so.
 - An app decides what it tells others about its fields. Apps made with Electron,
   such as Slack and VS Code, tell it once an outside tool turns that on. Nessa

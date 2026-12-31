@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -16,6 +16,7 @@ const ATTEMPTS: u32 = 24;
 const LAUNCH_EVERY: u32 = 4;
 const BETWEEN_ATTEMPTS: Duration = Duration::from_millis(250);
 const WATCH_EVERY: Duration = Duration::from_secs(2);
+const SHOW_AGAIN_WAIT: Duration = Duration::from_secs(5);
 const HELLO_WAIT: Duration = Duration::from_secs(5);
 
 pub trait NessaHost: Send + Sync {
@@ -41,7 +42,7 @@ pub enum Reach {
 
 enum Opened {
     Linked,
-    Leaving,
+    Leaving { showing: bool },
     OtherVersion,
 }
 
@@ -56,6 +57,8 @@ struct Shared {
     generation: AtomicU64,
     pending: Mutex<HashMap<u64, Pending>>,
     next_ask: AtomicU64,
+    replaces: AtomicBool,
+    shows_again: AtomicBool,
 }
 
 pub struct NessaLink {
@@ -89,6 +92,8 @@ impl NessaLink {
                 generation: AtomicU64::new(0),
                 pending: Mutex::new(HashMap::new()),
                 next_ask: AtomicU64::new(0),
+                replaces: AtomicBool::new(false),
+                shows_again: AtomicBool::new(false),
             }),
         }
     }
@@ -243,11 +248,17 @@ impl Shared {
                     let _ = pending.answer.send(answer);
                 }
             }
+            ToNessa::Relaunch => {
+                self.replaces.store(true, Ordering::SeqCst);
+                if let Some(connection) = self.connection().as_ref() {
+                    let _ = connection.outbox.send(ToPanel::Leave);
+                }
+            }
             other => self.host.received(other),
         }
     }
 
-    fn closed(&self, generation: u64) {
+    fn closed(self: &Arc<Self>, generation: u64) {
         let mut connection = self.connection();
         if connection
             .as_ref()
@@ -258,6 +269,14 @@ impl Shared {
         drop(connection);
         self.pending()
             .retain(|_, pending| pending.generation != generation);
+        if self.replaces.load(Ordering::SeqCst) {
+            let shared = self.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(reason) = shared.ready(Reach::Start).await {
+                    host_log::warn(format!("Nessa Panel did not come back: {reason}"));
+                }
+            });
+        }
     }
 
     fn launch_unless_running(&self) -> std::io::Result<()> {
@@ -280,11 +299,8 @@ impl Shared {
             .launcher
             .executable(Role::Panel)
             .ok_or("Nessa Panel's executable was not found")?;
-        let attempts = match reach {
-            Reach::Start => ATTEMPTS,
-            Reach::IfRunning => 1,
-        };
-        for attempt in 0..attempts {
+        let mut attempt = 0;
+        loop {
             let build = self
                 .ports
                 .files
@@ -292,25 +308,50 @@ impl Shared {
                 .map_err(|error| format!("could not read Nessa Panel's executable: {error}"))?;
             if let Ok(link) = self.ports.files.read() {
                 match self.open(&link, build).await {
-                    Ok(Opened::Linked) => return Ok(()),
+                    Ok(Opened::Linked) => {
+                        self.replaces.store(false, Ordering::SeqCst);
+                        if self.shows_again.swap(false, Ordering::SeqCst) {
+                            self.show_again();
+                        }
+                        return Ok(());
+                    }
                     Ok(Opened::OtherVersion) => {
                         return Err(
                             "Nessa Panel is another build; restart Nessa to finish the update"
                                 .to_owned(),
                         )
                     }
-                    Ok(Opened::Leaving) | Err(_) => {}
+                    Ok(Opened::Leaving { showing }) => {
+                        self.replaces.store(true, Ordering::SeqCst);
+                        self.shows_again.fetch_or(showing, Ordering::SeqCst);
+                    }
+                    Err(_) => {}
                 }
             }
-            if reach == Reach::Start && attempt % LAUNCH_EVERY == 0 {
+            let starts = reach == Reach::Start || self.replaces.load(Ordering::SeqCst);
+            if starts && attempt % LAUNCH_EVERY == 0 {
                 self.launch_unless_running()
                     .map_err(|error| format!("could not start Nessa Panel: {error}"))?;
             }
-            if attempt + 1 < attempts {
-                nessa_timer::clock::sleep(BETWEEN_ATTEMPTS).await;
+            attempt += 1;
+            if !starts || attempt >= ATTEMPTS {
+                self.replaces.store(false, Ordering::SeqCst);
+                return Err("Nessa Panel did not start".to_owned());
             }
+            nessa_timer::clock::sleep(BETWEEN_ATTEMPTS).await;
         }
-        Err("Nessa Panel did not start".to_owned())
+    }
+
+    fn show_again(self: &Arc<Self>) {
+        let shared = self.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(reason) = shared
+                .ask(Reach::IfRunning, PanelAsk::Show, SHOW_AGAIN_WAIT)
+                .await
+            {
+                host_log::warn(format!("Nessa Panel did not show again: {reason}"));
+            }
+        });
     }
 
     async fn open(self: &Arc<Self>, link: &LinkFile, build: Build) -> std::io::Result<Opened> {
@@ -344,7 +385,7 @@ impl Shared {
         .await?;
         let welcome: Welcome = socket::expect_line(&mut reader, HELLO_WAIT).await?;
         match welcome {
-            Welcome::Leaving => return Ok(Opened::Leaving),
+            Welcome::Leaving { showing } => return Ok(Opened::Leaving { showing }),
             Welcome::OtherVersion => return Ok(Opened::OtherVersion),
             Welcome::Accepted => {}
         }

@@ -7,8 +7,8 @@ use tokio::sync::mpsc;
 
 use crate::app_link::infrastructure::socket;
 use crate::app_link::{
-    greet, proof, proven, Applied, Build, Challenge, Hello, LinkFile, LinkPorts, LinkStream,
-    NessaState, PanelAsk, Proof, Replica, Role, ToNessa, ToPanel, Welcome,
+    greet, proof, proven, Applied, Build, Challenge, Greeting, Hello, LinkFile, LinkPorts,
+    LinkStream, NessaState, PanelAsk, Proof, Replica, Role, StartedBy, ToNessa, ToPanel, Welcome,
 };
 use crate::host::GatewayStartup;
 use crate::host_log;
@@ -29,6 +29,8 @@ pub trait PanelHost: Send + Sync {
     fn progress(&self, progress: Downloaded);
     fn update_failed(&self, reason: &str);
     fn leave(&self);
+    fn is_showing(&self) -> bool;
+    fn started_by(&self) -> StartedBy;
 }
 
 type Outbox = mpsc::UnboundedSender<ToNessa>;
@@ -219,6 +221,7 @@ impl Shared {
                 self.host.applied(applied);
             }
             ToPanel::Ask { id, ask } => self.host.asked(generation, id, ask),
+            ToPanel::Leave => self.host.leave(),
             ToPanel::UpdateProgress { progress } => self.host.progress(progress),
             ToPanel::UpdateFailed { reason } => {
                 self.side().replica.install_failed();
@@ -284,20 +287,27 @@ impl Shared {
         if !proven(token, Role::Nessa, &nonce, &offered.proof) {
             return;
         }
-        let welcome = greet(own, gateway_home, &hello);
+        let greeting = greet(own, gateway_home, self.host.started_by(), &hello);
+        let welcome = match greeting {
+            Greeting::Accept => Welcome::Accepted,
+            Greeting::Leave => Welcome::Leaving {
+                showing: self.host.is_showing(),
+            },
+            Greeting::OtherVersion => Welcome::OtherVersion,
+        };
         if socket::write_line(&mut writer, &welcome).await.is_err() {
             return;
         }
-        if welcome == Welcome::Leaving {
+        if greeting == Greeting::Leave {
             tracing::info!(
                 target: "nessa.launch",
                 nessa = %hello.nessa.version,
-                "Nessa Panel is another build or uses another gateway than Nessa, and leaves"
+                "Nessa Panel is another build, uses another gateway or was not started by this Nessa, and leaves"
             );
             self.host.leave();
             return;
         }
-        if welcome == Welcome::OtherVersion {
+        if greeting == Greeting::OtherVersion {
             tracing::warn!(
                 target: "nessa.launch",
                 nessa = %hello.nessa.version,

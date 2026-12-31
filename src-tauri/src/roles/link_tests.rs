@@ -13,7 +13,7 @@ use crate::app_link::infrastructure::socket::{read_line, write_line};
 use crate::app_link::{
     proof, proven, AppLauncher, Applied, Build, Challenge, Hello, LaunchedApp, LinkFile, LinkFiles,
     LinkListener, LinkNetwork, LinkPorts, LinkStream, NessaState, PanelAnswer, PanelAsk, Peer,
-    Proof, Role, ToNessa, ToPanel, TrayRect, Welcome,
+    Proof, Role, StartedBy, ToNessa, ToPanel, TrayRect, Welcome,
 };
 use crate::updater::Downloaded;
 
@@ -184,6 +184,9 @@ struct Panel {
     asked: Mutex<Vec<(u64, u64, PanelAsk)>>,
     failed: Mutex<Vec<String>>,
     left: AtomicBool,
+    showing: AtomicBool,
+    started_by: AtomicU32,
+    shows: AtomicU32,
 }
 
 impl PanelHost for Panel {
@@ -192,6 +195,9 @@ impl PanelHost for Panel {
     }
 
     fn asked(&self, generation: u64, id: u64, ask: PanelAsk) {
+        if ask == PanelAsk::Show {
+            self.shows.fetch_add(1, Ordering::SeqCst);
+        }
         self.asked.lock().unwrap().push((generation, id, ask));
     }
 
@@ -204,8 +210,20 @@ impl PanelHost for Panel {
     fn leave(&self) {
         self.left.store(true, Ordering::SeqCst);
     }
+
+    fn is_showing(&self) -> bool {
+        self.showing.load(Ordering::SeqCst)
+    }
+
+    fn started_by(&self) -> StartedBy {
+        match self.started_by.load(Ordering::SeqCst) {
+            0 => StartedBy::Anyone,
+            process => StartedBy::Process(process),
+        }
+    }
 }
 
+const NESSA: u32 = 5;
 const HOME: &str = "main";
 
 struct World {
@@ -246,6 +264,7 @@ impl World {
                 version: version.to_owned(),
                 gateway_home: Some(HOME.to_owned()),
                 session: 1,
+                process: NESSA,
             },
         );
         (link, host)
@@ -416,6 +435,48 @@ async fn a_panel_replaced_on_disk_leaves_and_the_new_build_links() {
 }
 
 #[tokio::test]
+async fn spec_panelapp_012_a_panel_nessa_did_not_start_is_replaced_and_shown_again() {
+    let world = Arc::new(World::new());
+    let (_old, old_host) = world.panel(ON_DISK);
+    old_host.started_by.store(1, Ordering::SeqCst);
+    old_host.showing.store(true, Ordering::SeqCst);
+    world.listening().await;
+    let launched = launch_answering_panels(&world);
+    let (nessa, _) = world.nessa("1.0.0", 0);
+
+    let answer = nessa.ask(Reach::IfRunning, PanelAsk::TrayRect, WAIT).await;
+
+    assert!(answer.is_ok(), "{answer:?}");
+    assert!(old_host.left.load(Ordering::SeqCst));
+    assert_eq!(world.launcher.launches.load(Ordering::SeqCst), 1);
+    let shown = launched.lock().unwrap()[0].1.clone();
+    eventually(|| shown.shows.load(Ordering::SeqCst) == 1).await;
+}
+
+#[tokio::test]
+async fn spec_panelapp_012_a_panel_that_asks_to_reopen_is_started_by_nessa() {
+    let world = World::new();
+    let mut accepted = world.listen_raw();
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    nessa.watch();
+    let mut stream = accepted.recv().await.unwrap();
+    act_as_panel(&mut stream).await;
+    let first: ToPanel = read_line(&mut stream.reader).await.unwrap().unwrap();
+    assert!(matches!(first, ToPanel::State { .. }));
+
+    write_line(&mut stream.writer, &ToNessa::Relaunch)
+        .await
+        .unwrap();
+    let told: ToPanel = read_line(&mut stream.reader).await.unwrap().unwrap();
+    assert_eq!(told, ToPanel::Leave);
+    assert_eq!(world.launcher.launches.load(Ordering::SeqCst), 0);
+    drop(accepted);
+    drop(stream);
+
+    eventually(|| world.launcher.launches.load(Ordering::SeqCst) == 1).await;
+}
+
+#[tokio::test]
 async fn spec_gwhome_005_a_panel_left_by_a_run_of_another_home_is_replaced() {
     let world = Arc::new(World::new());
     let (_old, old_host) = world.panel_of(ON_DISK, "other");
@@ -545,6 +606,7 @@ async fn raw_hello(world: &World, token: &str, session: u64) -> LinkStream {
                 version: "1.0.0".to_owned(),
                 gateway_home: Some(HOME.to_owned()),
                 session,
+                process: NESSA,
             },
         },
     )
@@ -773,6 +835,7 @@ async fn the_panel_proves_itself_for_the_nonce_it_was_given() {
                 version: "1.0.0".to_owned(),
                 gateway_home: Some(HOME.to_owned()),
                 session: 1,
+                process: NESSA,
             },
         },
     )

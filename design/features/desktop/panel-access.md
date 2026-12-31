@@ -13,8 +13,10 @@ Tracking issue: `#3386`.
 
 ## Observations and assumptions
 
-- Nessa Panel is an app of its own, so macOS keeps its access apart from
-  Nessa's.
+- The panel asks for Nessa, never for itself: macOS keeps one entry for both
+  ([PERMGRANT-013](../host/permission-grant.md)). Saurav, 2026-12-31: "i dont
+  want to have nessa panel ask for that access and again nessa client again if
+  possible just nessa having access".
 - The panel can chat without any of it: a question then carries no picture, and
   Nessa cannot type or click elsewhere. So the list can be put off with Not now.
 - After an install under another signature macOS can refuse an app whose switch
@@ -38,8 +40,8 @@ Tracking issue: `#3386`.
   Required scenarios: reopen-to-finish, comes-back-after-reopening
 - **PANELACCESS-004**: In the real panel against a gateway, a person puts the list off, comes back to it from the + menu, allows what is missing, reopens and chats.
   Required scenarios: panel-allows-access-before-chatting, panel-allows-access-before-chatting-webkit
-- **PANELACCESS-005**: The list never covers a chat that is working or waiting for the person, nor a notice that Nessa could not start or sign in. It does not jump in when that is over either; it shows the next time the panel comes to the front.
-  Required scenarios: a-busy-chat-is-not-covered
+- **PANELACCESS-005**: The list never covers a chat that is working or waiting for the person, nor a notice that Nessa could not start or sign in. It does not jump in when that is over either; it shows the next time the panel comes to the front. An answer from macOS that was asked for while the chat was busy counts as busy too.
+  Required scenarios: a-busy-chat-is-not-covered, a-late-answer-does-not-jump-in
 
 ## Verification
 

@@ -175,7 +175,7 @@ describe("spec: the bar shown while the keys are held", () => {
     expect(said).toEqual([[1, ""]])
     expect(bar.snapshot()).toMatchObject({
       kind: "notice",
-      notice: { title: "Nessa Panel can’t use the microphone" },
+      notice: { title: "Nessa can’t use the microphone" },
     })
   })
 

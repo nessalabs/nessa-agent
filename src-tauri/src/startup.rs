@@ -3,6 +3,7 @@ use crate::host;
 use crate::platform::{InstallCopyReport, InstallSource, APP_INSTALL_DESTINATION};
 #[cfg(target_os = "macos")]
 use install::{FileInstallReceipt, InstallOffer, ReceiptCheckpoint, ReceiptFailure};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{fmt, io};
 #[cfg(target_os = "macos")]
 use std::{path::Path, sync::Arc};
@@ -198,7 +199,37 @@ pub fn restart_nessa(app: AppHandle) {
     );
     crate::host_log::flush();
     crate::review_notices::infrastructure::leave_before_exit(&app);
-    app.restart();
+    if !crate::roles::relaunched_by_nessa(&app) {
+        relaunch(&app);
+    }
+}
+
+pub struct Relaunch {
+    through_macos: bool,
+    is_asked: AtomicBool,
+}
+
+impl Relaunch {
+    pub fn new(through_macos: bool) -> Self {
+        Self {
+            through_macos,
+            is_asked: AtomicBool::new(false),
+        }
+    }
+
+    pub fn is_asked(&self) -> bool {
+        self.is_asked.load(Ordering::SeqCst)
+    }
+}
+
+pub fn relaunch(app: &AppHandle) {
+    match app.try_state::<Relaunch>() {
+        Some(relaunch) if relaunch.through_macos => {
+            relaunch.is_asked.store(true, Ordering::SeqCst);
+            app.exit(0);
+        }
+        Some(_) | None => app.restart(),
+    }
 }
 
 #[tauri::command]

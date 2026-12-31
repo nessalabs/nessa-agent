@@ -45,6 +45,7 @@ export function usePanelAccess(
   const read = React.useCallback(async () => {
     if (!port) return
     const current = ++round.current
+    const wasBusy = busy.current
     const statuses = await Promise.all(
       needs.map(
         async ({ permission }) =>
@@ -60,7 +61,7 @@ export function usePanelAccess(
     dispatch({
       type: "read",
       statuses: Object.fromEntries(statuses),
-      isChatBusy: busy.current,
+      isChatBusy: wasBusy || busy.current,
     })
   }, [needs, port])
 

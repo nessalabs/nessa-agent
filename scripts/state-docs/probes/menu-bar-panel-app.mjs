@@ -4,6 +4,7 @@ const replaceOnce = (spec, from, to) =>
 const document = "host-startup-menu-bar-panel-app"
 const off = (flag) => (spec) =>
   replaceOnce(spec, `\n${flag} == TRUE`, `\n${flag} == FALSE`)
+const anyPanel = (mutate) => (spec) => off("OwnPanelOnly")(mutate(spec))
 const oneLaunch = (mutate) => (spec) =>
   replaceOnce(mutate(spec), "/\\ launches < 2", "/\\ launches < 1")
 const noDrops = (mutate) => (spec) =>
@@ -70,7 +71,7 @@ export const probes = [
     document,
     name: "A restarted Nessa's gateway startup is dropped as older by the panel's page",
     expectedRules: ["PageShowsNessasGateway"],
-    mutate: off("PanelNumbersStartup"),
+    mutate: noDrops(anyPanel(off("PanelNumbersStartup"))),
   },
   {
     document,
@@ -89,6 +90,12 @@ export const probes = [
     name: "A Nessa still running after its app was replaced links the new panel",
     expectedRules: ["CheckedPanelIsCurrent"],
     mutate: noDrops(steadyGateway(oneLaunch(off("VersionCheck")))),
+  },
+  {
+    document,
+    name: "A Nessa that restarted keeps the panel an earlier one started",
+    expectedRules: ["PanelCountsAsNessa"],
+    mutate: noDrops(steadyGateway(off("OwnPanelOnly"))),
   },
   {
     document,

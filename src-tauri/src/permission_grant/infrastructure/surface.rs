@@ -13,13 +13,15 @@ const TARGET_LABEL: &str = "permission-target";
 
 pub(crate) struct WindowSurface {
     app: AppHandle,
+    name: Arc<str>,
     placed: Arc<Mutex<Placed>>,
 }
 
 impl WindowSurface {
-    pub(crate) fn new(app: AppHandle) -> Self {
+    pub(crate) fn new(app: AppHandle, name: String) -> Self {
         Self {
             app,
+            name: name.into(),
             placed: Arc::new(Mutex::new(Placed::default())),
         }
     }
@@ -67,11 +69,16 @@ impl Surface {
     }
 }
 
-fn window(app: &AppHandle, surface: Surface, frame: Rect) -> Result<WebviewWindow, String> {
+fn window(
+    app: &AppHandle,
+    name: &str,
+    surface: Surface,
+    frame: Rect,
+) -> Result<WebviewWindow, String> {
     if let Some(window) = app.get_webview_window(surface.label()) {
         return Ok(window);
     }
-    let page = surface.page(app.config().product_name.as_deref().unwrap_or("Nessa"));
+    let page = surface.page(name);
     let window = WebviewWindowBuilder::new(app, surface.label(), WebviewUrl::App(page.into()))
         .title("Nessa")
         .transparent(true)
@@ -100,6 +107,7 @@ fn window(app: &AppHandle, surface: Surface, frame: Rect) -> Result<WebviewWindo
 
 fn place(
     app: &AppHandle,
+    name: &str,
     surface: Surface,
     frame: Option<Rect>,
     placed: &mut Option<Rect>,
@@ -112,7 +120,7 @@ fn place(
         }
         return Ok(());
     };
-    let window = window(app, surface, frame)?;
+    let window = window(app, name, surface, frame)?;
     let was = placed.replace(frame);
     if was.map(|was| (was.width, was.height)) != Some((frame.width, frame.height)) {
         window
@@ -130,7 +138,7 @@ fn place(
     Ok(())
 }
 
-fn render(app: &AppHandle, shown: ShownView, placed: &Mutex<Placed>) {
+fn render(app: &AppHandle, name: &str, shown: ShownView, placed: &Mutex<Placed>) {
     let mut placed = placed
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -141,12 +149,12 @@ fn render(app: &AppHandle, shown: ShownView, placed: &Mutex<Placed>) {
     let card = shown.view.and_then(|view| view.card);
     let target = shown.view.and_then(|view| view.target_area);
     if let Some(card) = card {
-        if let Err(error) = window(app, Surface::Target, card) {
+        if let Err(error) = window(app, name, Surface::Target, card) {
             tracing::warn!(target: "nessa.permission_grant", %error, "could not prepare the permission target");
         }
     }
     for (surface, frame) in [(Surface::Guide, card), (Surface::Target, target)] {
-        if let Err(error) = place(app, surface, frame, placed.of(surface)) {
+        if let Err(error) = place(app, name, surface, frame, placed.of(surface)) {
             tracing::warn!(
                 target: "nessa.permission_grant",
                 surface = surface.label(),
@@ -160,10 +168,11 @@ fn render(app: &AppHandle, shown: ShownView, placed: &Mutex<Placed>) {
 impl GuideSurface for WindowSurface {
     fn show(&self, shown: ShownView) {
         let app = self.app.clone();
+        let name = self.name.clone();
         let placed = self.placed.clone();
         if let Err(error) = self
             .app
-            .run_on_main_thread(move || render(&app, shown, &placed))
+            .run_on_main_thread(move || render(&app, &name, shown, &placed))
         {
             tracing::warn!(target: "nessa.permission_grant", %error, "could not reach the main thread");
         }

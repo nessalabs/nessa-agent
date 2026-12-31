@@ -6,15 +6,20 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use crate::app_link::{other_executables, AppLauncher, LaunchedApp, Role, LAUNCHED_BY_NESSA};
+use crate::app_link::{
+    other_executables, through_launch_services, AppLauncher, LaunchedApp, Role, LAUNCHED_BY_NESSA,
+};
+
+const OPEN: &str = "/usr/bin/open";
 
 pub struct SpawnedApp {
     own: Option<PathBuf>,
+    role: Role,
 }
 
 impl SpawnedApp {
-    pub fn new(own: Option<PathBuf>) -> Self {
-        Self { own }
+    pub fn new(own: Option<PathBuf>, role: Role) -> Self {
+        Self { own, role }
     }
 }
 
@@ -30,7 +35,11 @@ impl LaunchedApp for SpawnedProcess {
 
 impl AppLauncher for SpawnedApp {
     fn executable(&self, to: Role) -> Option<PathBuf> {
-        let candidates = other_executables(self.own.as_deref()?, to);
+        let own = self.own.as_deref()?;
+        let candidates = match (to, self.role) {
+            (Role::Nessa, Role::Nessa) => return Some(own.to_path_buf()),
+            _ => other_executables(own, to),
+        };
         candidates
             .iter()
             .find(|candidate| candidate.is_file())
@@ -48,7 +57,15 @@ impl AppLauncher for SpawnedApp {
                     "the other Nessa app is not installed",
                 )
             })?;
-        let mut command = Command::new(executable);
+        let opened = through_launch_services(&executable, to, std::env::vars_os());
+        let mut command = match opened {
+            Some(arguments) => {
+                let mut open = Command::new(OPEN);
+                open.args(arguments);
+                open
+            }
+            None => Command::new(executable),
+        };
         if to == Role::Panel {
             command.arg(LAUNCHED_BY_NESSA);
         }
@@ -78,7 +95,7 @@ mod tests {
     async fn a_launched_app_is_running_until_its_process_ends() {
         let root = tempfile::tempdir().unwrap();
         let own = root.path().join("nessa-app");
-        let launcher = SpawnedApp::new(Some(own));
+        let launcher = SpawnedApp::new(Some(own), Role::Nessa);
         let panel = launcher.executable(Role::Panel).unwrap();
         std::fs::create_dir_all(panel.parent().unwrap()).unwrap();
         let script = "#!/bin/sh\nwhile [ ! -e \"$0.end\" ]; do sleep 0.05; done\n";

@@ -4,11 +4,11 @@ EXTENDS Naturals, Sequences
 VARIABLES nessa, onboarded, offered, installed, nessaVersion, panels, panelVersion,
           connected, pipe, above, gatewayBy, replays, nessaRev, gwChanges,
           replica, panelRev, pageGw, pageRev, installing, grace, shown,
-          recordedUnseen, launches, dropped, starting
+          recordedUnseen, launches, dropped, starting, panelOf
 vars == <<nessa, onboarded, offered, installed, nessaVersion, panels, panelVersion,
           connected, pipe, above, gatewayBy, replays, nessaRev, gwChanges,
           replica, panelRev, pageGw, pageRev, installing, grace, shown,
-          recordedUnseen, launches, dropped, starting>>
+          recordedUnseen, launches, dropped, starting, panelOf>>
 
 SingleInstance == TRUE
 OneLaunchAtATime == TRUE
@@ -22,6 +22,7 @@ PanelNumbersStartup == TRUE
 GraceOnClose == TRUE
 AwaitShown == TRUE
 VersionCheck == TRUE
+OwnPanelOnly == TRUE
 Witness == TRUE
 
 Unmanaged == "unmanaged"
@@ -65,6 +66,7 @@ Init ==
   /\ launches = 0
   /\ dropped = FALSE
   /\ starting = 0
+  /\ panelOf = 0
 
 LaunchNessa ==
   /\ nessa = "off"
@@ -147,8 +149,10 @@ Connect ==
   /\ nessa # "off"
   /\ panels > 0
   /\ ~connected
-  /\ LET links == panelVersion = nessaVersion \/ ~VersionCheck
-         leaves == panelVersion # installed /\ StaleLeaves
+  /\ LET own == panelOf = launches \/ ~OwnPanelOnly
+         sameBuild == panelVersion = nessaVersion \/ ~VersionCheck
+         links == sameBuild /\ own
+         leaves == (panelVersion # installed /\ StaleLeaves) \/ (sameBuild /\ ~own)
      IN IF ~links /\ leaves
        THEN /\ panels' = panels - 1
             /\ panelVersion' = IF panels = 1 THEN 0 ELSE panelVersion
@@ -305,7 +309,15 @@ Next ==
   \/ PanelAsksInstall \/ QuitNessa \/ InstallUpdate \/ ReplacedOnDisk \/ PanelSeesClose \/ GraceEnds
   \/ QuitPanel \/ GatewayStops \/ PanelReconnects
 
-Spec == Init /\ [][Next]_vars
+PanelStartedBy ==
+  panelOf' = IF panels' = 0 THEN 0
+             ELSE IF panels > 0 THEN panelOf
+             ELSE IF starting > starting' THEN launches
+             ELSE 0
+
+Step == Next /\ PanelStartedBy
+
+Spec == Init /\ [][Step]_vars
 
 TypeOK ==
   /\ nessa \in {"off", "setup", "ready"}
@@ -326,5 +338,6 @@ PageShowsNessasGateway ==
   (connected /\ nessa # "off" /\ pipe = <<>>) => pageGw = NessaGw(gatewayBy)
 InstallNeverStranded == installing # 0 => (connected \/ grace)
 RecordedOverShownPanel == ~recordedUnseen
+PanelCountsAsNessa == (connected /\ nessa # "off") => panelOf = launches
 
 ====

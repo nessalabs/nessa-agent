@@ -1,4 +1,5 @@
 use std::ffi::c_void;
+use std::time::Duration;
 
 use objc2::msg_send;
 use objc2::rc::Retained;
@@ -12,6 +13,8 @@ use crate::permission_grant::application::{SettingsFailure, SystemSettings};
 use nessa_permission_grant_core::{display_holding, Display, Permission, Rect, SettingsWindow};
 
 const SETTINGS_BUNDLE: &str = "com.apple.systempreferences";
+const QUIT_LOOK_EVERY: Duration = Duration::from_millis(50);
+const QUIT_LOOKS: u32 = 40;
 const ON_SCREEN_ONLY: u32 = 1;
 const EXCLUDE_DESKTOP: u32 = 1 << 4;
 const NO_WINDOW: u32 = 0;
@@ -78,6 +81,23 @@ impl SystemSettings for Settings {
             Some(true) => Ok(()),
             Some(false) | None => Err(SettingsFailure::Refused),
         }
+    }
+
+    fn quit(&self) {
+        let bundle = NSString::from_str(SETTINGS_BUNDLE);
+        for app in &NSRunningApplication::runningApplicationsWithBundleIdentifier(&bundle) {
+            app.terminate();
+        }
+        for _ in 0..QUIT_LOOKS {
+            if settings_pids().is_empty() {
+                return;
+            }
+            nessa_timer::clock::os::sleep(QUIT_LOOK_EVERY);
+        }
+        tracing::warn!(
+            target: "nessa.permission_grant",
+            "System Settings did not close; its list may be slow to take a drop"
+        );
     }
 
     fn window(&self) -> Option<SettingsWindow> {
