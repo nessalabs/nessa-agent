@@ -1,4 +1,9 @@
-use std::{collections::HashMap, os::unix::fs::MetadataExt, path::Path, time::UNIX_EPOCH};
+use std::{
+    collections::HashMap,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
 
 const BLOCK: u64 = 512;
 
@@ -43,6 +48,7 @@ pub(super) fn has_one_of(folder: &Path, others: &[PathBuf]) -> bool {
 
 pub(super) fn last_change_ms(folder: &Path) -> std::io::Result<u64> {
     let mut newest = UNIX_EPOCH;
+    let link_of_git = folder.join(".git");
     let mut waiting = vec![folder.to_owned()];
     while let Some(place) = waiting.pop() {
         newest = newest.max(place.symlink_metadata()?.modified()?);
@@ -51,7 +57,7 @@ pub(super) fn last_change_ms(folder: &Path) -> std::io::Result<u64> {
             let facts = entry.metadata()?;
             if facts.is_dir() {
                 waiting.push(entry.path());
-            } else {
+            } else if entry.path() != link_of_git {
                 newest = newest.max(facts.modified()?);
             }
         }

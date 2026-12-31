@@ -14,7 +14,7 @@ use async_trait::async_trait;
 use std::{
     ffi::OsStr,
     os::unix::{ffi::OsStrExt, fs::PermissionsExt},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 fn saved_as(name: &str) -> String {
