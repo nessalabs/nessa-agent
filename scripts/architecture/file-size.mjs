@@ -59,7 +59,22 @@ export function parseFileSizeBudgets(rawText, label = FILE_SIZE_BUDGETS) {
   })
 }
 
-export function fileSizeFailures(sizes, budgets, base = null) {
+function fileRenamesFromCrates(sizes, budgets, crateRenames) {
+  if (!(crateRenames instanceof Map) || crateRenames.size === 0) return null
+  const renames = new Map()
+  for (const path of new Set([...sizes.keys(), ...Object.keys(budgets)])) {
+    if (!path.startsWith("crates/")) continue
+    const rest = path.slice("crates/".length)
+    const slash = rest.indexOf("/")
+    if (slash <= 0) continue
+    const crateName = rest.slice(0, slash)
+    if (!crateRenames.has(crateName)) continue
+    renames.set(path, `crates/${crateRenames.get(crateName)}${rest.slice(slash)}`)
+  }
+  return renames
+}
+
+export function fileSizeFailures(sizes, budgets, base = null, crateRenames = null) {
   if (!isPlainObject(budgets)) {
     return [
       `${FILE_SIZE_BUDGETS}: must be a JSON object mapping Rust file paths to positive whole-number line limits`,
@@ -110,6 +125,7 @@ export function fileSizeFailures(sizes, budgets, base = null) {
       budgetPath: FILE_SIZE_BUDGETS,
       defaultLimit: FILE_SIZE_LIMIT,
       subject: "file",
+      renames: fileRenamesFromCrates(sizes, budgets, crateRenames),
     }),
   )
   return failures

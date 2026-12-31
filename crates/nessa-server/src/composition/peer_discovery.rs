@@ -1,7 +1,6 @@
 use nessa_auth::{application::ports::Clock, domain::CredentialId};
 use nessa_auth_adapters::local::{DeviceStore, GrantorPeer};
 use nessa_auth_pairing::domain::pairing::{DeviceKey, PublicIntent};
-use nessa_client_core::pairing::NativeClientError;
 use nessa_peer_gateways::{
     application::{
         announcement_bytes, discovery_from_json, discovery_to_json, exchange, instance_label,
@@ -15,6 +14,7 @@ use nessa_peer_gateways::{
 };
 use nessa_protocol::pairing::socket::DeadlineStream;
 use nessa_protocol::pairing::EnrollmentChannel;
+use nessa_sync_client::pairing::NativeClientError;
 use std::{
     io::{self, ErrorKind},
     net::SocketAddr,

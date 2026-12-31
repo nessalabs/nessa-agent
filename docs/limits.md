@@ -1,6 +1,6 @@
 # Operational limits
 
-Each row is a limit the gateway names when a refusal or a silent close hits it. The number is the owner's, read when this document is rendered; this file is compared to that rendering and is not edited by hand. The client's preparing retries are named here and counted only in `PREPARING_ATTEMPTS` (`crates/nessa-client-core/src/read_only_sync/application/follow.rs`); this document does not copy that count. The client's foreground phone sends are named here and counted only in `FOREGROUND_SENDS` (`crates/nessa-client-core/src/outbox/domain/decide.rs`); this document does not copy that count. A wire field carrying the limit id is a later schema change and is not these rows.
+Each row is a limit the gateway names when a refusal or a silent close hits it. The number is the owner's, read when this document is rendered; this file is compared to that rendering and is not edited by hand. The client's preparing retries are named here and counted only in `PREPARING_ATTEMPTS` (`crates/nessa-sync-client/src/read_only_sync/application/follow.rs`); this document does not copy that count. The client's foreground phone sends are named here and counted only in `FOREGROUND_SENDS` (`crates/nessa-sync-client/src/outbox/domain/decide.rs`); this document does not copy that count. A wire field carrying the limit id is a later schema change and is not these rows.
 
 | id | tier | effective | owner | what hitting it means |
 | --- | --- | --- | --- | --- |
@@ -115,6 +115,6 @@ Each row is a limit the gateway names when a refusal or a silent close hits it. 
 | live_doc.copy_after_bytes | fixed | 1048576 | COPY_AFTER_BYTES in crates/nessa-docs-core/src/admission.rs | a document's log of this many bytes is replaced by one copy |
 | live_doc.version_after | fixed | 300000 | VERSION_AFTER_MS in crates/nessa-docs-core/src/version_timer.rs | typing waits at most this long, in milliseconds, for a version of its own |
 
-| client.preparing_attempts | client | the client's own | `PREPARING_ATTEMPTS` in `crates/nessa-client-core/src/read_only_sync/application/follow.rs` | how many times a preparing read is asked again |
-| client.foreground_sends | client | the client's own | `FOREGROUND_SENDS` in `crates/nessa-client-core/src/outbox/domain/decide.rs` | how many times one foreground phone send is asked |
-| client.grant_bytes | client | the client's own | `WAITING_GRANT_BYTES` in `crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/grant_follow.rs` | bytes of the grants that wait until a start is whole or a record read is done; past this the connection closes and the follow comes back from the place it kept |
+| client.preparing_attempts | client | the client's own | `PREPARING_ATTEMPTS` in `crates/nessa-sync-client/src/read_only_sync/application/follow.rs` | how many times a preparing read is asked again |
+| client.foreground_sends | client | the client's own | `FOREGROUND_SENDS` in `crates/nessa-sync-client/src/outbox/domain/decide.rs` | how many times one foreground phone send is asked |
+| client.grant_bytes | client | the client's own | `WAITING_GRANT_BYTES` in `crates/nessa-sync-client/src/read_only_sync/infrastructure/gateway/grant_follow.rs` | bytes of the grants that wait until a start is whole or a record read is done; past this the connection closes and the follow comes back from the place it kept |

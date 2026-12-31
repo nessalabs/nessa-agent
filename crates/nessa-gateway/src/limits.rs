@@ -999,10 +999,10 @@ fn render(limits: &OperationalLimits, session: &SessionSettings) -> String {
          The number is the owner's, read when this document is rendered; this file is compared \
          to that rendering and is not edited by hand. \
          The client's preparing retries are named here and counted only in \
-         `PREPARING_ATTEMPTS` (`crates/nessa-client-core/src/read_only_sync/application/follow.rs`); \
+         `PREPARING_ATTEMPTS` (`crates/nessa-sync-client/src/read_only_sync/application/follow.rs`); \
          this document does not copy that count. \
          The client's foreground phone sends are named here and counted only in \
-         `FOREGROUND_SENDS` (`crates/nessa-client-core/src/outbox/domain/decide.rs`); \
+         `FOREGROUND_SENDS` (`crates/nessa-sync-client/src/outbox/domain/decide.rs`); \
          this document does not copy that count. \
          A wire field carrying the limit id is a later schema change and is not these rows.\n\n\
          | id | tier | effective | owner | what hitting it means |\n\
@@ -1020,13 +1020,13 @@ fn render(limits: &OperationalLimits, session: &SessionSettings) -> String {
     }
     document.push_str(
         "\n| client.preparing_attempts | client | the client's own | \
-         `PREPARING_ATTEMPTS` in `crates/nessa-client-core/src/read_only_sync/application/follow.rs` | \
+         `PREPARING_ATTEMPTS` in `crates/nessa-sync-client/src/read_only_sync/application/follow.rs` | \
          how many times a preparing read is asked again |\n\
          | client.foreground_sends | client | the client's own | \
-         `FOREGROUND_SENDS` in `crates/nessa-client-core/src/outbox/domain/decide.rs` | \
+         `FOREGROUND_SENDS` in `crates/nessa-sync-client/src/outbox/domain/decide.rs` | \
          how many times one foreground phone send is asked |\n\
          | client.grant_bytes | client | the client's own | \
-         `WAITING_GRANT_BYTES` in `crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/grant_follow.rs` | \
+         `WAITING_GRANT_BYTES` in `crates/nessa-sync-client/src/read_only_sync/infrastructure/gateway/grant_follow.rs` | \
          bytes of the grants that wait until a start is whole or a record read is done; past this the connection closes and the follow comes back from the place it kept |\n",
     );
     document

@@ -6,7 +6,7 @@ the [phone send contract](https://github.com/nessalabs/nessa-agent/blob/b2d6a2d8
 (pull request 885). This page is the device ordering around that contract.
 The contract is not restated here and is not edited by this work.
 
-The outbox lives in `nessa-client-core`. Cedar admits the session. This
+The outbox lives in `nessa-sync-client`. Cedar admits the session. This
 outbox does not decide who may send.
 
 ## At least once
@@ -396,7 +396,7 @@ second rule.
 | S18 | A direct answer replaces a lookup after the recovery draft has departed | The draft stays. The return event is its lineage. Both rows load | `a_departed_recovery_successor_keeps_its_lineage` |
 | C2 | Each transition | Command, outcome, cause, and initiator | `a_transition_keeps_its_cause_and_initiator` |
 
-`FOREGROUND_SENDS` in `crates/nessa-client-core/src/outbox/domain/decide.rs`
+`FOREGROUND_SENDS` in `crates/nessa-sync-client/src/outbox/domain/decide.rs`
 is the foreground budget, the first send included. The limits catalogue names
 that constant and does not copy the count.
 

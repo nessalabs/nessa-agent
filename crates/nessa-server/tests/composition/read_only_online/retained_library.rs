@@ -11,15 +11,15 @@ use nessa_auth_pairing::{
     },
     domain::pairing::PublicIntent,
 };
-use nessa_client_core::{
+use nessa_protocol::{clock::Clock as MonotonicClock, pairing::wire::NativePairingStatus};
+use nessa_session_view::domain::ConversationId;
+use nessa_sync_client::{
     pairing::NativeClientError,
     retained::{
         ReadFailure, ReadStop, ReaderAccess, ReaderRole, RetainedCache, RetainedEnrollmentClient,
         RetainedTranscript,
     },
 };
-use nessa_protocol::{clock::Clock as MonotonicClock, pairing::wire::NativePairingStatus};
-use nessa_session_view::domain::ConversationId;
 use serde_json::Value;
 use std::{
     net::{SocketAddr, TcpStream},

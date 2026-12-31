@@ -16,10 +16,10 @@ mod compose {
         ClockWaits, ConfigSshHosts, FileBundle, GatewayClaims, HostRunLock, ProductReady,
         ReleaseBundle, ShippedBundles, SshHostLink, SystemBrowser,
     };
-    use nessa_client_core::local_product::ProductCaller;
     use nessa_host_core::client::Cause;
     use nessa_ssh_forward::domain::SshAlias;
     use nessa_ssh_forward::infrastructure::SshProgram;
+    use nessa_sync_client::local_product::ProductCaller;
     use std::cell::Cell;
     use std::path::{Path, PathBuf};
     use std::time::Duration;

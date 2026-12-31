@@ -1,4 +1,4 @@
-//! The phone's Nessa Cloud account (`nessa_client_core::nessa_cloud`) for
+//! The phone's Nessa Cloud account (`nessa_sync_client::nessa_cloud`) for
 //! Swift: signing in through the system's web sheet, the phone's one Keychain
 //! item, and the account's devices. An introduction to one of its computers
 //! runs on the device session (`NativeDeviceSession::introduce`).
@@ -14,14 +14,14 @@
 //! Arrows are calls. This type owns the runtime the calls run on. It also ends
 //! each sign-in the phone no longer uses, so Swift never has to ask for that.
 use crate::native_hosted::NativeHostedBrowser;
-use nessa_client_core::nessa_cloud::{
-    sign_in_page, CloudAccount, CloudBrowser, CloudDevice, CloudFailure, CloudKeychain,
-    CloudPerson, CloudSetup, DeviceKind, NessaCloud, ReachableComputer,
-};
-use nessa_client_core::pairing::PhoneIntroduction;
 use nessa_cloud_client::{CloudClient, HttpTransport, ServiceAddress, SystemEntropy};
 use nessa_protocol::nessa_cloud::defaults::NessaCloudDefaults;
 use nessa_protocol::relay::RelayAddress;
+use nessa_sync_client::nessa_cloud::{
+    sign_in_page, CloudAccount, CloudBrowser, CloudDevice, CloudFailure, CloudKeychain,
+    CloudPerson, CloudSetup, DeviceKind, NessaCloud, ReachableComputer,
+};
+use nessa_sync_client::pairing::PhoneIntroduction;
 use std::error::Error;
 use std::fmt::{Display, Formatter, Result as FormatResult};
 use std::sync::Arc;

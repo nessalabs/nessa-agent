@@ -31,7 +31,7 @@ through Nessa Cloud; [its rules](../../design/features/gateway/phone-alerts.md).
 conversation context's `LocalReceiverAuthority` is
 `crates/nessa-server/src/composition/conversation_receivers.rs`, so the
 conversation crate does not depend on enrollment. The native device client is
-`crates/nessa-client-core/src/pairing/client.rs`; the gateway links it for a
+`crates/nessa-sync-client/src/pairing/client.rs`; the gateway links it for a
 peer gateway's side, and gateway tests consume it.
 The owner product methods are `nessa-gateway-machines/src/device_linking/`, the
 `pairings.waitingChanged` forwarder loop (retry on a passing read failure, stop on
@@ -78,7 +78,7 @@ hand their evidence (`application/`, the `PeerAudit` port) to
 `peer-gateways-audit/`, and dial through the `PeerConnector` port, whose
 TCP adapter is `infrastructure/connector.rs`. `infrastructure/poller.rs`
 reads each kept peer's pinned status and what it granted, into a retained
-cache beside its record, through `nessa-client-core`'s public `retained`
+cache beside its record, through `nessa-sync-client`'s public `retained`
 module, up to `READS_AT_ONCE` peers at once. It scans the peer records
 when they change and on the poll interval, not on every tick of a read in
 flight. Each cycle holds that peer's

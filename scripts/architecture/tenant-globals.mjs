@@ -68,7 +68,7 @@ export const TENANT_GLOBALS = {
     METHODS: fixed("ffi::sqlite3_io_methods", "the SQLite file method table"),
     NEXT_VFS: numbers("AtomicU64", "names this process's SQLite file systems apart"),
   },
-  "crates/nessa-client-core/src/hosted/kept.rs": {
+  "crates/nessa-sync-client/src/hosted/kept.rs": {
     HELD: capacity(
       "Mutex<Option<HashSet<String>>>",
       "which sign-in origins have a writer in this process, keyed by origin; holds no token",

@@ -100,6 +100,7 @@ import {
   crateSizeFailures,
   parseCrateSizeBudgets,
 } from "./architecture/crate-size.mjs"
+import { crateRenamesFromLayers } from "./architecture/size-budget.mjs"
 import {
   FILE_SIZE_BUDGETS,
   fileSizeFailures,
@@ -712,10 +713,11 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
       .filter((path) => path?.startsWith(join(root, "vendor/")))
       .filter((path) => namesNoCrate(readText(join(path, "Cargo.toml")))),
   )
+  const layerBase = crateLayerBase(process.env, show, localBase)
   for (const failure of crateLayerFailures(
     placedPackages,
     crateLayers,
-    withEmptyAreas(crateLayerBase(process.env, show, localBase), show),
+    withEmptyAreas(layerBase, show),
     vendored,
   ))
     failures.push(failure)
@@ -748,6 +750,15 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
   ))
     failures.push(failure)
   const manifests = new Map(placedPackages.map((pkg) => [pkg.name, pkg.manifest]))
+  const baseLayerCrates =
+    layerBase?.table?.crates && typeof layerBase.table.crates === "object"
+      ? new Set(Object.keys(layerBase.table.crates))
+      : new Set()
+  const crateRenames = crateRenamesFromLayers(
+    crateLayers.crates,
+    new Set(sizes.keys()),
+    baseLayerCrates,
+  )
   const crateSizeBudgets = parseCrateSizeBudgets(headText(CRATE_SIZE_BUDGETS))
   failures.push(...crateSizeBudgets.failures)
   if (crateSizeBudgets.budgets !== null) {
@@ -756,6 +767,7 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
       crateSizeBudgets.budgets,
       manifests,
       crateLayerBase(process.env, show, localBase, CRATE_SIZE_BUDGETS),
+      crateRenames,
     ))
       failures.push(failure)
   }
@@ -766,6 +778,7 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
       rustFileSizes(rustFiles),
       fileSizeBudgets.budgets,
       crateLayerBase(process.env, show, localBase, FILE_SIZE_BUDGETS),
+      crateRenames,
     ))
       failures.push(failure)
   }

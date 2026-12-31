@@ -156,7 +156,7 @@ fn spec_livepage_002_refused() {
 
 #[test]
 fn spec_livepage_004_grant_control() {
-    use nessa_client_core::retained::{FollowRule, GrantLiveSelection, FOLLOW_KEEP_MAX};
+    use nessa_sync_client::retained::{FollowRule, GrantLiveSelection, FOLLOW_KEEP_MAX};
 
     let directory = tempfile::tempdir().unwrap();
     let (mut gateway, device) =
@@ -235,7 +235,7 @@ fn spec_livepage_004_grant_control() {
 
 #[test]
 fn spec_livepage_005_withdrawn_receipt() {
-    use nessa_client_core::retained::{FollowRule, FOLLOW_KEEP_MAX};
+    use nessa_sync_client::retained::{FollowRule, FOLLOW_KEEP_MAX};
 
     let directory = tempfile::tempdir().unwrap();
     let (mut gateway, device) =
@@ -333,7 +333,7 @@ fn spec_livepage_005_withdrawn_receipt() {
 
 #[test]
 fn spec_livepage_007_changed_grant_revision() {
-    use nessa_client_core::retained::{FollowRule, FOLLOW_KEEP_MAX};
+    use nessa_sync_client::retained::{FollowRule, FOLLOW_KEEP_MAX};
 
     let directory = tempfile::tempdir().unwrap();
     let (mut gateway, device) =

@@ -2,8 +2,8 @@ use super::{
     NativeCallError, NativeDeviceSession, NativeEnrollmentFailure, NativeOwnerStatus,
     NativePhoneStamp, NativeReadFailure, NativeReadStop,
 };
-use nessa_client_core::retained::{JoinedRecordDisposition, RecordPilotEndpoint};
 use nessa_session_view::domain::ConversationId;
+use nessa_sync_client::retained::{JoinedRecordDisposition, RecordPilotEndpoint};
 use std::{net::SocketAddr, sync::Arc};
 
 #[doc(hidden)]

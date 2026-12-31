@@ -105,7 +105,7 @@ jobs:
           cargo build -p nessa-sandbox --features contract-tests --bins
           cargo build -p nessa-sandbox-runner --bins
           cargo build -p nessa-postgres --example tenancy_chaos
-          cargo build -p nessa-client-core --example read_only_sync
+          cargo build -p nessa-sync-client --example read_only_sync
           cargo build -p nessa-device-client --example hosted_phone
       - name: Build turns eval fixtures
         if: matrix.area == 'turns'

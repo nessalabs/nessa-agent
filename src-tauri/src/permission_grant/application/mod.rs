@@ -5,6 +5,6 @@ mod session;
 pub(crate) use bundle::enclosing_app;
 pub(crate) use ports::{
     DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, PermissionProbe,
-    Scheduler, SettingsFailure, ShownView, SystemSettings,
+    Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords, SystemSettings,
 };
 pub(crate) use session::GrantSession;

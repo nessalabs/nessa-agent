@@ -144,8 +144,8 @@ separately owned [device pairing work](https://github.com/nessalabs/nessa-agent/
 
 ## Owners and composition
 
-The device client lives in `crates/nessa-client-core/src/read_only_sync/`;
-`crates/nessa-client-core/src/composition/` wires the standalone example.
+The device client lives in `crates/nessa-sync-client/src/read_only_sync/`;
+`crates/nessa-sync-client/src/composition/` wires the standalone example.
 The real paired gateway process tests stay in `crates/nessa-server/tests/composition/`.
 
 The sync core owns finite record/catalogue passes and response validation. The
@@ -334,11 +334,11 @@ only when the run ends `passesExhausted` or `idle` (owner's decision).
 Placement: the loop is `read_only_sync/application/follow.rs` over two ports
 (`FollowSession`, `FollowEvents`); `Session::{follow_view, wait_view}` is in
 `infrastructure/gateway/session.rs` and what it keeps in `view_follow.rs`; the lines are
-`entrypoint/follow.rs`; `crates/nessa-client-core/src/composition/online.rs`
+`entrypoint/follow.rs`; `crates/nessa-sync-client/src/composition/online.rs`
 adapts the connection, driver and cache to the session port and runs the PC5
 status recheck.
 
-`app::` is `crates/nessa-client-core/tests/read_only_sync/application/follow.rs`,
+`app::` is `crates/nessa-sync-client/tests/read_only_sync/application/follow.rs`,
 `session::` is `…/tests/read_only_sync/gateway/session/follow.rs`, `args::`
 is `…/tests/read_only_sync/entrypoint/arguments.rs`, `device::` is
 `…/tests/read_only_sync/application/device.rs`, and `online::` is
@@ -461,8 +461,8 @@ Its transient read model asks existing product constructors; the cache stores on
 The standalone Cargo example's retained reads are:
 
 ```sh
-cargo run -p nessa-client-core --example read_only_sync -- list CACHE RECEIVER ORIGIN CATALOGUE
-cargo run -p nessa-client-core --example read_only_sync -- show CACHE RECEIVER ORIGIN CONVERSATION
+cargo run -p nessa-sync-client --example read_only_sync -- list CACHE RECEIVER ORIGIN CATALOGUE
+cargo run -p nessa-sync-client --example read_only_sync -- show CACHE RECEIVER ORIGIN CONVERSATION
 ```
 
 Use the issued receiver and actual gateway/catalogue identities saved by setup.
@@ -477,8 +477,8 @@ shared local-storage permissions contract.
 Local reset commands accept the complete admitted target and expected generation:
 
 ```sh
-cargo run -p nessa-client-core --example read_only_sync -- reset-records CACHE RECEIVER ORIGIN STREAM OPERATION CALLER GENERATION OLD_INCARNATION OLD_SCHEMA OLD_EPOCH NEW_INCARNATION NEW_SCHEMA NEW_EPOCH
-cargo run -p nessa-client-core --example read_only_sync -- reset-catalogue CACHE RECEIVER ORIGIN STREAM OPERATION CALLER GENERATION OLD_INCARNATION OLD_SCHEMA OLD_EPOCH NEW_INCARNATION NEW_SCHEMA NEW_EPOCH
+cargo run -p nessa-sync-client --example read_only_sync -- reset-records CACHE RECEIVER ORIGIN STREAM OPERATION CALLER GENERATION OLD_INCARNATION OLD_SCHEMA OLD_EPOCH NEW_INCARNATION NEW_SCHEMA NEW_EPOCH
+cargo run -p nessa-sync-client --example read_only_sync -- reset-catalogue CACHE RECEIVER ORIGIN STREAM OPERATION CALLER GENERATION OLD_INCARNATION OLD_SCHEMA OLD_EPOCH NEW_INCARNATION NEW_SCHEMA NEW_EPOCH
 ```
 
 Use the same operation and arguments for an exact retry after output loss. JSON
@@ -508,7 +508,7 @@ The CLI has finite record and catalogue sync, an online record check, offline
 `list`/`show`, explicit reset, and one bounded `follow PROFILE CONVERSATION
 PAGES MAX_PASSES` that follows a conversation through `sessions.followView`
 on one connection ([following a conversation](#following-a-conversation)).
-Weak-link and metered scheduling is [weak-link scheduling](weak-link-scheduling.md). `cargo run -p nessa-client-core --example weak_link_measure` prints that harness's JSON. Data goes to stdout as JSON and tracing to stderr.
+Weak-link and metered scheduling is [weak-link scheduling](weak-link-scheduling.md). `cargo run -p nessa-sync-client --example weak_link_measure` prints that harness's JSON. Data goes to stdout as JSON and tracing to stderr.
 Offline cache readability is intentional local policy. Only correlated trusted
 grant/epoch/deletion contact evidence authorizes fencing/purge; generic auth
 failure or network absence supplies no such evidence. The one purge is the

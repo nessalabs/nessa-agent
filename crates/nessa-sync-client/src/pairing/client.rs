@@ -111,14 +111,14 @@ pub struct PhoneIntroduction {
 /// Original canonical NOT-CLAIMED receipt and resulting same-enrollment receipt.
 /// Values are borrowed through accessors, so neither retained receipt is mutable.
 /// ```compile_fail
-/// use nessa_client_core::pairing::NativeRetryOutcome;
+/// use nessa_sync_client::pairing::NativeRetryOutcome;
 /// use nessa_protocol::pairing::wire::NativePairingStatus;
 /// fn replace(outcome: &mut NativeRetryOutcome, status: NativePairingStatus) {
 ///     outcome.original = status;
 /// }
 /// ```
 /// ```compile_fail
-/// use nessa_client_core::pairing::NativeRetryOutcome;
+/// use nessa_sync_client::pairing::NativeRetryOutcome;
 /// use nessa_protocol::pairing::wire::NativePairingStatus;
 /// fn replace(outcome: &mut NativeRetryOutcome, status: NativePairingStatus) {
 ///     outcome.retried = status;

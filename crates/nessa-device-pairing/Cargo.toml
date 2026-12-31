@@ -18,7 +18,7 @@ nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-auth-pairing = { path = "../nessa-auth-pairing" }
 nessa-auth-ports = { path = "../nessa-auth-ports" }
 # The client's tunnel bridge and WebSocket settings, without its command line.
-nessa-client-core = { path = "../nessa-client-core", default-features = false }
+nessa-sync-client = { path = "../nessa-sync-client", default-features = false }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }

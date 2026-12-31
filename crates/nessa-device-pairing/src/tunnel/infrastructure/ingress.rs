@@ -2,8 +2,8 @@ use super::super::application::DeviceTunnelSecrets;
 use crate::infrastructure::{
     Accepted, EnrollmentAccept, NativeEnrollmentConnections, TunnelPermit,
 };
-use nessa_client_core::tunnel::{bridge, loopback_pair, websocket_config};
 use nessa_protocol::tunnel::{TunnelSecret, TUNNEL_PATH, TUNNEL_SECRET_HEADER};
+use nessa_sync_client::tunnel::{bridge, loopback_pair, websocket_config};
 use nessa_timer::clock;
 use std::{
     io,

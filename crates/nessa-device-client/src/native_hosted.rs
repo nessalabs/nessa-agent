@@ -1,5 +1,5 @@
 //! The phone's sign-in to a hosted organization gateway: the same sign-in
-//! the CLI runs (`nessa_client_core::hosted`), with the Keychain as its
+//! the CLI runs (`nessa_sync_client::hosted`), with the Keychain as its
 //! token store and the system's web sign-in sheet as its way back.
 //!
 //! ```text
@@ -15,16 +15,16 @@ use crate::infrastructure::Monotonic;
 use crate::native_product::NativeProductSession;
 use crate::session::SessionProduct;
 use nessa_auth_pairing::adapters::pairing::{OsEntropy, RngCore};
-use nessa_client_core::hosted::http::ReqwestHttp;
-use nessa_client_core::hosted::kept::{process_turn, SlotTokenStore, TokenSlots, Turn};
-use nessa_client_core::hosted::{
+use nessa_product_values::shapes::ConnectionRefreshParams;
+use nessa_sync_client::hosted::http::ReqwestHttp;
+use nessa_sync_client::hosted::kept::{process_turn, SlotTokenStore, TokenSlots, Turn};
+use nessa_sync_client::hosted::{
     current_token, gateway_origin, sign_in, sign_out, HostedError, ReturnAddress, TokenStore,
 };
-use nessa_client_core::local_product::HostedAddress;
-use nessa_client_core::product::{
+use nessa_sync_client::local_product::HostedAddress;
+use nessa_sync_client::product::{
     LocalProductConnector, ProductLimits, ProductSession, ThreadProductWake,
 };
-use nessa_product_values::shapes::ConnectionRefreshParams;
 use std::cell::RefCell;
 use std::error::Error;
 use std::fmt::{Display, Formatter, Result as FormatResult};
