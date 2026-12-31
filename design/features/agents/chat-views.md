@@ -88,6 +88,11 @@ Sources:
 - **CHATVIEW-025**: Timer and message cards stay compact in the panel, also in one narrower than a person can make it: no wider than 336 pixels, a timer on one line of at most 64 pixels at the panel's narrowest and on two below that, every button inside the card, none over another, and nothing cut off.
   Required scenarios: cards-stay-compact, cards-stay-compact-webkit
   Tier: merge
+- **CHATVIEW-026** [test]: While the panel's chat has a card that waits for the person and is out of view, one pill above the message box stands for it: a rung timer first, then the timer that ends next, then the rest in the chat's order. The others, and messages that wait to be sent, are behind one "+N" beside it. With no such card, waiting messages have the pill. An agent's page gets none, since only one page is live at a time. A card the person already answered gets none, also when the agent leaves it open. Pressing a pill opens the card itself above the message box, where it works as in the chat; Escape, a press elsewhere, or the card coming into view closes it. Once answered it leaves after a moment, and a cancelled timer after six seconds, so Undo is at hand; in the chat Undo stays longer. A pill stays as it is while its card is only partly in view.
+  Required scenarios: what-waits, most-urgent-first, no-flicker, not-measured-yet, only-out-of-view, opens-the-card, the-rest-behind-one-pill, closes, settled-card-leaves, waiting-messages
+- **CHATVIEW-027**: From the panel against a real gateway, a person sends a message from the card above the message box after its place in the chat has scrolled away, and the agent hears that button's answer.
+  Required scenarios: act-on-a-card-out-of-view
+  Tier: merge
 
 ## Plan
 

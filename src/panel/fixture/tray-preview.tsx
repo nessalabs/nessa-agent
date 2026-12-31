@@ -7,6 +7,7 @@ import { ClockProvider, monotonicElapsed } from "../../clock"
 import { MessagePreview } from "./message-preview"
 import { PagePreview } from "./page-preview"
 import { MissedPreview } from "./missed-preview"
+import { OpenCardsPreview } from "./open-cards-preview"
 import { PlanPreview } from "./plan-preview"
 import { QuotesPreview } from "./quotes-preview"
 import { TimerPreview } from "./timer-preview"
@@ -35,6 +36,7 @@ const timer = new URLSearchParams(window.location.search).get("timer")
 const message = new URLSearchParams(window.location.search).get("message")
 const page = new URLSearchParams(window.location.search).get("page")
 const quotes = new URLSearchParams(window.location.search).get("quotes")
+const open = new URLSearchParams(window.location.search).get("open")
 const plan = new URLSearchParams(window.location.search).get("plan")
 if (new URLSearchParams(window.location.search).has("light"))
   document.documentElement.classList.remove("dark")
@@ -61,6 +63,11 @@ createRoot(element).render(
     {quotes ? (
       <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
         <QuotesPreview name={quotes} />
+      </ClockProvider>
+    ) : null}
+    {open ? (
+      <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
+        <OpenCardsPreview name={open} />
       </ClockProvider>
     ) : null}
     {plan ? (

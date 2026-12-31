@@ -100,8 +100,8 @@ writing the full defaults on first launch is buying.
   `src/panel/ui/composer-notices.tsx` owns both halves of that: the room they
   may have, which is a third of the panel and scrolls (`.nessa-composer-notices`
   in `src/styles.css`), and the order they are said in. Nothing is dropped or
-  collapsed. The queue badge stays outside the box, pinned above the pill,
-  because it is a control rather than a statement. What Return and
+  collapsed. The pills of open cards (`OpenCards`) stay outside the box, pinned above
+  the message box, because they are controls rather than statements. What Return and
   Command+Return send has [its own rules](../../design/features/desktop/panel-composer-send.md).
   Two checks hold it up, and they are apart because of where each can run. The
   JSX half is the `nessa/composer-notices` lint rule

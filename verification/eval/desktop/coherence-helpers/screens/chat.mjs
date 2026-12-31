@@ -1176,6 +1176,29 @@ export const screens = [
       "src/conversation/ui/ask-card.css",
     ],
   })),
+  ...[
+    ["many", 420],
+    ["two", 420],
+    ["queued", 420],
+    ["many", 340],
+  ].flatMap(([open, width]) =>
+    [false, true].map((pressed) => ({
+      name: `panel-open-cards-${open}${width === 420 ? "" : "-narrow"}${pressed ? "-pressed" : ""}`,
+      page: `/tray-preview.html?quiet&open=${open}`,
+      ready: "[data-pill]",
+      size: { width, height: 760 },
+      open: async (page) => {
+        if (pressed) await page.locator("[data-pill]").first().click()
+        await page.waitForTimeout(600)
+      },
+      sources: [
+        "src/panel/fixture/open-cards-preview.tsx",
+        "src/conversation/ui/open-cards.",
+        "src/conversation/ui/use-views-in-sight.ts",
+        "src/conversation/model/open-views.ts",
+      ],
+    })),
+  ),
   ...["short", "long", "two"].map((kind) => ({
     name: `panel-missed-${kind}`,
     page: `/tray-preview.html?missed=${kind}`,

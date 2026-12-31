@@ -36,13 +36,13 @@ import {
   ConversationTabMenu,
   ConversationDetails,
   AGENT_HUES,
-  ConversationQueue,
   ConversationNotification,
   PermissionQuestion,
   keepsWorking,
   usePermissionAsks,
   useQuestionAsks,
   waitsForAnswer,
+  OpenCards,
   OpenNessa,
   Transcript,
   useConversation,
@@ -369,6 +369,7 @@ export function App({
     `${chat.active.id}:${chat.active.phase}:${chat.active.turns.length}`,
   )
 
+  const transcriptRegion = React.useRef<HTMLDivElement>(null)
   const setUsageLimitAutoContinueRef = React.useRef(chat.setUsageLimitAutoContinue)
   setUsageLimitAutoContinueRef.current = chat.setUsageLimitAutoContinue
   const handleUsageLimitAutoContinue = React.useCallback(
@@ -537,7 +538,10 @@ export function App({
             />
           </div>
 
-          <div className="nessa-transcript-region relative flex min-h-0 flex-1 flex-col">
+          <div
+            ref={transcriptRegion}
+            className="nessa-transcript-region relative flex min-h-0 flex-1 flex-col"
+          >
             {update.viewing && update.tab ? (
               <UpdateTab tab={update.tab} onRetry={update.install} />
             ) : messages === "viewing" ? (
@@ -706,10 +710,13 @@ export function App({
                 </>
               }
             />
-            <ConversationQueue
-              key={`queue:${chat.active.id}`}
+            <OpenCards
+              key={`open:${chat.active.id}`}
               conversation={chat.active}
               gatewayAvailable={chat.gatewayAvailable}
+              chat={transcriptRegion}
+              onOpenNessa={onOpenNessa}
+              onReturnFocus={focusComposer}
             />
             <PillComposer
               key={`composer:${chat.active.id}`}
