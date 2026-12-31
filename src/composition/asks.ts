@@ -159,13 +159,16 @@ export function startAsks(
     storage: window.localStorage,
     timers,
   })
-  const asked = sendAsks({ ...source, notSent }, async (ask, picture, handedOver) => {
-    const showed = place.shownBy(ask.near)
-    card.newAsk()
-    const shown = await showed
-    const screen = ask.screen && { ...ask.screen, ...(shown ? { shown } : {}) }
-    return chat({ ...ask, screen }, picture, handedOver)
-  })
+  const asked = sendAsks(
+    { ...source, notSent },
+    ({ near }) => place.shownBy(near),
+    async (ask, picture, handedOver, showed) => {
+      card.newAsk()
+      const shown = await showed
+      const screen = ask.screen && { ...ask.screen, ...(shown ? { shown } : {}) }
+      return chat({ ...ask, screen }, picture, handedOver)
+    },
+  )
   waiting.follow(card.asks)
   replies.follow(card)
   void onCardTold(card.pressed).catch((error: unknown) =>

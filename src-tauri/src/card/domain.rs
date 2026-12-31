@@ -522,13 +522,14 @@ fn beside(mark: Rect, card: Size, free: Rect) -> [Point; 4] {
     ]
 }
 
-fn put_card(spot: Point, taken: &[Rect], size: Size, free: Rect) -> Rect {
+fn put_card(spot: Point, taken: &[Rect], panel: Option<Rect>, size: Size, free: Rect) -> Rect {
     let lefts = sides(spot.x, size.width, free.x, free.right());
     let tops = sides(spot.y, size.height, free.y, free.bottom());
     let by_the_spot = tops
         .iter()
         .flat_map(|y| lefts.iter().map(|x| Point { x: *x, y: *y }));
-    let by_what_is_there = taken.iter().flat_map(|mark| beside(*mark, size, free));
+    let there = taken.iter().chain(&panel);
+    let by_what_is_there = there.flat_map(|each| beside(*each, size, free));
     let at_the_spot = Rect {
         x: spot.x,
         y: spot.y,
@@ -536,9 +537,10 @@ fn put_card(spot: Point, taken: &[Rect], size: Size, free: Rect) -> Rect {
         height: 0.0,
     }
     .grown(REACH);
-    let covers = |card: Rect| -> f64 {
+    let covers = |card: Rect| -> (f64, f64) {
         let card = card.grown(CROSS);
-        taken.iter().map(|each| card.shared(*each)).sum()
+        let on_panel = panel.map_or(0.0, |panel| card.shared(panel));
+        (on_panel, taken.iter().map(|each| card.shared(*each)).sum())
     };
     let first = Point {
         x: lefts[0],
@@ -553,7 +555,7 @@ fn put_card(spot: Point, taken: &[Rect], size: Size, free: Rect) -> Rect {
     let mut best = card(first);
     let mut least = covers(best);
     for next in by_the_spot.chain(by_what_is_there).map(card) {
-        if least == 0.0 {
+        if least == (0.0, 0.0) {
             break;
         }
         let covered = covers(next);
@@ -602,8 +604,7 @@ pub fn place(
         .map(|mark| mark.on(all, free, panel))
         .collect();
     let taken: Vec<Rect> = marks.iter().map(OnScreen::takes).collect();
-    let kept_clear: Vec<Rect> = taken.iter().copied().chain(panel).collect();
-    let card = put_card(spot, &kept_clear, card, free);
+    let card = put_card(spot, &taken, panel, card, free);
     let tip_takes = tip.map(|tip| between(tip, tip).grown(AROUND));
     let window = taken
         .iter()

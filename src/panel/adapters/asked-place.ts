@@ -180,11 +180,11 @@ export function askedPlace(
     turns.set(turn, { ...held, hasPicture: Promise.resolve(false) })
     card.looked(turn)
     const seen = await host.look(turn, near)
-    if (!turns.has(turn)) return { outcome: "refused", code: "over" }
     const safe = await host.safe(turn, near).catch((error: unknown) => {
       console.warn("Ask: the part that is free of the panel is not known", error)
       return null
     })
+    if (!turns.has(turn)) return { outcome: "refused", code: "over" }
     return {
       outcome: "looked",
       picture: { ...(await keepPicture(chat, seen)), ...(safe ? { safe } : {}) },
@@ -276,10 +276,13 @@ export function askedPlace(
       const opened = await host.open(turn)
       if (!opened) return null
       const { app, near } = opened
+      const hasPicture = Promise.resolve(false)
+      const place = { app, near, chat, reach: "point", hasPicture } as const
+      turns.set(turn, place)
       const shown = await shownBy(near)
-      const place = { app, near, chat, shown, reach: "point" } as const
-      turns.set(turn, { ...place, hasPicture: Promise.resolve(false) })
-      return offered(place)
+      if (!turns.has(turn)) return null
+      turns.set(turn, { ...place, shown })
+      return offered({ ...place, shown })
     },
     async begin(
       ask: number,

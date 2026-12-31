@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use nessa_agent_domain::agent_execution::prompts::{ViewId, ViewPress, ViewVersion};
 use nessa_contract_sessions::shapes::{
     ImageAttachment, LinkedFile, SavedVersion, SessionArtifactReference, SessionBase,
@@ -15,7 +17,8 @@ use nessa_product_values::shapes::{ScreenMark, ScreenSpot};
 use nessa_session_view::domain::ConversationModelId;
 use nessa_types::agents::AgentId;
 use nessa_workspace_windows::{
-    limits::SPOTS, CardBody, Mark, MarkKind, ScreenShown, ScreenSpot as Spot,
+    limits::{MAX_STEPS, SPOTS, WIDTH},
+    CardBody, Mark, MarkKind, ScreenShown, ScreenSpot as Spot,
 };
 
 use crate::running::mode;
@@ -122,7 +125,13 @@ fn shown(shown: SessionScreenShown) -> Result<ScreenShown, Malformed> {
         let spot = |(x, y)| Spot { x, y };
         part(x).zip(part(y)).map(spot).ok_or(Malformed)
     };
-    let small = |number: Option<u64>| number.map(u32::try_from).transpose().map_err(|_| Malformed);
+    let within = |number: Option<u64>, allowed: RangeInclusive<u32>| {
+        let number = number.map(u32::try_from).transpose().ok();
+        let is_allowed = |number: &u32| allowed.contains(number);
+        number
+            .filter(|number| number.as_ref().is_none_or(is_allowed))
+            .ok_or(Malformed)
+    };
     let mark = |mark: ScreenMark| {
         Ok(Mark {
             kind: MarkKind::named(mark.kind.as_str()).ok_or(Malformed)?,
@@ -146,8 +155,8 @@ fn shown(shown: SessionScreenShown) -> Result<ScreenShown, Malformed> {
             .into_iter()
             .map(mark)
             .collect::<Result<_, _>>()?,
-        step: small(shown.step)?,
-        guess: small(shown.guess)?,
+        step: within(shown.step, 1..=MAX_STEPS as u32)?,
+        guess: within(shown.guess, 0..=WIDTH)?,
     })
 }
 

@@ -131,7 +131,7 @@ along: the line, the pointer and marks that are left, the step and the guess. Th
 card's model is the only place that knows them all. Spots are parts of one screen,
 so the page asks the host whether the message is about the same screen as the card,
 and leaves them out when it isn't, or when the host can't say. An ask with the keys held
-reads it right before it takes the card away. The turn keeps what was read, so a
+reads it before it waits for its picture and takes the card away. The turn keeps what was read, so a
 message sent again says the same. The gateway hands it to the agent with what
 the turn can use, and saves neither.
 

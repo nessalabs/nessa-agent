@@ -1289,6 +1289,33 @@ fn spec_onscreen_038_every_point_the_card_page_draws_counts_against_the_panel() 
 }
 
 #[test]
+fn spec_onscreen_038_a_card_rather_covers_a_mark_than_the_panel() {
+    let all = rect(0.0, 0.0, 1_440.0, 900.0);
+    let free = rect(0.0, 37.0, 1_440.0, 793.0);
+    let panel = rect(775.0, 275.0, 400.0, 400.0);
+    let size = Size {
+        width: 340.0,
+        height: 260.0,
+    };
+    let boxed = Marked {
+        from: at(100.0 / 1.44, 40.0 / 0.9),
+        to: at(470.0 / 1.44, 730.0 / 0.9),
+        is_underline: false,
+        label: None,
+    };
+    let screens = [Screen { all, free }];
+    let put = place(
+        &screens,
+        at(675.0, 375.0),
+        None,
+        &[boxed],
+        size,
+        Some(panel),
+    );
+    assert!(!touch(put.unwrap().card, panel));
+}
+
+#[test]
 fn spec_onscreen_038_the_pointer_turns_away_from_the_panel_and_leaves_when_it_comes() {
     let all = screens();
     let near = at(300.0, 300.0);

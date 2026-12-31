@@ -448,14 +448,38 @@ it("[ONSCREEN-033|test|over-before-kept] a picture of a turn that ended meanwhil
   await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
   expect(gateway.answers[0]).toMatchObject({ outcome: "refused", code: "over" })
   expect(keep).not.toHaveBeenCalled()
+  await place.open("asked", "chat")
+  mac.safe.mockImplementationOnce(async () => {
+    await place.over("asked")
+    return null
+  })
+  gateway.ask("asked", { kind: "look" })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
+  expect(gateway.answers[1]).toMatchObject({ outcome: "refused", code: "over" })
+  expect(keep).not.toHaveBeenCalled()
   await place.open("next", "chat")
   keep.mockImplementationOnce(async () => {
     await place.over("next")
     return picture
   })
   gateway.ask("next", { kind: "look" })
-  await vi.waitFor(() => expect(gateway.answers).toHaveLength(2))
-  expect(gateway.answers[1]).toMatchObject({ outcome: "looked", picture })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(3))
+  expect(gateway.answers[2]).toMatchObject({ outcome: "looked", picture })
+})
+
+it("[ONSCREEN-039|test|lost-while-asking] a turn whose connection drops while the screens are compared is over", async () => {
+  current = fakeClient().client
+  const shown = card()
+  const mac = host()
+  const place = askedPlace(session, mac, shown, keep)
+  shown.shown.mockReturnValue({ near: { x: 1, y: 1 }, text: "Here", at: { x: 2, y: 2 } })
+  mac.isOneScreen.mockImplementationOnce(async () => {
+    current = null
+    listener()
+    return true
+  })
+  expect(await place.open("turn", "chat")).toBeNull()
+  expect(mac.over).toHaveBeenCalledExactlyOnceWith("turn")
 })
 
 it("[ONSCREEN-033|test|only-a-picture-it-got] a picture that comes too late for the agent, after a retry failed, leaves nothing to point in", async () => {

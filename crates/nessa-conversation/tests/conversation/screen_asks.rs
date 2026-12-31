@@ -278,6 +278,10 @@ fn spec_onscreen_034_the_agent_is_told_what_this_turn_may_use_and_nothing_once_i
         text.contains(SCREEN_SHOWN),
         "all that fits the protocol is told"
     );
+    let text = offered("unseen letters", fullest("\u{1}"));
+    let (_, card) = text.split_once(SCREEN_SHOWN).unwrap();
+    let card: serde_json::Value = serde_json::from_str(card).unwrap();
+    assert_eq!(card["text"], " ".repeat(280));
     let text = offered("too long", fullest("four"));
     assert!(text.contains(SCREEN_SHOWN));
     let text = offered("far too long", fullest(&"long".repeat(4)));

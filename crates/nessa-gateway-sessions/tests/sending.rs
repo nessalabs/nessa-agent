@@ -325,6 +325,9 @@ async fn spec_onscreen_039_a_turn_keeps_what_is_on_the_screen() {
     for (wrong, value) in [
         ("at", json!({ "x": 1001, "y": 9 })),
         ("step", json!(u64::MAX)),
+        ("step", json!(0)),
+        ("step", json!(9)),
+        ("guess", json!(1601)),
     ] {
         let mut shown = all.clone();
         shown[wrong] = value;

@@ -73,6 +73,7 @@ export function screenCard(ports: ScreenCardPorts) {
   const { timers } = ports
   let state = noCard
   let drawn = JSON.stringify(null)
+  let isThere = true
   let timer: unknown
   let cleared = 0
   const sending = new Map<string, (() => void)[]>()
@@ -144,10 +145,14 @@ export function screenCard(ports: ScreenCardPorts) {
     if (wanted === drawn) return Promise.resolve("shown")
     drawn = wanted
     const done = ports.draw(card).then((how) => {
+      isThere = true
       if (card && how !== "shown") void step({ kind: "movedOn", number: card.number })
       return how
     })
-    done.catch((error: unknown) => console.warn("Ask: the card was not drawn", error))
+    done.catch((error: unknown) => {
+      isThere = false
+      console.warn("Ask: the card was not drawn", error)
+    })
     return done
   }
 
@@ -179,7 +184,7 @@ export function screenCard(ports: ScreenCardPorts) {
       const { line } = state
       return line?.reply && line.reply.phase !== "sending" ? line.from.turn : null
     },
-    shown: () => onScreen(state),
+    shown: () => (isThere ? onScreen(state) : null),
     looked: (turn: string) => void step({ kind: "looked", turn }),
     clickOver: (click: number) => void step({ kind: "click-over", click }),
     spoken: (turn: string) => void step({ kind: "spoken", turn }),

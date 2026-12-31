@@ -233,15 +233,16 @@ pub struct ChatScreenOffers {
 
 fn told_of(shown: &ScreenShown) -> Value {
     let spot = |ScreenSpot { x, y }: ScreenSpot| json!({ "x": x, "y": y });
+    let plain = |words: &str| words.replace(char::is_control, " ");
     let mark = |mark: &Mark| {
         let kind = mark.kind.as_str();
         let mut told = json!({ "kind": kind, "from": spot(mark.from), "to": spot(mark.to) });
         if let Some(label) = &mark.label {
-            told["label"] = json!(label);
+            told["label"] = json!(plain(label));
         }
         told
     };
-    let mut told = json!({ "text": shown.text });
+    let mut told = json!({ "text": plain(&shown.text) });
     if let Some(body) = shown.body {
         told["body"] = json!(body.as_str());
     }
