@@ -186,6 +186,7 @@ import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as decisionSettlement } from "./probes/decision-settlement.mjs"
 import { probes as agentView } from "./probes/agent-view.mjs"
+import { probes as cardText } from "./probes/card-text.mjs"
 import { probes as typeWhereAsked } from "./probes/type-where-asked.mjs"
 import { probes as clickWhenAsked } from "./probes/click-when-asked.mjs"
 import { probes as viewTimer } from "./probes/view-timer.mjs"
@@ -419,6 +420,7 @@ const probes = [
   ...costLimits,
   ...decisionSettlement,
   ...agentView,
+  ...cardText,
   ...typeWhereAsked,
   ...clickWhenAsked,
   ...viewTimer,

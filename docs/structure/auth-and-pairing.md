@@ -281,6 +281,10 @@ has an `xcrun` and a serve-sim for a machine with no Xcode.
 port and what it tells. `crates/nessa-messages-apple` reads the databases of
 Apple's Messages and Contacts for it. In the Mac app `crates/nessa-messages-helper`
 does that reading as an app of its own, since macOS lets it read and not Nessa.
+The `Sender` port sends one text, by asking the Messages app through `osascript`, and
+the `Orders` port writes each send down first, so that no text goes out twice.
+`crates/nessa-messages-store` keeps those in `sent-messages.sqlite3`. A chat reads the
+same record before its agent hears that a card's text was sent.
 `crates/nessa-gateway-messages` answers the `messages.*` calls, wired in
 `crates/nessa-server/src/composition/text_messages.rs`.
 

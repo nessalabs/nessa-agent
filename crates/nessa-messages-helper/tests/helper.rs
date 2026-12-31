@@ -85,7 +85,12 @@ fn spec_messages_015_a_helper_that_breaks_or_never_answers_is_a_failure_that_say
     let broken = written("broken", "echo no room >&2; exit 3");
     let why = failure(&broken, LONGEST);
     assert!(why.contains("no room"), "{why}");
-    let stuck = written("stuck", "exec /bin/sleep 600");
-    let why = failure(&stuck, Duration::from_millis(200));
-    assert!(why.contains("took too long"), "{why}");
+    for script in [
+        "exec /bin/sleep 600",
+        "cat >/dev/null; exec >&- 2>&-; exec /bin/sleep 600",
+    ] {
+        let stuck = written("stuck", script);
+        let why = failure(&stuck, Duration::from_millis(200));
+        assert!(why.contains("took too long"), "{why}");
+    }
 }

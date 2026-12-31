@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import test from "node:test"
 
 import {
@@ -26,12 +26,25 @@ test("the messages helper is an app of its own, so macOS gives it access and not
   assert.equal(bundle, join(out, "Nessa Messages.app"))
   assert.deepEqual(ran, [
     ["cargo", ["build", "-p", "nessa-messages-helper", "--release", "--target", triple]],
-    ["codesign", ["--force", "--sign", "-", "--options", "runtime", bundle]],
+    [
+      "codesign",
+      [
+        "--force",
+        "--sign",
+        "-",
+        "--options",
+        "runtime",
+        "--entitlements",
+        resolve("src-tauri/Entitlements.messages.plist"),
+        bundle,
+      ],
+    ],
   ])
   const made = (path) => readFileSync(join(bundle, "Contents", path), "utf8")
   assert.equal(made(`MacOS/${MESSAGES_EXECUTABLE}`), "helper")
   const plist = made("Info.plist")
   assert.match(plist, /<string>so\.nessa\.app\.messages<\/string>/)
+  assert.match(plist, /<key>NSAppleEventsUsageDescription<\/key>/)
   assert.match(plist, /<key>LSUIElement<\/key>\s*<true\/>/)
 })
 

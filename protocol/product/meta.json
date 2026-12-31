@@ -403,7 +403,7 @@
         "holder": "read"
       },
       "messages.manage": {
-        "means": "Read the person's text messages on this computer.",
+        "means": "Read the person's text messages on this computer, and send one for them.",
         "holder": "manage"
       },
       "organization.change": {
@@ -632,7 +632,8 @@
       "AccountKeyStartOverParams.version": "The key the person saw and gives up.",
       "DefinitionsGetParams.version": "The version to read.",
       "DefinitionsSetInUseParams.version": "The version to use.",
-      "DefinitionsListTurnsParams.version": "The version whose turns to list."
+      "DefinitionsListTurnsParams.version": "The version whose turns to list.",
+      "MessagesSendParams.version": "The card the person saw and sends."
     },
     "sharedErrors": {
       "invalid_request": "The request is malformed, or a value in it is not allowed.",

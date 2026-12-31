@@ -18,7 +18,7 @@ import {
   createMessageEdits,
   HeldFilesProvider,
   MessageEditsProvider,
-  PeopleProvider,
+  TextMessagesProvider,
   PullChecksProvider,
   type AgentPages,
   type LivePage,
@@ -197,7 +197,7 @@ void Promise.all([
   return renderApplication(
     <AgentPagesProvider value={pages}>
       <PullChecksProvider value={dependencies.pullChecks}>
-        <PeopleProvider value={dependencies.people}>
+        <TextMessagesProvider value={dependencies.textMessages}>
           {!hasNativeHost() && environment.conversation.backend === "local" ? (
             <ClipboardProvider write={writeClipboardText}>
               <BrowserApplication environment={environment} pages={pages} />
@@ -205,7 +205,7 @@ void Promise.all([
           ) : (
             panel
           )}
-        </PeopleProvider>
+        </TextMessagesProvider>
       </PullChecksProvider>
     </AgentPagesProvider>,
   )

@@ -50,6 +50,8 @@ pub struct ViewAction {
     pub id: String,
     pub label: String,
     pub answer: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sends: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -363,6 +365,25 @@ fn paragraphs(text: &str, most: usize) -> Option<String> {
     .then(|| text.to_owned())
 }
 
+fn is_whole(address: &str) -> bool {
+    match address.strip_prefix('+') {
+        Some(number) => {
+            let digits = number.chars().filter(char::is_ascii_digit).count();
+            (7..=15).contains(&digits)
+                && number.chars().all(|each| {
+                    each.is_ascii_digit() || matches!(each, ' ' | '-' | '.' | '(' | ')')
+                })
+        }
+        None => {
+            address.starts_with(|first: char| first.is_ascii_alphanumeric())
+                && !address.contains(char::is_whitespace)
+                && address
+                    .split_once('@')
+                    .is_some_and(|(_, place)| place.contains('.') && !place.contains('@'))
+        }
+    }
+}
+
 fn maybe(text: Option<String>) -> Option<Option<String>> {
     match text {
         Some(text) => line(&text, MAX_VIEW_LINE_CHARS).map(Some),
@@ -431,6 +452,7 @@ pub fn asking_for_key(ask: KeyAsk) -> Result<ViewContent, ViewRefusal> {
         id: id.to_owned(),
         label: label.to_owned(),
         answer,
+        sends: false,
     };
     Ok(ViewContent {
         kind: ViewKind::Key,
@@ -525,10 +547,19 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
                 label: line(&action.label, MAX_VIEW_LABEL_CHARS)?,
                 answer: line(&action.answer, MAX_VIEW_ANSWER_CHARS)?,
                 id: action.id,
+                sends: action.sends,
             })
         })
         .collect::<Option<Vec<_>>>()
         .ok_or(ViewRefusal::Action)?;
+    let can_send = message.as_ref().is_some_and(|message| {
+        message.subject.is_none() && message.address.as_deref().is_some_and(is_whole)
+    });
+    match actions.iter().filter(|action| action.sends).count() {
+        0 => {}
+        1 if can_send => {}
+        _ => return Err(ViewRefusal::Action),
+    }
     Ok(ViewContent {
         kind: content.kind,
         message,

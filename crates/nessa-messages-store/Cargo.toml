@@ -1,0 +1,24 @@
+[package]
+name = "nessa-messages-store"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Remembers which text messages a person sent from Nessa, to whom and how it ended, in one SQLite file (#3395)."
+
+[package.metadata.nessa]
+adapter = true
+
+[dependencies]
+nessa-data = { path = "../nessa-data" }
+nessa-messages = { path = "../nessa-messages" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+async-trait = "0.1"
+
+[dev-dependencies]
+nessa-local-storage = { path = "../nessa-local-storage" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[lints]
+workspace = true

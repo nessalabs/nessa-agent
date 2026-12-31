@@ -1,8 +1,9 @@
 use crate::projection::encoded_len;
+use nessa_agent_domain::agent_execution::prompts::ViewPress;
 use nessa_agent_domain::agent_execution::sessions::ViewStanding;
 use nessa_agent_ports::agent_execution::sessions::{InvocationRecord, SessionSnapshot};
 use nessa_session_view::agent_view::{
-    self, ConversationAgentView, ConversationViewPress, ViewState,
+    self, ConversationAgentView, ConversationViewPress, ViewContent, ViewState,
 };
 use nessa_session_view::view::ConversationMessage;
 use std::collections::{HashMap, HashSet};
@@ -22,11 +23,16 @@ pub(crate) fn pressed(record: &InvocationRecord) -> Option<ConversationViewPress
         })
 }
 
+pub fn sent_by<'a>(content: &ViewContent, last: Option<&'a ViewPress>) -> Option<&'a str> {
+    last.map(ViewPress::action)
+        .filter(|action| content.action(action).is_some_and(|action| action.sends))
+}
+
 pub(crate) fn turn_views(
     snapshot: &SessionSnapshot,
 ) -> HashMap<String, Vec<ConversationAgentView>> {
     let mut standings = snapshot.view_standings();
-    let words = snapshot.view_words();
+    let last = snapshot.last_presses();
     let mut shown: HashMap<String, Vec<ConversationAgentView>> = HashMap::new();
     for record in &snapshot.views {
         let content = serde_json::from_str(record.body.as_str())
@@ -36,9 +42,12 @@ pub(crate) fn turn_views(
             continue;
         };
         let version = standing.version().to_string();
+        let press = last.get(&record.view).copied();
+        let sent = sent_by(&content, press).map(str::to_owned);
         let (state, pressed) = match standing {
+            ViewStanding::Open(_) if sent.is_some() => (ViewState::Answered, sent),
             ViewStanding::Open(_) => (ViewState::Open, None),
-            ViewStanding::Ended(_) => (ViewState::Ended, None),
+            ViewStanding::Ended(_) => (ViewState::Ended, sent),
             ViewStanding::Answered(_, turn) => (
                 ViewState::Answered,
                 snapshot
@@ -57,7 +66,7 @@ pub(crate) fn turn_views(
                 version,
                 state,
                 pressed,
-                words: words.get(&record.view).map(|words| (*words).to_owned()),
+                words: press.and_then(ViewPress::words).map(str::to_owned),
                 clock: None,
                 content,
             });

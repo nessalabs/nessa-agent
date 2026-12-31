@@ -3,7 +3,7 @@
 use std::{env, io, path::PathBuf, process::ExitCode};
 
 use nessa_messages::{Library, Missing};
-use nessa_messages_apple::OnThisMac;
+use nessa_messages_apple::{OnThisMac, ThroughMessages, OSASCRIPT, WAITS_FOR_A_YES};
 
 #[cfg(target_os = "macos")]
 mod mac;
@@ -26,7 +26,13 @@ fn main() -> ExitCode {
             _ => ExitCode::FAILURE,
         };
     }
-    match nessa_messages_helper::answer(&library, io::stdin(), io::stdout()) {
+    #[cfg(target_os = "macos")]
+    if let Err(why) = mac::asked_by_nessa() {
+        eprintln!("{why}");
+        return ExitCode::FAILURE;
+    }
+    let sender = ThroughMessages::new(OSASCRIPT.into(), library.clone(), WAITS_FOR_A_YES);
+    match nessa_messages_helper::answer(&library, &sender, io::stdin(), io::stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("{why}");

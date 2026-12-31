@@ -17,6 +17,10 @@
       "reason": "A key is typed or pasted by the person into Nessa's own window, never into an agent, a command line or an MCP call."
     },
     {
+      "method": "messages.send",
+      "reason": "Only the person sends a text, by pressing the button on a message card in Nessa's own window. An agent with a command line could otherwise send one by itself."
+    },
+    {
       "method": "secrets.lend",
       "reason": "The person decides in Nessa's own window which chat gets a key. An agent with a command line could otherwise lend itself one."
     },

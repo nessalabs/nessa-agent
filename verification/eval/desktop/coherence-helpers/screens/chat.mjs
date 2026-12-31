@@ -1498,7 +1498,17 @@ export const screens = [
       "src/conversation/model/agent-plan.ts",
     ],
   })),
-  ...["written", "answered", "typed", "known", "stranger", "shared"].map((state) => ({
+  ...[
+    "written",
+    "answered",
+    "typed",
+    "known",
+    "stranger",
+    "shared",
+    "refused",
+    "unknown",
+    "sent",
+  ].map((state) => ({
     name: `panel-message-${state}`,
     page: `/tray-preview.html?message=${state === "typed" ? "written" : state}`,
     ready: "[data-view]",
@@ -1507,6 +1517,14 @@ export const screens = [
       ? {
           open: (page) =>
             page.locator("[data-view] textarea").fill("Ten minutes late, sorry!"),
+        }
+      : {}),
+    ...(["refused", "unknown"].includes(state)
+      ? {
+          open: async (page) => {
+            await page.getByRole("button", { name: "Send", exact: true }).click()
+            await page.locator("[data-view] [role=status]").waitFor()
+          },
         }
       : {}),
     sources: [
@@ -1518,6 +1536,9 @@ export const screens = [
       "src/conversation/model/recipient.ts",
       "src/conversation/ui/use-recipient.tsx",
       "src/composition/browser.tsx",
+      "src/conversation/model/sending.ts",
+      "src/conversation/ui/use-sending.ts",
+      "src/conversation/ui/view-actions.tsx",
     ],
   })),
   ...[

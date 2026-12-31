@@ -3,7 +3,12 @@ import type { PullAsk } from "./pull-checks"
 import { clockOnClient, type TimerFacts, type ViewClock } from "./view-timer"
 import type { Weather } from "./weather"
 
-export type AgentViewAction = { id: string; label: string; answer: string }
+export type AgentViewAction = {
+  id: string
+  label: string
+  answer: string
+  sends?: boolean
+}
 
 export type MessageDraft = {
   to: string
@@ -98,6 +103,15 @@ export function pressOnItsWay(
 
 export const pressedLabel = (view: AgentView): string | undefined =>
   view.actions?.find((action) => action.id === view.pressed)?.label
+
+export function endedDetail(view: AgentView, text: string): string {
+  const chosen = view.actions?.find((action) => action.id === view.pressed)
+  if (chosen?.sends) return `Sent: “${view.words ?? text}”`
+  if (!chosen) return view.words ?? text
+  return view.words === undefined
+    ? `You chose ${chosen.label}`
+    : `You chose ${chosen.label}: “${view.words}”`
+}
 
 export function sameAgentViews(
   a: readonly AgentView[] | undefined,

@@ -8904,10 +8904,104 @@
       },
       "required": ["reason"]
     },
+    "MessagesSendParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Send the text of an open message card to the number or address it shows, through Messages (messages.send). The card's agent asked for a button that sends. Only the person whose Mac it is may ask, and no plugin. What the agent last wrote on a card goes out once at most. revision_moved when the card is no longer the one that was shown.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session that shows the card."
+        },
+        "viewId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The card, kept through every change."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 21,
+          "pattern": "^[1-9][0-9]{0,9}\\.(0|[1-9][0-9]{0,9})$",
+          "description": "The version of the card the person saw."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "x-utf8MaxBytes": 16000,
+          "description": "The words the card shows, exactly as they are sent."
+        }
+      },
+      "required": ["requestId", "sessionId", "viewId", "version", "text"]
+    },
+    "MessageOutcome": {
+      "type": "string",
+      "enum": ["sent", "unknown"],
+      "description": "sent: Messages took it. unknown: Messages did not say whether it went out, so the same request is not tried again."
+    },
+    "MessageSent": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How sending a text ended (messages.send).",
+      "properties": {
+        "outcome": {
+          "$ref": "#/$defs/MessageOutcome",
+          "description": "How it ended."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "x-utf8MaxBytes": 16000,
+          "description": "The words that went out, or may have. They are not the ones asked for when the card's text already went out with others."
+        }
+      },
+      "required": ["outcome", "text"]
+    },
+    "MessagesNotSentWhy": {
+      "type": "string",
+      "enum": ["not_on_this_computer", "waits_for_their_yes", "not_allowed", "failed"],
+      "description": "What stood in the way. not_on_this_computer: Nessa does not run on a Mac of one person. waits_for_their_yes: macOS asked whether Nessa Messages may use Messages, and nobody answered in time. not_allowed: they said no. failed: anything else."
+    },
+    "MessagesNotSentDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Attached to a refusal coded messages_not_sent.",
+      "properties": {
+        "why": {
+          "$ref": "#/$defs/MessagesNotSentWhy",
+          "description": "What stood in the way."
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 2400,
+          "description": "What the computer said about it. At most 600 characters."
+        }
+      },
+      "required": ["why"]
+    },
     "MessagesErrorCode": {
       "type": "string",
-      "enum": ["messages_not_ready", "messages_nobody_found", "messages_failed"],
-      "description": "Why a call about the person's text messages was refused. messages_not_ready: something is missing first; its details say what. messages_nobody_found: nobody in Contacts and no talk goes by that name, number or address. messages_failed: Messages or Contacts could not be read; its details say why."
+      "enum": [
+        "messages_not_ready",
+        "messages_nobody_found",
+        "messages_failed",
+        "messages_not_sent"
+      ],
+      "description": "Why a call about the person's text messages was refused. messages_not_ready: something is missing first; its details say what. messages_nobody_found: nobody in Contacts and no talk goes by that name, number or address. messages_failed: Messages or Contacts could not be read; its details say why. messages_not_sent: the text surely did not go out; its details say what stood in the way."
     }
   }
 }

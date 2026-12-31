@@ -4717,6 +4717,64 @@ pub struct MessagesNotReadyDetails {
 pub struct MessagesFailedDetails {
     pub reason: String,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagesSendParams {
+    pub request_id: String,
+    pub session_id: String,
+    pub view_id: String,
+    pub version: String,
+    pub text: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MessageOutcome {
+    #[serde(rename = "sent")]
+    Sent,
+    #[serde(rename = "unknown")]
+    Unknown,
+}
+impl MessageOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sent => "sent",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessageSent {
+    pub outcome: MessageOutcome,
+    pub text: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MessagesNotSentWhy {
+    #[serde(rename = "not_on_this_computer")]
+    NotOnThisComputer,
+    #[serde(rename = "waits_for_their_yes")]
+    WaitsForTheirYes,
+    #[serde(rename = "not_allowed")]
+    NotAllowed,
+    #[serde(rename = "failed")]
+    Failed,
+}
+impl MessagesNotSentWhy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotOnThisComputer => "not_on_this_computer",
+            Self::WaitsForTheirYes => "waits_for_their_yes",
+            Self::NotAllowed => "not_allowed",
+            Self::Failed => "failed",
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagesNotSentDetails {
+    pub why: MessagesNotSentWhy,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum MessagesErrorCode {
     #[serde(rename = "messages_not_ready")]
@@ -4725,6 +4783,8 @@ pub enum MessagesErrorCode {
     MessagesNobodyFound,
     #[serde(rename = "messages_failed")]
     MessagesFailed,
+    #[serde(rename = "messages_not_sent")]
+    MessagesNotSent,
 }
 impl MessagesErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4732,6 +4792,7 @@ impl MessagesErrorCode {
             Self::MessagesNotReady => "messages_not_ready",
             Self::MessagesNobodyFound => "messages_nobody_found",
             Self::MessagesFailed => "messages_failed",
+            Self::MessagesNotSent => "messages_not_sent",
         }
     }
 }

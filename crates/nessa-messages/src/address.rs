@@ -26,6 +26,11 @@ pub fn same_address(one: &str, other: &str) -> bool {
             && long.digits.ends_with(ending))
 }
 
+pub fn exactly_the_same(one: &str, other: &str) -> bool {
+    let whole = |text: &str| text.contains('@') || Number::read(text).whole;
+    whole(one) && whole(other) && same_address(one, other)
+}
+
 struct Number {
     digits: String,
     whole: bool,
@@ -64,6 +69,14 @@ mod tests {
             assert!(same_address(one, other), "{one} and {other}");
             assert!(same_address(other, one), "{other} and {one}");
         }
+    }
+
+    #[test]
+    fn spec_messages_019_a_number_that_only_ends_the_same_is_not_exactly_it() {
+        assert!(exactly_the_same("+1 (604) 555-0142", "+16045550142"));
+        assert!(exactly_the_same("Mia@Example.com", "mia@example.com"));
+        assert!(!exactly_the_same("555-0142", "+16045550142"));
+        assert!(!exactly_the_same("+16045550142", "6045550142"));
     }
 
     #[test]

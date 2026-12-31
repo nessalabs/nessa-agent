@@ -3142,6 +3142,8 @@ pub struct SessionViewAction {
     pub id: String,
     pub label: String,
     pub answer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sends: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

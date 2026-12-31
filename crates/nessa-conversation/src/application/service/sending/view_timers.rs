@@ -84,7 +84,7 @@ const _: () = assert!(
 
 impl ConversationService {
     pub fn view_timers(&self) -> Option<&Arc<ViewTimers>> {
-        self.inner.sending.view_timers.as_ref()
+        self.inner.sending.cards.timers.as_ref()
     }
 
     pub fn timer_changes(&self) -> Option<watch::Receiver<u64>> {

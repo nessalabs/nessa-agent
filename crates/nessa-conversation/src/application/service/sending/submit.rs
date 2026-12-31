@@ -10,7 +10,7 @@ use super::message_room::passed_on;
 use super::project_notices::PersonMessage;
 use super::saved_checks::{ConfirmSavedGrant, ReleaseAnswer};
 use super::turn_origins::{owner_wrote, TurnOrigin};
-use super::{mutation::SubmissionPermit, view_timers::said_by, views::check_press};
+use super::{mutation::SubmissionPermit, view_timers::said_by};
 use crate::application::mcp_apps::McpAppError;
 use crate::application::metadata_target::load_conversation;
 use crate::application::{
@@ -512,6 +512,7 @@ impl ConversationService {
                 .await?;
             owner.touch(service.inner.clock.unix_milliseconds());
             let mut reopened = false;
+            let mut _deciding = None;
             let (original, saved_initiation, saved_facts, saved_surface, known, non_default_mode) = {
                 let refused = matches!(
                     live.agent.state().start_fault(),
@@ -562,12 +563,8 @@ impl ConversationService {
                     })
                     .await
                     .flatten();
-                if original.is_none() && message.press().is_some() {
-                    live.agent
-                        .session()
-                        .read_snapshot(|snapshot| check_press(snapshot, &message))
-                        .await
-                        .unwrap_or(Err(ConversationError::Unavailable))?;
+                if original.is_none() {
+                    _deciding = service.take_press(&live, &message).await?;
                 }
                 if original.is_none() {
                     if let Some(expected) = &expected_selection {

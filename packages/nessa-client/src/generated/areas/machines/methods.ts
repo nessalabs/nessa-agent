@@ -111,12 +111,14 @@ import type {
   MessageContact,
   MessageEntries,
   MessagePeople,
+  MessageSent,
   MessageTalks,
   MessagesAccess,
   MessagesFindPeopleParams,
   MessagesGetPersonParams,
   MessagesListParams,
   MessagesListTalksParams,
+  MessagesSendParams,
   ModelAccountChangeResult,
   ModelAccountView,
   ModelKeysDeleteParams,
@@ -1569,6 +1571,12 @@ export interface AreaMethods {
     result: MessageEntries
     errors: "messages_failed" | "messages_nobody_found" | "messages_not_ready"
   }
+  "messages.send": {
+    params: Omit<MessagesSendParams, "requestId">
+    result: MessageSent
+    requestId: true
+    errors: "messages_not_sent"
+  }
 }
 
 export const areaMethodNames = {
@@ -1741,6 +1749,7 @@ export const areaMethodNames = {
   MessagesGetPerson: "messages.getPerson",
   MessagesListTalks: "messages.listTalks",
   MessagesList: "messages.list",
+  MessagesSend: "messages.send",
 } as const
 export const areaReadyMethods = [
   "agentAccounts.list",
@@ -1912,6 +1921,7 @@ export const areaReadyMethods = [
   "messages.getPerson",
   "messages.listTalks",
   "messages.list",
+  "messages.send",
 ] as const
 export const areaMethodGrants = {
   "agentAccounts.list": "agents.read",
@@ -2083,4 +2093,5 @@ export const areaMethodGrants = {
   "messages.getPerson": "messages.manage",
   "messages.listTalks": "messages.manage",
   "messages.list": "messages.manage",
+  "messages.send": "messages.manage",
 } as const

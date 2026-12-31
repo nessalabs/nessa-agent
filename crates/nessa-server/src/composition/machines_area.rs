@@ -38,12 +38,9 @@ use super::shown_agents::GatewayAgents;
 pub(super) fn of_this_mac(
     product: ProductRouteState,
     simulators: Arc<nessa_simulators::application::Simulators>,
-    hosted: bool,
 ) -> ProductRouteState {
     let feeds = product.feeds.clone();
-    product
-        .with_areas(SimulatorsArea { simulators, feeds }.routes())
-        .with_areas(super::text_messages::compose(hosted).routes())
+    product.with_areas(SimulatorsArea { simulators, feeds }.routes())
 }
 
 #[cfg(unix)]

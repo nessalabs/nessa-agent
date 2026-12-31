@@ -333,6 +333,9 @@
     "nessa-messages-apple": {
       "layer": "adapters"
     },
+    "nessa-messages-store": {
+      "layer": "adapters"
+    },
     "nessa-simulators": {
       "layer": "use cases"
     },

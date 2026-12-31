@@ -9,6 +9,7 @@ pub mod transcript;
 mod usage_limits;
 mod view_of;
 
+pub use agent_views::sent_by;
 pub use posts::{message_shows, reply_from};
 pub use projection::*;
 pub use questions::agent_question;

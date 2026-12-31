@@ -12,8 +12,7 @@ when it queried the database itself, and answered well with a helper that told
 names and local times. So Nessa owns five calls that say what a person would
 see, and the plugin, a chat and Nessa's own card use the same ones.
 
-This document is reading, and who macOS lets read. Asking for the access, the
-plugin itself and sending come after it, on the same issue.
+This document is reading, who macOS lets read, and sending from a message card.
 
 ## The pieces
 
@@ -52,10 +51,14 @@ session's, and a chat is Nessa's own word for one, so these are talks.
   agent's shell read Messages, Mail and more. "Nessa Messages" is an app of its
   own, packed beside the server in Nessa's. The server starts it for one question,
   it answers, and it ends. Saurav chose this on 2026-12-31.
-- **The helper does not check who asks.** Any program of the person's can already
-  ask Nessa for their messages, as their terminal does. Checking the asker would
-  promise more than it keeps. The helper keeps every other file behind Full Disk
-  Access from what Nessa starts.
+- **The helper answers only the server beside it.** That keeps an agent's shell
+  from asking it by the way. It is no wall: any program of the person's can ask
+  Nessa for their messages, as their terminal does. The helper keeps every other
+  file behind Full Disk Access from what Nessa starts.
+- **A text is sent from a card, not to a number.** The window names the card a
+  person pressed, and the server reads the number from it. One record for each
+  thing an agent wrote on a card says whether its text is going, out, not out or
+  unknown. The press, every other button and the agent's own changes ask it.
 - **Reading is its own right, everywhere only.** A plugin has no messages of its
   own. The setup sheet says that codes sites text are among them.
 
@@ -105,6 +108,8 @@ sequenceDiagram
   Required scenarios: talks, a-talk-is-read, asks-for-what-is-missing, refused-or-failed, earlier-messages, the-last-one-pressed
 
 - **MESSAGES-018** [test]: `messages.getPerson` says who Contacts has behind a number or address, and gives the person's small picture when it is one person who has one. It says when nobody has it and when several people share it. Somebody saved without a name is told by the number or address itself. When Contacts can't be read it fails, and never says that nobody has it. A picture that can't be read, is no picture or is too large for one answer beside the names is left out, and the names are still told.
+- **MESSAGES-019** [test]: `messages.send` sends the words given to the number or address on an open message card, whose agent asked for a button that sends. It names the card, never a number. The text goes into the talk that is with exactly that number, or else as a new one, and never to a number that only ends the same. It is refused to plugins, paired devices and lent keys, and the command line and the agents' tools don't have it. Every send is written down before it starts, with the number and the words, and is forgotten with its chat. What an agent last wrote on a card goes out at most once, whoever pressed, and a later press is answered with the words that went out. A new text that the agent writes on the card is another text, also when nobody knows whether the one before went out. If Messages doesn't say whether it went out, or that couldn't be written down, the answer is "unknown", and it is never tried again. A text that surely did not go out may be tried again, and the refusal says what stood in the way: not this computer, macOS waits for the person's yes, the person said no, or Messages failed.
+  Required scenarios: at-most-once, end-not-written-down, forgotten-with-its-chat, only-from-a-card, exactly-that-number, words-as-given, not-allowed, waits-for-a-yes, unknown
 - **MESSAGES-017** [test]: The page asks for Full Disk Access with one press, for Nessa Messages alone, and shows the talks once macOS allows it. It says that other programs on the Mac can ask that app too. Where Nessa can't ask, the page says how to do it by hand.
   Required scenarios: asked-with-one-press, by-hand
 
@@ -136,6 +141,11 @@ What a plugin may read is [APPRIGHT-022](plugin-rights.md#requirements).
 - MESSAGES-017: `page.test.ts` beside it, and `spec_messages_017_*` in
   `crates/nessa-messages-helper`. The drag itself is tried by hand on a Mac.
 
+- MESSAGES-019: `spec_messages_019_*` in `crates/nessa-messages-apple` against a
+  stand-in for `osascript`, in `crates/nessa-messages-store` and in
+  `crates/nessa-gateway-messages`. Sending through the real Messages app is tried by
+  hand on a Mac: no check may write to anyone.
+
 - MESSAGES-018: `spec_messages_018_*` in `crates/nessa-messages-apple` and in
   `crates/nessa-gateway-messages`, and the story `person-on-a-message-card`, where
   a card in a real window shows the picture.
@@ -150,6 +160,7 @@ talks and contacts once and compares them, O(talks × contacts).
 ## Not here
 
 - An agent that signs in with the person's own Nessa credentials, as their
-  terminal does, can ask what their terminal may ask, and so can any program that
-  starts the helper. The helper keeps agents from the files, not from the messages.
-- Sending. It will need the person's press on the card.
+  terminal does, can ask what their terminal may ask. The helper keeps agents from the files, not from the messages.
+- Keeping a program that already runs as the person from texting. One with the
+  person's own credentials, or a full shell, can ask Messages itself, where macOS
+  asks the person once.

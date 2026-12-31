@@ -134,12 +134,14 @@ export type AreaShapeName =
   | "MessageFile"
   | "MessageMember"
   | "MessageMoment"
+  | "MessageOutcome"
   | "MessagePeople"
   | "MessagePerson"
   | "MessagePicture"
   | "MessagePictureKind"
   | "MessageReaction"
   | "MessageReactionKind"
+  | "MessageSent"
   | "MessageTalk"
   | "MessageTalks"
   | "MessagesAccess"
@@ -483,6 +485,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"address":{"type":["string"],"maxLength":320},"name":{"type":["string"],"maxLength":512}},"required":["address"]}',
   MessageMoment:
     '{"type":["object"],"additionalProperties":false,"properties":{"unixMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"here":{"type":["string"],"maxLength":32}},"required":["unixMs","here"]}',
+  MessageOutcome: '{"type":["string"],"enum":["sent","unknown"]}',
   MessagePeople:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"MessagePerson"},"maxItems":200},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
   MessagePerson:
@@ -494,6 +497,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"MessageReactionKind"},"emoji":{"type":["string"],"maxLength":64},"to":{"type":["string"],"maxLength":128}},"required":["kind","to"]}',
   MessageReactionKind:
     '{"type":["string"],"enum":["loved","liked","disliked","laughed","emphasized","questioned","other"]}',
+  MessageSent:
+    '{"type":["object"],"additionalProperties":false,"properties":{"outcome":{"$ref":"MessageOutcome"},"text":{"type":["string"],"minLength":1,"maxLength":4000,"x-utf8MaxBytes":16000}},"required":["outcome","text"]}',
   MessageTalk:
     '{"type":["object"],"additionalProperties":false,"properties":{"talkId":{"type":["string"],"maxLength":512},"name":{"type":["string"],"maxLength":1024},"group":{"type":["boolean"]},"people":{"type":["array"],"items":{"$ref":"MessageMember"},"maxItems":50},"unread":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"last":{"$ref":"MessageMoment"},"morePeople":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["talkId","name","group","people","unread"]}',
   MessageTalks:
@@ -844,5 +849,6 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "messages.getPerson": ["MessageContact"],
   "messages.listTalks": ["MessageTalks"],
   "messages.list": ["MessageEntries"],
+  "messages.send": ["MessageSent"],
 }
 export const areaMethodChanges = { "agents.follow": "AgentsListResult" } as const

@@ -178,6 +178,7 @@ export const areaProductGroups = {
     getPerson: "messages.getPerson",
     listTalks: "messages.listTalks",
     list: "messages.list",
+    send: "messages.send",
   },
 } as const
 export const areaPluginGroups = {

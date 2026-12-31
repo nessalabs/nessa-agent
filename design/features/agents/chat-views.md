@@ -46,8 +46,8 @@ Sources:
   Model rules: gateway-agent-view#OnlyWhatWasOnScreen, gateway-agent-view#OnePressPerRevision, gateway-agent-view#OneAnswerPerPress
 - **CHATVIEW-002** [model]: An accepted press gives the agent exactly one turn, also when the gateway stops right after taking it. A refused press gives none.
   Model rules: gateway-agent-view#TurnOnlyForAcceptedPress, gateway-agent-view#OwedTurnCanStart
-- **CHATVIEW-003** [model]: An answered view opens again when the agent changes it or when the press's turn ends, so it never stays stuck, and an ended view stays ended.
-  Model rules: gateway-agent-view#AnsweredNamesItsLiveTurn, gateway-agent-view#AnsweredCanOpenAgain, gateway-agent-view#EndedStaysEnded
+- **CHATVIEW-003** [model]: An answered view opens again when the agent changes it or when the press's turn ends, so it never stays stuck, and an ended view stays ended. A card whose text went out opens again only when the agent changes it.
+  Model rules: gateway-agent-view#AnsweredNamesItsLiveTurn, gateway-agent-view#AnsweredCanOpenAgain, gateway-agent-view#EndedStaysEnded, gateway-agent-view#SentStaysClosed
 - **CHATVIEW-004** [model]: Deleting the chat ends its views, its unsent presses and its timers.
   Model rules: gateway-agent-view#NothingRunsInADeletedChat, gateway-view-timer#DeletedChatHasNoTimer
 - **CHATVIEW-005** [model]: A timer rings once in each run and never early. One that ended while the gateway was off rings when the gateway is back.
@@ -121,6 +121,11 @@ Sources:
 - **CHATVIEW-042** [test]: A message card always shows the number or address the agent gave for the person, also once it is answered or closed. The name and the picture beside it come from the person's own Contacts, never from the agent. It says when that number is not in their Contacts, or is saved there without a name, and names those who share it: up to five, then "or others". Every card that is shown asks Contacts again, and shows what they last said until they answer. A card shown while the window is not connected asks once it is. When they never answered, and when they can't be read, the card shows what the agent wrote. A picture that can't be drawn becomes the first letter of the name.
 - **CHATVIEW-043**: In the panel and in the main window against a real gateway, a message card shows the picture, the name and the number of the person it goes to, and says when a number is in nobody's card.
   Required scenarios: person-on-a-message-card
+  Tier: merge
+- **CHATVIEW-044** [test]: A button that sends is one button of a message card that shows an email address or a whole number with its `+` and country code, and no subject. Only the person's press sends, and what goes out is the words and the number the card shows. The card says "Sent" only once the text went out. When it did not, or nobody can say, the card stays, says so in one line, and keeps the words. One record, kept by what the agent last wrote on the card, says how its text stands, and every press and change asks it. The agent hears the answer only once that record says that these words went out, whichever window or device pressed. While the text goes out, no other button is taken and the agent can't change the card. Once it went out, only the button that sends is still taken, to tell the agent, and the agent can change the card once it heard. So what the agent last wrote on a card goes out at most once, and "Don't send" is never heard for a text that went out.
+  Required scenarios: one-press-one-text, not-sent, words-shown, only-once-it-went-out, stays-closed, one-record
+- **CHATVIEW-045**: In the panel against a real gateway with a stand-in for Messages, a press on Send that macOS refuses leaves the card open and tells the agent nothing. The next press sends the person's changed words to the number shown, once, and then the agent hears it.
+  Required scenarios: send-from-a-card
   Tier: merge
 
 ## Plan

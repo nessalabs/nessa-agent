@@ -6,6 +6,7 @@
   "worktrees.remove": "A person removes a kept worktree or brings it back in Nessa's own window, after seeing what is in it. No agent, CLI or MCP call does; an agent can list them with worktrees.list.",
   "worktrees.restore": "A person removes a kept worktree or brings it back in Nessa's own window, after seeing what is in it. No agent, CLI or MCP call does; an agent can list them with worktrees.list.",
   "secrets.set": "A key is typed or pasted by the person into Nessa's own window, never into an agent, a command line or an MCP call.",
+  "messages.send": "Only the person sends a text, by pressing the button on a message card in Nessa's own window. An agent with a command line could otherwise send one by itself.",
   "secrets.lend": "The person decides in Nessa's own window which chat gets a key. An agent with a command line could otherwise lend itself one.",
   "secrets.replace": "A key is typed or pasted by the person into Nessa's own window, never into an agent, a command line or an MCP call.",
   "secrets.revoke": "The person decides in Nessa's own window which chat has a key.",

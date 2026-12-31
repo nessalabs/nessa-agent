@@ -8475,6 +8475,10 @@
           "maxLength": 400,
           "x-utf8MaxBytes": 1600,
           "description": "The text of the message that pressing it sends."
+        },
+        "sends": {
+          "type": "boolean",
+          "description": "Whether the window sends the message to its address first, with messages.send."
         }
       },
       "required": ["id", "label", "answer"]
@@ -8584,7 +8588,16 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["message", "timer", "key", "page", "checks", "figure", "weather", "flight"],
+          "enum": [
+            "message",
+            "timer",
+            "key",
+            "page",
+            "checks",
+            "figure",
+            "weather",
+            "flight"
+          ],
           "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure; weather carries weather; flight carries flight."
         },
         "message": {

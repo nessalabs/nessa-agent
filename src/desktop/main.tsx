@@ -74,7 +74,7 @@ import {
   ClipboardProvider,
   createLivePage,
   HeldFilesProvider,
-  PeopleProvider,
+  TextMessagesProvider,
   PullChecksProvider,
   monotonicWallClock,
 } from "../conversation"
@@ -597,8 +597,8 @@ function startWindow(
                                               save={saveFile}
                                             >
                                               <AgentPagesProvider value={agentPages}>
-                                                <PeopleProvider
-                                                  value={dependencies.people}
+                                                <TextMessagesProvider
+                                                  value={dependencies.textMessages}
                                                 >
                                                   <PullChecksProvider
                                                     value={dependencies.pullChecks}
@@ -956,7 +956,7 @@ function startWindow(
                                                       </DecisionsProvider>
                                                     </TerminalSourceProvider>
                                                   </PullChecksProvider>
-                                                </PeopleProvider>
+                                                </TextMessagesProvider>
                                               </AgentPagesProvider>
                                             </HeldFilesProvider>
                                           </SiteIconProvider>

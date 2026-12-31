@@ -162,11 +162,10 @@ import {
   sha256Digest,
   type HeldFileReader,
   type PageReader,
-  createPeople,
   createPullChecks,
-  readPerson,
   readPull,
-  type People,
+  textMessagesThrough,
+  type TextMessages,
   type ReadsPullChecks,
 } from "../conversation"
 import { monotonicElapsed } from "../clock"
@@ -335,7 +334,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly heldFiles: HeldFileReader
   readonly readPage: PageReader
   readonly pullChecks: ReadsPullChecks
-  readonly people: People
+  readonly textMessages: TextMessages
   readonly subagents: SubagentSource
   readonly decisions: DecisionSource | undefined
   readonly decisionInsights: DecisionInsightsSource | undefined
@@ -756,9 +755,9 @@ export function createDesktopDependencies(
       }
     },
   }
-  const people = createPeople(async (address) => {
+  const textMessages = textMessagesThrough(async () => {
     if (!source) throw new Error("This window is not connected")
-    return readPerson((await source.connected()) as WindowGatewayClient, address)
+    return (await source.connected()) as WindowGatewayClient
   })
   const artifacts = source
     ? artifactsGateway(
@@ -1344,7 +1343,7 @@ export function createDesktopDependencies(
     heldFiles,
     readPage,
     pullChecks,
-    people,
+    textMessages,
   }
 }
 

@@ -1507,4 +1507,11 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     errors: ["messages_failed", "messages_nobody_found", "messages_not_ready"],
     answeredWithin: { ms: 30000 },
   },
+  "messages.send": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    errors: ["messages_not_sent"],
+    answeredWithin: { ms: 80000 },
+  },
 }

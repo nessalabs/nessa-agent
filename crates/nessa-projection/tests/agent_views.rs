@@ -156,6 +156,32 @@ fn a_press_answers_the_view_until_its_turn_ends() {
     assert_eq!(only(&view_of(&snapshot, &[])).state, ViewState::Ended);
 }
 
+#[test]
+fn spec_chatview_044_a_card_whose_text_went_out_stays_closed_until_its_agent_changes_it() {
+    let sending = |revision, ended| {
+        let mut record = shown("turn-0", revision, "Hi");
+        let mut body: serde_json::Value = serde_json::from_str(record.body.as_str()).unwrap();
+        body["message"]["address"] = "+16045550142".into();
+        body["actions"][0]["sends"] = true.into();
+        record.body = ViewBody::new(body.to_string()).unwrap();
+        ViewRecord { ended, ..record }
+    };
+    let mut snapshot = chat(&[("turn-0", Turn::Over), ("turn-1", Turn::Over)]);
+    snapshot.views.push(sending(1, false));
+    assert_eq!(only(&view_of(&snapshot, &[])).state, ViewState::Open);
+    press(&mut snapshot, 1, "1.0");
+    for (record, state, pressed) in [
+        (sending(1, false), ViewState::Answered, Some("send")),
+        (sending(2, true), ViewState::Ended, Some("send")),
+        (sending(2, false), ViewState::Open, None),
+    ] {
+        snapshot.views[0] = record;
+        let view = view_of(&snapshot, &[]);
+        assert_eq!(only(&view).state, state);
+        assert_eq!(only(&view).pressed.as_deref(), pressed);
+    }
+}
+
 fn press_showing(snapshot: &mut SessionSnapshot, turn: usize, version: &str, words: Option<&str>) {
     let press = ViewPress::new(view_id(), ViewVersion::read(version).unwrap(), "send")
         .and_then(|press| press.showing(words))
