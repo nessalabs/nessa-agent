@@ -8116,6 +8116,96 @@
       },
       "required": ["shareDiskSpace"],
       "description": "How the gateway makes worktrees for chats. A change holds for the worktrees made after it."
+    },
+    "WorktreeSetup": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What gets a repository's worktrees ready.",
+      "properties": {
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The repository's folder on this computer."
+        },
+        "commands": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "x-whole": "crates/nessa-away/src/domain/setup.rs#MOST_COMMANDS",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "x-utf8MaxBytes": 1000
+          },
+          "description": "What runs in each new worktree, one after the other. Commands that differ from the kept ones are the person's own, and nobody is asked about that folder again."
+        },
+        "isOn": {
+          "type": "boolean",
+          "description": "Whether they run."
+        }
+      },
+      "required": ["folder", "commands", "isOn"]
+    },
+    "WorktreesSetSetupParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Change what gets a repository's worktrees ready.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "The repository's folder on this computer."
+        },
+        "commands": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "x-utf8MaxBytes": 1000
+          },
+          "description": "What runs in each new worktree, one after the other. Commands that differ from the kept ones are the person's own, and nobody is asked about that repository again."
+        },
+        "isOn": {
+          "type": "boolean",
+          "description": "Whether they run."
+        }
+      },
+      "required": ["requestId", "folder", "commands", "isOn"]
+    },
+    "WorktreesListSetupsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The repositories a person answered for.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/WorktreeSetup"
+          },
+          "description": "Sorted by folder."
+        },
+        "truncated": {
+          "type": "boolean",
+          "x-continues": "items",
+          "description": "True when there are more."
+        }
+      },
+      "required": ["items", "truncated"]
     }
   }
 }

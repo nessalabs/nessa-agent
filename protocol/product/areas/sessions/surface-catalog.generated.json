@@ -1,6 +1,18 @@
 {
   "excluded": [
     {
+      "method": "sessions.answerSetup",
+      "reason": "Which commands Nessa runs by itself in a chat's new worktree is the person's own choice, made in Nessa's own window. An agent could otherwise allow its own. No agent, CLI or MCP call answers or changes it."
+    },
+    {
+      "method": "sessions.retrySetup",
+      "reason": "The person tries a failed setup again or closes it in Nessa's own window, after reading why. No agent, CLI or MCP call does; an agent waits with wait_for_setup."
+    },
+    {
+      "method": "sessions.closeSetup",
+      "reason": "The person tries a failed setup again or closes it in Nessa's own window, after reading why. No agent, CLI or MCP call does; an agent waits with wait_for_setup."
+    },
+    {
       "method": "attachments.writeUpload",
       "reason": "One piece of an upload's bytes for a surface that cannot reach PUT /attachments. The action is attachments.beginUpload; the bytes are not a JSON call."
     },
@@ -496,6 +508,13 @@
       "params": "SessionsStartFreshParams",
       "grant": "sessions.change",
       "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "sessions.getSetup",
+      "params": "SessionsGetSetupParams",
+      "grant": "sessions.read",
+      "readOnly": true,
       "destructive": false
     },
     {

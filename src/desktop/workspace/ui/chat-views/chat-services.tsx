@@ -6,7 +6,7 @@ import { addComposerQuote } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { companionNamed, type CompanionRef } from "../../model/companion"
-import { quotableEnd } from "../../model/quoted-selections"
+import { quotableEnd } from "../../../../conversation"
 import type { ViewFrame } from "./view-frame"
 
 export function ChatServices({

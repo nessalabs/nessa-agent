@@ -82,6 +82,10 @@ pub mod names {
     pub const SESSIONS_SET_MODEL: &str = "sessions.setModel";
     pub const SESSIONS_SET_AGENT: &str = "sessions.setAgent";
     pub const SESSIONS_START_FRESH: &str = "sessions.startFresh";
+    pub const SESSIONS_GET_SETUP: &str = "sessions.getSetup";
+    pub const SESSIONS_ANSWER_SETUP: &str = "sessions.answerSetup";
+    pub const SESSIONS_RETRY_SETUP: &str = "sessions.retrySetup";
+    pub const SESSIONS_CLOSE_SETUP: &str = "sessions.closeSetup";
     pub const SESSIONS_GET_WORK: &str = "sessions.getWork";
     pub const SESSIONS_ADD_WORK: &str = "sessions.addWork";
     pub const SESSIONS_UNDO_WORK: &str = "sessions.undoWork";
@@ -181,6 +185,10 @@ pub mod names {
         SESSIONS_SET_MODEL,
         SESSIONS_SET_AGENT,
         SESSIONS_START_FRESH,
+        SESSIONS_GET_SETUP,
+        SESSIONS_ANSWER_SETUP,
+        SESSIONS_RETRY_SETUP,
+        SESSIONS_CLOSE_SETUP,
         SESSIONS_GET_WORK,
         SESSIONS_ADD_WORK,
         SESSIONS_UNDO_WORK,
@@ -3480,6 +3488,146 @@ impl ReadBack for SessionsStartFreshError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionsGetSetupError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+}
+impl ErrorCode for SessionsGetSetupError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+        }
+    }
+}
+impl ReadBack for SessionsGetSetupError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionsAnswerSetupError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+}
+impl ErrorCode for SessionsAnswerSetupError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+        }
+    }
+}
+impl ReadBack for SessionsAnswerSetupError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionsRetrySetupError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+}
+impl ErrorCode for SessionsRetrySetupError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+        }
+    }
+}
+impl ReadBack for SessionsRetrySetupError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionsCloseSetupError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+}
+impl ErrorCode for SessionsCloseSetupError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+        }
+    }
+}
+impl ReadBack for SessionsCloseSetupError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionsGetWorkError {
     SessionNotFound,
     SessionDeleted,
@@ -5052,6 +5200,50 @@ impl Method for SessionsStartFresh {
     type Params = shapes::SessionsStartFreshParams;
     type Answer = nessa_product_values::shapes::SessionMutationResult;
     type Error = SessionsStartFreshError;
+}
+pub struct SessionsGetSetup;
+impl Method for SessionsGetSetup {
+    const NAME: &'static str = names::SESSIONS_GET_SETUP;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SessionsGetSetupParams;
+    type Answer = shapes::SessionsGetSetupResult;
+    type Error = SessionsGetSetupError;
+}
+pub struct SessionsAnswerSetup;
+impl Method for SessionsAnswerSetup {
+    const NAME: &'static str = names::SESSIONS_ANSWER_SETUP;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SessionsAnswerSetupParams;
+    type Answer = shapes::SessionsSetupResult;
+    type Error = SessionsAnswerSetupError;
+}
+pub struct SessionsRetrySetup;
+impl Method for SessionsRetrySetup {
+    const NAME: &'static str = names::SESSIONS_RETRY_SETUP;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SessionsRetrySetupParams;
+    type Answer = shapes::SessionsSetupResult;
+    type Error = SessionsRetrySetupError;
+}
+pub struct SessionsCloseSetup;
+impl Method for SessionsCloseSetup {
+    const NAME: &'static str = names::SESSIONS_CLOSE_SETUP;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::SessionsCloseSetupParams;
+    type Answer = shapes::SessionsSetupResult;
+    type Error = SessionsCloseSetupError;
 }
 pub struct SessionsGetWork;
 impl Method for SessionsGetWork {

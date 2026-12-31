@@ -119,6 +119,7 @@ function draw(turns: Turn[], calls: string[]) {
             statusLabel=""
             gatewayAvailable
             onOpenPaste={() => {}}
+            onOpenQuote={() => {}}
           />
         </ClockProvider>
       </Provider>,

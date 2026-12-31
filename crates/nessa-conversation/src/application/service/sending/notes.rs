@@ -15,6 +15,7 @@ use nessa_conversation_core::ConversationId;
 const TOLD_KEYS: &[&str] = &[
     super::super::creating::step_agents::KEY,
     super::super::lent_tools::KEY,
+    super::super::creating::chat_setup::KEY,
 ];
 
 impl ConversationService {
@@ -36,6 +37,7 @@ impl ConversationService {
             .await;
         self.tell_steps(id, live, &told, &mut candidates).await;
         self.tell_lent_tools(id, live, &told, &mut candidates).await;
+        self.tell_setup(id, live, &told, &mut candidates).await;
         candidates
     }
 

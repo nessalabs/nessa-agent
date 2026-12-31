@@ -66,6 +66,20 @@ export const screens = [
       "src/desktop/settings/ui/environment-context.tsx",
       "src/desktop/settings/ui/environment-notes.tsx",
       "src/desktop/settings/ui/worktree-settings-rows.tsx",
+      "src/desktop/settings/ui/worktree-setup-rows.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
+    name: "settings-worktree-setup-edit",
+    page: "/settings-preview.html?view=environments-worktrees",
+    ready: "[data-worktree-setup-edit]",
+    size: { width: 820, height: 800 },
+    open: async (page) => {
+      await page.getByRole("button", { name: "Edit what runs for home-lab" }).click()
+    },
+    sources: [
+      "src/desktop/settings/ui/worktree-setup-rows.tsx",
       "src/desktop/settings/ui/settings.css",
     ],
   },

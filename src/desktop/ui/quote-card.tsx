@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import { placeTooltip, tooltipSpacing } from "../model/tooltip-placement"
-import type { QuotedPassage } from "../workspace/model/quoted-selections"
+import type { QuotedPassage } from "../../conversation"
 import { composerFieldSelector } from "../model/composer-field"
 import { SpeakButton, useSpokenBox } from "../dictation"
 import { DesktopIcon } from "./icons"

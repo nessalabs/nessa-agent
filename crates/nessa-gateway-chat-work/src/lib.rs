@@ -2,12 +2,19 @@
 
 mod conversation_service;
 mod handlers;
+mod setup_handlers;
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_contract_sessions::methods::{SessionsAddWork, SessionsGetWork, SessionsUndoWork};
-use nessa_conversation::application::{ConversationCaller, WorkChange, WorkOutcome, WorkStanding};
+use nessa_contract_sessions::methods::{
+    SessionsAddWork, SessionsAnswerSetup, SessionsCloseSetup, SessionsGetSetup, SessionsGetWork,
+    SessionsRetrySetup, SessionsUndoWork,
+};
+use nessa_conversation::application::{
+    ConversationCaller, SetupChange, SetupOutcome, WorkChange, WorkOutcome, WorkStanding,
+};
+use nessa_conversation::domain::ChatSetup;
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_product_values::shapes::SessionErrorCode;
 use nessa_product_values::Applied;
@@ -48,6 +55,19 @@ pub trait ChatWork: Send + Sync {
         by: ConversationCaller,
         change: WorkChange,
     ) -> Result<WorkOutcome, Failed>;
+
+    async fn setup(
+        &self,
+        chat: ConversationId,
+        by: ConversationCaller,
+    ) -> Result<Option<ChatSetup>, Failed>;
+
+    async fn change_setup(
+        &self,
+        chat: ConversationId,
+        by: ConversationCaller,
+        step: SetupChange,
+    ) -> Result<SetupOutcome, Failed>;
 }
 
 pub struct ChatWorkArea {
@@ -62,5 +82,9 @@ impl ChatWorkArea {
             .on::<SessionsGetWork, _>(&area)
             .on::<SessionsAddWork, _>(&area)
             .on::<SessionsUndoWork, _>(&area)
+            .on::<SessionsGetSetup, _>(&area)
+            .on::<SessionsAnswerSetup, _>(&area)
+            .on::<SessionsRetrySetup, _>(&area)
+            .on::<SessionsCloseSetup, _>(&area)
     }
 }

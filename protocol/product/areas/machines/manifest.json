@@ -559,6 +559,19 @@
       "lane": "requests",
       "result": "WorktreeSettings"
     },
+    "worktrees.listSetups": {
+      "params": null,
+      "grant": "machines.manage",
+      "right": "machines.read.everywhere",
+      "lane": "requests",
+      "result": "WorktreesListSetupsResult"
+    },
+    "worktrees.setSetup": {
+      "params": "WorktreesSetSetupParams",
+      "grant": "machines.manage",
+      "lane": "requests",
+      "result": "WorktreeSetup"
+    },
     "machineFolders.listPlaces": {
       "params": null,
       "grant": "machines.manage",

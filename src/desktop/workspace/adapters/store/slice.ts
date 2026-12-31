@@ -43,7 +43,7 @@ import { keptPins, pinOutput, unpinOutput } from "../../model/output-pins"
 import type { DraftImage } from "../../model/draft-images"
 import type { KeptDraft } from "../../model/kept-draft"
 import type { ChatFate } from "../../model/session-lifecycle"
-import type { QuotedSelection } from "../../model/quoted-selections"
+import type { QuotedSelection } from "../../../../conversation"
 import type {
   DraftsRehomed,
   Initiator,

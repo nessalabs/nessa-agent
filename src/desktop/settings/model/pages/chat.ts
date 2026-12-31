@@ -49,6 +49,12 @@ export const chatPage = {
           detail: "New worktrees share files with the project until they change.",
           keywords: "copy on write clone size storage git worktree",
         },
+        {
+          id: "worktree-setup",
+          label: "Get projects ready",
+          detail: "These run once in each new worktree.",
+          keywords: "setup script install commands dependencies pnpm npm uv worktree",
+        },
       ],
     },
   ],

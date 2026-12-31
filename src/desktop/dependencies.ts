@@ -236,6 +236,7 @@ import {
   type DecisionInsightsSource,
   type DecisionsCallSource,
   type ChangesSource,
+  type SetupSource,
   type WorkSource,
   terminalGateway,
   type TerminalClient,
@@ -327,6 +328,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly decisionsCall: DecisionsCallSource | undefined
   readonly changes: ChangesSource | undefined
   readonly work: WorkSource | undefined
+  readonly setups: SetupSource | undefined
   readonly chatFacts: ChatFactsReads | undefined
   readonly issues: IssuesSource | undefined
   readonly issueTimers: IssuesTimers
@@ -1028,6 +1030,13 @@ export function createDesktopDependencies(
           .then((gateways) => gateways.workGateway(callsAt, chats, newId)),
       )
     : undefined
+  const gatewaySetups = source
+    ? lazyAsyncGateway<SetupSource>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.setupGateway(callsAt, chats, newId)),
+      )
+    : undefined
   const chatFacts = gatewayChanges
     ? new ChatFactsReads(
         chatFactsSource({ changes: gatewayChanges, connected: callsAt, chats }),
@@ -1297,6 +1306,7 @@ export function createDesktopDependencies(
         : undefined),
     changes: gatewayChanges ?? samples?.changes,
     work: gatewayWork ?? samples?.work,
+    setups: gatewaySetups ?? samples?.setups,
     chatFacts,
     heldFiles,
   }

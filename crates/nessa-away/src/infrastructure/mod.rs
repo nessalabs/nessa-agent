@@ -10,6 +10,8 @@ mod provider;
 mod records;
 mod saved_files;
 mod serve_folder;
+mod setup_records;
+mod setup_runner;
 mod working_copies;
 mod worktrees;
 
@@ -23,5 +25,7 @@ pub use parcel_files::DiskParcels;
 pub use provider::AwayProvider;
 pub use records::FileAwayRecords;
 pub use serve_folder::serve_folder;
+pub use setup_records::{FileSetupRecords, LocalSetupFiles};
+pub use setup_runner::SetupRunner;
 pub use working_copies::ChatWorkingCopies;
 pub use worktrees::{GitWorktrees, ShareFile};

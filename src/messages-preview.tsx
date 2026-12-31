@@ -290,6 +290,7 @@ function Panel() {
               statusLabel=""
               gatewayAvailable
               onOpenPaste={() => {}}
+              onOpenQuote={() => {}}
             />
           )}
         </div>

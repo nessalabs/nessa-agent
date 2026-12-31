@@ -5,6 +5,7 @@ import { useReplyStyleGateway } from "./settings-wiring"
 import { useDecisionValues } from "./environment-context"
 import { ConnectNote } from "./connect-note"
 import { Section } from "./settings-section"
+import { WorktreeSetupRows } from "./worktree-setup-rows"
 import { WorktreeSettingsRows } from "./worktree-settings-rows"
 
 function RepliesSection() {
@@ -32,6 +33,7 @@ export function ChatTab() {
       </Section>
       <Section id="worktrees">
         <WorktreeSettingsRows />
+        <WorktreeSetupRows />
       </Section>
     </>
   )
