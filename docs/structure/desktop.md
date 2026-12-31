@@ -263,6 +263,10 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   the page is on and which answer still counts, `application/found-databases.ts` knows which
   chats have one, `adapters/databases-gateway.ts` asks the gateway, and
   `workspace/ui/chat-views/chat-database.tsx` puts the page beside the chat.
+  The scorecard of a chat (CHATSCORE) is `src/desktop/scorecard/`, and nothing shows it yet:
+  `application/ports.ts` names what a gateway must answer, `model/latest.ts` owns which answer is
+  shown, `model/parts.ts` owns a list shown in parts, `ui/scorecard-row.tsx` is its row for
+  Chat details and `ui/scorecard-focus.tsx` the view that row opens.
   The simulator (SIMVIEW) is `src/desktop/simulators/`:
   `model/phone-session.ts` owns which phone is shown and what was asked of it,
   `model/touch.ts` numbers the steps of a finger on it,
