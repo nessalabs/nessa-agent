@@ -446,9 +446,9 @@ body {
 }
 
 .nessa-panel[data-compositor="layout"] [data-slot="pill-composer-row"] {
-  padding: 6px;
+  padding: var(--composer-row-inset, 6px);
   background-color: var(--card);
-  border: 1px solid transparent;
+  border: var(--composer-row-edge, 1px) solid transparent;
   border-radius: 999px;
   color: var(--card-foreground);
 }
@@ -465,7 +465,7 @@ body {
 }
 
 .nessa-panel[data-compositor="layout"]
-  [data-slot="pill-composer"]:is([data-generating], :has(> .question-dock))
+  [data-slot="pill-composer"][data-generating]
   [data-slot="pill-composer-row"] {
   padding: 0;
   background: none;
@@ -549,6 +549,8 @@ body {
 .nessa-panel[data-compositor="layout"]
   [data-slot="pill-composer"][data-generating][data-multiline],
 .nessa-panel[data-compositor="layout"] [data-slot="pill-composer"]:has(> .question-dock) {
+  --composer-row-inset: 0px;
+  --composer-row-edge: 0px;
   border-radius: var(--radius-3xl);
 }
 
