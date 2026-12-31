@@ -8,6 +8,7 @@ import {
   fromEditor,
   pastedTextLabel,
   type ConversationSelection,
+  type MessageContent,
   type useConversation,
 } from "../../conversation"
 import { matchesAccelerator } from "../../host"
@@ -20,7 +21,8 @@ export function useComposer(
   chat: ReturnType<typeof useConversation>,
   declinesPendingAttachment: (conversationId: string) => boolean,
   onDraftSent: (conversationId: string) => void,
-  asideSelection?: ConversationSelection,
+  asideSelection: ConversationSelection | undefined,
+  answersQuestion: (content: MessageContent) => "taken" | "held" | "message",
 ) {
   const composerRef = React.useRef<ChatComposerEditorHandle>(null)
   const setComposerRef = React.useCallback((editor: ChatComposerEditorHandle | null) => {
@@ -63,6 +65,12 @@ export function useComposer(
     event.preventDefault()
     const content = written()
     if (declinesPendingAttachment(chat.active.id)) return
+    const beside = chat.active.draft.filter(
+      (part) => part.type !== "text" && part.type !== "pasted-text",
+    )
+    const answered = answersQuestion([...content, ...beside])
+    if (answered === "taken") composerRef.current?.clear()
+    if (answered !== "message") return
     const sending = chat.active.id
     const observation = { conversationId: sending }
     awaitingDraft.current = observation

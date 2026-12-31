@@ -223,7 +223,7 @@ async fn spec_chatview_011_a_view_past_the_turns_four_or_of_another_kind_is_refu
 }
 
 #[tokio::test]
-async fn spec_chatview_023_the_answer_names_the_buttons_the_card_has_now() {
+async fn spec_chatview_024_the_answer_names_the_buttons_the_card_has_now() {
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
@@ -238,12 +238,5 @@ async fn spec_chatview_023_the_answer_names_the_buttons_the_card_has_now() {
     let mut end = naming(json!({}), &changed);
     end["end"] = json!(true);
     assert_eq!(shown(&mut tools, end).await.get("buttons"), None);
-
-    let timer = json!({
-        "kind": "timer",
-        "timer": {"label": "Tea", "seconds": 300},
-        "fallback": "A timer for tea.",
-    });
-    assert_eq!(shown(&mut tools, timer).await.get("buttons"), None);
     let _ = release.send(());
 }

@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useState } from "react"
+import { useWhenTurnEnds } from "../../ui/use-chat-look"
 import { unanswered, type DatabasesSource } from "../application/ports"
 import { databasePage, newPage } from "../model/page"
-import { useWhenTurnEnds } from "./databases-context"
 
 export function useDatabasePage({
   source,

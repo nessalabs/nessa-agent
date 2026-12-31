@@ -31,3 +31,11 @@ export function Starting() {
     </div>
   )
 }
+
+export function WaitingForAnswer() {
+  return (
+    <p role="status" className="nessa-text-3 px-1 text-muted-foreground">
+      Waiting for your answer
+    </p>
+  )
+}

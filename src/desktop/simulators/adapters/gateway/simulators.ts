@@ -115,6 +115,7 @@ export function gatewaySimulators(
     look: (simulatorId) => ask((simulators) => simulators.getLook({ simulatorId })),
     setLook: (simulatorId, look) =>
       change((simulators, once) => simulators.setLook({ simulatorId, ...look }, once)),
+    things: (simulatorId) => ask((simulators) => simulators.getScreen({ simulatorId })),
     input: sent,
     watch: (simulatorId, reader) => {
       let isClosed = false

@@ -2,7 +2,7 @@ import { questionTargets, type QuestionTarget } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
-import type { ConversationFollower } from "../../application/ports"
+import { ControlFailedError, type ConversationFollower } from "../../application/ports"
 import { scenarioEffects } from "../scenario/effects"
 import {
   bindConversation,
@@ -168,3 +168,24 @@ it.each(["answer", "decline"] as const)(
     expect(close).not.toHaveBeenCalled()
   },
 )
+
+it("[PANELASK-013|test|question-answered-elsewhere] an answer to a question that already ended raises no error and gives the words back", async () => {
+  const { store, answer } = fixture()
+  answer.mockRejectedValueOnce(
+    new ControlFailedError(undefined, "settled", new Error("The question had ended.")),
+  )
+  const finished = await store.dispatch(
+    controlConversation({
+      id: "c0",
+      control: {
+        kind: "answerQuestion",
+        target: captured(first),
+        choices: [{ key: "field", values: [], ownWords: "mine" }],
+      },
+    }),
+  )
+  expect(controlConversation.fulfilled.match(finished)).toBe(true)
+  const chat = store.getState().conversation.conversations.find(({ id }) => id === "c0")
+  expect(chat?.error).toBeUndefined()
+  expect(chat?.draft).toEqual([{ type: "text", text: "mine" }])
+})

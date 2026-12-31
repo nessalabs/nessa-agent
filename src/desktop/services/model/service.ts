@@ -146,6 +146,11 @@ export function pageOf({ state, port }: Service): string | undefined {
     : undefined
 }
 
+export const answeringPorts = (services: readonly Service[]): readonly number[] =>
+  services.flatMap(({ state, port }) =>
+    state === "answering" && port !== undefined ? [port] : [],
+  )
+
 export function summaryOf(services: readonly Service[]): string {
   const up = services.filter((service) => !isOver(service)).length
   return up === 0 ? "Nothing running" : `${up} running`

@@ -61,6 +61,13 @@ import {
   areaShapeSources as databasesShapeSources,
   type AreaShapeName as DatabasesShapeName,
 } from "./areas/databases/shapes.js"
+import {
+  areaEventPayloads as apisEventPayloads,
+  areaMethodChanges as apisMethodChanges,
+  areaMethodResults as apisMethodResults,
+  areaShapeSources as apisShapeSources,
+  type AreaShapeName as ApisShapeName,
+} from "./areas/apis/shapes.js"
 
 /** The name of a schema definition in productShapeSources. */
 export type ProductShapeName =
@@ -73,6 +80,7 @@ export type ProductShapeName =
   | DeskShapeName
   | ServicesShapeName
   | DatabasesShapeName
+  | ApisShapeName
 
 /** A keyword the client's answer checker reads (protocol/product-shape.ts). */
 export type ProductShapeKeyword =
@@ -111,6 +119,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   ...deskMethodResults,
   ...servicesMethodResults,
   ...databasesMethodResults,
+  ...apisMethodResults,
 }
 
 /** The schema definition of each change a follow tells. */
@@ -123,6 +132,7 @@ export const productMethodChanges = {
   ...deskMethodChanges,
   ...servicesMethodChanges,
   ...databasesMethodChanges,
+  ...apisMethodChanges,
 } as const
 
 /** The schema definition each product event carries. */
@@ -136,6 +146,7 @@ export const productEventPayloads: Readonly<Record<string, readonly string[] | n
   ...deskEventPayloads,
   ...servicesEventPayloads,
   ...databasesEventPayloads,
+  ...apisEventPayloads,
 }
 
 /** The schema definitions an answer or event leads to, and those the client reads by name (namedByClient in scripts/product-protocol/answer-shapes.mjs), as JSON text, annotations left out; references name a definition. Parsed on first use (protocol/product-shape.ts). */
@@ -149,6 +160,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ...deskShapeSources,
   ...servicesShapeSources,
   ...databasesShapeSources,
+  ...apisShapeSources,
 }
 
 /** One schema node of a definition in productShapeSources. */

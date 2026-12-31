@@ -13,14 +13,15 @@ path = "src/main.rs"
 [dependencies]
 nessa-databases-core = { path = "../nessa-databases-core" }
 nessa-databases-talk = { path = "../nessa-databases-talk" }
+nessa-folder-reader = { path = "../nessa-folder-reader" }
 nessa-timer = { path = "../nessa-timer" }
 futures-util = { version = "0.3", default-features = false }
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "hooks", "limits"] }
-serde_json = "1"
 tokio = { version = "1", features = ["net", "rt", "time"] }
 tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
 
 [dev-dependencies]
+serde_json = "1"
 tempfile = "3"
 
 [lints]

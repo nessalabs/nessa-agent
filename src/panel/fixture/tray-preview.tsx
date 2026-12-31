@@ -11,6 +11,7 @@ import { PlanPreview } from "./plan-preview"
 import { QuotesPreview } from "./quotes-preview"
 import { TimerPreview } from "./timer-preview"
 import { PermissionPreview } from "./permission-preview"
+import { QuestionPreview } from "./question-preview"
 import { PanelOwnerAsk } from "../ui/owner-ask"
 import { ComposerTray } from "../ui/composer-tray"
 import { WaveformIcon } from "../ui/waveform-icon"
@@ -28,6 +29,7 @@ const modes: readonly ApprovalModeChoice[] = [
 const quiet = new URLSearchParams(window.location.search).has("quiet")
 const ask = new URLSearchParams(window.location.search).get("ask")
 const permission = new URLSearchParams(window.location.search).get("permission")
+const question = new URLSearchParams(window.location.search).get("question")
 const missed = new URLSearchParams(window.location.search).get("missed")
 const timer = new URLSearchParams(window.location.search).get("timer")
 const message = new URLSearchParams(window.location.search).get("message")
@@ -96,7 +98,8 @@ createRoot(element).render(
         submit={async () => "sent"}
       />
     ) : null}
-    <PillComposer generating={false} onSubmit={() => {}}>
+    {question ? <QuestionPreview name={question} /> : null}
+    <PillComposer hidden={question !== null} generating={false} onSubmit={() => {}}>
       {permission ? (
         <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
           <PermissionPreview name={permission} />

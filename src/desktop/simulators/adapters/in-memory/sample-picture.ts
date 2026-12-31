@@ -1,4 +1,5 @@
 import type { Spot } from "../../model/phone-inputs"
+import type { Thing } from "../../model/things"
 
 const rows = ["Tides", "Reminders", "Units", "Appearance", "Notifications", "About"]
 const shapes = {
@@ -40,6 +41,46 @@ const dark: typeof light = {
 const rowAt = (touched: Spot | undefined, height: number) =>
   touched && Math.floor(((touched.y / 10_000) * height - firstRow) / rowHeight)
 
+function shapeSeen({ shape, turn }: Pick<SampleScreen, "shape" | "turn">) {
+  const { width, height } = shapes[shape]
+  return turn % 180 === 0 ? { width, height } : { width: height, height: width }
+}
+
+export function sampleThings(screen: SampleScreen): readonly Thing[] {
+  if (screen.locked) return []
+  const { width, height } = shapeSeen(screen)
+  const thing = (
+    role: string,
+    label: string,
+    left: number,
+    top: number,
+    wide: number,
+    high: number,
+  ): Thing => ({
+    role,
+    label,
+    x: Math.round((left / width) * 10_000),
+    y: Math.round((top / height) * 10_000),
+    width: Math.round((wide / width) * 10_000),
+    height: Math.round((high / height) * 10_000),
+  })
+  return [
+    thing("application", "Low Tide", 0, 0, width, height),
+    thing("heading", "Low Tide", 34, 128, 230, 64),
+    { ...thing("search field", "Search", 30, 212, width - 60, 68), value: screen.typed },
+    ...rows.map((name, index) =>
+      thing(
+        "button",
+        name,
+        38,
+        firstRow - 4 + index * rowHeight,
+        width - 76,
+        rowHeight - 6,
+      ),
+    ),
+  ].filter(({ y, height: high }) => y + high <= 10_000)
+}
+
 export async function samplePicture({
   shape,
   turn,
@@ -49,9 +90,7 @@ export async function samplePicture({
   isDark = false,
 }: SampleScreen): Promise<Uint8Array<ArrayBuffer> | undefined> {
   const raw = shapes[shape]
-  const isLying = turn % 180 !== 0
-  const width = isLying ? raw.height : raw.width
-  const height = isLying ? raw.width : raw.height
+  const { width, height } = shapeSeen({ shape, turn })
   const canvas = document.createElement("canvas")
   canvas.width = raw.width
   canvas.height = raw.height
