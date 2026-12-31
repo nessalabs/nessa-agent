@@ -11,7 +11,7 @@ sources:
   - crates/nessa-definitions-core/src/versions.rs
   - crates/nessa-definitions/src/application/service.rs
   - crates/nessa-definitions-store/src/lib.rs
-sourceRevision: "f7dc6eb70c0041c0bfc82bdfcdd3f56fa5f7ad61"
+sourceRevision: "1c2d734306b2519b4f0d579bbae4dfc3c38fab03"
 diagramLinks: {}
 ---
 # Versions of a saved agent or skill
@@ -39,6 +39,7 @@ read, and `save` and `setInUse` are refused as `definition_archived`.
 
 | At the same time | What happens |
 |---|---|
+| The policy answered, but its answer could not be kept | The call is refused as `unavailable`, and nothing is read or changed |
 | Two saves that both know version 3 | One becomes version 4. The other is refused as `definition_changed`, because it did not know version 4 |
 | A save and a change of the version in use | Both are made, in either order. Neither looks at what the other changes |
 | A request sent again because its answer was lost | It is answered from the record of the first, and changes nothing |
