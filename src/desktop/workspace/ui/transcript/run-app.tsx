@@ -109,8 +109,10 @@ function RunAppButton({
   }, [wait, setApp])
   if (services === undefined) return null
   const press = pressOf(services, app)
-  const asks = press.does === "ask" && (app.asks || isAsking)
-  const isHeld = wait !== null || asks
+  const asks = press.does !== "open" && (app.asks || isAsking)
+  const isActedOn =
+    "service" in press && Object.hasOwn(list.acts, press.service.serviceId)
+  const isHeld = wait !== null || asks || isActedOn
   const onPress = () => {
     if (isHeld) return
     switch (press.does) {

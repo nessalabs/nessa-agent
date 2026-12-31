@@ -14,9 +14,11 @@ import {
   openSession,
 } from "../../adapters/store/commands"
 import { previewLink } from "../../adapters/store/link-commands"
-import { selectLinkPreview } from "../../adapters/store/selectors"
+import { selectLinkPreview, selectTranscript } from "../../adapters/store/selectors"
 import { WorkspaceSourceError } from "../../application/ports"
+import { servicesAt } from "../../model/companion"
 import { fakeSource, testStore } from "../../testing"
+import { ServicesView } from "../../../services/ui/services-view"
 import { RunApp } from "./run-app"
 
 const desktop = vi.hoisted(() => ({ opensPages: true }))
@@ -69,20 +71,25 @@ function Card() {
   )
 }
 
-async function shown(services: readonly Service[] | null) {
+async function shown(services: readonly Service[] | null, withView = false) {
   const here = {
     services,
+    reads: 0,
+    held: undefined as Promise<void> | undefined,
     started: [] as string[],
     why: undefined as ServiceRefusal | undefined,
   }
   const source: ServicesSource = {
-    list: async () =>
-      here.services
+    list: async () => {
+      here.reads += 1
+      return here.services
         ? { ok: true, value: here.services }
-        : { ok: false, why: "unanswered" },
+        : { ok: false, why: "unanswered" }
+    },
     log: async () => ({ ok: false, why: "gone" }),
     act: async (_, serviceId) => {
       here.started.push(serviceId)
+      await here.held
       if (here.why) return { ok: false, why: here.why }
       here.services = [{ ...shop, run: 2, state: "running" }]
       return { ok: true, value: undefined }
@@ -101,6 +108,14 @@ async function shown(services: readonly Service[] | null) {
         <Provider store={store}>
           <ServicesContext.Provider value={source}>
             <Card />
+            {withView ? (
+              <ServicesView
+                source={source}
+                sessionId={sessionId}
+                at={servicesAt(selectTranscript(store.getState(), sessionId)?.companions)}
+                onQuote={() => {}}
+              />
+            ) : null}
           </ServicesContext.Provider>
         </Provider>,
       )
@@ -256,6 +271,38 @@ it("[RUNAPP-003|test|did-not-start] says so, and the next press asks to repair i
   expect(here.started).toEqual(["shop"])
   expect(sent()).toEqual(["The app didn’t start. Look at its log and get it running."])
   expect(words()).toBe("")
+})
+
+it("[RUNAPP-002|test|nothing-starts-while-it-asks] holds a repair, also after the card came back", async () => {
+  const { chats, here, sent, becomes, again } = await shown([shop])
+  chats.send = () => new Promise(() => {})
+  await press()
+  await becomes({ run: 2, state: "failed" })
+  await press()
+  expect([button()?.textContent, waits()]).toEqual(["Asking…", true])
+  await press()
+  await act(async () => root.render(null))
+  await again()
+  await press()
+  expect([button()?.textContent, waits()]).toEqual(["Asking…", true])
+  expect(here.started).toEqual(["shop"])
+  expect(sent()).toHaveLength(1)
+})
+
+it("[RUNAPP-002|test|started-from-the-list] knows what the list beside the chat does", async () => {
+  const { here } = await shown([shop], true)
+  expect(here.reads).toBe(1)
+  let settle = () => {}
+  here.held = new Promise((resolve) => {
+    settle = resolve
+  })
+  const start = host.querySelector<HTMLElement>('[aria-label="Start Shop"]')
+  await act(async () => start?.click())
+  expect(waits()).toBe(true)
+  await press()
+  expect(here.started).toEqual(["shop"])
+  await act(async () => settle())
+  expect(waits()).toBe(false)
 })
 
 it("[RUNAPP-003|test|no-answer-in-a-minute][RUNAPP-003|test|a-late-answer] stops waiting, and takes it back when it answers", async () => {

@@ -8,6 +8,7 @@ summary: One press on the card with a chat's work opens the chat's app, starts
   it, or asks the chat's agent to.
 sources:
   - src/desktop/services/model/run-app.ts
+  - src/desktop/services/application/service-lists.ts
   - src/desktop/workspace/ui/transcript/run-app.tsx
   - design/features/desktop/run-app.md
 sourceRevision: "834a379fb9eb701bfcda0ac540d189eb8bcb0602"
@@ -56,7 +57,9 @@ stateDiagram-v2
 
 `Waits` counts the run that was starting, or else only a run newer than the one that was
 there. An older answer of the services can't open or fail it. While it waits or asks, a
-press does nothing. `Asks` holds for every card of the chat, also one that was closed and
+press does nothing, so nothing is started while the agent is asked to repair it. The same
+holds while the app is started or stopped from the list of services, which reads and acts
+through the same list as this button. `Asks` holds for every card of the chat, also one that was closed and
 opened again, because it is read from the chat's messages.
 
 What went wrong is shown until a press, until something answers, or until the app is started
@@ -73,6 +76,7 @@ In a browser, a page opens only for a press. After a wait the button says "Open 
 | --- | --- |
 | `OnePressOneThing` | A press opens one page or sends one message, never both. |
 | `AsksOnce` | No second message is sent while one is on its way. |
+| `NothingStartsMeanwhile` | A press starts nothing while a message is on its way. |
 | `WaitsForItsPress` | It waits only after a press, and only while its card is there. |
 | `KeepsOtherPages` | The app doesn't replace a page the person opened since the press. |
 | `AlwaysAWayOn` | Whatever became of the app, the button can be pressed, or it waits for something that ends. |
@@ -91,6 +95,7 @@ One that arrives puts the agent to work, and the card goes while it works.
 | --- | --- |
 | Open the page again and again | `OnePressOneThing` |
 | Ask again while a message is on its way | `AsksOnce` |
+| Start an app while a message is on its way | `NothingStartsMeanwhile` |
 | Go on waiting after the card went | `WaitsForItsPress` |
 | Open the app over a page opened meanwhile | `KeepsOtherPages` |
 | Offer nothing when there is no service | `AlwaysAWayOn` |

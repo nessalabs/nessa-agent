@@ -30,6 +30,13 @@ export const probes = [
     `    /\\ Asks /\\ UNCHANGED`,
   ),
   control(
+    "Start an app while a message is on its way",
+    ["NothingStartsMeanwhile"],
+    `    /\\ mail = 0
+    /\\ crossed'`,
+    `    /\\ crossed'`,
+  ),
+  control(
     "Go on waiting after the card went",
     ["WaitsForItsPress"],
     `shown' = FALSE /\\ Ends`,
