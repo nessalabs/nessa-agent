@@ -30,6 +30,32 @@ fn spec_messages_015_a_helper_that_never_answers_is_told_before_the_call_is_give
     assert!(LONGEST < TimeLimit::Ordinary.of(&serde_json::Value::Null));
 }
 
+#[cfg(unix)]
+#[test]
+fn spec_messages_017_the_helper_says_whether_it_may_read() {
+    use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+
+    let home = tempfile::tempdir().unwrap();
+    let may_read = || {
+        Command::new(env!("CARGO_BIN_EXE_nessa-messages"))
+            .arg("--may-read")
+            .env_clear()
+            .env("HOME", home.path())
+            .status()
+            .unwrap()
+            .success()
+    };
+    let access = || OnThisMac::new(home.path().into()).missing();
+    let refused = |access| access == Ok(Some(nessa_messages::Missing::FullDiskAccess));
+    assert_eq!(may_read(), !refused(access()));
+    let folder = home.path().join("Library/Messages");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("chat.db"), "").unwrap();
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
+    assert_eq!(may_read(), !refused(access()));
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
 fn failure(program: &Path, longest: Duration) -> String {
     let helper = ByHelper::new(program.into(), PathBuf::from("/"), longest);
     match helper.missing() {

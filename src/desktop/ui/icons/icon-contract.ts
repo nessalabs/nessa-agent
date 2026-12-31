@@ -75,6 +75,7 @@ const desktopRoles = [
   "library",
   "studentWorkspace",
   "experiments",
+  "textMessages",
   "thinking",
   "fast",
   "access",

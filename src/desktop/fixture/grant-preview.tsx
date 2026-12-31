@@ -11,9 +11,13 @@ import "../styles.css"
 const STAGES: readonly GuideStage[] = ["waiting", "dragging", "dropped", "granted"]
 const TARGETS: readonly GuideTarget[] = ["ready", "hot"]
 
-const view = (stage: GuideStage, target: GuideTarget = "hidden"): GuideView => ({
+const view = (
+  stage: GuideStage,
+  target: GuideTarget = "hidden",
+  permission: GuideView["permission"] = "screen-recording",
+): GuideView => ({
   attempt: 1,
-  permission: "screen-recording",
+  permission,
   stage,
   target,
   card: null,
@@ -97,6 +101,20 @@ createRoot(element).render(
         <Card stage={stage} />
       </section>
     ))}
+    <section data-grant-messages>
+      <div
+        className="grant-page dark"
+        data-surface="guide"
+        style={{ width: 372, height: 108 }}
+      >
+        <GuideCard
+          app="Nessa"
+          view={view("waiting", "hidden", "messages")}
+          onDrag={() => {}}
+          onClose={() => {}}
+        />
+      </div>
+    </section>
     <section data-grant-live style={{ display: "contents" }}>
       <Live />
     </section>

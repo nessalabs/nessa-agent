@@ -66,9 +66,11 @@ pub use infrastructure::server_process::SystemServerProcesses;
 pub use infrastructure::shipped::{shipped_package, shipped_version, ShippedRefusal};
 
 #[cfg(feature = "disposable-store")]
+pub use infrastructure::installed_app::InstalledApp;
+#[cfg(feature = "disposable-store")]
 pub use infrastructure::installed_store::{
-    AppEnding, AppSetup, AppsRequester, DroppedApproval, InstalledApp, InstalledAppStore,
-    LoweredTrust, RenamedPermissions, StoreError, MAX_APPROVED_VERSIONS, MAX_BLOCKED_SOURCES,
+    AppEnding, AppSetup, AppsRequester, DroppedApproval, InstalledAppStore, LoweredTrust,
+    RenamedPermissions, StoreError, MAX_APPROVED_VERSIONS, MAX_BLOCKED_SOURCES,
 };
 pub use infrastructure::record_json::read_record_value;
 #[cfg(feature = "disposable-store")]

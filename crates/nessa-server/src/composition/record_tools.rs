@@ -74,6 +74,22 @@ impl AppsByPrincipal {
         }
     }
 
+    #[cfg(unix)]
+    pub(super) fn lent_names(
+        &self,
+        policy: Arc<dyn nessa_app_package::LentToolPolicyEvaluator>,
+        command: String,
+    ) -> Arc<dyn nessa_conversation::application::LentToolNames> {
+        Arc::new(nessa_gateway::product::lent_tools::LentNames {
+            apps: self.apps.clone(),
+            organization: self.organization.clone(),
+            audience: self.audience.clone(),
+            clock: Arc::new(super::local_auth::SystemClock),
+            policy,
+            command,
+        })
+    }
+
     async fn project_now(&self, principal: &PrincipalId) -> Result<Option<ChannelId>, AppsError> {
         let Some(app) = self.app(principal).await? else {
             return Ok(None);

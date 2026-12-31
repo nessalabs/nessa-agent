@@ -10,6 +10,7 @@ describe("what a page may ask the person for (APPPICK-002)", () => {
     [{ kind: "account", service: "boat" }],
     [{ kind: "account", service: "modal" }],
     [{ kind: "account", service: "lambda" }],
+    [{ kind: "access", to: "messages" }],
     [{ kind: "model", value: { provider: "anthropic", modelId: "m", level: "high" } }],
   ])("takes %j", (ask) => {
     expect(pickAskOf(ask)).toEqual(ask)
@@ -21,6 +22,9 @@ describe("what a page may ask the person for (APPPICK-002)", () => {
     ["folder"],
     [{ kind: "file" }],
     [{ kind: "account" }],
+    [{ kind: "access" }],
+    [{ kind: "access", to: "accessibility" }],
+    [{ kind: "access", to: "messages", quietly: true }],
     [{ kind: "account", service: "github" }],
     [{ kind: "account", service: "boat", key: "k" }],
     [{ kind: "folder", asks: " " }],

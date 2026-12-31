@@ -9,12 +9,18 @@ they can use. So we don't have to put MCP into every single chat."
 
 Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 
+Saurav, 2026-12-31: "we can have iMessage as a plugin", so that any chat can look
+something up in it. No view stands beside such a chat, so a plugin can lend its
+tools to every one of its person's chats
+([#3395](https://github.com/nessalabs/nessa-agent/issues/3395)).
+
 ## The pieces
 
 | Piece | What it does alone |
 |---|---|
 | A lent tool | A name, a description, what it takes, and the one server call it makes |
 | [A companion](session-companions.md) | Lends its view's tools to the chat it stands beside, for as long as it stands |
+| A plugin | Lends the tools it declares for every chat, for as long as it is installed |
 | `nessa tool` | A command in the agent's shell that lists and uses what is lent to its own chat |
 
 ## Decisions
@@ -45,6 +51,18 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
   uses, which nothing needs yet.
 - The agent is told in one line of its next turn. Rejected: an MCP server in each
   chat, which every turn would pay for, used or not.
+- Tools for every chat are the same declaration, one level up in the manifest. The
+  person reads them when they set the plugin up, under words that say every chat.
+  Rejected: letting the plugin choose the chats later, which nobody would review.
+- Only a chat its person alone works in gets them. In a shared chat a guest could
+  have the agent read what only the owner may. A chat made for another plugin
+  doesn't get them either, because that plugin reads what its agent finds.
+  Shared means with a person, a group or a project's readers, or with a paired
+  device or key. Where that can't be read, nothing is lent.
+- **Known gap:** a plugin the person gave every chat may write in the person's own
+  chats and read the answers, so it can have the agent use a lent tool. It could
+  have that agent use its shell the same way. What it may do there is the person's
+  decision when they give it every chat.
 - The command and an MCP server would be the same two operations, list and use,
   over the socket agents already reach Nessa by. Only the command is built.
 - The agent's shell gets a pass that opens these two operations for its chat and
@@ -76,6 +94,7 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 | The plugin loses the right a tool needs, or no plugin may make that call | The tool is listed, and its use is refused `not_allowed` |
 | Two companions lend a tool of one name | Each is used only by its full name, `plugin/tool` |
 | The chat is handed to another person | The companion is not theirs, so nothing is lent |
+| The plugin is turned off or removed, or the chat is shared, while a use waits its turn | Refused `not_lent` |
 | The agent's session ends | Its pass opens nothing |
 | Tools change during a turn | The command shows it at once. The line comes with the next turn a person starts |
 
@@ -101,6 +120,11 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
   Required scenarios: everything, reading, nothing, changed-while-waiting
 - **LENT-011** [test]: A companion says which of its tools the chat's agent used last: a number higher than for any use before, also after Nessa started again unless this machine's clock was set back, the tool's name, and the whole numbers the agent sent. Once the tool has answered, the same use also says the whole numbers of that answer, as many as fit with those sent in 16. Text is never there, neither sent nor answered. Only a use that was let through and recorded counts. Everyone who follows the chat hears of it. It is kept when the title, the status or what is lent changes, and gone when the companion shows something else.
   Required scenarios: told-to-followers, higher-each-time, no-text, answered, refused-not-told, kept-and-gone
+- **LENT-013** [test]: A manifest may declare 1 to 16 `tools` at its top, in the same words as LENT-001 but without `at`. While the plugin is installed and on, they are lent to every chat of the person it works for, unless the chat is shared or was made for another plugin, and as long as the plugin is signed in. They come after those of the companions. No tool of a view in the same plugin has the name of one. Everything else is as for a companion's tools: the full name, the plugin's own call and rights, one use at a time, the record before the call, and the line in the next turn. Whether they are lent is asked again when the call is let through. The review says that every chat gets them.
+  Required scenarios: declared, no-at, every-own-chat, not-when-shared, not-in-another-plugins-chat, name-given-twice, turned-off, recorded, shown-in-the-review
+- **LENT-014** [eval]: A plugin with no view beside a chat lends a tool to it, and the chat's agent uses it from the shell. Once the plugin is removed, it is refused.
+  Required scenarios: agent-uses-a-tool-of-an-installed-plugin
+  Tier: pr
 - **LENT-008**: A plugin puts its view beside a chat, and that chat's agent uses its tool from the shell with the page closed.
   Required scenarios: agent-uses-a-lent-tool
   Tier: pr
@@ -112,7 +136,8 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 | Fact | Owner |
 |---|---|
 | Which tools a view has | the installed package, or for Nessa's own view `crates/nessa-gateway/src/product/lent_tools/` |
-| Whether they are lent now | the companion, by the rule that shows it |
+| Whether they are lent now | the companion, by the rule that shows it, or for every chat the installed plugin |
+| Which chats a plugin's own tools reach | Cedar `app.lend` in `crates/nessa-conversation-stores` |
 | How much of them is lent | the companion, by its `lends` |
 | Whether a tool is lent to the agent | Cedar `lent_tool.*` in `crates/nessa-app-package`, from the companion's `lends` and the right the tool's call needs |
 | Whether the call may be made | Cedar, as for the plugin's own call, or the person's for Nessa's own view |
@@ -129,6 +154,8 @@ Issue: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978).
 - [x] `tell` The line in the next turn.
 - [x] `story` LENT-008.
 - [x] `nessa` Nessa's own view lends too, by the person's sign-in.
+- [x] `everywhere` Tools of a plugin for every chat of its person.
 - [x] `lends` How much is lent, chosen with the companion.
 
-Listing is O(companions × tools), at most 8 × 16. A use reads the companions once.
+Listing is O(companions × tools), at most 8 × 16, and 16 for
+each installed plugin that lends to every chat. A use reads the companions once.

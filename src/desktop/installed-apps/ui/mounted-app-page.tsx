@@ -21,6 +21,7 @@ import "./mounted-app-page.css"
 import type { ShownPlace } from "../../workspace/model/app-view"
 import { appName } from "../model/app-name"
 import { sidebarView, wholeAppView } from "../model/app-views"
+import { heldAsks } from "../model/setup-sheet"
 import { AppPick, useAppPicks } from "./app-pick"
 import { useFrameBridge } from "./use-frame-bridge"
 import { useOpenReference } from "./use-open-reference"
@@ -190,6 +191,11 @@ export function MountedAppPage({
     }
   }, [appId, gateway, sandbox, reloadNonce, generation, place, view])
 
+  const rightsNow = async () => {
+    const held = await gateway?.permissions(appId)
+    return held ? heldAsks(held.requested, held.turnedOff) : []
+  }
+
   const handleOpenStandalone = () => {
     if (!gateway || !installable || openingStandalone) return
     const targetAppId = appId
@@ -208,7 +214,7 @@ export function MountedAppPage({
 
   return (
     <div className="mounted-app-page" data-mounted-app={appId} data-place={place}>
-      {picking ? <AppPick picking={picking} closed={closed} /> : null}
+      {picking ? <AppPick picking={picking} rights={rightsNow} closed={closed} /> : null}
       <div className="mounted-app-body">
         {phase.kind === "ready" && sandbox ? (
           <SandboxedDocumentFrame

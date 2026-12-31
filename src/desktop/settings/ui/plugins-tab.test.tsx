@@ -1703,7 +1703,13 @@ function permitting(
   return {
     installed: async () => [student],
     catalogue: async () => [],
-    read: vi.fn(() => pending()),
+    read: vi.fn(
+      async () =>
+        ({
+          package: {},
+          review: { digest: student.digest, requestedCapabilities: [], tools: [] },
+        }) as unknown as CheckedAppPackage,
+    ),
     permissions: vi.fn(permissions),
     setPermission: vi.fn(setPermission),
   } as Partial<InstalledAppsGateway> as InstalledAppsGateway

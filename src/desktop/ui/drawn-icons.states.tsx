@@ -20,6 +20,7 @@ const faces: readonly FaceKind[] = [
   { kind: "app", appId: "notes", name: "Notes" },
   { kind: "app", appId: "student-workspace", name: "Student workspace" },
   { kind: "app", appId: "experiments", name: "Experiments" },
+  { kind: "app", appId: "imessage", name: "iMessage" },
   { kind: "site", icon: null },
 ]
 

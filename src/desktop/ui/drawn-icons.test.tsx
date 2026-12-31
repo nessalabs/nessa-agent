@@ -108,7 +108,7 @@ describe("agent tiles", () => {
   it("[DRAWNICON-005|test|named-apps-have-their-own-icon] draws an app Nessa has an icon for, and a letter for any other", () => {
     const shown = (appId: string) =>
       drawn(<AppFace face={{ kind: "app", appId, name: appId }} size={16} />)
-    const icons = ["student-workspace", "experiments"].map((appId) => {
+    const icons = ["student-workspace", "experiments", "imessage"].map((appId) => {
       const tile = shown(appId)
       expect(tile.getAttribute("data-face")).toBe("glyph")
       expect(tile.textContent).toBe("")
@@ -116,7 +116,7 @@ describe("agent tiles", () => {
       expect(bare.innerHTML).toBe(tile.querySelector("svg")?.innerHTML)
       return bare.innerHTML
     })
-    expect(new Set(icons).size).toBe(2)
+    expect(new Set(icons).size).toBe(3)
     for (const appId of ["notes", "constructor"]) {
       expect(shown(appId).getAttribute("data-face")).toBe("monogram")
       expect(drawn(<AppIcon appId={appId} name={appId} />).textContent).toBe(

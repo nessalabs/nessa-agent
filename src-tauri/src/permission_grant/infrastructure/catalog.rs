@@ -29,6 +29,7 @@ enum CatalogProbe {
     ScreenCapture,
     Accessibility,
     Microphone,
+    MessagesHelper,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -67,6 +68,7 @@ fn read(json: &'static str) -> Result<Vec<Permission>, String> {
                     CatalogProbe::ScreenCapture => Probe::ScreenCapture,
                     CatalogProbe::Accessibility => Probe::Accessibility,
                     CatalogProbe::Microphone => Probe::Microphone,
+                    CatalogProbe::MessagesHelper => Probe::MessagesHelper,
                 },
                 match entry.allowed_by {
                     CatalogAllowedBy::Dragging => AllowedBy::Dragging,
@@ -119,6 +121,7 @@ mod tests {
         );
         assert_eq!(permission("accessibility"), Some(samples::ACCESSIBILITY));
         assert_eq!(permission("microphone"), Some(samples::MICROPHONE));
+        assert_eq!(permission("messages"), Some(samples::MESSAGES));
         assert_eq!(permission("camera"), None);
         assert_eq!(
             settings_url(samples::SCREEN_RECORDING),

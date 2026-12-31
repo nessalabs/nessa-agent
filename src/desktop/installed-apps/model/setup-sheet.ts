@@ -228,7 +228,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   ),
   "messages.read.everywhere": everywhere(
     "Read your text messages",
-    "It can read every message in Messages on this Mac, iMessage and SMS, also codes that sites text you, see who wrote it and which you have not read, and find names, numbers and addresses in your Contacts",
+    "It can read every message in Messages on this Mac, iMessage and SMS, also codes that sites text you, see who wrote it and which you have not read, and find names, numbers and addresses in your Contacts. macOS asks for Full Disk Access for it, which goes to the small app Nessa Messages",
   ),
   "workflows.read.everywhere": everywhere(
     "See your workflows",
@@ -384,6 +384,14 @@ export function offWith<Name extends AskName>(
   return asks.filter((ask) => given(ask).some((name) => off.includes(name)))
 }
 
+export function heldAsks(
+  asks: readonly AskName[],
+  off: readonly AskName[],
+): readonly AskName[] {
+  const without = offWith(asks, off)
+  return asks.filter((ask) => !without.includes(ask)).flatMap(given)
+}
+
 export function offAfter<Name extends AskName>(
   asks: readonly Name[],
   off: readonly Name[],
@@ -493,6 +501,7 @@ export function sheetLayout(
 export interface ToolLine {
   readonly name: string
   readonly description: string
+  readonly everywhere: boolean
 }
 
 export type SheetPurpose = "setup" | "update"

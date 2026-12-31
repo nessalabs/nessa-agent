@@ -584,6 +584,7 @@ pub struct PluginCommand {
 pub struct PluginTool {
     pub name: String,
     pub description: String,
+    pub everywhere: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

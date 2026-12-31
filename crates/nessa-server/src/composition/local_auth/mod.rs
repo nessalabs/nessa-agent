@@ -2766,14 +2766,7 @@ async fn conversations(
                 .ok()
                 .filter(|_| mcp.is_some())
                 .and_then(|program| program.to_str().map(str::to_owned))
-                .map(|command| {
-                    Arc::new(super::lent_tools::LentNames {
-                        apps: by_principal.apps.clone(),
-                        policy: lending_policy.clone(),
-                        command,
-                    })
-                        as Arc<dyn crate::conversation::application::LentToolNames>
-                });
+                .map(|command| by_principal.lent_names(lending_policy.clone(), command));
             (
                 Some(by_principal.clone() as Arc<dyn crate::conversation::application::AppHoldings>),
                 Some(Arc::new(super::companion_views::DeclaredViews {

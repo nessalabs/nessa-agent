@@ -1509,6 +1509,37 @@ fn spec_companion_003_a_view_is_shown_while_its_app_may_change_the_chat() {
 }
 
 #[test]
+fn spec_lent_013_a_plugin_lends_everywhere_only_in_its_persons_own_unshared_chats() {
+    let policy = policy();
+    let may = |chat: &Conversation, org: &str, acts_for: Option<&str>, shared| {
+        let (org, app) = (organization(org), principal("app"));
+        let acts_for = acts_for.map(principal);
+        let mut ask = AccessAsk::person(AccessAction::AppLend, chat, &org, &app);
+        ask.request.app_acts_for = acts_for.as_ref();
+        ask.request.shared = shared;
+        let decision = policy.evaluate(&ask);
+        assert_ne!(decision, AccessDecision::Deny(AccessDenial::Unavailable));
+        allowed(&decision)
+    };
+    let (owner, unshared) = (Some("owner"), Some(false));
+    let persons = conversation("org", "owner", false);
+    assert!(may(&persons, "org", owner, unshared));
+    assert!(!may(&persons, "org", owner, Some(true)));
+    assert!(!may(&persons, "org", owner, None));
+    assert!(!may(&persons, "org", Some("another"), unshared));
+    assert!(!may(&persons, "org", None, unshared));
+    assert!(!may(&persons, "other", owner, unshared));
+    let deleted = conversation("org", "owner", true);
+    assert!(!may(&deleted, "org", owner, unshared));
+    let made_for = |app: &str| {
+        let persons = conversation("org", "owner", false);
+        persons.in_project_made_for(Some(principal(app)))
+    };
+    assert!(may(&made_for("app"), "org", owner, unshared));
+    assert!(!may(&made_for("another"), "org", owner, unshared));
+}
+
+#[test]
 fn spec_companion_001_002_a_plugin_changes_its_own_and_a_person_sets_only_nessas() {
     let policy = policy().with_apps(Arc::new(PhonesApp));
     let (phones, other) = (

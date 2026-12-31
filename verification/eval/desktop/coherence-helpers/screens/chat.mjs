@@ -1134,11 +1134,12 @@ export const screens = [
     name: "permission-guide",
     page: "/grant-preview.html",
     ready: "[data-grant-ghost]",
-    size: { width: 440, height: 1100 },
+    size: { width: 440, height: 1230 },
     sources: [
       "grant-preview.html",
       "grant.html",
       "src/desktop/fixture/grant-preview.tsx",
+      "src/desktop/permissions/ui/allow-access.tsx",
       "src/desktop/permissions/ui/grant-guide.tsx",
       "src/desktop/permissions/ui/grant.css",
       "src/desktop/permissions/ui/drag-picture.ts",

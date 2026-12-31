@@ -1,10 +1,11 @@
 use std::{collections::HashMap, slice};
 
+use super::sharing::shared_use::SharesSteady;
 use super::{load_conversation, to_its_end, ConversationService};
 use crate::application::{
     chat_services, AccessAction, AccessAsk, AccessDecision, AccessDenial, CompanionError,
     CompanionKey, CompanionOf, CompanionOwner, ConversationCaller, ConversationError,
-    KeptCompanion, PlacedCompanion,
+    KeptCompanion, LendsEverywhere, PlacedCompanion,
 };
 use crate::domain::Conversation;
 use nessa_auth_ports::{
@@ -35,6 +36,21 @@ pub(in crate::application::service) fn with_companions(
     }
     view.companions = companions;
     bound_view(view)
+}
+
+#[must_use = "what is lent stays so only while this is held"]
+pub struct LendsSteady {
+    _owners: OwnersSteady,
+    _shares: Option<SharesSteady>,
+}
+
+impl LendsSteady {
+    fn of_owners(owners: OwnersSteady) -> Self {
+        Self {
+            _owners: owners,
+            _shares: None,
+        }
+    }
 }
 
 impl ConversationService {
@@ -265,7 +281,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         read: &KeptCompanion,
-    ) -> Result<Option<OwnersSteady>, ConversationError> {
+    ) -> Result<Option<LendsSteady>, ConversationError> {
         let one = slice::from_ref(read);
         let facts = self.companion_facts(one).await?;
         let steady = self.inner.owner_moves.steady().await;
@@ -275,7 +291,71 @@ impl ConversationService {
         let lends = self.standing(&record, one, &facts)? == [true]
             && self.may_lend(&record, read)?
             && self.inner.companions.still_lends(id, read);
-        Ok(lends.then_some(steady))
+        Ok(lends.then_some(LendsSteady::of_owners(steady)))
+    }
+
+    pub async fn lend_everywhere(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Vec<LendsEverywhere>, ConversationError> {
+        let Some(tools) = self.inner.companions.lent_tools.as_ref() else {
+            return Ok(Vec::new());
+        };
+        let Some(record) = load_conversation(self.inner.metadata.as_ref(), id).await? else {
+            return Ok(Vec::new());
+        };
+        let everywhere = tools.everywhere(record.organization()).await?;
+        if everywhere.is_empty() {
+            return Ok(everywhere);
+        }
+        let shared = self.is_shared(&record).await?;
+        let mut lending = Vec::with_capacity(everywhere.len());
+        for one in everywhere {
+            if self.may_lend_everywhere(&record, &one, shared)? {
+                lending.push(one);
+            }
+        }
+        Ok(lending)
+    }
+
+    pub async fn lends_everywhere_steady(
+        &self,
+        id: &ConversationId,
+        read: &LendsEverywhere,
+    ) -> Result<Option<LendsSteady>, ConversationError> {
+        let steady = LendsSteady {
+            _owners: self.inner.owner_moves.steady().await,
+            _shares: Some(self.shares_steady().await),
+        };
+        let lending = self.lend_everywhere(id).await?;
+        Ok(lending.contains(read).then_some(steady))
+    }
+
+    async fn is_shared(&self, record: &Conversation) -> Result<bool, ConversationError> {
+        if self.shared_with_people(record)? {
+            return Ok(true);
+        }
+        match self.inner.sending.share_grants() {
+            Some(grants) => Ok(!grants.grants(record.id()).await?.grants.is_empty()),
+            None => Ok(true),
+        }
+    }
+
+    fn may_lend_everywhere(
+        &self,
+        record: &Conversation,
+        lender: &LendsEverywhere,
+        shared: bool,
+    ) -> Result<bool, ConversationError> {
+        let mut ask = AccessAsk::person(
+            AccessAction::AppLend,
+            record,
+            &lender.organization,
+            &lender.principal,
+        );
+        ask.request.app_acts_for = Some(&lender.acts_for);
+        ask.request.shared = Some(shared);
+        self.is_allowed(&ask)
     }
 
     pub fn companion_used(

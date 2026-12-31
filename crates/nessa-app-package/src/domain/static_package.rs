@@ -7,6 +7,7 @@ use nessa_types::app_rights::PluginRight;
 use super::asset_integrity::{verify_asset, AssetIntegrityError};
 use super::command::{validate_commands, AppCommand, CommandDeclaration};
 use super::desktop::DesktopRequest;
+use super::lent_tool::{validate_tools_everywhere, LentTool, ToolDeclaration};
 use super::view::{validate_views, AppView, ViewDeclaration, ViewPlace};
 
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
@@ -96,6 +97,7 @@ pub struct PackageManifest {
     desktop: BTreeSet<DesktopRequest>,
     views: Vec<AppView>,
     commands: Vec<AppCommand>,
+    tools: Vec<LentTool>,
     source: Option<AppSource>,
     assets: BTreeMap<String, AssetIntegrity>,
     json: Vec<u8>,
@@ -146,6 +148,10 @@ impl PackageManifest {
 
     pub fn commands(&self) -> &[AppCommand] {
         &self.commands
+    }
+
+    pub fn tools(&self) -> &[LentTool] {
+        &self.tools
     }
 
     pub fn asks_for_sidebar(&self) -> bool {
@@ -247,6 +253,7 @@ pub(crate) struct ManifestDeclarations {
     pub desktop: Vec<String>,
     pub views: Option<Vec<ViewDeclaration>>,
     pub commands: Option<Vec<CommandDeclaration>>,
+    pub tools: Option<Vec<ToolDeclaration>>,
     pub source: Option<String>,
     pub assets: Vec<AssetDeclaration>,
 }
@@ -342,6 +349,7 @@ pub(crate) fn validate_declarations(
         asks_to_change_sessions(&requested_capabilities),
     )?;
     let commands = validate_commands(input.commands, &views)?;
+    let tools = validate_tools_everywhere(input.tools, &views)?;
     let source = input
         .source
         .map(AppSource::new)
@@ -358,6 +366,7 @@ pub(crate) fn validate_declarations(
         desktop,
         views,
         commands,
+        tools,
         source,
         assets,
         json,

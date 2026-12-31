@@ -140,20 +140,42 @@ export function SetupSheet({
                 )}
               </SettingsGroup>
             )}
-        {state.tools.length > 0 && (
-          <SettingsGroup title="A chat’s agent can" disabled={!settable}>
-            {state.tools.map((tool) => (
-              <SettingsRow
-                key={tool.name}
-                label={tool.description}
-                detail={<code>{tool.name}</code>}
-                data-setup-tool={tool.name}
-              />
-            ))}
-          </SettingsGroup>
-        )}
+        <LentTools
+          title="Every chat’s agent can"
+          tools={state.tools.filter((tool) => tool.everywhere)}
+          disabled={!settable}
+        />
+        <LentTools
+          title="A chat’s agent can"
+          tools={state.tools.filter((tool) => !tool.everywhere)}
+          disabled={!settable}
+        />
       </div>
     </Dialog>
+  )
+}
+
+function LentTools({
+  title,
+  tools,
+  disabled,
+}: {
+  title: string
+  tools: Extract<SheetState, { kind: "open" }>["tools"]
+  disabled: boolean
+}) {
+  if (tools.length === 0) return null
+  return (
+    <SettingsGroup title={title} disabled={disabled}>
+      {tools.map((tool) => (
+        <SettingsRow
+          key={tool.name}
+          label={tool.description}
+          detail={<code>{tool.name}</code>}
+          data-setup-tool={tool.name}
+        />
+      ))}
+    </SettingsGroup>
   )
 }
 

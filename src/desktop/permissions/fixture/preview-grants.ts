@@ -19,6 +19,7 @@ export const previewGrants: PermissionGrants = {
   grants: {
     status,
     open: status,
+    close: () => Promise.resolve(),
     onView: () => Promise.resolve(() => {}),
   },
 }

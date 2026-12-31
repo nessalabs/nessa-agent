@@ -34,7 +34,17 @@ pub(crate) fn answer_for_itself() -> Result<(), String> {
         .map(|each| each.as_ptr().cast_mut())
         .collect();
     environment.push(ptr::null_mut());
-    let arguments = [program.as_ptr().cast_mut(), ptr::null_mut()];
+    let given = env::args_os()
+        .skip(1)
+        .map(|each| CString::new(each.as_bytes()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    let mut arguments: Vec<*mut c_char> = [&program]
+        .into_iter()
+        .chain(&given)
+        .map(|each| each.as_ptr().cast_mut())
+        .collect();
+    arguments.push(ptr::null_mut());
     let flags = libc::POSIX_SPAWN_SETEXEC as libc::c_short;
     let failed = unsafe {
         let mut attributes: libc::posix_spawnattr_t = ptr::null_mut();

@@ -5,6 +5,13 @@ pub enum Probe {
     ScreenCapture,
     Accessibility,
     Microphone,
+    MessagesHelper,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Holder {
+    Nessa,
+    MessagesHelper,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -57,6 +64,13 @@ impl Permission {
         self.probe
     }
 
+    pub fn holder(self) -> Holder {
+        match self.probe {
+            Probe::ScreenCapture | Probe::Accessibility | Probe::Microphone => Holder::Nessa,
+            Probe::MessagesHelper => Holder::MessagesHelper,
+        }
+    }
+
     pub fn allowed_by(self) -> AllowedBy {
         self.allowed_by
     }
@@ -82,6 +96,14 @@ pub mod samples {
         "accessibility",
         "Privacy_Accessibility",
         Probe::Accessibility,
+        AllowedBy::Dragging,
+        TakesEffect::Immediately,
+    );
+
+    pub const MESSAGES: Permission = Permission::new(
+        "messages",
+        "Privacy_AllFiles",
+        Probe::MessagesHelper,
         AllowedBy::Dragging,
         TakesEffect::Immediately,
     );

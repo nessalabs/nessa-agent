@@ -1,0 +1,258 @@
+:root {
+  color-scheme: light dark;
+  --ink: var(--foreground, light-dark(#18181a, #f4f4f5));
+  --soft: light-dark(#66666c, #a3a3aa);
+  --fill: light-dark(#0000000d, #ffffff14);
+  --fill-strong: light-dark(#00000017, #ffffff24);
+  --mine: #1b6fd0;
+  --focus: light-dark(#2f63ee, #7ba0ff);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+body {
+  background: var(--nessa-page-ground, var(--background, light-dark(#fff, #0e0e10)));
+  color: var(--ink);
+  font: 14px/1.45 var(--nessa-font-sans, var(--font-sans, system-ui, sans-serif));
+  -webkit-font-smoothing: antialiased;
+}
+main {
+  display: flex;
+  height: 100%;
+}
+h1,
+p,
+ol,
+ul {
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 15px;
+  font-weight: 600;
+}
+button {
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+time,
+.quiet,
+.address {
+  color: var(--soft);
+  font-size: 12px;
+}
+.btn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--fill);
+}
+.btn:hover {
+  background: var(--fill-strong);
+}
+.btn.main {
+  background: var(--ink);
+  color: light-dark(#fff, #18181a);
+}
+.btn.main:hover {
+  opacity: 0.88;
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.quiet {
+  margin: auto;
+  padding: 24px;
+}
+.notice {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  width: min(400px, 100%);
+  margin: auto;
+  padding: 24px;
+}
+.notice p {
+  color: var(--soft);
+}
+.steps {
+  display: grid;
+  gap: 8px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+ol.steps {
+  padding-inline-start: 20px;
+}
+ul.steps,
+.asks,
+.entries {
+  list-style: none;
+}
+.program {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--fill);
+  font: 12px/1.45 var(--nessa-font-mono, ui-monospace, monospace);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.asks {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+.asks li {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+.talks {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 260px;
+  gap: 2px;
+  padding: 12px 8px;
+  overflow: auto;
+}
+.row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: 1fr;
+  flex-shrink: 0;
+  gap: 2px 8px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: none;
+  text-align: start;
+}
+.row:hover {
+  background: var(--fill);
+}
+.row[aria-current] {
+  background: var(--fill-strong);
+}
+.unread {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--mine);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.talk {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  overflow: auto;
+}
+.talk header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 52px;
+  padding: 12px 20px;
+  background: var(--background, light-dark(#fff, #0e0e10));
+}
+.talk header h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.address {
+  flex-shrink: 0;
+}
+.back {
+  display: none;
+}
+.earlier {
+  flex-shrink: 0;
+  align-self: center;
+}
+.entries {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+  padding: 12px 20px 24px;
+}
+.entries li {
+  display: grid;
+  gap: 2px;
+  max-width: min(440px, 80%);
+}
+.entries b {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--soft);
+}
+.mine {
+  align-self: flex-end;
+  justify-items: end;
+}
+.theirs {
+  align-self: flex-start;
+  justify-items: start;
+}
+.bubble {
+  padding: 7px 12px;
+  border-radius: 16px;
+  background: var(--fill-strong);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.mine .bubble {
+  background: var(--mine);
+  color: #fff;
+}
+.reaction {
+  color: var(--soft);
+}
+@media (max-width: 620px) {
+  .talks {
+    flex: 1;
+  }
+  .talk,
+  .reading .talks {
+    display: none;
+  }
+  .reading .talk {
+    display: flex;
+  }
+  .back {
+    display: block;
+  }
+}

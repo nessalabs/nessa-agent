@@ -57,8 +57,8 @@ pub use chat_services::{ChatServices, Still, StillFuture, SERVICES_VIEW};
 pub(crate) use companions::Companions;
 pub use companions::{
     Companion, CompanionError, CompanionKey, CompanionOwner, CompanionViews, CompanionWords,
-    CompanionsFull, KeptCompanion, LentToolNames, PlacedCompanion, SetterSignIn, MAX_COMPANIONS,
-    MOST_BESIDE,
+    CompanionsFull, KeptCompanion, LendsEverywhere, LentToolNames, PlacedCompanion, SetterSignIn,
+    MAX_COMPANIONS, MOST_BESIDE,
 };
 mod drive_tools;
 mod environment;
@@ -349,7 +349,9 @@ pub use service::{
 };
 pub use service::{AwaitedReview, ChangePage, ListChange, ListChanges, ListScope, OpenRow};
 pub use service::{ChangesFailure, ConversationChanges};
-pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, SharedWork};
+pub use service::{
+    CommandStanding, LendsSteady, LinkOrgError, SharedRefusal, SharedUse, SharedWork,
+};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use service::{
     ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,

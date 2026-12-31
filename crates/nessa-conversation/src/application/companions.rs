@@ -30,7 +30,23 @@ pub trait CompanionViews: Send + Sync {
 
 pub trait LentToolNames: Send + Sync {
     fn command(&self) -> &str;
-    fn names<'a>(&'a self, standing: &'a [KeptCompanion]) -> ConversationFuture<'a, Vec<String>>;
+    fn everywhere<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+    ) -> ConversationFuture<'a, Vec<LendsEverywhere>>;
+    fn names<'a>(
+        &'a self,
+        standing: &'a [KeptCompanion],
+        everywhere: &'a [LendsEverywhere],
+    ) -> ConversationFuture<'a, Vec<String>>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LendsEverywhere {
+    pub app: ExtensionAppId,
+    pub principal: PrincipalId,
+    pub acts_for: PrincipalId,
+    pub organization: OrganizationId,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

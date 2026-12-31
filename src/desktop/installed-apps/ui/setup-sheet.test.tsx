@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, expect, it } from "vitest"
-import { closedSheet, sheetReducer } from "../model/setup-sheet"
+import { closedSheet, sheetReducer, type ToolLine } from "../model/setup-sheet"
 import { SetupSheet } from "./setup-sheet"
 
 let root: Root | undefined
@@ -41,7 +41,7 @@ it("spec_plugin_004 shows every critical permission in a card of its own", () =>
 })
 
 it("[LENT-001|test|shown-in-the-review] says what each tool does, however many there are", () => {
-  const shows = (tools: readonly { name: string; description: string }[]) => {
+  const shows = (tools: readonly ToolLine[]) => {
     act(() => root?.unmount())
     document.body.replaceChildren()
     const host = document.createElement("div")
@@ -64,11 +64,15 @@ it("[LENT-001|test|shown-in-the-review] says what each tool does, however many t
     )
   }
   expect(shows([])).toEqual([])
-  const one = shows([{ name: "tap", description: "Tap the screen" }])
+  const one = shows([{ name: "tap", description: "Tap the screen", everywhere: false }])
   expect(one).toHaveLength(1)
   expect(one[0]).toContain("Tap the screen")
   const names = ["tap", "type", "home", "swipe", "shake", "lock"]
-  const many = shows(names.map((name) => ({ name, description: `Do ${name}` })))
+  const many = shows(
+    names.map((name) => ({ name, description: `Do ${name}`, everywhere: true })),
+  )
   expect(many).toHaveLength(names.length)
   for (const [at, name] of names.entries()) expect(many[at]).toContain(`Do ${name}`)
+  expect(document.body.textContent).toContain("Every chat’s agent can")
+  expect(document.body.textContent).not.toContain("A chat’s agent can")
 })

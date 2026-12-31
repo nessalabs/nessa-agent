@@ -86,9 +86,12 @@ pub(super) fn wire_review(review: Review) -> PluginReview {
             .views
             .iter()
             .flat_map(AppView::tools)
-            .map(|tool| PluginTool {
+            .map(|tool| (tool, false))
+            .chain(review.tools.iter().map(|tool| (tool, true)))
+            .map(|(tool, everywhere)| PluginTool {
                 name: tool.name().to_owned(),
                 description: tool.description().to_owned(),
+                everywhere,
             })
             .collect(),
         trust: wire_trust(review.trust),

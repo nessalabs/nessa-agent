@@ -5,6 +5,7 @@ describe("appName", () => {
   it("reads an app id as a sentence-case name", () => {
     expect(appName("student-workspace")).toBe("Student workspace")
     expect(appName("notes")).toBe("Notes")
+    expect(appName("imessage")).toBe("iMessage")
     expect(appName("my_app.v2")).toBe("My app v2")
   })
 

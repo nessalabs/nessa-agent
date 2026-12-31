@@ -33,6 +33,9 @@ class FakeGrants implements GrantPort {
     this.opened.push(permission)
     return Promise.resolve(this.statuses[permission] ?? "not-applicable")
   }
+  close() {
+    return Promise.resolve()
+  }
   onView(handler: (view: GuideView | null) => void) {
     this.handler = handler
     return Promise.resolve(() => (this.handler = null))

@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react"
 import { agentCursor } from "./agent-cursor"
 import { commentBubble } from "./comment-bubble"
+import { textMessages } from "./text-messages"
 import type { DesktopIconComponent, DesktopIconFamily } from "./icon-contract"
 
 const microphone = (
@@ -368,6 +369,7 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M11.88 4.77 4.53 12.12a2.35 2.35 0 0 0 0 3.35 2.35 2.35 0 0 0 3.35 0L15.23 8.12M6.98 9.67h6.7" />
     </>,
   ),
+  textMessages,
   folderAdd: drawn(
     <>
       {folder}

@@ -61,6 +61,12 @@ pub(super) struct SendingState {
 }
 
 impl SendingState {
+    pub(in crate::application::service) fn share_grants(
+        &self,
+    ) -> Option<&Arc<dyn crate::application::ShareGrants>> {
+        self.note_authors.as_ref()
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         turn_origin_audit: Arc<dyn ConversationTurnOriginAudit>,

@@ -137,6 +137,34 @@ impl InstalledApps {
             .collect())
     }
 
+    pub async fn lend_everywhere(&self) -> Result<Vec<ExtensionAppId>, AppsError> {
+        let mut lending = Vec::new();
+        for one in self.installed().await? {
+            if one.tools.is_empty() {
+                continue;
+            }
+            let app = ExtensionAppId::new(one.app_id).map_err(|_| AppsError::StorageUnavailable)?;
+            match self.admits(&app).await {
+                Ok(()) => lending.push(app),
+                Err(AppsError::NotInstalled | AppsError::Blocked) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(lending)
+    }
+
+    pub async fn lent_everywhere_by(
+        &self,
+        apps: &[ExtensionAppId],
+    ) -> Result<Vec<Vec<LentTool>>, AppsError> {
+        let installed = self.installed().await?;
+        let tools = |app: &ExtensionAppId| {
+            let held = installed.iter().find(|one| one.app_id == app.as_str());
+            held.map(|one| one.tools.clone()).unwrap_or_default()
+        };
+        Ok(apps.iter().map(tools).collect())
+    }
+
     async fn with_records<T: Send + 'static>(
         &self,
         work: impl FnOnce(&mut dyn AppStore) -> Result<T, RecordsRefusal> + Send + 'static,

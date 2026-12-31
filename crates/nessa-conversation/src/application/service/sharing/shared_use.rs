@@ -645,6 +645,28 @@ impl ConversationService {
         Ok(())
     }
 
+    pub(in crate::application::service) fn shared_with_people(
+        &self,
+        record: &Conversation,
+    ) -> Result<bool, ConversationError> {
+        let Some(rows) = self.inner.sharing.share_rows.as_ref() else {
+            return Ok(true);
+        };
+        let id = record.id().to_string();
+        let reaching = rows.reaching(
+            record.organization(),
+            SharedResource {
+                kind: SharedKind::Conversation,
+                id: &id,
+            },
+        );
+        let now = self.inner.clock.unix_milliseconds();
+        let reaching = reaching.map_err(|_| ConversationError::Unavailable)?;
+        Ok(reaching
+            .iter()
+            .any(|row| row.ends_at_ms.is_none_or(|ends| now < ends)))
+    }
+
     async fn next_share_end(&self) -> Option<u64> {
         let rows = self.inner.sharing.share_rows.as_ref()?;
         let now = self.inner.clock.unix_milliseconds();
