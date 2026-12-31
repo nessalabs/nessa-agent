@@ -78,7 +78,7 @@ Sources:
   Tier: merge
 - **CHATVIEW-020** [test]: An agent can show a page it made only when the page is one of this chat's artifacts, is HTML and is at most 256 KiB. The card keeps the version that was newest when it was shown, reads exactly those bytes, and always says that the agent made it. A page that cannot be read says so and can be tried again.
 - **CHATVIEW-021**: A page shows in both windows and can only draw. It has no network, opens no link or window, moves no window elsewhere and sends nothing to the chat. One that takes the keyboard without being pressed gives it back at once, and one that keeps trying is closed and says so. It is drawn in the colours of the window, also when those change. The buttons that answer the agent are ours, under the page.
-  Required scenarios: page-shows-and-cannot-act
+  Required scenarios: page-shows-and-cannot-act, page-shows-and-cannot-act-webkit
   Tier: merge
 - **CHATVIEW-022** [test]: One page is live at a time in a window. Only the newest one in the chat opens by itself. Every other one is a small card with its name and Open, and its buttons for the agent come with the open page. An answered or ended one is a small card that runs nothing.
 

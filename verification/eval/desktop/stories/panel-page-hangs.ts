@@ -5,13 +5,14 @@ import { seedConversation, waitForTurn } from "../../turns/turns.ts"
 import { builtApp, PANEL } from "../native-app/built-app.ts"
 import { end, publish, say, writeFile } from "../steps/artifacts.ts"
 
+const HANGS_AFTER_MS = 1_500
 const HANGS = `<!doctype html><h1>Hangs</h1>
-<script>setTimeout(() => { for (;;) {} }, 1500)</script>`
+<script>setTimeout(() => { for (;;) {} }, ${HANGS_AFTER_MS})</script>`
 const TITLE = "Hanging page chat"
 const COMPOSER = '[role="textbox"][aria-label="Message"], textarea[aria-label="Message"]'
 const PANEL_PAGE = "tauri://localhost"
 const REPLACED = "replacing it"
-const LONGEST_MS = 12_000
+const LONGEST_MS = 10_000
 
 export default story(
   {
@@ -81,6 +82,7 @@ export default story(
         `document.querySelector('${COMPOSER}').focus();
          document.execCommand("insertText", false, "half a thought")`,
       )
+      const askedAt = world.clock.wallNow()
       await ask("show the page", [
         {
           do: "tool",
@@ -97,7 +99,6 @@ export default story(
         },
         say("There it is."),
       ])
-      const shownAt = world.clock.wallNow()
       await waitFor(
         () => app.output(),
         (said) => said.includes(REPLACED),
@@ -116,7 +117,7 @@ export default story(
         "the new panel to show the chat with the page that stopped",
       )
       next.close()
-      const tookMs = world.clock.wallNow() - shownAt
+      const tookMs = world.clock.wallNow() - askedAt - HANGS_AFTER_MS
       assert.match(back.typed, /half a thought/)
       assert.ok(tookMs < LONGEST_MS, `the panel was back after ${Math.round(tookMs)} ms`)
       assert.equal(app.output().split(REPLACED).length, 2, "the panel was replaced once")

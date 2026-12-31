@@ -51,8 +51,8 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-issues-core` | 1,609 | 10 | 195,969 |  |
 | `nessa-mcp-auth-core` | 2,948 | 24 | 371,792 |  |
 | `nessa-mcp-protocol` | 276 | 27 | 379,895 |  |
-| `nessa-panel-watch-core` | 287 | 1 | 87,937 |  |
-| `nessa-permission-grant-core` | 656 | 1 | 88,306 |  |
+| `nessa-panel-watch-core` | 289 | 1 | 87,939 |  |
+| `nessa-permission-grant-core` | 658 | 1 | 88,308 |  |
 | `nessa-product-values` | 2,086 | 50 | 524,479 |  |
 | `nessa-projection-core` | 2,179 | 32 | 448,704 |  |
 | `nessa-publish-core` | 367 | 4 | 74,002 |  |
@@ -236,10 +236,10 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `src/capture` | 4 |
 | `src/card` | 16 |
 | `src/clock` | 5 |
-| `src/composition` | 10 |
+| `src/composition` | 11 |
 | `src/contrast` | 1 |
 | `src/conversation` | 256 |
-| `src/desktop` | 2599 |
+| `src/desktop` | 2600 |
 | `src/diagnostics` | 6 |
 | `src/dictation` | 12 |
 | `src/env` | 5 |

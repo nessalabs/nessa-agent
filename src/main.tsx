@@ -28,6 +28,7 @@ import { sandboxFor } from "./desktop/widgets/app/adapters/dom/sandbox-origin"
 import { agentPageFrame } from "./desktop/widgets/app/ui/agent-page-frame"
 import { startPanelPages } from "./composition/panel-pages"
 import { BrowserApplication } from "./composition/browser"
+import { pageReads } from "./composition/page-reads"
 import {
   hasNativeHost,
   installMenuShortcuts,
@@ -120,8 +121,7 @@ const pagesWith = (live: LivePage): AgentPages | undefined =>
   sandbox && {
     live,
     Frame: agentPageFrame(sandbox),
-    read: ({ artifactId }, file, signal) =>
-      dependencies.conversation.readArtifactFile(artifactId, file, signal),
+    read: pageReads(dependencies.conversation),
   }
 
 async function pagesOf(): Promise<AgentPages | undefined> {
@@ -168,7 +168,7 @@ void Promise.all([
     <AgentPagesProvider value={pages}>
       {!hasNativeHost() && environment.conversation.backend === "local" ? (
         <ClipboardProvider write={writeClipboardText}>
-          <BrowserApplication environment={environment} />
+          <BrowserApplication environment={environment} pages={pages} />
         </ClipboardProvider>
       ) : (
         panel

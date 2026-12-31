@@ -200,6 +200,7 @@ it("still gives the words back when the host answers late, beside those typed si
   const live = await startPanelPages(old.store, old.edits)
   live.open("a")
   await soon()
+  old.edits.type(view, "Ten minutes late.")
   old.store.dispatch(setDraft({ draft: textContent("half a thought") }))
   await soon()
   const copy = kept.at(-1)?.copy
@@ -211,6 +212,8 @@ it("still gives the words back when the host answers late, beside those typed si
   await vi.advanceTimersByTimeAsync(2_000)
   await started
   next.store.dispatch(setDraft({ draft: textContent("typed since") }))
+  next.edits.type(view, "Never mind.")
+  next.edits.putBack(view)
   expect(host.isBack).not.toHaveBeenCalled()
   answer({ window: 2, copy, stopped: [] })
   await vi.advanceTimersByTimeAsync(10)
@@ -218,6 +221,7 @@ it("still gives the words back when the host answers late, beside those typed si
     .getState()
     .conversation.conversations.map(({ draft }) => draft)
   expect(drafts).toEqual([textContent("half a thought"), textContent("typed since")])
+  expect(next.edits.of(view.viewId)).toBeUndefined()
   expect(host.isBack).toHaveBeenCalledWith(2)
 })
 

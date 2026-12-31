@@ -192,15 +192,19 @@ export function restoreHeldWork(current: LocalTabs, held: HeldWork): LocalTabs {
     const known = new Set(
       same?.turns.map((turn) => (turn.from === "user" ? turn.turnId : undefined)),
     )
+    const draft = content(chat.draft)
     const next: Conversation = {
       ...(same ?? conversation(taken.id)),
       ...(same?.titleEdited ? {} : { title: chat.title, titleEdited: chat.titleEdited }),
       ...(chat.selection && !same?.selection ? { selection: chat.selection } : {}),
-      ...(chat.conversationId === undefined
+      ...(same || chat.conversationId === undefined
         ? {}
         : { serverConversationId: chat.conversationId, serverReady: chat.isReady }),
-      draft: joined(content(chat.draft), same?.draft ?? []),
-      ...(chat.draftFrom === undefined ? {} : { draftTurn: turns[chat.draftFrom]?.id }),
+      draft: joined(draft, same?.draft ?? []),
+      ...(same && draft.length > 0 ? { draftReset: (same.draftReset ?? 0) + 1 } : {}),
+      ...(chat.draftFrom === undefined || same?.draftTurn
+        ? {}
+        : { draftTurn: turns[chat.draftFrom]?.id }),
       ...(chat.wasLeaving ? { error: notSent } : {}),
       ...(chat.lost > 0 ? { error: lostWords(chat.lost) } : {}),
       turns: [

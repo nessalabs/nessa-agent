@@ -170,6 +170,8 @@ it("puts late words beside what the person has begun since (PANELWATCH-002)", ()
         ...conversation("c0"),
         title: "Named since",
         titleEdited: true,
+        serverReady: true,
+        draftReset: 3,
         serverConversationId: server,
         draft: textContent("typed since"),
         turns: [sent("t1", "delivered")],
@@ -183,7 +185,12 @@ it("puts late words beside what the person has begun since (PANELWATCH-002)", ()
   const words = back.conversations.map(({ draft }) => contentText(draft))
   expect(words).toEqual(["half a thought\n\ntyped since", "a second one", "a new chat"])
   expect(back.activeId).toBe("c0")
-  expect(back.conversations[0]).toMatchObject({ title: "Named since", titleEdited: true })
+  expect(back.conversations[0]).toMatchObject({
+    title: "Named since",
+    titleEdited: true,
+    serverReady: true,
+    draftReset: 4,
+  })
   expect(
     back.conversations[0]?.turns.map((turn) => turn.from === "user" && turn.turnId),
   ).toEqual(["turn-t1", "turn-t2"])
