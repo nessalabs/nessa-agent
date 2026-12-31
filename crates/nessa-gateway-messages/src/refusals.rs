@@ -1,5 +1,6 @@
 use nessa_contract_machines::methods::{
-    MessagesFindPeopleError, MessagesGetAccessError, MessagesListError, MessagesListTalksError,
+    MessagesFindPeopleError, MessagesGetAccessError, MessagesGetPersonError, MessagesListError,
+    MessagesListTalksError,
 };
 use nessa_contract_machines::shapes::{MessagesFailedDetails, MessagesNotReadyDetails};
 use nessa_gateway_frame::Refused;
@@ -49,6 +50,7 @@ macro_rules! refuses {
 
 refuses! {
     MessagesFindPeopleError {} odd { Why::NobodyFound | Why::NoSuchMessage };
+    MessagesGetPersonError {} odd { Why::NobodyFound | Why::NoSuchMessage };
     MessagesListTalksError {} odd { Why::NobodyFound | Why::NoSuchMessage };
     MessagesListError { MessagesNobodyFound } odd { Why::NoSuchMessage };
 }

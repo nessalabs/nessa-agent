@@ -1,8 +1,8 @@
-use nessa_messages::{From, Library, Missing, ReactionKind, Refused, Time, Which};
+use nessa_messages::{From, Library, Missing, PictureKind, ReactionKind, Refused, Time, Which};
 use nessa_messages_apple::OnThisMac;
 
 mod support;
-use support::{contact, email, phone, Mac, Said};
+use support::{contact, email, phone, picture, Mac, Said};
 
 struct Known {
     mac: Mac,
@@ -421,4 +421,91 @@ fn spec_messages_011_reading_leaves_messages_and_contacts_as_they_were() {
     known.read().chats(false, 5).unwrap();
     known.read().people("mia", 5).unwrap();
     assert_eq!(std::fs::read(&database).unwrap(), before);
+}
+
+#[test]
+fn spec_messages_018_a_number_has_a_name_and_a_picture() {
+    const JPEG: &[u8] = b"\xff\xd8\xffmia";
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\nsam";
+    let mac = Mac::new();
+    let book = mac.book(None);
+    let person = |name: &str, number: &str, kept: &[u8]| {
+        let person = contact(&book, name, "Lee", None);
+        phone(&book, person, number);
+        picture(&book, person, kept);
+    };
+    let apart = "0F4C9A3E-7D52-4B1A-9C61-2E8D5A7B3C10";
+    let folder = mac
+        .home()
+        .join("Library/Application Support/AddressBook/.AddressBook-v22_SUPPORT/_EXTERNAL_DATA");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(apart), PNG).unwrap();
+    std::fs::write(mac.home().join("secret"), PNG).unwrap();
+    let large = [&[1], JPEG, &vec![0; 256 * 1024][..]].concat();
+    person("Mia", "604 555 0101", &[&[1], JPEG].concat());
+    person(
+        "Sam",
+        "604 555 0102",
+        &[&[2], apart.as_bytes(), &[0]].concat(),
+    );
+    person(
+        "Ana",
+        "604 555 0103",
+        &[&[2], &b"../../../../../secret"[..]].concat(),
+    );
+    person("Bo", "604 555 0104", b"\x01<svg>");
+    person("Cy", "604 555 0105", &large);
+    person("Di", "604 555 0106", &[&[1], JPEG].concat());
+    person("Ed", "604 555 0106", &[&[1], JPEG].concat());
+    let library = OnThisMac::new(mac.home());
+    let behind = |number: &str| {
+        let behind = library.behind(number).unwrap();
+        let kind = behind.picture.map(|picture| (picture.kind, picture.bytes));
+        (behind.names.join(", "), kind)
+    };
+    let jpeg = Some((PictureKind::Jpeg, JPEG.to_vec()));
+    assert_eq!(behind("+16045550101"), ("Mia Lee".to_owned(), jpeg));
+    let png = Some((PictureKind::Png, PNG.to_vec()));
+    assert_eq!(behind("+16045550102"), ("Sam Lee".to_owned(), png));
+    for (number, name) in [
+        ("+16045550103", "Ana Lee"),
+        ("+16045550104", "Bo Lee"),
+        ("+16045550105", "Cy Lee"),
+        ("+16045550106", "Di Lee, Ed Lee"),
+        ("+16045550107", ""),
+    ] {
+        assert_eq!(behind(number), (name.to_owned(), None));
+    }
+}
+
+#[test]
+fn spec_messages_018_somebody_saved_without_a_name_is_told_by_the_number() {
+    const JPEG: &[u8] = b"\xff\xd8\xffmia";
+    let known = known();
+    let book = known.mac.book(Some("B2"));
+    let unnamed = contact(&book, "", "", None);
+    phone(&book, unnamed, "604 555 0177");
+    picture(&book, unnamed, &[&[1], JPEG].concat());
+    let library = OnThisMac::new(known.mac.home());
+    let behind = library.behind("+16045550177").unwrap();
+    assert_eq!(behind.names, ["+16045550177"]);
+    assert_eq!(behind.picture.unwrap().bytes, JPEG);
+    assert!(library.people("0177", 20).unwrap().0.is_empty());
+}
+
+#[test]
+fn spec_messages_018_contacts_that_cannot_be_read_are_not_an_empty_answer() {
+    let mac = Mac::new();
+    let book = mac.book(None);
+    let person = contact(&book, "Mia", "Lee", None);
+    phone(&book, person, "604 555 0101");
+    let library = OnThisMac::new(mac.home());
+    assert_eq!(library.behind("+16045550101").unwrap().names, ["Mia Lee"]);
+    let other = mac.book(Some("B1"));
+    other.execute_batch("drop table ZABCDRECORD").unwrap();
+    assert!(matches!(
+        library.behind("+16045550101"),
+        Err(Refused::Failed(_))
+    ));
+    assert!(library.chats(false, 5).is_ok());
 }

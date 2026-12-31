@@ -155,6 +155,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "computeJobs.stop": 150_000 + travelMs,
     "messages.getAccess": 30_000 + travelMs,
     "messages.findPeople": 30_000 + travelMs,
+    "messages.getPerson": 30_000 + travelMs,
     "messages.listTalks": 30_000 + travelMs,
     "messages.list": 30_000 + travelMs,
     "simulators.list": 65_000 + travelMs,

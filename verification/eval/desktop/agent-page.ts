@@ -123,8 +123,18 @@ export async function pageShowsAndCannotAct(
       const at = page.url()
       await inside(page).locator("#count").click({ timeout: STEP_MS })
       await reads(page, "#count", /^1$/)
+      assert.deepEqual(errors, [])
       await inside(page).locator("#leave").click({ timeout: STEP_MS })
       await reads(page, "#tried", /kept stayed/)
+      if (engine === "webkit" && page === panel) {
+        await waitFor(
+          () => Promise.resolve(errors.length),
+          (count) => count === 1,
+          abort,
+          "WebKit to report the one refused attempt to leave the app",
+        )
+        errors.length = 0
+      }
       await inside(page).locator("#link").click({ timeout: STEP_MS })
       await reads(page, "#count", /^1$/)
       assert.equal(page.url(), at)

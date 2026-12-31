@@ -61,6 +61,12 @@ pub struct MessageDraft {
         deserialize_with = "supplied",
         skip_serializing_if = "Option::is_none"
     )]
+    pub address: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub subject: Option<String>,
     pub text: String,
 }
@@ -357,13 +363,18 @@ fn paragraphs(text: &str, most: usize) -> Option<String> {
     .then(|| text.to_owned())
 }
 
+fn maybe(text: Option<String>) -> Option<Option<String>> {
+    match text {
+        Some(text) => line(&text, MAX_VIEW_LINE_CHARS).map(Some),
+        None => Some(None),
+    }
+}
+
 fn draft(draft: MessageDraft) -> Option<MessageDraft> {
     Some(MessageDraft {
         to: line(&draft.to, MAX_VIEW_LINE_CHARS)?,
-        subject: match draft.subject {
-            Some(subject) => Some(line(&subject, MAX_VIEW_LINE_CHARS)?),
-            None => None,
-        },
+        address: maybe(draft.address)?,
+        subject: maybe(draft.subject)?,
         text: paragraphs(&draft.text, MAX_VIEW_TEXT_CHARS)?,
     })
 }

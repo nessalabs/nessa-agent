@@ -14,6 +14,7 @@ nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 async-trait = "0.1"
+base64 = "0.22"
 serde = "1"
 tracing = "0.1"
 

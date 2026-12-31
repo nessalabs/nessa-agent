@@ -190,6 +190,10 @@ export {
   type PageLeft,
   type PageReader,
 } from "./ui/use-live-page"
+export { PeopleProvider } from "./ui/use-recipient"
+export { createPeople, type People } from "./application/people"
+export type { KnownPerson } from "./model/recipient"
+export { readPerson } from "./adapters/gateway/person"
 export { PullChecksProvider, type ReadsPullChecks } from "./ui/pull-checks-card"
 export { createPullChecks, type PullChecks } from "./application/pull-checks"
 export { readPull } from "./adapters/gateway/pull-checks"

@@ -35,7 +35,10 @@ export async function openPageChat(
   )
   const title = "Page chat"
   await client.sessions.rename({ sessionId: conversationId, title })
-  const hostWindow = await people.owner.window(engine, { host: "desktop" })
+  const hostWindow = await people.owner.window(engine, {
+    host: "desktop",
+    keepsPagePolicy: true,
+  })
   const window = hostWindow.page
   await openChat(window, conversationId)
   const { panel, errors } = await openPanel(window, world.gateway, title)

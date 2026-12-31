@@ -1486,6 +1486,13 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     errors: ["messages_failed", "messages_not_ready"],
     answeredWithin: { ms: 30000 },
   },
+  "messages.getPerson": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["messages_failed", "messages_not_ready"],
+    answeredWithin: { ms: 30000 },
+  },
   "messages.listTalks": {
     changes: false,
     repeat: "safe",

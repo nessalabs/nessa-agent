@@ -79,3 +79,5 @@ export function followByReading(
   }
 }
 export { createPullChecks } from "./application/pull-checks"
+export { readPerson } from "./adapters/gateway/person"
+export { createPeople } from "./application/people"

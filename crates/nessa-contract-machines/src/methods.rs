@@ -173,6 +173,7 @@ pub mod names {
     pub const SIMULATORS_CANCEL_INSTALL: &str = "simulators.cancelInstall";
     pub const MESSAGES_GET_ACCESS: &str = "messages.getAccess";
     pub const MESSAGES_FIND_PEOPLE: &str = "messages.findPeople";
+    pub const MESSAGES_GET_PERSON: &str = "messages.getPerson";
     pub const MESSAGES_LIST_TALKS: &str = "messages.listTalks";
     pub const MESSAGES_LIST: &str = "messages.list";
     pub const ALL: &[&str] = &[
@@ -342,6 +343,7 @@ pub mod names {
         SIMULATORS_CANCEL_INSTALL,
         MESSAGES_GET_ACCESS,
         MESSAGES_FIND_PEOPLE,
+        MESSAGES_GET_PERSON,
         MESSAGES_LIST_TALKS,
         MESSAGES_LIST,
     ];
@@ -3459,6 +3461,26 @@ impl ErrorCode for MessagesFindPeopleError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MessagesGetPersonError {
+    MessagesFailed(shapes::MessagesFailedDetails),
+    MessagesNotReady(shapes::MessagesNotReadyDetails),
+}
+impl ErrorCode for MessagesGetPersonError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::MessagesFailed(_) => "messages_failed",
+            Self::MessagesNotReady(_) => "messages_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::MessagesFailed(details) => Some(json!(details)),
+            Self::MessagesNotReady(details) => Some(json!(details)),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessagesListTalksError {
     MessagesFailed(shapes::MessagesFailedDetails),
     MessagesNotReady(shapes::MessagesNotReadyDetails),
@@ -5325,6 +5347,17 @@ impl Method for MessagesFindPeople {
     type Params = shapes::MessagesFindPeopleParams;
     type Answer = shapes::MessagePeople;
     type Error = MessagesFindPeopleError;
+}
+pub struct MessagesGetPerson;
+impl Method for MessagesGetPerson {
+    const NAME: &'static str = names::MESSAGES_GET_PERSON;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("messages.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(30000));
+    type Params = shapes::MessagesGetPersonParams;
+    type Answer = shapes::MessageContact;
+    type Error = MessagesGetPersonError;
 }
 pub struct MessagesListTalks;
 impl Method for MessagesListTalks {

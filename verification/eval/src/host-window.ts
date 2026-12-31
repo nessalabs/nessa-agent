@@ -1,5 +1,7 @@
 import { resolve } from "node:path"
-import type { Page } from "playwright"
+import type { Page, Route } from "playwright"
+import desktopApp from "../../../src-tauri/tauri.conf.json" with { type: "json" }
+import panelApp from "../../../src-tauri/panel/tauri.conf.json" with { type: "json" }
 import zoom from "../../../src/host/window-zoom.json" with { type: "json" }
 import type { AppFolderPick, DesktopHost, HostAsks } from "./api.ts"
 import { repoRoot } from "./capabilities.ts"
@@ -28,12 +30,31 @@ export async function serveAppSandbox(page: Page): Promise<void> {
   }, SANDBOX_PROXY)
 }
 
+function framesAllowedBy(page: string): string {
+  const { csp } = (page === HOST_PAGE ? desktopApp : panelApp).app.security
+  const frames = csp.split(";").find((each) => each.trim().startsWith("frame-src "))
+  if (!frames) throw new Error(`the desktop app's policy for ${page} allows no frame`)
+  return frames.trim()
+}
+
+async function serveWithAppPolicy(route: Route): Promise<void> {
+  const response = await route.fetch()
+  const headers = { ...response.headers() }
+  const csp = headers["content-security-policy"]
+  if (!csp) throw new Error(`${route.request().url()} is served without a policy`)
+  headers["content-security-policy"] =
+    `${csp.replace("connect-src ", "connect-src http://127.0.0.1:* ws://127.0.0.1:* ")}; ` +
+    framesAllowedBy(new URL(route.request().url()).pathname)
+  await route.fulfill({ response, headers })
+}
+
 export async function openHostPage(
   page: Page,
   options: {
     readonly url: string
     readonly credential: string
     readonly engine?: "chromium" | "webkit"
+    readonly keepsPagePolicy?: boolean
   },
 ): Promise<void> {
   await serveAppSandbox(page)
@@ -43,20 +64,12 @@ export async function openHostPage(
     notices: true,
     zoomSteps: zoom.steps,
   })
-  if (options.engine === "webkit") {
-    await page.route(`${options.url}${HOST_PAGE}`, async (route) => {
-      const response = await route.fetch()
-      const headers = { ...response.headers() }
-      const csp = headers["content-security-policy"]
-      if (csp) {
-        headers["content-security-policy"] = csp.replace(
-          "connect-src ",
-          "connect-src http://127.0.0.1:* ws://127.0.0.1:* ",
-        )
-      }
-      await route.fulfill({ response, headers })
-    })
-  }
+  if (options.keepsPagePolicy) {
+    await page.context().route(`${options.url}/*.html`, serveWithAppPolicy)
+    if (options.engine !== "webkit")
+      await page.context().grantPermissions(["local-network-access"])
+  } else if (options.engine === "webkit")
+    await page.route(`${options.url}${HOST_PAGE}`, serveWithAppPolicy)
   await page.goto(`${options.url}${HOST_PAGE}`, {
     waitUntil: "domcontentloaded",
     timeout: 60_000,

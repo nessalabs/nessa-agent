@@ -50,7 +50,6 @@ function aMac() {
     client: {
       messages: {
         getAccess: () => answer(() => mac.access),
-        findPeople: () => answer(() => ({ items: [], complete: true })),
         listTalks: () =>
           answer(() => ({ items: [talk("mia"), talk("sam")], complete: true })),
         list: async (asked = {}) => {

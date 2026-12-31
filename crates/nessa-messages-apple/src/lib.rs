@@ -3,5 +3,6 @@
 mod body;
 mod contacts;
 mod messages;
+mod picture;
 
 pub use messages::OnThisMac;

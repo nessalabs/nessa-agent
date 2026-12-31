@@ -1203,6 +1203,12 @@
       "permission": "messages.manage",
       "right": "messages.read.everywhere"
     },
+    "messages.getPerson": {
+      "area": "machines",
+      "client": "messages.getPerson",
+      "permission": "messages.manage",
+      "right": "messages.read.everywhere"
+    },
     "messages.listTalks": {
       "area": "machines",
       "client": "messages.listTalks",

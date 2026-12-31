@@ -108,11 +108,13 @@ import type {
   MachineFoldersSearchParams,
   MachineFoldersSearchResult,
   MachinesGetOverviewResult,
+  MessageContact,
   MessageEntries,
   MessagePeople,
   MessageTalks,
   MessagesAccess,
   MessagesFindPeopleParams,
+  MessagesGetPersonParams,
   MessagesListParams,
   MessagesListTalksParams,
   ModelAccountChangeResult,
@@ -1552,6 +1554,11 @@ export interface AreaMethods {
     result: MessagePeople
     errors: "messages_failed" | "messages_not_ready"
   }
+  "messages.getPerson": {
+    params: MessagesGetPersonParams
+    result: MessageContact
+    errors: "messages_failed" | "messages_not_ready"
+  }
   "messages.listTalks": {
     params: MessagesListTalksParams
     result: MessageTalks
@@ -1731,6 +1738,7 @@ export const areaMethodNames = {
   SimulatorsCancelInstall: "simulators.cancelInstall",
   MessagesGetAccess: "messages.getAccess",
   MessagesFindPeople: "messages.findPeople",
+  MessagesGetPerson: "messages.getPerson",
   MessagesListTalks: "messages.listTalks",
   MessagesList: "messages.list",
 } as const
@@ -1901,6 +1909,7 @@ export const areaReadyMethods = [
   "simulators.cancelInstall",
   "messages.getAccess",
   "messages.findPeople",
+  "messages.getPerson",
   "messages.listTalks",
   "messages.list",
 ] as const
@@ -2071,6 +2080,7 @@ export const areaMethodGrants = {
   "simulators.cancelInstall": "simulators.manage",
   "messages.getAccess": "messages.manage",
   "messages.findPeople": "messages.manage",
+  "messages.getPerson": "messages.manage",
   "messages.listTalks": "messages.manage",
   "messages.list": "messages.manage",
 } as const

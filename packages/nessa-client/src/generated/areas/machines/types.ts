@@ -3441,6 +3441,31 @@ export interface MessagesFindPeopleParams {
   /** How many people at most. 20 when left out. */
   limit?: number
 }
+/** A kind of picture. */
+export const MessagePictureKind = { Jpeg: "jpeg", Png: "png" } as const
+export type MessagePictureKind =
+  (typeof MessagePictureKind)[keyof typeof MessagePictureKind]
+/** A small picture of a person in Contacts. */
+export interface MessagePicture {
+  /** What kind of picture it is. */
+  kind: MessagePictureKind
+  /** The picture in base64. At most 256 KiB before that. */
+  data: string
+}
+/** Whom Contacts has behind a number or address (messages.getPerson). */
+export interface MessageContact {
+  /** Their name. Empty when Contacts does not have it, and more than one when several people share it. At most 5. */
+  names: string[]
+  /** False when more people share it than are named. */
+  complete: boolean
+  /** Their picture. There when it is one person who has one. */
+  picture?: MessagePicture
+}
+/** Whose number or address it is (messages.getPerson). */
+export interface MessagesGetPersonParams {
+  /** A phone number, however it is written, or an email address. */
+  address: string
+}
 /** Someone in a talk. */
 export interface MessageMember {
   /** Their number or address in Messages. */

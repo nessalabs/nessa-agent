@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use nessa_messages::{Chat, Library, Message, Missing, Part, Person, Refused, Which};
+use nessa_messages::{Behind, Chat, Library, Message, Missing, Part, Person, Refused, Which};
 
 use super::{Answer, Ask, MOST_ANSWERED};
 
@@ -95,6 +95,14 @@ impl Library for ByHelper {
         let words = words.to_owned();
         match self.ask(&Ask::People { words, most }) {
             Ok(Answer::People(people)) => people,
+            other => odd(other),
+        }
+    }
+
+    fn behind(&self, address: &str) -> Result<Behind, Refused> {
+        let address = address.to_owned();
+        match self.ask(&Ask::Behind { address }) {
+            Ok(Answer::Behind(behind)) => behind,
             other => odd(other),
         }
     }

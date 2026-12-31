@@ -32,12 +32,38 @@
   min-width: 0;
 }
 
+.agent-view-face {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  align-items: center;
+  max-height: 38px;
+}
+
+.agent-view-to > .agent-view-face {
+  max-height: 36px;
+}
+
+.agent-view-tile > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .agent-view-name {
   display: flex;
   flex-direction: column;
   min-width: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.agent-view-person {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .agent-view-subject {
@@ -168,6 +194,7 @@
 }
 
 .agent-view-tile {
+  overflow: hidden;
   width: 28px;
   height: 28px;
   font-size: 13px;

@@ -128,6 +128,7 @@ export type AreaShapeName =
   | "MachinePlaceKind"
   | "MachinesGetOverviewResult"
   | "MessageAddress"
+  | "MessageContact"
   | "MessageEntries"
   | "MessageEntry"
   | "MessageFile"
@@ -135,6 +136,8 @@ export type AreaShapeName =
   | "MessageMoment"
   | "MessagePeople"
   | "MessagePerson"
+  | "MessagePicture"
+  | "MessagePictureKind"
   | "MessageReaction"
   | "MessageReactionKind"
   | "MessageTalk"
@@ -468,6 +471,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"hub":{"$ref":"DeviceMachine"},"listening":{"type":["string"],"maxLength":64}}}',
   MessageAddress:
     '{"type":["object"],"additionalProperties":false,"properties":{"address":{"type":["string"],"maxLength":320},"label":{"type":["string"],"maxLength":128}},"required":["address"]}',
+  MessageContact:
+    '{"type":["object"],"additionalProperties":false,"properties":{"names":{"type":["array"],"items":{"type":["string"],"maxLength":512},"maxItems":5},"complete":{"type":["boolean"]},"picture":{"$ref":"MessagePicture"}},"required":["names","complete"]}',
   MessageEntries:
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"MessageEntry"},"maxItems":200},"next":{"type":["string"],"maxLength":128}},"required":["items"]}',
   MessageEntry:
@@ -482,6 +487,9 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"items":{"$ref":"MessagePerson"},"maxItems":200},"complete":{"type":["boolean"]}},"required":["items","complete"]}',
   MessagePerson:
     '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"maxLength":512},"addresses":{"type":["array"],"items":{"$ref":"MessageAddress"},"maxItems":50},"last":{"$ref":"MessageMoment"},"moreAddresses":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["name","addresses"]}',
+  MessagePicture:
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"MessagePictureKind"},"data":{"type":["string"],"maxLength":349528}},"required":["kind","data"]}',
+  MessagePictureKind: '{"type":["string"],"enum":["jpeg","png"]}',
   MessageReaction:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"MessageReactionKind"},"emoji":{"type":["string"],"maxLength":64},"to":{"type":["string"],"maxLength":128}},"required":["kind","to"]}',
   MessageReactionKind:
@@ -833,6 +841,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "simulators.cancelInstall": ["EmptyResult"],
   "messages.getAccess": ["MessagesAccess"],
   "messages.findPeople": ["MessagePeople"],
+  "messages.getPerson": ["MessageContact"],
   "messages.listTalks": ["MessageTalks"],
   "messages.list": ["MessageEntries"],
 }

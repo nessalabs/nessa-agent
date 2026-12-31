@@ -1,7 +1,7 @@
 import { FOLLOW_RETRY_MS, gatewayEffects } from "../conversation/adapters/gateway/effects"
 import { gatewayKeptPages } from "../conversation/adapters/gateway/kept-pages"
 import { panelPullPlace } from "./pull-place"
-import { createPullChecks } from "../conversation"
+import { createPeople, createPullChecks, readPerson } from "../conversation"
 import { monotonicElapsed } from "../clock"
 import { followAgentChoices } from "../panel/adapters/agent-choices"
 import { createAttachmentResources } from "../panel/adapters/attachment-resources"
@@ -14,7 +14,7 @@ import type { CredentialSource, GatewayEndpointSource } from "@nessa/client/inte
 import { loadEnvironment, type Environment } from "../env/environment"
 import { scenarioEffects } from "../conversation/adapters/scenario/effects"
 import { monotonicWallClock } from "../conversation/adapters/browser/wall-clock"
-import { createSessionHandle } from "../session/adapters/client/handle"
+import { createSessionHandle, type PanelSession } from "../session/adapters/client/handle"
 import {
   connectDevSession,
   type ConnectDevSessionDeps,
@@ -88,6 +88,18 @@ export function createDependencies(
     neverListed,
     retryAfter,
   )
+  const connected = () =>
+    new Promise<PanelSession>((resolve) => {
+      const adopted = () => {
+        const client = session.get()
+        if (client) resolve(client)
+        return client !== null
+      }
+      if (adopted()) return
+      const stop = session.subscribe(() => {
+        if (adopted()) stop()
+      })
+    })
   const followAgain = () =>
     new Promise<void>((resolve) => setTimeout(resolve, FOLLOW_RETRY_MS))
   return {
@@ -95,6 +107,7 @@ export function createDependencies(
       checks: createPullChecks({ elapsed: monotonicElapsed(), after: retryAfter }),
       placeOf: panelPullPlace(() => session.get()),
     },
+    people: createPeople(async (address) => readPerson(await connected(), address)),
     keptPages: gatewayKeptPages(() => session.get(), followAgain),
     followConversationChoices: followAgentChoices(
       () => session.get(),

@@ -5,7 +5,12 @@ import type { Weather } from "./weather"
 
 export type AgentViewAction = { id: string; label: string; answer: string }
 
-export type MessageDraft = { to: string; subject?: string; text: string }
+export type MessageDraft = {
+  to: string
+  address?: string
+  subject?: string
+  text: string
+}
 
 export type KeyAsk = { name: string; service: string; why: string }
 
