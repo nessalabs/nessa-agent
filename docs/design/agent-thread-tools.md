@@ -85,9 +85,11 @@ says its `origin` (`person`, `grant`, `agent`, `resumed`, `continued`, `event`,
 origin the chain starts at.
 
 `show_view {kind, message, actions, fallback}` puts a small card in the chat:
-today a message the agent wrote for somebody, with up to three buttons. The
-answer gives `viewId` and `revision`; passing them back as `viewId` and
-`ifRevision` changes the card, or ends it with `end: true`. A card on another
+today a message the agent wrote for somebody, with one to three buttons. One
+without a button is refused, since the person could not answer it. The answer
+gives `buttons`, the labels on the card, with `viewId` and `revision`; passing
+those two back as `viewId` and `ifRevision` changes the card, or ends it with
+`end: true`. A card on another
 revision answers `view_changed:N`, with the revision it is at. Cedar's `view.show` admits a turn of the
 owner's agents on their own live conversation, as it does for `update_plan`.
 Pressing a button sends that button's `answer` as the person's next message,

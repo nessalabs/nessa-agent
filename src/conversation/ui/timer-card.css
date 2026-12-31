@@ -1,7 +1,67 @@
 .timer-card {
   position: relative;
   width: 100%;
-  max-width: 26rem;
+  max-width: 21rem;
+}
+
+.timer-card > [data-slot="mini-view"] {
+  min-height: 56px;
+  gap: 8px;
+  padding: 8px 16px 8px 10px;
+  border-radius: 28px;
+}
+
+.timer-card [data-slot="mini-view-note"] {
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 28px;
+}
+
+.timer-card [data-slot="mini-view-note-title"] {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.timer-card [data-slot="mini-view-note-detail"] {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.timer-card [data-slot="mini-view-tile"] {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+}
+
+.timer-card [data-slot="mini-view-tile"] svg {
+  width: 18px;
+  height: 18px;
+}
+
+.timer-card [data-slot="mini-view-note"] > button {
+  height: 30px;
+  padding-inline: 12px;
+}
+
+.timer-card [data-slot="mini-view"] > button,
+.timer-card [data-paired-actions] > button {
+  height: 36px;
+  font-size: 13px;
+}
+
+.timer-card [data-paired-actions] > button,
+.timer-card-rung > button:last-child {
+  width: 36px;
+}
+
+.timer-card [data-paired-actions] svg,
+.timer-card-rung > button:last-child svg {
+  width: 16px;
+  height: 16px;
+}
+
+.timer-card-left [data-slot="stat-value"] {
+  font-size: 26px;
 }
 
 .timer-card-controls {
@@ -19,18 +79,8 @@
   max-width: 100%;
 }
 
-.timer-card-long [data-slot="stat-value"] {
-  font-size: 2.2em;
-}
-
 .timer-card-rung {
-  padding-inline-end: 16px;
-}
-
-.timer-card-bell {
-  width: 52px;
-  height: 52px;
-  border-radius: 999px;
+  padding-inline-end: 10px;
 }
 
 .timer-card-words {

@@ -76,6 +76,7 @@ Sources:
 - **CHATVIEW-019**: The gateway takes changed words only on a press of a message card and within that card's limits, saves them with the press, and gives them to the agent beside the button's answer.
   Required scenarios: edited-message-reaches-the-agent
   Tier: merge
+- **CHATVIEW-020** [test]: An agent cannot show a message card without a button, and the answer to its call names the buttons the card has, so it never speaks of one that is not there.
 
 ## Plan
 

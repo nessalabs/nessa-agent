@@ -126,3 +126,24 @@ fn no_published_field_may_be_null_or_unknown() {
         assert!(checked(shape).is_err());
     }
 }
+
+#[test]
+fn spec_chatview_020_a_message_without_a_button_is_refused() {
+    let mut none = draft();
+    none.as_object_mut().unwrap().remove("actions");
+    let change = json!({"viewId": VIEW, "ifRevision": 2, "actions": []});
+    for arguments in [none, with(json!({"actions": []})), with(change)] {
+        assert_eq!(checked(arguments).err().as_deref(), Some(NO_BUTTONS));
+    }
+}
+
+#[test]
+fn spec_chatview_020_the_answer_names_the_buttons_on_the_card() {
+    let two = with(json!({"actions": [
+        {"id": "send", "label": " Send ", "answer": "Send it."},
+        {"id": "drop", "label": "Don’t send", "answer": "Don’t send it."},
+    ]}));
+    assert_eq!(buttons_of(&checked(two).unwrap()), ["Send", "Don’t send"]);
+    let end = json!({"viewId": VIEW, "ifRevision": 3, "end": true});
+    assert!(buttons_of(&checked(end).unwrap()).is_empty());
+}

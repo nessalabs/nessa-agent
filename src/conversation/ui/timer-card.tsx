@@ -20,7 +20,6 @@ import {
 } from "../model/view-timer"
 import "./timer-card.css"
 
-const TEN_HOURS_MS = 36_000_000
 const FAILED = "That didn’t reach Nessa. Try again."
 
 const hourMinute = new Intl.DateTimeFormat(undefined, {
@@ -69,11 +68,7 @@ function GoingTimer({
       </span>
       <Stat
         size="lg"
-        className={
-          clock.lengthMs < TEN_HOURS_MS
-            ? "timer-card-left"
-            : "timer-card-left timer-card-long"
-        }
+        className="timer-card-left"
         caption={facts.label}
         value={<TimeLeft clock={clock} />}
       />
@@ -88,12 +83,12 @@ function RungTimer({
 }: { facts: TimerFacts } & Omit<Controls, "restarting">) {
   return (
     <MiniView shape="bar" label={`Time’s up, ${facts.label}`} className="timer-card-rung">
-      <MiniViewTile tone="orange" className="timer-card-bell">
+      <MiniViewTile tone="orange">
         <Bell />
       </MiniViewTile>
       <span className="timer-card-words">
-        <strong className="nessa-text-6">Time’s up</strong>
-        <span className="nessa-text-4">{facts.label}</span>
+        <strong className="nessa-text-4">Time’s up</strong>
+        <span className="nessa-text-3">{facts.label}</span>
       </span>
       <MiniViewAction
         aria-label="5 more minutes"

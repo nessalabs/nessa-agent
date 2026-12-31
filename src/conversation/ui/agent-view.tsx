@@ -111,7 +111,7 @@ function MessageCard({
     >
       <header className="agent-view-to">
         {tile}
-        <span className="agent-view-name nessa-text-5">
+        <span className="agent-view-name nessa-text-4">
           <span>{draft.to}</span>
           {draft.subject === undefined ? null : (
             <span className="agent-view-subject">{draft.subject}</span>
