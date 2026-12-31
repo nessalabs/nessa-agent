@@ -167,7 +167,7 @@
       "people": ["organization", "sharing"],
       "machines": ["machines", "agents", "account", "simulators"],
       "sessions": ["sessions", "projects", "voice"],
-      "work": ["artifacts", "issues", "plugins", "records", "workflows"],
+      "work": ["artifacts", "issues", "plugins", "records", "workflows", "definitions"],
       "cloud": ["cloud"],
       "desk": ["window", "connection"],
       "services": ["services"],
@@ -193,6 +193,7 @@
       "close": "End something open and keep what it made.",
       "confirm": "Prove that something was received or seen.",
       "connect": "Join this Nessa to an outside service.",
+      "convert": "Say the same thing in another format. Changes nothing kept.",
       "copy": "Make another one like it.",
       "create": "Make a new thing.",
       "decline": "Say no to an invitation.",
@@ -322,7 +323,7 @@
         "holder": "manage"
       },
       "agents.change": {
-        "means": "Change the coding agents and their accounts.",
+        "means": "Change the coding agents and their accounts, and the person's saved agents and skills.",
         "holder": "work"
       },
       "agents.manage": {
@@ -330,7 +331,7 @@
         "holder": "manage"
       },
       "agents.read": {
-        "means": "Read the coding agents and their accounts.",
+        "means": "Read the coding agents and their accounts, and the person's saved agents and skills.",
         "holder": "read"
       },
       "artifacts.change": {
@@ -544,7 +545,8 @@
       "docs.setPresence": "Whoever may read a doc may be in it.",
       "docs.leave": "Whoever may read a doc may be in it.",
       "phoneAlerts.set": "Whoever may read chats may be told of them, and it keeps only the caller's own wish.",
-      "phoneAlerts.remove": "It forgets only the caller's own wish."
+      "phoneAlerts.remove": "It forgets only the caller's own wish.",
+      "definitions.convert": "It answers the file in another format and keeps nothing."
     },
     "pairedReader": ["sessions.history", "artifacts.read"],
     "gatewayReader": ["machines.read", "agents.read"],
@@ -612,7 +614,9 @@
       "PagesPublishDraftParams.version": "The version to try.",
       "CopiesReadParams.version": "The version to read.",
       "AccountKeyAcceptReplacedParams.version": "The key the person saw and accepts.",
-      "AccountKeyStartOverParams.version": "The key the person saw and gives up."
+      "AccountKeyStartOverParams.version": "The key the person saw and gives up.",
+      "DefinitionsGetParams.version": "The version to read.",
+      "DefinitionsSetInUseParams.version": "The version to use."
     },
     "sharedErrors": {
       "invalid_request": "The request is malformed, or a value in it is not allowed.",

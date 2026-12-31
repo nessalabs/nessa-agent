@@ -124,6 +124,13 @@ pub mod names {
     pub const WORKFLOW_RUNS_ANSWER: &str = "workflowRuns.answer";
     pub const WORKFLOW_RUNS_STOP: &str = "workflowRuns.stop";
     pub const WORKFLOW_RUNS_RETRY: &str = "workflowRuns.retry";
+    pub const DEFINITIONS_LIST: &str = "definitions.list";
+    pub const DEFINITIONS_GET: &str = "definitions.get";
+    pub const DEFINITIONS_LIST_VERSIONS: &str = "definitions.listVersions";
+    pub const DEFINITIONS_CONVERT: &str = "definitions.convert";
+    pub const DEFINITIONS_SAVE: &str = "definitions.save";
+    pub const DEFINITIONS_SET_IN_USE: &str = "definitions.setInUse";
+    pub const DEFINITIONS_SET_ARCHIVED: &str = "definitions.setArchived";
     pub const ALL: &[&str] = &[
         ISSUE_PROVIDERS_CLOSE_ISSUE,
         ISSUE_PROVIDERS_CHECK,
@@ -242,6 +249,13 @@ pub mod names {
         WORKFLOW_RUNS_ANSWER,
         WORKFLOW_RUNS_STOP,
         WORKFLOW_RUNS_RETRY,
+        DEFINITIONS_LIST,
+        DEFINITIONS_GET,
+        DEFINITIONS_LIST_VERSIONS,
+        DEFINITIONS_CONVERT,
+        DEFINITIONS_SAVE,
+        DEFINITIONS_SET_IN_USE,
+        DEFINITIONS_SET_ARCHIVED,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2725,6 +2739,117 @@ impl ErrorCode for WorkflowRunsRetryError {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefinitionsListError {}
+impl ErrorCode for DefinitionsListError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefinitionsGetError {
+    DefinitionNotFound,
+    DefinitionVersionNotFound,
+}
+impl ErrorCode for DefinitionsGetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DefinitionNotFound => "definition_not_found",
+            Self::DefinitionVersionNotFound => "definition_version_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefinitionsListVersionsError {
+    DefinitionNotFound,
+}
+impl ErrorCode for DefinitionsListVersionsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DefinitionNotFound => "definition_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DefinitionsConvertError {
+    DefinitionInvalid(shapes::DefinitionInvalidDetails),
+}
+impl ErrorCode for DefinitionsConvertError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::DefinitionInvalid(_) => "definition_invalid",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::DefinitionInvalid(details) => Some(json!(details)),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DefinitionsSaveError {
+    DefinitionNotFound,
+    DefinitionSkillNotFound,
+    DefinitionInvalid(shapes::DefinitionInvalidDetails),
+    DefinitionChanged,
+    DefinitionArchived,
+    DefinitionsFull,
+    DefinitionVersionsFull,
+}
+impl ErrorCode for DefinitionsSaveError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::DefinitionNotFound => "definition_not_found",
+            Self::DefinitionSkillNotFound => "definition_skill_not_found",
+            Self::DefinitionInvalid(_) => "definition_invalid",
+            Self::DefinitionChanged => "definition_changed",
+            Self::DefinitionArchived => "definition_archived",
+            Self::DefinitionsFull => "definitions_full",
+            Self::DefinitionVersionsFull => "definition_versions_full",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::DefinitionInvalid(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefinitionsSetInUseError {
+    DefinitionNotFound,
+    DefinitionVersionNotFound,
+    DefinitionChanged,
+    DefinitionArchived,
+}
+impl ErrorCode for DefinitionsSetInUseError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DefinitionNotFound => "definition_not_found",
+            Self::DefinitionVersionNotFound => "definition_version_not_found",
+            Self::DefinitionChanged => "definition_changed",
+            Self::DefinitionArchived => "definition_archived",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefinitionsSetArchivedError {
+    DefinitionNotFound,
+}
+impl ErrorCode for DefinitionsSetArchivedError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DefinitionNotFound => "definition_not_found",
+        }
+    }
+}
 pub struct IssueProvidersCloseIssue;
 impl Method for IssueProvidersCloseIssue {
     const NAME: &'static str = names::ISSUE_PROVIDERS_CLOSE_ISSUE;
@@ -4013,4 +4138,81 @@ impl Method for WorkflowRunsRetry {
     type Params = shapes::WorkflowRunChangeParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
     type Error = WorkflowRunsRetryError;
+}
+pub struct DefinitionsList;
+impl Method for DefinitionsList {
+    const NAME: &'static str = names::DEFINITIONS_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsListParams;
+    type Answer = shapes::DefinitionsListResult;
+    type Error = DefinitionsListError;
+}
+pub struct DefinitionsGet;
+impl Method for DefinitionsGet {
+    const NAME: &'static str = names::DEFINITIONS_GET;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsGetParams;
+    type Answer = shapes::DefinitionsGetResult;
+    type Error = DefinitionsGetError;
+}
+pub struct DefinitionsListVersions;
+impl Method for DefinitionsListVersions {
+    const NAME: &'static str = names::DEFINITIONS_LIST_VERSIONS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsListVersionsParams;
+    type Answer = shapes::DefinitionsListVersionsResult;
+    type Error = DefinitionsListVersionsError;
+}
+pub struct DefinitionsConvert;
+impl Method for DefinitionsConvert {
+    const NAME: &'static str = names::DEFINITIONS_CONVERT;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsConvertParams;
+    type Answer = shapes::DefinitionsConvertResult;
+    type Error = DefinitionsConvertError;
+}
+pub struct DefinitionsSave;
+impl Method for DefinitionsSave {
+    const NAME: &'static str = names::DEFINITIONS_SAVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsSaveParams;
+    type Answer = shapes::DefinitionChanged;
+    type Error = DefinitionsSaveError;
+}
+pub struct DefinitionsSetInUse;
+impl Method for DefinitionsSetInUse {
+    const NAME: &'static str = names::DEFINITIONS_SET_IN_USE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsSetInUseParams;
+    type Answer = shapes::DefinitionChanged;
+    type Error = DefinitionsSetInUseError;
+}
+pub struct DefinitionsSetArchived;
+impl Method for DefinitionsSetArchived {
+    const NAME: &'static str = names::DEFINITIONS_SET_ARCHIVED;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsSetArchivedParams;
+    type Answer = shapes::DefinitionChanged;
+    type Error = DefinitionsSetArchivedError;
 }
