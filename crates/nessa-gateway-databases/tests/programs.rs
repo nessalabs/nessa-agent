@@ -178,7 +178,8 @@ async fn spec_owndata_003_a_refusal_keeps_its_reason() {
         ("too_large", NotCopied::TooLarge),
         ("too_slow", NotCopied::TooSlow),
         ("no_room", NotCopied::NoRoom),
-        ("gone", NotCopied::Failed),
+        ("gone", NotCopied::NotThere),
+        ("unreachable", NotCopied::Failed),
     ] {
         let script = format!(r#"printf '%s' '{{"answer":"refused","why":"{why}"}}'"#);
         let copying = Copying::new(Arc::new(shell(&script)));

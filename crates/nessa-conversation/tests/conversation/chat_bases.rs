@@ -1,9 +1,9 @@
 use super::*;
 use crate::application::service::projects_in_memory::{FoldersMadeIn, ProjectsInMemory};
 use crate::application::{
-    comes_before_the_work, error_code, AgentPlace, AskForBase, AskForWork, AskedTurn, Base,
-    BaseRefused, ChannelsWiring, ConversationFolder, EnvironmentFuture, WorkCarried, WorkInCopy,
-    WorkOutcome, WorkStart, WorkingCopies,
+    comes_before_the_work, error_code, AgentPlace, AskForBase, AskForWork, AskToSetBack, AskedTurn,
+    Base, BaseRefused, ChannelsWiring, ConversationFolder, DatabaseOutcome, EnvironmentFuture,
+    WorkCarried, WorkInCopy, WorkOutcome, WorkStart, WorkingCopies,
 };
 use crate::domain::{
     Channel, ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
@@ -25,6 +25,12 @@ struct Copies {
 const COPY: &str = "/own/copy";
 
 impl WorkingCopies for Copies {
+    fn set_back_before(
+        &self,
+        _: &AskToSetBack,
+    ) -> Result<Option<DatabaseOutcome>, ConversationError> {
+        Ok(None)
+    }
     fn start(&self, ask: AskForBase) -> EnvironmentFuture<'_, Result<(), BaseRefused>> {
         Box::pin(async move {
             if let Some(why) = *self.refuses.lock().unwrap() {

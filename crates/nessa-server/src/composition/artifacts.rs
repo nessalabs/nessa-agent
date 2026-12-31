@@ -62,22 +62,20 @@ pub(super) fn open(
         }
     };
     let store = ArtifactStore::new(Arc::new(records), bytes);
-    let sweeping = store.clone();
     leader.scheduler().spawn(
         "artifact_sweep",
-        Box::pin(async move {
-            loop {
-                match sweeping.sweep().await {
-                    Ok(0) => {}
-                    Ok(left) => {
-                        tracing::warn!(left, "artifact files no version names could not be removed")
-                    }
-                    Err(error) => tracing::warn!(%error, "artifact files were not swept"),
-                }
-                nessa_timer::clock::sleep(SWEEP_EVERY).await;
-            }
-        }),
+        Box::pin(store.clone().sweep_loop(SWEEP_EVERY)),
     );
+    if !leader.is_local() {
+        leader.scheduler().spawn(
+            "artifact_remote_events",
+            Box::pin(
+                store
+                    .clone()
+                    .poll_remote_events_loop(Duration::from_secs(1)),
+            ),
+        );
+    }
     Ok(Some(store))
 }
 

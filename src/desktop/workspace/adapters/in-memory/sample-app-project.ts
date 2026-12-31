@@ -29,6 +29,7 @@ const keyAsk: AgentView = {
 const beside: Readonly<Record<string, readonly Companion[]>> = {
   keys: [],
   database: [],
+  copies: [],
   api: [],
   services: [
     {
@@ -125,6 +126,7 @@ export function sampleAppProjectScene(
         ...(again > 0
           ? { status: "idle", title: `${chat.title}, week ${again + 1}` }
           : {}),
+        ...(standing === "copies" ? { status: "idle" } : {}),
         ...(at === 0 && standing !== null ? { companions: beside[standing] } : {}),
         id: `study-chat-${at + 1}`,
         channelId: sampleAppProject,

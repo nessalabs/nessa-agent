@@ -122,6 +122,7 @@
   "databases.list": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's.",
   "databases.listTables": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's.",
   "databases.listRows": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's.",
+  "databases.setBack": "The person's own window. It throws away what a session changed, which only they decide.",
   "keptPages.add": "The person's own panel, which only they arrange.",
   "keptPages.remove": "The person's own panel, which only they arrange.",
   "keptPages.follow": "Follows the pages in the person's own panel by a stream of events after the answer. One call would drop the stream."

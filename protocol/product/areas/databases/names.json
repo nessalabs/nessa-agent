@@ -15,6 +15,12 @@
       "permission": "terminals.manage",
       "right": null
     },
+    "databases.setBack": {
+      "area": "databases",
+      "client": "databases.setBack",
+      "permission": "terminals.manage",
+      "right": null
+    },
     "databases.listTables": {
       "area": "databases",
       "client": "databases.listTables",

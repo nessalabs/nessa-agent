@@ -1,10 +1,10 @@
 use super::*;
 use crate::application::{
-    AgentPlace, AskForBase, AskForPlace, AskForWork, AskedTurn, BaseRefused, ChatSetups,
-    ConversationAgentFuture, ConversationAgentSource, ConversationAgents, ConversationFolder,
-    ConversationPlaces, Environments, OtherMachines, PlaceRefused, PlacedThread, PlacementError,
-    StillOpen, WorkCarried, WorkChange, WorkInCopy, WorkOutcome, WorkStanding, WorkStart,
-    WorkingCopies,
+    AgentPlace, AskForBase, AskForPlace, AskForWork, AskToSetBack, AskedTurn, BaseRefused,
+    ChatSetups, ConversationAgentFuture, ConversationAgentSource, ConversationAgents,
+    ConversationFolder, ConversationPlaces, DatabaseOutcome, Environments, OtherMachines,
+    PlaceRefused, PlacedThread, PlacementError, StillOpen, WorkCarried, WorkChange, WorkInCopy,
+    WorkOutcome, WorkStanding, WorkStart, WorkingCopies,
 };
 use crate::domain::{ChatDatabases, ChatSetup};
 use crate::infrastructure::{in_process_environment, FilePlaces};
@@ -744,6 +744,7 @@ struct OneCopy {
     combined: Mutex<Vec<String>>,
     setup: Mutex<Option<ChatSetup>>,
     databases: Mutex<Option<ChatDatabases>>,
+    set_back: Mutex<Vec<AskToSetBack>>,
     answered: Mutex<Vec<(ConversationId, String)>>,
 }
 impl WorkingCopies for OneCopy {
@@ -759,6 +760,21 @@ impl WorkingCopies for OneCopy {
     fn databases(&self, chat: &ConversationId) -> Result<Option<ChatDatabases>, ConversationError> {
         let databases = self.databases.lock().unwrap().clone();
         Ok(databases.filter(|_| *chat == self.chat))
+    }
+    fn set_database_back(
+        &self,
+        ask: AskToSetBack,
+    ) -> EnvironmentFuture<'_, Result<DatabaseOutcome, ConversationError>> {
+        self.set_back.lock().unwrap().push(ask);
+        Box::pin(async { Ok(DatabaseOutcome::Done) })
+    }
+    fn set_back_before(
+        &self,
+        ask: &AskToSetBack,
+    ) -> Result<Option<DatabaseOutcome>, ConversationError> {
+        let done = self.set_back.lock().unwrap();
+        let is_before = done.iter().any(|one| one.request == ask.request);
+        Ok(is_before.then_some(DatabaseOutcome::Done))
     }
     fn start_of_work(
         &self,
@@ -904,6 +920,7 @@ impl Family {
             setup: Mutex::default(),
             databases: Mutex::default(),
             answered: Mutex::default(),
+            set_back: Mutex::default(),
         });
         let agents = only(Arc::new(Provider::new(provider.clone())));
         let (ownership, _built) = ownership_wiring(&root, true, 32, None);

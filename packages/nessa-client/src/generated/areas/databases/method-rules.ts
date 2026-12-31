@@ -56,4 +56,23 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     ],
     answeredWithin: { ms: 40000 },
   },
+  "databases.setBack": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    errors: [
+      "session_not_found",
+      "session_works_elsewhere",
+      "session_is_working",
+      "database_copy_not_found",
+      "database_there_now",
+      "database_not_ignored",
+      "database_in_use",
+      "database_too_large",
+      "database_no_room",
+      "database_too_slow",
+      "database_unreachable",
+    ],
+    answeredWithin: { ms: 60000 },
+  },
 }

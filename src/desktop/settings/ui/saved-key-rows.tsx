@@ -10,7 +10,7 @@ import type { SecretRefusal } from "../../secrets/model/secret-step"
 import { problemWords } from "../../secrets/model/secret-words"
 import { SecretsContext } from "../../secrets/ui/secrets-context"
 import { setting } from "../model/settings-catalogue"
-import { Question } from "./question"
+import { Question } from "../../ui/question"
 import { FoundSetting, Group, ItemRow, RowAction } from "./settings-controls"
 
 const SETTING = "saved-keys"
