@@ -111,6 +111,7 @@ async function render(value: Conversation, emptyState = false) {
             statusLabel="Ready to start"
             gatewayAvailable
             onOpenPaste={vi.fn()}
+            onOpenQuote={() => {}}
           />
         </ClockProvider>
       </Provider>,

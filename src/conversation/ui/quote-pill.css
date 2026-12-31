@@ -1,0 +1,86 @@
+.nessa-quote-pill {
+  position: absolute;
+  z-index: 4;
+  box-shadow:
+    0 0 0 1px var(--hairline, var(--border)),
+    0 1px 2px rgb(0 0 0 / 12%),
+    0 8px 24px -12px rgb(0 0 0 / 45%);
+  transform: translate(-50%, calc(-100% - 8px));
+  transform-origin: bottom center;
+  transition: left var(--desktop-fast, var(--nessa-motion-duration-fast));
+  animation: nessa-quote-pop var(--desktop-fast, var(--nessa-motion-duration-fast))
+    cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.nessa-quote-pill[data-below] {
+  transform: translate(-50%, 8px);
+  transform-origin: top center;
+  animation-name: nessa-quote-pop-below;
+}
+
+.nessa-quote-pill[data-by-keyboard] {
+  animation: none;
+}
+
+.nessa-quote-pill [data-slot="selection-tooltip-arrow"] {
+  margin-left: var(--quote-lean, 0);
+}
+
+@keyframes nessa-quote-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 4px)) scale(0.96);
+  }
+}
+
+@keyframes nessa-quote-pop-below {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.96);
+  }
+}
+
+:root[data-motion="reduced"] .nessa-quote-pill {
+  animation: none;
+  transition: none;
+}
+
+.nessa-quote-pill-note {
+  padding: 2px 12px 10px;
+  color: var(--muted-foreground);
+  font-size: var(--desktop-text-footnote, 12px);
+}
+
+::highlight(nessa-quoted-words) {
+  background-color: color-mix(in oklab, var(--nessa-attention) 34%, transparent);
+  text-decoration: underline 2px var(--nessa-attention);
+  text-underline-offset: 4px;
+}
+
+.nessa-quote-pill[data-composing="true"] > [data-slot="selection-tooltip-row"] {
+  min-width: 240px;
+  transition: min-width var(--desktop-fast, var(--nessa-motion-duration-fast))
+    cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.nessa-quote-pill[data-composing="true"]
+  > [data-slot="selection-tooltip-row"]:has([data-speak]) {
+  min-width: 300px;
+}
+
+.nessa-quote-pill
+  [data-speaking="true"]
+  > [data-slot="selection-tooltip-compose-submit"] {
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion]) .nessa-quote-pill {
+    animation: none;
+    transition: none;
+  }
+}
+
+[data-slot="message-scroller"]:has(.nessa-quote-pill) .nessa-latest-button {
+  visibility: hidden;
+}

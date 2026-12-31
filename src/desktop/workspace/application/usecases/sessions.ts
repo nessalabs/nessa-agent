@@ -22,7 +22,7 @@ import {
   type QuotedPassage,
   type QuotedSelection,
   type QuotedSelectionRefusal,
-} from "../../model/quoted-selections"
+} from "../../../../conversation"
 import { paneCount, removePane } from "../../../split-panes/model/pane-layout"
 import {
   channelOf,

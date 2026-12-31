@@ -40,6 +40,7 @@ import {
   textContent,
   toEditor,
   AgentMessageMarkdown,
+  writtenContent,
 } from "../../conversation"
 import { host, startResizeFromLeftEdge, type CompositorKind } from "../../host"
 import { PanelAccessAsk } from "./access-ask"
@@ -68,6 +69,9 @@ import { MessagesTab } from "./messages-tab"
 import { useMessagesTab } from "./use-messages-tab"
 import { MessagesIcon } from "./messages-icon"
 import { useComposer } from "./use-composer"
+import { useQuotes } from "./use-quotes"
+import { QuoteSheet } from "./quote-sheet"
+import { QuoteTile } from "./quote-tile"
 import { useFileAttachments } from "./use-file-attachments"
 import { useAttachmentUploads } from "./use-attachment-uploads"
 import { useFolderDrop } from "./use-folder-drop"
@@ -221,6 +225,11 @@ export function App({
     attachments.draftSent,
     modelValue && { ...modelValue, approvalMode: "ask" },
   )
+  const quotes = useQuotes(chat, focusComposer)
+  const closeSheets = () => {
+    closePaste()
+    quotes.close()
+  }
   const revealDraft = React.useEffectEvent((target: string = chat.active.id) => {
     if (!dropShowsDraft(messages, target, chat.active.id)) return false
     moveMessages("leave")
@@ -258,7 +267,7 @@ export function App({
     refuse: attachments.refuse,
   })
   const showConversation = React.useEffectEvent((show: () => void) => {
-    closePaste()
+    closeSheets()
     update.setViewing(false)
     moveMessages("leave")
     show()
@@ -270,7 +279,7 @@ export function App({
     }),
   )
   const closeActiveTab = React.useEffectEvent(() => {
-    closePaste()
+    closeSheets()
     switch (tabClosed(update.viewing, messages)) {
       case "update":
         return update.close()
@@ -298,13 +307,13 @@ export function App({
   const showTab = React.useEffectEvent((id: string | undefined) => {
     if (id === undefined) return
     if (id === UPDATE_TAB_ID) {
-      closePaste()
+      closeSheets()
       moveMessages("leave")
       update.setViewing(true)
       return
     }
     if (id === MESSAGES_TAB_ID) {
-      closePaste()
+      closeSheets()
       update.setViewing(false)
       moveMessages("show")
       return
@@ -343,7 +352,7 @@ export function App({
   const sayRef = React.useRef(chat.sayBesideDraft)
   sayRef.current = chat.sayBesideDraft
   const handleSendAgain = React.useCallback(
-    (words: string) => sayRef.current(textContent(words)),
+    (words: string) => sayRef.current(writtenContent(words)),
     [],
   )
 
@@ -475,7 +484,7 @@ export function App({
               value={selectedId}
               onValueChange={(id) => showTab(id)}
               onClose={(id) => {
-                closePaste()
+                closeSheets()
                 if (id === UPDATE_TAB_ID) {
                   update.close()
                   return
@@ -525,6 +534,8 @@ export function App({
                     statusLabel={session.statusLabel}
                     gatewayAvailable={chat.gatewayAvailable}
                     onOpenPaste={openPaste}
+                    onOpenQuote={quotes.openSent}
+                    onQuote={quotes.add}
                     onProviderSignIn={onProviderSignIn}
                     canSignInToProvider={canSignInToProvider}
                     onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
@@ -553,6 +564,15 @@ export function App({
                       </React.Suspense>
                     </SheetBody>
                   </Sheet>
+                )}
+                {!attachments.viewed && viewedPaste === null && quotes.passage && (
+                  <QuoteSheet
+                    passage={quotes.passage}
+                    onComment={quotes.comment}
+                    onRemove={quotes.removeViewed}
+                    onClose={quotes.close}
+                    onReturnFocus={focusComposer}
+                  />
                 )}
                 {!attachments.viewed &&
                   viewedPaste?.conversationId === chat.active.id && (
@@ -664,7 +684,12 @@ export function App({
             />
             <PillComposer
               key={`composer:${chat.active.id}`}
-              expandable={!asking && viewedPaste === null && attachments.viewed === null}
+              expandable={
+                !asking &&
+                viewedPaste === null &&
+                attachments.viewed === null &&
+                quotes.passage === undefined
+              }
               expanded={expanded}
               onExpandedChange={changeExpanded}
               generating={false}
@@ -697,6 +722,14 @@ export function App({
               />
               <AttachmentReadingStatus reading={attachments.pendingFiles.length > 0} />
               <ChatComposerAttachments>
+                {quotes.quotes.map((quote) => (
+                  <QuoteTile
+                    key={quote.id}
+                    quote={quote}
+                    onOpen={() => quotes.open(quote.id)}
+                    onRemove={() => quotes.remove(quote.id)}
+                  />
+                ))}
                 {attachments.pendingFiles.map((file, index) => (
                   <span
                     key={index}

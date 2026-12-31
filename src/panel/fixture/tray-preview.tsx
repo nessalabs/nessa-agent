@@ -7,6 +7,7 @@ import { ClockProvider, monotonicElapsed } from "../../clock"
 import { MessagePreview } from "./message-preview"
 import { MissedPreview } from "./missed-preview"
 import { PlanPreview } from "./plan-preview"
+import { QuotesPreview } from "./quotes-preview"
 import { TimerPreview } from "./timer-preview"
 import { PermissionPreview } from "./permission-preview"
 import { PanelOwnerAsk } from "../ui/owner-ask"
@@ -29,6 +30,7 @@ const permission = new URLSearchParams(window.location.search).get("permission")
 const missed = new URLSearchParams(window.location.search).get("missed")
 const timer = new URLSearchParams(window.location.search).get("timer")
 const message = new URLSearchParams(window.location.search).get("message")
+const quotes = new URLSearchParams(window.location.search).get("quotes")
 const plan = new URLSearchParams(window.location.search).get("plan")
 if (new URLSearchParams(window.location.search).has("light"))
   document.documentElement.classList.remove("dark")
@@ -45,6 +47,11 @@ createRoot(element).render(
     {message ? (
       <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
         <MessagePreview name={message} />
+      </ClockProvider>
+    ) : null}
+    {quotes ? (
+      <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
+        <QuotesPreview name={quotes} />
       </ClockProvider>
     ) : null}
     {plan ? (

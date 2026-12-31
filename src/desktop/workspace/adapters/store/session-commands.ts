@@ -44,7 +44,7 @@ import {
   quotedMessageText,
   quotedPassageOf,
   type QuotedSelectionRefusal,
-} from "../../model/quoted-selections"
+} from "../../../../conversation"
 import { composerQuoteRefusal } from "../../application/usecases/sessions"
 import {
   IMAGE_ATTACHMENT_TYPES,

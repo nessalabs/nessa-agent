@@ -5,7 +5,7 @@ import {
   quotedMessageOf,
   quotedMessageText,
   type QuotedSelection,
-} from "../../model/quoted-selections"
+} from "../../../../conversation"
 import { listedWorkspace, testIndex } from "../../testing"
 import {
   entry,

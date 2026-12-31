@@ -275,11 +275,15 @@ export const screens = [
   }),
   boxScreen("quote-pill", openQuotePill, [
     "src/desktop/workspace/ui/transcript/quote-selection",
+    "src/conversation/ui/quote-pill",
   ]),
   boxScreen(
     "quote-pill-listening",
     async (page) => speakInto(await openQuotePill(page)),
-    ["src/desktop/workspace/ui/transcript/quote-selection"],
+    [
+      "src/desktop/workspace/ui/transcript/quote-selection",
+      "src/conversation/ui/quote-pill",
+    ],
   ),
   boxScreen("quote-card", openQuoteCard, ["src/desktop/ui/quote-card."]),
   boxScreen(
@@ -1203,6 +1207,19 @@ export const screens = [
       "src/desktop/workspace/ui/decisions/folder-answer.tsx",
       "src/desktop/workspace/ui/decisions/decision-ports.tsx",
       "src/desktop/workspace/ui/decisions/show-anyway.tsx",
+    ],
+  })),
+  ...["held", "open", "sent"].map((state) => ({
+    name: `panel-quotes-${state}`,
+    page: `/tray-preview.html?quotes=${state}`,
+    ready: "[data-quotes]",
+    size: { width: 420, height: 760 },
+    open: (page) => page.waitForTimeout(600),
+    sources: [
+      "src/panel/fixture/quotes-preview.tsx",
+      "src/panel/ui/quote-tile.tsx",
+      "src/panel/ui/quote-sheet.tsx",
+      "src/conversation/ui/message-content.tsx",
     ],
   })),
   ...["running", "done", "failed", "long"].map((state) => ({
