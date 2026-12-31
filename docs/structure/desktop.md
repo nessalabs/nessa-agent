@@ -60,6 +60,9 @@ writing the full defaults on first launch is buying.
   (`asked-tool.ts`, `permission-words.ts`, `permission-choices.ts`, `panel-asks.ts`), beside the ones
   the desktop's review card reads too (`command-gist.ts`, `browser-ask.ts`,
   `publish-ask.ts`, `tool-input.ts`).
+  The agent's own question is `src/conversation/ui/ask-card.tsx` in the same place,
+  and `src/conversation/model/question-deck.ts` decides what a press, words or Enter
+  does to it.
   Clock-driven labels share the provider-scoped publication in
   `src/clock/ui/provider.tsx`; `src/clock/index.ts` is its public module map.
   Conversation and workspace supply both clocks at their composition roots:

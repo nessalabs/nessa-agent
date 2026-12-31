@@ -203,7 +203,7 @@ the distinction between captured intent and server-owned authorization.
 the person's logical remember choice from the mapped provider wire option and
 records the settled-answer publication contract.
 Question answers use the adjacent `domain/question-target.ts`, including
-the immutable published ask rendered by `src/conversation/ui/conversation-questions.tsx`.
+the immutable published ask rendered by `src/conversation/ui/ask-card.tsx`.
 Client regressions sit beside the factory and panel routing tests live in
 `src/conversation/adapters/store/question-targets.test.ts`; see
 [question targets](../design/question-targets.md) for ownership and orderings.
