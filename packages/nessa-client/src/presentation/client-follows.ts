@@ -4,6 +4,7 @@ import type { Following, FollowOptions } from "../application/following.js"
 import {
   ProductMethod,
   type AgentsListResult,
+  type AgentTabsFollowed,
   type ArtifactsFollowed,
   type BookmarksFollowed,
   type SessionEvent,
@@ -88,6 +89,7 @@ export type ClientFollows = {
     answer(turn: TurnToFollow, options?: AnswerOptions): Promise<Answer>
   }
   readonly window: {
+    followAgentTabs(options?: PictureOptions): Following<AgentTabsFollowed>
     followBookmarks(options?: PictureOptions): Following<BookmarksFollowed>
     followReminders(options?: PictureOptions): Following<RemindersFollowed>
   }
@@ -225,6 +227,16 @@ export const clientFollows = (follower: Follower): ClientFollows => ({
       answerOf((signal) => followTurnView(follower, turn, signal && { signal }), options),
   },
   window: {
+    followAgentTabs: (options) =>
+      follower.follow(
+        {
+          method: ProductMethod.WindowFollowAgentTabs,
+          params: {},
+          read: (change) =>
+            checkedChange("window.followAgentTabs", change) as AgentTabsFollowed,
+        },
+        options,
+      ),
     followBookmarks: (options) =>
       follower.follow(
         {

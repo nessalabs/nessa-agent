@@ -281,6 +281,13 @@
       "grant": "window.change",
       "lane": "requests",
       "result": "RemindersDeleteResult"
+    },
+    "window.followAgentTabs": {
+      "params": "WindowFollowAgentTabsParams",
+      "grant": "window.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "AgentTabsFollowed"
     }
   },
   "events": {
@@ -290,7 +297,6 @@
     "window.screenAsked": "ScreenAsk",
     "window.screenEnded": "ScreenEnded",
     "terminals.outputAdded": "TerminalOutput",
-    "window.agentTabsChanged": "BrowserAgentChanged",
     "terminals.listChanged": "TerminalListed"
   }
 }

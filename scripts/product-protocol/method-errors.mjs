@@ -237,6 +237,7 @@ export const methodErrorEnums = {
     "issues.follow",
     "bookmarks.follow",
     "reminders.follow",
+    "window.followAgentTabs",
     "workflows.followList",
     "workflowRuns.followList",
     "workflowRuns.followView",

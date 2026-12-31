@@ -6,8 +6,8 @@ use async_trait::async_trait;
 use nessa_bookmarks::application::PeoplesBookmarks;
 use nessa_contract_desk::shapes::WebhookStatus;
 use nessa_conversation::application::{
-    ConversationCaller, ConversationError, ConversationService, Drain, TerminalOrigin,
-    TerminalPlace,
+    BrowserAgentFeed, ConversationCaller, ConversationError, ConversationService, Drain,
+    TerminalOrigin, TerminalPlace,
 };
 use nessa_conversation::domain::ChannelId;
 use nessa_device_pairing::application::LinkingSwitch;
@@ -18,10 +18,12 @@ use nessa_gateway_databases::DatabasesArea;
 use nessa_gateway_desk::previews::{PreviewArea, Previews};
 use nessa_gateway_desk::terminal::{TerminalHost, TerminalHub};
 use nessa_gateway_desk::{
-    AboutThisGateway, AutoContinueArea, BookmarksArea, BrowserPagesArea, ChatWork, GatewayArea,
-    LocalPagesArea, NoPlace, NoProject, ReferencesArea, RemindersArea, RunningChats, SeesProjects,
-    StartsIn, TerminalPlaces, TerminalsArea, WindowsArea,
+    AboutThisGateway, AgentTabActivity, AgentTabsFeed, AgentTabsFollow, AutoContinueArea,
+    BookmarksArea, BrowserPagesArea, ChatWork, GatewayArea, LocalPagesArea, NoPlace, NoProject,
+    ReferencesArea, RemindersArea, RunningChats, SeesProjects, StartsIn, TerminalPlaces,
+    TerminalsArea, WindowsArea,
 };
+use nessa_gateway_follows::Woken;
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_readers::{FoldersOfChats, NoFolder};
 use nessa_gateway_services::{MayNot, MayOpenTerminals, ServicesArea};
@@ -43,6 +45,7 @@ pub(super) struct Desk {
     pub(super) windows: Arc<WindowsArea>,
     pub(super) local_pages: Arc<LocalPagesArea>,
     pub(super) browser_pages: Arc<BrowserPagesArea>,
+    pub(super) agent_tabs: Arc<AgentTabsFollow>,
     pub(super) routes: Routes,
     pub(super) at_work: DeskAtWork,
 }
@@ -78,44 +81,34 @@ pub(super) fn desk(
     }));
     let previews = super::previews::previews(product);
     let work = Arc::new(Chats(chats.clone()));
-    let gateway = GatewayArea::new(Arc::new(about), work, hub.clone());
+    let gateway = GatewayArea::new(Arc::new(about), work.clone(), hub.clone());
     let readable = Arc::new(ReadableChats(chats.clone()));
-    let reminders = RemindersArea::new(reminders, readable.clone());
-    let references = ReferencesArea::new(readable);
-    let windows = WindowsArea::new(Arc::new(ChatWindows(chats.clone())));
-    let browser_pages = BrowserPagesArea::new(Arc::new(Projects(chats.clone())));
-    let ProjectTools {
-        services,
-        databases,
-        apis,
-    } = project_tools;
-    let folders = Arc::new(ChatFolders(chats));
-    let apis = ApisArea::new(apis, folders.clone());
-    let databases = DatabasesArea::new(databases, folders.clone());
+    let windows = WindowsArea::new(Arc::new(ChatWindows(chats)));
+    let browser_pages = BrowserPagesArea::new(work.clone());
     let pages = Arc::new(LoopbackPages::new(Arc::new(ThisProcess)));
-    let local_pages = LocalPagesArea::new(pages, folders.clone());
-    let services = ServicesArea::new(services, folders.clone());
-    let terminals = TerminalsArea::new(hub.clone(), host, folders);
+    let local_pages = LocalPagesArea::new(pages, work.clone());
+    let terminals = TerminalsArea::new(hub.clone(), host, work.clone());
     Desk {
         routes: terminals
             .routes()
             .join(gateway.routes())
             .join(auto_continue.routes())
             .join(windows.routes())
-            .join(references.routes())
+            .join(ReferencesArea::new(readable.clone()).routes())
             .join(local_pages.routes())
             .join(browser_pages.routes())
-            .join(services.routes())
-            .join(databases.routes())
-            .join(apis.routes())
+            .join(ServicesArea::new(project_tools.services, work.clone()).routes())
+            .join(DatabasesArea::new(project_tools.databases, work.clone()).routes())
+            .join(ApisArea::new(project_tools.apis, work.clone()).routes())
             .join(BookmarksArea::new(bookmarks).routes())
-            .join(reminders.routes())
+            .join(RemindersArea::new(reminders, readable).routes())
             .join(PreviewArea::new(previews.clone()).routes()),
         at_work: DeskAtWork { hub, previews },
         terminals,
         windows,
         local_pages,
         browser_pages,
+        agent_tabs: Arc::new(AgentTabsFollow::new(Some(work))),
     }
 }
 
@@ -179,10 +172,8 @@ impl RunningChats for Chats {
     }
 }
 
-struct Projects(Option<Arc<ConversationService>>);
-
 #[async_trait]
-impl SeesProjects for Projects {
+impl SeesProjects for Chats {
     async fn may_see(&self, caller: &Caller, project: &str) -> Result<(), NoProject> {
         let chats = self.0.as_ref().ok_or(NoProject::Unavailable)?;
         let asks = ConversationCaller::signed_in(caller.session(), caller.frame().to_owned());
@@ -194,10 +185,8 @@ impl SeesProjects for Projects {
     }
 }
 
-struct ChatFolders(Option<Arc<ConversationService>>);
-
 #[async_trait]
-impl TerminalPlaces for ChatFolders {
+impl TerminalPlaces for Chats {
     async fn folder(
         &self,
         caller: &Caller,
@@ -234,7 +223,7 @@ fn terminal_caller(caller: &Caller, request_id: &str) -> ConversationCaller {
 }
 
 #[async_trait]
-impl FoldersOfChats for ChatFolders {
+impl FoldersOfChats for Chats {
     async fn folder_for_terminals(
         &self,
         caller: &Caller,
@@ -254,7 +243,7 @@ impl FoldersOfChats for ChatFolders {
 }
 
 #[async_trait]
-impl MayOpenTerminals for ChatFolders {
+impl MayOpenTerminals for Chats {
     async fn in_chat(
         &self,
         caller: &Caller,
@@ -268,6 +257,30 @@ impl MayOpenTerminals for ChatFolders {
             Err(ConversationError::NotFound) => Err(MayNot::NoSuchChat),
             Err(_) => Err(MayNot::Unavailable),
         }
+    }
+}
+
+impl AgentTabActivity for Chats {
+    fn watch(&self) -> Option<Box<dyn AgentTabsFeed>> {
+        let feed = self.0.as_ref()?.subscribe_browser_agent()?;
+        Some(Box::new(BrowserAgentTabsFeed(feed)))
+    }
+}
+
+struct BrowserAgentTabsFeed(BrowserAgentFeed);
+
+#[async_trait]
+impl AgentTabsFeed for BrowserAgentTabsFeed {
+    async fn changed(&mut self) -> Woken {
+        self.0
+            .changed()
+            .await
+            .then_some(Woken::Changed)
+            .unwrap_or(Woken::Closed)
+    }
+
+    fn active_tabs(&self) -> Vec<String> {
+        self.0.active_tabs()
     }
 }
 

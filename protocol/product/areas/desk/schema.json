@@ -1837,34 +1837,32 @@
       },
       "required": ["items"]
     },
-    "BrowserAgentChanged": {
+    "WindowFollowAgentTabsParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Which browser tabs an agent is acting in (window.agentTabsChanged). A reset is the whole list; any other is one tab starting or ending.",
+      "description": "Follow which browser tabs an agent is acting in, told whole at once and each time the set changes. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
       "properties": {
-        "tab": {
-          "type": "string",
-          "maxLength": 24,
-          "description": "The tab that changed; empty in a reset."
-        },
-        "active": {
-          "type": "boolean",
-          "description": "Whether an agent is acting in `tab` now."
-        },
-        "reset": {
-          "type": "boolean",
-          "description": "Forget every tab heard of before and take `tabs`."
-        },
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        }
+      },
+      "required": ["followId"]
+    },
+    "AgentTabsFollowed": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Every browser tab an agent is acting in now (window.followAgentTabs).",
+      "properties": {
         "tabs": {
           "type": "array",
           "items": {
             "type": "string",
             "maxLength": 24
           },
-          "description": "Every tab an agent is acting in, in a reset; otherwise empty."
+          "description": "Every tab an agent is acting in, sorted."
         }
       },
-      "required": ["tab", "active", "reset", "tabs"]
+      "required": ["tabs"]
     },
     "TerminalListed": {
       "type": "object",

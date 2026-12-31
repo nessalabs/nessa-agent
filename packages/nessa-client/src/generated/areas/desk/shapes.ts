@@ -1,12 +1,12 @@
 /* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
 export type AreaShapeName =
+  | "AgentTabsFollowed"
   | "BookmarkHeld"
   | "BookmarkItem"
   | "BookmarksChangeResult"
   | "BookmarksFollowed"
   | "BookmarksListResult"
-  | "BrowserAgentChanged"
   | "BrowserPage"
   | "BrowserPagesListResult"
   | "DrawingStep"
@@ -93,6 +93,8 @@ export type AreaShapeName =
   | "WorkspaceWidget"
   | "WorkspaceWindow"
 export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
+  AgentTabsFollowed:
+    '{"type":["object"],"additionalProperties":false,"properties":{"tabs":{"type":["array"],"items":{"type":["string"],"maxLength":24}}},"required":["tabs"]}',
   BookmarkHeld:
     '{"type":["object"],"additionalProperties":false,"properties":{"itemId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"},"keptId":{"type":["string"],"minLength":1,"maxLength":64,"pattern":"^[A-Za-z0-9_-]+$"}},"required":["itemId","keptId"]}',
   BookmarkItem:
@@ -103,8 +105,6 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"items":{"type":["array"],"maxItems":1200,"items":{"$ref":"BookmarkItem"}}},"required":["revision","items"]}',
   BookmarksListResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"items":{"type":["array"],"maxItems":1200,"items":{"$ref":"BookmarkItem"}},"next":{"type":["string"],"minLength":1,"maxLength":64}},"required":["revision","items"]}',
-  BrowserAgentChanged:
-    '{"type":["object"],"additionalProperties":false,"properties":{"tab":{"type":["string"],"maxLength":24},"active":{"type":["boolean"]},"reset":{"type":["boolean"]},"tabs":{"type":["array"],"items":{"type":["string"],"maxLength":24}}},"required":["tab","active","reset","tabs"]}',
   BrowserPage:
     '{"type":["object"],"additionalProperties":false,"properties":{"pageId":{"type":["string"],"minLength":1,"maxLength":256},"title":{"type":["string"],"minLength":0,"maxLength":256},"address":{"type":["string"],"minLength":1,"maxLength":2048},"open":{"type":["boolean"]},"visitedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["pageId","title","address","open","visitedAtMs"]}',
   BrowserPagesListResult:
@@ -273,7 +273,6 @@ export const areaEventPayloads: Readonly<Record<string, readonly string[] | null
   "window.screenAsked": ["ScreenAsk"],
   "window.screenEnded": ["ScreenEnded"],
   "terminals.outputAdded": ["TerminalOutput"],
-  "window.agentTabsChanged": ["BrowserAgentChanged"],
   "terminals.listChanged": ["TerminalListed"],
 }
 export const areaEventNames = {
@@ -283,7 +282,6 @@ export const areaEventNames = {
   WindowScreenAsked: "window.screenAsked",
   WindowScreenEnded: "window.screenEnded",
   TerminalsOutputAdded: "terminals.outputAdded",
-  WindowAgentTabsChanged: "window.agentTabsChanged",
   TerminalsListChanged: "terminals.listChanged",
 } as const
 export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
@@ -331,8 +329,10 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "reminders.follow": ["EmptyResult"],
   "reminders.set": ["RemindersSetResult"],
   "reminders.delete": ["RemindersDeleteResult"],
+  "window.followAgentTabs": ["EmptyResult"],
 }
 export const areaMethodChanges = {
   "bookmarks.follow": "BookmarksFollowed",
   "reminders.follow": "RemindersFollowed",
+  "window.followAgentTabs": "AgentTabsFollowed",
 } as const

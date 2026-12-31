@@ -1,4 +1,5 @@
 export {
+  type AgentTabsFollowed,
   BookmarkErrorCode,
   type BookmarkItem,
   type BookmarksChangeResult,
@@ -10,7 +11,6 @@ export {
   type RemindersFollowed,
   type RemindersListResult,
   type RemindersSetResult,
-  type BrowserAgentChanged,
   type ScreenAction,
   type ScreenAsk,
   type ScreenClicked,

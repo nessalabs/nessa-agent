@@ -53,7 +53,7 @@ pub use read::{
 };
 pub use read_world::{read_world_script, read_world_source, READ_WORLD};
 pub use session::{
-    Begin, EffectKind, EffectPage, EffectRequest, EffectSession, PageFault, QuietTabs,
+    ActiveTabs, Begin, EffectKind, EffectPage, EffectRequest, EffectSession, PageFault, QuietTabs,
     RecordingPage, TabActivity, TabActivitySink, TabHold,
 };
 pub use session::{ReadFinish, ReadMemory, ShotFinish, ShotMemory};

@@ -417,6 +417,15 @@ export const streamOwners = [
     fakes: [],
     patterns: [/\bbrowserProfile\s*\(\s*\{\s*kind\s*:\s*["'`]helpers["'`]/],
   },
+  {
+    stream: "which browser tabs an agent is acting in",
+    owners: {
+      "src/desktop/": "src/desktop/browser/agent-activity.ts",
+      "src/": null,
+    },
+    fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
+    patterns: [...callsOf(["window.followAgentTabs"])],
+  },
 ]
 
 function callsOf(methods) {
