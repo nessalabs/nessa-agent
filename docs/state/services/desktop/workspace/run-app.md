@@ -11,22 +11,23 @@ sources:
   - src/desktop/services/application/service-lists.ts
   - src/desktop/workspace/ui/transcript/run-app.tsx
   - design/features/desktop/run-app.md
-sourceRevision: "834a379fb9eb701bfcda0ac540d189eb8bcb0602"
+sourceRevision: "2c9f342a318e0824514a095808dcc79a28afa323"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/RunApp.tla
   config: tla/services/desktop/workspace/RunApp.cfg
 modelCheck:
-  sourceRevision: "834a379fb9eb701bfcda0ac540d189eb8bcb0602"
+  sourceRevision: "2c9f342a318e0824514a095808dcc79a28afa323"
   checker: tlc-1.7.4
-  date: 2026-12-31T06:53:32.053Z
+  date: 2026-12-31T08:18:46.535Z
   config: tla/services/desktop/workspace/RunApp.cfg
-  modelDigest: db50286247210d01fe92a8157c3d57476d35b5ed1a451fe39c5fbe0f109d9ffb
-  states: 749
+  modelDigest: 7a264d48c95700a62cdfb0b0b5e948dfe935c64c26d0efbe96f2abf0250ae283
+  states: 1252
   held:
     - TypeOK
     - OnePressOneThing
     - AsksOnce
+    - NothingStartsMeanwhile
     - WaitsForItsPress
     - KeepsOtherPages
     - AlwaysAWayOn
