@@ -191,11 +191,14 @@
   flex: none;
   align-self: flex-start;
   height: 28px;
-  margin: -2px -4px -5px 0;
+  margin: -4px -4px -3px 0;
   padding: 0 10px;
   border-radius: 14px;
   color: var(--dock-quiet);
   font-size: 13px;
+}
+.question-dock .ask-card-skip {
+  margin-block: -2px -5px;
 }
 @media (hover: hover) and (pointer: fine) {
   .question-dock .ask-card-skip:hover,
@@ -212,7 +215,13 @@
   transition: none;
 }
 .ask-card .question-dock-head {
+  max-height: none;
+  overflow: visible;
+}
+.ask-card .question-dock-title {
   max-height: max(42px, var(--nessa-window-height, 100vh) * 0.2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .ask-card-face > .question-dock-detail {
   flex: none;
