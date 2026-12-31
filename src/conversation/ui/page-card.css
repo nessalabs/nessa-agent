@@ -1,5 +1,13 @@
-.agent-view-card.page-card {
+.agent-view-card.page-card,
+.agent-view-card.page-card-note {
   max-width: 26rem;
+}
+
+.page-card-note > button {
+  height: 30px;
+  padding-inline: 12px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .page-card-frame {
