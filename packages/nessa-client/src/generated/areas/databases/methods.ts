@@ -71,3 +71,4 @@ export const areaMethodGrants = {
   "databases.listTables": "terminals.manage",
   "databases.listRows": "terminals.manage",
 } as const
+export const areaEventNames = {} as const

@@ -17,8 +17,10 @@ import {
 import { productMethodRules } from "../generated/product-method-rules.js"
 import type { Requester } from "../ports/requester.js"
 import { longestWait } from "../domain/method-waits.js"
-import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
+import type { ProductMethods } from "../generated/product-methods.js"
 import { checkedAnswer } from "../protocol/answer-rules.js"
+import { productListsCode } from "../protocol/product-shape.js"
+import { loadProductShapes } from "../protocol/load-product-shapes.js"
 import { Calls } from "../application/calls.js"
 import { gatewayFollows } from "../application/gateway-follows.js"
 import type { ConnectionReady } from "../protocol/product-types.js"
@@ -93,6 +95,7 @@ async function establishAttempt(
     const [, challenge] = await Promise.all([
       socket.opened(opening.signal),
       challengePromise,
+      loadProductShapes(),
     ])
     const ready = await runProductHandshake(wire, resolved, challenge)
     signal?.throwIfAborted()
@@ -135,7 +138,7 @@ export async function establishManagedSession(
     clock: systemClock,
     ids: systemIds,
     rules: productMethodRules,
-    sharedRefusals,
+    listsCode: productListsCode,
     timeoutMs: config.requestTimeoutMs,
     longestWait,
     readAnswer: checkedAnswer,

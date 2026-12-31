@@ -22,7 +22,6 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"service":{"$ref":"Service"}},"required":["service"]}',
 }
 export const areaEventPayloads: Readonly<Record<string, readonly string[] | null>> = {}
-export const areaEventNames = {} as const
 export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "services.list": ["ServicesListResult"],
   "services.start": ["ServicesStartResult"],
@@ -31,3 +30,18 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "services.getLog": ["ServicesGetLogResult"],
 }
 export const areaMethodChanges = {} as const
+export const areaMethodErrors: Readonly<Record<string, readonly string[]>> = {
+  "services.list": ["session_not_found"],
+  "services.start": [
+    "session_not_found",
+    "service_not_found",
+    "service_port_taken",
+    "service_is_stopping",
+    "service_runs_already",
+    "services_too_many",
+    "service_cannot_run_here",
+  ],
+  "services.stop": ["session_not_found", "service_not_found", "service_still_runs"],
+  "services.remove": ["session_not_found", "service_not_found", "service_still_runs"],
+  "services.getLog": ["session_not_found", "service_not_found"],
+}

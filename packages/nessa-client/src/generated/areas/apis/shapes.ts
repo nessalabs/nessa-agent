@@ -11,9 +11,24 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":500,"items":{"$ref":"ApiRequest"}},"hasMore":{"type":["boolean"]}},"required":["items","hasMore"]}',
 }
 export const areaEventPayloads: Readonly<Record<string, readonly string[] | null>> = {}
-export const areaEventNames = {} as const
 export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "apiRequests.list": ["ApiRequestsListResult"],
   "apiRequests.get": ["ApiRequestsGetResult"],
 }
 export const areaMethodChanges = {} as const
+export const areaMethodErrors: Readonly<Record<string, readonly string[]>> = {
+  "apiRequests.list": [
+    "session_not_found",
+    "session_works_elsewhere",
+    "api_requests_not_answered",
+    "api_requests_busy",
+  ],
+  "apiRequests.get": [
+    "session_not_found",
+    "session_works_elsewhere",
+    "api_request_gone",
+    "api_request_too_large",
+    "api_requests_not_answered",
+    "api_requests_busy",
+  ],
+}

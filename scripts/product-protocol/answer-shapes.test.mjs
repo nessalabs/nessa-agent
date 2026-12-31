@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync, readdirSync } from "node:fs"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
-import { answerShapes, namedByClient } from "./answer-shapes.mjs"
+import { answerShapes, fieldsReadUnconnected, namedByClient } from "./answer-shapes.mjs"
 
 const definitions = {
   AskParams: { type: "object", properties: { page: { $ref: "#/$defs/Page" } } },
@@ -43,6 +43,16 @@ test("a definition the client never reads is still checked", () => {
   )
 })
 
+test("a field read before connecting stands by itself, with no name in it", () => {
+  const fieldsOf = (fields) =>
+    answerShapes(definitions, methods, { told: "Told" }, [], fields).fields
+  assert.deepEqual(fieldsOf(["AskParams.page"]), {
+    "AskParams.page": { type: ["string"], maxLength: 8 },
+  })
+  assert.throws(() => fieldsOf(["AskParams.size"]), /AskParams.size: the schema has no/)
+  assert.throws(() => fieldsOf(["Missing.page"]), /Missing.page: the schema has no/)
+})
+
 test("every definition named for the client is one its source reads", () => {
   const client = fileURLToPath(
     new URL("../../packages/nessa-client/src/", import.meta.url),
@@ -56,6 +66,10 @@ test("every definition named for the client is one its source reads", () => {
     .join("\n")
   assert.deepEqual(
     namedByClient.filter((name) => !source.includes(`"${name}"`)),
+    [],
+  )
+  assert.deepEqual(
+    fieldsReadUnconnected.filter((name) => !source.includes(`"${name}"`)),
     [],
   )
 })

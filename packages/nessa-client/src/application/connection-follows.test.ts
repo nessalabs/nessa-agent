@@ -1,3 +1,4 @@
+import { codesListed } from "../domain/method-rules.js"
 import { expect, it } from "vitest"
 import type { Ending, Part } from "../domain/model/follow.js"
 import { FakeFollowGateway } from "../ports/follow-link-fake.js"
@@ -23,15 +24,9 @@ function fixture() {
     connection,
     clock,
     chance: () => 1,
-    rules: {
-      "numbers.follow": {
-        changes: false,
-        repeat: "safe",
-        requestId: false,
-        errors: ["follow_limit_reached"],
-      },
-    },
-    sharedRefusals: ["not_allowed"],
+    listsCode: codesListed({ "numbers.follow": ["follow_limit_reached"] }, [
+      "not_allowed",
+    ]),
     answerWithinMs: LIMIT_MS,
     words: { changed: "follows.changed", ended: "follows.ended", stop: "follows.stop" },
     readChanged: (payload) => checkedEvent("follows.changed", payload) as FollowChanged,

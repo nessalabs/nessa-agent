@@ -2095,3 +2095,8 @@ export const areaMethodGrants = {
   "messages.list": "messages.manage",
   "messages.send": "messages.manage",
 } as const
+export const areaEventNames = {
+  PairingsWaitingChanged: "pairings.waitingChanged",
+  RemoteGatewaysListChanged: "remoteGateways.listChanged",
+  HandoversListChanged: "handovers.listChanged",
+} as const

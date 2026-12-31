@@ -50,6 +50,7 @@ export default defineConfig({
       "src/test/resize-observer.ts",
       "src/test/lazy-surfaces.ts",
       "src/test/agents-described.ts",
+      "packages/nessa-client/src/protocol/product-shapes-at-once.ts",
     ],
     deps: {
       optimizer: {

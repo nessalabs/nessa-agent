@@ -55,8 +55,6 @@ export const namedByClient = [
   "SessionPermission",
   "SessionQuestion",
   "SessionSelectionErrorDetails",
-  "CopiesFindParams",
-  "LocalPagesRequestParams",
   "McpRemoteErrorDetails",
   "McpServersAuditUnavailableDetails",
   "McpServersConfigTooLargeDetails",
@@ -64,9 +62,21 @@ export const namedByClient = [
   "McpServersRevisionConflictDetails",
   "McpServersStorageUnavailableDetails",
   "NotAllowedDetails",
-  "PageFirst",
-  "InvitesCreateParams",
   "PublishingPausedDetails",
+]
+
+export const fieldsReadUnconnected = [
+  "CopiesFindParams.artifactIds",
+  "InvitesCreateParams.displayName",
+  "InvitesCreateParams.email",
+  "LocalPageHeader.name",
+  "LocalPageHeader.value",
+  "LocalPagesRequestParams.body",
+  "LocalPagesRequestParams.headers",
+  "LocalPagesRequestParams.path",
+  "PageFirst.name",
+  "Project.projectId",
+  "SessionViewPress.words",
 ]
 
 const types = new Set(["object", "array", "string", "integer", "boolean", "null"])
@@ -89,7 +99,38 @@ function names(method, value) {
   return list
 }
 
-export function answerShapes(definitions, methods, events, named = namedByClient) {
+function withoutNames(node, shapes) {
+  if (Array.isArray(node)) return node.map((child) => withoutNames(child, shapes))
+  if (node === null || typeof node !== "object") return node
+  const { $ref, ...own } = node
+  return {
+    ...($ref === undefined ? {} : withoutNames(shapes[$ref], shapes)),
+    ...Object.fromEntries(
+      Object.entries(own).map(([key, value]) => [key, withoutNames(value, shapes)]),
+    ),
+  }
+}
+
+function fieldShapes(shapes, fields) {
+  return Object.fromEntries(
+    fields.map((named) => {
+      const [name, field] = named.split(".")
+      const node = Object.hasOwn(shapes, name)
+        ? shapes[name].properties?.[field]
+        : undefined
+      if (node === undefined) refuse(named, "the schema has no such field")
+      return [named, withoutNames(node, shapes)]
+    }),
+  )
+}
+
+export function answerShapes(
+  definitions,
+  methods,
+  events,
+  named = namedByClient,
+  fields = [],
+) {
   const methodResults = {}
   for (const [method, spec] of Object.entries(methods))
     methodResults[method] = names(method, spec.result)
@@ -199,6 +240,7 @@ export function answerShapes(definitions, methods, events, named = namedByClient
     methodResults,
     methodChanges,
     eventPayloads,
+    fields: fieldShapes(shapes, fields),
     shapes: Object.fromEntries([...reached].sort().map((name) => [name, shapes[name]])),
   }
 }

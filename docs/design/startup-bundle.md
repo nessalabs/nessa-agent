@@ -167,7 +167,15 @@ The product schema the client checks every answer against
 (`packages/nessa-client/src/generated/product-shapes.ts`) is kept as each
 definition's JSON text and parsed the first time that definition is read
 (`protocol/product-shape.ts`), not all at once when the window starts. The
-table holds only the definitions an answer or an event leads to, and the few
+file itself, which also lists the codes a method may be refused with, is not
+part of the startup: each connection attempt loads it beside opening the
+socket (`protocol/load-product-shapes.ts`), and no answer is read before both
+are there. Reading one earlier throws. What a window asks before it has
+connected, such as the longest page name, is in
+`generated/field-shapes.ts`, from `fieldsReadUnconnected` in
+`scripts/product-protocol/answer-shapes.mjs`; a page an agent makes and
+`@nessa/client/testing` read answers at once and import the whole file
+(`protocol/product-shapes-at-once.ts`). The table holds only the definitions an answer or an event leads to, and the few
 the client reads by name, which `namedByClient` in
 `scripts/product-protocol/answer-shapes.mjs` lists. What a method takes is not
 in it unless the client checks it before sending. Reading a definition that is

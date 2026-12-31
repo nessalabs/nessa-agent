@@ -1701,3 +1701,4 @@ export const areaMethodGrants = {
   "definitions.setInUse": "agents.change",
   "definitions.setArchived": "agents.change",
 } as const
+export const areaEventNames = {} as const
