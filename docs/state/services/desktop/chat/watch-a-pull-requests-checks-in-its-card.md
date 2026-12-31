@@ -20,9 +20,9 @@ model:
   config: tla/services/desktop/chat/PullChecksCard.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-31T05:02:49.342Z
+  date: 2026-12-31T05:25:55.642Z
   config: tla/services/desktop/chat/PullChecksCard.cfg
-  modelDigest: 102d0b073cf31acfb22cb23e4d5af351e9d93dbf391d1ccbe85b2573199ead45
+  modelDigest: fb2fa85c885602b016c05b972014cca2077d59d37f7a4209c3eb2f8834537f92
   states: 158
   held:
     - StartsOnlyWhileSeen
@@ -37,7 +37,7 @@ modelCheck:
 
 A person asks an agent to tell them when their pull request is green. The agent
 shows a card that names the pull request. The card says how many checks passed,
-which one runs, and how it ended.
+which one it waits for, and how it ended.
 
 One chart follows one pull request on one gateway in one window. Every card of
 it in that window shares it.
@@ -85,32 +85,39 @@ stateDiagram-v2
 - A read begins 15 seconds after the last one began while a check runs, and 60
   seconds after it otherwise. Coming back on screen does not shorten that. After
   sleep there is one read, not one for each that was missed.
+- A read that got no answer, such as one that waited for a connection, is tried
+  again after 5 seconds, then 10, 20 and 40, then every minute. The card stays as
+  it was.
 - A read goes on when the card leaves the screen, and a card that comes back
   waits for the same one. So one pull request never has two reads at a time.
 - Checks that passed or failed are read again too, since a new commit or a second
   try starts them again. A closed pull request may open again. Only a merged one
   is final while it stays on screen.
 - Another GitHub sign-in takes away what was shown and drops the answer that is
-  on its way. The main window is told of a change; the panel learns it from its
-  next read, within a minute.
-- A card that the agent ended reads nothing. It says what the agent wrote about it.
+  on its way. The main window is told of a change made there. The panel is not told: it
+  learns it from its next read, within a minute, and shows a merged pull request
+  until its card comes on screen again.
+- A card that the agent ended reads nothing. It says that it is no longer followed, not how
+  the checks ended, since only the agent would say so.
 
 One read is about six requests to GitHub. Those whose answer did not change are
 not counted by GitHub.
 
 ## What the card says
 
+A check runs here from when it is queued until it ends.
+
 The first row that fits holds.
 
 | Facts | Card | Next read |
 |---|---|---|
-| Not read yet | The pull request's name, `owner/name #12` | now |
-| This person may not read it, or this gateway has no GitHub | The same, and no error | none |
+| Not read yet | The pull request's name, `name #12`, and "Reading its checks" | now |
+| This person may not read it, or this gateway has no GitHub | Its name and "Open it on GitHub" | none |
 | It cannot be read | A small card that says why: GitHub is not connected, the vault is locked, not found, refused, or GitHub cannot be reached | 60 s |
 | Merged | Small, "Merged" | none |
 | Closed | Small, "Closed" | 60 s |
 | Every check told, and there is none | Small, "No checks yet" | 60 s |
-| A check runs, every check told | A ring with how many passed, the title, "9 of 14 passed", "1 failed" if so, and the name of one that runs | 15 s |
+| A check runs, every check told | A ring with how many passed, the title, "9 of 14 passed", "1 failed" if so, and "Waiting for" one that did not end | 15 s |
 | A check runs, not every check told | The title and "Checks are running", no numbers | 15 s |
 | Failed, every check told | Small and red, "2 of 14 checks failed" | 60 s |
 | Failed, not every check told | Small and red, "Some checks failed" | 60 s |

@@ -67,6 +67,13 @@ Answered(f) ==
             /\ due' = seen
   /\ UNCHANGED <<truth, account, seen>>
 
+CannotBeRead(f) ==
+  /\ f \in reading
+  /\ reading' = reading \ {f}
+  /\ shown' = IF Taken(f) THEN Nothing ELSE shown
+  /\ due' = seen
+  /\ UNCHANGED <<truth, account, shownOf, seen, back>>
+
 MayNotRead(f) ==
   /\ f \in reading
   /\ reading' = reading \ {f}
@@ -89,7 +96,11 @@ Next ==
   \/ CardLeaves
   \/ SignInChanges
   \/ ReadStarts
-  \/ \E f \in reading : Answered(f) \/ MayNotRead(f) \/ Lost(f)
+  \/ \E f \in reading : 
+       \/ Answered(f)
+       \/ CannotBeRead(f)
+       \/ MayNotRead(f)
+       \/ Lost(f)
 
 Spec == Init /\ [][Next]_vars
 

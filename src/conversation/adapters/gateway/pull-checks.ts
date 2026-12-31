@@ -16,6 +16,7 @@ const refused: Partial<Record<GithubRefusalCode, PullRead>> = {
   [GithubRefusalCode.GithubNotConnected]: { kind: "trouble", why: "signedOut" },
   [GithubRefusalCode.GithubNotFound]: { kind: "trouble", why: "missing" },
   [GithubRefusalCode.GithubRejected]: { kind: "trouble", why: "refused" },
+  [GithubRefusalCode.GithubUnreachable]: { kind: "trouble", why: "unreachable" },
   [GithubRefusalCode.Forbidden]: { kind: "notTheirs" },
   [GithubRefusalCode.NotSupported]: { kind: "notTheirs" },
 }
@@ -29,7 +30,13 @@ export async function readPull(
     const { title, state, checks, checkRuns } = pull
     return {
       kind: "read",
-      pull: { title, state, checks, runs: checkRuns, everyCheckTold: checksComplete },
+      pull: {
+        title,
+        state,
+        checks,
+        runs: checkRuns.map(({ name, status }) => ({ name, status })),
+        everyCheckTold: checksComplete,
+      },
     }
   } catch (cause) {
     const code = refusalOf(cause)

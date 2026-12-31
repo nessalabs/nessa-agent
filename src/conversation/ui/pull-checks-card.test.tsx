@@ -10,15 +10,15 @@ import { PullChecksProvider } from "./pull-checks-card"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const running: PullRead = {
+const running: Extract<PullRead, { kind: "read" }> = {
   kind: "read",
   pull: {
     title: "Fix the export menu",
     state: "open",
     checks: "pending",
     runs: [
-      { name: "Lint", status: "pass", detail: "Successful" },
-      { name: "Unit tests", status: "pending", detail: "Running" },
+      { name: "Lint", status: "pass" },
+      { name: "Unit tests", status: "pending" },
     ],
     everyCheckTold: true,
   },
@@ -115,11 +115,11 @@ it("reads while it is on screen in a window that shows (CHATVIEW-029)", async ()
   await show()
   await pass(pullFreshMs.settled)
   expect(read).not.toHaveBeenCalled()
-  expect(host.textContent).toContain("nessalabs/nessa-agent #3")
+  expect(host.textContent).toContain("nessa-agent #3Reading its checks")
   await onScreen(true)
   expect(read).toHaveBeenCalledTimes(1)
   expect(host.textContent).toContain("1 of 2 passed")
-  expect(host.textContent).toContain("Running Unit tests")
+  expect(host.textContent).toContain("Waiting for Unit tests")
   await windowShows("hidden")
   await pass(pullFreshMs.settled)
   expect(read).toHaveBeenCalledTimes(1)
@@ -130,12 +130,34 @@ it("reads while it is on screen in a window that shows (CHATVIEW-029)", async ()
   expect(read).toHaveBeenCalledTimes(2)
 })
 
-it("reads nothing once the agent ended it (CHATVIEW-029)", async () => {
+it("tells how the checks ended, and not how it found them (CHATVIEW-031)", async () => {
+  const news = () => host.querySelector("[role=status]")?.textContent
+  const passed: PullRead = {
+    kind: "read",
+    pull: {
+      ...running.pull,
+      checks: "pass",
+      runs: running.pull.runs.map(({ name }) => ({ name, status: "pass" })),
+    },
+  }
+  read.mockResolvedValueOnce(passed)
+  await show()
+  await onScreen(true)
+  expect(host.textContent).toContain("All 2 checks passed")
+  expect(news()).toBe("")
+  await pass(pullFreshMs.settled)
+  expect(host.textContent).toContain("1 of 2 passed")
+  read.mockResolvedValue(passed)
+  await pass(pullFreshMs.moving)
+  expect(news()).toBe("Fix the export menu: All 2 checks passed")
+})
+
+it("reads nothing once the agent ended it, and does not take its word (CHATVIEW-030)", async () => {
   await show({ ...view, state: "ended" })
   await onScreen(true)
   await pass(pullFreshMs.settled)
   expect(read).not.toHaveBeenCalled()
-  expect(host.textContent).toContain("The checks passed.")
+  expect(host.textContent).toBe("nessa-agent #3No longer followed")
 })
 
 it("says why, and nothing where the person may not read it (CHATVIEW-030)", async () => {
@@ -145,7 +167,7 @@ it("says why, and nothing where the person may not read it (CHATVIEW-030)", asyn
   expect(host.textContent).toContain("Connect GitHub in Settings")
   read.mockResolvedValue({ kind: "notTheirs" })
   await pass(pullFreshMs.settled)
-  expect(host.textContent).toBe("nessalabs/nessa-agent #3")
+  expect(host.textContent).toBe("nessa-agent #3Open it on GitHub")
   expect(host.querySelector("a")?.href).toBe(
     "https://github.com/nessalabs/nessa-agent/pull/3",
   )

@@ -3,7 +3,7 @@ import { pullFreshMs, type PullFacts, type PullRead } from "../model/pull-checks
 import { createPullChecks, pullsKept, type PullPlace } from "./pull-checks"
 
 const pull = { repository: "nessalabs/nessa-agent", number: 12 }
-const { moving, settled } = pullFreshMs
+const { moving, settled, retry } = pullFreshMs
 
 const read = (given: Partial<PullFacts> = {}): PullRead => ({
   kind: "read",
@@ -11,7 +11,7 @@ const read = (given: Partial<PullFacts> = {}): PullRead => ({
     title: "Fix",
     state: "open",
     checks: "pending",
-    runs: [{ name: "Lint", status: "pending", detail: "Running" }],
+    runs: [{ name: "Lint", status: "pending" }],
     everyCheckTold: true,
     ...given,
   },
@@ -19,7 +19,7 @@ const read = (given: Partial<PullFacts> = {}): PullRead => ({
 const merged = read({ state: "merged" })
 const passed = read({
   checks: "pass",
-  runs: [{ name: "Lint", status: "pass", detail: "Successful" }],
+  runs: [{ name: "Lint", status: "pass" }],
 })
 
 beforeEach(() => void vi.useFakeTimers())
@@ -125,24 +125,37 @@ it("reads a merged pull request again only when it is seen again (CHATVIEW-029)"
   expect(said()).toEqual(merged)
 })
 
-it("keeps what was read when a later read is lost, and reads on (CHATVIEW-029)", async () => {
+it("keeps what was read when a later read is lost, and tries again soon (CHATVIEW-029)", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined)
   const { answers, place, checks, pass, answer, said } = reader()
+  const lose = async () => {
+    answers.at(-1)?.reject(new Error("closed"))
+    await pass(0)
+  }
   checks.see(place, pull)
   await pass(0)
-  answers[0]?.reject(new Error("closed"))
-  await pass(0)
-  expect(said()).toEqual({ kind: "trouble", why: "unreachable" })
-  await pass(settled)
+  let asked = 1
+  for (const wait of [retry, retry * 2, retry * 4, retry * 8, settled, settled]) {
+    await lose()
+    expect(said()).toBeUndefined()
+    await pass(wait - 1)
+    expect(answers).toHaveLength(asked)
+    await pass(1)
+    expect(answers).toHaveLength(++asked)
+  }
   await answer(passed)
   await pass(settled)
-  answers[2]?.reject(new Error("closed"))
-  await pass(0)
+  await lose()
+  expect(said()).toEqual(passed)
+  await pass(retry)
+  await answer({ kind: "trouble", why: "unreachable" })
   expect(said()).toEqual(passed)
   await pass(settled)
-  expect(answers).toHaveLength(4)
   await answer({ kind: "trouble", why: "signedOut" })
   expect(said()).toEqual({ kind: "trouble", why: "signedOut" })
+  await pass(settled)
+  await answer(passed)
+  expect(said()).toEqual(passed)
 })
 
 it("shows nothing that another sign-in read (CHATVIEW-029)", async () => {

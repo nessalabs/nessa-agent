@@ -16,7 +16,7 @@
   outline-offset: 2px;
 }
 
-.agent-view-card.pull-checks {
+.pull-checks-place .agent-view-card.pull-checks {
   flex-direction: row;
   align-items: center;
   gap: 14px;
@@ -43,6 +43,7 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
+  line-height: 18px;
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
@@ -56,7 +57,7 @@
   overflow-wrap: anywhere;
   color: var(--foreground);
   font-size: 14px;
-  line-height: 19px;
+  line-height: 20px;
   font-weight: 600;
 }
 
@@ -68,4 +69,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pull-checks-link:has(+ div .pull-checks) {
+  border-radius: 20px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pull-checks-link:hover {
+    background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  }
 }

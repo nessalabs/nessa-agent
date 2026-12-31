@@ -2,8 +2,8 @@ import {
   createContext,
   useContext,
   useEffect,
-  useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react"
 import { Check, GitMerge, GitPullRequest, X } from "lucide-react"
@@ -31,6 +31,7 @@ const PullChecksContext = createContext<ReadsPullChecks | undefined>(undefined)
 
 export const PullChecksProvider = PullChecksContext.Provider
 
+const notTheirs: PullRead = { kind: "notTheirs" }
 const unread = () => undefined
 const unfollowed = () => unread
 
@@ -41,21 +42,14 @@ function usePullChecks(
 ): PullRead | undefined {
   const reads = useContext(PullChecksContext)
   const { repository, number } = pull
-  const here = useMemo(
-    () =>
-      reads && {
-        checks: reads.checks,
-        place: reads.placeOf(sessionId),
-        pull: { repository, number },
-      },
-    [reads, sessionId, repository, number],
-  )
-  useEffect(
-    () => (here && isSeen ? here.checks.see(here.place, here.pull) : undefined),
-    [here, isSeen],
-  )
-  return useSyncExternalStore(here?.checks.subscribe ?? unfollowed, () =>
-    here?.checks.said(here.place, here.pull),
+  const place = reads?.placeOf(sessionId)
+  const gateway = place?.gateway
+  useEffect(() => {
+    if (!reads || !isSeen || gateway === undefined) return
+    return reads.checks.see(reads.placeOf(sessionId), { repository, number })
+  }, [reads, sessionId, gateway, repository, number, isSeen])
+  return useSyncExternalStore(reads?.checks.subscribe ?? unfollowed, () =>
+    reads && place ? reads.checks.said(place, pull) : notTheirs,
   )
 }
 
@@ -90,16 +84,14 @@ function Counting({
         renderCenter={() => <span className="pull-checks-count">{passed}</span>}
       />
       <span className="pull-checks-words nessa-text-3">
-        <strong className="pull-checks-title" title={title}>
-          {title}
-        </strong>
+        <strong className="pull-checks-title">{title}</strong>
         <span>
           {`${passed} of ${total} passed`}
           {failed > 0 ? (
             <span className="pull-checks-failed">{`, ${failed} failed`}</span>
           ) : null}
         </span>
-        <span className="pull-checks-now" title={now}>{`Running ${now}`}</span>
+        <span className="pull-checks-now">{`Waiting for ${now}`}</span>
       </span>
     </MiniView>
   )
@@ -113,7 +105,12 @@ function Told({ name, read }: { name: string; read: PullRead | undefined }) {
     const { tone, Icon } = looks[said.look]
     return <Note {...{ tone, Icon, title }} detail={said.words} />
   }
-  const why = read?.kind === "trouble" ? troubleSaid[read.why] : undefined
+  const why =
+    read === undefined
+      ? "Reading its checks"
+      : read.kind === "trouble"
+        ? troubleSaid[read.why]
+        : "Open it on GitHub"
   return <Note {...looks.quiet} title={name} detail={why} />
 }
 
@@ -131,20 +128,27 @@ function Note({
           <Icon />
         </MiniViewTile>
       }
-      title={
-        <span className="agent-view-title" title={title}>
-          {title}
-        </span>
-      }
+      title={<span className="agent-view-title">{title}</span>}
       detail={detail}
     />
   )
 }
 
-const heard = (read: PullRead | undefined): string => {
-  if (read?.kind !== "read") return ""
-  const said = checksSaid(read.pull)
-  return said.look === "passed" || said.look === "failed" ? said.words : ""
+const isCounting = (read: PullRead | undefined) =>
+  read?.kind === "read" && ["counting", "running"].includes(checksSaid(read.pull).look)
+
+function useNews(read: PullRead | undefined): string {
+  const [news, setNews] = useState("")
+  const wasCounting = useRef(false)
+  useEffect(() => {
+    const counts = isCounting(read)
+    if (wasCounting.current && !counts && read?.kind === "read") {
+      const said = checksSaid(read.pull)
+      if (said.look !== "counting") setNews(`${read.pull.title}: ${said.words}`)
+    }
+    wasCounting.current = counts
+  }, [read])
+  return news
 }
 
 export function PullChecksCard({
@@ -160,7 +164,15 @@ export function PullChecksCard({
   const isOpen = view.state === "open"
   const isOnScreen = useOnScreen(place)
   const read = usePullChecks(pull, sessionId, isOpen && isOnScreen)
+  const news = useNews(read)
   const name = `${pull.repository} #${pull.number}`
+  const shortName = name.slice(name.indexOf("/") + 1)
+  const facts = isOpen && read?.kind === "read" ? read.pull : undefined
+  const said = facts && checksSaid(facts)
+  const inFull = [
+    facts?.title ?? name,
+    ...(said?.look === "counting" ? [`Waiting for ${said.now}`] : []),
+  ].join("\n")
   return (
     <div
       ref={place}
@@ -173,18 +185,19 @@ export function PullChecksCard({
         target="_blank"
         rel="noreferrer"
         className="pull-checks-link"
+        title={inFull}
         aria-label={`Open ${name} on GitHub`}
         aria-describedby={`${view.viewId}-checks`}
       />
       <div id={`${view.viewId}-checks`}>
         {isOpen ? (
-          <Told name={name} read={read} />
+          <Told name={shortName} read={read} />
         ) : (
-          <Note {...looks.quiet} title={name} detail={view.fallback} />
+          <Note {...looks.quiet} title={shortName} detail="No longer followed" />
         )}
       </div>
       <p role="status" className="sr-only">
-        {isOpen ? heard(read) : ""}
+        {news}
       </p>
     </div>
   )

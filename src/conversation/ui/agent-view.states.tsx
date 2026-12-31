@@ -285,13 +285,10 @@ export const Page = matrix(
 
 const checkRuns = (pass: number, fail: number, pending: number): CheckRun[] =>
   [
-    ...Array.from({ length: pass }, () => ["Lint", "pass", "Successful"] as const),
-    ...Array.from({ length: fail }, () => ["Unit tests", "fail", "Failed"] as const),
-    ...Array.from(
-      { length: pending },
-      () => ["Browser tests", "pending", "Running"] as const,
-    ),
-  ].map(([name, status, detail]) => ({ name, status, detail }))
+    ...Array.from({ length: pass }, () => ["Lint", "pass"] as const),
+    ...Array.from({ length: fail }, () => ["Unit tests", "fail"] as const),
+    ...Array.from({ length: pending }, () => ["Browser tests", "pending"] as const),
+  ].map(([name, status]) => ({ name, status }))
 
 const pullRead = (given: Partial<PullFacts>): PullRead => ({
   kind: "read",

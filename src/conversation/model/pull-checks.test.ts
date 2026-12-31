@@ -13,7 +13,6 @@ const runs = (pass: number, fail = 0, pending = 0): CheckRun[] =>
     Array.from({ length: [pass, fail, pending][at] ?? 0 }, (_, index) => ({
       name: `${status} ${index + 1}`,
       status,
-      detail: status === "pending" && index === 1 ? "Running" : "Queued",
     })),
   )
 
@@ -45,7 +44,7 @@ it.each<[string, Partial<PullFacts>, object, number | undefined]>([
   [
     "running",
     { runs: runs(9, 0, 5) },
-    { look: "counting", passed: 9, failed: 0, total: 14, now: "pending 2" },
+    { look: "counting", passed: 9, failed: 0, total: 14, now: "pending 1" },
     moving,
   ],
   [

@@ -41,12 +41,12 @@ export async function pullChecksInACard(
       ])
       await both("Fix the export menu on Safari")
       await both("2 of 3 passed")
-      await both("Running Desktop stress")
+      await both("Waiting for Desktop stress")
 
       github.finishChecks("success")
       await both("All 3 checks passed", READ_AGAIN_MS)
       for (const card of cards)
-        assert.equal(await card.getByText("Running Desktop stress").count(), 0)
+        assert.equal(await card.getByText("Waiting for Desktop stress").count(), 0)
 
       const opened = panel.context().waitForEvent("page", { timeout: STEP_MS })
       await panel

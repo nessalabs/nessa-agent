@@ -14,6 +14,7 @@ it.each<[string, PullRead]>([
   ["github_not_connected", { kind: "trouble", why: "signedOut" }],
   ["github_not_found", { kind: "trouble", why: "missing" }],
   ["github_rejected", { kind: "trouble", why: "refused" }],
+  ["github_unreachable", { kind: "trouble", why: "unreachable" }],
   ["not_allowed", { kind: "notTheirs" }],
   ["not_supported", { kind: "notTheirs" }],
 ])("reads %s as an answer (CHATVIEW-030)", async (code, said) => {
@@ -22,11 +23,7 @@ it.each<[string, PullRead]>([
 })
 
 it("leaves a lost read to the reader (CHATVIEW-030)", async () => {
-  const lost = [
-    new NessaRpcError("github_unreachable", "refused"),
-    new NessaRpcError("busy", "refused"),
-    new Error("closed"),
-  ]
+  const lost = [new NessaRpcError("busy", "refused"), new Error("closed")]
   for (const cause of lost)
     await expect(readPull(refusing(cause), ask)).rejects.toBe(cause)
 })

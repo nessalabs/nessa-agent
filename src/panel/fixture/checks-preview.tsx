@@ -18,17 +18,14 @@ const runs = (
   ...Array.from({ length: pass }, (_, at) => ({
     name: `Passed ${at}`,
     status: "pass" as const,
-    detail: "Successful",
   })),
   ...Array.from({ length: fail }, (_, at) => ({
     name: `Failed ${at}`,
     status: "fail" as const,
-    detail: "Failed",
   })),
   ...Array.from({ length: pending }, () => ({
     name: now,
     status: "pending" as const,
-    detail: "Running",
   })),
 ]
 

@@ -3,7 +3,6 @@ export type PullAsk = { readonly repository: string; readonly number: number }
 export type CheckRun = {
   readonly name: string
   readonly status: "pass" | "fail" | "pending"
-  readonly detail: string
 }
 
 export type PullFacts = {
@@ -21,7 +20,7 @@ export type PullRead =
   | { readonly kind: "notTheirs" }
   | { readonly kind: "trouble"; readonly why: PullTrouble }
 
-export const pullFreshMs = { settled: 60_000, moving: 15_000 } as const
+export const pullFreshMs = { settled: 60_000, moving: 15_000, retry: 5_000 } as const
 
 export type ChecksSaid =
   | {
@@ -59,7 +58,7 @@ export function checksSaid({
       passed: runs.length - pending.length - failed,
       failed,
       total: runs.length,
-      now: (pending.find(({ detail }) => detail === "Running") ?? next).name,
+      now: next.name,
     }
   if (checks === "fail")
     return {

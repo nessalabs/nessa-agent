@@ -40,6 +40,12 @@ export const probes = [
     "/\\ UNCHANGED <<shown, shownOf>>",
   ),
   probe(
+    "Stop after GitHub refused",
+    ["NeverLeftWaiting"],
+    "ELSE shown\n  /\\ due' = seen",
+    "ELSE shown\n  /\\ UNCHANGED due",
+  ),
+  probe(
     "Stop after a read that got lost",
     ["NeverLeftWaiting"],
     "/\\ due' = seen\n  /\\ UNCHANGED <<truth, account, shown, shownOf, seen, back>>",

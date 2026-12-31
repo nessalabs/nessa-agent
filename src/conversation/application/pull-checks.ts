@@ -26,6 +26,7 @@ type Watched = {
   signIn: number
   viewers: number
   isReading: boolean
+  lost: number
   nextAt: number
   stop: (() => void) | undefined
 }
@@ -63,19 +64,25 @@ export function createPullChecks({
     const { signIn } = one
     const startedAt = elapsed()
     one.isReading = true
-    const answer = await one.place.read(one.pull).catch((cause: unknown): PullRead => {
+    const answer = await one.place.read(one.pull).catch((cause: unknown) => {
       console.warn("A pull request’s checks were not read", cause)
-      return { kind: "trouble", why: "unreachable" }
+      return undefined
     })
     one.isReading = false
     if (one.signIn !== signIn) {
       one.nextAt = elapsed()
       return schedule(one)
     }
-    const isLost = answer.kind === "trouble" && answer.why === "unreachable"
-    if (!isLost || one.said?.kind !== "read") one.said = answer
-    one.nextAt =
-      startedAt + (isLost ? pullFreshMs.settled : (readAgainMs(answer) ?? Infinity))
+    if (!answer) {
+      const wait = pullFreshMs.retry * 2 ** one.lost
+      one.lost += 1
+      one.nextAt = startedAt + Math.min(wait, pullFreshMs.settled)
+      return schedule(one)
+    }
+    const isAway = answer.kind === "trouble" && answer.why === "unreachable"
+    if (!isAway || one.said?.kind !== "read") one.said = answer
+    one.lost = 0
+    one.nextAt = startedAt + (readAgainMs(answer) ?? Infinity)
     schedule(one)
     tell()
   }
@@ -90,6 +97,7 @@ export function createPullChecks({
       signIn: 0,
       viewers: 0,
       isReading: false,
+      lost: 0,
       nextAt: -Infinity,
       stop: undefined,
     }

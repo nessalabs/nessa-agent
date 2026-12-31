@@ -206,7 +206,7 @@ export function stepFacts(
   }
 }
 
-export const freshMs = { ...pullFreshMs, retry: 5_000 } as const
+export const freshMs = pullFreshMs
 
 function moving(answer: PullAnswer | null): boolean {
   if (answer?.kind !== "found") return false

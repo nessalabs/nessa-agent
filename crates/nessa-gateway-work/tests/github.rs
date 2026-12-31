@@ -194,14 +194,14 @@ async fn spec_workarea_012_sign_in_work_keeps_the_run_that_asked() {
 }
 
 #[test]
-fn spec_chatview_030_every_repository_a_card_can_name_is_one_we_read() {
+fn spec_chatview_030_a_card_can_name_the_repositories_we_read() {
     let parts = ["a", "A-9", "-a", "a_b", "a.b", ".", "..", "", "a/b", "é"];
     let long = "a".repeat(101);
     for owner in parts.into_iter().chain([&long[..39], &long[..40]]) {
         for name in parts.into_iter().chain([&long[..100], &long[..]]) {
-            assert!(
-                !nessa_types::github_repository::is_github_repository(owner, name)
-                    || GithubRepository::new(owner, name).is_ok(),
+            assert_eq!(
+                nessa_types::github_repository::is_github_repository(owner, name),
+                GithubRepository::new(owner, name).is_ok(),
                 "{owner}/{name}"
             );
         }
