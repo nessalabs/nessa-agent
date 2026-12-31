@@ -24,6 +24,7 @@ use std::{path::Path, time::Duration};
 const S3_CALL_TIMEOUT: Duration = Duration::from_secs(30);
 #[cfg(unix)]
 const SWEEP_EVERY: Duration = Duration::from_secs(3600);
+const LOOK_EVERY: Duration = Duration::from_secs(1);
 
 #[cfg(unix)]
 pub(super) fn open(
@@ -69,11 +70,7 @@ pub(super) fn open(
     if !leader.is_local() {
         leader.scheduler().spawn(
             "artifact_remote_events",
-            Box::pin(
-                store
-                    .clone()
-                    .poll_remote_events_loop(Duration::from_secs(1)),
-            ),
+            Box::pin(store.clone().poll_remote_events_loop(LOOK_EVERY)),
         );
     }
     Ok(Some(store))
