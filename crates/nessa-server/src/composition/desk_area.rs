@@ -272,11 +272,11 @@ struct BrowserAgentTabsFeed(BrowserAgentFeed);
 #[async_trait]
 impl AgentTabsFeed for BrowserAgentTabsFeed {
     async fn changed(&mut self) -> Woken {
-        self.0
-            .changed()
-            .await
-            .then_some(Woken::Changed)
-            .unwrap_or(Woken::Closed)
+        if self.0.changed().await {
+            Woken::Changed
+        } else {
+            Woken::Closed
+        }
     }
 
     fn active_tabs(&self) -> Vec<String> {
