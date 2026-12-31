@@ -1,11 +1,11 @@
 use super::OwnCopies;
 use crate::{
     application::FoundDatabase,
-    domain::{AwayError, OwnCopy, OwnDatabase, OwnDatabases, WhyMissing},
+    domain::{AwayError, OwnCopy, OwnDatabase, OwnDatabases},
 };
 use futures_util::StreamExt;
 use nessa_timer::clock;
-use std::time::Duration;
+use std::{path::Path, time::Duration};
 
 pub const MOST_DATABASES_COPIED: usize = 20;
 pub const LONGEST_FOR_DATABASES: Duration = Duration::from_secs(15);
@@ -20,7 +20,9 @@ impl OwnCopies {
     pub(super) async fn copy_databases(
         &self,
         copy: &OwnCopy,
+        folder: &Path,
         until: Option<clock::Instant>,
+        why: (&str, &str),
     ) -> Result<Option<OwnDatabases>, AwayError> {
         let Some(databases) = self.databases.get() else {
             return Ok(None);
@@ -28,40 +30,49 @@ impl OwnCopies {
         let ends = clock::now() + LONGEST_FOR_DATABASES;
         let ends = until.map_or(ends, |until| until.min(ends));
         let left = || ends.saturating_duration_since(clock::now());
-        let (trees, project, folder) = (&self.worktrees, &copy.project, &copy.folder);
+        let (trees, project) = (&self.worktrees, &copy.project);
         let Ok(files) = databases.of(project, left()).await else {
             return Ok(Some(UNKNOWN));
         };
-        let there = trees.databases_missing(folder, &files.paths).await?;
+        let there = trees.databases_missing(project, folder, &copy.folder, &files.paths);
+        let there = match there.await {
+            Ok(there) => there,
+            Err(error) => {
+                tracing::warn!(%error, chat = copy.chat, "a worktree's databases can't be told");
+                return Ok(Some(UNKNOWN));
+            }
+        };
         let is_all = files.is_all && there.len() <= MOST_DATABASES_COPIED;
         let there = there.into_iter().take(MOST_DATABASES_COPIED).enumerate();
-        let copied = there.map(|(at, FoundDatabase { path, is_ignored })| async move {
-            let missing = match is_ignored {
-                false => Some(WhyMissing::NotIgnored),
-                true => {
-                    let aside = trees.beside(folder, at).await?;
-                    let made = databases.copy(project, &path, &aside, left()).await;
-                    match made {
-                        Ok(()) => trees.put_database(&aside, folder, &path).await.err(),
-                        Err(why) => Some(why.into()),
-                    }
-                }
+        let copied = there.map(|(at, FoundDatabase { path, stays_away })| async move {
+            let copies = || async {
+                let aside = trees.beside(folder, at).await?;
+                databases.copy(project, &path, &aside, left()).await?;
+                trees.put_database(&aside, folder, &path).await
             };
-            Ok(OwnDatabase { path, missing })
+            let missing = match stays_away {
+                Some(why) => Some(why),
+                None => copies().await.err(),
+            };
+            OwnDatabase { path, missing }
         });
         let found: Vec<_> = futures_util::stream::iter(copied)
             .buffered(AT_ONCE)
             .collect()
             .await;
-        let found: Vec<OwnDatabase> = found.into_iter().collect::<Result<_, AwayError>>()?;
         trees.clear_beside(folder).await?;
         for database in &found {
-            self.note_database(copy, database)?;
+            self.note_database(copy, database, why)?;
         }
         Ok(Some(OwnDatabases { found, is_all }))
     }
 
-    fn note_database(&self, copy: &OwnCopy, database: &OwnDatabase) -> Result<(), AwayError> {
+    fn note_database(
+        &self,
+        copy: &OwnCopy,
+        database: &OwnDatabase,
+        (cause, who): (&str, &str),
+    ) -> Result<(), AwayError> {
         let named = format!("database={}", database.path);
         let missing = format!("{named}; missing");
         let (action, after) = match database.missing {
@@ -69,7 +80,6 @@ impl OwnCopies {
             Some(_) => ("database_not_copied", missing.as_str()),
         };
         let failure = database.missing.map(|why| why.word().to_owned());
-        let cause = "the chat's worktree was made";
-        self.note(copy, action, ("none", after), cause, failure, &copy.made_by)
+        self.note(copy, action, ("none", after), cause, failure, who)
     }
 }

@@ -1,14 +1,13 @@
-use super::{git_failed, place_in, put_beside, GitWorktrees};
+use super::{git_failed, ignored_files, place_in, GitWorktrees};
 use crate::{
     application::{FillsDatabases, FoundDatabase},
     domain::{AwayError, WhyMissing},
 };
 use async_trait::async_trait;
-use nessa_databases_core::{is_named_as_sqlite, with_files_elsewhere, SQLITE_START};
 use std::{
-    fs::{self, File},
-    io::{ErrorKind, Read},
-    path::{Component, Path, PathBuf},
+    fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
 };
 
 const BESIDE: &str = ".nessa-copying";
@@ -17,23 +16,56 @@ const BESIDE: &str = ".nessa-copying";
 impl FillsDatabases for GitWorktrees {
     async fn databases_missing(
         &self,
+        project: &Path,
         folder: &Path,
+        lands: &Path,
         paths: &[String],
     ) -> Result<Vec<FoundDatabase>, AwayError> {
-        let is_missing = |path: &&String| fs::symlink_metadata(folder.join(path)).is_err();
-        let missing: Vec<_> = paths.iter().filter(is_missing).cloned().collect();
+        let is_missing = |path: &String| fs::symlink_metadata(folder.join(path)).is_err();
+        let is_elsewhere = |path: &String| is_in_another_repository(project, Path::new(path));
+        let missing = paths.iter().filter(|path| is_missing(path)).cloned();
+        let (others, missing): (Vec<_>, Vec<_>) = missing.partition(is_elsewhere);
         let ignored = self.ignored_there(folder, &missing).await?;
         let found = missing.into_iter().map(|path| FoundDatabase {
-            is_ignored: ignored.contains(&path),
+            stays_away: (!ignored.contains(&path)).then_some(WhyMissing::NotIgnored),
             path,
         });
-        Ok(found.collect())
+        let mut found: Vec<_> = found.collect();
+
+        let mut named = others;
+        let mut left_out = Vec::new();
+        for path in self.secrets_missing(project, folder).await? {
+            if !ignored_files::is_env_file(&path) {
+                continue;
+            }
+            if is_missing(&path) {
+                left_out.push(path);
+                continue;
+            }
+            let names = ignored_files::databases_named(project, folder, lands, &path);
+            let is_new = |path: &String| is_missing(path) && !paths.contains(path);
+            named.extend(names.into_iter().filter(is_new));
+        }
+        named.sort();
+        named.dedup();
+        let away = |why| {
+            move |path| FoundDatabase {
+                path,
+                stays_away: Some(why),
+            }
+        };
+        found.extend(named.into_iter().map(away(WhyMissing::NotLookedFor)));
+        found.extend(left_out.into_iter().map(away(WhyMissing::Address)));
+        Ok(found)
     }
 
-    async fn beside(&self, folder: &Path, at: usize) -> Result<PathBuf, AwayError> {
+    async fn beside(&self, folder: &Path, at: usize) -> Result<PathBuf, WhyMissing> {
         let beside = folder.join(BESIDE);
         match fs::create_dir(&beside) {
-            Err(error) if error.kind() != ErrorKind::AlreadyExists => Err(git_failed(error)),
+            Err(error) if error.kind() != ErrorKind::AlreadyExists => {
+                tracing::warn!(%error, "a worktree has no place to make copies in");
+                Err(WhyMissing::Failed)
+            }
             _ => Ok(beside.join(at.to_string())),
         }
     }
@@ -55,61 +87,10 @@ impl FillsDatabases for GitWorktrees {
     }
 }
 
-fn names_own_places(text: &str, home: Option<&str>, project: &Path, folder: &Path) -> String {
-    let projects = [Some(project.to_owned()), fs::canonicalize(project).ok()];
-    with_files_elsewhere(text, home, |path| {
-        let path = Path::new(path);
-        let is_plain = |part: Component<'_>| matches!(part, Component::Normal(_));
-        let within = names_of(path).find_map(|path| {
-            let mut projects = projects.iter().flatten();
-            projects.find_map(|project| {
-                let within = path.strip_prefix(project).ok()?;
-                within.components().all(is_plain).then(|| within.to_owned())
-            })
-        })?;
-        let place = is_sqlite(path).then(|| folder.join(within))?;
-        place.to_str().map(str::to_owned)
-    })
-}
-
-fn names_of(path: &Path) -> impl Iterator<Item = PathBuf> {
-    let by_its_folder = || {
-        let folder = fs::canonicalize(path.parent()?).ok()?;
-        Some(folder.join(path.file_name()?))
-    };
-    let names = [
-        Some(path.to_owned()),
-        by_its_folder(),
-        fs::canonicalize(path).ok(),
-    ];
-    names.into_iter().flatten()
-}
-
-fn is_sqlite(path: &Path) -> bool {
-    let starts_right = || {
-        let mut start = [0; SQLITE_START.len()];
-        path.is_file()
-            && File::open(path)
-                .is_ok_and(|mut file| file.read_exact(&mut start).is_ok() && start == *SQLITE_START)
-    };
-    path.to_str().is_some_and(is_named_as_sqlite) || starts_right()
-}
-
-pub(super) fn put_env_beside(project: &Path, folder: &Path, path: &str) -> Result<(), AwayError> {
-    let Some(place) = put_beside(project, folder, path)? else {
-        return Ok(());
-    };
-    let Ok(text) = fs::read_to_string(&place) else {
-        return Ok(());
-    };
-    let home = std::env::home_dir();
-    let home = home.as_deref().and_then(Path::to_str);
-    let named = names_own_places(&text, home, project, folder);
-    if named == text {
-        return Ok(());
-    }
-    fs::write(&place, named).map_err(|error| {
-        let _ = fs::remove_file(&place);
-        AwayError::Files(format!("{path}: {error}"))
+fn is_in_another_repository(project: &Path, path: &Path) -> bool {
+    let mut folders = path.ancestors().skip(1);
+    folders.any(|within| {
+        !within.as_os_str().is_empty()
+            && fs::symlink_metadata(project.join(within).join(".git")).is_ok()
     })
 }

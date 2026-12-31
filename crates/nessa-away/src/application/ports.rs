@@ -266,6 +266,7 @@ pub trait KeepsRemoved: Send + Sync {
         &self,
         project: &Path,
         folder: &Path,
+        lands: &Path,
         saved: &SavedWork,
     ) -> Result<(), AwayError>;
     async fn drop_saved(&self, project: &Path, name: &str) -> Result<(), AwayError>;
@@ -275,17 +276,19 @@ pub trait KeepsRemoved: Send + Sync {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FoundDatabase {
     pub path: String,
-    pub is_ignored: bool,
+    pub stays_away: Option<WhyMissing>,
 }
 
 #[async_trait]
 pub trait FillsDatabases: Send + Sync {
     async fn databases_missing(
         &self,
+        project: &Path,
         folder: &Path,
+        lands: &Path,
         paths: &[String],
     ) -> Result<Vec<FoundDatabase>, AwayError>;
-    async fn beside(&self, folder: &Path, at: usize) -> Result<PathBuf, AwayError>;
+    async fn beside(&self, folder: &Path, at: usize) -> Result<PathBuf, WhyMissing>;
     async fn put_database(&self, made: &Path, folder: &Path, path: &str) -> Result<(), WhyMissing>;
     async fn clear_beside(&self, folder: &Path) -> Result<(), AwayError>;
 }

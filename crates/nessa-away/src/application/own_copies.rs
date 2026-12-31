@@ -282,7 +282,10 @@ impl OwnCopies {
             .make_from(&copy.project, &copy.folder, &copy.branch, commit, how)
             .await;
         let made = match made {
-            Ok(()) => self.copy_databases(&copy, until).await,
+            Ok(()) => {
+                let why = ("the chat's worktree was made", copy.made_by.as_str());
+                self.copy_databases(&copy, &copy.folder, until, why).await
+            }
             Err(error) => Err(error),
         };
         let made = made.map(|databases| copy.databases = databases);

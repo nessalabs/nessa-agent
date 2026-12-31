@@ -1,4 +1,5 @@
 mod databases;
+mod ignored_files;
 mod removed;
 mod same_files;
 mod shared_files;
@@ -10,8 +11,7 @@ use crate::{
     domain::AwayError,
 };
 use async_trait::async_trait;
-use databases::put_env_beside;
-use nessa_databases_core::is_env;
+use ignored_files::put_secret;
 use nessa_timer::clock;
 use shared_files::{converted, one_a_line, same_files, share_file, GivenUp, Sharing, CONVERSIONS};
 use std::{
@@ -278,8 +278,7 @@ impl GitWorktrees {
     }
 
     async fn everything(&self, project: &Path, index: &Path) -> Result<String, AwayError> {
-        self.run(project, Some(index), words(["add", "--all", "--", ":/"]))
-            .await?;
+        self.adds_all(project, Some(index)).await?;
         self.run(project, Some(index), words(["write-tree"])).await
     }
 
@@ -304,6 +303,16 @@ impl GitWorktrees {
         folder: &Path,
         paths: &[String],
     ) -> Result<Vec<String>, AwayError> {
+        self.ignored(folder, paths, &["-c", "core.excludesFile="])
+            .await
+    }
+
+    async fn ignored(
+        &self,
+        folder: &Path,
+        paths: &[String],
+        with: &[&str],
+    ) -> Result<Vec<String>, AwayError> {
         let mut asked = tempfile::tempfile().map_err(git_failed)?;
         for path in paths {
             write!(asked, "./{path}\0").map_err(git_failed)?;
@@ -311,7 +320,7 @@ impl GitWorktrees {
         asked.rewind().map_err(git_failed)?;
         let ran = self
             .git(folder)
-            .args(["-c", "core.excludesFile="])
+            .args(with)
             .args(["check-ignore", "-z", "--stdin"])
             .stdin(asked)
             .output()
@@ -525,15 +534,6 @@ fn place_in(folder: &Path, path: &str) -> Result<PathBuf, AwayError> {
     Ok(target)
 }
 
-fn put_beside(project: &Path, folder: &Path, path: &str) -> Result<Option<PathBuf>, AwayError> {
-    let place = place_in(folder, path)?;
-    match std::fs::copy(project.join(path), &place) {
-        Ok(_) => Ok(Some(place)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(AwayError::Files(format!("{path}: {error}"))),
-    }
-}
-
 fn worktree(verb: &str, rest: &[&OsStr]) -> Vec<OsString> {
     ["worktree".into(), verb.into()]
         .into_iter()
@@ -595,7 +595,7 @@ impl Worktrees for GitWorktrees {
             .await?;
         self.fill(folder, &tree).await?;
         for path in self.secrets_missing(project, folder).await? {
-            put_beside(project, folder, &path)?;
+            put_secret(project, folder, folder, &path)?;
         }
         Ok(())
     }
@@ -639,12 +639,7 @@ impl Worktrees for GitWorktrees {
         self.add(project, folder, branch, from, until, how.shares)
             .await?;
         for path in in_time(until, self.secrets_missing(project, folder)).await? {
-            let is_env = path.rsplit('/').next().is_some_and(is_env);
-            let put = match is_env {
-                true => put_env_beside(project, folder, &path),
-                false => put_beside(project, folder, &path).map(|_| ()),
-            };
-            if let Err(error) = put {
+            if let Err(error) = put_secret(project, folder, folder, &path) {
                 tracing::warn!(%error, path, "a file git ignores is not in the new copy");
             }
         }
@@ -685,13 +680,7 @@ impl Worktrees for GitWorktrees {
             return Ok(Cleared::Stays(work));
         }
         let listed = self.listed(folder).await?;
-        let open = self
-            .run(
-                folder,
-                None,
-                words(["status", "--porcelain", "--ignore-submodules=none"]),
-            )
-            .await?;
+        let open = self.open_changes(folder).await?;
         let named = words([
             "for-each-ref",
             "--count=1",

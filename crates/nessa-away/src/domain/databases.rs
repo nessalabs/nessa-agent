@@ -19,6 +19,8 @@ pub enum WhyMissing {
     TooSlow,
     NoRoom,
     NotIgnored,
+    NotLookedFor,
+    Address,
     Failed,
 }
 
@@ -42,6 +44,8 @@ impl WhyMissing {
             Self::TooSlow => "too slow",
             Self::NoRoom => "no room",
             Self::NotIgnored => "not ignored by git",
+            Self::NotLookedFor => "in a place without a look",
+            Self::Address => "its addresses can't name the worktree",
             Self::Failed => "not readable",
         }
     }

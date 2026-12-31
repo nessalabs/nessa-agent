@@ -1,12 +1,20 @@
-use nessa_databases_core::{is_named_as_sqlite, with_files_elsewhere};
+use nessa_databases_core::{
+    database_it_is_beside, is_named_as_sqlite, learn, with_files_elsewhere, Known,
+};
 
-const HOME: &str = "/home/sam";
+fn home() -> Known {
+    Known::from([("HOME".to_owned(), "/home/sam".to_owned())])
+}
 
-fn moved(text: &str) -> String {
-    with_files_elsewhere(text, Some(HOME), |path| {
-        let within = path.strip_prefix("/home/sam/my app/")?;
+fn from_project(project: &str, text: &str, known: Known) -> Option<String> {
+    with_files_elsewhere(text, known, |path| {
+        let within = path.strip_prefix(project)?.strip_prefix('/')?;
         is_named_as_sqlite(within).then(|| format!("/copies/one two/{within}"))
     })
+}
+
+fn moved(text: &str) -> String {
+    from_project("/home/sam/my app", text, home()).unwrap()
 }
 
 #[test]
@@ -21,30 +29,51 @@ fn spec_owndata_002_an_absolute_address() {
             "DATABASE_URL=\"file:///copies/one two/prisma/dev.db?mode=rwc\"",
         ),
         (
-            "export DB='sqlite:////home/sam/my app/dev.sqlite3' # local",
-            "export DB='sqlite:////copies/one two/dev.sqlite3'",
+            "export DB='sqlite:////home/sam/my app/dev.sqlite3' # local\r\n",
+            "export DB='sqlite:////copies/one two/dev.sqlite3' # local\r\n",
         ),
         (
-            "DB=sqlite:////home/sam/my%20app/dev.sqlite3",
-            "DB=\"sqlite:////copies/one%20two/dev.sqlite3\"",
+            "DB=sqlite:////home/sam/my%20app/caf%C3%A9.db",
+            "DB=sqlite:////copies/one%20two/caf%C3%A9.db",
         ),
         (
-            "DB=jdbc:sqlite:/home/sam/my app/a.db;busy=1",
-            "DB=\"jdbc:sqlite:/copies/one two/a.db;busy=1\"",
+            "DB=jdbc:sqlite:/home/sam/my app/a.db;busy=1\t# local\r\n",
+            "DB=\"jdbc:sqlite:/copies/one two/a.db;busy=1\"\t# local\r\n",
         ),
-        ("DB=/home/sam/my app/a.db", "DB=\"/copies/one two/a.db\""),
+        (
+            "DB = `/home/sam/my app/a.db`",
+            "DB = `/copies/one two/a.db`",
+        ),
+        ("DB: /home/sam/my app/a.db", "DB: /copies/one two/a.db"),
+        (
+            "DBS=/home/sam/my app/a.db,/home/sam/my app/b.db",
+            "DBS=\"/copies/one two/a.db,/copies/one two/b.db\"",
+        ),
+        (
+            "RUN=\"/home/sam/my app/bin/save --from /home/sam/my app/a.db\"",
+            "RUN=\"/home/sam/my app/bin/save --from /copies/one two/a.db\"",
+        ),
+        (
+            "LONG=\"first\n  /home/sam/my app/dev.db\nlast\"",
+            "LONG=\"first\n  /copies/one two/dev.db\nlast\"",
+        ),
     ] {
         assert_eq!(moved(line), now, "{line}");
+    }
+    for project in ["/home/sam/R&D", "/home/sam/C#", "/home/sam/a;b?c"] {
+        let line = format!("DB='file:{project}/dev.db'");
+        let now = from_project(project, &line, home()).unwrap();
+        assert_eq!(now, "DB='file:/copies/one two/dev.db'");
     }
 }
 
 #[test]
 fn spec_owndata_002_an_address_put_together() {
-    let put_together = "ROOT=/home/sam/my app\nDB=file:${ROOT}/dev.db\n";
-    assert_eq!(
-        moved(put_together),
-        "ROOT=/home/sam/my app\nDB=\"file:/copies/one two/dev.db\"\n"
-    );
+    for by in ["${ROOT}", "$ROOT"] {
+        let text = format!("ROOT=/home/sam/my app\nDB=\"file:{by}/dev.db?key=${{KEY}}&a=$B\"\n");
+        let now = "ROOT=/home/sam/my app\nDB=\"file:/copies/one two/dev.db?key=${KEY}&a=$B\"\n";
+        assert_eq!(moved(&text), now);
+    }
     for line in [
         "DB=~/my app/dev.db",
         "DB=$HOME/my app/dev.db",
@@ -52,14 +81,39 @@ fn spec_owndata_002_an_address_put_together() {
     ] {
         assert_eq!(moved(line), "DB=\"/copies/one two/dev.db\"", "{line}");
     }
+    let mut known = home();
+    let beside = "PLACE='file:/home/sam/my app'\nBOTH=/home/sam/my app/a.db:/home/sam/my app/b.db";
+    learn(beside, &mut known);
+    let text = "DB=\"${PLACE}/dev.db\"\nALL=\"$BOTH\"\n";
+    assert_eq!(
+        from_project("/home/sam/my app", text, known).unwrap(),
+        "DB=\"file:/copies/one two/dev.db\"\nALL=\"/copies/one two/a.db:/copies/one two/b.db\"\n"
+    );
 }
 
 #[test]
 fn spec_owndata_002_others_stay() {
-    let text = "# the app\r\n\nKEY='a=b' # one\r\nPORT = 3000\nDB=file:./dev.db\n\
+    let text = "# the app /home/sam/my app/dev.db\r\n\nKEY='a=b' # one\r\nPORT = 3000\nDB=file:./dev.db\n\
         DB2=sqlite:///dev.db\nPG=postgres://sam@localhost/home/sam/my app/dev.db\n\
-        OUT=/home/sam/my app/out.log\nOTHER=/home/sam/other/dev.db\n\
-        EMPTY=\nnot a line\nLONG=\"-----BEGIN\n/home/sam/my app/dev.db\n-----END\"";
+        OUT=/home/sam/my app/out.log\nOTHER=/home/sam/other/dev.db\nBAK=/home/sam/my app/dev.db.bak\n\
+        EMPTY=\nnot a line\nX=${X}/home/sam/my app/dev.db\nODD=${\nPRICE=$5 100%\nLONG=\"-----BEGIN\nabc/def+/\n-----END\"";
     assert_eq!(moved(text), text);
-    assert_eq!(with_files_elsewhere(text, None, |_| None), text);
+}
+
+#[test]
+fn spec_owndata_002_what_can_not_be_written_is_refused() {
+    let to = |_: &str| Some("/copies/a\"b/dev.db".to_owned());
+    assert_eq!(with_files_elsewhere("DB=\"/a/dev.db\"", home(), to), None);
+    let same = |path: &str| Some(path.to_owned());
+    assert_eq!(with_files_elsewhere("DB=/a/dev.db", home(), same), None);
+}
+
+#[test]
+fn a_file_sqlite_keeps_beside_a_database() {
+    for ending in ["-wal", "-shm", "-journal"] {
+        let path = format!("a/dev.sqlite3{ending}");
+        assert_eq!(database_it_is_beside(&path), Some("a/dev.sqlite3"));
+    }
+    assert_eq!(database_it_is_beside("a/song-wal"), None);
+    assert_eq!(database_it_is_beside("a/dev.db"), None);
 }

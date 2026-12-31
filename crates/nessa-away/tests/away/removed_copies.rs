@@ -471,7 +471,7 @@ async fn spec_wtlist_004_nessa_stopped_while_the_folder_went_or_came() {
     let trees = GitWorktrees::default();
     let project = &kept.world.project;
     let aside = kept.aside();
-    let made = trees.make_saved(project, &aside, &removed.saved);
+    let made = trees.make_saved(project, &aside, &removed.copy.folder, &removed.saved);
     made.await.unwrap();
     std::fs::remove_file(kept.aside().join("new.txt")).unwrap();
     std::fs::remove_file(kept.aside().join(".git")).unwrap();
@@ -733,7 +733,12 @@ async fn spec_wtlist_004_one_that_went_back_is_written_down_later() {
     kept.records().keep(&copy).unwrap();
     let trees = GitWorktrees::default();
     let aside = kept.aside();
-    let made = trees.make_saved(&kept.world.project, &aside, &removed.saved);
+    let made = trees.make_saved(
+        &kept.world.project,
+        &aside,
+        &removed.copy.folder,
+        &removed.saved,
+    );
     made.await.unwrap();
     for _ in 0..2 {
         kept.own.look().await;

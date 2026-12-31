@@ -16,17 +16,23 @@ export const probes = [
   control(
     "Take the .env files as they are",
     ["NeverTheirDatabase"],
-    `address' = "own"`,
+    `address' \\in {"own", "left out"}`,
     `address' = "theirs"`,
+  ),
+  control(
+    "Say nothing about a file that was left out",
+    ["SaidWhatIsMissing"],
+    `saidOfAddress' = address`,
+    `saidOfAddress' = "own"`,
   ),
   control(
     "Copy straight to the place",
     ["NoHalfCopy"],
     `copying' = [copying EXCEPT ![d] = TRUE]
-  /\\ UNCHANGED <<chat, folder, address, file, kept, told, late>>`,
+  /\\ UNCHANGED <<chat, folder, address, saidOfAddress, file, kept, told, late>>`,
     `copying' = [copying EXCEPT ![d] = TRUE]
   /\\ file' = [file EXCEPT ![d] = "half"]
-  /\\ UNCHANGED <<chat, folder, address, kept, told, late>>`,
+  /\\ UNCHANGED <<chat, folder, address, saidOfAddress, kept, told, late>>`,
   ),
   control(
     "Begin while copies are still made",
@@ -37,18 +43,18 @@ export const probes = [
   control(
     "Say nothing about a failed copy",
     ["SaidWhatIsMissing"],
-    `told' = kept\n`,
-    `told' = [d \\in Databases |-> IF kept[d] = "missing" THEN "none" ELSE kept[d]]\n`,
+    `told' = kept /\\`,
+    `told' = [d \\in Databases |-> IF kept[d] = "missing" THEN "none" ELSE kept[d]] /\\`,
   ),
   control(
     "Leave the files when what was done can't be kept",
     ["NoFileWithoutAWord"],
     `WordIsNotKept ==
   /\\ folder = "being made" /\\ FolderGoes
-  /\\ UNCHANGED <<chat, told>>`,
+  /\\ UNCHANGED <<chat, saidOfAddress, told>>`,
     `WordIsNotKept ==
   /\\ folder = "being made" /\\ folder' = "ready"
   /\\ kept' = [d \\in Databases |-> "none"]
-  /\\ UNCHANGED <<chat, address, file, copying, told, late>>`,
+  /\\ UNCHANGED <<chat, address, saidOfAddress, file, copying, told, late>>`,
   ),
 ]

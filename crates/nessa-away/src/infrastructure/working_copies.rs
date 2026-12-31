@@ -214,6 +214,8 @@ fn why_missing(why: WhyMissing) -> MissingDatabase {
         WhyMissing::TooSlow => MissingDatabase::TooSlow,
         WhyMissing::NoRoom => MissingDatabase::NoRoom,
         WhyMissing::NotIgnored => MissingDatabase::NotIgnored,
+        WhyMissing::NotLookedFor => MissingDatabase::NotLookedFor,
+        WhyMissing::Address => MissingDatabase::Address,
         WhyMissing::Failed => MissingDatabase::Failed,
     }
 }

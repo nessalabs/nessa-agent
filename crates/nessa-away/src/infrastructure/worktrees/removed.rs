@@ -1,5 +1,5 @@
 use super::{
-    git_failed, is_folder, put_beside, same_files::are_same, sizes::bytes_that_go_with,
+    git_failed, is_folder, put_secret, same_files::are_same, sizes::bytes_that_go_with,
     unless_absent, words, worktree, GitWorktrees,
 };
 use crate::{
@@ -118,8 +118,11 @@ impl GitWorktrees {
             "--cached",
             "--others",
             "--exclude-standard",
+            "--",
         ];
-        self.told(None, folder, &words(lists), &[]).await
+        let mut lists = words(lists);
+        lists.extend(self.what_counts(folder).await?);
+        self.told(None, folder, &lists, &[]).await
     }
 }
 
@@ -229,6 +232,7 @@ impl KeepsRemoved for GitWorktrees {
         &self,
         project: &Path,
         folder: &Path,
+        lands: &Path,
         saved: &SavedWork,
     ) -> Result<(), AwayError> {
         self.builds(project, folder, saved).await?;
@@ -242,7 +246,7 @@ impl KeepsRemoved for GitWorktrees {
             }
         }
         for path in self.secrets_missing(project, folder).await? {
-            if let Err(error) = put_beside(project, folder, &path) {
+            if let Err(error) = put_secret(project, folder, lands, &path) {
                 tracing::warn!(%error, path, "a file git ignores did not come back");
             }
         }

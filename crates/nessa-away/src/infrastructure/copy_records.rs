@@ -191,6 +191,8 @@ enum StoredWhyMissing {
     TooSlow,
     NoRoom,
     NotIgnored,
+    NotLookedFor,
+    Address,
     Failed,
 }
 
@@ -204,6 +206,8 @@ impl From<OwnDatabases> for StoredDatabases {
                 WhyMissing::TooSlow => StoredWhyMissing::TooSlow,
                 WhyMissing::NoRoom => StoredWhyMissing::NoRoom,
                 WhyMissing::NotIgnored => StoredWhyMissing::NotIgnored,
+                WhyMissing::NotLookedFor => StoredWhyMissing::NotLookedFor,
+                WhyMissing::Address => StoredWhyMissing::Address,
                 WhyMissing::Failed => StoredWhyMissing::Failed,
             }),
         };
@@ -224,6 +228,8 @@ impl From<StoredDatabases> for OwnDatabases {
                 StoredWhyMissing::TooSlow => WhyMissing::TooSlow,
                 StoredWhyMissing::NoRoom => WhyMissing::NoRoom,
                 StoredWhyMissing::NotIgnored => WhyMissing::NotIgnored,
+                StoredWhyMissing::NotLookedFor => WhyMissing::NotLookedFor,
+                StoredWhyMissing::Address => WhyMissing::Address,
                 StoredWhyMissing::Failed => WhyMissing::Failed,
             }),
         };

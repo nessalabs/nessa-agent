@@ -27,15 +27,15 @@ address in one still opens the project's own file. A SQLite file that Git ignore
 
 ## Requirements
 
-- **OWNDATA-001**: A new worktree gets a copy of each SQLite file that Nessa finds in the project and that Git ignores there, at the same place, before its setup and its agent begin. Each copy is one moment of its file, also while another program writes. The project's file is only read. A file Git follows is left to Git, and one that is already in the worktree stays.
+- **OWNDATA-001**: A new worktree gets a copy of each SQLite file that Nessa finds in the project and that Git ignores there, at the same place, before its setup and its agent begin. Each copy is one moment of its file, also while another program writes. The project's file is only read. A file Git follows is left to Git, and one that is already in the worktree stays. A kept worktree that comes back gets new copies. The `-wal`, `-shm` and `-journal` files SQLite keeps beside a database that Git ignores are never open changes or a chat's work.
   Model rules: gateway-worktree-databases#NoHalfCopy
-  Required scenarios: at-the-same-place, one-moment-while-written, before-the-setup, what-git-follows-stays
-- **OWNDATA-002**: An address in the ignored `.env` files a worktree gets, that names a SQLite file in the project's folder, names the same place in the worktree instead. That is so also when there is no copy of that file, so nothing in the worktree opens the project's. The rest of the file, and the project's own `.env` files, stay as they are.
+  Required scenarios: at-the-same-place, one-moment-while-written, before-the-setup, what-git-follows-stays, again-when-a-worktree-comes-back, what-sqlite-keeps-beside-a-database-is-nobodys-work
+- **OWNDATA-002**: An address in the ignored `.env` files a worktree gets, that names a SQLite file in the project's folder, names the same place in the worktree instead. That is so also when there is no copy of that file, so nothing in the worktree opens the project's. Only the path itself changes in the file. A file where that can't be done is left out, and the agent is told. The project's own `.env` files stay as they are.
   Model rules: gateway-worktree-databases#NeverTheirDatabase
-  Required scenarios: an-absolute-address, an-address-put-together, by-another-name-of-the-folder, others-stay
-- **OWNDATA-003**: A copy that fails, takes too long or would be too large isn't there at all, and holds up neither the other copies nor the chat. The chat's agent is told which databases are its own, and which are missing and why, before it works. A worktree that can't get a word on its databases kept isn't used.
+  Required scenarios: an-absolute-address, an-address-put-together, by-another-name-of-the-folder, others-stay, what-can-not-be-written-is-refused, what-can-not-name-the-worktree-is-left-out
+- **OWNDATA-003**: A copy that fails, takes too long or would be too large isn't there at all, and holds up neither the other copies nor the chat. The chat's agent is told which databases are its own, and which are missing and why, before it works. That holds too for one an address names in a place where Nessa doesn't look for databases, and for one in another repository inside the project. A worktree that can't get a word on its databases kept isn't used.
   Model rules: gateway-worktree-databases#SaidWhatIsMissing, gateway-worktree-databases#NoFileWithoutAWord
-  Required scenarios: in-use, too-large, too-slow, the-others-are-there, the-agent-is-told, nessa-stopped-meanwhile
+  Required scenarios: in-use, too-large, too-slow, the-others-are-there, a-place-without-a-look, the-agent-is-told, nessa-stopped-meanwhile
 - **OWNDATA-004**: Each copy that was made or failed is written down with the chat, the file, why it failed and who caused it.
   Required scenarios: on-record
 - **OWNDATA-005** [eval]: Two chats each change a row of the project's database, and neither sees the other's change. The project's stays as it was.
@@ -51,11 +51,18 @@ address in one still opens the project's own file. A SQLite file that Git ignore
 - **At most 1 GiB for each file, 20 files, and 15 seconds for all of them.** A chat's first message waits for it.
 - **A chat goes on without its copy.** The agent may not need the data, and it can make an empty
   database by the project's own migrations. Rejected: stopping the chat, and using the project's file.
+- **A file SQLite keeps beside a database is nobody's work.** People often ignore `*.db` and not
+  `*.db-wal`. Taken as work, such a file would stop worktrees from being made, or land beside the
+  person's own database, where SQLite could play it back into it.
+- **An address is changed in place.** Nessa looks for paths in the text, with variables, `~` and percent codes
+  spelled out, and replaces only those letters. Reading a line and writing it anew lost comments and unknown variables.
 - **What the chat did to its copy isn't kept when the worktree goes.** It is a copy. Migrations are files in Git.
 
 ## Limits
 
 - An address in a `.env` file that Git follows, in code or in another file can still name the project's own database.
+- A path with a variable that no `.env` file beside it sets stays as it is. So does one in a comment.
+- An agent that commits by hand can still commit a `-wal` file. It is told not to.
 - A database outside the project's folder is not copied, and its address stays.
 
 ## Later

@@ -11,6 +11,8 @@ sources:
   - design/features/gateway/worktree-databases.md
   - crates/nessa-away/src/application/own_copies.rs
   - crates/nessa-away/src/application/own_copies/databases.rs
+  - crates/nessa-away/src/infrastructure/worktrees/databases.rs
+  - crates/nessa-away/src/infrastructure/worktrees/ignored_files.rs
 sourceRevision: "f648bfa5fe316f8f86d4d7404635fc608ac417ad"
 diagramLinks: {}
 model:
@@ -44,14 +46,14 @@ nothing. The agent is told before its first turn which databases are its own and
 
 | Rule | Meaning |
 | --- | --- |
-| `NeverTheirDatabase` | While the agent works, the addresses in the worktree's `.env` files name its own places, also for a missing copy. |
+| `NeverTheirDatabase` | While the agent works, the addresses in the worktree's `.env` files name its own places, also for a missing copy. A file whose addresses can't is left out. |
 | `NoHalfCopy` | A database in the worktree is whole, and none is being copied while the agent works. |
-| `SaidWhatIsMissing` | The agent works only after it was told how each database stands. |
+| `SaidWhatIsMissing` | The agent works only after it was told how each database stands, and which `.env` file was left out. |
 | `NoFileWithoutAWord` | A copy is there exactly when it is written down as copied. |
 
 ## Scenario
 
-One chat with two databases. Each copy can end whole or fail, the time can run out in
+One chat with two databases and an `.env` file that can or can't name the worktree. Each copy can end whole or fail, the time can run out in
 between, what was done can fail to be kept, and Nessa can stop while the folder is made. The
 chat takes turns and is deleted.
 
@@ -62,5 +64,6 @@ chat takes turns and is deleted.
 | Take the `.env` files as they are | `NeverTheirDatabase` |
 | Copy straight to the place | `NoHalfCopy` |
 | Begin while copies are still made | `SaidWhatIsMissing` |
+| Say nothing about a file that was left out | `SaidWhatIsMissing` |
 | Say nothing about a failed copy | `SaidWhatIsMissing` |
 | Leave the files when what was done can't be kept | `NoFileWithoutAWord` |

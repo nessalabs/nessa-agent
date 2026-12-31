@@ -5,6 +5,8 @@ pub enum MissingDatabase {
     TooSlow,
     NoRoom,
     NotIgnored,
+    NotLookedFor,
+    Address,
     Failed,
 }
 
@@ -21,7 +23,7 @@ impl ChatDatabases {
         if !self.own.is_empty() {
             let named: Vec<_> = self.own.iter().map(|path| format!("`{path}`")).collect();
             parts.push(format!(
-                "This worktree has its own copy of the project's SQLite data: {}. Change it as you need. The project's own data and other chats don't see that.",
+                "This worktree has its own copy of the project's SQLite data: {}. Change it as you need. The project's own data and other chats don't see that. Never commit the `-wal`, `-shm` or `-journal` files beside it.",
                 named.join(", ")
             ));
         }
@@ -51,6 +53,10 @@ impl MissingDatabase {
             Self::NoRoom => "the disk is full",
             Self::NotIgnored => {
                 "Git doesn't ignore it, so a copy would be added with this chat's work"
+            }
+            Self::NotLookedFor => "it is in a place where Nessa doesn't look for data",
+            Self::Address => {
+                "it names the project's own data in a way Nessa can't change for this worktree"
             }
             Self::Failed => "it could not be read",
         }

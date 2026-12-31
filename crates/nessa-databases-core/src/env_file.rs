@@ -1,6 +1,8 @@
 use crate::Address;
 use std::collections::BTreeMap;
 
+pub type Known = BTreeMap<String, String>;
+
 const EXAMPLES: [&str; 4] = ["example", "sample", "template", "dist"];
 
 pub fn is_env(name: &str) -> bool {
@@ -11,19 +13,23 @@ pub fn is_env(name: &str) -> bool {
 }
 
 pub fn addresses(text: &str) -> Vec<(String, Address)> {
-    let mut values: BTreeMap<String, String> = BTreeMap::new();
-    for line in text.lines() {
-        if let Some((name, value)) = assigned(line, &values) {
-            values.insert(name, value);
-        }
-    }
+    let mut values = Known::new();
+    learn(text, &mut values);
     values
         .into_iter()
         .filter_map(|(name, value)| Some((name, Address::read(&value)?)))
         .collect()
 }
 
-pub(crate) fn assigned(line: &str, known: &BTreeMap<String, String>) -> Option<(String, String)> {
+pub fn learn(text: &str, known: &mut Known) {
+    for line in text.lines() {
+        if let Some((name, value)) = assigned(line, known) {
+            known.insert(name, value);
+        }
+    }
+}
+
+fn assigned(line: &str, known: &Known) -> Option<(String, String)> {
     let line = line.trim();
     let line = line.strip_prefix("export ").unwrap_or(line);
     let (name, value) = line.split_once('=')?;
@@ -41,7 +47,7 @@ pub(crate) fn assigned(line: &str, known: &BTreeMap<String, String>) -> Option<(
     Some((name.into(), filled_in(value, known)))
 }
 
-fn filled_in(value: &str, known: &BTreeMap<String, String>) -> String {
+fn filled_in(value: &str, known: &Known) -> String {
     let mut out = String::new();
     let mut rest = value;
     while let Some((before, after)) = rest.split_once("${") {
