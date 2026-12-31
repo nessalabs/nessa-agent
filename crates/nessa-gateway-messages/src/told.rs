@@ -8,17 +8,41 @@ use nessa_messages::{
     Address, Chat, File, From, Message, Missing, Moment, Part, Person, Reaction, ReactionKind,
 };
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
+use serde::Serialize;
 
 use super::MOST_LISTED;
 
 const MOST_OF_ONE: usize = 50;
 const LONGEST_NAME: usize = 256;
 const LONGEST_TEXT: usize = 16_384;
+const TEXT_ROOM: usize = 32_768;
+const ROOM_OF_LIST: usize = 16_384;
+const _: () = assert!(TEXT_ROOM + ROOM_OF_LIST + 8_192 < LISTED_ROOM_BYTES);
 
 pub(super) fn cut(text: String, most: usize) -> String {
     match text.char_indices().nth(most) {
         Some((end, _)) => text[..end].to_owned(),
         None => text,
+    }
+}
+
+const fn told_bytes(letter: char) -> usize {
+    match letter {
+        '\0'..='\u{1f}' => 6,
+        '"' | '\\' => 2,
+        _ => letter.len_utf8(),
+    }
+}
+
+fn words(text: String) -> String {
+    let mut told = 0;
+    let end = text.char_indices().take(LONGEST_TEXT).find(|(_, letter)| {
+        told += told_bytes(*letter);
+        told > TEXT_ROOM
+    });
+    match end {
+        Some((end, _)) => text[..end].to_owned(),
+        None => cut(text, LONGEST_TEXT),
     }
 }
 
@@ -44,17 +68,22 @@ fn address(Address { address, label }: Address) -> MessageAddress {
     }
 }
 
-fn at_most<T>(mut all: Vec<T>) -> (Vec<T>, Option<u64>) {
-    let more = all.len().saturating_sub(MOST_OF_ONE) as u64;
-    all.truncate(MOST_OF_ONE);
-    (all, (more > 0).then_some(more))
+fn at_most<T, U: Serialize>(all: Vec<T>, told: impl Fn(T) -> U) -> (Vec<U>, Option<u64>) {
+    let total = all.len();
+    let (kept, whole) = fit(
+        all.into_iter().map(told).collect(),
+        MOST_OF_ONE,
+        ROOM_OF_LIST,
+    );
+    let more = (total - kept.len()) as u64;
+    (kept, (!whole).then_some(more))
 }
 
 fn person(person: Person) -> MessagePerson {
-    let (addresses, more_addresses) = at_most(person.addresses);
+    let (addresses, more_addresses) = at_most(person.addresses, address);
     MessagePerson {
         name: cut(person.name, LONGEST_NAME),
-        addresses: addresses.into_iter().map(address).collect(),
+        addresses,
         more_addresses,
         last: person.last.map(moment),
     }
@@ -77,12 +106,12 @@ fn member((address, name): (String, Option<String>)) -> MessageMember {
 }
 
 fn chat(chat: Chat) -> MessageTalk {
-    let (people, more_people) = at_most(chat.people);
+    let (people, more_people) = at_most(chat.people, member);
     MessageTalk {
         talk_id: chat.id,
         name: cut(chat.name, LONGEST_NAME),
         group: chat.group,
-        people: people.into_iter().map(member).collect(),
+        people,
         more_people,
         unread: chat.unread,
         last: chat.last.map(moment),
@@ -130,9 +159,9 @@ fn message(message: Message) -> MessageEntry {
         From::Me => None,
         From::Them { address, name } => Some(member((address, name))),
     };
-    let (files, more_files) = at_most(message.files);
+    let (files, more_files) = at_most(message.files, file);
     let whole = message.text.len();
-    let text = cut(message.text, LONGEST_TEXT);
+    let text = words(message.text);
     MessageEntry {
         message_id: message.id,
         talk_id: message.chat,
@@ -144,7 +173,7 @@ fn message(message: Message) -> MessageEntry {
         text,
         unread: message.unread,
         reaction: message.reaction.map(reaction),
-        files: files.into_iter().map(file).collect(),
+        files,
         more_files,
     }
 }

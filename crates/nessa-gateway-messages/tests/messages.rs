@@ -19,6 +19,7 @@ struct Pretend {
     missing: Option<Missing>,
     fails: Option<Refused>,
     long: bool,
+    heavy: Option<char>,
     asked: Mutex<Vec<Which>>,
 }
 
@@ -100,7 +101,21 @@ impl Library for Pretend {
             name: Some("Mia Chen".to_owned()),
         };
         let long = "é".repeat(20_000);
-        let items = if self.long {
+        let items = if let Some(letter) = self.heavy {
+            let heavy = letter.to_string().repeat(20_000);
+            let mut one = message(1, mia, &heavy);
+            one.chat_name.clone_from(&heavy);
+            one.from = From::Them {
+                address: NUMBER.to_owned(),
+                name: Some(heavy.clone()),
+            };
+            let file = File {
+                name: heavy,
+                path: Some("/a".repeat(500)),
+            };
+            one.files = vec![file; 60];
+            vec![one]
+        } else if self.long {
             let file = File {
                 name: "cat.heic".to_owned(),
                 path: None,
@@ -254,6 +269,23 @@ async fn spec_messages_012_what_does_not_fit_is_asked_for_next() {
     let mia = &talks["items"][0];
     assert_eq!(mia["people"].as_array().unwrap().len(), 50);
     assert_eq!(mia["morePeople"], 3);
+}
+
+#[tokio::test]
+async fn spec_messages_008_the_heaviest_message_never_hides_the_ones_before_it() {
+    for letter in ['🎂', '\u{1}', '"'] {
+        let (area, _) = area(Pretend {
+            heavy: Some(letter),
+            ..Pretend::default()
+        });
+        let listed = ask::<MessagesList>(&area, &me(), json!({})).await.unwrap();
+        let one = &listed["items"][0];
+        assert_eq!((&one["cut"], &listed["next"]), (&json!(true), &json!("m0")));
+        assert!(one["text"].as_str().unwrap().chars().count() > 5_000);
+        let files = one["files"].as_array().unwrap().len() as u64;
+        assert!(files > 0);
+        assert_eq!(one["moreFiles"], 60 - files);
+    }
 }
 
 #[tokio::test]

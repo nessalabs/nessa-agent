@@ -6173,6 +6173,7 @@ dependencies = [
  "nessa-product-values",
  "nessa-protocol",
  "nessa-telemetry",
+ "serde",
  "serde_json",
  "tokio",
  "tracing",
