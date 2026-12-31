@@ -29,8 +29,11 @@ beforeEach(() => {
   document.body.append(host)
   root = createRoot(host)
 })
+const nextTimers = () => new Promise((resolve) => setTimeout(resolve, 0))
 afterEach(async () => {
   await act(async () => root.unmount())
+  await nextTimers()
+  await nextTimers()
   host.remove()
 })
 
