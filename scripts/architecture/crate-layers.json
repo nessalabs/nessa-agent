@@ -47,6 +47,14 @@
       "layer": "domain",
       "only": []
     },
+    "nessa-panel-watch-core": {
+      "layer": "domain",
+      "only": []
+    },
+    "nessa-permission-grant-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-browser-policy-core": {
       "layer": "domain"
     },

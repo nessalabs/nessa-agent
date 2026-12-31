@@ -8481,8 +8481,8 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["message", "timer", "key"],
-          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key."
+          "enum": ["message", "timer", "key", "page"],
+          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page."
         },
         "message": {
           "$ref": "#/$defs/SessionMessageDraft",
@@ -8499,6 +8499,10 @@
         "key": {
           "$ref": "#/$defs/SessionKeyAsk",
           "description": "For kind key."
+        },
+        "page": {
+          "$ref": "#/$defs/SessionPageAsk",
+          "description": "For kind page."
         },
         "actions": {
           "type": "array",
@@ -8517,6 +8521,64 @@
         }
       },
       "required": ["viewId", "version", "state", "kind", "fallback"]
+    },
+    "SessionPageAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A small page an agent made. A window draws it apart from everything else, with no network and no way to act for the person.",
+      "properties": {
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "The artifact the page is kept in."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "x-utf8MaxBytes": 240,
+          "description": "What the page is."
+        },
+        "height": {
+          "type": "string",
+          "enum": ["short", "medium", "tall"],
+          "description": "How much room it takes."
+        },
+        "file": {
+          "$ref": "#/$defs/SessionPageFile",
+          "description": "The page as it was when the agent showed it."
+        }
+      },
+      "required": ["artifactId", "title", "height"]
+    },
+    "SessionPageFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The one version of a page that a card shows.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Its file name."
+        },
+        "version": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "Which version of the artifact it is."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "minLength": 71,
+          "maxLength": 71,
+          "description": "What it is read by."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 262144,
+          "description": "Its bytes."
+        }
+      },
+      "required": ["name", "version", "digest", "size"]
     },
     "SessionTimerFacts": {
       "type": "object",

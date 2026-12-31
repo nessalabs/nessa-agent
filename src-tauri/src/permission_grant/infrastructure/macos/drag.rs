@@ -16,8 +16,8 @@ use tauri::{AppHandle, Manager};
 
 use super::main_thread::primary_height;
 use crate::permission_grant::application::{DragFailure, DragListener, DragPicture, GuideDrag};
-use crate::permission_grant::domain::Point;
 use crate::permission_grant::infrastructure::surface::GUIDE_LABEL;
+use nessa_permission_grant_core::Point;
 
 const ICON_SIZE: f64 = 64.0;
 

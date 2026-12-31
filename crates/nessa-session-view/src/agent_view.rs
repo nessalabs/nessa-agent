@@ -13,6 +13,8 @@ pub const MAX_VIEW_ACTIONS: usize = 3;
 pub const MAX_TIMER_CLOCKS: usize = 16;
 pub const MAX_TIMER_LABEL_CHARS: usize = 60;
 pub const MAX_TIMER_SECONDS: u64 = 24 * 60 * 60;
+pub const MAX_PAGE_BYTES: u64 = 256 * 1024;
+pub const PAGE_MEDIA_TYPE: &str = "text/html";
 pub const KEY_READY: &str = "ready";
 pub const KEY_NOT_NOW: &str = "not_now";
 
@@ -92,21 +94,58 @@ pub struct KeyAsk {
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+pub enum PageHeight {
+    Short,
+    Medium,
+    Tall,
+}
+
+impl PageHeight {
+    pub const ALL: [&'static str; 3] = ["short", "medium", "tall"];
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageFile {
+    pub name: String,
+    pub version: u32,
+    pub digest: String,
+    pub size: u64,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageAsk {
+    pub artifact_id: String,
+    pub title: String,
+    pub height: PageHeight,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub file: Option<PageFile>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum ViewKind {
     Message,
     Timer,
     Key,
+    Page,
 }
 
 impl ViewKind {
-    pub const ALL: [Self; 3] = [Self::Message, Self::Timer, Self::Key];
-    pub const SHOWN_BY_AGENTS: [Self; 2] = [Self::Message, Self::Timer];
+    pub const ALL: [Self; 4] = [Self::Message, Self::Timer, Self::Key, Self::Page];
+    pub const SHOWN_BY_AGENTS: [Self; 3] = [Self::Message, Self::Timer, Self::Page];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Message => "message",
             Self::Timer => "timer",
             Self::Key => "key",
+            Self::Page => "page",
         }
     }
 }
@@ -133,6 +172,12 @@ pub struct ViewContent {
         skip_serializing_if = "Option::is_none"
     )]
     pub key: Option<KeyAsk>,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub page: Option<PageAsk>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<ViewAction>,
     pub fallback: String,
@@ -246,6 +291,13 @@ fn key_ask(ask: KeyAsk) -> Option<KeyAsk> {
     })
 }
 
+fn page_ask(page: PageAsk) -> Option<PageAsk> {
+    Some(PageAsk {
+        title: line(&page.title, MAX_TIMER_LABEL_CHARS)?,
+        ..page
+    })
+}
+
 pub fn asking_for_key(ask: KeyAsk) -> Result<ViewContent, ViewRefusal> {
     let KeyAsk { name, service, why } = key_ask(ask).ok_or(ViewRefusal::Text)?;
     let button = |id: &str, label: &str, answer: String| ViewAction {
@@ -257,6 +309,7 @@ pub fn asking_for_key(ask: KeyAsk) -> Result<ViewContent, ViewRefusal> {
         kind: ViewKind::Key,
         message: None,
         timer: None,
+        page: None,
         actions: vec![
             button(
                 KEY_READY,
@@ -274,6 +327,12 @@ pub fn asking_for_key(ask: KeyAsk) -> Result<ViewContent, ViewRefusal> {
     })
 }
 
+fn said<T>(given: Option<T>, read: impl FnOnce(T) -> Option<T>) -> Result<Option<T>, ViewRefusal> {
+    given
+        .map(|given| read(given).ok_or(ViewRefusal::Text))
+        .transpose()
+}
+
 pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
     let named = content
         .get("kind")
@@ -284,18 +343,25 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
     }
     let content: ViewContent =
         serde_json::from_value(content).map_err(|_| ViewRefusal::InvalidRequest)?;
-    let (message, timer, key) = match (content.kind, content.message, content.timer, content.key) {
-        (ViewKind::Message, Some(message), None, None) => {
-            (Some(draft(message).ok_or(ViewRefusal::Text)?), None, None)
-        }
-        (ViewKind::Timer, None, Some(timer), None) => {
-            (None, Some(length(timer).ok_or(ViewRefusal::Text)?), None)
-        }
-        (ViewKind::Key, None, None, Some(key)) => {
-            (None, None, Some(key_ask(key).ok_or(ViewRefusal::Text)?))
-        }
-        _ => return Err(ViewRefusal::InvalidRequest),
+    let named = match content.kind {
+        ViewKind::Message => content.message.is_some(),
+        ViewKind::Timer => content.timer.is_some(),
+        ViewKind::Key => content.key.is_some(),
+        ViewKind::Page => content.page.is_some(),
     };
+    let given = [
+        content.message.is_some(),
+        content.timer.is_some(),
+        content.key.is_some(),
+        content.page.is_some(),
+    ];
+    if !named || given.into_iter().filter(|given| *given).count() != 1 {
+        return Err(ViewRefusal::InvalidRequest);
+    }
+    let message = said(content.message, draft)?;
+    let timer = said(content.timer, length)?;
+    let key = said(content.key, key_ask)?;
+    let page = said(content.page, page_ask)?;
     if timer.is_some() && !content.actions.is_empty() {
         return Err(ViewRefusal::Action);
     }
@@ -321,6 +387,7 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         message,
         timer,
         key,
+        page,
         actions,
         fallback: line(&content.fallback, MAX_VIEW_FALLBACK_CHARS).ok_or(ViewRefusal::Fallback)?,
     })

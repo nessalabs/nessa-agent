@@ -35,6 +35,9 @@ import type {
   HostCard,
   HostCardPlace,
   HostCardTold,
+  PanelAsk,
+  PanelHandoff,
+  PanelPageDraw,
   HostSize,
   HostPoint,
   HostScreenAnswer,
@@ -63,6 +66,7 @@ export function sandboxSchemeRegistered(): boolean {
 const HOST_EVENTS = {
   toggleSurface: "nessa://toggle-surface",
   menuShortcut: "nessa://menu-shortcut",
+  panelAsk: "nessa://panel-ask",
   summoned: "nessa://summoned",
   focusComposer: "nessa://focus-composer",
   panelSized: "nessa://panel-sized",
@@ -728,6 +732,43 @@ export function screenBegin(ask: number, turn: string): Promise<void> {
 
 export function screenCarry(from: string, to: string): Promise<void> {
   return invokeHost("screen_carry", { from, to })
+}
+
+export async function onPanelAsk(handler: (ask: PanelAsk) => void): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  return listenHost(HOST_EVENTS.panelAsk, handler)
+}
+
+export function beginPanelWatch(): Promise<PanelHandoff> {
+  return invokeHost("panel_watch_begin")
+}
+
+export function panelAnswers(ask: PanelAsk): Promise<void> {
+  return invokeHost("panel_page_answer", { from: ask.window, number: ask.number })
+}
+
+export function panelPageDraw(page: PanelPageDraw): Promise<void> {
+  return invokeHost("panel_page_draw", page)
+}
+
+export function panelPageGone(
+  from: number,
+  mount: number,
+  number: number,
+): Promise<void> {
+  return invokeHost("panel_page_gone", { from, mount, number })
+}
+
+export function panelWorkIsBack(from: number): Promise<void> {
+  return invokeHost("panel_watch_put_back", { from })
+}
+
+export function keepPanelWork(from: number, number: number, copy: string): Promise<void> {
+  return invokeHost("panel_page_keep", { from, number, copy })
+}
+
+export function panelPageTry(from: number, name: string): Promise<void> {
+  return invokeHost("panel_page_try", { from, name })
 }
 
 export function drawCard(card: HostCardGiven | null): Promise<void> {

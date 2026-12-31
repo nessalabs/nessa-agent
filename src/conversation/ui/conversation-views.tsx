@@ -2,6 +2,7 @@ import { useContext } from "react"
 import { MiniViewAction } from "@nessa-ui/react/mini-view"
 import {
   KEY_NOT_NOW,
+  newestPage,
   pressOn,
   pressOnItsWay,
   textContent,
@@ -62,6 +63,11 @@ export function ConversationViews({
         connected: gatewayAvailable,
       }),
     )
+  const newest = newestPage(
+    conversation.turns.flatMap((turn) =>
+      turn.from === "user" ? [] : (turn.views ?? []),
+    ),
+  )
   return views.map((view) => {
     const pressing = pressOnItsWay(view, sent)
     const later = view.actions?.find(({ id }) => id === KEY_NOT_NOW)
@@ -69,6 +75,8 @@ export function ConversationViews({
       <AgentViewCard
         key={view.viewId}
         view={view}
+        sessionId={conversation.serverConversationId}
+        opensPage={view.viewId === newest}
         pressing={pressing}
         disabled={!gatewayAvailable}
         giving={
