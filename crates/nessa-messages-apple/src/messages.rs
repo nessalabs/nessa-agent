@@ -325,7 +325,7 @@ const TOLD: &str = "m.item_type = 0
           and back.associated_message_type = m.associated_message_type + 1000
           and back.is_from_me = m.is_from_me
           and (m.is_from_me or back.handle_id is m.handle_id)
-          and back.date >= m.date))";
+          and (back.date, back.ROWID) > (m.date, m.ROWID)))";
 
 impl Open {
     fn files(&self, files: &mut Statement<'_>, message: i64) -> rusqlite::Result<Vec<File>> {
@@ -555,9 +555,14 @@ impl Library for OnThisMac {
         let mut files = open.database.prepare(FILES).map_err(failed)?;
         let told = kept.into_iter().map(|chat| {
             let row = newest.query_row([chat.row], |row| row.get::<_, i64>(0));
-            let newest = row
-                .optional()?
-                .map(|row| by_row.query_row([row], |row| open.message(chat.row, row, &mut files)));
+            let newest = row.optional()?.and_then(|row| {
+                by_row
+                    .query_row([row], |row| open.message(chat.row, row, &mut files))
+                    .inspect_err(|error| {
+                        tracing::warn!(%error, "a talk's last message could not be read");
+                    })
+                    .ok()
+            });
             let people = chat.addresses.iter().map(|address| {
                 let name = open.contacts.name_of(address).map(str::to_owned);
                 (address.clone(), name)
@@ -569,7 +574,7 @@ impl Library for OnThisMac {
                 people: people.collect(),
                 unread: of(chat),
                 last: chat.last.map(|last| open.moment(last)).transpose()?,
-                newest: newest.transpose()?,
+                newest,
             })
         });
         let told = told.collect::<rusqlite::Result<_>>().map_err(failed)?;

@@ -38,11 +38,14 @@ export function isAbout({ name, people }: MessageTalk, words: string): boolean {
   )
 }
 
+const letters = new Intl.Segmenter(undefined, { granularity: "grapheme" })
+const firstLetter = (word = "") =>
+  letters.segment(word)[Symbol.iterator]().next().value?.segment ?? ""
+
 export function initials(name: string): string | undefined {
   const words = name.split(/\s+/).filter((word) => /^\p{L}/u.test(word))
   const ends = words.length > 1 ? [words[0], words.at(-1)] : words
-  const letters = ends.map((word) => [...(word ?? "")][0] ?? "").join("")
-  return letters.toLocaleUpperCase() || undefined
+  return ends.map(firstLetter).join("").toLocaleUpperCase() || undefined
 }
 
 const emojis = new Map([

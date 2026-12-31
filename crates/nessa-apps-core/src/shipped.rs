@@ -30,7 +30,7 @@ pub const SHIPPED: &[ShippedVersion<&str>] = &[
     },
     ShippedVersion {
         app: "imessage",
-        digest: "df42b3b3f86e6bbd6084d515b7e851eb5b1d40e40e26972ac0aeabd50fdba787",
+        digest: "b25996d24c131773fc1bffd9ceb21886aaa62b01261b6119f2bfb0b2309c194d",
         name: "iMessage",
         description:
             "Ask any agent who wrote, what they said, or what you agreed. It reads the messages on your Mac.",

@@ -65,11 +65,10 @@ const views: Record<string, AgentView> = {
 
 export function MessagePreview({ name }: { name: string }) {
   const view = (Object.hasOwn(views, name) && views[name]) || written
-  const ends = (Object.hasOwn(endings, name) && endings[name]) || {
-    kind: "sent",
-    text: written.message?.text ?? "",
-  }
-  const [sendings] = useState(() => createSendings(() => Promise.resolve(ends)))
+  const ends = Object.hasOwn(endings, name) ? endings[name] : undefined
+  const [sendings] = useState(() =>
+    createSendings(({ text }) => Promise.resolve(ends ?? { kind: "sent", text })),
+  )
   return (
     <TextMessagesProvider value={{ people, sendings }}>
       <ChatPreview

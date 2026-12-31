@@ -230,11 +230,9 @@ describe("the iMessage page", () => {
         unread: 2,
       }),
     ).toBe("2 unread")
-    expect(["Mia Chen", "Élodie", "+1 604 555 0142"].map(initials)).toEqual([
-      "MC",
-      "É",
-      undefined,
-    ])
+    expect(["Mia Chen", "E\u0301lodie", "किरण", "+1 604 555 0142"].map(initials)).toEqual(
+      ["MC", "E\u0301", "कि", undefined],
+    )
     const mia = { talkId: "a", name: "a", group: false, people: [], unread: 0 }
     expect(glimpse(mia)).toBeUndefined()
     expect(glimpse({ ...mia, newest: said("See you") })).toBe("See you")

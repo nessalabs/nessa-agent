@@ -346,6 +346,30 @@ fn spec_messages_009_unread_counts_what_others_sent_and_was_not_read() {
 }
 
 #[test]
+fn spec_messages_010_a_reaction_given_again_is_told_and_one_bad_message_hides_no_talk() {
+    let known = known();
+    known.said("cabin", known.trip, None, "2026-12-20 12:15", "Booked");
+    for (id, kind) in [("liked", 2001), ("back", 3001), ("again", 2001)] {
+        known.mac.say(Said {
+            id,
+            chat: known.trip,
+            by: Some(known.mia),
+            reacts: Some((kind, "p:0/cabin")),
+            at: "2026-12-20 12:18",
+            ..Said::default()
+        });
+    }
+    assert_eq!(known.found(which()), ["again", "cabin"]);
+    let (before, _) = known.read().chats(false, 10).unwrap();
+    assert_eq!(before[0].newest.as_ref().unwrap().id, "again");
+    known.mac.lose_date("again");
+    let (after, _) = known.read().chats(false, 10).unwrap();
+    assert_eq!(after.len(), before.len());
+    assert_eq!(after[0].id, before[0].id);
+    assert!(after[0].newest.is_none());
+}
+
+#[test]
 fn spec_messages_010_reactions_and_files_are_told_as_what_they_are() {
     let known = known();
     known.said(
