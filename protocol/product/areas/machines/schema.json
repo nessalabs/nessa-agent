@@ -8468,6 +8468,12 @@
         "last": {
           "$ref": "#/$defs/MessageMoment",
           "description": "When the last message with them was. Absent when there is none."
+        },
+        "moreAddresses": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "How many more they have than fit. Absent when all are here."
         }
       },
       "required": ["name", "addresses"]
@@ -8566,6 +8572,12 @@
         "last": {
           "$ref": "#/$defs/MessageMoment",
           "description": "When its last message was."
+        },
+        "morePeople": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "How many more are in it than fit. Absent when all are here."
         }
       },
       "required": ["talkId", "name", "group", "people", "unread"]
@@ -8713,6 +8725,17 @@
           },
           "maxItems": 50,
           "description": "Its files. At most 50."
+        },
+        "moreFiles": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "How many more files it has than fit. Absent when all are here."
+        },
+        "cut": {
+          "type": "boolean",
+          "const": true,
+          "description": "There when its words were too long to fit and end early."
         }
       },
       "required": [

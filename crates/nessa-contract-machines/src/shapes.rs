@@ -4533,6 +4533,8 @@ pub struct MessagePerson {
     pub addresses: Vec<MessageAddress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<MessageMoment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more_addresses: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4564,6 +4566,8 @@ pub struct MessageTalk {
     pub unread: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<MessageMoment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more_people: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4639,6 +4643,10 @@ pub struct MessageEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reaction: Option<MessageReaction>,
     pub files: Vec<MessageFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more_files: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

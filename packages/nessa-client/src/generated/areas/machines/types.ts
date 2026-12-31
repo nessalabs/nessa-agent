@@ -3424,6 +3424,8 @@ export interface MessagePerson {
   addresses: MessageAddress[]
   /** When the last message with them was. Absent when there is none. */
   last?: MessageMoment
+  /** How many more they have than fit. Absent when all are here. */
+  moreAddresses?: number
 }
 /** The people found (messages.findPeople): those with the newest messages first. */
 export interface MessagePeople {
@@ -3460,6 +3462,8 @@ export interface MessageTalk {
   unread: number
   /** When its last message was. */
   last?: MessageMoment
+  /** How many more are in it than fit. Absent when all are here. */
+  morePeople?: number
 }
 /** The person's talks in Messages (messages.listTalks): the newest first. */
 export interface MessageTalks {
@@ -3525,6 +3529,10 @@ export interface MessageEntry {
   reaction?: MessageReaction
   /** Its files. At most 50. */
   files: MessageFile[]
+  /** How many more files it has than fit. Absent when all are here. */
+  moreFiles?: number
+  /** There when its words were too long to fit and end early. */
+  cut?: true
 }
 /** Messages (messages.list): the newest that fit, told oldest first. */
 export interface MessageEntries {

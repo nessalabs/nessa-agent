@@ -93,7 +93,7 @@ sequenceDiagram
 - **MESSAGES-009** [test]: Unread means sent by somebody else and not read on this Mac. A reaction is never unread.
 - **MESSAGES-010** [test]: A reaction names the message it is about, and a file its name and, while it is on this Mac, where it is.
 - **MESSAGES-011** [test]: Reading changes neither Messages nor Contacts.
-- **MESSAGES-012** [test]: An answer holds names, times, talks and files as they are above, and is cut to what one answer holds, which it says.
+- **MESSAGES-012** [test]: An answer holds names, times, talks and files as they are above, and is cut to what one answer holds, which it says. An entry says too when its words end early, or how many more numbers, people or files it has than are here.
 - **MESSAGES-013** [test]: A request that makes no sense is refused before anything is read: a limit outside 1 to 200, empty words, or a day that is none. A `next` nobody gave is refused too.
 
 - **MESSAGES-014** [test]: Of those who ask Nessa, only the person whose Mac it is reads them, in their window, in their terminal and through plugins they allowed. Another admin of the same server is refused with `not_allowed`. A server that signs people in through an organization answers that this is no Mac.

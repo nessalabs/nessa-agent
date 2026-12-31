@@ -44,6 +44,14 @@ fn message(minute: i64, from: From, text: &str) -> Message {
 }
 
 impl Pretend {
+    fn many(&self) -> usize {
+        if self.long {
+            53
+        } else {
+            1
+        }
+    }
+
     fn ready(&self) -> Result<(), Refused> {
         self.fails.clone().map_or(Ok(()), Err)
     }
@@ -57,10 +65,11 @@ impl Library for Pretend {
     fn people(&self, words: &str, most: usize) -> Result<(Vec<Person>, bool), Refused> {
         self.ready()?;
         assert_eq!((words, most), ("mia", 20));
-        let addresses = vec![Address {
+        let address = Address {
             address: NUMBER.to_owned(),
             label: Some("mobile".to_owned()),
-        }];
+        };
+        let addresses = vec![address; self.many()];
         let mia = Person {
             name: "Mia Chen".to_owned(),
             addresses,
@@ -76,7 +85,7 @@ impl Library for Pretend {
             id: "c1".to_owned(),
             name: "Mia Chen".to_owned(),
             group: false,
-            people: vec![(NUMBER.to_owned(), None)],
+            people: vec![(NUMBER.to_owned(), None); self.many()],
             unread: 2,
             last: Some(at(5)),
         };
@@ -92,7 +101,15 @@ impl Library for Pretend {
         };
         let long = "é".repeat(20_000);
         let items = if self.long {
-            let one = |minute| message(minute, From::Me, &long);
+            let file = File {
+                name: "cat.heic".to_owned(),
+                path: None,
+            };
+            let one = |minute| {
+                let mut one = message(minute, From::Me, &long);
+                one.files = vec![file.clone(); self.many()];
+                one
+            };
             (0..60).rev().map(one).collect()
         } else {
             let mut picture = message(1, mia.clone(), "Look");
@@ -220,6 +237,23 @@ async fn spec_messages_012_what_does_not_fit_is_asked_for_next() {
     assert_eq!(items.last().unwrap()["messageId"], "m59");
     assert_eq!(listed["next"], items[0]["messageId"]);
     assert_eq!(items[0]["text"].as_str().unwrap().chars().count(), 16_384);
+    assert_eq!(items[0]["cut"], true);
+    assert_eq!(items[0]["files"].as_array().unwrap().len(), 50);
+    assert_eq!(items[0]["moreFiles"], 3);
+
+    let words = json!({ "text": "mia" });
+    let people = ask::<MessagesFindPeople>(&area, &me(), words)
+        .await
+        .unwrap();
+    let mia = &people["items"][0];
+    assert_eq!(mia["addresses"].as_array().unwrap().len(), 50);
+    assert_eq!(mia["moreAddresses"], 3);
+
+    let which = json!({ "unread": true, "limit": 1 });
+    let talks = ask::<MessagesListTalks>(&area, &me(), which).await.unwrap();
+    let mia = &talks["items"][0];
+    assert_eq!(mia["people"].as_array().unwrap().len(), 50);
+    assert_eq!(mia["morePeople"], 3);
 }
 
 #[tokio::test]

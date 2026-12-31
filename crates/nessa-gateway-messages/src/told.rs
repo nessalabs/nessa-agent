@@ -44,11 +44,18 @@ fn address(Address { address, label }: Address) -> MessageAddress {
     }
 }
 
+fn at_most<T>(mut all: Vec<T>) -> (Vec<T>, Option<u64>) {
+    let more = all.len().saturating_sub(MOST_OF_ONE) as u64;
+    all.truncate(MOST_OF_ONE);
+    (all, (more > 0).then_some(more))
+}
+
 fn person(person: Person) -> MessagePerson {
-    let addresses = person.addresses.into_iter().take(MOST_OF_ONE);
+    let (addresses, more_addresses) = at_most(person.addresses);
     MessagePerson {
         name: cut(person.name, LONGEST_NAME),
-        addresses: addresses.map(address).collect(),
+        addresses: addresses.into_iter().map(address).collect(),
+        more_addresses,
         last: person.last.map(moment),
     }
 }
@@ -70,12 +77,13 @@ fn member((address, name): (String, Option<String>)) -> MessageMember {
 }
 
 fn chat(chat: Chat) -> MessageTalk {
-    let people = chat.people.into_iter().take(MOST_OF_ONE);
+    let (people, more_people) = at_most(chat.people);
     MessageTalk {
         talk_id: chat.id,
         name: cut(chat.name, LONGEST_NAME),
         group: chat.group,
-        people: people.map(member).collect(),
+        people: people.into_iter().map(member).collect(),
+        more_people,
         unread: chat.unread,
         last: chat.last.map(moment),
     }
@@ -122,7 +130,9 @@ fn message(message: Message) -> MessageEntry {
         From::Me => None,
         From::Them { address, name } => Some(member((address, name))),
     };
-    let files = message.files.into_iter().take(MOST_OF_ONE);
+    let (files, more_files) = at_most(message.files);
+    let whole = message.text.len();
+    let text = cut(message.text, LONGEST_TEXT);
     MessageEntry {
         message_id: message.id,
         talk_id: message.chat,
@@ -130,10 +140,12 @@ fn message(message: Message) -> MessageEntry {
         from_me: from.is_none(),
         from,
         at: moment(message.at),
-        text: cut(message.text, LONGEST_TEXT),
+        cut: (text.len() < whole).then_some(true),
+        text,
         unread: message.unread,
         reaction: message.reaction.map(reaction),
-        files: files.map(file).collect(),
+        files: files.into_iter().map(file).collect(),
+        more_files,
     }
 }
 
