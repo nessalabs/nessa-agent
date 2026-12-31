@@ -1,14 +1,18 @@
 use nessa_contract_work::methods::{
-    DefinitionsGetError, DefinitionsListVersionsError, DefinitionsSaveError,
-    DefinitionsSetArchivedError, DefinitionsSetInUseError,
+    DefinitionsGetError, DefinitionsListNumbersError, DefinitionsListTurnsError,
+    DefinitionsListVersionsError, DefinitionsSaveError, DefinitionsSetArchivedError,
+    DefinitionsSetInUseError,
 };
 use nessa_contract_work::shapes::{
     DefinitionChanged, DefinitionErrorCode, DefinitionFieldFate, DefinitionFieldReport,
-    DefinitionFile, DefinitionFormat, DefinitionInvalidDetails, DefinitionKind, DefinitionProblem,
-    DefinitionSummary, DefinitionVersion, DefinitionsConvertResult, DefinitionsGetResult,
-    DefinitionsListResult, DefinitionsListVersionsResult,
+    DefinitionFile, DefinitionFormat, DefinitionInvalidDetails, DefinitionKind, DefinitionNumbers,
+    DefinitionProblem, DefinitionSummary, DefinitionTurn, DefinitionTurnOutcome, DefinitionVersion,
+    DefinitionsConvertResult, DefinitionsGetResult, DefinitionsListNumbersResult,
+    DefinitionsListResult, DefinitionsListTurnsResult, DefinitionsListVersionsResult,
 };
-use nessa_definitions::application::{ChangeProblem, Done, Listed, Made, Page, Read};
+use nessa_definitions::application::{
+    ChangeProblem, Done, KeptTurn, Listed, Made, Numbers, Outcome, Page, Read,
+};
 use nessa_definitions::domain::{
     Converted, DefinitionId, Fate, Files, Format, Invalid, Kind, Name, Refusal, Why,
     MAX_FIELD_CHARACTERS, MAX_PATH_BYTES,
@@ -20,6 +24,9 @@ use serde::Serialize;
 
 pub const PAGE: usize = 100;
 pub const VERSIONS_PAGE: usize = 20;
+pub const TURNS_PAGE: usize = 50;
+pub const MAX_ERROR_CHARACTERS: usize = 128;
+pub const MAX_MODEL_CHARACTERS: usize = 256;
 
 pub fn kind(kind: DefinitionKind) -> Kind {
     match kind {
@@ -97,6 +104,69 @@ fn made(made: Made) -> DefinitionVersion {
 pub fn versions(page: Page<Made>) -> DefinitionsListVersionsResult {
     let (items, more) = fitting(page, made);
     DefinitionsListVersionsResult { items, more }
+}
+
+fn numbers_of(numbers: Numbers) -> DefinitionNumbers {
+    DefinitionNumbers {
+        version: numbers.version.into(),
+        turns: numbers.turns,
+        finished: numbers.finished,
+        stopped: numbers.stopped,
+        failed: numbers.failed,
+        turns_loaded: numbers.turns_loaded,
+        duration_ms: numbers.duration_ms,
+        turns_with_tokens: numbers.turns_with_tokens,
+        input_tokens: numbers.input_tokens,
+        output_tokens: numbers.output_tokens,
+        tool_calls: numbers.tool_calls,
+        tool_failures: numbers.tool_failures,
+        tool_denials: numbers.tool_denials,
+        last_at_ms: numbers.last_at_ms,
+    }
+}
+
+pub fn numbers(page: Page<Numbers>) -> DefinitionsListNumbersResult {
+    let (items, more) = fitting(page, numbers_of);
+    DefinitionsListNumbersResult { items, more }
+}
+
+fn turn(kept: KeptTurn) -> DefinitionTurn {
+    let KeptTurn {
+        number,
+        version,
+        loads,
+        turn,
+    } = kept;
+    DefinitionTurn {
+        number,
+        version: version.into(),
+        session_id: turn.chat,
+        turn_id: turn.turn,
+        outcome: match turn.outcome {
+            Outcome::Finished => DefinitionTurnOutcome::Finished,
+            Outcome::Stopped => DefinitionTurnOutcome::Stopped,
+            Outcome::Failed => DefinitionTurnOutcome::Failed,
+        },
+        error: turn
+            .error
+            .map(|error| clipped(&error, MAX_ERROR_CHARACTERS)),
+        model: turn
+            .model
+            .map(|model| clipped(&model, MAX_MODEL_CHARACTERS)),
+        ended_at_ms: turn.ended_at_ms,
+        duration_ms: turn.duration_ms,
+        input_tokens: turn.input_tokens,
+        output_tokens: turn.output_tokens,
+        tool_calls: turn.tool_calls,
+        tool_failures: turn.tool_failures,
+        tool_denials: turn.tool_denials,
+        loads,
+    }
+}
+
+pub fn turns(page: Page<KeptTurn>) -> DefinitionsListTurnsResult {
+    let (items, more) = fitting(page, turn);
+    DefinitionsListTurnsResult { items, more }
 }
 
 pub fn read(read: Read) -> DefinitionsGetResult {
@@ -185,6 +255,8 @@ macro_rules! gives {
 
 gives!(DefinitionsGetError: DefinitionNotFound, DefinitionVersionNotFound);
 gives!(DefinitionsListVersionsError: DefinitionNotFound);
+gives!(DefinitionsListNumbersError: DefinitionNotFound);
+gives!(DefinitionsListTurnsError: DefinitionNotFound);
 gives!(DefinitionsSetArchivedError: DefinitionNotFound);
 gives!(DefinitionsSetInUseError: DefinitionNotFound, DefinitionVersionNotFound, DefinitionChanged, DefinitionArchived);
 

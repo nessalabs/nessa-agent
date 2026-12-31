@@ -8,9 +8,10 @@ use super::super::{
 use crate::application::environment::AgentEnd;
 use crate::application::mcp_apps::{McpAppError, McpAppInitiator};
 use crate::application::metadata_target::{load_conversation, validate_target};
-use crate::application::{ConversationError, StopFailure};
+use crate::application::{ConversationError, SavedStartProblem, StopFailure};
 use crate::domain::{Conversation, Creation};
 use nessa_agent_domain::agent_execution::leases::LeaseEndCause;
+use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 use nessa_agent_engine::handles::ReviewError;
 use nessa_auth_ports::domain::Owner;
 use nessa_conversation_core::ConversationId;
@@ -132,18 +133,30 @@ impl ConversationService {
         }
         let says = channel.as_ref().filter(|_| requested.begun_by.is_none());
         let defaults = says.map(|channel| channel.defaults());
+        let chosen = match requested.starts_with.as_ref() {
+            Some(_) if requested.fork || new_only => return Err(ConversationError::InvalidInput),
+            Some(asked) => Some(service.chosen_start(&caller, asked).await?),
+            None => None,
+        };
         let agent_request = match requested.agent {
             Some(RequestedAgent::Known(agent)) => Some(agent),
             Some(RequestedAgent::Unknown) => return Err(ConversationError::InvalidInput),
-            None => None,
+            None => chosen.as_ref().and_then(|chosen| chosen.agent),
         };
         let agent = service.agent_to_start(agent_request, says)?;
         let approval_mode = Self::starting_mode(requested.approval_mode, channel.as_ref());
-        let model = requested.model.clone().or_else(|| {
+        let its_own = chosen
+            .as_ref()
+            .filter(|chosen| chosen.agent.is_none_or(|its| its == agent));
+        let inherited = its_own.and_then(|chosen| chosen.effort.clone());
+        let model = requested.model.clone();
+        let model = model.or_else(|| its_own.and_then(|chosen| chosen.model.clone()));
+        let model = model.or_else(|| {
             defaults
                 .filter(|defaults| defaults.agent == agent)
                 .map(|defaults| defaults.model.as_str().to_owned())
         });
+        let saved = chosen.as_ref().map(|chosen| chosen.start.clone());
         let place = AgentBrief {
             place: channel.as_ref().map(AgentPlace::of),
             job: None,
@@ -157,6 +170,7 @@ impl ConversationService {
                 .is_some_and(|channel| service.profiles_govern(channel.owner())),
             steps: None,
             effort: None,
+            saved: service.told(saved.clone()).await?,
         };
         let configured = match model.as_deref() {
             Some(model) => {
@@ -168,7 +182,10 @@ impl ConversationService {
             }
             None => {
                 let default = service.inner.agents.resolve(agent).await?;
-                if approval_mode == ConversationApprovalMode::Ask && place.place.is_none() {
+                if approval_mode == ConversationApprovalMode::Ask
+                    && place.place.is_none()
+                    && place.saved.is_none()
+                {
                     default
                 } else {
                     service
@@ -184,16 +201,20 @@ impl ConversationService {
                 }
             }
         };
-        if let Some(level) = requested.effort.as_ref() {
-            let limits = configured.provider.capabilities();
-            if !level.starts()
-                || !limits
-                    .effort_levels()
-                    .is_some_and(|levels| levels.contains(level))
-            {
-                return Err(ConversationError::InvalidInput);
+        let limits = configured.provider.capabilities();
+        let runs = |level: &EffortLevel| {
+            let levels = limits.effort_levels();
+            level.starts() && levels.is_some_and(|levels| levels.contains(level))
+        };
+        let effort = match (requested.effort.clone(), inherited) {
+            (Some(level), _) if !runs(&level) => return Err(ConversationError::InvalidInput),
+            (Some(level), _) => Some(level),
+            (None, Some(level)) if runs(&level) => Some(level),
+            (None, Some(_)) if requested.model.is_none() => {
+                return Err(ConversationError::SavedStart(SavedStartProblem::NotUsable))
             }
-        }
+            (None, _) => None,
+        };
         let selected_model = configured.provider.identity();
         let proposed_under = |owner: Owner| {
             Ok::<_, ConversationError>(Conversation::new(
@@ -272,7 +293,7 @@ impl ConversationService {
         };
         service.place_in_channel(&id, channel.as_ref()).await?;
         service
-            .pin_reply_style(&id, &caller, channel.as_ref(), requested.effort.clone())
+            .pin_reply_style(&id, &caller, channel.as_ref(), effort, saved)
             .await?;
         let outcome = service.inner.metadata.create(proposed.clone()).await?;
         drop(steady);

@@ -46,6 +46,7 @@ fn sending(heard: &Arc<Heard>) -> SendingArea {
     let signed_in = || Arc::new(SignedIn::now("person", "org", MembershipRole::Admin));
     let kept = Arc::new(KeptSending::default());
     SendingArea {
+        saved: None,
         door: Arc::new(StandInDoor::default()),
         standings: Standings {
             access: signed_in(),

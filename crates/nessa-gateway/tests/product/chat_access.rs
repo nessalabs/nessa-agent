@@ -271,6 +271,7 @@ fn area(state: &ProductRouteState, calls: Option<Arc<VoiceCalls>>) -> SessionsAr
             .as_ref()
             .and_then(|issues| issues.sources().cloned()),
         teams: state.accounts.group_admission.clone(),
+        saved: None,
         attachments: state.files.attachments.clone(),
         access: state.access.clone(),
         clock: state.clock.clone(),

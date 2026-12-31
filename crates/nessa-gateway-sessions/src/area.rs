@@ -25,7 +25,7 @@ use crate::projects::{IssueOrigins, ProjectsArea};
 use crate::reading::{ChatHistory, ChatViews, ReadingArea};
 use crate::reply_styles::{ReplyStyleArea, ReplyStyleChoices};
 use crate::running::RunningArea;
-use crate::sending::{NewChats, Notes, ReplyTimes, SendingArea, Turns};
+use crate::sending::{NewChats, Notes, ReplyTimes, SavedStartDoor, SendingArea, Turns};
 use crate::set_aside::SetAside;
 use crate::standings::Standings;
 use crate::step_agents::{StepAgentArea, StepAgentChoices};
@@ -45,6 +45,7 @@ pub struct SessionsArea {
     pub rules: Option<Arc<dyn PermissionRuleCatalog>>,
     pub issues: Option<Arc<IssueSources>>,
     pub teams: Option<Arc<dyn AccessAdmission>>,
+    pub saved: Option<Arc<dyn SavedStartDoor>>,
     pub attachments: Option<AttachmentService>,
     pub access: Arc<dyn AccessReader>,
     pub clock: Arc<dyn Clock>,
@@ -132,6 +133,7 @@ impl SessionsArea {
             turns,
             notes,
             set_aside: self.set_aside.clone(),
+            saved: self.saved.clone(),
         }
     }
 

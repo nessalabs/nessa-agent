@@ -190,6 +190,7 @@ fn sessions_on(
         None,
         None,
         Arc::new(nessa_gateway_sessions::NothingSetAside),
+        None,
     );
     let state = state
         .with_areas(sessions)

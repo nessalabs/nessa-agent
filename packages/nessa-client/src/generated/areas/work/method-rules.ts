@@ -1147,6 +1147,18 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     requestId: false,
     errors: ["definition_not_found"],
   },
+  "definitions.listNumbers": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["definition_not_found"],
+  },
+  "definitions.listTurns": {
+    changes: false,
+    repeat: "safe",
+    requestId: false,
+    errors: ["definition_not_found"],
+  },
   "definitions.convert": {
     changes: false,
     repeat: "safe",

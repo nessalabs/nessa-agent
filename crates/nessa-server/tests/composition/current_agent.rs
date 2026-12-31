@@ -363,6 +363,7 @@ fn resolver_keyed(
         clock: Arc::new(SystemClock),
         images: Arc::new(NoImages),
         started_sources,
+        turn_numbers: None,
         catalog: Arc::new(baseline_catalog()),
         gate: Arc::new(nessa_types::agents::launch::AdmitAll),
         launches: Arc::new(crate::agents::application::NoAccountLaunches),

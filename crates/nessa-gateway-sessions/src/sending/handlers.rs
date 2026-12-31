@@ -10,7 +10,7 @@ use nessa_contract_sessions::shapes::{
     SessionsForkParams, SessionsGetNoteParams, SessionsGetReceiptParams, SessionsSetProfileParams,
     TurnsStopParams,
 };
-use nessa_conversation::application::{RulePrincipal, SubmissionMode};
+use nessa_conversation::application::{RequestedConversation, RulePrincipal, SubmissionMode};
 use nessa_conversation::domain::ProfileId;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::SessionMutationResult;
@@ -45,6 +45,19 @@ impl SendingArea {
         command::<M>(self.door.as_ref(), caller, chat, request_id)
             .await
             .map_err(NotOpened::told)
+    }
+
+    async fn may_start(
+        &self,
+        caller: &Caller,
+        call: &'static str,
+        wanted: &RequestedConversation,
+    ) -> Result<(), SharedRefusal> {
+        if wanted.starts_with.is_none() {
+            return Ok(());
+        }
+        let saved = self.saved.as_ref().ok_or(SharedRefusal::NotSupported)?;
+        saved.may_start(caller, call).await
     }
 
     async fn may_remember(&self, caller: &Caller) -> bool {
@@ -98,6 +111,9 @@ impl Handle<SessionsCreate> for SendingArea {
             .await?
             .chat;
         let wanted = message::wanted(params).map_err(malformed)?;
+        self.may_start(caller, SessionsCreate::NAME, &wanted)
+            .await
+            .map_err(Refused::Shared)?;
         self.chats.create(chat, wanted).await.map_err(refused)?;
         Ok(SessionCreateResult { session_id: id })
     }
@@ -204,6 +220,9 @@ impl Handle<SessionsGetReceipt> for SendingArea {
         let mode = match params.operation {
             SessionCommandOperation::Create => {
                 let wanted = message::wanted_before(params).map_err(malformed)?;
+                self.may_start(caller, SessionsGetReceipt::NAME, &wanted)
+                    .await
+                    .map_err(Refused::Shared)?;
                 let created = self.chats.created(by.chat, wanted).await;
                 return Ok(receipts::found_chat(request_id, created.map_err(refused)?));
             }

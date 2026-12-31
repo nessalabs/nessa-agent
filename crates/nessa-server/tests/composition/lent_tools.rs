@@ -20,6 +20,7 @@ async fn spec_lent_005_an_agent_is_opened_with_a_pass_the_gateways_socket_takes(
         channel_instructions: None,
         reply_style: None,
         role_job: None,
+        saved: None,
         who_does_what: None,
         effort: None,
         account: None,

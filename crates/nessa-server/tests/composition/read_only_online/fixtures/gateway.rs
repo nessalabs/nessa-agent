@@ -498,6 +498,7 @@ async fn gateway_child() {
         None,
         None,
         Arc::new(nessa_gateway_sessions::NothingSetAside),
+        None,
     );
     let state = state.with_areas(sessions).with_follow_openers(
         nessa_gateway_frame::FollowOpeners::new()

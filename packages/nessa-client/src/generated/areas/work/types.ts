@@ -3617,6 +3617,112 @@ export const DefinitionErrorCode = {
 } as const
 export type DefinitionErrorCode =
   (typeof DefinitionErrorCode)[keyof typeof DefinitionErrorCode]
+/** Count how each version of a saved agent or skill has done (definitions.listNumbers), the newest version first, a page at a time. Versions no turn ran on are left out. */
+export interface DefinitionsListNumbersParams {
+  /** Whether it is an agent or a skill. */
+  kind: DefinitionKind
+  /** Its name, which never changes. An agent and a skill may have the same one. */
+  name: string
+  /** Only versions older than this one: the last one of the page before. */
+  before?: number
+}
+/** The turns of all chats started with one version, added up. A turn counts once it has ended. Turns that ran while Nessa stopped are not in it. A turn that finished says the agent came to its end by itself, not that its answer was right. */
+export interface DefinitionNumbers {
+  /** The version. */
+  version: number
+  /** Turns that ended. The next three add up to it. */
+  turns: number
+  /** Turns that came to their end by themselves. */
+  finished: number
+  /** Turns that were stopped before their end. */
+  stopped: number
+  /** Turns that ended in an error. definitions.listTurns says which. */
+  failed: number
+  /** For a skill: turns in which the agent read it. Always 0 for an agent. */
+  turnsLoaded: number
+  /** How long the turns took together, in milliseconds. */
+  durationMs: number
+  /** Turns whose agent said how many tokens it used. The next two are only of these. */
+  turnsWithTokens: number
+  /** Tokens read. */
+  inputTokens: number
+  /** Tokens written. */
+  outputTokens: number
+  /** Tools called. */
+  toolCalls: number
+  /** Tool calls that were allowed and failed. */
+  toolFailures: number
+  /** Tool calls that were not allowed. */
+  toolDenials: number
+  /** When the last of these turns ended, in Unix milliseconds. */
+  lastAtMs: number
+}
+/** A page of versions with their numbers. */
+export interface DefinitionsListNumbersResult {
+  /** The newest version first. */
+  items: DefinitionNumbers[]
+  /** Whether there are older ones than the last one here. */
+  more: boolean
+}
+/** List the turns that ran on a saved agent or skill (definitions.listTurns), the last one first, a page at a time. */
+export interface DefinitionsListTurnsParams {
+  /** Whether it is an agent or a skill. */
+  kind: DefinitionKind
+  /** Its name, which never changes. An agent and a skill may have the same one. */
+  name: string
+  /** Only the turns of this version. */
+  version?: number
+  /** Only turns before this one: the number of the last one of the page before. */
+  before?: number
+}
+/** How a turn ended. finished: it came to its end by itself. stopped: it was stopped before that. failed: it ended in an error. */
+export const DefinitionTurnOutcome = {
+  Finished: "finished",
+  Stopped: "stopped",
+  Failed: "failed",
+} as const
+export type DefinitionTurnOutcome =
+  (typeof DefinitionTurnOutcome)[keyof typeof DefinitionTurnOutcome]
+/** One turn that ended. */
+export interface DefinitionTurn {
+  /** Its place among all turns kept. Later turns have higher ones. */
+  number: number
+  /** The version it ran on. */
+  version: number
+  /** The chat. It may be deleted by now. */
+  sessionId: string
+  /** The turn in that chat. */
+  turnId: string
+  /** How it ended. */
+  outcome: DefinitionTurnOutcome
+  /** What kind of error ended it, such as output_limit, request_limit or refused. */
+  error?: string
+  /** The model it ran on. */
+  model?: string
+  /** When it ended, in Unix milliseconds. */
+  endedAtMs: number
+  /** How long it took, in milliseconds. */
+  durationMs: number
+  /** Tokens read, when the agent said. */
+  inputTokens?: number
+  /** Tokens written, when the agent said. */
+  outputTokens?: number
+  /** Tools called. */
+  toolCalls: number
+  /** Tool calls that were allowed and failed. */
+  toolFailures: number
+  /** Tool calls that were not allowed. */
+  toolDenials: number
+  /** For a skill: how often the agent read it in this turn. Always 0 for an agent. */
+  loads: number
+}
+/** A page of turns. */
+export interface DefinitionsListTurnsResult {
+  /** The last turn first. */
+  items: DefinitionTurn[]
+  /** Whether there are older ones than the last one here. */
+  more: boolean
+}
 /** Every right each right gives, itself among them. */
 export const appRightsIncluded: Readonly<Record<PluginRight, readonly PluginRight[]>> = {
   "sessions.read": ["sessions.read"],

@@ -150,6 +150,7 @@ pub struct ConversationWiring {
     pub chat_services: Option<Arc<dyn ChatServices>>,
     pub before_open: Option<Arc<dyn OpenPreparation>>,
     pub reply_styles: Option<Arc<dyn ReplyStyleStore>>,
+    pub saved_starts: Option<Arc<dyn crate::application::SavedStarts>>,
     pub step_agents: Option<Arc<dyn StepAgentStore>>,
     pub startable_agents: Option<Arc<dyn StartableAgents>>,
     pub thread_reports: Option<Arc<dyn ThreadReportStore>>,

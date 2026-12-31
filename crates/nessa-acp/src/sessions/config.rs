@@ -176,6 +176,10 @@ pub struct ProviderSettings {
     /// model by ID sends and checks this one; the session's identity keeps
     /// the catalog ID.
     pub model_ids: BTreeMap<String, String>,
+    /// The agent is told no skills of its own: not the person's, the
+    /// project's or a plugin's. The host tells it which skills it has. Applied
+    /// by Claude and Codex; the rest are never started with it.
+    pub hides_own_skills: bool,
 }
 
 impl ProviderSettings {

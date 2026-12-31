@@ -2,6 +2,7 @@
 
 mod cedar;
 mod rows;
+mod turns;
 
 use std::{
     path::Path,
@@ -12,22 +13,23 @@ use std::{
 use async_trait::async_trait;
 use nessa_data::local::{
     open,
-    rusqlite::{Connection, TransactionBehavior},
-    OpenError, Schema,
+    rusqlite::{Connection, Transaction, TransactionBehavior},
+    OpenError, Schema, Upgrade,
 };
 use nessa_timer::clock;
 
 use nessa_definitions::application::{
-    Asked, Asker, By, ChangeProblem, Decides, Decision, DefinitionStore, Done, Listed, Made, Page,
-    Saved, StoreProblem,
+    Asked, Asker, By, ChangeProblem, Decides, Decision, DefinitionStore, Done, KeptTurn, Listed,
+    Made, Numbers, Page, Saved, StoreProblem, Turn, TurnStore, TurnsAsked, Used,
 };
-use nessa_definitions::domain::{DefinitionId, Kind, Name, Owner};
+use nessa_definitions::domain::{DefinitionId, Exact, Kind, Name, Owner};
 
 pub use cedar::CedarDefinitionPolicy;
 
 use rows::{unavailable, Asking};
 
 const SCHEMA: &str = include_str!("schema.sql");
+const UPGRADES: [Upgrade; 1] = [Upgrade::new(1, include_str!("schema_from_1.sql"))];
 
 #[derive(Clone)]
 pub struct SqlDefinitions {
@@ -43,10 +45,26 @@ fn now_ms() -> i64 {
 
 impl SqlDefinitions {
     pub fn open(file: &Path) -> Result<Self, OpenError> {
-        let connection = open(file, &Schema::new(SCHEMA)?)?;
+        let connection = open(file, &Schema::new(SCHEMA)?.with_upgrades(&UPGRADES)?)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
+    }
+
+    async fn write(
+        &self,
+        work: impl FnOnce(&Transaction<'_>) -> Result<(), StoreProblem> + Send + 'static,
+    ) -> Result<(), StoreProblem> {
+        let connection = self.connection.clone();
+        let written = nessa_telemetry::blocking(move || {
+            let mut connection = connection.lock().unwrap_or_else(PoisonError::into_inner);
+            let transaction = connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(unavailable)?;
+            work(&transaction)?;
+            transaction.commit().map_err(unavailable)
+        });
+        written.await.map_err(unavailable)?
     }
 
     async fn with<Out: Send + 'static>(
@@ -167,5 +185,43 @@ impl DefinitionStore for SqlDefinitions {
             change(&mut connection, &asking, decides)
         });
         changed.await.map_err(unavailable)?
+    }
+}
+
+#[async_trait]
+impl TurnStore for SqlDefinitions {
+    async fn ended(&self, owner: &Owner, used: Used, turn: Turn) -> Result<(), StoreProblem> {
+        let owner = owner.clone();
+        self.write(move |transaction| turns::ended(transaction, &owner, &used, &turn))
+            .await
+    }
+
+    async fn loaded(&self, chat: &str, turn: &str, skill: &Exact) -> Result<(), StoreProblem> {
+        let (chat, turn, skill) = (chat.to_owned(), turn.to_owned(), skill.clone());
+        self.write(move |transaction| turns::loaded(transaction, &chat, &turn, &skill))
+            .await
+    }
+
+    async fn numbers(
+        &self,
+        owner: &Owner,
+        id: &DefinitionId,
+        before: Option<u32>,
+        most: usize,
+    ) -> Result<Page<Numbers>, StoreProblem> {
+        let (owner, id) = (owner.clone(), id.clone());
+        self.with(move |connection| turns::numbers(connection, &owner, &id, before, most))
+            .await
+    }
+
+    async fn turns(
+        &self,
+        owner: &Owner,
+        id: &DefinitionId,
+        asked: TurnsAsked,
+    ) -> Result<Page<KeptTurn>, StoreProblem> {
+        let (owner, id) = (owner.clone(), id.clone());
+        self.with(move |connection| turns::turns(connection, &owner, &id, asked))
+            .await
     }
 }

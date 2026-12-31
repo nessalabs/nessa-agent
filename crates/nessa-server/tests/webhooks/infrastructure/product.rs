@@ -448,6 +448,7 @@ impl Harness {
             None,
             Some(runtime.clone()),
             Arc::new(nessa_gateway_sessions::NothingSetAside),
+            None,
         );
         let state = state
             .with_areas(

@@ -782,6 +782,9 @@
       "layer": "adapters",
       "area": "sessions"
     },
+    "nessa-chat-definitions": {
+      "layer": "adapters"
+    },
     "nessa-gateway-definitions": {
       "layer": "adapters",
       "area": "work"

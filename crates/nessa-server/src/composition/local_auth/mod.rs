@@ -745,11 +745,10 @@ pub(super) async fn product_state(
     let machine_tools = super::machine_tools::MachineTools::new(compute.clone());
     let secret_tools = super::secret_tools::SecretTools::new(named_secrets.clone());
     let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
-    let bookmarks = super::bookmark_tools::compose(namespace);
     let reminders = super::reminders::compose(namespace);
+    let chat_tools = super::chat_tools::ChatTools::open(namespace);
     #[cfg_attr(not(unix), allow(unused_mut))]
     let mut project_tools = super::project_tools::ProjectTools::default();
-    let bookmark_tools = super::bookmark_tools::BookmarkTools::new(bookmarks.clone());
     nessa_gateway_work::github::remove_plaintext_sign_in(namespace.join("github"))
         .await
         .map_err(|_| RunError::Agent("the plaintext GitHub sign-in could not be removed".into()))?;
@@ -947,8 +946,8 @@ pub(super) async fn product_state(
                     secret_tools: secret_tools.clone(),
                     thread_machine: config.thread_machine(),
                     workflow_tools: workflow_tools.clone(),
-                    bookmark_tools: bookmark_tools.clone(),
                     reminders: reminders.clone(),
+                    chat_tools: chat_tools.clone(),
                     #[cfg(unix)]
                     project_tools: project_tools.clone(),
                     sandboxes: sandboxes.clone(),
@@ -1768,6 +1767,7 @@ pub(super) async fn product_state(
         voice.as_ref().map(|voice| voice.calls.clone()),
         webhooks.clone(),
         super::reminders::set_aside(reminders.clone()),
+        Some(chat_tools.definitions_area.clone()),
     );
     product = product.with_areas(sessions);
     #[cfg(unix)]
@@ -1790,14 +1790,14 @@ pub(super) async fn product_state(
         workflow_tools.attach(service, workflows);
     }
     if let Some(service) = &product.conversation.service {
-        bookmark_tools.attach((**service).clone());
+        chat_tools.attach(service);
     }
     let work = super::work_area::work(
         &product,
         vault.vault.clone(),
         github_answered,
         workflows.clone(),
-        super::definitions::compose(namespace),
+        chat_tools.definitions_area.clone(),
     );
     product = product.with_areas(work.routes);
     let kept_vault = vault.vault.clone();
@@ -1810,7 +1810,7 @@ pub(super) async fn product_state(
         terminals,
         terminal_host,
         webhooks.clone(),
-        (bookmarks.clone(), reminders.clone()),
+        (chat_tools.bookmarks.clone(), reminders.clone()),
         project_tools,
     );
     product = product.with_areas(vault.routes().join(cloud).join(desk.routes));
@@ -1852,7 +1852,7 @@ pub(super) async fn product_state(
         FollowOpeners::new()
             .and(work.follows)
             .and(Arc::new(nessa_gateway_desk::BookmarkFollows::new(
-                bookmarks,
+                chat_tools.bookmarks,
             )))
             .and(super::reminders::follows(reminders))
             .and(Arc::new(session_follows))
@@ -1974,8 +1974,8 @@ struct ConversationSettings {
     secret_tools: Arc<super::secret_tools::SecretTools>,
     thread_machine: bool,
     workflow_tools: Arc<nessa_gateway_work::workflows::WorkflowTools>,
-    bookmark_tools: Arc<super::bookmark_tools::BookmarkTools>,
     reminders: Option<Arc<nessa_reminders::PeoplesReminders>>,
+    chat_tools: super::chat_tools::ChatTools,
     #[cfg(unix)]
     project_tools: super::project_tools::ProjectTools,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
@@ -2086,8 +2086,8 @@ async fn conversations(
         secret_tools,
         thread_machine,
         workflow_tools,
-        bookmark_tools,
         reminders,
+        chat_tools,
         project_tools,
         record_origin,
         sandboxes,
@@ -2138,7 +2138,7 @@ async fn conversations(
     built_in.push(machine_tools);
     built_in.push(secret_tools.clone());
     built_in.push(workflow_tools);
-    built_in.push(bookmark_tools);
+    built_in.extend(chat_tools.servers());
     let agents_project_tools = project_tools.for_agents();
     built_in.extend(agents_project_tools.built_in());
     let issue_notes = issues.as_ref().map(|issues| {
@@ -2476,6 +2476,8 @@ async fn conversations(
         launches,
         host_environment: host_environment.clone(),
         startup_capture: startup_capture.clone(),
+        turn_numbers: (chat_tools.definitions.clone())
+            .map(nessa_chat_definitions::TurnNumbers::new),
     }));
     let selected = resolver.default_agent()?;
     let agents_catalog = ComposedAgentsListing::new(
@@ -2838,6 +2840,7 @@ async fn conversations(
             chat_services: project_tools.beside_chats(),
             before_open,
             reply_styles: Some(channel_file.clone()),
+            saved_starts: chat_tools.definitions.map(nessa_chat_definitions::over),
             step_agents: Some(channel_file.clone()),
             startable_agents: Some(Arc::new(gateway_agents.clone())),
             thread_reports: Some(thread_reports),
