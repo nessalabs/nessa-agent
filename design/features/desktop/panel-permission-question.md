@@ -54,7 +54,7 @@ owns the chart and the model.
   Required scenarios: words-are-an-answer, words-for-a-required-question, typed-answer, refused-answer-keeps, question-gone-words-back, sent-words-stay-sent, question-answered-elsewhere
 - **PANELASK-014**: While a permission or a question waits for the person, the chat says "Waiting for your answer" and nothing in the chat or on its tab looks like work.
   Required scenarios: nothing-runs-while-it-waits
-- **PANELASK-015**: From the real panel against a real gateway, a person answers three questions with a press, typed words and Enter, and the agent gets all three at once.
+- **PANELASK-015**: From the real panel against a real gateway, a person answers three questions with presses and Enter, and the agent gets all three at once.
   Required scenarios: panel-answers-questions-on-the-message-box, panel-answers-questions-on-the-message-box-webkit
 - **PANELASK-009** [model]: In every interleaving of asking, expiring, pressing, listing and sending, nothing is allowed that was not shown or after the person sent other words, words follow the answers they imply, and words are never lost.
   Model rules: desktop-chat-answer-a-permission-question-in-the-panel#AllowedWasShown, desktop-chat-answer-a-permission-question-in-the-panel#NothingAllowedAfterWords, desktop-chat-answer-a-permission-question-in-the-panel#WordsAfterAnswers, desktop-chat-answer-a-permission-question-in-the-panel#WordsKept
