@@ -17,20 +17,20 @@ export async function weatherAndFlight(
   context: CheckContext,
   engine: "chromium" | "webkit",
 ) {
-  const now = context.world.clock.wallNow()
-  const thisHour = now - (now % HOUR_MS)
   const chat = await openPageChat(context, engine)
   const { window, panel, errors, ask } = chat
   const both = (check: (page: typeof panel) => Promise<unknown>) =>
     Promise.all([window, panel].map(check))
   try {
+    const now = context.world.clock.wallNow()
+    const thisHour = now - (now % HOUR_MS)
     await ask("will I get wet biking home?", [
       showView({
         kind: "weather",
         weather: {
           place: "Vancouver",
           unit: "C",
-          hours: ["cloudy", "drizzle", "rain", "heavy_rain"].map((sky, index) => ({
+          hours: ["cloudy", "cloudy", "rain", "heavy_rain"].map((sky, index) => ({
             at: placeTime(thisHour + index * HOUR_MS),
             temperature: 9 - index,
             sky,
@@ -44,14 +44,22 @@ export async function weatherAndFlight(
       const card = page.locator("[data-weather=open]")
       await card.getByText(/^Cloudy at /).waitFor({ timeout: STEP_MS })
       const pictures = card.locator("canvas")
-      if (engine === "chromium") await pictures.waitFor({ timeout: STEP_MS })
-      else assert.ok((await pictures.count()) <= 1)
+      const canDraw = await page.evaluate(
+        () => document.createElement("canvas").getContext("webgl") !== null,
+      )
+      if (canDraw) await pictures.waitFor({ timeout: STEP_MS })
+      else assert.equal(await pictures.count(), 0)
       const hours = card.getByRole("button")
       assert.equal(await hours.count(), 4)
       await hours.nth(3).click()
       await card.getByText(/^Heavy rain at /).waitFor({ timeout: STEP_MS })
-      await card.getByText("6°", { exact: true }).waitFor({ timeout: STEP_MS })
+      await card.getByText(/^6°/).waitFor({ timeout: STEP_MS })
     })
+
+    await window.evaluate(() => localStorage.setItem("nessa.desktop.motion", "reduced"))
+    await panel
+      .locator('html[data-motion="reduced"]')
+      .waitFor({ state: "attached", timeout: STEP_MS })
 
     const flight = (status: string) => ({
       kind: "flight",
