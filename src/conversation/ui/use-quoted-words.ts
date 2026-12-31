@@ -38,10 +38,10 @@ function placeOf(surface: HTMLElement): Place | undefined {
       `${FIELDS}, [data-quote-selection]`,
     )
   if (within(anchorNode) || within(focusNode)) return undefined
-  const quote = selection.toString()
-  if (!quotedPassageOf(quote, "")) return undefined
+  const passage = quotedPassageOf(selection.toString(), "")
+  if (!passage) return undefined
   const range = selection.getRangeAt(0).cloneRange()
-  return { quote, range, at: beside(range, surface) }
+  return { quote: passage.quote, range, at: beside(range, surface) }
 }
 
 function beside(range: Range, surface: HTMLElement): Place["at"] {

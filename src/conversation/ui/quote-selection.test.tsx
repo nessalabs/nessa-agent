@@ -189,3 +189,16 @@ it("[DICTATE-005|test|speaks-into-a-panel-reply] spoken words land in the reply,
   await press(field(), "Enter")
   expect(sent.mock.calls[0]?.[0].comment).toBe("Is it safe?")
 })
+
+it("[QUOTE-005|test|long-words-clipped] a long selection is sent within the length a quote may have", async () => {
+  await act(async () => root.render(<Chat load={loadReplyPill} />))
+  const words = host.querySelector("p")
+  if (words) words.textContent = "long ".repeat(12_000)
+  await select()
+  await vi.waitFor(() => expect(field()).not.toBeNull())
+  await type("why?")
+  await press(field(), "Enter")
+  const quote = sent.mock.lastCall?.[0].quote ?? ""
+  expect(quote).toMatch(/^long .*…$/)
+  expect(new TextEncoder().encode(quote).length).toBeLessThanOrEqual(4_000)
+})
