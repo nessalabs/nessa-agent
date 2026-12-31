@@ -231,28 +231,28 @@ fn parse_url_ssl_mode(url: &str) -> (String, Option<UrlSslMode>) {
         "verify-full" => Some(UrlSslMode::VerifyFull),
         _ => None,
     };
-    if let Some((base, query)) = url.split_once('?') {
-        let mut rewritten = Vec::new();
-        for pair in query.split('&') {
-            if let Some((k, v)) = pair.split_once('=') {
-                if k == "sslmode" {
-                    if let Some(parsed) = map_val(v) {
-                        mode = Some(parsed);
-                        if matches!(parsed, UrlSslMode::VerifyCa | UrlSslMode::VerifyFull) {
-                            rewritten.push("sslmode=require".to_owned());
-                            continue;
+    if url.starts_with("postgres://") || url.starts_with("postgresql://") {
+        if let Some((base, query)) = url.split_once('?') {
+            let mut rewritten = Vec::new();
+            for pair in query.split('&') {
+                if let Some((k, v)) = pair.split_once('=') {
+                    if k == "sslmode" {
+                        if let Some(parsed) = map_val(v) {
+                            mode = Some(parsed);
+                            if matches!(parsed, UrlSslMode::VerifyCa | UrlSslMode::VerifyFull) {
+                                rewritten.push("sslmode=require".to_owned());
+                                continue;
+                            }
                         }
                     }
                 }
+                rewritten.push(pair.to_owned());
             }
-            rewritten.push(pair.to_owned());
+            return (format!("{base}?{}", rewritten.join("&")), mode);
         }
-        return (format!("{base}?{}", rewritten.join("&")), mode);
+        return (url.to_owned(), None);
     }
-    if !url.contains("://") {
-        return parse_keyword_ssl_mode(url, map_val);
-    }
-    (url.to_owned(), None)
+    parse_keyword_ssl_mode(url, map_val)
 }
 
 impl Pool {
