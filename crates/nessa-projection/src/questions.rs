@@ -124,7 +124,6 @@ fn answer_text(answered: &ConversationAnsweredAsk) -> String {
 
 pub(crate) fn answered_part(
     offset: usize,
-    question: &str,
     mut answered: ConversationAnsweredAsk,
 ) -> ConversationPart {
     let text = clipped(&answer_text(&answered), MAX_ANSWER_TEXT_BYTES);
@@ -139,7 +138,7 @@ pub(crate) fn answered_part(
         kind: "local_notice".into(),
         text: String::new(),
         tool_id: String::new(),
-        notice_id: question.into(),
+        notice_id: (offset + 1).to_string(),
         notice_kind: QUESTION_NOTICE.into(),
         skipped: None,
         answered: Some(answered),

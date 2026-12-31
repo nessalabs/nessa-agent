@@ -2456,7 +2456,7 @@ export interface SessionPart {
   text: string
   /** The tool call's identity, which names its entry in tools; empty otherwise. */
   toolId: string
-  /** Decimal identity of a local notice; empty otherwise. A review notice uses the declined-review id. A hook notice and a deadline notice use the permission id. A question notice uses the question id. Those identities are independent, so one decimal may name each of them; noticeKind says which decision it is. */
+  /** Decimal identity of a local notice; empty otherwise. A review notice uses the declined-review id. A hook notice and a deadline notice use the permission id. A question notice uses the place it was answered at in its turn, because an adapter may name a question in any words. Those identities are independent, so one decimal may name each of them; noticeKind says which decision it is. */
   noticeId: string
   /** Which local decision this notice is. Absent on every part that is not a local notice. */
   noticeKind?: SessionNoticeKind

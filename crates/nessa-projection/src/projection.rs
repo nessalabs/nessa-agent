@@ -1580,7 +1580,7 @@ impl Projection {
                 .asked_questions
                 .get(&(id.to_owned(), question.as_str().to_owned()))
                 .map(|asked| answered_ask(asked, choices.as_deref()))
-                .map(|answered| answered_part(offset, question.as_str(), answered)),
+                .map(|answered| answered_part(offset, answered)),
             ExecutionUpdate::ReviewDeclined(review) => {
                 let notice_id = review.id().as_str();
                 let text = decline_notice(review);

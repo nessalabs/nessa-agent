@@ -3102,6 +3102,37 @@ fn spec_panelask_016_an_answered_question_stays_in_the_chat() {
 }
 
 #[test]
+fn spec_panelask_016_any_question_id_gets_a_decimal_notice() {
+    let asked = |id: &str| {
+        let ExecutionUpdate::QuestionAsked { question, .. } = asked_two().update().clone() else {
+            unreachable!("asked_two asks");
+        };
+        event(ExecutionUpdate::QuestionAsked {
+            id: QuestionId::new(id).unwrap(),
+            question,
+        })
+    };
+    let declined = |id: &str| {
+        event(ExecutionUpdate::QuestionAnswered {
+            id: QuestionId::new(id).unwrap(),
+            choices: None,
+        })
+    };
+    let view = shown(vec![
+        asked("ask"),
+        declined("ask"),
+        asked("ask again"),
+        declined("ask again"),
+    ]);
+    let ids: Vec<_> = notices(&view.messages[0])
+        .iter()
+        .map(|notice| notice.notice_id.parse::<u64>().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert!(ids[0] > 0 && ids[0] < ids[1]);
+}
+
+#[test]
 fn spec_panelask_016_the_largest_answer_still_fits_a_view() {
     use nessa_agent_domain::agent_execution::questions::MAX_OPEN_ASK_COST;
     let field = |at: usize, label: usize| {
