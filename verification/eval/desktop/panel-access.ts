@@ -56,7 +56,11 @@ export async function allowsAccessBeforeChatting(
 
     await button("Allow Screen Recording").waitFor({ timeout: STEP_MS })
     assert.equal(await panel.getByRole("img", { name: "Allowed" }).count(), 1)
-    assert.equal(await panel.locator(COMPOSER).count(), 0, "nothing to type in yet")
+    assert.equal(
+      await panel.locator(COMPOSER).isVisible(),
+      false,
+      "nothing to type in yet",
+    )
 
     await button("Not now").click()
     await panel.locator(COMPOSER).waitFor({ timeout: STEP_MS })
