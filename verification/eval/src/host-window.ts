@@ -1,5 +1,7 @@
 import { resolve } from "node:path"
 import type { Page, Route } from "playwright"
+import desktopApp from "../../../src-tauri/tauri.conf.json" with { type: "json" }
+import panelApp from "../../../src-tauri/panel/tauri.conf.json" with { type: "json" }
 import zoom from "../../../src/host/window-zoom.json" with { type: "json" }
 import type { AppFolderPick, DesktopHost, HostAsks } from "./api.ts"
 import { repoRoot } from "./capabilities.ts"
@@ -28,6 +30,13 @@ export async function serveAppSandbox(page: Page): Promise<void> {
   }, SANDBOX_PROXY)
 }
 
+function framesAllowedBy(page: string): string {
+  const { csp } = (page === HOST_PAGE ? desktopApp : panelApp).app.security
+  const frames = csp.split(";").find((each) => each.trim().startsWith("frame-src "))
+  if (!frames) throw new Error(`the desktop app's policy for ${page} allows no frame`)
+  return frames.trim()
+}
+
 async function serveWithAppPolicy(route: Route): Promise<void> {
   const response = await route.fetch()
   const headers = { ...response.headers() }
@@ -35,7 +44,7 @@ async function serveWithAppPolicy(route: Route): Promise<void> {
   if (!csp) throw new Error(`${route.request().url()} is served without a policy`)
   headers["content-security-policy"] =
     `${csp.replace("connect-src ", "connect-src http://127.0.0.1:* ws://127.0.0.1:* ")}; ` +
-    `frame-src ${new URL(SANDBOX_PROXY).origin}`
+    framesAllowedBy(new URL(route.request().url()).pathname)
   await route.fulfill({ response, headers })
 }
 
