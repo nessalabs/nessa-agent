@@ -150,7 +150,8 @@ fn replaced(letters: &[Letter], path: Range<usize>, now: &str) -> Found {
         let at = path.end - length;
         at == letters.len() || at > 0 && letters[at].written != letters[at - 1].written
     };
-    let stays = (0..=same_ending.count()).rev().find(stays).unwrap_or(0);
+    let most = same_ending.count().min(path.len() - 1);
+    let stays = (0..=most).rev().find(stays).unwrap_or(0);
     let path = path.start..path.end - stays;
     let changes = now.chars().count() - stays;
     let now: String = now.chars().take(changes).collect();

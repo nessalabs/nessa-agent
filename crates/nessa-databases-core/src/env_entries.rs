@@ -261,10 +261,15 @@ fn spell_out(
         if let Some(Named {
             name,
             length,
-            another: Some(Another { when_set, text }),
+            another:
+                Some(Another {
+                    when_set,
+                    empty_is_set,
+                    text,
+                }),
         }) = &named
         {
-            let is_set = value(name).is_some_and(|value| !value.is_empty());
+            let is_set = value(name).is_some_and(|value| *empty_is_set || !value.is_empty());
             if !is_set || *when_set {
                 let mut within = within.to_vec();
                 within.push(from + at..from + at + 1 + length);
@@ -306,6 +311,7 @@ fn spell_out(
 
 struct Another {
     when_set: bool,
+    empty_is_set: bool,
     text: Range<usize>,
 }
 
@@ -337,6 +343,7 @@ pub(crate) fn name_in(rest: &str) -> Option<Named<'_>> {
         let ends = begins + closes(&rest[begins..])?;
         let another = Another {
             when_set: kind == '+',
+            empty_is_set: after.starts_with('+'),
             text: begins..ends,
         };
         (ends + 1, (kind != '?').then_some(another))

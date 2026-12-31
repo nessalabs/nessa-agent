@@ -91,6 +91,10 @@ fn spec_owndata_002_an_absolute_address() {
             "R='/home/sam/my app'\nDB='${R:+file:/copies/one two/dev.db}'",
         ),
         (
+            "X=\nDB='${X+file:/home/sam/my app/dev.db}'",
+            "X=\nDB='${X+file:/copies/one two/dev.db}'",
+        ),
+        (
             "DB='file:${X:+x}${Y:-/home/sam}/my app/dev.db'",
             "DB='file:${X:+x}/copies/one two/dev.db'",
         ),
@@ -152,6 +156,27 @@ fn spec_owndata_002_an_address_put_together() {
         from_project("/home/sam/my app", text, known).unwrap(),
         "DB=\"file:/copies/one two/dev.db\"\nALL=\"$BOTH\"\n"
     );
+}
+
+#[test]
+fn spec_owndata_002_a_path_the_new_one_ends_in() {
+    let to = |path: &str| (path == "/data/dev.db").then(|| "/copies/one/data/dev.db".to_owned());
+    for (before, after) in [
+        ("DB=file:/data/dev.db", "DB=file:/copies/one/data/dev.db"),
+        (
+            "DB=sqlite:///data/dev.db",
+            "DB=sqlite:///copies/one/data/dev.db",
+        ),
+        ("DB=/data/dev.db", "DB=/copies/one/data/dev.db"),
+        (
+            "R=/data\nDB=file:$R/dev.db",
+            "R=/data\nDB=file:/copies/one/data/dev.db",
+        ),
+    ] {
+        let mut known = home();
+        known.learn(&[before.to_owned()]);
+        assert_eq!(with_files_elsewhere(before, &known, to).unwrap(), after);
+    }
 }
 
 #[test]
