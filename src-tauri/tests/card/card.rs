@@ -563,6 +563,31 @@ fn spec_onscreen_016_the_panel_counts_only_when_the_picture_showed_it() {
 }
 
 #[test]
+fn spec_onscreen_016_a_mark_at_the_very_edge_is_about_its_own_screen() {
+    let whole = screen(0.0, 0.0, 1_000.0, 1_000.0);
+    let seen = [Sight {
+        windows: vec![
+            window(1, 0.0, 0.0, 1_000.0, 1_000.0),
+            window(2, 1_000.0, 0.0, 500.0, 1_000.0),
+        ],
+        ..Sight::default()
+    }];
+    let without = |id| Sight {
+        windows: seen[0]
+            .windows
+            .iter()
+            .filter(|one| one.id != id)
+            .copied()
+            .collect(),
+        ..Sight::default()
+    };
+    for corner in [at(1_000.0, 500.0), at(1_000.0, 1_000.0), at(500.0, 1_000.0)] {
+        assert!(is_as_seen(&seen, &without(2), whole, &[corner]));
+        assert!(!is_as_seen(&seen, &without(1), whole, &[corner]));
+    }
+}
+
+#[test]
 fn spec_onscreen_016_an_arrow_is_about_its_tip_and_any_other_mark_about_its_middle() {
     let (fake, cards) = bench();
     *fake.sight.lock().unwrap() = Sight {

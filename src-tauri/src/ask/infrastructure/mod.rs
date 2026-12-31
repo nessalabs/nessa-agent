@@ -11,6 +11,10 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 use super::application::{AskScreen, Asks, BarTold, ScreenCamera};
+#[cfg(not(target_os = "macos"))]
+use super::application::{PictureOf, Takes};
+#[cfg(not(target_os = "macos"))]
+use super::domain::NoPicture;
 use super::domain::{AskKeys, Modifiers};
 use crate::card::application::Cards;
 #[cfg(not(target_os = "macos"))]
@@ -146,12 +150,8 @@ fn camera() -> Arc<dyn ScreenCamera> {
         fn pointer(&self) -> Option<Point> {
             None
         }
-        fn take(
-            &self,
-            _: Option<Point>,
-            _: super::application::PictureOf,
-        ) -> super::application::Takes {
-            Box::pin(async { Err(super::domain::NoPicture::Failed) })
+        fn take(&self, _: Option<Point>, _: PictureOf) -> Takes {
+            Box::pin(async { Err(NoPicture::Failed) })
         }
     }
     Arc::new(NoCamera)

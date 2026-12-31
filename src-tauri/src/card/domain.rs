@@ -115,7 +115,11 @@ impl Sight {
 pub fn is_as_seen(seen: &[Sight], now: &Sight, screen: Screen, spots: &[Point]) -> bool {
     !seen.is_empty()
         && spots.iter().all(|spot| {
-            let at = screen.all.spot(*spot);
+            let Point { x, y } = screen.all.spot(*spot);
+            let at = Point {
+                x: x.min(screen.all.right() - 1.0),
+                y: y.min(screen.all.bottom() - 1.0),
+            };
             seen.iter().all(|sight| {
                 let with_panel = sight.shows_panel;
                 sight.under(screen, at, with_panel) == now.under(screen, at, with_panel)
