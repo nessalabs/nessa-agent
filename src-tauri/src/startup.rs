@@ -198,7 +198,6 @@ pub fn restart_nessa(app: AppHandle) {
         "outcome"
     );
     crate::host_log::flush();
-    crate::review_notices::infrastructure::leave_before_exit(&app);
     if !crate::roles::relaunched_by_nessa(&app) {
         relaunch(&app);
     }
@@ -263,6 +262,7 @@ impl Relaunch {
 }
 
 pub fn relaunch(app: &AppHandle) {
+    crate::review_notices::infrastructure::leave_before_exit(app);
     match app.try_state::<Relaunch>() {
         Some(relaunch) if relaunch.through_macos => {
             relaunch.is_asked.store(true, Ordering::SeqCst);

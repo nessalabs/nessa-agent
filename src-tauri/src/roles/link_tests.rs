@@ -529,6 +529,29 @@ async fn spec_panelapp_012_a_reopen_nessa_never_answers_is_done_by_the_panel() {
 }
 
 #[tokio::test]
+async fn spec_panelapp_012_an_older_link_that_ends_leaves_a_reopen_to_nessa() {
+    let world = World::new();
+    let (panel, host) = world.panel(ON_DISK);
+    world.listening().await;
+    let token = world.files.read().unwrap().token;
+    let mut older = raw_hello(&world, &token, 1).await;
+    let _: Welcome = read_line(&mut older.reader).await.unwrap().unwrap();
+    eventually(|| panel.tell(ToNessa::Stays)).await;
+    let mut newer = raw_hello(&world, &token, 1).await;
+    let _: Welcome = read_line(&mut newer.reader).await.unwrap().unwrap();
+    nessa_timer::clock::sleep(Duration::from_millis(50)).await;
+    assert!(panel.relaunch());
+    let asked: ToNessa = read_line(&mut newer.reader).await.unwrap().unwrap();
+    assert_eq!(asked, REOPEN);
+
+    drop(older);
+    nessa_timer::clock::sleep(Duration::from_millis(50)).await;
+    assert!(!host.restarted.load(Ordering::SeqCst));
+    drop(newer);
+    eventually(|| host.restarted.load(Ordering::SeqCst)).await;
+}
+
+#[tokio::test]
 async fn spec_panelapp_012_a_panel_free_again_while_it_is_told_to_leave_asks_again() {
     let world = World::new();
     let (panel, host) = world.panel(ON_DISK);

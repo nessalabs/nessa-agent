@@ -42,7 +42,7 @@ type Outbox = mpsc::UnboundedSender<ToNessa>;
 struct Side {
     outbox: Option<(u64, Outbox)>,
     wants_nessa_to_start_it: bool,
-    person_waits: bool,
+    person_waits_on: Option<u64>,
     is_in_use: bool,
     replica: Replica,
 }
@@ -94,9 +94,16 @@ impl PanelLink {
     pub fn relaunch(&self) -> bool {
         let why = RelaunchWhy::PersonAsked;
         let showing = self.shared.host.is_showing();
-        self.shared.side().person_waits = true;
-        let is_told = self.tell(ToNessa::Relaunch { why, showing });
-        is_told || !self.shared.took_over_waiting()
+        let mut side = self.shared.side();
+        let told = side
+            .outbox
+            .as_ref()
+            .filter(|(_, outbox)| outbox.send(ToNessa::Relaunch { why, showing }).is_ok())
+            .map(|(generation, _)| *generation);
+        if told.is_some() {
+            side.person_waits_on = told;
+        }
+        told.is_some()
     }
 
     pub fn use_changed(&self, is_in_use: bool) {
@@ -199,8 +206,11 @@ impl Shared {
         side.replica.connected(session)
     }
 
-    fn took_over_waiting(&self) -> bool {
-        std::mem::take(&mut self.side().person_waits)
+    fn person_waited_on(&self, generation: u64) -> bool {
+        self.side()
+            .person_waits_on
+            .take_if(|waits_on| *waits_on == generation)
+            .is_some()
     }
 
     fn stays_after_all(&self, why: RelaunchWhy) -> bool {
@@ -307,7 +317,7 @@ impl Shared {
                     ?why,
                     "Nessa starts Nessa Panel again, and this one leaves"
                 );
-                self.took_over_waiting();
+                self.side().person_waits_on = None;
                 self.host.leave();
             }
             ToPanel::UpdateProgress { progress } => self.host.progress(progress),
@@ -430,7 +440,7 @@ impl Shared {
         while let Ok(Some(message)) = socket::read_line::<_, ToPanel>(&mut reader).await {
             self.received(generation, message);
         }
-        if self.took_over_waiting() {
+        if self.person_waited_on(generation) {
             tracing::warn!(target: "nessa.launch", "Nessa went away before starting Nessa Panel again");
             self.host.start_itself_again();
         }
