@@ -29,6 +29,11 @@ const FIND = `
   return Array.from(document.querySelectorAll(selector)).find((each) =>
     each.checkVisibility() && !each.disabled && (name === null || said(each) === name)) ?? null;`
 
+const TAKES_FOCUS = `
+  const [field] = arguments;
+  field.focus();
+  return document.activeElement === field;`
+
 export async function openNativePage(
   origin: string,
   binary: string,
@@ -63,6 +68,7 @@ export async function openNativePage(
   const session = `/session/${sessionId}`
   const read = <T>(script: string, ...args: readonly unknown[]) =>
     ask<T>("POST", `${session}/execute/sync`, { script, args })
+  const pathOf = (found: ElementReference) => `${session}/element/${found[ELEMENT]}`
   const element = async (selector: string, name: string | null) => {
     const found = await waitFor(
       () => read<ElementReference | null>(FIND, selector, name),
@@ -70,10 +76,19 @@ export async function openNativePage(
       abort,
       `${selector}${name === null ? "" : ` named ${JSON.stringify(name)}`} to be usable`,
     )
-    return `${session}/element/${(found as ElementReference)[ELEMENT]}`
+    return pathOf(found as ElementReference)
   }
   const type = async (selector: string, text: string) => {
-    await ask("POST", `${await element(selector, null)}/value`, { text })
+    const field = await waitFor(
+      async () => {
+        const found = await read<ElementReference | null>(FIND, selector, null)
+        return found !== null && (await read<boolean>(TAKES_FOCUS, found)) ? found : null
+      },
+      (found) => found !== null,
+      abort,
+      `${selector} to take the keyboard`,
+    )
+    await ask("POST", `${pathOf(field as ElementReference)}/value`, { text })
   }
   return {
     read,
