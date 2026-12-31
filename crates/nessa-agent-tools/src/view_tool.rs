@@ -163,7 +163,8 @@ pub(super) fn timer_checked(arguments: Value) -> Result<ViewWrite, String> {
         return Err("invalid_request".to_owned());
     }
     let label = arguments.get("label").and_then(Value::as_str);
-    let fallback = format!("A timer is running: {}", label.unwrap_or_default());
+    let label = label.unwrap_or_default().trim();
+    let fallback = format!("A timer is running: {label}");
     let timer = json!({"kind": ViewKind::Timer.name(), "timer": arguments, "fallback": fallback});
     let content = agent_view::checked(timer).map_err(|error| error.code())?;
     let encoded = serde_json::to_string(&content).map_err(|_| "invalid_request".to_owned())?;

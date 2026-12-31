@@ -98,6 +98,16 @@ fn spec_chatview_011_each_tool_shows_only_what_its_name_says() {
 fn spec_chatview_014_a_timer_takes_a_name_and_a_length_and_no_buttons() {
     let tea = json!({"label": "Tea", "seconds": 1200});
     assert!(matches!(timer_checked(tea), Ok(ViewWrite::Show(_))));
+    for label in ["\nTea", "\tTea ", "Tea\n"] {
+        let spaced = json!({"label": label, "seconds": 60});
+        let Ok(ViewWrite::Show(body)) = timer_checked(spaced) else {
+            panic!("{label:?}");
+        };
+        assert!(
+            body.as_str().contains("A timer is running: Tea\""),
+            "{label:?}"
+        );
+    }
     for facts in [
         json!({"label": "Tea", "seconds": 0}),
         json!({"label": "Tea", "seconds": 86_401}),
