@@ -74,7 +74,7 @@ and a second look that Nessa itself checks.
   Required scenarios: an-update-keeps-the-rest, what-was-tried-goes-with-what-was-said, evidence-outlives-its-file, updates-at-once-all-land, a-repeat-answers-the-first-version, a-taken-name-is-refused, an-agent-reads-it-back
 - **INVESTIGATE-004**: Only `show_investigation` makes this kind. A file named `*.investigation.json` that is published is plain data and never lands on an investigation's name, and an app cannot save one or use such a name.
   Required scenarios: a-published-file-is-plain-data, an-app-cannot-save-one
-- **INVESTIGATE-005**: The window reads the file as untrusted: one that is not the format, or is past the limits, shows one line instead of a page, and what the gateway writes is what the window reads, by the gateway's own limits, which the window gets generated.
+- **INVESTIGATE-005**: The window reads the file as untrusted: one that is not the format, or is past the limits, shows one line instead of a page, and what the gateway writes is what the window reads, by the gateway's own limits and words, which the window gets generated.
   Required scenarios: what-the-gateway-writes-is-read, the-window-keeps-the-same-limits, broken-files-are-refused
 - **INVESTIGATE-006**: The page says only what the record holds: whether the answer was tried, that the agent stopped before it was done, every link between claims and which links in the chain are guesses, which words Nessa found itself and which the agent copied or worked out, and that nobody tried to prove it wrong when nobody did.
   Required scenarios: words-for-every-state, chain-from-what-was-seen-to-its-causes, every-link-of-every-graph-is-drawn, only-the-turn-that-wrote-it-is-looking

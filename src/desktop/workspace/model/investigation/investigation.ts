@@ -1,12 +1,14 @@
-import { investigationFormat, investigationLimits } from "./generated/limits"
-
-const states = ["looking", "found", "likely", "several", "not_found"] as const
-const evidenceKinds = ["quote", "absent", "said"] as const
-const ties = ["tested", "read", "guess"] as const
-const touches = ["nothing", "tests", "app", "production"] as const
-const unseens = ["no_access", "not_kept", "not_looked_at"] as const
-const helps = ["everywhere", "this_problem"] as const
-const wents = ["ok", "bad", "none"] as const
+import {
+  evidenceKinds,
+  helps,
+  investigationFormat,
+  investigationLimits,
+  states,
+  ties,
+  touches,
+  unseens,
+  wents,
+} from "./generated/contract"
 
 export type InvestigationState = (typeof states)[number]
 export type Tie = (typeof ties)[number]

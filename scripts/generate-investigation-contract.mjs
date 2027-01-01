@@ -9,7 +9,7 @@ const record = resolve(root, "crates/nessa-chat-artifacts/src/investigation.rs")
 const search = resolve(root, "crates/nessa-artifacts-core/src/investigation.rs")
 const output = resolve(
   root,
-  "src/desktop/workspace/model/investigation/generated/limits.ts",
+  "src/desktop/workspace/model/investigation/generated/contract.ts",
 )
 
 const limits = {
@@ -28,7 +28,24 @@ const limits = {
   url: "MAX_URL",
 }
 
-export function renderInvestigationLimits() {
+const vocabularies = {
+  states: "State",
+  evidenceKinds: "EvidenceKind",
+  ties: "Tie",
+  touches: "Touches",
+  unseens: "Unseen",
+  helps: "Helps",
+  wents: "Went",
+}
+
+function wordsOf(source, name) {
+  const body = new RegExp(`^words_of!\\(${name} \\{([^}]*)\\}\\);`, "m").exec(source)?.[1]
+  const words = body?.match(/"[^"]+"/g)
+  if (!words) throw new Error(`no words_of!(${name}) in ${record}`)
+  return words.join(", ")
+}
+
+export function renderInvestigationContract() {
   const source = readFileSync(record, "utf8")
   const format = /pub const INVESTIGATION_FORMAT: &str = ("[^"]+");/.exec(source)?.[1]
   if (format === undefined) throw new Error(`no INVESTIGATION_FORMAT in ${record}`)
@@ -43,10 +60,14 @@ export function renderInvestigationLimits() {
     `  linesAround: ${around},`,
     "} as const",
     "",
+    ...Object.entries(vocabularies).map(
+      ([name, type]) => `export const ${name} = [${wordsOf(source, type)}] as const`,
+    ),
+    "",
   ].join("\n")
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   mkdirSync(dirname(output), { recursive: true })
-  writeFileSync(output, renderInvestigationLimits(), "utf8")
+  writeFileSync(output, renderInvestigationContract(), "utf8")
 }

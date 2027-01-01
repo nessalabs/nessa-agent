@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import whole from "../../../../../crates/nessa-chat-artifacts/tests/fixtures/investigation.json"
-import published from "./generated/limits?raw"
-import { investigationLimits } from "./generated/limits"
+import published from "./generated/contract?raw"
+import { investigationLimits } from "./generated/contract"
 import { readInvestigation, type Claim } from "./investigation"
 import {
   chainsOf,
@@ -64,9 +64,9 @@ describe("reading an investigation", () => {
 })
 
 it("[INVESTIGATE-005|test|the-window-keeps-the-same-limits] takes them from the gateway", async () => {
-  const { renderInvestigationLimits } =
-    await import("../../../../../scripts/generate-investigation-limits.mjs")
-  expect(published).toBe(renderInvestigationLimits())
+  const { renderInvestigationContract } =
+    await import("../../../../../scripts/generate-investigation-contract.mjs")
+  expect(published).toBe(renderInvestigationContract())
   const longest = "🐈".repeat(investigationLimits.line)
   expect(read({ ...whole, answer: longest })?.answer).toBe(longest)
 })
