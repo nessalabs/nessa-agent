@@ -51,6 +51,7 @@
         var pinned = null
         var checking = null
         var checks = 0
+        var context = null
 
         function leave() {
           if (left) return
@@ -116,6 +117,8 @@
               app.srcdoc = html.replace(tokenSlot, token)
               app.addEventListener("load", function () {
                 if (left) return
+                if (context !== null && checks === 0)
+                  app.contentWindow.postMessage(context, "*")
                 clearTimeout(checking)
                 checking = setTimeout(leave, checkWithin)
                 checks += 1
@@ -129,7 +132,10 @@
             }
             if (event.origin !== hostOrigin || left) return
             if (method !== null && method.indexOf(reserved) === 0) return
-            if (method === hostContext && event.data.params) wear(event.data.params.theme)
+            if (method === hostContext && event.data.params) {
+              context = event.data
+              wear(event.data.params.theme)
+            }
             app.contentWindow.postMessage(event.data, "*")
             return
           }

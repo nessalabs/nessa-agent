@@ -108,7 +108,11 @@ export function usePointing(
       )
         return
       const added = still.target.add(
-        elementPassage(picked, pageComponentOf(seen.pointed?.component), seen.url),
+        elementPassage(
+          picked,
+          pageComponentOf(held?.pointed?.component ?? seen.pointed?.component),
+          seen.url,
+        ),
         pictureFile(pictured?.snapshot),
       )
       if (!added.added) return step({ kind: "said", attempt, message: added.message })
