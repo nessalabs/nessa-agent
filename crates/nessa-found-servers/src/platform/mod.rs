@@ -4,6 +4,8 @@ mod linux;
 pub(crate) use linux::seen;
 
 #[cfg(any(target_os = "macos", test))]
+mod by_lsof;
+#[cfg(any(target_os = "macos", test))]
 mod lsof;
 #[cfg(target_os = "macos")]
 mod macos;
