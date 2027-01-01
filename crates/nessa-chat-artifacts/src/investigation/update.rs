@@ -82,6 +82,7 @@ impl Investigation {
         };
         self.claims
             .iter()
+            .filter(|claim| claim.tie.is_some() || claim.tie_note.is_some())
             .map(|claim| {
                 let causes = claim.because_of.iter().map(of).collect();
                 (claim.id.clone(), (claim.say.clone(), causes))
@@ -91,16 +92,18 @@ impl Investigation {
 
     fn links_are_known(&mut self, before: &Links, tied: &HashSet<String>) -> Result<(), Broken> {
         let now = self.links();
+        let ids: HashSet<String> = self.claims.iter().map(|claim| claim.id.clone()).collect();
         for claim in &mut self.claims {
             let changed = before
                 .get(&claim.id)
                 .is_some_and(|link| Some(link) != now.get(&claim.id));
-            let is_whole = claim.because_of.iter().all(|id| now.contains_key(id));
+            let is_whole = claim.because_of.iter().all(|id| ids.contains(id));
             if !changed || !is_whole || tied.contains(&claim.id) {
                 continue;
             }
-            let was_known = claim.tie.take().is_some() | claim.tie_note.take().is_some();
-            if was_known && !claim.because_of.is_empty() {
+            claim.tie = None;
+            claim.tie_note = None;
+            if !claim.because_of.is_empty() {
                 return Err(broken("tie_needed", format!("claims.{}.tie", claim.id)));
             }
         }

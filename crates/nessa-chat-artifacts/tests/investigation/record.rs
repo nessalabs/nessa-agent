@@ -391,6 +391,14 @@ fn spec_investigate_010_a_changed_link_says_again_how_it_is_known() {
     let turned = after(json!({"becauseOf": ["c", "b"]}));
     assert_eq!(turned.claims[0].tie, Some(Tie::Guess));
     assert!(turned.tried.is_some());
+    let b = json!({"claims": [{"id": "b", "becauseOf": ["d"], "tieNote": "the same minute"}]});
+    let noted = before.clone().with(given(b), None).unwrap();
+    assert_eq!(noted.claims[1].tie_note.as_deref(), Some("the same minute"));
+    let reworded = json!({"claims": [{"id": "d", "say": "The disk is full."}]});
+    assert_eq!(
+        refusal(noted, reworded),
+        Some(("tie_needed", "claims.b.tie".into()))
+    );
     let read = after(json!({"becauseOf": ["d"], "tie": "read"}));
     assert_eq!(read.claims[0].tie, Some(Tie::Read));
 }
