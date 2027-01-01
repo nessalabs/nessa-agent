@@ -82,6 +82,18 @@ export async function answersOnTheMessageBox(
       "the picked option to reach the agent",
     )
     await card.waitFor({ state: "detached", timeout: STEP_MS })
+    const answer = dock.locator("[data-answer]")
+    const picked = answer.locator("li[data-picked]", { hasText: "At the proxy" })
+    await picked.waitFor({ state: "visible", timeout: STEP_MS })
+    assert.equal(await answer.locator("li").count(), 1)
+    assert.equal(
+      await dock.locator(".workspace-bubble", { hasText: "At the proxy" }).count(),
+      0,
+    )
+    await answer.getByRole("button", { name: ASK.question }).click()
+    await answer
+      .locator("li", { hasText: "In the gateway" })
+      .waitFor({ state: "visible", timeout: STEP_MS })
     const outcome = await waitFor(
       async () =>
         (await client.sessions.listDecisions({ sessionId: conversationId })).items[0]

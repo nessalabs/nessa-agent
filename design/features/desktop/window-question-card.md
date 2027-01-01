@@ -40,20 +40,22 @@ Mock: claude.ai/artifact/3krMdXzqtvuNYpaNsPeoAd. Part of `#3499`.
   Required scenarios: own-words, too-soon-keeps-words, words-beside-picks, words-back, words-come-back, words-come-back-once, one-answer-on-its-way
 - **WINASK-004**: Details opens the question in the Decisions view. What was picked in one place shows in the other, except a half-written Rethink.
   Required scenarios: details-opens-decisions, picked-in-decisions, words-stay-beside-picks, half-written-rethink
-- **WINASK-005**: From the real window against a real gateway, a letter and Enter answer a decision, and the agent gets that option once.
+- **WINASK-005**: From the real window against a real gateway, a letter and Enter answer a decision, the agent gets that option once, and the chat shows it as the folded card.
   Required scenarios: window-answers-on-the-message-box, window-answers-on-the-message-box-webkit
 - **WINASK-006**: An option that stands for a folder opens the folder window first and sends nothing until a folder was chosen.
   Required scenarios: folder-first
+- **WINASK-007**: A message that answered a decision is that one folded card in the chat, in place of the message, from the moment it is sent ([PANELASK-018](panel-permission-question.md)). When it was not sent, the card says so below it. A message with a file, a quote or words the person wrote in another chat, and one an agent, a plugin or an app wrote, stays a message.
+  Required scenarios: one-card-for-the-answer, unsent-answer-says-so, stays-a-message, answer-comes-with-the-message
 
 ## Plan
 
 - [x] The pure model `src/desktop/workspace/model/chat-ask.ts`.
 - [x] The card, `src/desktop/workspace/ui/panes/chat-ask.tsx`.
 - [x] Stories in Chromium and WebKit.
-- [ ] The chosen option as one card in place of the sent message, on the shared
-  part of `#3499`.
+- [x] The chosen option as one card in place of the sent message, on the shared
+  part of `#3499` (`src/desktop/workspace/model/sent-answer.ts`).
 
 ## Verification
 
-- `pnpm vitest run src/desktop/workspace/model/chat-ask.test.ts src/desktop/workspace/ui/panes/chat-ask.test.tsx`
+- `pnpm vitest run src/desktop/workspace/model/chat-ask.test.ts src/desktop/workspace/ui/panes/chat-ask.test.tsx src/desktop/workspace/model/sent-answer.test.ts src/desktop/workspace/adapters/gateway/earlier-turns.test.ts`
 - `pnpm eval --only WINASK-005`, `pnpm eval --only DPILL-006`

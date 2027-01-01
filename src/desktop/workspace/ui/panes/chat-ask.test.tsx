@@ -9,6 +9,7 @@ import {
   loadWorkspace,
   setComposerText,
 } from "../../adapters/store/commands"
+import { WorkspaceSourceError } from "../../application/ports"
 import { selectComposerDraft } from "../../adapters/store/selectors"
 import type { TranscriptQuestion } from "../../model/transcript"
 import type { OwnerAsk, SessionSummary } from "../../model/workspace-index"
@@ -290,4 +291,32 @@ it("[WINASK-002|test|focus-goes-on] the message box has focus after an option wa
   options()[0]?.focus()
   await press(options()[0])
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Message")
+})
+
+const answerRow = () => host.querySelector<HTMLElement>("[data-answer]")
+
+it("[WINASK-007|test|one-card-for-the-answer] the answer is one folded card in place of the message", async () => {
+  await shown({ ask })
+  await wait(SETTLE_MS)
+  await press(options()[1])
+  expect(answerRow()?.dataset.answer).toBe(ask.askId)
+  expect(host.querySelector(".workspace-bubble")).toBeNull()
+  const lines = () =>
+    [...(answerRow()?.querySelectorAll("li") ?? [])].map((each) => each.textContent)
+  expect(lines()).toEqual(["BHold, picked"])
+  await press(answerRow()?.querySelector("button") ?? undefined)
+  expect(lines()).toEqual(["AShip", "BHold, picked"])
+})
+
+it("[WINASK-007|test|unsent-answer-says-so] an answer that was not sent says so below its card", async () => {
+  const { source } = await shown({ ask })
+  source.send = async () => {
+    throw new WorkspaceSourceError("unavailable")
+  }
+  await wait(SETTLE_MS)
+  await press(options()[1])
+  await wait()
+  expect(answerRow()?.hasAttribute("data-unsent")).toBe(true)
+  expect(answerRow()?.textContent).toContain("Hold")
+  expect(answerRow()?.querySelector(".workspace-answer + *")?.textContent).toBeTruthy()
 })
