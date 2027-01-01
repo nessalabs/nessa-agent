@@ -288,3 +288,12 @@ it("[QUOTE-005|test|unsent-reply-stays] words said beside the draft are taken on
   await vi.waitFor(() => expect(calls).toContain("words"))
   expect(chat().draft).toEqual(textContent("half a thought"))
 })
+
+it("[PANELASK-019|test|sent-again-is-the-answer] words sent again while a decision waits are its answer from the start", async () => {
+  const { store, chat } = await fixture()
+  const asked = { askId: "a".repeat(32), question: "Ship?", options: ["Ship"] }
+  store.dispatch(
+    sayBesideDraft({ id: "c0", content: textContent("Ship"), connected: true, asked }),
+  )
+  expect(chat().turns.at(-1)).toMatchObject({ answered: { ...asked, picked: 0 } })
+})

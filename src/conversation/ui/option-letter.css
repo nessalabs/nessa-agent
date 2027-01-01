@@ -16,3 +16,6 @@
     var(--card)
   );
 }
+.option-letter:empty {
+  background: none;
+}

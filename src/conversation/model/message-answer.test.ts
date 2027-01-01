@@ -1,6 +1,8 @@
-import { expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { answeredFields } from "./answered-ask"
-import { messageAnswer, type MessageAnswered } from "./message-answer"
+import { textContent } from "./content"
+import { expectedAnswer, messageAnswer, type MessageAnswered } from "./message-answer"
+import type { UserTurn } from "./types"
 
 const asked: MessageAnswered = {
   askId: "0".repeat(32),
@@ -45,4 +47,45 @@ it("[PANELASK-018|test|stays-a-message] words too long for a card, or none at al
   expect(messageAnswer({ ...asked, picked: 0 }, "Something else")).toBeUndefined()
   expect(messageAnswer({ ...asked, picked: 0 }, "")).toBeUndefined()
   expect(messageAnswer(asked, " ")).toBeUndefined()
+})
+
+describe("the answer a message is expected to be", () => {
+  const asked = {
+    askId: "0".repeat(32),
+    question: "Ship?",
+    options: ["Wait", "Wait. For Monday", "Ship"],
+  }
+  it("[PANELASK-019|test|only-what-is-sure] an option's exact words are that option, words that name none are own words, and the rest waits for the gateway", () => {
+    const expected = (text: string, options = asked.options) =>
+      expectedAnswer({ ...asked, options }, textContent(text), [])
+    expect(expected(" Wait ")?.picked).toBe(0)
+    expect(expected("Wait. For Monday")?.picked).toBe(1)
+    expect(expected("After lunch")).toEqual(asked)
+    for (const unsure of ["wait", "Ship. After lunch", "Wait, ask Bob first", "Shipping"])
+      expect(expected(unsure)).toBeUndefined()
+    expect(expected("Wait", ["WAIT", "Wait"])).toBeUndefined()
+    expect(expected("été", ["Été", "Hiver"])).toBeUndefined()
+  })
+
+  it("[PANELASK-019|test|one-answer-for-a-decision] a message sent after the answer is no second answer, unless the answer did not arrive", () => {
+    const answer = {
+      id: "one",
+      from: "user" as const,
+      turnId: "one",
+      receipt: "sending" as const,
+      content: textContent("Ship"),
+      answered: { ...asked, picked: 2 },
+    }
+    const next = (turn: UserTurn) =>
+      expectedAnswer(asked, textContent("also the changelog"), [turn])
+    expect(next(answer)).toBeUndefined()
+    expect(next({ ...answer, receipt: "failed" })).toEqual(asked)
+    expect(next({ ...answer, notSent: {} })).toEqual(asked)
+    expect(next({ ...answer, answered: { ...answer.answered, askId: "other" } })).toEqual(
+      asked,
+    )
+    const unsure = { ...answer, answered: undefined, sentWhileAsked: asked }
+    expect(next(unsure)).toBeUndefined()
+    expect(next({ ...unsure, receipt: "failed" })).toEqual(asked)
+  })
 })

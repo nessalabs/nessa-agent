@@ -21,6 +21,7 @@ import {
   replaceConversation,
   takeTurnId,
 } from "../internal/ids"
+import { expectedAnswer, type AskedDecision } from "../../model/message-answer"
 import { notUploaded } from "./release-uploads"
 import type { LocalTabs } from "../local-tabs"
 import { pickPassedOn, takesImages, type TurnModel } from "../../model/model-pick"
@@ -36,6 +37,7 @@ export function beginSend(
     retryTurnId?: string
     besideDraft?: boolean
     answersAsk?: string
+    asked?: AskedDecision
     press?: ViewPress
     model?: TurnModel
   },
@@ -54,6 +56,14 @@ export function beginSend(
   const attached = sendable.images.length + messageFiles(input.content).length
   if (!text.trim() && attached === 0) return tabs
   const taken = retry ? { id: retry.id, tabs } : takeTurnId(tabs)
+  const answered =
+    input.asked &&
+    !input.model &&
+    expectedAnswer(
+      input.asked,
+      input.content,
+      conv.turns.filter((turn) => turn.id !== retry?.id),
+    )
   const userTurn: UserTurn = {
     id: taken.id,
     from: "user",
@@ -62,6 +72,8 @@ export function beginSend(
     turnId: input.executionId,
     actionId: input.actionId,
     ...(input.answersAsk === undefined ? {} : { answersAsk: input.answersAsk }),
+    ...(input.asked === undefined ? {} : { sentWhileAsked: input.asked }),
+    ...(answered ? { answered } : {}),
     ...(input.press === undefined ? {} : { press: input.press }),
     ...(input.model === undefined ? {} : { model: input.model }),
     observedInput: conv.remote?.latestInputId ?? null,

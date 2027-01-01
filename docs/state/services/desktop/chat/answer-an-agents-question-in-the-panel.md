@@ -18,9 +18,13 @@ sources:
   - src/conversation/model/answered-ask.ts
   - src/conversation/ui/answered-card.tsx
   - crates/nessa-projection/src/questions.rs
+  - src/conversation/model/owner-question.ts
+  - src/conversation/model/message-answer.ts
+  - src/conversation/ui/transcript.tsx
+  - src/panel/ui/owner-ask.tsx
   - src/panel/ui/use-composer.ts
   - src/panel/ui/app.tsx
-sourceRevision: "ffd925083b25039102a59260976f69ffb0e9d912"
+sourceRevision: "73d438103be7f1b5fdd85996639c88d73cd3496e"
 diagramLinks: {}
 ---
 # Answer an agent's question in the panel
@@ -74,3 +78,18 @@ Everyone who may read the chat sees it, like the person's own messages. Only the
 who was asked is offered the question while it waits. A chat that shows only what its
 agent posts keeps the card too. On another machine, where nobody can answer, Nessa
 turns the question down itself, and the chat there says it was skipped.
+
+## A decision on the same card
+
+A decision an agent asks for (`ask_owner`) is drawn on this card too, when no question
+of the agent's own waits. It is not a question of the turn: the answer is a message, and
+the gateway settles the decision with it.
+
+| Fact | Owner | How others learn it |
+| --- | --- | --- |
+| Which decision waits, and what a message answered | the gateway, with the chat's decisions | the chat's row, and `answered` on the message |
+| What became of a choice pressed here | `useOwnerQuestion`, by decision | the card rests, or says the choice was not sent and offers every option again |
+| What a message just sent is expected to answer | `expectedAnswer` in `message-answer.ts`, asked once as the message starts, and only where it is sure | the row is a card at once, until the view says what was answered; an unsure one stays a message until then |
+
+The chat draws a message that answered as the same folded card, in place of the
+message. One with a file or a quote, or with words too long for a card, stays a message.
