@@ -276,6 +276,7 @@ export function applyView(current: Conversation, view: ConversationView): Conver
         : { usageLimitAutoContinue: view.usageLimitAutoContinue }),
       approvalModes: view.approvalModes,
       approvalModeChange: view.approvalModeChange,
+      ...(view.modelChange === undefined ? {} : { modelChange: view.modelChange }),
       running: view.messages.some((message) => message.status === "running"),
       truncated: view.truncated,
       queueComplete: view.queueComplete,

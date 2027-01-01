@@ -137,7 +137,7 @@ export function agentTranscript(
   for (const turn of turns) {
     if (turn.from === "user") {
       if (turn.steeringTarget && answers.has(turn.steeringTarget)) continue
-      if (turn.receipt !== "queued")
+      if (turn.receipt !== "queued" && turn.receipt !== "waiting")
         events.push({
           id: turn.id,
           sessionId,
