@@ -106,16 +106,21 @@ impl SystemRecords for Records {
             Holder::Nessa => &self.nessa,
             Holder::MessagesHelper => &self.messages_helper,
         };
-        for identifier in identifiers {
-            let cleared = Command::new(TCCUTIL)
-                .args(["reset", service(permission), identifier])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::piped())
-                .spawn()
-                .map_err(|error| error.to_string())
-                .and_then(finish);
-            if let Err(failure) = cleared {
+        let clearing: Vec<_> = identifiers
+            .iter()
+            .map(|identifier| {
+                let clear = Command::new(TCCUTIL)
+                    .args(["reset", service(permission), identifier])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .map_err(|error| error.to_string());
+                (identifier, clear)
+            })
+            .collect();
+        for (identifier, clear) in clearing {
+            if let Err(failure) = clear.and_then(finish) {
                 tracing::warn!(
                     target: "nessa.permission_grant",
                     permission = permission.id(),

@@ -11,7 +11,6 @@ const DRAG_AFTER = 3
 const CARD_GROUND = ["#141416"] as const
 
 export interface Grab {
-  readonly chip: HTMLElement
   readonly x: number
   readonly y: number
 }
@@ -44,11 +43,13 @@ export function NessaPill({ app, granted }: { app: string; granted: boolean }) {
 export function GuideCard({
   app: nessa,
   view,
+  onPress,
   onDrag,
   onClose,
 }: {
   app: string
   view: GuideView
+  onPress?: (chip: HTMLElement) => void
   onDrag: (grab: Grab) => void
   onClose: () => void
 }) {
@@ -62,7 +63,7 @@ export function GuideCard({
     if (!from || (event.buttons & 1) === 0) return
     if (Math.hypot(event.clientX - from.x, event.clientY - from.y) < DRAG_AFTER) return
     pressed.current = null
-    onDrag({ chip: event.currentTarget, x: from.inX, y: from.inY })
+    onDrag({ x: from.inX, y: from.inY })
   }
   return (
     <GradientSurface
@@ -95,6 +96,7 @@ export function GuideCard({
                 inX: event.clientX - box.left,
                 inY: event.clientY - box.top,
               }
+              onPress?.(event.currentTarget)
             }}
             onPointerMove={moved}
             onPointerLeave={moved}

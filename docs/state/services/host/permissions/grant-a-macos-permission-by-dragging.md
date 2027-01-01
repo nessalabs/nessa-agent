@@ -168,9 +168,21 @@ and the next try asks again.
 
 ## Where the card and the target go
 
-The watch asks every `WATCH_EVERY` (33 ms) where the System Settings window is (the largest
-window of its owner's process on the main layer) and re-places the card beside
-it, so the card follows a window the person moves. A window missing for fewer
+**Allow** makes the two guide windows, hidden, before anything else, so their
+pages load while the old entry is cleared and System Settings starts. The card
+shows once System Settings' window is there, at its place beside it. Only when
+none shows within `UNOPENED_AFTER_MISSES` looks (about 3 s) does it show without
+one.
+
+The watch looks every `WATCH_EVERY` (16 ms) where the System Settings window is
+and re-places the card beside it, so the card follows a window the person moves.
+Such a look asks macOS for that one window. Every `LOOKS_A_BEAT` looks (about
+0.2 s), and when that window is gone, it searches all windows again (the largest
+window of its owner's process on the main layer) and reads the displays; the
+access is asked on that same slow beat. A new place only moves the windows: the
+pages are told a view only when something they draw changed.
+
+A window missing for fewer
 than `LOST_AFTER_MISSES` asks of the same attempt (about 0.4 s, as when Stage
 Manager moves Settings between stages) is not reported, so the card and target stay where they were instead of
 jumping. The host moves a guide window only when its frame changed and puts it
@@ -179,9 +191,9 @@ window less its 220-point sidebar and 52-point toolbar, inset by 10 points. It
 exists only while dragging and only while the window is located; with Settings
 closed or minimised the card sits at the bottom centre of the screen and
 nothing is highlighted. The card is placed on the display that holds most of
-the located Settings window, read again on every watch, so moving Settings to
-another display brings the card with it. A watch that cannot ask macOS for its
-displays keeps the display already known; with Settings never located the card
+the located Settings window, read again on every slow beat, so moving Settings to
+another display brings the card with it. A look that does not ask macOS for its
+displays, or cannot, keeps the display already known; with Settings never located the card
 uses the screen Nessa opened on.
 
 ## What counts as granted

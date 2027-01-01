@@ -39,9 +39,11 @@ Saurav (2026-12-19):
   app on the list again leaves that entry as it is.
 - The microphone's list takes no dropped apps; an app gets in it by asking, once.
 - The Settings window's frame is read from `CGWindowListCopyWindowInfo` every
-  `WATCH_EVERY` while the guide is open, and a window missing for fewer than
-  `LOST_AFTER_MISSES` reads of the same attempt (Stage Manager moving it) does
-  not count as lost. The list's area is
+  `WATCH_EVERY` while the guide is open. Asking for that one window is cheap;
+  listing every window on the Mac, reading the displays (on the main thread)
+  and asking macOS about the access are not (PERMGRANT-015). A window missing
+  for fewer than `LOST_AFTER_MISSES` reads of the same attempt (Stage Manager
+  moving it) does not count as lost. The list's area is
   estimated from that frame.
 - macOS decides which app a permission is for, and it is Nessa for all of them
   as long as Nessa started Nessa Panel. Screen Recording and the microphone go
@@ -52,6 +54,8 @@ Saurav (2026-12-19):
   throwaway processes.
 - System Settings can lose a drop while it reloads its list, as it does after
   an entry is cleared. macOS then never ends the drag and refuses the next one.
+- System Settings takes a second or more to show its window, so a card shown
+  before that has to jump when it does.
 - Showing a guide window must not bring Nessa forward: under Stage Manager
   that swaps the stage and pushes Settings aside mid-drag.
 
@@ -60,7 +64,7 @@ Saurav (2026-12-19):
 - **PERMGRANT-001**: Setup asks for no permission that no current feature needs.
   The Settings rows render nothing while none is needed.
   Checked by `permissions.test.ts` ("asks for no permission until a feature needs one") and `permission-grant-rows.test.tsx`.
-- **PERMGRANT-002** [model]: In every interleaving of open, drag, drop, probe, settle and close, the guide shown is the latest attempt. A grant needs a probe of that attempt. The target is hot only while dragging over the list. A drop ends only its own drag, and counts as added only when macOS accepts it at a point on the located list (the point macOS reports at the drop): a drop another place accepts (a Finder folder) puts the guide back to waiting. The located list is the one the last watch saw, at most one watch (about 0.4 s) old, so a drop just after Settings moves can be counted against its old place; that costs only an "Added…" card that closes, because only the probe ever reports a grant. The card sits on the display that holds the located Settings window. Drop and display placement are also checked by `spec_permgrant_003_a_drop_taken_somewhere_else_rests`, `spec_permgrant_003_the_card_follows_settings_to_another_display` and `a_window_belongs_to_the_display_holding_most_of_it`. The windows and the page always end on the latest guide view: a view is handed to the surface inside the same step that made it with a growing revision, and the windows and the page drop any view older than the last one they drew, so two events racing on different threads cannot leave an older view showing. The model's ShownIsTheLatest covers the hand-off; dropping older revisions on delivery is checked by `spec_permgrant_002_each_view_handed_over_carries_a_newer_revision` and `permission-grant.test.ts` ("hands over only views newer than the last one").
+- **PERMGRANT-002** [model]: In every interleaving of open, drag, drop, probe, settle and close, the guide shown is the latest attempt. A grant needs a probe of that attempt. The target is hot only while dragging over the list. A drop ends only its own drag, and counts as added only when macOS accepts it at a point on the located list (the point macOS reports at the drop): a drop another place accepts (a Finder folder) puts the guide back to waiting. The located list is the one the last watch saw, at most one watch (about 0.4 s when the window just went) old, so a drop just after Settings moves can be counted against its old place; that costs only an "Added…" card that closes, because only the probe ever reports a grant. The card sits on the display that holds the located Settings window. Drop and display placement are also checked by `spec_permgrant_003_a_drop_taken_somewhere_else_rests`, `spec_permgrant_003_the_card_follows_settings_to_another_display` and `a_window_belongs_to_the_display_holding_most_of_it`. The windows and the page always end on the latest guide view: a view is handed to the surface inside the same step that made it with a growing revision, and the windows and the page drop any view older than the last one they drew, so two events racing on different threads cannot leave an older view showing. The model's ShownIsTheLatest covers the hand-off; dropping older revisions on delivery is checked by `spec_permgrant_002_each_view_handed_over_carries_a_newer_revision` and `permission-grant.test.ts` ("hands over only views newer than the last one").
   Model rules: host-permissions-grant-by-dragging#GuideIsLatest, host-permissions-grant-by-dragging#GrantedHasEvidence, host-permissions-grant-by-dragging#HotOnlyWhileDragging, host-permissions-grant-by-dragging#DroppedOnlyFromItsDrop, host-permissions-grant-by-dragging#ShownIsTheLatest
 - **PERMGRANT-003**: Pressing and moving the Nessa pill starts a native drag of the app that carries the pill's own picture, grabbed where it was pressed. The target lights only over the list, a drag reports only into its own attempt, and a drag that cannot start gives the pill back.
   A Settings window missing for a moment keeps the card and target where they were, and a tick of an older attempt never counts as a miss for a newer one.
@@ -87,6 +91,14 @@ Saurav (2026-12-19):
   Checked by the `spec_permgrant_013_*` tests. That Nessa starts the panel is [PANELAPP-012](menu-bar-panel-app.md).
 - **PERMGRANT-014**: A permission may be for a helper of Nessa's instead of Nessa. The guide then names the helper, the helper's own app is dragged, the helper says whether macOS lets it, and only its entry is cleared. While the guide is open the helper is asked at most once a second. A build without the helper reads `not-applicable`.
   Checked by `spec_permgrant_014_*`, `spec_messages_017_*`, `grant-guide.test.tsx` and `messages-bundle.test.mjs`, which holds the helper's name and identifier the same everywhere. How often it is asked and a build without it are Mac code that is compiled and read, not tested.
+- **PERMGRANT-015**: The guide is quick and moves smoothly (Saurav, 2027-01-01: "it was not fast and smooth as I hoped it would be").
+  - The card first shows where it belongs, beside System Settings, and not before that window is there. When System Settings shows no window within about 3 s, the card shows low on the screen.
+  - The guide's windows are made when the person presses Allow, before the old entry is cleared, so their pages load meanwhile.
+  - The card follows a moving System Settings at every look (16 ms). A look asks for that one window only. Searching all windows, the displays and the access are asked once every `LOOKS_A_BEAT` looks (about 0.2 s), or when the window is gone.
+  - Pages hear of a view only when something they draw changed. A new place moves the windows and is not sent to pages.
+  - The picture the drag carries is painted when the pill is pressed, before the drag starts.
+
+  Checked by the `spec_permgrant_015_*` tests and `grant-guide.test.tsx`. How smooth it looks is seen only on a Mac.
 
 ## Verification
 

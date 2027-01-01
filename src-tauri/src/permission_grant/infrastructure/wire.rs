@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::permission_grant::application::{DragPicture, ShownView};
 
-use nessa_permission_grant_core::{GuideView, Permission, Point, Rect, Stage, Target};
+use nessa_permission_grant_core::{GuideView, Permission, Point, Stage, Target};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -84,22 +84,13 @@ enum WireTarget {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-struct WireRect {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct WireGuideView {
+pub(crate) struct WireGuideView {
     attempt: u64,
     permission: WirePermission,
     stage: WireStage,
     target: WireTarget,
-    card: Option<WireRect>,
-    target_area: Option<WireRect>,
+    is_placed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -108,21 +99,22 @@ pub(crate) struct WireShownView {
     view: Option<WireGuideView>,
 }
 
+impl WireShownView {
+    pub(crate) fn told_apart_from(self, told: Option<WireGuideView>) -> Option<Self> {
+        (self.view != told).then_some(self)
+    }
+
+    pub(crate) fn view(self) -> Option<WireGuideView> {
+        self.view
+    }
+}
+
 impl From<ShownView> for WireShownView {
     fn from(shown: ShownView) -> Self {
         WireShownView {
             revision: shown.revision,
             view: shown.view.map(WireGuideView::from),
         }
-    }
-}
-
-fn rect(rect: Rect) -> WireRect {
-    WireRect {
-        x: rect.x,
-        y: rect.y,
-        width: rect.width,
-        height: rect.height,
     }
 }
 
@@ -142,8 +134,7 @@ impl From<GuideView> for WireGuideView {
                 Target::Ready => WireTarget::Ready,
                 Target::Hot => WireTarget::Hot,
             },
-            card: view.card.map(rect),
-            target_area: view.target_area.map(rect),
+            is_placed: view.card.is_some(),
         }
     }
 }
@@ -177,10 +168,29 @@ mod tests {
                 "permission": "screen-recording",
                 "stage": "dragging",
                 "target": "hot",
-                "card": {"x": 1.0, "y": 2.0, "width": 3.0, "height": 4.0},
-                "targetArea": null
+                "isPlaced": true
             })
         );
+    }
+
+    #[test]
+    fn spec_permgrant_015_pages_hear_what_changed_for_them_and_not_each_place() {
+        let at = |x, stage| {
+            WireShownView::from(ShownView {
+                revision: 1,
+                view: Some(GuideView {
+                    attempt: 1,
+                    permission: samples::ACCESSIBILITY,
+                    stage,
+                    target: Target::Hidden,
+                    card: Some(Rect::new(x, 2.0, 3.0, 4.0)),
+                    target_area: None,
+                }),
+            })
+        };
+        let told = at(1.0, Stage::Waiting).view();
+        assert!(at(9.0, Stage::Waiting).told_apart_from(told).is_none());
+        assert!(at(9.0, Stage::Dragging).told_apart_from(told).is_some());
     }
 
     #[test]

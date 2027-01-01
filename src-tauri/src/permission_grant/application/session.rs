@@ -7,19 +7,54 @@ use crate::permission_grant::application::ports::{
 };
 use nessa_permission_grant_core::{
     view, AllowedBy, Attempt, Effect, Event, GrantGuide, Guide, Guiding, Hand, Holder, Permission,
-    Point, TakesEffect,
+    Point, SettingsWindow, TakesEffect,
 };
 
-pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(33);
-pub(crate) const LOST_AFTER_MISSES: u32 = 12;
-pub(crate) const LET_GO_AFTER_LOOKS: u32 = 18;
+pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(16);
+pub(crate) const LOOKS_A_BEAT: u32 = 12;
+pub(crate) const LOST_AFTER_MISSES: u32 = 25;
+pub(crate) const UNOPENED_AFTER_MISSES: u32 = 190;
+pub(crate) const LET_GO_AFTER_LOOKS: u32 = 37;
 pub(crate) const SETTLE_AFTER: Duration = Duration::from_millis(1100);
+
+#[derive(Default)]
+pub(crate) struct Watch {
+    looks: u32,
+    misses: u32,
+    looks_let_go: u32,
+    followed: Option<u32>,
+}
+
+impl Watch {
+    fn begins_beat(&mut self) -> bool {
+        let is_beat = self.looks == 0;
+        self.looks = (self.looks + 1) % LOOKS_A_BEAT;
+        is_beat
+    }
+
+    fn is_let_go(&mut self, is_held_up: bool) -> bool {
+        self.looks_let_go = if is_held_up { self.looks_let_go + 1 } else { 0 };
+        self.looks_let_go >= LET_GO_AFTER_LOOKS
+    }
+
+    fn reports(&mut self, is_missing: bool, has_looked: bool) -> bool {
+        self.misses = if is_missing {
+            self.misses.saturating_add(1)
+        } else {
+            0
+        };
+        let enough = if has_looked {
+            LOST_AFTER_MISSES
+        } else {
+            UNOPENED_AFTER_MISSES
+        };
+        !is_missing || self.misses >= enough
+    }
+}
 
 struct Shown {
     guide: GrantGuide,
     view: ShownView,
-    settings_misses: (Attempt, u32),
-    looks_let_go: u32,
     is_reopening: bool,
     added: Vec<Permission>,
     cleared: Vec<Permission>,
@@ -55,8 +90,6 @@ impl GrantSession {
                     revision: 0,
                     view: None,
                 },
-                settings_misses: (Attempt::default(), 0),
-                looks_let_go: 0,
                 is_reopening: false,
                 added: Vec::new(),
                 cleared: Vec::new(),
@@ -100,6 +133,9 @@ impl GrantSession {
         let status = self.status(permission);
         if status == GrantStatus::NotApplicable {
             return Opened::unguided(status);
+        }
+        if status == GrantStatus::NotGranted && permission.allowed_by() == AllowedBy::Dragging {
+            self.surface.prepare();
         }
         if status == GrantStatus::NotGranted && self.begins_clearing(permission) {
             tracing::info!(
@@ -263,11 +299,19 @@ impl GrantSession {
         });
     }
 
-    pub(crate) fn tick(&self, attempt: Attempt) -> bool {
-        let Some(Guiding { permission, .. }) = self.guiding(attempt) else {
+    pub(crate) fn tick(&self, attempt: Attempt, watch: &mut Watch) -> bool {
+        let Some(Guiding {
+            permission,
+            hand,
+            has_looked,
+            ..
+        }) = self.guiding(attempt)
+        else {
             return false;
         };
-        if self.was_let_go() {
+        let is_beat = watch.begins_beat();
+        let is_dragging = matches!(hand, Hand::Dragging { .. });
+        if watch.is_let_go(is_dragging && !self.pointer.is_pressed()) {
             tracing::info!(
                 target: "nessa.permission_grant",
                 permission = permission.id(),
@@ -275,9 +319,12 @@ impl GrantSession {
             );
             self.dispatch(Event::LetGo { attempt });
         }
-        let window = self.settings.window();
-        if self.reports_settings(attempt, window.is_none()) {
+        let window = self.settings_window(watch, is_beat);
+        if watch.reports(window.is_none(), has_looked) {
             self.dispatch(Event::SettingsSeen { attempt, window });
+        }
+        if !is_beat {
+            return true;
         }
         let status = self.probe.watched(permission);
         if status == GrantStatus::NotApplicable {
@@ -301,38 +348,17 @@ impl GrantSession {
         true
     }
 
-    fn was_let_go(&self) -> bool {
-        let is_pressed = self.pointer.is_pressed();
-        let mut shown = self.lock();
-        let is_dragging = matches!(
-            shown.guide.guide(),
-            Guide::Guiding(Guiding {
-                hand: Hand::Dragging { .. },
-                ..
-            })
-        );
-        shown.looks_let_go = if is_dragging && !is_pressed {
-            shown.looks_let_go + 1
-        } else {
-            0
-        };
-        shown.looks_let_go >= LET_GO_AFTER_LOOKS
-    }
-
-    fn reports_settings(&self, attempt: Attempt, missing: bool) -> bool {
-        let mut shown = self.lock();
-        let current = matches!(
-            shown.guide.guide(),
-            Guide::Guiding(guiding) if guiding.attempt == attempt
-        );
-        if !current {
-            return false;
+    fn settings_window(&self, watch: &mut Watch, is_beat: bool) -> Option<SettingsWindow> {
+        let followed = watch.followed.filter(|_| !is_beat);
+        if let Some(frame) = followed.and_then(|id| self.settings.frame(id)) {
+            return Some(SettingsWindow {
+                frame,
+                screen: None,
+            });
         }
-        let (counted, misses) = shown.settings_misses;
-        let before = if counted == attempt { misses } else { 0 };
-        let misses = if missing { before.saturating_add(1) } else { 0 };
-        shown.settings_misses = (attempt, misses);
-        !missing || misses >= LOST_AFTER_MISSES
+        let found = self.settings.window();
+        watch.followed = found.map(|found| found.id);
+        found.map(|found| found.window)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Shown> {
@@ -382,9 +408,13 @@ impl GrantSession {
             Effect::OpenSettings { permission, .. } => self.open_settings(permission),
             Effect::Watch { attempt } => {
                 let me = self.me.clone();
+                let mut watch = Watch::default();
                 self.scheduler.every(
                     WATCH_EVERY,
-                    Box::new(move || me.upgrade().is_some_and(|session| session.tick(attempt))),
+                    Box::new(move || {
+                        me.upgrade()
+                            .is_some_and(|session| session.tick(attempt, &mut watch))
+                    }),
                 );
             }
             Effect::SettleLater { attempt } => {

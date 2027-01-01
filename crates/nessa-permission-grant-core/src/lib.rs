@@ -11,5 +11,5 @@ pub use guide::{
     SettingsWindow, TakesEffect,
 };
 pub use placement::{display_holding, Display};
-pub use placement::{Point, Rect};
+pub use placement::{Point, Rect, CARD_HEIGHT, CARD_WIDTH};
 pub use view::{view, GuideView, Stage, Target};

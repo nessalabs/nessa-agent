@@ -4,17 +4,19 @@ use std::time::Duration;
 
 use super::GrantSession;
 use crate::permission_grant::application::ports::{
-    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, PermissionProbe,
-    Pointer, Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords, SystemSettings,
+    DragFailure, DragListener, DragPicture, FoundWindow, GrantStatus, GuideDrag, GuideSurface,
+    PermissionProbe, Pointer, Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords,
+    SystemSettings,
 };
 use nessa_permission_grant_core::{
     samples, Guide, GuideView, Holder, Permission, Point, Rect, SettingsWindow, Stage, Target,
 };
 
-struct FakeProbe(Mutex<GrantStatus>);
+struct FakeProbe(Mutex<GrantStatus>, AtomicUsize);
 
 impl PermissionProbe for FakeProbe {
     fn status(&self, _: Permission) -> GrantStatus {
+        self.1.fetch_add(1, Ordering::SeqCst);
         *self.0.lock().unwrap()
     }
 }
@@ -24,6 +26,7 @@ struct FakeSettings {
     window: Mutex<Option<SettingsWindow>>,
     refuse: AtomicBool,
     quits: AtomicUsize,
+    searches: AtomicUsize,
 }
 
 #[derive(Default)]
@@ -48,8 +51,15 @@ impl SystemSettings for FakeSettings {
         self.quits.fetch_add(1, Ordering::SeqCst);
     }
 
-    fn window(&self) -> Option<SettingsWindow> {
-        *self.window.lock().unwrap()
+    fn window(&self) -> Option<FoundWindow> {
+        self.searches.fetch_add(1, Ordering::SeqCst);
+        let window = *self.window.lock().unwrap();
+        window.map(|window| FoundWindow { id: 7, window })
+    }
+
+    fn frame(&self, _: u32) -> Option<Rect> {
+        let window = *self.window.lock().unwrap();
+        window.map(|window| window.frame)
     }
 
     fn home_screen(&self) -> Rect {
@@ -92,15 +102,19 @@ impl SystemRecords for FakeRecords {
 }
 
 #[derive(Default)]
-struct FakeSurface(Mutex<Vec<ShownView>>);
+struct FakeSurface(Mutex<Vec<ShownView>>, AtomicUsize);
 
 impl GuideSurface for FakeSurface {
+    fn prepare(&self) {
+        self.1.fetch_add(1, Ordering::SeqCst);
+    }
+
     fn show(&self, shown: ShownView) {
         self.0.lock().unwrap().push(shown);
     }
 }
 
-type Task = Box<dyn Fn() -> bool + Send + Sync>;
+type Task = Box<dyn FnMut() -> bool + Send>;
 type Once = Box<dyn FnOnce() + Send>;
 
 #[derive(Default)]
@@ -123,8 +137,8 @@ impl Scheduler for ManualScheduler {
 
 impl ManualScheduler {
     fn tick(&self) -> Vec<bool> {
-        let tasks = std::mem::take(&mut *self.repeating.lock().unwrap());
-        let results: Vec<bool> = tasks.iter().map(|task| task()).collect();
+        let mut tasks = std::mem::take(&mut *self.repeating.lock().unwrap());
+        let results: Vec<bool> = tasks.iter_mut().map(|task| task()).collect();
         let kept = tasks
             .into_iter()
             .zip(results.iter())
@@ -153,12 +167,13 @@ struct World {
 }
 
 fn world(status: GrantStatus) -> World {
-    let probe = Arc::new(FakeProbe(Mutex::new(status)));
+    let probe = Arc::new(FakeProbe(Mutex::new(status), AtomicUsize::new(0)));
     let settings = Arc::new(FakeSettings {
         opened: Mutex::new(Vec::new()),
         window: Mutex::new(None),
         refuse: AtomicBool::new(false),
         quits: AtomicUsize::new(0),
+        searches: AtomicUsize::new(0),
     });
     let pointer = Arc::new(FakePointer::default());
     let records = Arc::new(FakeRecords {
@@ -492,17 +507,78 @@ fn spec_permgrant_009_a_prompt_macos_will_not_show_opens_the_list() {
 }
 
 #[test]
-fn spec_permgrant_003_open_shows_the_card_and_opens_the_list() {
+fn spec_permgrant_015_the_card_comes_in_once_where_it_belongs() {
     let world = world(GrantStatus::NotGranted);
     world.session.open(samples::SCREEN_RECORDING);
     assert_eq!(
         *world.settings.opened.lock().unwrap(),
         vec![samples::SCREEN_RECORDING]
     );
+    for _ in 1..super::UNOPENED_AFTER_MISSES {
+        world.scheduler.tick();
+    }
     let shown = last(&world).unwrap();
     assert_eq!(shown.stage, Stage::Waiting);
     assert_eq!(shown.target, Target::Hidden);
-    assert!(shown.card.is_some());
+    assert_eq!(shown.card, None);
+    *world.settings.window.lock().unwrap() = Some(WINDOW);
+    world.scheduler.tick();
+    let places: Vec<_> = world
+        .surface
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|shown| shown.view?.card)
+        .collect();
+    assert_eq!(places.len(), 1);
+    assert!(places[0].y >= WINDOW.frame.y + WINDOW.frame.height);
+}
+
+#[test]
+fn spec_permgrant_015_the_card_shows_even_when_settings_never_opens() {
+    let world = world(GrantStatus::NotGranted);
+    world.session.open(samples::ACCESSIBILITY);
+    for _ in 0..super::UNOPENED_AFTER_MISSES {
+        world.scheduler.tick();
+    }
+    assert!(last(&world).unwrap().card.is_some());
+}
+
+#[test]
+fn spec_permgrant_015_the_windows_are_made_before_the_entry_is_cleared() {
+    let world = world(GrantStatus::NotGranted);
+    let surface = world.surface.clone();
+    meanwhile(&world, move |_| {
+        assert_eq!(surface.1.load(Ordering::SeqCst), 1);
+    });
+    world.session.open(samples::ACCESSIBILITY);
+    assert_eq!(world.records.forgotten.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn spec_permgrant_015_a_moving_window_is_followed_at_every_look_without_a_new_search() {
+    let world = world(GrantStatus::NotGranted);
+    world.session.open(samples::ACCESSIBILITY);
+    *world.settings.window.lock().unwrap() = Some(WINDOW);
+    world.scheduler.tick();
+    let (searches, asked) = (
+        world.settings.searches.load(Ordering::SeqCst),
+        world.probe.1.load(Ordering::SeqCst),
+    );
+    for step in 1..super::LOOKS_A_BEAT {
+        let before = last(&world).unwrap().card.unwrap();
+        let mut moved = WINDOW;
+        moved.frame.x += f64::from(step);
+        *world.settings.window.lock().unwrap() = Some(moved);
+        world.scheduler.tick();
+        assert_eq!(last(&world).unwrap().card.unwrap().x, before.x + 1.0);
+    }
+    assert_eq!(world.settings.searches.load(Ordering::SeqCst), searches);
+    assert_eq!(world.probe.1.load(Ordering::SeqCst), asked);
+    world.scheduler.tick();
+    assert_eq!(world.settings.searches.load(Ordering::SeqCst), searches + 1);
+    assert_eq!(world.probe.1.load(Ordering::SeqCst), asked + 1);
 }
 
 #[test]
@@ -529,15 +605,12 @@ fn spec_permgrant_002_each_view_handed_over_carries_a_newer_revision() {
 fn spec_permgrant_003_an_old_attempts_misses_never_count_for_a_new_one() {
     let world = world(GrantStatus::NotGranted);
     world.session.open(samples::ACCESSIBILITY);
-    let old = world.session.begin_drag().unwrap().0;
-    world.session.drag_ended(old, None);
-    world.session.open(samples::SCREEN_RECORDING);
-    for _ in 0..super::LOST_AFTER_MISSES {
-        assert!(!world.session.reports_settings(old, true));
+    for _ in 1..super::UNOPENED_AFTER_MISSES {
+        world.scheduler.tick();
     }
-    let current = world.session.begin_drag().unwrap().0;
-    assert_ne!(current, old);
-    assert!(!world.session.reports_settings(current, true));
+    world.session.open(samples::SCREEN_RECORDING);
+    world.scheduler.tick();
+    assert_eq!(last(&world).unwrap().card, None);
 }
 
 #[test]

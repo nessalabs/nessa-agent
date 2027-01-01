@@ -42,10 +42,17 @@ pub(crate) trait PermissionProbe: Send + Sync {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FoundWindow {
+    pub(crate) id: u32,
+    pub(crate) window: SettingsWindow,
+}
+
 pub(crate) trait SystemSettings: Send + Sync {
     fn open(&self, permission: Permission) -> Result<(), SettingsFailure>;
     fn quit(&self);
-    fn window(&self) -> Option<SettingsWindow>;
+    fn window(&self) -> Option<FoundWindow>;
+    fn frame(&self, id: u32) -> Option<Rect>;
     fn home_screen(&self) -> Rect;
 }
 
@@ -79,11 +86,12 @@ impl ShownView {
 }
 
 pub(crate) trait GuideSurface: Send + Sync {
+    fn prepare(&self);
     fn show(&self, shown: ShownView);
 }
 
 pub(crate) trait Scheduler: Send + Sync {
-    fn every(&self, period: Duration, task: Box<dyn Fn() -> bool + Send + Sync>);
+    fn every(&self, period: Duration, task: Box<dyn FnMut() -> bool + Send>);
     fn after(&self, delay: Duration, task: Box<dyn FnOnce() + Send>);
 }
 

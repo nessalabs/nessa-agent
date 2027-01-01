@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import type { GuideStage, GuideTarget, GuideView } from "../../host"
-import { dragPicture } from "../permissions/ui/drag-picture"
+import { pillPicture } from "../permissions/ui/drag-picture"
 import { DropTarget, GuideCard } from "../permissions/ui/grant-guide"
 
 import "@fontsource-variable/geist"
@@ -20,8 +20,7 @@ const view = (
   permission,
   stage,
   target,
-  card: null,
-  targetArea: null,
+  isPlaced: true,
 })
 
 function Card({ stage }: { stage: GuideStage }) {
@@ -64,7 +63,7 @@ function Ghost() {
     const avatar = chip?.querySelector("img")
     if (!chip || !avatar) return
     const draw = () => {
-      const picture = dragPicture({ chip, x: 22, y: 22 })
+      const picture = pillPicture(chip)
       if (picture) setSrc({ png: picture.png, width: picture.width })
     }
     if (avatar.complete) draw()

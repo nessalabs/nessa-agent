@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager};
 use super::main_thread::on_main;
 
 const ON_SCREEN_ONLY: u32 = 1;
+const THIS_WINDOW: u32 = 1 << 3;
 const EXCLUDE_DESKTOP: u32 = 1 << 4;
 const NO_WINDOW: u32 = 0;
 const ORDINARY_LAYER: f64 = 0.0;
@@ -60,9 +61,21 @@ fn listed(entry: &WindowEntry) -> Option<ListedWindow> {
     })
 }
 
+fn entries(option: u32, window: u32) -> Option<Retained<NSArray<WindowEntry>>> {
+    let list = unsafe { CGWindowListCopyWindowInfo(option, window) };
+    unsafe { Retained::from_raw(list.cast()) }
+}
+
+pub(crate) fn app_window(id: u32) -> Option<ListedWindow> {
+    entries(THIS_WINDOW, id)?
+        .iter()
+        .filter(|entry| number(entry, "kCGWindowIsOnscreen").is_some_and(|on| on != 0.0))
+        .filter_map(|entry| listed(&entry))
+        .find(|window| window.id == id)
+}
+
 pub(crate) fn app_windows() -> Vec<ListedWindow> {
-    let list = unsafe { CGWindowListCopyWindowInfo(ON_SCREEN_ONLY | EXCLUDE_DESKTOP, NO_WINDOW) };
-    let list: Option<Retained<NSArray<WindowEntry>>> = unsafe { Retained::from_raw(list.cast()) };
+    let list = entries(ON_SCREEN_ONLY | EXCLUDE_DESKTOP, NO_WINDOW);
     list.map(|list| list.iter().filter_map(|entry| listed(&entry)).collect())
         .unwrap_or_default()
 }

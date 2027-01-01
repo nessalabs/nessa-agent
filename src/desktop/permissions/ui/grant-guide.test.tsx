@@ -25,8 +25,7 @@ const view = (overrides: Partial<GuideView>): GuideView => ({
   permission: "screen-recording",
   stage: "waiting",
   target: "hidden",
-  card: null,
-  targetArea: null,
+  isPlaced: true,
   ...overrides,
 })
 
@@ -71,6 +70,30 @@ describe("GuideCard", () => {
       badge.dispatchEvent(pointer("pointermove", { x: 30, y: 30, buttons: 1 }))
     })
     expect(drags).toBe(1)
+  })
+
+  it("[PERMGRANT-015|test|picture-ready-on-press] has the picture painted at the press, before the drag", () => {
+    const steps: string[] = []
+    act(() =>
+      root.render(
+        <GuideCard
+          app="Nessa"
+          view={view({})}
+          onPress={(chip) => steps.push(chip.textContent ?? "")}
+          onDrag={() => steps.push("drag")}
+          onClose={() => {}}
+        />,
+      ),
+    )
+    const badge = badgeOf(host)
+    act(() => {
+      badge.dispatchEvent(pointer("pointerdown", { x: 10, y: 10, buttons: 1 }))
+    })
+    expect(steps).toEqual(["Nessa"])
+    act(() => {
+      badge.dispatchEvent(pointer("pointermove", { x: 20, y: 20, buttons: 1 }))
+    })
+    expect(steps).toEqual(["Nessa", "drag"])
   })
 
   it("[PERMGRANT-014|test|the-helper-is-named] carries the app the permission is for", () => {
