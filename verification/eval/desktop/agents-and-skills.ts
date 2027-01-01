@@ -52,6 +52,22 @@ async function staysInside(page: Page, where: string, abort: AbortSignal) {
   if (before) await page.setViewportSize(before)
 }
 
+async function nothingBetween(page: Page, abort: AbortSignal) {
+  const before = page.viewportSize()
+  await page.setViewportSize({ width: 640, height: 900 })
+  await waitFor(
+    async () => {
+      const text = await page.locator(".defs-sheet").boundingBox()
+      const details = await page.locator(".defs-side").boundingBox()
+      return text && details ? details.y - (text.y + text.height) : undefined
+    },
+    (gap) => gap !== undefined && gap >= 0 && gap <= 40,
+    abort,
+    "the details to follow right under a short text",
+  )
+  if (before) await page.setViewportSize(before)
+}
+
 export async function agentsAndSkills(
   engine: "chromium" | "webkit",
   { world, people, abort }: CheckContext,
@@ -147,6 +163,7 @@ export async function agentsAndSkills(
     SKILL.replace("Read every changed line twice.", "Read it once."),
     "the header and every other line stay as they were",
   )
+  await nothingBetween(page, abort)
   await staysInside(page, "One skill", abort)
   await press("Agents and skills")
 

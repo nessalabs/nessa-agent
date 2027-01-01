@@ -33,7 +33,7 @@ Not here: talking to a saved agent in a chat, and a chat that writes one.
 - **DEFSPAGE-008**: Giving an agent a skill, taking it away, or choosing its model makes a version that is in use at once. A skill that is put away or gone can still be taken from an agent.
 - **DEFSPAGE-009**: Two versions are called better or worse only when the difference is unlikely to be luck. The changed lines, and the files that came, went or changed, are exactly those that differ, and no more lines than needed. Above 2,000 changed lines, everything between the first and the last change is shown.
 - **DEFSPAGE-010**: The same ask sent again after no answer carries the same request id, so it is done once, also when something else about the same one was changed in between or the active workspace was switched. A refusal is told in the words for its own code.
-- **DEFSPAGE-011**: Against a real gateway, in Chromium and in WebKit, a person adds everything found on the computer, changes a skill and puts it in use, writes a new agent and gives it that skill. The gateway then holds exactly that. Nothing reaches past the page's edge at a wide and at a narrow width.
+- **DEFSPAGE-011**: Against a real gateway, in Chromium and in WebKit, a person adds everything found on the computer, changes a skill and puts it in use, writes a new agent and gives it that skill. The gateway then holds exactly that. Nothing reaches past the page's edge at a wide and at a narrow width. When the text is short and the window narrow, its details follow right under it.
   Required scenarios: found-changed-and-written, the-same-in-webkit
 
 ## Waiting and failing

@@ -752,6 +752,8 @@ html:not(.dark) .defs-hero {
 }
 .defs-reader {
   min-width: 0;
+}
+.defs-text[aria-busy] > .defs-reader {
   min-height: 200px;
 }
 .defs-bar {
@@ -1324,9 +1326,15 @@ button.defs-tr:hover,
   font-size: 13px;
   font-weight: 600;
 }
-.defs-has > :first-child:not(ul) {
+.defs-has > h3:first-child {
+  margin-top: 0;
+}
+.defs-has > :first-child:not(ul, h3) {
   margin-top: 0;
   margin-bottom: 14px;
+}
+.defs-away > .defs-has {
+  margin-top: 8px;
 }
 .defs-panel {
   padding: 4px 14px;
@@ -1542,11 +1550,8 @@ button.defs-tr:hover,
   .defs-row > .defs-line {
     display: none;
   }
-  .defs-hero-pane {
-    flex-wrap: wrap;
-  }
-  .defs-hero-pane > div:first-child {
-    flex-basis: 100%;
+  .defs-hero {
+    min-height: 200px;
   }
   .defs-lent {
     right: 24px;
@@ -1567,6 +1572,8 @@ button.defs-tr:hover,
   }
   .defs-side {
     position: static;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
   }
   .defs-sheet {
     padding: 16px;
@@ -1618,5 +1625,13 @@ button.defs-tr:hover,
 @container (max-width: 480px) {
   .defs-lent {
     display: none;
+  }
+}
+@container (max-width: 360px) {
+  .defs-hero-pane {
+    flex-wrap: wrap;
+  }
+  .defs-hero-pane > div:first-child {
+    flex-basis: 100%;
   }
 }
