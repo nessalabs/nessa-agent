@@ -1,4 +1,4 @@
-use nessa_gateway_endpoint::application::EndpointDiscovery;
+use nessa_gateway_endpoint::application::{is_unanswered, EndpointDiscovery};
 use std::sync::Arc;
 
 pub struct GatewayEndpointAccess {
@@ -21,7 +21,13 @@ impl GatewayEndpointAccess {
         self.discovery
             .discover()
             .map(|endpoint| endpoint.map(|value| value.web_socket_url()))
-            .map_err(|error| EndpointError::Unavailable(error.to_string()))
+            .map_err(|error| {
+                if is_unanswered(&error) {
+                    EndpointError::Unanswered(error.to_string())
+                } else {
+                    EndpointError::Unavailable(error.to_string())
+                }
+            })
     }
 
     pub fn permits_credential_for(
@@ -41,6 +47,7 @@ impl GatewayEndpointAccess {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EndpointError {
     WrongStage { bundle: String, requested: String },
+    Unanswered(String),
     Unavailable(String),
     DestinationMismatch,
 }
@@ -51,7 +58,7 @@ impl std::fmt::Display for EndpointError {
             Self::WrongStage { bundle, requested } => {
                 write!(out, "window stage {bundle}, requested stage {requested}")
             }
-            Self::Unavailable(message) => out.write_str(message),
+            Self::Unanswered(message) | Self::Unavailable(message) => out.write_str(message),
             Self::DestinationMismatch => {
                 out.write_str("The credential request does not match the verified gateway endpoint")
             }

@@ -2416,6 +2416,8 @@ function connectFailure(error: unknown): WorkspaceSourceError {
       })
     }
   }
+  if (error instanceof RetryableConnectError && error.cause instanceof HostRefusalError)
+    return new WorkspaceSourceError("still-starting")
   if (
     error instanceof RetryableConnectError ||
     (error instanceof NessaConnectionClosedError && error.code === 1006)

@@ -1344,7 +1344,7 @@ fn spawn_deferred_publish(stage: DeferredStage, lock: Option<control::NamespaceL
         .name("nessa-stage-runtime".into())
         .spawn(move || publish_deferred(stage, lock))
     {
-        eprintln!("[nessa] Could not start publishing gateway runtime {fingerprint}: {error}");
+        tracing::warn!(target: "nessa.launch", %fingerprint, %error, "gateway copy not started");
     }
 }
 
@@ -1356,17 +1356,18 @@ fn publish_deferred(mut stage: DeferredStage, lock: Option<control::NamespaceLoc
         pause.mark_started();
         pause.wait_release();
     }
+    let began = nessa_timer::clock::os::now();
     let result = stage_runtime(&stage.source, &stage.installations, &stage.fingerprint);
+    let took_ms = nessa_timer::clock::os::now()
+        .saturating_duration_since(began)
+        .as_millis() as u64;
     match &result {
-        Ok(published) => {
-            eprintln!("[nessa] Published gateway runtime {}", published.display());
+        Ok(_) => {
+            tracing::info!(target: "nessa.launch", fingerprint = %stage.fingerprint, took_ms, "gateway copy made");
         }
         Err(error) => {
             stage.failed_copies.insert(&stage.fingerprint);
-            eprintln!(
-                "[nessa] Could not publish gateway runtime {}: {error}",
-                stage.fingerprint
-            );
+            tracing::warn!(target: "nessa.launch", fingerprint = %stage.fingerprint, took_ms, %error, "gateway copy failed");
         }
     }
     let publication = result.as_ref().map(|_| ()).map_err(Clone::clone);
