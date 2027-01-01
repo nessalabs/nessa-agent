@@ -65,16 +65,24 @@ impl SecretStore for KeychainSecret {
 impl SecretStore for KeychainSecret {
     fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>, SecretUnavailable> {
         let keychain = super::macos::default_keychain()?;
-        super::macos::read_in(&keychain, &self.service, self.purpose)
+        super::quiet::with_dialogs(|| super::macos::read_in(&keychain, &self.service, self.purpose))
             .map(|bytes| bytes.map(Zeroizing::new))
     }
     fn write(&self, bytes: &[u8]) -> Result<(), SecretUnavailable> {
         let keychain = super::macos::default_keychain()?;
-        super::macos::write_in(&keychain, &self.service, self.purpose, bytes)
+        super::quiet::with_dialogs(|| {
+            super::macos::write_in(&keychain, &self.service, self.purpose, bytes)
+        })
     }
     fn delete(&self) -> Result<(), SecretUnavailable> {
         let keychain = super::macos::default_keychain()?;
-        super::macos::delete_in(&keychain, &self.service, self.purpose)
+        super::quiet::with_dialogs(|| {
+            super::macos::delete_in(&keychain, &self.service, self.purpose)
+        })
+    }
+    fn asks_the_person(&self) -> bool {
+        super::quiet::read(&self.service, self.purpose)
+            .is_err_and(|refusal| refusal == super::quiet::Refusal::AnotherBuild)
     }
 }
 

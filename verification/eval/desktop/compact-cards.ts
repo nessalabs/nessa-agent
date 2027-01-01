@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { startPreviewServer } from "../enterprise/preview-server.ts"
+import { FIRST_PAGE_MS, startPreviewServer } from "../enterprise/preview-server.ts"
 import type { CheckContext } from "../src/index.ts"
 
 const PANELS = [
@@ -70,7 +70,7 @@ export async function compactCards(
             await page.goto(
               new URL(`/tray-preview.html?quiet&${shown}`, preview.url).href,
               {
-                timeout: 45_000,
+                timeout: FIRST_PAGE_MS,
               },
             )
             const drawn = page.locator(card).first()

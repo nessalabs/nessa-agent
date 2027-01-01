@@ -13,7 +13,8 @@ import {
   parseQualifiedId,
   qualifyEntityId,
 } from "../model/gateway-id"
-import type { ModelChoice, ModelSelection } from "../model/model-choice"
+import type { ModelSelection } from "../../../chat-core"
+import type { ModelChoice } from "../model/model-choice"
 import type { ChatProfilePick, ChatProfilesRead } from "../model/team-chat-profile"
 import type { StageMismatch, WorkspaceFailureReason } from "../model/failure"
 import { knownToSource } from "../model/revision"

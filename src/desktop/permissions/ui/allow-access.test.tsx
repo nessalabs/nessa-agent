@@ -20,8 +20,7 @@ const guide = (permission = "messages", attempt = 1): GuideView => ({
   permission,
   stage: "waiting",
   target: "hidden",
-  card: null,
-  targetArea: null,
+  isPlaced: true,
 })
 
 async function asking(

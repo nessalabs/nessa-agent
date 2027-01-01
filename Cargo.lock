@@ -4394,6 +4394,7 @@ dependencies = [
  "nessa-desktop-notices",
  "nessa-gateway-endpoint",
  "nessa-https-archives",
+ "nessa-keychain",
  "nessa-local-storage",
  "nessa-login-shell",
  "nessa-panel-watch-core",
