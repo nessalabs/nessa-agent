@@ -26,6 +26,7 @@ struct FakeSettings {
     window: Mutex<Option<SettingsWindow>>,
     refuse: AtomicBool,
     quits: AtomicUsize,
+    on_quit: Mutex<Option<Once>>,
     searches: AtomicUsize,
 }
 
@@ -48,6 +49,9 @@ impl SystemSettings for FakeSettings {
     }
 
     fn quit(&self) {
+        if let Some(on_quit) = self.on_quit.lock().unwrap().take() {
+            on_quit();
+        }
         self.quits.fetch_add(1, Ordering::SeqCst);
     }
 
@@ -199,6 +203,7 @@ fn world(status: GrantStatus) -> World {
         window: Mutex::new(None),
         refuse: AtomicBool::new(false),
         quits: AtomicUsize::new(0),
+        on_quit: Mutex::new(None),
         searches: AtomicUsize::new(0),
     });
     let pointer = Arc::new(FakePointer::default());
@@ -611,11 +616,12 @@ fn spec_permgrant_015_an_open_card_goes_before_settings_is_closed_for_another() 
     *world.settings.window.lock().unwrap() = Some(WINDOW);
     world.scheduler.tick();
     let surface = world.surface.clone();
-    meanwhile(&world, move |_| {
+    *world.settings.on_quit.lock().unwrap() = Some(Box::new(move || {
         assert_eq!(surface.0.lock().unwrap().last().unwrap().view, None);
-    });
+    }));
     world.session.open(samples::ACCESSIBILITY);
     assert_eq!(world.records.forgotten.lock().unwrap().len(), 2);
+    assert!(world.settings.on_quit.lock().unwrap().is_none());
 }
 
 #[test]
