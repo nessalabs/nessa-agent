@@ -609,7 +609,7 @@
 }
 
 :root[data-motion="reduced"] .desktop-icon-button.workspace-jump {
-  transition: opacity 120ms ease;
+  transition: opacity var(--desktop-fast) ease;
 }
 
 :root[data-motion="reduced"] .desktop-icon-button.workspace-jump[data-hidden] {

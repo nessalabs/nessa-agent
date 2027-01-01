@@ -162,7 +162,9 @@ button.decision-chat-pill-question {
   font-size: var(--nessa-font-size-2);
 }
 
-.workspace-transcript-frame:has(.workspace-jump:not([data-hidden]))
+.workspace-conversation:has(.workspace-jump:not([data-hidden])):not(
+    :has([data-slot="tray-item"])
+  )
   .decision-chat-pill-dock {
   bottom: 52px;
 }

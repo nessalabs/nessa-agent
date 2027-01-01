@@ -17,7 +17,7 @@
 .workspace-tray:not(:has([data-slot="tray-item"])) [data-slot="composer-tray-trailing"] {
   position: absolute;
   right: 0;
-  bottom: 8px;
+  bottom: 10px;
 }
 
 .desktop-icon-button.workspace-jump[data-placement="inline"] {
