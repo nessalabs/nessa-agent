@@ -142,6 +142,7 @@ export default defineConfig({
     watch: {
       ignored: [
         "**/src-tauri/**",
+        `${resolve(dirname(fileURLToPath(import.meta.url)), "target")}/**`,
         "**/.vendor/nessa_ui/apps/**",
         "**/.vendor/nessa_ui/validation/**",
         `${resolve(dirname(fileURLToPath(import.meta.url)), ".claude/worktrees")}/**`,

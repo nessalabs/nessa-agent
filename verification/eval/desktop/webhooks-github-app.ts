@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import type { CheckContext, WindowEngine } from "../src/api.ts"
-import { startPreviewServer } from "../enterprise/preview-server.ts"
+import { FIRST_PAGE_MS, startPreviewServer } from "../enterprise/preview-server.ts"
 
 const WEBHOOKS_PREVIEW = "/settings-preview.html?view=webhooks-empty"
 const ROW = "[data-webhook-row]"
@@ -22,7 +22,9 @@ export async function githubAppIsOneRow(
         page.setDefaultTimeout(STEP_MS)
         const errors: string[] = []
         page.on("pageerror", (error) => errors.push(error.message))
-        await page.goto(new URL(WEBHOOKS_PREVIEW, preview.url).href, { timeout: 45_000 })
+        await page.goto(new URL(WEBHOOKS_PREVIEW, preview.url).href, {
+          timeout: FIRST_PAGE_MS,
+        })
         const opened = () =>
           page.evaluate(() => document.documentElement.dataset.openedInBrowser)
         const connect = page.locator('[data-webhooks="connect-github"]')
