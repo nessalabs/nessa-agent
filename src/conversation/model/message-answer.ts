@@ -24,7 +24,7 @@ export function expectedAnswer(
   const answeredAlready = turns.some(
     (turn) =>
       turn.from === "user" &&
-      (turn.sentWhileAsked === askId || turn.answered?.askId === askId) &&
+      (turn.sentWhileAsked?.askId === askId || turn.answered?.askId === askId) &&
       turn.receipt !== "failed" &&
       !turn.notSent,
   )

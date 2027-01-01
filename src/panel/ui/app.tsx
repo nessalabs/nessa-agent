@@ -311,7 +311,7 @@ export function App({
     isComposerDrawn: drawn,
     focusComposer,
   })
-  const quotes = useQuotes(chat, focusComposer)
+  const quotes = useQuotes(chat, focusComposer, asked)
   const closeSheets = () => {
     closePaste()
     quotes.close()

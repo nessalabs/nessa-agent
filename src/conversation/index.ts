@@ -31,7 +31,11 @@ export { TextMessagesIcon } from "./ui/text-messages-icon"
 export { stackWhenCrowded } from "./ui/view-actions"
 export { AnsweredCard } from "./ui/answered-card"
 export type { AnsweredAsk } from "./model/answered-ask"
-export { messageAnswer, type MessageAnswered } from "./model/message-answer"
+export {
+  messageAnswer,
+  type AskedDecision,
+  type MessageAnswered,
+} from "./model/message-answer"
 export { letterAt, optionLetter, optionNamed } from "./model/option-letter"
 export { askedDecision, ownerQuestion } from "./model/owner-question"
 export { KeyAskCard } from "./ui/key-ask"

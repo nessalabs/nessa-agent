@@ -86,7 +86,7 @@ function sameUserTurn(a: UserTurn, b: UserTurn): boolean {
     a.restored === b.restored &&
     sameAgentSource(a.agent, b.agent) &&
     a.plugin === b.plugin &&
-    a.sentWhileAsked === b.sentWhileAsked &&
+    a.sentWhileAsked?.askId === b.sentWhileAsked?.askId &&
     sameMessageAnswered(a.answered, b.answered)
   )
 }

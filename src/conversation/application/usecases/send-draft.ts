@@ -72,7 +72,7 @@ export function beginSend(
     turnId: input.executionId,
     actionId: input.actionId,
     ...(input.answersAsk === undefined ? {} : { answersAsk: input.answersAsk }),
-    ...(input.asked === undefined ? {} : { sentWhileAsked: input.asked.askId }),
+    ...(input.asked === undefined ? {} : { sentWhileAsked: input.asked }),
     ...(answered ? { answered } : {}),
     ...(input.press === undefined ? {} : { press: input.press }),
     ...(input.model === undefined ? {} : { model: input.model }),

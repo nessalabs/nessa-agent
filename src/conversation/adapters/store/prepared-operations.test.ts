@@ -380,6 +380,12 @@ it("[PANELASK-019|test|retry-keeps-what-it-answers] a refused answer sent again 
   await store.dispatch(retryFailedTurn({ id: "c0", turnId: turn().id }))
   expect(turn()).toMatchObject({ answered: asked })
   expect(turn()).not.toHaveProperty("answered.picked")
+  for (const words of ["ship", "Ship"]) {
+    store.dispatch(setDraft({ draft: textContent(words) }))
+    await store.dispatch(retryFailedTurn({ id: "c0", turnId: turn().id }))
+    expect(turn()).toMatchObject({ sentWhileAsked: asked })
+  }
+  expect(turn()).toMatchObject({ answered: { ...asked, picked: 0 } })
 })
 
 it("takes an unconfirmed answer away when its retry finds the question gone", async () => {

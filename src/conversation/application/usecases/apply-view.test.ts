@@ -132,12 +132,8 @@ it("[PANELASK-018|test|the-answer-comes-with-the-message] a message keeps the de
 })
 
 it("[PANELASK-019|test|waiting-answer-stays-a-card] an answer that waits in the queue keeps what it answers until its message is there", () => {
-  const answered = {
-    askId: "0".repeat(32),
-    question: "Which?",
-    options: ["A"],
-    picked: 0,
-  }
+  const asked = { askId: "0".repeat(32), question: "Which?", options: ["A"] }
+  const answered = { ...asked, picked: 0 }
   const current = {
     ...conversation("tab"),
     serverConversationId: "server",
@@ -148,7 +144,7 @@ it("[PANELASK-019|test|waiting-answer-stays-a-card] an answer that waits in the 
         turnId: "next",
         receipt: "sending" as const,
         content: textContent("A"),
-        sentWhileAsked: answered.askId,
+        sentWhileAsked: asked,
         answered,
       },
     ],
@@ -159,7 +155,7 @@ it("[PANELASK-019|test|waiting-answer-stays-a-card] an answer that waits in the 
     pending: [{ turnId: "next", text: "A", attachments: [], files: [], mode: "queued" }],
   })
   expect(waiting.turns).toMatchObject([
-    { turnId: "next", sentWhileAsked: answered.askId, answered },
+    { turnId: "next", sentWhileAsked: asked, answered },
   ])
 })
 

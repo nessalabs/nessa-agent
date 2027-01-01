@@ -753,7 +753,7 @@ export const retryFailedTurn = createAsyncThunk<
       content: conv.draft,
       retryTurnId: turnId,
       answersAsk: refused?.from === "user" ? refused.answersAsk : undefined,
-      asked: refused?.from === "user" ? refused.answered : undefined,
+      asked: refused?.from === "user" ? refused.sentWhileAsked : undefined,
     }),
   )
 })

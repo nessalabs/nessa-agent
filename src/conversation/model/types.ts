@@ -7,7 +7,7 @@ import type { MessageContent } from "./content"
 import type { PublishedFile } from "./held-files"
 import type { Note } from "./notes"
 import type { AnsweredAsk } from "./answered-ask"
-import type { MessageAnswered } from "./message-answer"
+import type { AskedDecision, MessageAnswered } from "./message-answer"
 import type { SkippedAsk } from "./skipped-ask"
 import type { ModelSelection } from "../../chat-core"
 import type { ModelAsked, TurnModel } from "./model-pick"
@@ -172,7 +172,7 @@ export type UserTurn = {
   answersAsk?: string
   press?: ViewPress
   model?: TurnModel
-  sentWhileAsked?: string
+  sentWhileAsked?: AskedDecision
   answered?: MessageAnswered
   observedInput?: string | null
   mode?: "queued" | "steering"
