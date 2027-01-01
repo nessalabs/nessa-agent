@@ -17,30 +17,28 @@ export async function smallestWindowHolds(
     const window = await people.owner.window(engine)
     const browser = window.page.context().browser()
     assert.ok(browser, "browser handle available")
-    await Promise.all(
-      screens.map(async (screen) => {
-        const context = await browser.newContext({
-          viewport: screen.size,
-          reducedMotion: "reduce",
-        })
-        try {
-          const page = await context.newPage()
-          page.setDefaultTimeout(STEP_MS)
-          await page.goto(`${preview.url}${screen.page}`, { timeout: FIRST_PAGE_MS })
-          await page.locator(screen.ready).first().waitFor()
-          await screen.open(page)
-          await motionSettled(page, abort, `${screen.name} to settle`)
-          await waitFor(
-            () => screen.check(page),
-            (findings: readonly string[]) => findings.length === 0,
-            AbortSignal.any([abort, AbortSignal.timeout(STEP_MS)]),
-            `${screen.name} to fit ${screen.size.width}x${screen.size.height}`,
-          )
-        } finally {
-          await context.close()
-        }
-      }),
-    )
+    for (const screen of screens) {
+      const context = await browser.newContext({
+        viewport: screen.size,
+        reducedMotion: "reduce",
+      })
+      try {
+        const page = await context.newPage()
+        page.setDefaultTimeout(STEP_MS)
+        await page.goto(`${preview.url}${screen.page}`, { timeout: FIRST_PAGE_MS })
+        await page.locator(screen.ready).first().waitFor()
+        await screen.open(page)
+        await motionSettled(page, abort, `${screen.name} to settle`)
+        await waitFor(
+          () => screen.check(page),
+          (findings: readonly string[]) => findings.length === 0,
+          AbortSignal.any([abort, AbortSignal.timeout(STEP_MS)]),
+          `${screen.name} to fit ${screen.size.width}x${screen.size.height}`,
+        )
+      } finally {
+        await context.close()
+      }
+    }
   } finally {
     await preview.close()
   }
