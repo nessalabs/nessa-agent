@@ -157,7 +157,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_messages_015_what_the_helper_says_arrives_unchanged() {
+    fn spec_messages_015_what_the_app_says_arrives_unchanged() {
         assert_eq!(told(&Ask::Missing), Answer::Missing(Pretend.missing()));
         let (words, most) = ("mia".to_owned(), 3);
         let people = told(&Ask::People { words, most });

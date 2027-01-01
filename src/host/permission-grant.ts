@@ -25,7 +25,6 @@ export interface PermissionEntry {
   readonly takesEffect: TakesEffect
   readonly name: string
   readonly granted: string
-  readonly holder?: string
 }
 
 export function readPermissionCatalog(
@@ -33,18 +32,17 @@ export function readPermissionCatalog(
 ): readonly PermissionEntry[] {
   const seen = new Set<string>()
   return entries.map((entry) => {
-    const { id, takesEffect, name, granted, holder } = entry
+    const { id, takesEffect, name, granted } = entry
     if (
       typeof id !== "string" ||
       seen.has(id) ||
       !oneOf(TAKES_EFFECT, takesEffect) ||
       typeof name !== "string" ||
-      typeof granted !== "string" ||
-      (holder !== undefined && typeof holder !== "string")
+      typeof granted !== "string"
     )
       throw new Error(`macos-permissions.json has a bad entry: ${String(id)}`)
     seen.add(id)
-    return { id, takesEffect, name, granted, ...(holder ? { holder } : {}) }
+    return { id, takesEffect, name, granted }
   })
 }
 

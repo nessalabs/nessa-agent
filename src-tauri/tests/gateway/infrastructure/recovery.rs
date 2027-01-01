@@ -283,10 +283,7 @@ impl Scenario {
     }
 
     fn runtimes(&self) -> PathBuf {
-        self.home
-            .path()
-            .join("Library/Application Support/Nessa/gateway-runtimes")
-            .join(&self.label)
+        self.home.path().join(SERVER_COPIES).join(&self.label)
     }
 
     fn published(self) -> Self {
@@ -1340,7 +1337,7 @@ impl Reopening {
             &label,
             &launch_settings(&runtime),
             &data,
-            &service_environment(&configuration, &home, &fingerprint),
+            &service_environment(&configuration, &home, &fingerprint, app_holding(&runtime)),
             &data.join("logs/gateway.log"),
         );
         definition["EnvironmentVariables"]["NESSA_SERVICE_GENERATION"] =

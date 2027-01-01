@@ -178,7 +178,7 @@ const GATEWAY_WORDS: Readonly<Record<GatewayAsk, AskWords>> = {
   "messages.read.everywhere": {
     label: "Read your text messages",
     detail:
-      "It can read every message in Messages on this Mac, iMessage and SMS, also codes that sites text you, see who wrote it and which you have not read, and find names, numbers and addresses in your Contacts. macOS asks for Full Disk Access for it, which goes to the small app Nessa Messages",
+      "It can read every message in Messages on this Mac, iMessage and SMS, also codes that sites text you, see who wrote it and which you have not read, and find names, numbers and addresses in your Contacts. macOS asks you to give Nessa Full Disk Access for it",
   },
   "workflows.read.everywhere": {
     label: "See your workflows",

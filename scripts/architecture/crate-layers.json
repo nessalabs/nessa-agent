@@ -892,7 +892,8 @@
       ]
     },
     "nessa-app": {
-      "layer": "composition"
+      "layer": "composition",
+      "beside": ["nessa-messages-helper"]
     },
     "nessa-device-client": {
       "layer": "composition"

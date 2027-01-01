@@ -25,10 +25,6 @@ export function permissionsForRights(rights: readonly string[]): readonly Permis
   return [...new Set(needed)]
 }
 
-export function permissionHolder(permission: Permission, app: string): string {
-  return permissionEntry(permission)?.holder ?? app
-}
-
 export function permissionName(permission: Permission): string {
   return permissionEntry(permission)?.name ?? permission
 }
