@@ -945,6 +945,9 @@ html:not(.dark) .defs-hero {
 .defs-add {
   color: var(--desktop-muted);
 }
+.defs-side .defs-add svg {
+  margin-inline: 4px;
+}
 .defs-model {
   max-width: calc(100% + 8px);
   margin-left: -8px;
@@ -1601,5 +1604,10 @@ button.defs-tr:hover,
   .defs-stage > .defs-someone,
   .defs-blink {
     animation: none;
+  }
+}
+@container (max-width: 440px) {
+  .defs-lent {
+    display: none;
   }
 }

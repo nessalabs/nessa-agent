@@ -1,54 +1,30 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react"
-import type { DefinitionsGetResult } from "@nessa/client/internal"
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
 import { useRaiseFailure, useResolveFailure } from "../../../toasts"
 import { needsUse } from "../application/changes"
+import { newDesk, type Desk, type OnDesk } from "../application/desk"
 import type { Changed, DefinitionsGateway, ToSave } from "../application/ports"
 import type { Ref, Saved } from "../model/definition"
-import type { Look } from "../model/look"
 import { refusalWords, type Refusal } from "../model/refusal-words"
 
-export type OneTab = "text" | "skills" | "versions" | "turns"
+const DesksContext = createContext<Map<string, Desk> | undefined>(undefined)
 
-export type Place =
-  | { readonly at: "list" }
-  | { readonly at: "one"; readonly ref: Ref; readonly tab: OneTab }
-  | { readonly at: "new"; readonly ref: Ref; readonly look: Look }
-
-export interface Draft {
-  readonly description: string
-  readonly body: string
-}
-
-export interface VersionText {
-  readonly about: DefinitionsGetResult
-  readonly file: string
-  readonly header: string
-  readonly body: string
-}
-
-export interface Work {
-  readonly draft: Draft
-  readonly from?: {
-    readonly version: number
-    readonly latest: number
-    readonly text: VersionText
-  }
-}
-
-export interface Desk {
-  kept?: { readonly place: Place; readonly work: Work }
-}
-
-const DesksContext = createContext<WeakMap<DefinitionsGateway, Desk> | undefined>(
-  undefined,
-)
-
-export function useDesk(gateway: DefinitionsGateway): Desk {
+export function useDesk(gatewayId: string): Desk {
   const desks = useContext(DesksContext)
-  const [own] = useState<Desk>(() => desks?.get(gateway) ?? {})
-  desks?.set(gateway, own)
+  const [own] = useState(() => desks?.get(gatewayId) ?? newDesk())
+  desks?.set(gatewayId, own)
   return own
 }
+
+export const useOnDesk = (desk: Desk): OnDesk =>
+  useSyncExternalStore(desk.subscribe, desk.read)
 
 export const DefinitionsContext = createContext<DefinitionsGateway | undefined>(undefined)
 
@@ -60,7 +36,7 @@ export function DefinitionsProvider({
   children: ReactNode
 }) {
   const around = useContext(DesksContext)
-  const [own] = useState(() => around ?? new WeakMap<DefinitionsGateway, Desk>())
+  const [own] = useState(() => around ?? new Map<string, Desk>())
   return (
     <DesksContext.Provider value={own}>
       <DefinitionsContext.Provider value={gateway}>
@@ -75,10 +51,14 @@ export interface SavedHere {
   readonly all: readonly Saved[]
   readonly desk: Desk
   readonly busy: boolean
-  readAgain(): Promise<void>
   act(title: string, steps: () => Promise<Changed>, own?: OwnWords): Promise<Changed>
   tell(title: string, answer: Changed): void
-  saveAndUse(title: string, item: Saved, what: ToSave): Promise<Changed>
+  saveAndUse(
+    title: string,
+    item: Ref & Pick<Saved, "inUse">,
+    what: ToSave,
+    own?: OwnWords,
+  ): Promise<Changed>
 }
 
 export type OwnWords = Readonly<Partial<Record<Refusal, string>>>
@@ -93,7 +73,8 @@ export function useSavedHere(
 ): SavedHere {
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
-  const [count, setActing] = useState(0)
+  const { acting } = useOnDesk(desk)
+  useEffect(() => desk.shownBy(readAgain), [desk, readAgain])
   const tell = useCallback(
     (title: string, answer: Changed, own?: OwnWords) => {
       if (answer.ok) return
@@ -102,29 +83,21 @@ export function useSavedHere(
     },
     [raise],
   )
-  const acting = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
-    setActing((count) => count + 1)
-    try {
-      return await work()
-    } finally {
-      setActing((count) => count - 1)
-    }
-  }, [])
   const act = useCallback(
     (title: string, steps: () => Promise<Changed>, own?: OwnWords) =>
-      acting(async () => {
+      desk.during(async () => {
         resolve(failureKey)
         const answer = await steps()
         tell(title, answer, own)
-        await readAgain()
+        await desk.readAgain()
         return answer
       }),
-    [acting, resolve, tell, readAgain],
+    [desk, resolve, tell],
   )
   const saveAndUse = useCallback(
-    (title: string, item: Saved, what: ToSave) =>
-      acting(async () => {
-        const saved = await act(title, () => gateway.save(item, what))
+    (title: string, item: Ref & Pick<Saved, "inUse">, what: ToSave, own?: OwnWords) =>
+      desk.during(async () => {
+        const saved = await act(title, () => gateway.save(item, what), own)
         if (!needsUse(saved)) return saved
         const { version } = saved.now
         await act(`Version ${version} is saved, but not in use`, () =>
@@ -132,9 +105,9 @@ export function useSavedHere(
         )
         return saved
       }),
-    [acting, act, gateway],
+    [desk, act, gateway],
   )
-  return { gateway, all, desk, busy: count > 0, readAgain, act, tell, saveAndUse }
+  return { gateway, all, desk, busy: acting > 0, act, tell, saveAndUse }
 }
 
 export const SavedHereContext = createContext<SavedHere | undefined>(undefined)

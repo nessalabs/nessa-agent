@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { headingsOf, type Heading } from "../model/words"
-import type { Draft } from "./definitions-context"
+import type { Draft } from "../application/desk"
 import { Contents } from "./contents"
 import { bringTo } from "./scrolling"
 

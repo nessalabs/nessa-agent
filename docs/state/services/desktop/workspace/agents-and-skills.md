@@ -11,6 +11,7 @@ sources:
   - design/features/desktop/agents-and-skills.md
   - src/desktop/settings/definitions/application/ports.ts
   - src/desktop/settings/definitions/application/changes.ts
+  - src/desktop/settings/definitions/application/desk.ts
   - src/desktop/settings/definitions/adapters/definitions-gateway.ts
   - src/desktop/settings/definitions/model/found.ts
   - src/desktop/settings/definitions/ui/definitions-context.tsx
@@ -23,7 +24,7 @@ diagramLinks: {}
 # Change an agent or a skill in Settings
 
 The gateway owns what is saved ([its chart](../../gateway/definitions.md)). The page
-owns only one draft. It is kept when the page is left and is there again on return,
+owns only one draft for each gateway. It is kept when the page is left and is there again on return,
 until it is saved, cancelled or Nessa is closed. [The
 feature](../../../../../design/features/desktop/agents-and-skills.md) has the rules.
 
@@ -40,9 +41,12 @@ stateDiagram-v2
     Saving --> Shown: saved / version in use stays
     Saving --> Shown: saved and used / new version in use
     Saving --> Shown: saved, not used / offered for use
-    Saving --> Draft: refused, or no answer / say why
+    Saving --> Draft: refused / say why
+    Saving --> Unanswered: no answer / say so
+    Unanswered --> Saving: Save / the same request first, then what was typed since
     Draft --> Saving: Save [someone saved a newer version] / named first, then replaced
     Draft --> Draft: page left and opened again
+    Unanswered --> Discarding: Cancel
 ```
 
 A new one is in use from its first save, and its look is saved right after its text. If

@@ -1,8 +1,17 @@
-import { useCallback, useContext, useLayoutEffect, useRef, useState } from "react"
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { ReadFailure } from "../../../teams/ui/read-failure"
 import { useAnsweredTeamRead } from "../../../teams/ui/use-team-read"
 import { ConnectNote } from "../../ui/connect-note"
 import { SettingsPageChosen, useOwnHeader } from "../../ui/settings-controls"
+import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../../workspace"
+import type { Place } from "../application/desk"
 import type { DefinitionsGateway } from "../application/ports"
 import { sameRef, refKey, type Ref } from "../model/definition"
 import { everything } from "../model/listing"
@@ -11,17 +20,23 @@ import {
   DefinitionsContext,
   SavedHereContext,
   useDesk,
+  useOnDesk,
   useSavedHere,
-  type Place,
 } from "./definitions-context"
 import { DefinitionsList } from "./definitions-list"
 import { NewPage, OnePage } from "./one-page"
 import "./definitions.css"
 
-function Here({ gateway }: { gateway: DefinitionsGateway }) {
+function Here({
+  gateway,
+  gatewayId,
+}: {
+  gateway: DefinitionsGateway
+  gatewayId: string
+}) {
   const [asked, setAsked] = useState(everything)
-  const desk = useDesk(gateway)
-  const [place, setPlace] = useState<Place>(() => desk.kept?.place ?? { at: "list" })
+  const desk = useDesk(gatewayId)
+  const { place } = useOnDesk(desk)
   const root = useRef<HTMLDivElement>(null)
   const leftAt = useRef(0)
   const chosen = useContext(SettingsPageChosen)
@@ -46,18 +61,19 @@ function Here({ gateway }: { gateway: DefinitionsGateway }) {
   const go = (next: Place) => {
     const scroller = root.current?.closest(".settings-scroll")
     if (place.at === "list") leftAt.current = scroller?.scrollTop ?? 0
-    setPlace(next)
+    desk.go(next)
   }
+  useEffect(
+    () => () => {
+      if (!desk.read().work) desk.go({ at: "list" })
+    },
+    [desk, chosen],
+  )
   useLayoutEffect(() => {
     root.current
       ?.closest(".settings-scroll")
       ?.scrollTo(0, place.at === "list" ? leftAt.current : 0)
   }, [place])
-  const [pageChosen, setPageChosen] = useState(chosen)
-  if (pageChosen !== chosen) {
-    setPageChosen(chosen)
-    if (!desk.kept) setPlace({ at: "list" })
-  }
   usePageFocus(isList ? "" : `${place.at}:${refKey(place.ref)}`, (left) =>
     isList
       ? `[data-definition="${left.slice(left.indexOf(":") + 1)}"] .defs-open`
@@ -109,12 +125,7 @@ function Here({ gateway }: { gateway: DefinitionsGateway }) {
           />
         ) : null}
         {place.at === "new" ? (
-          <NewPage
-            key={refKey(place.ref)}
-            place={place}
-            onRename={(ref) => go({ ...place, ref })}
-            {...goes}
-          />
+          <NewPage key={refKey(place.ref)} place={place} {...goes} />
         ) : null}
       </div>
     </SavedHereContext.Provider>
@@ -123,5 +134,10 @@ function Here({ gateway }: { gateway: DefinitionsGateway }) {
 
 export function DefinitionsTab() {
   const gateway = useContext(DefinitionsContext)
-  return gateway ? <Here gateway={gateway} /> : <ConnectNote />
+  const gatewayId = useActiveWorkspace()?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
+  return gateway ? (
+    <Here key={gatewayId} gateway={gateway} gatewayId={gatewayId} />
+  ) : (
+    <ConnectNote />
+  )
 }

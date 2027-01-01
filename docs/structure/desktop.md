@@ -257,9 +257,10 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `adapters/gateway/machine-folders.ts` reads the folders of a computer from its
   gateway (`machineFolders.`).
   Settings › Agents and skills (DEFSPAGE) is `settings/definitions/`: `model/` holds
-  the order, search, drafts, changed lines and what goes with what as plain functions,
+  the order, search, changed lines and what goes with what as plain functions,
   `adapters/definitions-gateway.ts` asks the gateway (`definitions.`), and
-  `ui/definitions-context.tsx` keeps the list as last read and the one change under way.
+  `application/desk.ts` keeps, for each gateway, the open place, the draft and the change
+  under way, also while the page is closed.
   What stands beside a chat (COMPANION) is kept in memory by
   `nessa-conversation/src/application/companions.rs`, answered by
   `nessa-gateway-sessions/src/companions/`, and checked against the installed

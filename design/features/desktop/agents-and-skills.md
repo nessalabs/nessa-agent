@@ -17,7 +17,8 @@ Not here: talking to a saved agent in a chat, and a chat that writes one.
 | The list as last read, and the one change under way | `ui/definitions-context.tsx` |
 | Which environment is shown | [Settings for all environments or one](settings-environments.md), reach "one" |
 | Which models an agent can run | The gateway's agent list, through `ui/use-models.ts` |
-| Order, search, folding, drafts, changed lines, which skills go with an agent | `settings/definitions/model/`, plain functions |
+| The open place, the draft, and the change under way | `settings/definitions/application/desk.ts`, one desk for each gateway, kept until Nessa is closed |
+| Order, search, folding, changed lines, which skills go with an agent | `settings/definitions/model/`, plain functions |
 
 ## Rules
 
@@ -26,7 +27,7 @@ Not here: talking to a saved agent in a chat, and a chat that writes one.
 - **DEFSPAGE-003**: A new one needs a name and a look. A typed name becomes one the gateway takes, and one already used is not offered. Nothing is saved until its text is, and then its look is saved too; if only the look fails, that is said. A name someone else took meanwhile gets a number, and the text stays.
 - **DEFSPAGE-004**: The same name gives the same look everywhere until a look is chosen.
 - **DEFSPAGE-005**: A long file is read part by part and shown whole when asked. Its headings are listed, without the ones that stand in code.
-- **DEFSPAGE-006**: A save sends only what changed, against the version it began from, with the file's own line endings. "Save" keeps the version in use as it was, "Save and use" changes it, and when only the second half fails, the saved version is offered for use. A version someone else saved meanwhile is not replaced before the person is told. Cancelling with changes asks first. Leaving the page keeps the draft until Nessa is closed.
+- **DEFSPAGE-006**: A save sends only what changed, against the version it began from, with the file's own line endings. "Save" keeps the version in use as it was, "Save and use" changes it, and when only the second half fails, the saved version is offered for use. A version someone else saved meanwhile is not replaced before the person is told. Cancelling with changes asks first. Leaving the page keeps the draft until Nessa is closed, for its own gateway only, and a save under way goes on. A skill or agent put away meanwhile can be brought back without losing the draft.
 - **DEFSPAGE-007**: What is on the computer and can be added is offered once. An agent brings the skills it names, and skills are added before agents. One that fails says why and the others go on. What can't be added is listed with its reason, and a folder not read in full is named.
 - **DEFSPAGE-008**: Giving an agent a skill, taking it away, or choosing its model makes a version that is in use at once. A skill that is put away or gone can still be taken from an agent.
 - **DEFSPAGE-009**: Two versions are called better or worse only when the difference is unlikely to be luck. The changed lines, and the files that came, went or changed, are exactly those that differ, and no more lines than needed. Above 2,000 changed lines, everything between the first and the last change is shown.
@@ -42,7 +43,7 @@ Not here: talking to a saved agent in a chat, and a chat that writes one.
 | The list can't be read | A sentence and "Try again" | Nothing is changed |
 | A change is under way | Its buttons can't be pressed and its text can't be changed | The draft |
 | A change is refused | A notice with the reason | The draft, still open |
-| No answer to a change | A notice; pressing again sends the same request | The draft |
+| No answer to a change | A notice; pressing again first sends the same request, so a save that did land is not made twice or taken for someone else's | The draft |
 | Someone else saved first | A notice that it has changed since; the next Save names their version before it is replaced | The draft, and their version |
 | Adding stops halfway | What was added is there; each failure stands on its row | Everything added before |
 | The dialog is closed while adding | The one under way ends, the rest is not added | What was added |

@@ -84,7 +84,7 @@ function versionOf(
       digest: `${ref.name}:${version}`,
       savedBy: "you",
       note: what.note,
-      savedAtMs: what.savedAtMs ?? now - version * day,
+      savedAtMs: what.savedAtMs ?? now - (30 * day) / version,
     },
     description: what.description,
     files: { [mainFile(ref.kind)]: header + what.body, ...what.files },
@@ -113,6 +113,7 @@ export const definitionsCatalog = {
         listedModel("claude-sonnet-5-6", "Claude Sonnet 5.6"),
       ],
     },
+    { agent: "codex", models: [listedModel("gpt-5.5-codex", "GPT-5.5 Codex")] },
   ],
 }
 
@@ -360,6 +361,8 @@ export function definitionsFixture(sample: Sample): DefinitionsGateway {
         part.text +
         (part.keepEnd ? before.slice(-part.keepEnd) : "")
   const save = (ref: Ref, what: ToSave): Changed => {
+    if (held.get(refKey(ref))?.saved.archived)
+      return { ok: false, why: "definition_archived" }
     if ((held.get(refKey(ref))?.saved.latest ?? 0) !== what.ifLatest)
       return { ok: false, why: "definition_changed" }
     const base = held.get(refKey(ref))?.versions[(what.baseVersion ?? 0) - 1]

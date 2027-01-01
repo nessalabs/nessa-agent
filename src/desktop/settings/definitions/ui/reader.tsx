@@ -20,7 +20,8 @@ import {
 import { mainFile, refKey, type Ref, type Saved } from "../model/definition"
 import { asTyped, headingsOf } from "../model/words"
 import { Contents } from "./contents"
-import { useSaved, type VersionText } from "./definitions-context"
+import type { VersionText } from "../application/desk"
+import { useSaved } from "./definitions-context"
 import { bringTo, highlight, rangesOf } from "./scrolling"
 import { AgentsWithSkill, RunsOnChoice, SkillsShort } from "./runs"
 

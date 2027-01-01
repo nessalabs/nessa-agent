@@ -10,22 +10,16 @@ import {
   freeName,
   mainFile,
   refKey,
-  sameRef,
   titleOf,
   type Ref,
   type Saved,
 } from "../model/definition"
+import type { ToSave } from "../application/ports"
 import { lookOf, lookToKeep } from "../model/look"
 import { asTyped, changeOf, halvesOf, withEndingsOf } from "../model/words"
 import { usePageFocus } from "../../ui/use-page-focus"
-import {
-  useSaved,
-  type Draft,
-  type OneTab,
-  type Place,
-  type VersionText,
-  type Work,
-} from "./definitions-context"
+import type { Asked, Draft, OneTab, Place, VersionText, Work } from "../application/desk"
+import { useOnDesk, useSaved } from "./definitions-context"
 import { Editor } from "./editor"
 import { Hero } from "./hero"
 import { ItemMenu } from "./item-menu"
@@ -42,20 +36,12 @@ export interface Goes {
 
 const mostNote = 500
 
-function useWork(place: Extract<Place, { ref: Ref }>) {
+function useWork() {
   const { desk } = useSaved()
-  const [work, setWork] = useState<Work | undefined>(() => {
-    const kept = desk.kept
-    return kept && "ref" in kept.place && sameRef(kept.place.ref, place.ref)
-      ? kept.work
-      : undefined
-  })
-  const keep = (next: Work | undefined) => {
-    desk.kept = next && { place, work: next }
-    setWork(next)
-  }
+  const { work } = useOnDesk(desk)
+  const keep = desk.keep
   const done = (saved: Work) => {
-    if (desk.kept?.work === saved) keep(undefined)
+    if (desk.read().work === saved) keep(undefined)
   }
   return { work, keep, done }
 }
@@ -156,7 +142,7 @@ export function OnePage({
   const { gateway, act, saveAndUse, busy } = useSaved()
   const [tab, setTab] = useState(firstTab)
   const [chosen, setChosen] = useState<number>()
-  const { work, keep, done } = useWork({ at: "one", ref: item, tab: "text" })
+  const { work, keep, done } = useWork()
   const [asking, setAsking] = useState<{ readonly latest: number } | "discard">()
   const seen = chosen ?? item.inUse
   const main = mainFile(item.kind)
@@ -199,14 +185,29 @@ export function OnePage({
       baseVersion: from.version,
       ...(description === about.description ? {} : { description }),
     }
+    await send({ draft: work.draft, what, useIt })
+  }
+
+  const send = async (asked: Asked) => {
+    if (!work || !from) return
+    const isAll = asked.draft === work.draft
     const failed = `${title} could not be saved`
-    const answer = useIt
-      ? await saveAndUse(failed, item, what)
-      : await act(failed, () => gateway.save(item, what))
+    const answer =
+      asked.useIt && isAll
+        ? await saveAndUse(failed, item, asked.what)
+        : await act(failed, () => gateway.save(item, asked.what))
     setAsking(undefined)
-    if (!answer.ok) return
-    done(work)
-    setChosen(useIt ? undefined : answer.now.version)
+    if (!answer.ok) {
+      const unanswered = answer.why === "unanswered" ? asked : undefined
+      keep({ ...work, unanswered })
+    } else if (isAll) {
+      done(work)
+      setChosen(asked.useIt ? undefined : answer.now.version)
+    } else {
+      const latest = answer.now.version
+      keep({ draft: work.draft, from: { ...from, latest } })
+      setAsking({ latest })
+    }
   }
 
   const cancel = () => {
@@ -226,38 +227,34 @@ export function OnePage({
         onOpen={work ? undefined : onOpen}
         onSkills={work ? undefined : () => setTab("skills")}
       >
-        {work ? null : (
-          <>
-            <ItemMenu item={item} />
-            {item.archived ? (
-              <Button
-                size="sm"
-                disabled={busy}
-                onClick={() =>
-                  void act(`${title} could not be brought back`, () =>
-                    gateway.putAway(item, false),
-                  )
-                }
-              >
-                Bring back
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                disabled={busy || !version}
-                onClick={() => {
-                  if (!version) return
-                  setTab("text")
-                  keep({
-                    draft: asDraft(version),
-                    from: { version: seen, latest: item.latest, text: version },
-                  })
-                }}
-              >
-                Edit
-              </Button>
-            )}
-          </>
+        {work ? null : <ItemMenu item={item} />}
+        {item.archived ? (
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              void act(`${title} could not be brought back`, () =>
+                gateway.putAway(item, false),
+              )
+            }
+          >
+            Bring back
+          </Button>
+        ) : work ? null : (
+          <Button
+            size="sm"
+            disabled={busy || !version}
+            onClick={() => {
+              if (!version) return
+              setTab("text")
+              keep({
+                draft: asDraft(version),
+                from: { version: seen, latest: item.latest, text: version },
+              })
+            }}
+          >
+            Edit
+          </Button>
         )}
       </Hero>
       {item.latest > item.inUse && !item.archived && !work ? (
@@ -281,7 +278,10 @@ export function OnePage({
           onCancel={cancel}
           onSave={
             isChanged && work.draft.description.trim() !== ""
-              ? () => setAsking({ latest: item.latest })
+              ? () =>
+                  work.unanswered
+                    ? void send(work.unanswered)
+                    : setAsking({ latest: item.latest })
               : undefined
           }
         />
@@ -357,47 +357,65 @@ const nothing: Work = { draft: { description: "", body: "" } }
 
 export function NewPage({
   place,
-  onRename,
   onList,
   onOpen,
 }: Goes & {
   place: Extract<Place, { at: "new" }>
-  onRename: (ref: Ref) => void
 }) {
-  const { gateway, all, desk, act, busy } = useSaved()
+  const { gateway, all, desk, act, saveAndUse, busy } = useSaved()
   const { ref: made, look } = place
-  const { work = nothing, keep, done } = useWork(place)
+  const { work = nothing, keep } = useWork()
   const [discarding, setDiscarding] = useState(false)
   const { draft } = work
   const title = titleOf(made.name)
   const description = draft.description.trim()
-  const save = async () => {
+  const send = (at: Work, what: ToSave) => {
     const taken = all.filter(({ kind }) => kind === made.kind).map(({ name }) => name)
     const other = { ...made, name: freeName(made.name, taken) }
-    const answer = await act(
-      `${title} could not be saved`,
-      () =>
-        gateway.save(made, {
+    return desk.during(async () => {
+      const answer = await saveAndUse(
+        `${title} could not be saved`,
+        { ...made, inUse: at.landed ?? 0 },
+        what,
+        {
+          definition_changed: `Another one is called that now. Yours is now called ${titleOf(other.name)}.`,
+        },
+      )
+      if (answer.ok) return answer.now.version
+      const isLost = answer.why === "unanswered"
+      if (isLost) keep({ ...at, unanswered: { draft, what, useIt: true } })
+      else if (answer.why === "definition_changed") {
+        desk.go({ ...place, ref: other })
+        keep({ draft })
+      } else keep({ draft, ...(at.landed === undefined ? {} : { landed: at.landed }) })
+      return undefined
+    })
+  }
+  const save = () =>
+    desk.during(async () => {
+      const lost = work.unanswered
+      let at: Work = work
+      if (lost) {
+        const landed = await send(work, lost.what)
+        if (landed === undefined) return
+        at = { draft, landed }
+        keep(at)
+      }
+      if (lost?.draft !== draft) {
+        const saved = await send(at, {
           files: [{ path: mainFile(made.kind), text: draft.body }],
           description,
-          note: "First version",
-          ifLatest: 0,
-        }),
-      {
-        definition_changed: `Another one is called that now. Yours is now called ${titleOf(other.name)}.`,
-      },
-    )
-    if (answer.ok) {
-      done(work)
+          note: at.landed === undefined ? "First version" : "",
+          ifLatest: at.landed ?? 0,
+        })
+        if (saved === undefined) return
+      }
       await act(`The look of ${title} could not be saved`, () =>
         gateway.draw(made, lookToKeep(made.kind, look)),
       )
+      keep(undefined)
       onOpen(made)
-    } else if (answer.why === "definition_changed") {
-      desk.kept = { place: { ...place, ref: other }, work }
-      onRename(other)
-    }
-  }
+    })
   const cancel = () => {
     if (sameDraft(draft, nothing.draft)) leave()
     else setDiscarding(true)
@@ -420,7 +438,7 @@ export function NewPage({
       />
       <Editor
         draft={draft}
-        onDraft={(next) => keep({ draft: next })}
+        onDraft={(next) => keep({ ...work, draft: next })}
         busy={busy}
         onCancel={cancel}
         onSave={

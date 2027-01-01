@@ -61,6 +61,19 @@ export const screens = [
     open: async (page) => {
       await page.locator("[data-definition='agent/release-manager'] .defs-open").click()
       await page.locator("[data-runs-on]").waitFor()
+      await page.getByRole("heading", { name: "Every release" }).waitFor()
+    },
+    sources: DEFINITIONS,
+  },
+  {
+    name: "settings-definitions-agent-narrow",
+    page: "/settings-preview.html?view=definitions&saved=some",
+    ready: "[data-definition='agent/release-manager']",
+    size: { width: 700, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-definition='agent/release-manager'] .defs-open").click()
+      await page.locator("[data-runs-on]").waitFor()
+      await page.getByRole("heading", { name: "Every release" }).waitFor()
     },
     sources: DEFINITIONS,
   },

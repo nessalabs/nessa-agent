@@ -5,8 +5,12 @@ import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../../clock"
-import { workspaceReducer } from "../../../workspace"
-import type { DefinitionsGateway } from "../application/ports"
+import { ActiveWorkspaceProvider, workspaceReducer } from "../../../workspace"
+import type {
+  ActiveWorkspacePort,
+  ActiveWorkspaceSnapshot,
+} from "../../../workspace/application/active-workspace"
+import type { Changed, DefinitionsGateway, ToSave } from "../application/ports"
 import { definitionsFixture, type Sample } from "../fixture/definitions-fixture"
 import { SettingsPageChosen } from "../../ui/settings-controls"
 import { DefinitionsProvider } from "./definitions-context"
@@ -36,15 +40,35 @@ async function open(sample: Sample, more: Partial<DefinitionsGateway> = {}) {
 
 const store = configureStore({ reducer: { workspace: workspaceReducer } })
 
-async function show(gateway: DefinitionsGateway, isHere = true, chosen = 0) {
+const environments = new Map<string, ActiveWorkspacePort>()
+const environment = (activeWorkspaceId: string): ActiveWorkspacePort => {
+  const now = { activeWorkspaceId } as ActiveWorkspaceSnapshot
+  const known =
+    environments.get(activeWorkspaceId) ??
+    ({
+      snapshot: () => now,
+      subscribe: () => () => undefined,
+    } as unknown as ActiveWorkspacePort)
+  environments.set(activeWorkspaceId, known)
+  return known
+}
+
+async function show(
+  gateway: DefinitionsGateway,
+  isHere = true,
+  chosen = 0,
+  gatewayId = "local",
+) {
   await act(async () =>
     root.render(
       <Provider store={store}>
         <ClockProvider now={() => 1_700_086_400_000} elapsed={() => 0}>
           <DefinitionsProvider gateway={gateway}>
-            <SettingsPageChosen.Provider value={chosen}>
-              {isHere ? <DefinitionsTab /> : null}
-            </SettingsPageChosen.Provider>
+            <ActiveWorkspaceProvider controller={environment(gatewayId)}>
+              <SettingsPageChosen.Provider value={chosen}>
+                {isHere ? <DefinitionsTab /> : null}
+              </SettingsPageChosen.Provider>
+            </ActiveWorkspaceProvider>
           </DefinitionsProvider>
         </ClockProvider>
       </Provider>,
@@ -101,7 +125,7 @@ it("spec_defspage_003_a_new_agent_is_saved_with_its_look_when_its_text_is", asyn
   await type(field("Text"), "Find the cause.\n")
   await press("Save")
   expect(save.mock.calls[0]).toEqual([
-    { kind: "agent", name: "bug-hunter" },
+    expect.objectContaining({ kind: "agent", name: "bug-hunter" }),
     {
       files: [
         {
@@ -398,4 +422,128 @@ it("spec_defspage_008_a_skill_that_is_put_away_can_be_taken_from_an_agent", asyn
   await press("Remove Write release notes")
   const [after] = (await real.list("agent")).filter(({ name }) => name === lead.name)
   expect(after.runs?.skills.map(({ name }) => name)).not.toContain("write-release-notes")
+})
+
+it("spec_defspage_006_a_draft_stays_with_its_own_gateway", async () => {
+  const real = await open("some")
+  await press("Write release notes")
+  await press("Edit")
+  await type(field("Text"), "For here")
+  await show(real, true, 0, "elsewhere")
+  expect(document.querySelector("textarea")).toBeNull()
+  button("Bug hunter")
+  await show({ ...real }, true, 0, "local")
+  expect(field("Text").value).toBe("For here")
+})
+
+const losesFirst = (real: DefinitionsGateway) => {
+  const asked: ToSave[] = []
+  const answers = new Map<string, Changed>()
+  const gateway: DefinitionsGateway = {
+    ...real,
+    save: async (ref, what) => {
+      asked.push(what)
+      const key = JSON.stringify(what)
+      const known = answers.get(key)
+      if (known) return known
+      const answer = await real.save(ref, what)
+      answers.set(key, answer)
+      return asked.length === 1 ? { ok: false, why: "unanswered" } : answer
+    },
+  }
+  return { gateway, asked }
+}
+
+it("spec_defspage_010_a_save_whose_answer_was_lost_is_not_made_twice", async () => {
+  const { gateway, asked } = losesFirst(definitionsFixture("some"))
+  await show(gateway)
+  await press("Write release notes")
+  await press("Edit")
+  await type(field("Text"), "Mine")
+  await press("Save")
+  await press("Save and use")
+  expect(field("Text").value).toBe("Mine")
+  await press("Save")
+  expect(asked[1]).toEqual(asked[0])
+  expect(document.querySelector("textarea")).toBeNull()
+  const [notes] = (await gateway.list("skill")).filter(
+    ({ name }) => name === "write-release-notes",
+  )
+  expect(notes).toMatchObject({ inUse: 2, latest: 2 })
+})
+
+it("spec_defspage_010_what_was_typed_after_a_lost_answer_becomes_the_next_version", async () => {
+  const { gateway, asked } = losesFirst(definitionsFixture("some"))
+  await show(gateway)
+  await press("Write release notes")
+  await press("Edit")
+  await type(field("Text"), "Mine")
+  await press("Save")
+  await press("Save and use")
+  await type(field("Text"), "Mine, longer")
+  await press("Save")
+  expect(shows("Save as version 3")).toBe(true)
+  expect(shows("was saved while you were editing")).toBe(false)
+  await press("Save and use")
+  expect(asked.map(({ ifLatest }) => ifLatest)).toEqual([1, 1, 2])
+  expect(document.querySelector("textarea")).toBeNull()
+})
+
+it("spec_defspage_010_a_new_agent_whose_answer_was_lost_stays_one_agent", async () => {
+  const { gateway } = losesFirst(definitionsFixture("empty"))
+  await show(gateway)
+  await press("New agent")
+  await type(field("Name"), "Lead")
+  await press("Create")
+  await type(field("When to use it"), "Leads")
+  await type(field("Text"), "Leed.")
+  await press("Save")
+  await type(field("Text"), "Lead.")
+  await press("Save")
+  expect(await gateway.list("agent")).toMatchObject([
+    { name: "lead", inUse: 2, latest: 2 },
+  ])
+  expect(document.querySelector("textarea")).toBeNull()
+})
+
+it("spec_defspage_006_a_save_goes_on_when_the_page_is_left_and_opened_again", async () => {
+  const real = definitionsFixture("some")
+  let answer = () => {}
+  const waits = new Promise<void>((go) => (answer = go))
+  const gateway: DefinitionsGateway = {
+    ...real,
+    save: async (...all) => {
+      await waits
+      return real.save(...all)
+    },
+  }
+  await show(gateway)
+  await press("Write release notes")
+  await press("Edit")
+  await type(field("Text"), "Mine")
+  await press("Save")
+  await press("Save and use")
+  await show(gateway, false)
+  await show(gateway)
+  expect(field("Text").readOnly).toBe(true)
+  answer()
+  await settle()
+  await settle()
+  expect(document.querySelector("textarea")).toBeNull()
+  expect(shows("Version 2")).toBe(true)
+})
+
+it("spec_defspage_006_what_was_put_away_while_editing_can_be_brought_back", async () => {
+  const real = await open("some")
+  await press("Write release notes")
+  await press("Edit")
+  await type(field("Text"), "Mine")
+  await real.putAway({ kind: "skill", name: "write-release-notes" }, true)
+  await press("Save")
+  await press("Save and use")
+  await press("Bring back")
+  expect(field("Text").value).toBe("Mine")
+  await press("Save")
+  await press("Save and use")
+  expect(document.querySelector("textarea")).toBeNull()
 })

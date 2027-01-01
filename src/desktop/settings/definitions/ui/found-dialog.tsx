@@ -143,7 +143,7 @@ export function FoundDialog({
   onLookAgain: () => Promise<void>
   onClose: () => void
 }) {
-  const { gateway, readAgain, tell } = useSaved()
+  const { gateway, desk, tell } = useSaved()
   const [failures, setFailures] = useState<ReadonlyMap<string, string>>(new Map())
   const [left, setLeft] = useState(0)
   const [isAdding, setAdding] = useState(false)
@@ -165,7 +165,7 @@ export function FoundDialog({
       toGo -= 1
       setLeft(toGo)
     }
-    await Promise.all([readAgain(), onLookAgain()])
+    await Promise.all([desk.readAgain(), onLookAgain()])
     setAdding(false)
     setFailures(failed)
     const isDone = failed.size === 0 && items.length === addable.length
