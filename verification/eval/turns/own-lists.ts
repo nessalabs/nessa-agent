@@ -84,6 +84,26 @@ export function afterStep(
   )
 }
 
+const DEEPEST_FOLDERS = 8
+
+const level = (items: readonly BookmarkItem[], id: string): number => {
+  const folder = items.find((item) => item.itemId === id)?.folderId
+  return folder === undefined ? 1 : 1 + level(items, folder)
+}
+
+export function roomFor(
+  items: readonly BookmarkItem[],
+  folder: string,
+  moving?: string,
+): boolean {
+  const held = moving === undefined ? [] : [...inside(items, moving)]
+  const tall =
+    moving === undefined
+      ? 1
+      : Math.max(...held.map((id) => level(items, id))) - level(items, moving) + 1
+  return level(items, folder) + tall <= DEEPEST_FOLDERS
+}
+
 export const isInside = (items: readonly BookmarkItem[], id: string, folder: string) =>
   inside(items, id).has(folder)
 

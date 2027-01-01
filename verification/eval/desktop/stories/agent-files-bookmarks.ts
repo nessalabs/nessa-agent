@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import type { BookmarkStep } from "@nessa/client/internal"
-import { newChat } from "../../src/client-steps.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { runTurn } from "../artifacts.ts"
+import { openChat } from "../../turns/pages/chat.ts"
+import { seedConversation, sendFromDock, waitForTurn } from "../../turns/turns.ts"
 import { bookmarksShown, showBookmarks } from "../bookmarks-page.ts"
 import { loadAgain, openPage, openWindow } from "../browser-bookmark.ts"
 
@@ -35,7 +35,20 @@ export default story(
     await owner.window.changeBookmark({
       steps: [page("news", "News"), page("rust", "Rust"), page("blog", "Blog")],
     })
-    const { sessionId } = await newChat(owner, { agent: codex.kind })
+    const { conversationId: sessionId } = await seedConversation(
+      owner,
+      (turn) => codex.queueTurn(turn),
+      "codex",
+      "seed bookmarks chat",
+      abort,
+    )
+    const chats = await people.owner.window("chromium")
+    const dock = await openChat(chats.page, sessionId)
+    const ask = async (prompt: string, step: object) => {
+      await codex.queueTurn({ steps: [step, { do: "end" }] })
+      const before = await sendFromDock(owner, sessionId, dock, prompt)
+      await waitForTurn(owner, sessionId, before, prompt, abort, `"${prompt}" to end`)
+    }
     const opened = await openWindow("chromium", context)
     await openPage(opened.page, "one.test/start")
     await showBookmarks(opened.page)
@@ -56,7 +69,7 @@ export default story(
       ],
       "filed",
     )
-    await runTurn(owner, codex, sessionId, "Sort them.", [file], "Sorted.", abort)
+    await ask("Sort them.", file)
     const filed = ["News", "Reading", "> Blog", "> Rust"]
     await show(filed, "the folder the agent made, with both in it")
 
@@ -67,7 +80,7 @@ export default story(
       ],
       "refused",
     )
-    await runTurn(owner, codex, sessionId, "Once more.", [wrong], "I could not.", abort)
+    await ask("Once more.", wrong)
     const told = JSON.stringify(await owner.sessions.get({ sessionId }))
     assert.match(told, /bookmark_folder_not_found/)
     assert.match(told, /step\W+1\b/)

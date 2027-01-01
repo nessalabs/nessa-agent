@@ -8,6 +8,7 @@ import {
   OWN_LISTS,
   afterStep,
   isInside,
+  roomFor,
   ownLists,
   wanted,
   type OwnLists,
@@ -90,7 +91,9 @@ const deleteChat: Action = {
 function place(items: readonly BookmarkItem[], random: Random, moving?: string) {
   const folders = items.filter(
     ({ itemId, url }) =>
-      url === undefined && !(moving && isInside(items, moving, itemId)),
+      url === undefined &&
+      !(moving && isInside(items, moving, itemId)) &&
+      roomFor(items, itemId, moving),
   )
   const folderId =
     folders.length > 0 && random.next() < 0.6 ? random.pick(folders).itemId : undefined

@@ -43,10 +43,13 @@ export default story(
       )
 
     await page.locator(".issues-side").getByText("Shop", { exact: true }).first().click()
-    for (const address of ["one.test/start", "two.test/start"]) {
+    const open = async (address: string) => {
       await page.keyboard.press(`${await commandKey(page)}+t`)
       await goTo(page, address)
     }
+    await open("one.test/start")
+    await listed(["open https://one.test/start"], "the first page")
+    await open("two.test/start")
     const both = ["open https://two.test/start", "open https://one.test/start"]
     await listed(both, "both pages of the project's tabs")
 
