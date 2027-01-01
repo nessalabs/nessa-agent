@@ -3,6 +3,7 @@ import { css, secretScreens, openStudentApp } from "../shared.mjs"
 const DEFINITIONS = [
   "src/desktop/settings/definitions/fixture/",
   "src/desktop/settings/definitions/ui/",
+  "src/desktop/settings/fixture/preview.states.tsx",
 ]
 
 export const screens = [

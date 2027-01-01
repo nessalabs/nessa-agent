@@ -57,7 +57,7 @@ html:not(.dark) .defs {
   display: flex;
   align-items: baseline;
   gap: 7px;
-  margin: 0 2px 12px;
+  margin: 0 0 12px;
 }
 .defs-part > header h2 {
   margin: 0;
