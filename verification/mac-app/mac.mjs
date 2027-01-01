@@ -94,6 +94,20 @@ export function openMac(hands, directory) {
     keys: (script) => run("osascript", ["-e", `tell application "System Events" to ${script}`]),
     quit: () => run("osascript", ["-e", 'tell application "Nessa" to quit']),
     kill: (pid) => process.kill(pid, "SIGKILL"),
+    freshKeychain() {
+      const keychain = join(directory, "walk.keychain-db")
+      rmSync(keychain, { force: true })
+      for (const args of [
+        ["create-keychain", "-p", "walk", keychain],
+        ["set-keychain-settings", keychain],
+        ["unlock-keychain", "-p", "walk", keychain],
+        ["list-keychains", "-d", "user", "-s", keychain],
+        ["default-keychain", "-d", "user", "-s", keychain],
+      ]) {
+        const ran = run("security", args)
+        if (!ran.ok) throw new Error(`could not ${args[0]}: ${ran.err}`)
+      }
+    },
     keychain: () =>
       run("security", ["dump-keychain"])
         .out.split("\n")

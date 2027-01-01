@@ -59,6 +59,7 @@ const reconnecting = ({ role, text }) =>
 
 await step("first-start", async () => {
   mac.clear()
+  mac.freshKeychain()
   mac.install(archive)
   facts.first = await start()
   await sleep(5000)
@@ -69,7 +70,8 @@ await step("first-start", async () => {
 })
 
 await step("vault", async () => {
-  const { at } = await start()
+  facts.second = await start()
+  const { at } = facts.second
   const [{ pid }] = mac.nessa()
   if (!named(await page(pid), "Create vault")) await sleep(3000)
   mac.keys(`keystroke "${PASSWORD}"`)
@@ -77,12 +79,12 @@ await step("vault", async () => {
   mac.keys(`keystroke "${PASSWORD}"`)
   await sleep(500)
   mac.keys("key code 36")
-  await until(() => !named(mac.words(pid), "Create vault"), 15_000)
-  await sleep(2000)
+  const made = await until(() => !named(mac.words(pid), "Create vault"), 15_000)
+  await until(() => mac.keychain().length > 0, 5000)
+  facts.vaultKey = made === true && mac.keychain().length > 0
   show("vault-made")
   dump("vault", mac.words(pid))
-  facts.keychain = mac.keychain()
-  note("keychain", facts.keychain, "prompts", prompts(events(), at))
+  note("keychain", mac.keychain(), "prompts", prompts(events(), at))
   await quit()
 })
 
@@ -133,16 +135,22 @@ await step("reconnect", async () => {
   let said = ""
   let lost
   let back
+  let server
+  const [panel] = mac.panels()
   while (Date.now() - from < 30_000) {
-    const now = mac.words(pid).filter(reconnecting).map(({ text }) => text).join(" | ")
+    server ??= mac.gateways().some((one) => one.pid !== gateways[0].pid)
+      ? Date.now() - from
+      : undefined
+    const now = [...mac.words(pid), ...mac.words(panel.pid)].filter(reconnecting).map(({ text }) => text).join(" | ")
     if (now !== said) note("the window says", Date.now() - from, now)
     if (now !== "" && lost === undefined) lost = Date.now() - from
     if (now === "" && said !== "") back = Date.now() - from
     if (now !== "") back = undefined
     said = now
     if (back !== undefined && Date.now() - from > back + 4000) break
+    if (lost === undefined && Date.now() - from > 12_000) break
   }
-  facts.reconnect = { lost, back }
+  facts.reconnect = { server, lost, back }
   show("reconnected")
 })
 
@@ -171,15 +179,24 @@ await step("panel", async () => {
   dump("panel", mac.words(pid))
   const allow = named(mac.words(pid), "Allow Screen Recording")
   if (!allow) throw new Error("the panel does not offer Allow Screen Recording")
-  const pressed = Date.now()
+  const settingsUp = (from) =>
+    until(() => events().some(({ at, event, owner }) => at >= from && event === "shown" && owner !== "Window Server"), 3000)
+  let pressed = Date.now()
   mac.click(allow)
+  facts.panel.firstClick = (await settingsUp(pressed)) === true
+  if (!facts.panel.firstClick) {
+    show("first-click")
+    pressed = Date.now()
+    mac.click(allow)
+  }
   await sleep(9000)
   show("drag-card")
   const shown = events().filter(
-    ({ at, event, owner }) => at >= pressed && event === "shown" && /^(Nessa|System Settings|tccd)/.test(owner),
+    ({ at, event, owner }) => at >= pressed && event === "shown" && owner !== "Window Server",
   )
   note("after Allow", shown.map((event) => ({ ...event, after: event.at - pressed })))
-  for (const { pid: one } of [...mac.nessa(), ...mac.panels()]) dump(`card-${one}`, mac.words(one))
+  for (const { pid: one } of [...mac.nessa(), ...mac.panels()])
+    dump(`card-${one}`, mac.words(one).filter(({ depth }) => depth < 12))
   const settings = mac.pid("System Settings")
   const from = Date.now()
   note("moved", mac.sweep(settings, 120, 3000))
@@ -187,8 +204,8 @@ await step("panel", async () => {
   const all = events()
   const leader = all.findLast(({ owner, width }) => owner === "System Settings" && width > 300)
   for (const card of shown.filter(({ owner }) => /^Nessa/.test(owner)))
-    note("following", card, following(all, leader.id, card.id, from, Date.now()))
-  note("moves", all.filter(({ at, event }) => at >= from && event === "moved").length)
+    note("following", card, following(all, leader?.id, card.id, from, Date.now()))
+  note("moves", all.filter(({ at, event }) => at >= from && event === "moved").slice(0, 12))
   show("end")
 })
 
