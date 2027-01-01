@@ -5,7 +5,7 @@ import "./styles.css"
 import { openDesk } from "./desk"
 import { showPage } from "./page"
 
-const WAITS_FOR_THE_PERSON_MS = 3000
+const LOOKS_AGAIN_MS = 3000
 
 const { nessa } = window as Window & { readonly nessa?: NessaPage }
 const main = document.querySelector("main")
@@ -19,10 +19,10 @@ if (main && nessa) {
     setTimeout(
       () =>
         requestAnimationFrame(() => {
-          if (desk.waitsForThePerson()) void desk.load().finally(lookAgain)
+          if (desk.showsNothing()) void desk.load().finally(lookAgain)
           else lookAgain()
         }),
-      WAITS_FOR_THE_PERSON_MS,
+      LOOKS_AGAIN_MS,
     )
   lookAgain()
   const look = () => {

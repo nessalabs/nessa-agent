@@ -129,6 +129,17 @@
   margin: 16px 0 8px;
 }
 
+.settings-plugin-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-plugin-actions:empty {
+  display: none;
+}
+
 .settings-plugin-about {
   margin: 12px 0 0;
   font-size: var(--desktop-text-body);

@@ -86,8 +86,8 @@
   "assets": [
     {
       "path": "index.html",
-      "sizeBytes": 19014,
-      "sha256": "febe0bcf17e365af3ea7a07d3a23907fe6645e272d35a4f59f8f6b9da6c08fcf"
+      "sizeBytes": 18974,
+      "sha256": "c24d57baafa552e1253b99518af0cdca07a51bafb9160d128cb4f549df48e919"
     }
   ]
 }

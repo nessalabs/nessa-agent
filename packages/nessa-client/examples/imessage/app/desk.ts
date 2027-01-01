@@ -130,9 +130,7 @@ export function openDesk(nessa: {
 
   return {
     state: () => state,
-    waitsForThePerson: () =>
-      state.shown.kind === "missing" ||
-      (state.shown.kind === "failed" && state.shown.code === "not_allowed"),
+    showsNothing: () => state.shown.kind === "missing" || state.shown.kind === "failed",
     onChange: (hear: () => void) => {
       hearers.add(hear)
       return () => hearers.delete(hear)

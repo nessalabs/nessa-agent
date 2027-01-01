@@ -529,37 +529,39 @@ function PluginPage({
           <span className="settings-plugin-line">{card.author}</span>
           {app ? <AppStanding app={app} /> : null}
         </div>
-        {app ? <AppRunButton app={app} changes={changes} /> : null}
-        {settledBy?.kind === "tab" ? (
-          <IconButton
-            icon="preferences"
-            label={`Open ${ownerTrail(settledBy.tab)}`}
-            onClick={() => openTab(settledBy.tab)}
-            data-plugin-owner=""
-          />
-        ) : card.offer !== undefined && onAdd ? (
-          <Button
-            size="sm"
-            aria-busy={said?.adding || undefined}
-            disabled={changes.state.running !== undefined && !said?.adding}
-            onClick={(event) => onAdd(card, event.currentTarget)}
-            data-plugin-add=""
-          >
-            {said?.adding ? "Adding…" : "Add"}
-          </Button>
-        ) : null}
-        {card.update && onUpdate ? (
-          <Button
-            size="sm"
-            variant="tinted"
-            aria-busy={said?.adding || undefined}
-            disabled={changes.state.running !== undefined && !said?.adding}
-            onClick={(event) => onUpdate(card, event.currentTarget)}
-            data-plugin-update=""
-          >
-            {said?.adding ? "Updating…" : "Update"}
-          </Button>
-        ) : null}
+        <div className="settings-plugin-actions">
+          {settledBy?.kind === "tab" ? (
+            <IconButton
+              icon="preferences"
+              label={`Open ${ownerTrail(settledBy.tab)}`}
+              onClick={() => openTab(settledBy.tab)}
+              data-plugin-owner=""
+            />
+          ) : card.offer !== undefined && onAdd ? (
+            <Button
+              size="sm"
+              aria-busy={said?.adding || undefined}
+              disabled={changes.state.running !== undefined && !said?.adding}
+              onClick={(event) => onAdd(card, event.currentTarget)}
+              data-plugin-add=""
+            >
+              {said?.adding ? "Adding…" : "Add"}
+            </Button>
+          ) : null}
+          {card.update && onUpdate ? (
+            <Button
+              size="sm"
+              variant="tinted"
+              aria-busy={said?.adding || undefined}
+              disabled={changes.state.running !== undefined && !said?.adding}
+              onClick={(event) => onUpdate(card, event.currentTarget)}
+              data-plugin-update=""
+            >
+              {said?.adding ? "Updating…" : "Update"}
+            </Button>
+          ) : null}
+          {app ? <AppRunButton app={app} changes={changes} /> : null}
+        </div>
       </div>
       <Refusal words={said?.words} />
       {card.update ? (
