@@ -161,13 +161,14 @@ export function partsOf(
   project: Pick<Channel, "id" | "folder" | "places" | "chatFolders">,
 ): readonly ProjectPart[] {
   const own = parseQualifiedId(project.id).gatewayId
+  const folders = project.places?.folders ?? {}
   const others = [
     ...Object.keys(project.places?.on ?? {}),
     ...(project.chatFolders ?? []).map((id) => parseQualifiedId(id).gatewayId),
   ]
   return [...new Set([own, ...others])].map((gatewayId) => {
-    const folder =
-      gatewayId === own ? project.folder : project.places?.folders?.[gatewayId]
+    const elsewhere = Object.hasOwn(folders, gatewayId) ? folders[gatewayId] : undefined
+    const folder = gatewayId === own ? project.folder : elsewhere
     return { gatewayId, ...(folder === undefined ? {} : { folder }) }
   })
 }

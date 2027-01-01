@@ -110,6 +110,11 @@ describe("one project wherever its sessions run", () => {
       { gatewayId: "local", folder: "/code/web" },
       { gatewayId: BOX_GW, folder: "/work/web" },
     ])
+    const named = {
+      id: "proj",
+      places: { home: "proj", on: { constructor: "x" }, folders: { [BOX_GW]: "/work" } },
+    }
+    expect(partsOf(named)).toEqual([{ gatewayId: "local" }, { gatewayId: "constructor" }])
     const moved = { id: "proj", chatFolders: [qualifyEntityId(BOX_GW, "ch_chat")] }
     expect(partsOf(moved)).toEqual([{ gatewayId: "local" }, { gatewayId: BOX_GW }])
   })
