@@ -6,7 +6,7 @@ import { installedAppGrants, type InstalledAppGrants } from "../../../host"
 import { Group, ItemRow, RowAction, Toggle } from "../../settings/ui/settings-controls"
 import { chatsLine, runningChange, type AppChange } from "../model/app-changes"
 import { namedAsk, setupIsLive, unfinishedSetup } from "../model/setup-sheet"
-import { mayHaveSidebarRow } from "../model/app-views"
+import { asksForSidebar, mayHaveSidebarRow } from "../model/app-views"
 import type { AppChangesHeld } from "./use-app-changes"
 
 export function AppRunButton({
@@ -20,7 +20,7 @@ export function AppRunButton({
   const change = runningChange(changes.state, app.pluginId)
   const busy = change === "open" || change === "stop"
   const running = change === "stop" || (change !== "open" && changes.isRunning(app))
-  return (
+  const own = (
     <Button
       size="sm"
       variant={running ? "tinted" : undefined}
@@ -38,6 +38,20 @@ export function AppRunButton({
             ? "Stop"
             : "Open"}
     </Button>
+  )
+  if (!asksForSidebar(app.views)) return own
+  return (
+    <>
+      {running ? own : null}
+      <Button
+        size="sm"
+        disabled={changes.state.running !== undefined && app.mountedSidebar !== true}
+        onClick={() => changes.show(app)}
+        data-installed-app-open={app.pluginId}
+      >
+        Open
+      </Button>
+    </>
   )
 }
 

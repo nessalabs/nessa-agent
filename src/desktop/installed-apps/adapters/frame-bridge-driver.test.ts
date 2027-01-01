@@ -194,6 +194,22 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
     expect(JSON.stringify(posted)).not.toContain(SECRET)
   })
 
+  it("[PAGECLIENT-003|test|all-off-is-not-allowed] tells a page whose every permission is off that it is not allowed, and opens once one is on", async () => {
+    let on = false
+    const { sessions } = world(async () => {
+      if (!on) throw new NessaRpcError("plugin_requests_nothing", "nothing is on")
+      return { credential: SECRET }
+    })
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "messages.getAccess", params: {} })
+    await settle()
+    expect(JSON.stringify(posted)).toContain('"not_allowed"')
+    on = true
+    bridge.heard({ id: 2, method: "messages.getAccess", params: {} })
+    await settle()
+    expect(posted[1]).toMatchObject({ id: 2, result: { method: "messages.getAccess" } })
+  })
+
   it("shares one credential between two frames of the same app", async () => {
     const { sessions, issueCredential, clients } = world()
     const one = frame(sessions, "a")

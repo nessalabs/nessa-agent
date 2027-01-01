@@ -10,7 +10,12 @@ export type ShareEvent =
   | { readonly type: "want"; readonly holder: string }
   | { readonly type: "release"; readonly holder: string }
   | { readonly type: "opened"; readonly epoch: number }
-  | { readonly type: "refused"; readonly epoch: number; readonly ended: boolean }
+  | {
+      readonly type: "refused"
+      readonly epoch: number
+      readonly ended: boolean
+      readonly allowsNothing?: boolean
+    }
   | { readonly type: "dropped"; readonly epoch: number }
   | { readonly type: "closed"; readonly epoch: number; readonly revoked: boolean }
 
@@ -21,6 +26,7 @@ export type ShareNews =
       readonly type: "sessionRefused"
       readonly ended: boolean
       readonly revoked: boolean
+      readonly allowsNothing?: boolean
     }
   | {
       readonly type: "sessionClosed"
@@ -37,6 +43,10 @@ export const unsharedSession: ShareState = { phase: "none", epoch: 0, holders: [
 
 export function issueEnds(code: string | undefined): boolean {
   return code === "plugin_not_installed"
+}
+
+export function issueAllowsNothing(code: string | undefined): boolean {
+  return code === "plugin_requests_nothing"
 }
 
 function tellAll(holders: readonly string[], news: ShareNews): ShareEffect[] {
@@ -91,6 +101,7 @@ export function shareStep(
           type: "sessionRefused",
           ended: event.ended,
           revoked: false,
+          ...(event.allowsNothing ? { allowsNothing: true } : {}),
         }),
       ]
     }
