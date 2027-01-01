@@ -1294,6 +1294,9 @@ button.defs-tr:hover,
   white-space: nowrap;
 }
 
+.defs-has:focus {
+  outline: none;
+}
 .defs-has h3 {
   margin: 24px 2px 10px;
   font-size: 13px;

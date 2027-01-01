@@ -244,6 +244,20 @@ it("spec_defspage_008_giving_a_skill_makes_a_version_that_is_in_use_at_once", as
   button("Remove Read crash logs")
 })
 
+it("spec_defspage_008_the_button_of_a_skill_that_moved_keeps_the_focus", async () => {
+  await open("some")
+  await press("Bug hunter")
+  await press("Add")
+  for (const [now, then] of [
+    ["Add", "Remove"],
+    ["Remove", "Add"],
+  ]) {
+    button(`${now} Read crash logs`).focus()
+    await press(`${now} Read crash logs`)
+    expect(document.activeElement).toBe(button(`${then} Read crash logs`))
+  }
+})
+
 it("spec_defspage_001_a_list_that_can_not_be_read_offers_to_try_again", async () => {
   await open("failed")
   expect(shows("Agents and skills could not be read.")).toBe(true)
