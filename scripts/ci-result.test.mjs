@@ -25,6 +25,7 @@ const REQUIRED = [
   "linux-desktop",
   "linux-tests",
   "live-world",
+  "macos-rust-tests",
   "macos-tests",
   "sdk-domain-coverage",
   "state-models",
@@ -41,6 +42,7 @@ const compileJobs = {
   "live-world": "success",
   "linux-tests": "success",
   "macos-tests": "success",
+  "macos-rust-tests": "success",
   "windows-compile": "success",
   evals: "success",
   "linux-desktop": "success",
@@ -328,10 +330,7 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
     )
     assert.equal(serverCommand[3], undefined)
     assert.equal(serverCommand[4], "CRATES")
-    assert.equal(
-      localCommand[3],
-      "${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}",
-    )
+    assert.equal(localCommand[3], undefined)
     assert.equal(localCommand[4], "CRATES")
     assert.ok(
       local.includes(
@@ -385,7 +384,7 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       local,
       /if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: pnpm build\n(?:\s+#.*\n)*\s+- name: [^\n]+\n\s+if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: cargo check -p nessa-app --release --all-targets\n/,
     )
-    assert.equal(checkout.match(/runs-on: macos-latest/g), null)
+    assert.equal(checkout.match(/runs-on: macos-latest/g)?.length, 1)
     for (const block of [local, server])
       assert.match(
         block,
@@ -514,6 +513,7 @@ test("a merge queue entry passes with only the long suites and the platform legs
     "evals",
     "linux-desktop",
     "local-auth",
+    "macos-rust-tests",
     "sdk-domain-coverage",
     "windows-server-tests",
   ])
@@ -587,6 +587,7 @@ test("a main run that a newer main commit replaced plans nothing and still repor
     "live-world": skipped,
     "linux-tests": skipped,
     "macos-tests": skipped,
+    "macos-rust-tests": skipped,
     "windows-compile": skipped,
     evals: skipped,
     "local-auth": skipped,
@@ -609,4 +610,26 @@ test("a release is tagged only from a main run that compiled the commit", () => 
     workflow,
     /select\(\.name == "gateway-contract" and \.conclusion == "success"\)\] \| length'\)"\r?\n\s+if \[ "\$checked" = 0 \]; then[\s\S]*?exit 0\r?\n\s+fi\r?\n\s+version=/,
   )
+})
+
+test("the macOS Rust tests run in halves that together are the whole suite", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
+  )
+  const { text } = jobBlocks(workflow).find((block) => block.id === "macos-rust-tests")
+  const parts = text.match(/^ {8}part: \[([^\]]+)\]/m)[1].split(",")
+  assert.deepEqual(parts.map(Number), [1, 2])
+  assert.match(
+    text,
+    new RegExp(
+      `cargo nextest run --profile ci --partition "count:\\$\\{\\{ matrix\\.part \\}\\}/${parts.length}" CRATES`,
+    ),
+  )
+  assert.match(text, /^ {6}fail-fast: false\r?$/m)
+  assert.match(
+    text,
+    /if: \$\{\{ !cancelled\(\) && matrix\.part == 1 \}\}\r?\n {8}run: [^\n]*cargo test --doc CRATES/,
+  )
+  assert.match(text, /cache-on-failure: false/)
 })

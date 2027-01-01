@@ -143,10 +143,10 @@ function assertCoverageJobSplit(desktop, localAuth, coverage, workflow) {
   assert.match(coverage, /prefix-key: sdk-domain-coverage/)
   assert.doesNotMatch(coverage, /prepare\.mjs|desktop:smoke/)
   const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
-  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@[0-9a-f]{40}\b/g)?.length, 7)
+  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@[0-9a-f]{40}\b/g)?.length, 8)
   assert.equal(
     workflow.match(/github\.event\.inputs\.rust-cache != 'cold'/g)?.length,
-    7,
+    8,
     "a cold measurement skips the cache and nothing else",
   )
   assert.equal(
@@ -648,6 +648,7 @@ test("apt installs and every CI job are bounded", () => {
       "local-auth": 140,
       "linux-tests": 140,
       "macos-tests": 140,
+      "macos-rust-tests": 115,
       "windows-server-tests": 95,
       "windows-compile": 60,
       "sdk-domain-coverage": 60,
