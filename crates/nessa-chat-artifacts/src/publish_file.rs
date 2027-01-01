@@ -13,7 +13,10 @@ use nessa_artifacts::{
     },
     domain::{Refusal, WholeWriter},
 };
-use nessa_chat_ports::{media_type_for, ChatFolder, ChatPortError, FileChunks, FolderFileRefusal};
+use nessa_chat_ports::{
+    artifact_kind, media_type_for, ArtifactKind, ChatFolder, ChatPortError, FileChunks,
+    FolderFileRefusal,
+};
 use nessa_docs::application::{NewText, Save};
 use sha2::{Digest, Sha256};
 use std::time::Duration;
@@ -56,6 +59,7 @@ pub enum PublishFileError {
     NotFound,
     Stale,
     ReplaceRequired,
+    NameOfInvestigation,
     NotADocument,
     Quota,
     Unavailable,
@@ -80,6 +84,7 @@ impl PublishFileError {
             Self::NotFound => "artifact_not_found",
             Self::Stale => "stale_version",
             Self::ReplaceRequired => "replace_required",
+            Self::NameOfInvestigation => "name_of_investigation",
             Self::NotADocument => "not_a_document",
             Self::Quota => "quota",
             Self::CommentTargetGone => "comment_target_gone",
@@ -255,6 +260,26 @@ impl ChatArtifacts {
         .map_err(|_| PublishFileError::Port(ChatPortError::InvalidInput))
     }
 
+    async fn refuse_over_investigation(
+        &self,
+        source: &ChatAgentSource,
+        name: &ArtifactName,
+    ) -> Result<(), PublishFileError> {
+        let linked = self
+            .linked(&source.conversation)
+            .await
+            .map_err(PublishFileError::of_port)?;
+        let is_one = linked.iter().any(|entry| {
+            let media_type = entry.artifact.newest.file.media_type();
+            &entry.artifact.name == name
+                && artifact_kind(media_type.as_str()) == ArtifactKind::Investigation
+        });
+        match is_one {
+            true => Err(PublishFileError::NameOfInvestigation),
+            false => Ok(()),
+        }
+    }
+
     async fn published_before(
         &self,
         written: Written,
@@ -388,11 +413,7 @@ impl ChatArtifacts {
                 return self.published_before(written).await;
             }
         }
-        let _room = self
-            .inner
-            .publishes
-            .try_acquire()
-            .map_err(|_| PublishFileError::Busy)?;
+        let _room = self.reading_room().ok_or(PublishFileError::Busy)?;
         let file = files
             .open(&folder, path)
             .await
@@ -434,6 +455,7 @@ impl ChatArtifacts {
                     None => ArtifactName::new(file.name.clone())
                         .map_err(|_| PublishFileError::InvalidName)?,
                 };
+                self.refuse_over_investigation(&source, &name).await?;
                 (name, None, VersionAsk::Publish)
             }
             Some(over) => {

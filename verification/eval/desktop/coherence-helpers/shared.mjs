@@ -427,6 +427,12 @@ const openDashboardChat = async (page) => {
   await page.locator("[data-dashboard]").waitFor()
 }
 
+const openInvestigationChat = async (page) => {
+  await switchTo(page, "Why three checks fail on main")
+  await page.locator('[data-artifact-chip$=".investigation.json"]').first().click()
+  await page.locator("[data-investigation]").waitFor()
+}
+
 const artifactSources = [
   ARTIFACTS,
   "src/desktop/workspace/ui/chat-views/",
@@ -1347,6 +1353,7 @@ export {
   openLibraryTab,
   openArtifactChat,
   openDashboardChat,
+  openInvestigationChat,
   artifactSources,
   liveDocumentSources,
   TOASTS,

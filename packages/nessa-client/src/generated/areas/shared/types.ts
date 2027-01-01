@@ -200,6 +200,7 @@ export const ArtifactKind = {
   Document: "document",
   Page: "page",
   Dashboard: "dashboard",
+  Investigation: "investigation",
   Text: "text",
   Word: "word",
   Spreadsheet: "spreadsheet",

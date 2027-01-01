@@ -76,7 +76,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   ArtifactId:
     '{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"}',
   ArtifactKind:
-    '{"type":["string"],"enum":["document","page","dashboard","text","word","spreadsheet","slides","pdf","image","video","audio","code","data","archive","other"]}',
+    '{"type":["string"],"enum":["document","page","dashboard","investigation","text","word","spreadsheet","slides","pdf","image","video","audio","code","data","archive","other"]}',
   ArtifactPlace:
     '{"type":["object"],"additionalProperties":false,"properties":{"folderId":{"$ref":"ArtifactFolderId"},"projectId":{"type":["string"],"minLength":13,"maxLength":13,"pattern":"^ch_[a-z2-7]{10}$"}},"required":[]}',
   ArtifactSource:

@@ -29,7 +29,7 @@ export function artifactHeldBy(holder: string): ArtifactKey | undefined {
   return { gatewayId, artifactId, ...(sessionId ? { sessionId } : {}) }
 }
 
-export type ArtifactKind = "document" | "page" | "dashboard" | "file"
+export type ArtifactKind = "document" | "page" | "dashboard" | "investigation" | "file"
 
 export interface ArtifactAuthor {
   readonly kind: "person" | "agent"
@@ -188,6 +188,7 @@ export function artifactKindOf(file: {
   if (type === "text/markdown") return "document"
   if (type === "text/html" || type === "application/xhtml+xml") return "page"
   if (type === "application/vnd.nessa.dashboard+json") return "dashboard"
+  if (type === "application/vnd.nessa.investigation+json") return "investigation"
   return "file"
 }
 
@@ -198,7 +199,7 @@ export interface ArtifactAsk {
   readonly commentId?: string
 }
 
-const extensions = /(\.dashboard\.json|\.[^.]+)$/i
+const extensions = /(\.(?:dashboard|investigation)\.json|\.[^.]+)$/i
 
 export function artifactNameParts(name: string): {
   readonly stem: string

@@ -2,6 +2,7 @@ export const libraryKinds = [
   "document",
   "page",
   "dashboard",
+  "investigation",
   "text",
   "word",
   "spreadsheet",

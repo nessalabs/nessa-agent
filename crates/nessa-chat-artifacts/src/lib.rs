@@ -9,11 +9,13 @@ mod artifact_readers;
 mod artifact_reads;
 pub mod artifact_wire;
 mod artifacts;
+pub mod investigation;
 mod kept_pages;
 mod library_places;
 pub mod library_wire;
 mod live_documents;
 mod publish_file;
+mod show_investigation;
 
 pub use artifact_changes::{ArtifactChatRow, ArtifactChatsPage, ARTIFACT_CHATS_PAGE};
 pub use artifact_comments::{
@@ -42,6 +44,10 @@ pub use publish_file::{
     PUBLISH_READ,
 };
 
+pub use show_investigation::{
+    InvestigationError, InvestigationTarget, INVESTIGATION_READ, MAX_FILES_LOOKED_UP,
+};
+
 use nessa_agent_ports::agent_execution::sessions::LeaseWrite;
 use nessa_artifacts::application::ArtifactStore;
 use nessa_chat_ports::{LeaseWriteWork, WritingApp};
@@ -51,7 +57,7 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
-use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard, Semaphore};
+use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard, Semaphore, SemaphorePermit};
 
 pub(crate) struct BoundArtifacts {
     pub(crate) store: ArtifactStore,
@@ -136,6 +142,10 @@ impl ChatArtifacts {
             surface_id: nessa_artifacts::domain::CommentAuthor::app_surface(&app.app),
             ..caller.clone()
         }
+    }
+
+    pub(crate) fn reading_room(&self) -> Option<SemaphorePermit<'_>> {
+        self.inner.publishes.try_acquire().ok()
     }
 
     pub(crate) async fn lock_publish(&self, conversation: &ConversationId) -> OwnedMutexGuard<()> {

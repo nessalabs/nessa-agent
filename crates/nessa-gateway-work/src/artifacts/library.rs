@@ -209,6 +209,7 @@ fn domain_kind(kind: ArtifactKind) -> Kind {
         ArtifactKind::Document => Kind::Document,
         ArtifactKind::Page => Kind::Page,
         ArtifactKind::Dashboard => Kind::Dashboard,
+        ArtifactKind::Investigation => Kind::Investigation,
         ArtifactKind::Text => Kind::Text,
         ArtifactKind::Word => Kind::Word,
         ArtifactKind::Spreadsheet => Kind::Spreadsheet,

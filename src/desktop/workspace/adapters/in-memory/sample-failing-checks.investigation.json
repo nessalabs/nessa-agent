@@ -1,0 +1,212 @@
+{
+  "format": "nessa.investigation/1",
+  "question": "Why do three checks fail on main since this morning?",
+  "state": "found",
+  "answer": "The made-up projects in three checks lack a field that is now required",
+  "summary": "A change this morning made the field ownBranches required on every project. Three checks make up their own projects and were never given it, so the app refuses the whole list and shows no project at all.",
+  "since": "06:36 today",
+  "history": {
+    "title": "On main, newest on the right",
+    "rows": [
+      {
+        "name": "Place a project",
+        "cells": [
+          { "went": "ok", "label": "1:02 AM: passed" },
+          { "went": "ok", "label": "2:15 AM: passed" },
+          { "went": "none", "label": "3:40 AM: could not start" },
+          { "went": "ok", "label": "4:30 AM: passed" },
+          {
+            "went": "bad",
+            "label": "6:36 AM: failed, the list of projects stayed empty"
+          },
+          {
+            "went": "bad",
+            "label": "7:10 AM: failed, the list of projects stayed empty"
+          },
+          {
+            "went": "bad",
+            "label": "8:24 AM: failed, the list of projects stayed empty"
+          },
+          { "went": "bad", "label": "9:05 AM: failed, the list of projects stayed empty" }
+        ]
+      },
+      {
+        "name": "Add a computer",
+        "cells": [
+          { "went": "ok", "label": "1:02 AM: passed" },
+          { "went": "ok", "label": "2:15 AM: passed" },
+          { "went": "none", "label": "3:40 AM: could not start" },
+          { "went": "ok", "label": "4:30 AM: passed" },
+          {
+            "went": "bad",
+            "label": "6:36 AM: failed, waited for a project for 30 seconds"
+          },
+          {
+            "went": "bad",
+            "label": "7:10 AM: failed, waited for a project for 30 seconds"
+          },
+          {
+            "went": "bad",
+            "label": "8:24 AM: failed, waited for a project for 30 seconds"
+          },
+          {
+            "went": "bad",
+            "label": "9:05 AM: failed, waited for a project for 30 seconds"
+          }
+        ]
+      },
+      {
+        "name": "Open a terminal",
+        "cells": [
+          { "went": "ok", "label": "1:02 AM: passed" },
+          { "went": "bad", "label": "2:15 AM: failed, the terminal took too long" },
+          { "went": "none", "label": "3:40 AM: could not start" },
+          { "went": "ok", "label": "4:30 AM: passed" },
+          {
+            "went": "bad",
+            "label": "6:36 AM: failed, waited for a project for 30 seconds"
+          },
+          {
+            "went": "bad",
+            "label": "7:10 AM: failed, waited for a project for 30 seconds"
+          },
+          {
+            "went": "bad",
+            "label": "8:24 AM: failed, waited for a project for 30 seconds"
+          },
+          {
+            "went": "bad",
+            "label": "9:05 AM: failed, waited for a project for 30 seconds"
+          }
+        ]
+      }
+    ]
+  },
+  "claims": [
+    {
+      "id": "empty",
+      "say": "In all three checks the list of projects stays empty.",
+      "becauseOf": ["refused"],
+      "tie": "read",
+      "tieNote": "The list is drawn only once the whole answer was read.",
+      "evidence": [
+        {
+          "kind": "quote",
+          "text": "timed out waiting for a project to show",
+          "path": "logs/place-a-project.log",
+          "shows": "The check gave up after 30 seconds.",
+          "lookedUp": {
+            "lines": 412,
+            "found": {
+              "line": 388,
+              "times": 1,
+              "before": [
+                "06:36:12 window ready in 1.9 s",
+                "06:36:12 waiting for [data-project-row]"
+              ],
+              "hit": "06:36:42 error: timed out waiting for a project to show",
+              "after": ["06:36:42 closing the window", "06:36:43 1 failed, 0 passed"]
+            }
+          }
+        },
+        { "kind": "said", "text": "The same line is in 12 of the 12 runs since 06:36." }
+      ]
+    },
+    {
+      "id": "refused",
+      "say": "The app refuses the list, because one field is missing.",
+      "becauseOf": ["required", "never-given"],
+      "tie": "tested",
+      "tieNote": "with the field added, the list shows and all three checks pass.",
+      "evidence": [
+        {
+          "kind": "quote",
+          "text": "projects[0]: missing field ownBranches",
+          "path": "logs/place-a-project.log",
+          "shows": "The app says which field it missed.",
+          "lookedUp": {
+            "lines": 412,
+            "found": {
+              "line": 371,
+              "times": 3,
+              "before": ["06:36:11 GET projects 200", "06:36:11 reading 2 projects"],
+              "hit": "06:36:11 warn: could not read the answer: projects[0]: missing field ownBranches",
+              "after": ["06:36:12 window ready in 1.9 s"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "required",
+      "say": "This morning’s change made ownBranches required.",
+      "evidence": [
+        {
+          "kind": "quote",
+          "text": "ownBranches: boolean",
+          "path": "src/projects/project.ts",
+          "lookedUp": {
+            "lines": 64,
+            "found": {
+              "line": 18,
+              "times": 1,
+              "before": ["  readonly name: string", "  readonly folder: string"],
+              "hit": "  readonly ownBranches: boolean",
+              "after": ["  readonly createdAt: number", "}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "never-given",
+      "say": "The made-up projects in the three checks don’t have it.",
+      "evidence": [
+        {
+          "kind": "absent",
+          "text": "ownBranches",
+          "path": "checks/made-up-projects.ts",
+          "lookedUp": { "lines": 146 }
+        }
+      ]
+    }
+  ],
+  "ruledOut": [
+    {
+      "say": "A slow machine",
+      "why": "The checks wait 30 seconds, and the app was ready after 1.9 seconds.",
+      "evidence": []
+    }
+  ],
+  "notSeen": [
+    {
+      "what": "The run at 3:40 AM",
+      "why": "not_kept",
+      "matters": "It never started, so it says nothing either way."
+    }
+  ],
+  "looseEnds": ["“Open a terminal” also failed once at 2:15 AM, before the change."],
+  "next": {
+    "do": "Add ownBranches to the made-up projects, and run the three checks again.",
+    "touches": "tests"
+  },
+  "tried": {
+    "say": "With the field added in a copy of the code, all three checks passed three times.",
+    "held": true
+  },
+  "secondLook": {
+    "corrections": [
+      {
+        "before": "The same line is in every run today.",
+        "why": "The runs before 06:36 don’t have it. It is in the 12 runs since then.",
+        "claim": "empty"
+      }
+    ]
+  },
+  "improve": [
+    {
+      "say": "Make up projects in one shared place, so a new field is missing once and not three times.",
+      "helps": "everywhere"
+    }
+  ]
+}
