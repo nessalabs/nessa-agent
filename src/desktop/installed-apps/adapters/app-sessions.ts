@@ -10,6 +10,7 @@ import {
   type LiveFeeds,
 } from "@nessa/client/internal"
 import {
+  issueAllowsNothing,
   issueEnds,
   shareStep,
   unsharedSession,
@@ -131,6 +132,7 @@ export function appSessions({
                 type: "refused",
                 epoch: effect.epoch,
                 ended: issueEnds(refusalCode(cause)),
+                allowsNothing: issueAllowsNothing(refusalCode(cause)),
               }),
           )
       } else if (effect.kind === "close") {

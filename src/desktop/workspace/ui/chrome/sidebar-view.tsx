@@ -45,6 +45,7 @@ import { appName } from "../../../installed-apps/model/app-name"
 export function useSidebarViewState(
   dockPanel: () => void,
   libraryPlace?: (at?: LibraryOpening) => void,
+  appPlace?: (appId: string) => void,
 ): SidebarView {
   const [state, dispatchView] = useReducer(nextSidebarView, initialSidebarView)
   const store = useWorkspaceStore()
@@ -55,7 +56,9 @@ export function useSidebarViewState(
       const elsewhere =
         libraryPlace !== undefined && asked.type === "showLibrary"
           ? () => libraryPlace(asked.at)
-          : null
+          : appPlace !== undefined && asked.type === "showApp"
+            ? () => appPlace(asked.appId)
+            : null
       const event: SidebarViewEvent = elsewhere ? { type: "workspaceMoved" } : asked
       const next = nextSidebarView(sent.current, event)
       if (
@@ -68,7 +71,7 @@ export function useSidebarViewState(
       dispatchView(event)
       elsewhere?.()
     },
-    [dockPanel, libraryPlace],
+    [dockPanel, libraryPlace, appPlace],
   )
   useEffect(() => {
     if (!places) return
@@ -97,10 +100,14 @@ export function useSidebarViewState(
     const stopLibrary = desktopEventBus.on("open-library", (at) => {
       dispatch({ type: "showLibrary", at: { ...at } })
     })
+    const stopApp = desktopEventBus.on("open-app", (appId) => {
+      dispatch({ type: "showApp", appId })
+    })
     return () => {
       stopWorkspace()
       stopPlace()
       stopLibrary()
+      stopApp()
     }
   }, [dispatch])
   return useMemo(() => ({ state, dispatch }), [state, dispatch])
