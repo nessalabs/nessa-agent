@@ -151,7 +151,7 @@ function pickOn(step: Picking, event: StepEvent): StepTurn {
               saved: event.told.value.items,
               locked: event.told.value.vaultLocked,
             }
-          : { at: "picking", attempt, text, word, locked: false, why: event.told.why },
+          : { ...step, why: event.told.why },
       }
     case "picked":
       return {
@@ -213,7 +213,10 @@ function draftOn(
 ): StepTurn {
   if (step.at === "closed") {
     const { attempt, passed } = step
-    if (!word) return passed === undefined ? stay(step) : stay({ at: "closed", attempt })
+    if (!word)
+      return passed === undefined || text[passed] === "@"
+        ? stay(step)
+        : stay({ at: "closed", attempt })
     if (word.from === passed) return stay(step)
     return {
       step: { at: "picking", attempt, text, word, locked: false },

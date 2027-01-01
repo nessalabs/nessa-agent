@@ -1,5 +1,5 @@
 import { atWordTyped } from "../../model/at-word"
-import type { SavedSecrets, SecretsGateway } from "../model/named-secrets"
+import type { NamedSecretsGateway } from "./key-names"
 import { findSecrets } from "../model/find-secrets"
 import { namesWrittenIn, withKeysNamed } from "../model/named-text"
 import {
@@ -14,7 +14,7 @@ type Send = Extract<StepEffect, { type: "send" }>
 type Keep = Extract<StepEffect, { type: "keep" }>
 
 export interface StepPorts {
-  readonly gateway: Pick<SecretsGateway, "list" | "keep" | "lend">
+  readonly gateway: Pick<NamedSecretsGateway, "known" | "list" | "keep" | "lend">
   readonly sessionId: string
   readonly unlock: () => Promise<boolean>
   readonly draftText: () => string
@@ -25,7 +25,6 @@ export interface StepPorts {
 export class SecretStepRun {
   private step: SecretStep = closedStep
   private seen: string | undefined
-  private known: SavedSecrets | undefined
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly ports: StepPorts) {}
@@ -87,12 +86,10 @@ export class SecretStepRun {
   }
 
   private list(attempt: number) {
-    if (this.known)
-      this.tell({ type: "listed", attempt, told: { ok: true, value: this.known } })
-    void this.ports.gateway.list().then((told) => {
-      if (told.ok) this.known = told.value
-      this.tell({ type: "listed", attempt, told })
-    })
+    const { gateway } = this.ports
+    const known = gateway.known()
+    if (known) this.tell({ type: "listed", attempt, told: { ok: true, value: known } })
+    void gateway.list().then((told) => this.tell({ type: "listed", attempt, told }))
   }
 
   private sendAs({ was }: Send, text: string) {

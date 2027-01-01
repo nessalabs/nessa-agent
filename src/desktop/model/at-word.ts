@@ -1,4 +1,4 @@
-import { fuzzy } from "./fuzzy"
+import { fuzzy, type FuzzyMatch } from "./fuzzy"
 
 export interface AtWord {
   readonly from: number
@@ -21,7 +21,11 @@ export function atWordTyped(before: string, text: string): AtWord | undefined {
   while (from > 0 && /\S/.test(text[from - 1])) from--
   let to = caret
   while (to < text.length && /\S/.test(text[to])) to++
-  return text[from] === "@" ? { from, to, query: text.slice(from + 1, to) } : undefined
+  const wasThere = same > from
+  const isWritten = wasThere || text.slice(same, caret) === "@"
+  return isWritten && text[from] === "@"
+    ? { from, to, query: text.slice(from + 1, to) }
+    : undefined
 }
 
 export function withAtWordAs(text: string, { from, to }: AtWord, words: string): string {
@@ -34,11 +38,14 @@ export interface AtChoice {
   readonly kind: string
 }
 
-function scoreFromAWordStart(query: string, label: string): number | undefined {
-  let best: number | undefined
+export type Fitting<Choice> = Choice & { readonly hits: readonly number[] }
+
+function fromAWordStart(query: string, label: string): FuzzyMatch | undefined {
+  let best: FuzzyMatch | undefined
   for (const { index } of label.matchAll(/(?<![\p{L}\p{N}])[\p{L}\p{N}]/gu)) {
     const match = fuzzy(query, label.slice(index))
-    if (match?.hits[0] === 0) best = Math.max(best ?? match.score, match.score)
+    if (match?.hits[0] === 0 && (!best || match.score > best.score))
+      best = { score: match.score, hits: match.hits.map((hit) => hit + index) }
   }
   return best
 }
@@ -46,15 +53,19 @@ function scoreFromAWordStart(query: string, label: string): number | undefined {
 export function choicesFor<Choice extends AtChoice>(
   query: string,
   choices: readonly Choice[],
-): readonly Choice[] {
-  if (query === "") return choices
-  const byLabel: { readonly choice: Choice; readonly score: number }[] = []
-  const byKind: Choice[] = []
+): readonly Fitting<Choice>[] {
+  const plain = (choice: Choice) => ({ ...choice, hits: [] })
+  if (query === "") return choices.map(plain)
+  const byLabel: { readonly choice: Choice; readonly match: FuzzyMatch }[] = []
+  const byKind: Fitting<Choice>[] = []
   for (const choice of choices) {
-    const score = scoreFromAWordStart(query, choice.label)
-    if (score !== undefined) byLabel.push({ choice, score })
-    else if (scoreFromAWordStart(query, choice.kind) !== undefined) byKind.push(choice)
+    const match = fromAWordStart(query, choice.label)
+    if (match) byLabel.push({ choice, match })
+    else if (fromAWordStart(query, choice.kind)) byKind.push(plain(choice))
   }
-  byLabel.sort((one, other) => other.score - one.score)
-  return [...byLabel.map(({ choice }) => choice), ...byKind]
+  byLabel.sort((one, other) => other.match.score - one.match.score)
+  return [
+    ...byLabel.map(({ choice, match }) => ({ ...choice, hits: match.hits })),
+    ...byKind,
+  ]
 }

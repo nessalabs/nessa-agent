@@ -37,6 +37,8 @@ it("[NAMEDSECRET-015|test|escape-leaves-the-word] until another word is written"
   expect(after(...left, typed("use @va here", "va")).step.at).toBe("closed")
   const leftTheForm = [open, { type: "new-key" }, { type: "back" }] as const
   expect(after(...leftTheForm, typed("use @va here", "va")).step.at).toBe("closed")
+  const spaced: StepEvent = { type: "draft", text: "use @v  here" }
+  expect(after(...left, spaced, typed("use @v here", "v")).step.at).toBe("closed")
   expect(after(...left, { type: "draft", text: "use  here" }, open).step.at).toBe(
     "picking",
   )
@@ -60,6 +62,15 @@ it("[NAMEDSECRET-013|test|picked] puts the name where the word stood", () => {
     was: text,
     text: "use $GROQ_API_KEY here",
   })
+})
+
+it("[NAMEDSECRET-015|test|known-keys-at-once] keeps them when the newest can't be had", () => {
+  const { step } = after(
+    open,
+    { type: "listed", attempt: 0, told: { ok: true, value: saved } },
+    { type: "listed", attempt: 0, told: { ok: false, why: "unanswered" } },
+  )
+  expect(step).toMatchObject({ at: "picking", saved: saved.items, why: "unanswered" })
 })
 
 it("[NAMEDSECRET-013|test|a-new-key] is named by what it is and kept first", () => {

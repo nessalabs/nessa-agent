@@ -19,6 +19,17 @@ describe("the @ word being written", () => {
     expect(atWordTyped("@v too", "@v tool")).toBeUndefined()
   })
 
+  it("[NAMEDSECRET-015|test|only-when-written] is not one that came with other text", () => {
+    expect(atWordTyped("", "ask @openai")).toBeUndefined()
+    expect(atWordTyped("", "@openai")).toBeUndefined()
+    expect(atWordTyped("ask @openai", "ask @openaik")?.query).toBe("openaik")
+  })
+
+  it("[NAMEDSECRET-015|test|only-when-written] is not one that only moved", () => {
+    expect(atWordTyped("fix @openai", "@openai")).toBeUndefined()
+    expect(atWordTyped("a @openai", "a  @openai")).toBeUndefined()
+  })
+
   it("[NAMEDSECRET-015|test|opens-on-the-sign] is not an address", () => {
     expect(atWordTyped("me", "me@")).toBeUndefined()
     expect(atWordTyped("me@vault.co", "me@vault.com")).toBeUndefined()
@@ -56,5 +67,14 @@ describe("what fits", () => {
   it("[NAMEDSECRET-015|test|narrows-as-typed] puts a name that fits before its kind", () => {
     expect(fits("v")[0]).toBe("VERCEL_TOKEN")
     expect(fits("v")).toHaveLength(4)
+  })
+
+  it("[NAMEDSECRET-015|test|narrows-as-typed] tells which letters fit", () => {
+    expect(choicesFor("key", choices).map(({ hits }) => hits)).toEqual([
+      [11, 12, 13],
+      [5, 6, 7],
+      [11, 12, 13],
+    ])
+    expect(choicesFor("vault", choices)[0].hits).toEqual([])
   })
 })

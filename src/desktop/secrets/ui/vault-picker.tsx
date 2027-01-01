@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react"
-import { choicesFor, type AtChoice } from "../../model/at-word"
+import { choicesFor, type AtChoice, type Fitting } from "../../model/at-word"
 import { composerFieldSelector } from "../../model/composer-field"
+import { Highlight } from "../../ui/highlight"
 import { savedSecretDetail } from "../model/named-secrets"
 import type { Picking, StepEvent } from "../model/secret-step"
 import { problemWords } from "../model/secret-words"
@@ -15,7 +16,7 @@ interface Choice extends AtChoice {
 
 const vault = "Vault"
 
-function choicesOf({ word, saved = [], locked }: Picking): readonly Choice[] {
+function choicesOf({ word, saved = [], locked }: Picking): readonly Fitting<Choice>[] {
   return choicesFor(word.query, [
     ...saved.map((secret) => ({
       id: `key:${secret.name}`,
@@ -99,7 +100,7 @@ export function VaultPicker({
   return (
     <div ref={box} className="secret-step" data-secret-step="picking">
       <ul className="secret-pick-list" role="listbox" aria-label="Options">
-        {choices.map(({ id, name, label, detail, event }, nth) => (
+        {choices.map(({ id, name, label, detail, event, hits }, nth) => (
           <li
             key={id}
             id={`${ids}-${nth}`}
@@ -111,7 +112,9 @@ export function VaultPicker({
             onMouseDown={(press) => press.preventDefault()}
             onClick={() => tell(event)}
           >
-            <span className={name ? "secret-pick-name" : undefined}>{label}</span>
+            <span className={name ? "secret-pick-name" : undefined}>
+              <Highlight text={label} hits={hits} />
+            </span>
             {detail ? <span className="secret-step-note">{detail}</span> : null}
           </li>
         ))}
