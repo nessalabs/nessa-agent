@@ -133,6 +133,7 @@ function BrowserSession({
                   attachmentResources={scope.dependencies.attachments}
                   canChoosePaths={scope.dependencies.canChoosePaths}
                   digest={scope.dependencies.digest}
+                  storage={window.localStorage}
                   followConversationChoices={scope.dependencies.followConversationChoices}
                   onSignOut={onDisconnect}
                   sessionError={error}

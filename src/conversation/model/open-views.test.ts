@@ -81,7 +81,12 @@ describe("open views", () => {
     expect(back(view("other", {}))).toBe(true)
     expect(back(view("card", { version: "2.0" }))).toBe(true)
     expect(back(timer("tea", { state: "paused" }))).toBe(false)
-    expect(back(timer("tea", { state: "finished" }))).toBe(true)
+    const rang = timer("tea", { state: "finished", revision: 2 })
+    expect(back(rang)).toBe(true)
+    hidden.push(pillMark(rang))
+    expect(back(rang)).toBe(false)
+    expect(back(timer("tea", { state: "running", revision: 3 }))).toBe(false)
+    expect(back(timer("tea", { state: "finished", revision: 3 }))).toBe(true)
   })
 
   it("[CHATVIEW-046|test|stays-hidden] only the last 200 hidden pills are kept", () => {

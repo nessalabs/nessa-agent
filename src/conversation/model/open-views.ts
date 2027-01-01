@@ -11,7 +11,7 @@ export function waitsForPerson(view: AgentView, nowMs: number): boolean {
 }
 
 export function pillMark({ viewId, version, clock }: AgentView): string {
-  return `${viewId} ${version}${clock?.state === "finished" ? " rang" : ""}`
+  return `${viewId} ${version}${clock?.state === "finished" ? ` rang ${clock.revision}` : ""}`
 }
 
 const MOST_HIDDEN = 200
