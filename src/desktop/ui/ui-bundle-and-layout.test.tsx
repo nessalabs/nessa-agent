@@ -345,7 +345,7 @@ it("[UILAYOUT-002|unit|tab-strip-cancels-pending-focus-frame] cancels pending po
 
 it("[UIBUNDLE-004|unit|nessa-ui-revision-bumped-and-bundle-budget-green] pins merged nessa_ui revision and loads document-editor.css lazily on artifact surfaces", () => {
   const revision = readFileSync("nessa-ui-revision", "utf8").trim()
-  expect(revision).toBe("7bd669e5edd335bdf2c7ea1dc2c4d47dd7eda673")
+  expect(revision).toBe("d7db1c57f00c2597118e6823e904bc7386c8aec4")
 
   const desktopStyles = readFileSync("src/desktop/styles.css", "utf8")
   const panelStyles = readFileSync("src/styles.css", "utf8")
