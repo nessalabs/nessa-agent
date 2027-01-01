@@ -1,4 +1,6 @@
 import type { AnsweredAsk } from "./answered-ask"
+import { contentText } from "./content"
+import type { UserTurn } from "./types"
 
 export interface MessageAnswered {
   readonly askId: string
@@ -42,6 +44,17 @@ export function messageAnswer(
       },
     ],
   }
+}
+
+export function turnAnswer(
+  turn: Pick<UserTurn, "answered" | "agent" | "plugin" | "content">,
+): AnsweredAsk | undefined {
+  const wordsAlone = turn.content.every(
+    ({ type }) => type === "text" || type === "pasted-text",
+  )
+  return turn.answered && !turn.agent && turn.plugin === undefined && wordsAlone
+    ? messageAnswer(turn.answered, contentText(turn.content))
+    : undefined
 }
 
 export function sameMessageAnswered(

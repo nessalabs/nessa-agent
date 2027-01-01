@@ -33,6 +33,7 @@ import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import {
   composerChips,
   ANSWER_HINT,
+  ownerAnswered,
   AskCard,
   ConversationTabMenu,
   ConversationDetails,
@@ -65,7 +66,7 @@ import { useAccessFocus } from "./use-access-focus"
 import { usePanelAccess } from "./use-panel-access"
 import type { PanelAccessPort } from "../adapters/panel-access"
 import { PANEL_ACCESS } from "../model/access"
-import { PanelOwnerAsk } from "./owner-ask"
+import { PanelOwnerScreening, useOwnerQuestion } from "./owner-ask"
 import { useSession } from "../../session"
 import { useColorScheme } from "../adapters/color-scheme"
 import { useFlushOnTurn } from "../adapters/compositor-flush"
@@ -257,10 +258,21 @@ export function App({
     drawn,
   })
   const questioned = permissions.total === 0 && ownerAsk?.access === undefined
-  const questions = useQuestionAsks(chat.active, {
+  const agentQuestions = useQuestionAsks(chat.active, {
     gatewayAvailable: chat.gatewayAvailable,
     drawn: drawn && questioned,
   })
+  const isAgentAsking =
+    agentQuestions.front !== undefined || agentQuestions.loading !== undefined
+  const decision = useOwnerQuestion(
+    questioned ? ownerAsk : undefined,
+    (askId, label, answered) => chat.answer(askId, textContent(label), answered),
+    {
+      gatewayAvailable: chat.gatewayAvailable,
+      drawn: drawn && questioned && !isAgentAsking,
+    },
+  )
+  const questions = isAgentAsking ? agentQuestions : decision
   const named = questioned ? questions.named(chat.active.draft) : undefined
   const answersHere =
     named !== undefined || (questioned && questions.takesWords(chat.active.draft))
@@ -279,7 +291,14 @@ export function App({
     pressChip,
     pasteAttachment,
   } = useComposer(
-    chat,
+    {
+      ...chat,
+      submit: (content) =>
+        chat.submit(
+          content,
+          ownerAsk && decision.front ? ownerAnswered(ownerAsk) : undefined,
+        ),
+    },
     (id) => {
       if (!attachments.isPending(id) && !folderDrop.isPending(id)) return false
       attachments.refuse({ reason: "sending-while-reading" })
@@ -784,11 +803,7 @@ export function App({
                       gatewayAvailable={chat.gatewayAvailable}
                     />
                   )}
-                  <PanelOwnerAsk
-                    key={`ask:${chat.active.id}`}
-                    ask={ownerAsk}
-                    submit={(askId, text) => chat.answer(askId, textContent(text))}
-                  />
+                  <PanelOwnerScreening ask={ownerAsk} />
                 </>
               }
             />

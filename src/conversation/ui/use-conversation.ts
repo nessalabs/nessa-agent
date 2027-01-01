@@ -1,4 +1,5 @@
 import { useEffect } from "react"
+import type { MessageAnswered } from "../model/message-answer"
 import {
   joinsRunningAnswer,
   isSaid,
@@ -118,10 +119,14 @@ export function useConversation() {
     gatewayAvailable,
     moveActive: (direction: -1 | 1) => dispatch(moveActive(direction)),
     setActive: (id: string) => dispatch(setActive(id)),
-    submit: async (content: MessageContent): Promise<boolean> => {
+    submit: async (
+      content: MessageContent,
+      answered?: MessageAnswered,
+    ): Promise<boolean> => {
       const finished = await dispatch(
         sendDraft({
           content,
+          answered,
           id: active.id,
           connected: gatewayAvailable,
           steering,
@@ -138,12 +143,17 @@ export function useConversation() {
       dispatch(
         sayBesideDraft({ id: active.id, content, connected: gatewayAvailable, steering }),
       ),
-    answer: async (askId: string, content: MessageContent): Promise<AnswerOutcome> => {
+    answer: async (
+      askId: string,
+      content: MessageContent,
+      answered?: MessageAnswered,
+    ): Promise<AnswerOutcome> => {
       const finished = await dispatch(
         sendDraft({
           content,
           besideDraft: true,
           answersAsk: askId,
+          answered,
           id: active.id,
           connected: gatewayAvailable,
           steering,

@@ -265,6 +265,11 @@ function Face({
           </button>
         ))}
       </div>
+      {asks.failure ? (
+        <p role="alert" className="question-dock-detail ask-card-failure">
+          {asks.failure}
+        </p>
+      ) : null}
       {ownWords ? (
         <div className="ask-card-words">
           <p>You wrote: {ownWords}</p>

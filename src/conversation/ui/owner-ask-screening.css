@@ -1,0 +1,28 @@
+.conversation-owner-ask {
+  gap: 14px;
+  margin-block-end: 8px;
+}
+
+.conversation-owner-ask-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.conversation-owner-ask-head p {
+  margin: 0;
+}
+
+.conversation-owner-ask-question {
+  font-size: 17px;
+  line-height: 23px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.conversation-owner-ask-more {
+  margin: 0;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}

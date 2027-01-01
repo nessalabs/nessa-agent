@@ -213,6 +213,7 @@ export function applyView(current: Conversation, view: ConversationView): Conver
         actionId: local?.actionId,
         observedInput: local?.observedInput,
         mode: local?.mode,
+        ...(local?.answered === undefined ? {} : { answered: local.answered }),
       }
       projected.push(local && sameUserTurn(local, nextPending) ? local : nextPending)
     }

@@ -21,6 +21,7 @@ import {
   replaceConversation,
   takeTurnId,
 } from "../internal/ids"
+import type { MessageAnswered } from "../../model/message-answer"
 import { notUploaded } from "./release-uploads"
 import type { LocalTabs } from "../local-tabs"
 
@@ -35,6 +36,7 @@ export function beginSend(
     retryTurnId?: string
     besideDraft?: boolean
     answersAsk?: string
+    answered?: MessageAnswered
     press?: ViewPress
   },
 ): LocalTabs {
@@ -60,6 +62,7 @@ export function beginSend(
     turnId: input.executionId,
     actionId: input.actionId,
     ...(input.answersAsk === undefined ? {} : { answersAsk: input.answersAsk }),
+    ...(input.answered === undefined ? {} : { answered: input.answered }),
     ...(input.press === undefined ? {} : { press: input.press }),
     observedInput: conv.remote?.latestInputId ?? null,
     mode: input.mode,

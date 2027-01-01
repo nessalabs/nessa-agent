@@ -20,7 +20,7 @@ import { QuestionPreview } from "./question-preview"
 import { WeatherPreview } from "./weather-preview"
 import { WorkPreview } from "./work-preview"
 import { SAMPLE_NOW } from "./weather-samples"
-import { PanelOwnerAsk } from "../ui/owner-ask"
+import { DecisionPreview } from "./decision-preview"
 import { ComposerTray } from "../ui/composer-tray"
 import { WaveformIcon } from "../ui/waveform-icon"
 
@@ -128,33 +128,13 @@ createRoot(element).render(
       </ClockProvider>
     ) : null}
     <div className="nessa-composer -mx-4 -mb-3">
-      {ask ? (
-        <PanelOwnerAsk
-          ask={{
-            askId: "preview",
-            question: "Retry failed payment events in place, or through a queue?",
-            summary: "About 40 events a day fail while the database is busy.",
-            choices: [
-              {
-                label: "Retry in place",
-                consequence: "Tries three times, then logs it.",
-                undo: "easy",
-              },
-              {
-                label: "Add a retry queue",
-                consequence: "Failed events wait and replay in order.",
-                undo: "costly",
-              },
-            ],
-            recommended: 1,
-            reason: "A refund must not arrive before its charge.",
-            ...(ask === "screening" ? { screeningDeadlineMs: 60_000 } : {}),
-          }}
-          submit={async () => "sent"}
-        />
-      ) : null}
+      {ask ? <DecisionPreview name={ask} /> : null}
       {question ? <QuestionPreview name={question} /> : null}
-      <PillComposer hidden={question !== null} generating={false} onSubmit={() => {}}>
+      <PillComposer
+        hidden={question !== null || (ask !== null && ask !== "screening")}
+        generating={false}
+        onSubmit={() => {}}
+      >
         {permission ? (
           <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
             <PermissionPreview name={permission} />

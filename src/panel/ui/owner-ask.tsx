@@ -1,53 +1,110 @@
 import * as React from "react"
 import {
   isScreeningAsk,
-  OwnerAskCard,
+  optionNamed,
+  contentText,
   OwnerAskScreening,
+  ownerAnswered,
+  ownerQuestion,
   questionGone,
+  useSettling,
   type AnswerOutcome,
+  type MessageAnswered,
+  type MessageContent,
   type OwnerAskView,
+  type QuestionAsks,
 } from "../../conversation"
 
-export function PanelOwnerAsk({
-  ask,
-  submit,
-}: {
-  ask: OwnerAskView | undefined
-  submit: (askId: string, text: string) => Promise<AnswerOutcome>
-}) {
+const FOLDER_HINT = "Pick it in Nessa's window, or write the folder's path below."
+const NOT_SENT = "This choice was not sent. Pick it again, or write your answer."
+
+export function PanelOwnerScreening({ ask }: { ask: OwnerAskView | undefined }) {
+  return ask && !ask.access && isScreeningAsk(ask) ? (
+    <OwnerAskScreening ask={ask} />
+  ) : null
+}
+
+export type OwnerAnswer = (
+  askId: string,
+  label: string,
+  answered: MessageAnswered,
+) => Promise<AnswerOutcome>
+
+export function useOwnerQuestion(
+  ask: OwnerAskView | undefined,
+  submit: OwnerAnswer,
+  { gatewayAvailable, drawn }: { gatewayAvailable: boolean; drawn: boolean },
+): QuestionAsks {
+  const shown = ask && !ask.access && !isScreeningAsk(ask) ? ask : undefined
+  const [settled, setSettled] = React.useState<string>()
+  useSettling(drawn ? shown?.askId : undefined, setSettled, () => setSettled(undefined))
   const [press, setPress] = React.useState<{
     askId: string
     label: string
     outcome: AnswerOutcome | "sending"
-  } | null>(null)
-  const pressed = press && press.askId === ask?.askId ? press : null
-  return (
-    <>
-      {ask && !ask.access && isScreeningAsk(ask) ? <OwnerAskScreening ask={ask} /> : null}
-      {ask && !ask.access && !isScreeningAsk(ask) ? (
-        <OwnerAskCard
-          ask={ask}
-          sending={
-            pressed?.outcome === "sending" || pressed?.outcome === "sent"
-              ? pressed.label
-              : null
-          }
-          failure={
-            pressed?.outcome === "gone"
-              ? questionGone
-              : pressed?.outcome === "failed"
-                ? "This choice was not sent. Pick it again, or write your answer."
-                : null
-          }
-          onChoose={(label) => {
-            const { askId } = ask
-            const settled = (outcome: AnswerOutcome) =>
-              setPress((now) => (now?.askId === askId ? { askId, label, outcome } : now))
-            setPress({ askId, label, outcome: "sending" })
-            submit(askId, label).then(settled, () => settled("failed"))
-          }}
-        />
-      ) : null}
-    </>
-  )
+  }>()
+  const pressed = press?.askId === shown?.askId ? press : undefined
+  const pending = pressed?.outcome === "sending" || pressed?.outcome === "sent"
+  const ready =
+    shown !== undefined &&
+    settled === shown.askId &&
+    drawn &&
+    gatewayAvailable &&
+    !pending
+  const front = shown && ownerQuestion(shown, FOLDER_HINT)
+  const field = front?.questions[0]
+
+  const pick = (label: string) => {
+    const choice = shown?.choices.find((each) => each.label === label)
+    if (!ready || !shown || !choice || choice.picks) return
+    const { askId } = shown
+    const became = (outcome: AnswerOutcome) =>
+      setPress((now) => (now?.askId === askId ? { askId, label, outcome } : now))
+    setPress({ askId, label, outcome: "sending" })
+    submit(askId, label, ownerAnswered(shown, label)).then(became, () => became("failed"))
+  }
+  const alone = (content: MessageContent) =>
+    content.every(({ type }) => type === "text" || type === "pasted-text")
+  const named = (content: MessageContent) =>
+    drawn && alone(content)
+      ? optionNamed(field?.options ?? [], contentText(content))?.value
+      : undefined
+
+  return {
+    front,
+    field,
+    deck: {
+      at: 0,
+      step: "next",
+      given: new Map(
+        pending && shown ? [[shown.askId, { values: [pressed.label] }]] : [],
+      ),
+    },
+    done: false,
+    pending,
+    ready,
+    skips: false,
+    ...(pressed?.outcome === "gone"
+      ? { failure: questionGone }
+      : pressed?.outcome === "failed"
+        ? { failure: NOT_SENT }
+        : {}),
+    turn: (event) => {
+      if (event.kind === "pick") pick(event.value)
+      else if (event.kind === "enter" && event.focused !== undefined) pick(event.focused)
+    },
+    editWords: () => {},
+    takesWords: (content) => drawn && field !== undefined && alone(content),
+    named,
+    say: (content, taken) => {
+      const label = named(content)
+      if (label === undefined) return "message"
+      if (!ready || shown?.choices.find((each) => each.label === label)?.picks)
+        return "held"
+      taken()
+      pick(label)
+      return "taken"
+    },
+    tryAgain: () => {},
+  }
 }

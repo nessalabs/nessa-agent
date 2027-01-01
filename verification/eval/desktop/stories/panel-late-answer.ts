@@ -122,15 +122,17 @@ export default story(
         .click({ timeout: STEP_MS })
 
       const first = await asks(FIRST)
-      const card = (askId: string) => panel.locator(`[data-owner-ask="${askId}"]`)
-      await card(first)
-        .locator('[data-owner-ask-choice="Yes"]')
-        .waitFor({ timeout: STEP_MS })
+      const card = (question: string) => panel.getByRole("group", { name: question })
+      const option = (question: string, label: string) =>
+        card(question)
+          .getByRole("button", { disabled: false })
+          .filter({ has: panel.locator("b", { hasText: new RegExp(`^${label}$`) }) })
+      await option(FIRST, "Yes").waitFor({ timeout: STEP_MS })
 
       behind = true
       const second = await asks(SECOND)
       const before = (await view()).messages.length
-      await card(first).locator('[data-owner-ask-choice="Yes"]').click({
+      await option(FIRST, "Yes").click({
         timeout: STEP_MS,
       })
       await waitFor(
@@ -139,7 +141,7 @@ export default story(
         abort,
         "the late press to reach the gateway",
       )
-      await card(first)
+      await card(FIRST)
         .getByText("This question is no longer waiting.")
         .waitFor({ timeout: STEP_MS })
       await panel
@@ -152,12 +154,12 @@ export default story(
 
       behind = false
       for (const send of held.splice(0)) send()
-      await card(second).waitFor({ timeout: STEP_MS })
+      await card(SECOND).waitFor({ timeout: STEP_MS })
       await codex.queueTurn({
         steps: [{ do: "text", chunks: ["Kept them."] }, { do: "end" }],
       })
       const seen = new Set((await view()).messages.map((each) => each.turnId))
-      await card(second).locator('[data-owner-ask-choice="No"]').click({
+      await option(SECOND, "No").click({
         timeout: STEP_MS,
       })
       const answered = await waitForTurn(
@@ -169,6 +171,9 @@ export default story(
         "the answer to the question on screen",
       )
       assert.match(replyText(answered.turn), /Kept them\./)
+      const folded = panel.locator("[data-message-answer]")
+      await folded.getByRole("button", { name: SECOND }).waitFor({ timeout: STEP_MS })
+      assert.equal(await folded.getByRole("listitem").count(), 1)
       assert.equal(presses[1]?.ifAskId, second)
       const outcome = await waitFor(
         async () =>
