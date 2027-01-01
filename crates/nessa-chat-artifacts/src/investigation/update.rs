@@ -5,6 +5,7 @@ use super::{
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
+type Links = HashMap<String, (String, BTreeSet<(String, String)>)>;
 type Known = HashMap<(EvidenceKind, String, String), Evidence>;
 
 fn inside(path: &str, folder: Option<&Path>) -> String {
@@ -36,49 +37,74 @@ impl Claim<Evidence> {
         })
     }
 
-    fn correct(
-        &mut self,
-        given: GivenClaim,
-        keep: impl Fn(Vec<GivenEvidence>) -> Vec<Evidence>,
-    ) -> Result<(), Broken> {
-        let before = (self.say.clone(), self.causes());
-        self.say = given.say.unwrap_or_else(|| before.0.clone());
+    fn correct(&mut self, given: GivenClaim, keep: impl Fn(Vec<GivenEvidence>) -> Vec<Evidence>) {
+        if let Some(say) = given.say {
+            self.say = say;
+        }
         if let Some(because_of) = given.because_of {
             self.because_of = because_of;
         }
-        let was_tied = self.tie.is_some();
-        if given.tie.is_some() || before != (self.say.clone(), self.causes()) {
+        if given.tie.is_some() {
             self.tie = given.tie;
             self.tie_note = None;
-        }
-        if was_tied && self.tie.is_none() && !self.because_of.is_empty() {
-            return Err(broken("tie_needed", format!("claims.{}.tie", self.id)));
         }
         self.tie_note = given.tie_note.or(self.tie_note.take());
         if let Some(evidence) = given.evidence {
             self.evidence = keep(evidence);
         }
-        Ok(())
-    }
-
-    fn causes(&self) -> BTreeSet<String> {
-        self.because_of.iter().cloned().collect()
     }
 }
 
 impl Investigation {
-    fn said(&self) -> Vec<(String, String, Vec<String>, Option<Tie>)> {
+    fn said(&self) -> Vec<(String, String, BTreeSet<String>, Option<Tie>)> {
         self.claims
             .iter()
             .map(|claim| {
                 (
                     claim.id.clone(),
                     claim.say.clone(),
-                    claim.because_of.clone(),
+                    claim.because_of.iter().cloned().collect(),
                     claim.tie,
                 )
             })
             .collect()
+    }
+
+    fn links(&self) -> Links {
+        let say: HashMap<&str, &str> = self
+            .claims
+            .iter()
+            .map(|claim| (claim.id.as_str(), claim.say.as_str()))
+            .collect();
+        let of = |id: &String| {
+            let say = say.get(id.as_str()).unwrap_or(&"");
+            (id.clone(), say.to_string())
+        };
+        self.claims
+            .iter()
+            .map(|claim| {
+                let causes = claim.because_of.iter().map(of).collect();
+                (claim.id.clone(), (claim.say.clone(), causes))
+            })
+            .collect()
+    }
+
+    fn links_are_known(&mut self, before: &Links, tied: &HashSet<String>) -> Result<(), Broken> {
+        let now = self.links();
+        for claim in &mut self.claims {
+            let changed = before
+                .get(&claim.id)
+                .is_some_and(|link| Some(link) != now.get(&claim.id));
+            let is_whole = claim.because_of.iter().all(|id| now.contains_key(id));
+            if !changed || !is_whole || tied.contains(&claim.id) {
+                continue;
+            }
+            let was_known = claim.tie.take().is_some() | claim.tie_note.take().is_some();
+            if was_known && !claim.because_of.is_empty() {
+                return Err(broken("tie_needed", format!("claims.{}.tie", claim.id)));
+            }
+        }
+        Ok(())
     }
 
     fn rests_on(&self) -> HashSet<(String, EvidenceKind, String, String)> {
@@ -168,23 +194,30 @@ impl Investigation {
         self.next = given.next.or(self.next);
         let said = self.said();
         let rested_on = self.rests_on();
+        let mut links = self.links();
         for id in given.drop_claims.unwrap_or_default() {
             let before = self.claims.len();
             self.claims.retain(|claim| claim.id != id);
+            links.remove(&id);
             if self.claims.len() == before {
                 return Err(broken("unknown_claim", format!("dropClaims.{id}")));
             }
         }
         let mut told = HashSet::new();
+        let mut tied = HashSet::new();
         for claim in given.claims.unwrap_or_default() {
             if !told.insert(claim.id.clone()) {
                 return Err(broken("claim_twice", format!("claims.{}", claim.id)));
             }
+            if claim.tie.is_some() {
+                tied.insert(claim.id.clone());
+            }
             match self.claims.iter_mut().find(|kept| kept.id == claim.id) {
-                Some(kept) => kept.correct(claim, keep)?,
+                Some(kept) => kept.correct(claim, keep),
                 None => self.claims.push(Claim::new(claim, keep)?),
             }
         }
+        self.links_are_known(&links, &tied)?;
         let claims_changed = said != self.said() || !rested_on.is_subset(&self.rests_on());
         if answer_changed || claims_changed {
             self.tried = None;
