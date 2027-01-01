@@ -18,6 +18,7 @@ function needs(code, jobs, plan = {}) {
 const REQUIRED = [
   "changes",
   "conversation-checks",
+  "eval-programs",
   "evals",
   "frontend",
   "gateway-contract",
@@ -36,6 +37,7 @@ const compileJobs = {
   workflows: "success",
   "gateway-contract": "success",
   frontend: "success",
+  "eval-programs": "success",
   "live-world": "success",
   "linux-tests": "success",
   "macos-tests": "success",
@@ -223,16 +225,10 @@ test("a failed step does not hide the checks after it", () => {
     "state-models": ["uses", "id: scope", "name: Build the checker"],
     "conversation-checks": [
       "uses",
-      "id: gateway-build",
-      "id: fixture-builds",
+      "id: eval-world",
       "name: Keep the evidence of a failed run",
     ],
-    evals: [
-      "uses",
-      "id: gateway-build",
-      "id: fixture-builds",
-      "name: Keep the evidence of a failed run",
-    ],
+    evals: ["uses", "id: eval-world", "name: Keep the evidence of a failed run"],
     "model-controls": ["uses", "name: Build the checker"],
     "linux-desktop": [
       "uses",
@@ -257,13 +253,13 @@ test("a failed step does not hide the checks after it", () => {
   }
 })
 
-test("the live gateway check runs its test, required, and saves no cache", () => {
+test("the live gateway check runs its test, required, on the programs the run built", () => {
   const workflow = readFileSync(
     new URL("../.github/workflows/local-auth.yml", import.meta.url),
     "utf8",
   )
   const { text } = jobBlocks(workflow).find((block) => block.id === "live-world")
-  assert.match(text, /^ {10}save-cache: "false"\r?$/m)
+  assert.match(text, /^ {10}built: eval-programs\r?$/m)
   assert.match(
     text,
     /NESSA_EVAL_LIVE: required\r?\n {8}run: node --test verification\/eval\/src\/live\.test\.ts\r?\n/,
@@ -587,6 +583,7 @@ test("a main run that a newer main commit replaced plans nothing and still repor
     "state-models": { result: "success" },
     "gateway-contract": skipped,
     frontend: skipped,
+    "eval-programs": skipped,
     "live-world": skipped,
     "linux-tests": skipped,
     "macos-tests": skipped,

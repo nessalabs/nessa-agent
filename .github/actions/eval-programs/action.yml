@@ -1,0 +1,43 @@
+name: Build the eval programs once
+description: >-
+  Builds the gateway, the eval binary, the web window and the fixtures in one
+  job and uploads them as the artifact `eval-programs`. Each eval job of the
+  same run then passes `built: eval-programs` to eval-world and compiles none of
+  them. It is the one writer of the eval-programs Rust cache.
+
+inputs:
+  rust-cache:
+    description: restore reads the shared Rust cache; cold compiles without it.
+    required: false
+    default: restore
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/eval-world
+      with:
+        rust-cache: ${{ inputs.rust-cache }}
+        eval-binary: true
+        browsers: none
+        save-cache: "true"
+    - uses: ./.github/actions/eval-fixtures
+    - name: Pack the programs
+      shell: bash
+      run: |
+        set -euo pipefail
+        list="$RUNNER_TEMP/eval-programs.list"
+        find target/debug target/eval-binary/debug target/debug/examples \
+          -maxdepth 1 -type f -perm -u+x \
+          | grep -vE -- '-[0-9a-f]{16}$|\.so$' > "$list"
+        echo target/eval/web >> "$list"
+        xargs -d '\n' du -shc < "$list"
+        tar --use-compress-program='zstd -T0 -3' -cf "$RUNNER_TEMP/eval-programs.tar.zst" -T "$list"
+        du -h "$RUNNER_TEMP/eval-programs.tar.zst"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: eval-programs
+        path: ${{ runner.temp }}/eval-programs.tar.zst
+        if-no-files-found: error
+        compression-level: 0
+        overwrite: true
+        retention-days: 3

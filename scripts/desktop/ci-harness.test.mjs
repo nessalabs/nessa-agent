@@ -143,10 +143,10 @@ function assertCoverageJobSplit(desktop, localAuth, coverage, workflow) {
   assert.match(coverage, /prefix-key: sdk-domain-coverage/)
   assert.doesNotMatch(coverage, /prepare\.mjs|desktop:smoke/)
   const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
-  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@[0-9a-f]{40}\b/g)?.length, 8)
+  assert.equal(workflow.match(/uses: Swatinem\/rust-cache@[0-9a-f]{40}\b/g)?.length, 7)
   assert.equal(
     workflow.match(/github\.event\.inputs\.rust-cache != 'cold'/g)?.length,
-    8,
+    7,
     "a cold measurement skips the cache and nothing else",
   )
   assert.equal(
@@ -640,6 +640,7 @@ test("apt installs and every CI job are bounded", () => {
       changes: 10,
       "gateway-contract": 45,
       frontend: 60,
+      "eval-programs": 75,
       "conversation-checks": 100,
       evals: 145,
       "linux-desktop": 120,
@@ -1153,17 +1154,21 @@ test("the eval checks job uses the shared eval-world setup and runs each check o
   assert.match(evalWorld, gatewayBuild(" {8}"))
   assert.match(
     checks,
-    /- id: gateway-build\r?\n\s+uses: \.\/\.github\/actions\/eval-world\r?\n/,
+    /- id: eval-world\r?\n\s+uses: \.\/\.github\/actions\/eval-world\r?\n/,
   )
   const browsers = /pnpm exec playwright install --with-deps/
   assert.match(evalWorld, browsers)
   assert.doesNotMatch(checks, browsers)
-  assert.match(checks, /needs: changes\r?\n/)
-  for (const job of [checks, jobs.evals])
-    assert.match(
-      job,
-      /- id: fixture-builds\r?\n\s+uses: \.\/\.github\/actions\/eval-fixtures\r?\n/,
-    )
+  for (const job of [checks, jobs.evals, jobs["live-world"]]) {
+    assert.match(job, /needs: \[changes, eval-programs\]\r?\n/)
+    assert.match(job, /needs\.eval-programs\.result == 'success'/)
+    assert.match(job, /^ {10}built: eval-programs\r?$/m)
+    assert.doesNotMatch(job, /cargo build|actions\/eval-fixtures/)
+  }
+  assert.match(jobs["eval-programs"], /uses: \.\/\.github\/actions\/eval-programs\r?\n/)
+  const programs = readFileSync(".github/actions/eval-programs/action.yml", "utf8")
+  assert.match(programs, /uses: \.\/\.github\/actions\/eval-fixtures\r?\n/)
+  assert.match(programs, /^ {8}save-cache: "true"\r?$/m)
   assert.match(
     readFileSync(".github/actions/eval-fixtures/action.yml", "utf8"),
     /cargo build -p nessa-sync-client --example read_only_sync/,
@@ -1175,7 +1180,7 @@ test("the eval checks job uses the shared eval-world setup and runs each check o
   assert.ok(checks.includes("pnpm test:e2e:chaos"))
   assert.match(
     evalWorld,
-    /shared-key: conversation-stress\r?\n\s+save-if: \$\{\{ github\.ref == 'refs\/heads\/main' && inputs\.save-cache != 'false' \}\}/,
+    /shared-key: eval-programs\r?\n\s+save-if: \$\{\{ github\.ref == 'refs\/heads\/main' && inputs\.save-cache == 'true' \}\}/,
   )
 })
 

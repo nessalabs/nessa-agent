@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { join } from "node:path"
 import { repoRoot } from "../../src/capabilities.ts"
 import { story, systemProcesses } from "../../src/index.ts"
 
@@ -32,23 +33,24 @@ export default story(
   },
   async ({ world, abort }) => {
     const processes = systemProcesses()
+    const built = process.env.NESSA_ACCOUNT_LAUNCH_TESTS
+    const crate = join(repoRoot, "crates/nessa-server")
     const result = await processes.runUntil(
       {
-        command: "cargo",
+        command: built ?? "cargo",
         args: [
-          "test",
-          "-p",
-          "nessa-server",
-          "--lib",
-          "--",
+          ...(built === undefined ? ["test", "-p", "nessa-server", "--lib", "--"] : []),
           "--exact",
           ...LAUNCH_TESTS.map(
             (name) => `composition::agent::launch_configuration_tests::${name}`,
           ),
           "--nocapture",
         ],
-        cwd: repoRoot,
-        env: process.env as Record<string, string>,
+        cwd: built === undefined ? repoRoot : crate,
+        env: {
+          ...(process.env as Record<string, string>),
+          ...(built === undefined ? {} : { CARGO_MANIFEST_DIR: crate }),
+        },
         tag: `account-launch-${world.id}`,
       },
       abort,

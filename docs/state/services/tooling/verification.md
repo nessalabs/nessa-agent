@@ -180,7 +180,7 @@ that passed lands.
 The one check a merge waits for is `Required checks passed`. It names every
 job that can find a break in what we ship: workflow lint, `gateway-contract`,
 `frontend`, the Linux and macOS tests, SDK coverage, one live gateway and
-window (`live-world`), the evaluation tier (`evals`, in five parts),
+window (`live-world`), the evaluation tier (`evals`, in eight parts),
 `conversation-checks`, the native Linux window, the state models and Kani
 proofs, and `windows-compile`, which only compiles every crate and test on
 Windows. `Every check passed` adds the jobs a merge does not wait for: the

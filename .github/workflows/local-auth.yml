@@ -380,12 +380,7 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     # The frontend checks finished in at most 5.8 minutes in that sample.
-    # The eval core tests need the gateway binary and the fake key service
-    # built first, or they skip. The cache keeps their dependencies, so
-    # a later run with the same lockfile compiles only our own crates. The
-    # first run of this key compiles everything, in front of the checks that
-    # were already here. Sixty lets that compile finish
-    # and still ends a hang.
+    # Sixty ends a hang.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -452,84 +447,69 @@ jobs:
       - name: Test cloud startup fixtures
         if: ${{ !cancelled() }}
         run: pnpm scripts:cloud:test
-      # The pair prepare tests look for `target/debug/nessa`,
-      # `target/debug/nessa-fake-kms` and `openssl` before they assert
-      # anything. They skip when one is absent (#2031). This job is where
-      # those tests run, so the two bins are built here, before the tests,
-      # and openssl is the runner's. The full eval-world action also installs
-      # a browser and the web window, which these tests do not start.
-      # `save-if` is main only: a pull request reads the cache and does not
-      # write it. The bins are the default `nessa` and the `fake` feature of
-      # the key service; the terminals feature pulls in Ghostty, which these
-      # tests never execute.
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        if: ${{ !cancelled() }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold') }}
+  # The gateway, the eval binary, the web window and the fixtures, compiled once.
+  # Every eval job below used to compile them again: about half of each job's
+  # hour, seven times a run (run 53141555948).
+  eval-programs:
+    name: Build the evaluation programs
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    # Compiling cold took 27 to 41 minutes in the jobs that did it themselves
+    # (run 53141555948).
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/eval-programs
         with:
-          shared-key: eval-core
-          # Dependencies only. Our own crates must never come from a cache: a
-          # checkout is newer than any cache that was saved before it, so they
-          # are compiled again anyway, and a run of an older commit that saves
-          # its cache between this checkout and this step makes its crates look
-          # newer than the code. That built old crates into new ones.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          cache-on-failure: true
-      - name: Build the gateway and the fake key service
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          # The hosted image already has openssl. The install is the miss.
-          # A silent mirror must fail this step, not hold it until the job
-          # cancels the tests that follow.
-          if ! command -v openssl >/dev/null; then
-            sudo DEBIAN_FRONTEND=noninteractive timeout --kill-after=30s 2m apt-get update
-            sudo DEBIAN_FRONTEND=noninteractive timeout --kill-after=30s 2m apt-get install -y openssl
-          fi
-          cargo build -p nessa-server --bin nessa
-          cargo build -p nessa-kms-aws --features fake --bin nessa-fake-kms
-          test -x target/debug/nessa
-          test -x target/debug/nessa-fake-kms
-      - name: Test the evaluation suite's core
-        if: ${{ !cancelled() }}
-        run: pnpm eval:test
+          rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
   # A live gateway and a real window, started once: the shortest answer to
   # whether the product runs at all. It is a job of its own because the merge
   # queue runs it and skips the long evaluation tier in `evals`.
   live-world:
     name: Live gateway and window
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    needs: [changes, eval-programs]
+    if: ${{ !cancelled() && needs.eval-programs.result == 'success' && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
-    # The setup took about eleven minutes with the eval binary, which this job
-    # does not build, and the test under three. A cold gateway build and a slow
-    # browser mirror (45 minutes) still end before 75.
+    # The setup takes a few minutes and the tests under three. A slow browser
+    # mirror (45 minutes) still ends before 75.
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/eval-world
         with:
           rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
-          save-cache: "false"
+          built: eval-programs
           browsers: chromium
+      # The pair prepare tests skip when `target/debug/nessa`,
+      # `target/debug/nessa-fake-kms` or `openssl` is absent (#2031), so they run
+      # here, where the first two were just unpacked.
+      - name: Test the evaluation suite's core
+        if: ${{ !cancelled() }}
+        run: |
+          test -x target/debug/nessa
+          test -x target/debug/nessa-fake-kms
+          command -v openssl
+          pnpm eval:test
       - name: Test the eval core against a live gateway and window
+        if: ${{ !cancelled() }}
         env:
           NESSA_EVAL_LIVE: required
         run: node --test verification/eval/src/live.test.ts
-  # The evaluation suite's pr tier, in five parts that each get a runner. In
+  # The evaluation suite's pr tier, in eight parts that each get a runner. In
   # one job it ran out of its time budget: 95 of the 113 failures of run
   # 50966122957 were checks it had no time left for.
   evals:
-    name: Evaluation suite (${{ matrix.shard }} of 5)
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
+    name: Evaluation suite (${{ matrix.shard }} of 8)
+    needs: [changes, eval-programs]
+    if: ${{ !cancelled() && needs.eval-programs.result == 'success' && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ubuntu-latest
-    # 45 minutes for a slow browser mirror, a cold gateway build, and the 72
-    # that bound the checks.
+    # 45 minutes for a slow browser mirror, the setup, and the 72 that bound the
+    # checks.
     timeout-minutes: 145
     services:
       postgres:
@@ -547,14 +527,12 @@ jobs:
       STRESS_EVIDENCE: ${{ github.workspace }}-stress-evidence
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - id: gateway-build
+      - id: eval-world
         uses: ./.github/actions/eval-world
         with:
           rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
           eval-binary: true
-          save-cache: "false"
-      - id: fixture-builds
-        uses: ./.github/actions/eval-fixtures
+          built: eval-programs
       # The eval pr tier runs the areas a pull request reaches (each area's
       # reach.json) and reports the rest as not reached; a push runs them all.
       # Each shard has the areas' whole budgets, so the suite no longer runs out
@@ -565,7 +543,7 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: ./.github/actions/fetch-base
       - name: Run the eval pr tier
-        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.eval-world.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -573,7 +551,7 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             changed=(--changed-from "origin/${GITHUB_BASE_REF:-main}")
           fi
-          node verification/eval/src/run.ts --tier pr "${changed[@]}" --shard "${{ matrix.shard }}/5" --out "$STRESS_EVIDENCE/eval-pr"
+          node verification/eval/src/run.ts --tier pr "${changed[@]}" --shard "${{ matrix.shard }}/8" --out "$STRESS_EVIDENCE/eval-pr"
         env:
           EVENT: ${{ github.event_name }}
           NESSA_EVAL_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
@@ -588,15 +566,15 @@ jobs:
           retention-days: 7
   # The checks that used to run after the stress check in its job: the
   # scripted gateway checks, the browser checks, the focused WebKit stress
-  # steps and the conversation chaos check. Same gateway build, same browsers.
+  # steps and the conversation chaos check. Same programs, same browsers.
   conversation-checks:
     name: Conversation scripted, WebKit and chaos checks
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
+    needs: [changes, eval-programs]
+    if: ${{ !cancelled() && needs.eval-programs.result == 'success' && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
     runs-on: ubuntu-latest
     # The browser install may use 45 minutes (run 42079903038 was still
     # fetching at 30); everything after it took at most 16 minutes in the
-    # combined job, plus a cold gateway build.
+    # combined job.
     timeout-minutes: 100
     services:
       postgres:
@@ -614,13 +592,12 @@ jobs:
       STRESS_EVIDENCE: ${{ github.workspace }}-stress-evidence
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - id: gateway-build
+      - id: eval-world
         uses: ./.github/actions/eval-world
         with:
           rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
           eval-binary: true
-      - id: fixture-builds
-        uses: ./.github/actions/eval-fixtures
+          built: eval-programs
       # The enterprise authority store suite runs on memory, SQLite and the
       # job's Postgres service.
       - name: Enterprise authority on the memory, SQLite and Postgres stores
@@ -633,24 +610,24 @@ jobs:
       # AGENT-003 (a), (c): how each agent is started and what it is told,
       # against the recordings in verification/agents/golden.
       - name: Compare agent launches with the golden recordings
-        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.eval-world.outcome == 'success' }}
         run: pnpm agents:golden
       # AGENT-007: with every descriptor string renamed, the golden captures,
       # mapped back, still match.
       - name: Compare the renamed build with the golden recordings
-        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.eval-world.outcome == 'success' }}
         run: pnpm agents:renamed
       - name: Verify GitHub live-event opt-in
-        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.eval-world.outcome == 'success' }}
         run: node verification/eval/src/run.ts --only GHACCT-001 --out "$STRESS_EVIDENCE/github-live-events"
       - name: Verify the chat details card and Outputs
-        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.eval-world.outcome == 'success' }}
         run: node verification/eval/src/run.ts --only CHATDET-001 --out "$STRESS_EVIDENCE/chat-details"
       # Seeded random actions on the same gateway build (turns-under-restarts):
       # a few short seeds here, many long ones nightly. A failure prints its seed
       # and a shrunk action list.
       - name: Run the conversation chaos check
-        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.eval-world.outcome == 'success' }}
         shell: bash
         run: |
           set -o pipefail
@@ -1535,6 +1512,7 @@ jobs:
       - changes
       - gateway-contract
       - frontend
+      - eval-programs
       - live-world
       - linux-tests
       - sdk-domain-coverage
@@ -1563,6 +1541,7 @@ jobs:
       - changes
       - gateway-contract
       - frontend
+      - eval-programs
       - live-world
       - linux-tests
       - sdk-domain-coverage
