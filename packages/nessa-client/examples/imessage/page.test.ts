@@ -65,7 +65,7 @@ it("[MESSAGES-017|test|asked-with-one-press] asks for the messages with one pres
     mac.access = {}
     return { to: "messages" }
   })
-  expect(main.textContent).toContain("Other programs on this Mac can ask it for them")
+  expect(main.textContent).toContain("Other programs on this Mac can ask Nessa for them")
   expect(asked).toEqual([])
   await press("Allow")
   expect(asked).toEqual([{ kind: "access", to: "messages" }])

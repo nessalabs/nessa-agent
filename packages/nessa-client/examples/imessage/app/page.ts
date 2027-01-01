@@ -190,7 +190,7 @@ export function showPage({
         make(
           "p",
           "",
-          "macOS calls this Full Disk Access and it covers all your files. Nessa uses it only for your messages. Other programs on this Mac can ask it for them.",
+          "macOS calls this Full Disk Access and it covers all your files. Nessa uses it only for your messages. Other programs on this Mac can ask Nessa for them.",
         ),
         button("Allow", () => void allow(), "btn main"),
       )
