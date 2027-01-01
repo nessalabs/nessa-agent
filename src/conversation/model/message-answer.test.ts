@@ -55,14 +55,16 @@ describe("the answer a message is expected to be", () => {
     question: "Ship?",
     options: ["Wait", "Wait. For Monday", "Ship"],
   }
-  const picked = (text: string) => expectedAnswer(asked, textContent(text), [])?.picked
-
-  it("[PANELASK-019|test|named-as-the-gateway-names-it] names the option the gateway names, in any case, and none for other words", () => {
-    expect(picked(" wait ")).toBe(0)
-    expect(picked("Ship. After lunch")).toBe(2)
-    expect(picked("Wait. For Monday. Please")).toBe(1)
-    expect(picked("Wait, ask Bob first")).toBeUndefined()
-    expect(picked("Shipping")).toBeUndefined()
+  it("[PANELASK-019|test|only-what-is-sure] an option's exact words are that option, words that name none are own words, and the rest waits for the gateway", () => {
+    const expected = (text: string, options = asked.options) =>
+      expectedAnswer({ ...asked, options }, textContent(text), [])
+    expect(expected(" Wait ")?.picked).toBe(0)
+    expect(expected("Wait. For Monday")?.picked).toBe(1)
+    expect(expected("After lunch")).toEqual(asked)
+    for (const unsure of ["wait", "Ship. After lunch", "Wait, ask Bob first", "Shipping"])
+      expect(expected(unsure)).toBeUndefined()
+    expect(expected("Wait", ["WAIT", "Wait"])).toBeUndefined()
+    expect(expected("été", ["Été", "Hiver"])).toBeUndefined()
   })
 
   it("[PANELASK-019|test|one-answer-for-a-decision] a message sent after the answer is no second answer, unless the answer did not arrive", () => {

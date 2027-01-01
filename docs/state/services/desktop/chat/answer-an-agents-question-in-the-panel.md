@@ -24,7 +24,7 @@ sources:
   - src/panel/ui/owner-ask.tsx
   - src/panel/ui/use-composer.ts
   - src/panel/ui/app.tsx
-sourceRevision: "1ebc20023e19e60e735638885799cc5b951bf1be"
+sourceRevision: "0ea68c0aef783bb0ff6fb87b9a6443cfc76c4492"
 diagramLinks: {}
 ---
 # Answer an agent's question in the panel
@@ -89,7 +89,7 @@ the gateway settles the decision with it.
 | --- | --- | --- |
 | Which decision waits, and what a message answered | the gateway, with the chat's decisions | the chat's row, and `answered` on the message |
 | What became of a choice pressed here | `useOwnerQuestion`, by decision | the card rests, or says the choice was not sent and offers every option again |
-| What a message just sent is expected to answer | `expectedAnswer` in `message-answer.ts`, asked once as the message starts | the row is a card at once, until the view says what was answered |
+| What a message just sent is expected to answer | `expectedAnswer` in `message-answer.ts`, asked once as the message starts, and only where it is sure | the row is a card at once, until the view says what was answered; an unsure one stays a message until then |
 
 The chat draws a message that answered as the same folded card, in place of the
 message. One with a file or a quote, or with words too long for a card, stays a message.
