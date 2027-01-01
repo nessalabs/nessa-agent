@@ -19,9 +19,9 @@ model:
 modelCheck:
   sourceRevision: "f624c2414dfb2ed2ac1aad8ac6a85103dc7f1d4e"
   checker: tlc-1.7.4
-  date: 2027-01-01T08:08:01.063Z
+  date: 2027-01-01T08:16:07.444Z
   config: tla/services/gateway/ProjectTools.cfg
-  modelDigest: 31faa95406287eac829df070638dbcf291965a9253e34a9082316da4e7102c5b
+  modelDigest: 701f53f9274a68a398cdc723da7dced6ba3609d17f2e9206950a33fa5497d014
   states: 924
   held:
     - TypeOK
@@ -63,7 +63,7 @@ stateDiagram-v2
 A suggestion, a choice and an answer each wait for the one before. So `Showing` is seen from
 outside only when a gateway stopped there. The card then may or may not be in the chat. It can
 be answered when it is, and a new suggestion may take its place. A card that is in the chat but
-couldn't be saved yet is `Open` too: the next save carries it. The card that was replaced can't
+couldn't be saved yet stays `Showing` too: the next save carries it, or a stop loses it. The card that was replaced can't
 be answered any more.
 
 The person can change a tool's way at any time, also of a tool that an open card names. What
@@ -87,7 +87,8 @@ Which tools an agent is told about is read when its chat opens, and again at eac
 
 Two tools and two cards. The person changes the way of a tool and the switch for suggestions at
 any time, and answers any card that can be answered. The gateway can fail to show a card, or
-stop before or after it is shown. The model leaves out which way goes before the other, teams,
+stop before or after it is shown. A stop can lose a card that
+wasn't saved yet. The model leaves out which way goes before the other, teams,
 chats in no project, and the record of who changed what. Those have tests.
 
 ## Negative controls
@@ -100,6 +101,7 @@ chats in no project, and the record of who changed what. Those have tests.
 | Suggest while suggestions are off | `NotWhenTurnedOff` |
 | Answer the card and add only one tool | `AnswerIsWhole` |
 | Make the suggested tools Always when the card opens | `OnlyThePersonChooses` |
+| Call a card open that isn't saved yet | `CanStillAsk` |
 | Keep the claim when the gateway stopped before the card | `CanStillAsk` |
 
 Every rule is broken by its control.

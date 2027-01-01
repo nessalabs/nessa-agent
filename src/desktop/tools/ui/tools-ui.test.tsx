@@ -181,6 +181,18 @@ it("[PROJTOOLS-008|test|an-older-answer] says nothing of an older choice that fa
   expect(place.querySelector('[role="alert"]')).toBeNull()
 })
 
+it("[PROJTOOLS-003|test|a-project-of-someone-else] offers no choice in a project that isn't theirs", async () => {
+  const source = sampleTools()
+  const read = () => source.read({ gatewayId: "local" })
+  await act(async () =>
+    root.render(
+      <ProjectToolsPage onSettings={() => {}} at={inShop({ ...source, read })} />,
+    ),
+  )
+  expect(place.querySelectorAll("[data-tool]")).toHaveLength(0)
+  expect(place.textContent).toMatch(/^Only the person whose project/)
+})
+
 it("says when the choices can't be read, and reads them again", async () => {
   const source = sampleTools()
   const read = vi

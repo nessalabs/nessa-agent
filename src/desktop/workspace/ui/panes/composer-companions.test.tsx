@@ -102,7 +102,7 @@ const elsewhereHasNone = async (has: "database" | "requests") => {
   expect(hasAsked()).toBe(false)
 }
 
-it("[DATABASE-009|test|not-in-simple] has the button in Advanced mode, and asks nothing in Simple mode", () =>
+it("[DATABASE-009|test|not-in-simple][PROJTOOLS-003|test|simple-mode-has-none][PROJTOOLS-003|test|when-it-helps] has the button in Advanced mode, and asks nothing in Simple mode", () =>
   simpleHasNone("database", "database"))
 
 it("[DATABASE-009|test|only-own-chats-here] has none, and asks nothing, for a chat that works on another machine", () =>

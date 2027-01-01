@@ -396,13 +396,13 @@ impl ConversationService {
             |suggestion| store.set_suggestion(&of.organization, &of.person, &channel, suggestion);
         keep(Some(stands(SuggestionStands::Showing))).await?;
         let shown = self.record_view(source, call, ViewWrite::Show(card)).await;
-        let is_in_the_chat = matches!(shown, Ok(_) | Err(ViewWriteError::NotSaved));
-        let now = is_in_the_chat.then(|| stands(SuggestionStands::Open));
+        let now = match &shown {
+            Ok(_) => Some(stands(SuggestionStands::Open)),
+            Err(ViewWriteError::NotSaved) => Some(stands(SuggestionStands::Showing)),
+            Err(_) => None,
+        };
         if keep(now).await.is_err() {
-            tracing::warn!(
-                is_in_the_chat,
-                "a suggestion of tools still says it is being shown"
-            );
+            tracing::warn!("a suggestion of tools still says it is being shown");
         }
         shown.map_err(SuggestError::View)
     }

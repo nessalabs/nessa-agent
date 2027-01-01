@@ -37,6 +37,12 @@ export function ProjectToolsPage({
         retry={() => setTries((count) => count + 1)}
       />
     ) : null
+  if (!tools.project)
+    return (
+      <p className="teams-empty" role="status">
+        Only the person whose project this is can choose its tools.
+      </p>
+    )
   return (
     <div data-project-tools="">
       <Group

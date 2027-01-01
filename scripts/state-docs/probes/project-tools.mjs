@@ -24,8 +24,8 @@ export const probes = [
   control(
     "Let every card that was shown be answered",
     ["OneCardToAnswer"],
-    `/\\ card \\in shown /\\ record.card = card /\\ record.stands`,
-    `/\\ card \\in shown /\\ record.stands`,
+    `/\\ card \\in shown /\\ record.card = card /\\ record.stands \\in`,
+    `/\\ card \\in shown /\\ record.stands \\in`,
   ),
   control(
     "Suggest a tool whatever its way is",
@@ -53,6 +53,12 @@ export const probes = [
     `  /\\ asked' = asked \\cup {working}
   /\\ way' = [tool \\in Tools |-> IF tool \\in record.tools THEN "always" ELSE way[tool]]
   /\\ UNCHANGED <<allowed, made, shown, added, slips>>`,
+  ),
+  control(
+    "Call a card open that isn't saved yet",
+    ["CanStillAsk"],
+    `/\\ record.card = card /\\ record.stands = "showing"`,
+    `/\\ record.card = card /\\ record.stands = "open"`,
   ),
   control(
     "Keep the claim when the gateway stopped before the card",

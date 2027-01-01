@@ -60,6 +60,10 @@ Stops ==
   /\ ~Free
   /\ working' = None
   /\ UNCHANGED <<way, allowed, record, made, shown, added, asked, slips>>
+Loses(card) ==
+  /\ Free /\ card \in shown /\ record.card = card /\ record.stands = "showing"
+  /\ shown' = shown \ {card}
+  /\ UNCHANGED <<way, allowed, record, made, working, added, asked, slips>>
 
 CanAnswer(card) ==
   /\ card \in shown /\ record.card = card /\ record.stands \in {"showing", "open"}
@@ -81,7 +85,7 @@ Next ==
   \/ Switches \/ Shows \/ CannotShow \/ Opens \/ Stops
   \/ \E tool \in Tools, next \in Ways : Chooses(tool, next)
   \/ \E named \in SUBSET Tools : Claims(named)
-  \/ \E card \in Cards : NotNow(card) \/ \E picked \in SUBSET Tools : Adds(card, picked)
+  \/ \E card \in Cards : Loses(card) \/ NotNow(card) \/ \E picked \in SUBSET Tools : Adds(card, picked)
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==

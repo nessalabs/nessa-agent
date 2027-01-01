@@ -349,7 +349,7 @@ async fn spec_projtools_007_a_card_a_stopped_gateway_was_showing_can_be_answered
 }
 
 #[tokio::test]
-async fn spec_projtools_007_a_card_that_is_shown_and_not_saved_is_the_one_to_answer() {
+async fn spec_projtools_007_a_card_that_is_shown_and_not_saved_can_be_answered() {
     let desk = Desk::at_work().await;
     let records = desk.project.fixture.kept_in("records");
     let aside = desk.project.fixture.kept_in("aside");
@@ -360,16 +360,17 @@ async fn spec_projtools_007_a_card_that_is_shown_and_not_saved_is_the_one_to_ans
     std::fs::rename(&aside, &records).unwrap();
 
     let asked = desk.kept().await.suggestion.unwrap();
-    assert_eq!(asked.stands, SuggestionStands::Open);
+    assert_eq!(asked.stands, SuggestionStands::Showing);
     let next = json!({"value": "1", "label": "Tests"});
     desk.project.call(&desk.lead, "show_number", next).await;
     let shown = desk.cards(&desk.lead).await;
     assert_eq!(shown.len(), 2);
     assert_eq!(shown[0].0, asked.view.to_string());
-    desk.is_refused(&desk.lead, both(), "asked_already").await;
+    assert_eq!(desk.may_suggest(&desk.lead).await.len(), 4);
     let answered = desk.answers(asked.view, &[ProjectTool::Services]).await;
     assert_eq!(
         answered.unwrap().way(ProjectTool::Services),
         ToolWay::Always
     );
+    desk.is_refused(&desk.lead, both(), "asked_already").await;
 }

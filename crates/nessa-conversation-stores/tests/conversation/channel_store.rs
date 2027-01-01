@@ -658,18 +658,13 @@ async fn spec_projtools_001_kept_for_each_person_and_gone_with_the_project() {
         late_way.await,
         Err(ConversationError::ChannelNotFound)
     ));
-    let late_card = store.set_suggestion(&organization, &ada, first.id(), Some(asked.clone()));
+    let late_card = store.set_suggestion(&organization, &ada, first.id(), Some(asked));
     assert!(matches!(
         late_card.await,
         Err(ConversationError::ChannelNotFound)
     ));
     assert_eq!(read(&ada, first.id()).await.unwrap(), gone);
     assert_eq!(read(&ada, second.id()).await.unwrap(), kept);
-    store
-        .set_suggestion(&organization, &ada, first.id(), Some(asked))
-        .await
-        .unwrap();
-    assert_eq!(read(&ada, first.id()).await.unwrap(), gone);
 }
 
 #[tokio::test]

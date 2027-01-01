@@ -5,29 +5,38 @@ import type { ToolsAt } from "../../tools/application/tool-choices"
 import { ToolsContext, useToolsAt } from "../../tools/ui/tools-context"
 import { gatewayChannelId } from "../adapters/gateway/gateway-views"
 import { useWorkspaceSelector } from "../adapters/store/hooks"
-import { selectSession } from "../adapters/store/selectors"
-import { startsIn } from "../application/workspace-state"
+import { selectChannel, selectSession } from "../adapters/store/selectors"
+import { outputsAt } from "../application/workspace-state"
 import { parseQualifiedId } from "../model/gateway-id"
+import { channelOnGateway } from "../model/project-join"
 
-export function useToolsOfProject(channelId: string | undefined): ToolsAt | undefined {
+function useChoicesAt(
+  gatewayId: string | undefined,
+  channelId: string | undefined,
+): ToolsAt | undefined {
   const choices = useContext(ToolsContext)
   const isAdvanced = useFeatureSettings().mode === "advanced"
   return useMemo(() => {
-    if (!choices || !isAdvanced || channelId === undefined) return undefined
-    const { gatewayId, rawId } = parseQualifiedId(channelId)
-    return choices.at(gatewayId, gatewayChannelId(rawId))
-  }, [choices, isAdvanced, channelId])
+    if (!choices || !isAdvanced || gatewayId === undefined) return undefined
+    const project = channelId === undefined ? undefined : parseQualifiedId(channelId)
+    return choices.at(gatewayId, project && gatewayChannelId(project.rawId))
+  }, [choices, isAdvanced, gatewayId, channelId])
+}
+
+export function useToolsOfProject(channelId: string): ToolsAt | undefined {
+  return useChoicesAt(parseQualifiedId(channelId).gatewayId, channelId)
 }
 
 export function useToolsOfChat(sessionId: string): ToolsAt | undefined {
-  return useToolsOfProject(
-    useWorkspaceSelector((state) => {
-      const project = selectSession(state, sessionId)?.channelId
-      return project === undefined
-        ? undefined
-        : startsIn(state.workspace, project, sessionId)
-    }),
+  const project = useWorkspaceSelector(
+    (state) => selectSession(state, sessionId)?.channelId,
   )
+  const gatewayId = useWorkspaceSelector((state) => outputsAt(state.workspace, sessionId))
+  const channelId = useWorkspaceSelector((state) => {
+    const channel = project === undefined ? undefined : selectChannel(state, project)
+    return channel && channelOnGateway(channel, gatewayId)
+  })
+  return useChoicesAt(project === undefined ? undefined : gatewayId, channelId)
 }
 
 export function useToolWay(sessionId: string, tool: ProjectTool): ToolWay {

@@ -24,6 +24,7 @@ it("[PROJTOOLS-001|test|a-chat-on-another-computer] follows the computer the cha
   })
   const index = testIndex()
   const away = qualifyEntityId("box", "away")
+  const moved = qualifyEntityId("box", "moved")
   const on = { local: "desktop", box: qualifyEntityId("box", "there") }
   const store = testStore(
     fakeSource({
@@ -34,12 +35,14 @@ it("[PROJTOOLS-001|test|a-chat-on-another-computer] follows the computer the cha
       sessions: [
         summary("here", "desktop", 1),
         summary(away, "desktop", 2, "idle", { gatewayId: "box" }),
+        summary(moved, "gateway", 3, "idle", { gatewayId: "box" }),
       ],
     }),
   )
   await store.dispatch(loadWorkspace())
   const choices = toolChoices(sampleTools(), () => () => {})
   await choices.at("local", "desktop").choose("keys", "off")
+  await choices.at("local", "gateway").choose("keys", "off")
   await choices.at("box", "there").choose("keys", "always")
   const Way = ({ chat }: { chat: string }) => <p>{useToolWay(chat, "keys")}</p>
   await act(async () =>
@@ -48,10 +51,11 @@ it("[PROJTOOLS-001|test|a-chat-on-another-computer] follows the computer the cha
         <ToolsContext value={choices}>
           <Way chat="here" />
           <Way chat={away} />
+          <Way chat={moved} />
         </ToolsContext>
       </Provider>,
     ),
   )
   const shown = () => [...document.querySelectorAll("p")].map((each) => each.textContent)
-  await vi.waitFor(() => expect(shown()).toEqual(["off", "always"]))
+  await vi.waitFor(() => expect(shown()).toEqual(["off", "always", "helps"]))
 })
