@@ -1,8 +1,5 @@
 import { answeringClient, losing, refusing } from "@nessa/client/testing"
-import {
-  CallFailed,
-  type DefinitionFoundReady,
-} from "@nessa/client/internal"
+import { CallFailed, type DefinitionFoundReady } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import { definitionsGateway, type DefinitionsClient } from "./definitions-gateway"
 
