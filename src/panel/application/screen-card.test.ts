@@ -183,13 +183,14 @@ it("[ONSCREEN-039|test|not-there] a card that could not be drawn is not told of,
 it("[ONSCREEN-039|test|late-answer] an older drawing that answers late says nothing about the newest card", async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {})
   for (const isNewestThere of [true, false]) {
-    const answers: PromiseWithResolvers<"shown">[] = []
+    const settles: ((isThere: boolean) => void)[] = []
     const card = screenCard({
-      draw: () => {
-        const answer = Promise.withResolvers<"shown">()
-        answers.push(answer)
-        return answer.promise
-      },
+      draw: () =>
+        new Promise((resolve, reject) => {
+          settles.push((isThere) =>
+            isThere ? resolve("shown") : reject(new Error("no window")),
+          )
+        }),
       takesClicks: async () => true,
       letGo: async () => {},
       carry: async () => null,
@@ -202,13 +203,9 @@ it("[ONSCREEN-039|test|late-answer] an older drawing that answers late says noth
       card.said(from, { text: "Old" }),
       card.said(from, { text: "New" }),
     ])
-    const settle = (index: number, isThere: boolean) =>
-      isThere
-        ? answers[index]?.resolve("shown")
-        : answers[index]?.reject(new Error("no window"))
-    settle(1, isNewestThere)
+    settles[1]?.(isNewestThere)
     await vi.advanceTimersByTimeAsync(0)
-    settle(0, !isNewestThere)
+    settles[0]?.(!isNewestThere)
     await settled
     expect(card.shown()).toEqual(isNewestThere ? { near, text: "New" } : null)
   }
