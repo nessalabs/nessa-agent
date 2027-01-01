@@ -31,7 +31,7 @@ sources:
   - src/sketch/model/written.ts
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
-sourceRevision: "31c2ce26cd6a06e3317519be4a8ceff5992858b7"
+sourceRevision: "81098dbb39d311f63c795feeda9e0fa3cec57ba5"
 diagramLinks: {}
 ---
 # Show a card beside the spot it is about
