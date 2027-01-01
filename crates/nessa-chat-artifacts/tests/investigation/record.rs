@@ -1,5 +1,6 @@
 use super::*;
 use serde_json::{json, Value};
+use std::path::Path;
 
 const WHOLE: &str = include_str!("../fixtures/investigation.json");
 
@@ -211,7 +212,13 @@ fn spec_investigate_003_an_update_keeps_the_rest() {
     );
     let changed = before
         .clone()
-        .with(given(json!({"claims": [claim("c2", &[])]})), None)
+        .with(
+            given(json!({"claims": [
+                claim("c2", &[]),
+                {"id": "c1", "tie": "tested", "tieNote": before.claims[0].tie_note},
+            ]})),
+            None,
+        )
         .unwrap();
     assert_eq!(changed.claims[0], before.claims[0]);
     assert_eq!(changed.claims[1].say, "It fails.");
@@ -224,6 +231,7 @@ fn evidence_given_again_is_looked_up_again() {
         let update = json!({"claims": [{
             "id": "c1",
             "say": "All of them fail.",
+            "tie": "tested",
             "evidence": [{"kind": "quote", "text": text, "path": path}],
         }]});
         let folder = Path::new("/work");
@@ -246,10 +254,11 @@ fn spec_investigate_003_what_was_tried_goes_with_what_was_said() {
     let looked = |after: &Investigation| (after.tried.is_some(), after.second_look.is_some());
     assert_eq!(looked(&before), (true, true));
     let after = |update: Value| before.clone().with(given(update), None).unwrap();
-    let changed = after(json!({"claims": [claim("c2", &[])]}));
+    let tied = json!({"id": "c1", "tie": "tested"});
+    let changed = after(json!({"claims": [claim("c2", &[]), tied]}));
     assert_eq!(looked(&changed), (false, false));
     let given_again = after(json!({
-        "claims": [claim("c2", &[])],
+        "claims": [claim("c2", &[]), tied],
         "tried": {"say": "It passes now.", "held": true},
     }));
     assert_eq!(looked(&given_again), (true, false));
@@ -303,4 +312,138 @@ fn a_new_answer_has_not_been_tried_or_looked_at_again() {
         .unwrap();
     assert_eq!((looking.answer, looking.tried), (None, None));
     assert_eq!((looking.summary, looking.next), (None, None));
+}
+
+#[test]
+fn spec_investigate_010_a_correction_changes_only_what_it_names() {
+    let before = Investigation::read(WHOLE.as_bytes()).unwrap();
+    let at = before
+        .claims
+        .iter()
+        .position(|claim| claim.tie_note.is_some() && !claim.evidence.is_empty())
+        .unwrap();
+    let id = before.claims[at].id.clone();
+    let after = |mut update: Value| {
+        update["id"] = json!(id);
+        let update = given(json!({"claims": [update]}));
+        before.clone().with(update, None).unwrap()
+    };
+    let tie = serde_json::to_value(before.claims[at].tie).unwrap();
+    let reworded = after(json!({"say": "It was 05:10.", "tie": tie}));
+    let mut expected = before.clone();
+    expected.claims[at].say = "It was 05:10.".into();
+    expected.claims[at].tie_note = None;
+    (expected.tried, expected.second_look) = (None, None);
+    assert_eq!(reworded, expected);
+    assert!(reworded.evidence().all(|(_, one)| !one.is_waiting()));
+    assert_eq!(after(json!({})), before);
+
+    let apart = &after(json!({"becauseOf": []})).claims[at];
+    assert_eq!((apart.tie, &apart.tie_note), (None, &None));
+    assert_eq!(apart.evidence, before.claims[at].evidence);
+    let noted = &after(json!({"tieNote": "the same minute"})).claims[at];
+    assert_eq!(noted.tie, before.claims[at].tie);
+    let bare = &after(json!({"tie": tie})).claims[at];
+    assert_eq!((bare.tie, &bare.tie_note), (before.claims[at].tie, &None));
+    let proved = after(json!({"evidence": [{"kind": "said", "text": "counted"}]}));
+    assert_eq!(proved.claims[at].evidence.len(), 1);
+}
+
+#[test]
+fn spec_investigate_010_a_changed_link_says_again_how_it_is_known() {
+    let mut first = claim("a", &["b", "c"]);
+    first["tie"] = json!("guess");
+    let claims = json!({"claims": [first, claim("b", &[]), claim("c", &[]), claim("d", &[])],
+        "tried": {"say": "It still fails.", "held": false}});
+    let before = started().with(given(claims), None).unwrap();
+    let a = |update: Value| {
+        let mut update = update;
+        update["id"] = json!("a");
+        json!({"claims": [update]})
+    };
+    for update in [
+        json!({"becauseOf": ["d"]}),
+        json!({"becauseOf": ["b", "c", "d"]}),
+        json!({"say": "It is slow."}),
+        json!({"becauseOf": ["d"], "tieNote": "the same minute"}),
+    ] {
+        let told = refusal(before.clone(), a(update));
+        assert_eq!(told, Some(("tie_needed", "claims.a.tie".into())));
+    }
+    let cause = json!({"id": "b", "say": "The disk is full."});
+    let new_b =
+        json!({"id": "b", "say": "The disk is full.", "evidence": claim("b", &[])["evidence"]});
+    for update in [
+        json!({"claims": [cause]}),
+        json!({"dropClaims": ["b"], "claims": [new_b]}),
+    ] {
+        let told = refusal(before.clone(), update);
+        assert_eq!(told, Some(("tie_needed", "claims.a.tie".into())));
+    }
+    assert_eq!(
+        refusal(before.clone(), json!({"dropClaims": ["b"]})),
+        Some(("unknown_claim", "claims.a.becauseOf.b".into()))
+    );
+    let both = given(json!({"claims": [cause, {"id": "a", "tie": "tested"}]}));
+    let both = before.clone().with(both, None).unwrap();
+    assert_eq!(both.claims[0].tie, Some(Tie::Tested));
+    let after = |update: Value| before.clone().with(given(a(update)), None).unwrap();
+    let turned = after(json!({"becauseOf": ["c", "b"]}));
+    assert_eq!(turned.claims[0].tie, Some(Tie::Guess));
+    assert!(turned.tried.is_some());
+    let b = json!({"claims": [{"id": "b", "becauseOf": ["d"], "tieNote": "the same minute"}]});
+    let noted = before.clone().with(given(b), None).unwrap();
+    assert_eq!(noted.claims[1].tie_note.as_deref(), Some("the same minute"));
+    let reworded = json!({"claims": [{"id": "d", "say": "The disk is full."}]});
+    assert_eq!(
+        refusal(noted, reworded),
+        Some(("tie_needed", "claims.b.tie".into()))
+    );
+    let read = after(json!({"becauseOf": ["d"], "tie": "read"}));
+    assert_eq!(read.claims[0].tie, Some(Tie::Read));
+}
+
+#[test]
+fn spec_investigate_010_a_new_claim_says_something_and_has_evidence() {
+    assert_eq!(
+        refusal(started(), json!({"claims": [{"id": "a"}]})),
+        Some(("say_needed", "claims.a.say".into()))
+    );
+    assert_eq!(
+        refusal(
+            started(),
+            json!({"claims": [{"id": "a", "say": "It fails."}]})
+        ),
+        Some(("evidence_needed", "claims.a.evidence".into()))
+    );
+}
+
+#[test]
+fn spec_investigate_010_what_was_wrong_can_be_taken_back() {
+    let before = Investigation::read(WHOLE.as_bytes()).unwrap();
+    let after = before
+        .clone()
+        .with(given(json!({"clear": Part::ALL})), None)
+        .unwrap();
+    assert_eq!(
+        after,
+        Investigation {
+            now: None,
+            summary: None,
+            since: None,
+            history: None,
+            next: None,
+            tried: None,
+            second_look: None,
+            ..before.clone()
+        }
+    );
+    let looking = started()
+        .with(given(json!({"now": "the logs"})), None)
+        .and_then(|looking| looking.with(given(json!({"clear": ["now"]})), None));
+    assert_eq!(looking.unwrap().now, None);
+    let replaced = before
+        .with(given(json!({"clear": ["since"], "since": "05:10"})), None)
+        .unwrap();
+    assert_eq!(replaced.since.as_deref(), Some("05:10"));
 }
