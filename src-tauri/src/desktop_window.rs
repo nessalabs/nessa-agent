@@ -4,12 +4,16 @@ use crate::platform;
 
 pub const DESKTOP_WINDOW: &str = "desktop";
 
-pub(crate) fn only_desktop(window: &WebviewWindow) -> Result<(), String> {
-    if window.label() == DESKTOP_WINDOW {
+pub(crate) fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
+    if window.label() == label {
         Ok(())
     } else {
-        Err(format!("only the {DESKTOP_WINDOW} window may call this"))
+        Err(format!("only the {label} window may call this"))
     }
+}
+
+pub(crate) fn only_desktop(window: &WebviewWindow) -> Result<(), String> {
+    only(window, DESKTOP_WINDOW)
 }
 
 pub fn open(app: &AppHandle) {

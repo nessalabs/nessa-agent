@@ -53,6 +53,7 @@ pub struct Panel {
     pub min_width: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ask_keys: Option<String>,
+    pub card_text_size: u32,
 }
 
 impl Default for Panel {
@@ -62,6 +63,7 @@ impl Default for Panel {
             height: None,
             min_width: 420.0,
             ask_keys: None,
+            card_text_size: 14,
         }
     }
 }
@@ -241,6 +243,7 @@ mod tests {
         assert_eq!(settings.panel.width, 420.0);
         assert!(!settings.stop_agents_on_quit);
         assert!(settings.panel.height.is_none());
+        assert_eq!(settings.panel.card_text_size, 14);
         assert!(!settings.onboarding.completed);
         assert_eq!(settings.onboarding.agent, None);
     }
@@ -273,17 +276,9 @@ mod tests {
 
     #[test]
     fn spec_holdask_006_settings_that_cannot_be_read_do_not_choose_keys() {
-        let store = FakeStorage::default();
-        store
-            .files
-            .lock()
-            .unwrap()
-            .insert(PathBuf::from("settings.json"), "{ broken".into());
-        let file = SettingsFile {
-            path: Some(PathBuf::from("settings.json")),
-            storage: Arc::new(store),
-        };
-        assert!(file.load_panel().is_err());
+        let settings = testing::in_memory();
+        settings.storage.put(&settings.path, b"{ broken");
+        assert!(settings.store.load_panel().is_err());
     }
 
     #[test]
@@ -349,20 +344,12 @@ mod tests {
         let path = PathBuf::from("settings.json");
         for bytes in [b"not utf8 \xff".to_vec(), b"{".to_vec()] {
             let store = FakeStorage::default();
-            store
-                .files
-                .lock()
-                .unwrap()
-                .insert(path.clone(), bytes.clone());
+            store.put(&path, &bytes);
             assert_eq!(load_from(&path, &store).panel.width, 420.0);
             assert_eq!(store.files.lock().unwrap().get(&path), Some(&bytes));
         }
         let store = FakeStorage::default();
-        store
-            .files
-            .lock()
-            .unwrap()
-            .insert(path.clone(), b"original".to_vec());
+        store.put(&path, b"original");
         *store.read_error.lock().unwrap() = Some(io::ErrorKind::PermissionDenied);
         load_from(&path, &store);
         assert_eq!(store.files.lock().unwrap().get(&path).unwrap(), b"original");
@@ -370,20 +357,12 @@ mod tests {
 
     #[test]
     fn service_identity_defaults_only_when_settings_are_absent() {
-        let path = PathBuf::from("settings.json");
-        let store = FakeStorage::default();
-        let settings = SettingsFile {
-            path: Some(path.clone()),
-            storage: Arc::new(store),
-        };
+        let settings = testing::in_memory();
+        assert_eq!(settings.store.load_service().unwrap().port, None);
 
-        assert_eq!(settings.load_service().unwrap().port, None);
-
-        settings
-            .storage
-            .write(&path, br#"{"service":{"instance":"one","port":7443}}"#)
-            .unwrap();
-        let service = settings.load_service().unwrap();
+        let written = br#"{"service":{"instance":"one","port":7443}}"#;
+        settings.storage.put(&settings.path, written);
+        let service = settings.store.load_service().unwrap();
         assert_eq!(service.instance.as_deref(), Some("one"));
         assert_eq!(service.port, Some(7443));
     }
@@ -446,11 +425,7 @@ mod tests {
         let path = PathBuf::from("settings.json");
         let store = FakeStorage::default();
         let original = br#"{ "panel": { "width": 640 }, "#.to_vec();
-        store
-            .files
-            .lock()
-            .unwrap()
-            .insert(path.clone(), original.clone());
+        store.put(&path, &original);
 
         let error = update_in(&path, &store, |settings| {
             settings.onboarding.completed = true;
@@ -466,11 +441,7 @@ mod tests {
         let path = PathBuf::from("settings.json");
         let store = FakeStorage::default();
         let original = br#"{"stopAgentsOnQuit":true}"#.to_vec();
-        store
-            .files
-            .lock()
-            .unwrap()
-            .insert(path.clone(), original.clone());
+        store.put(&path, &original);
         *store.read_error.lock().unwrap() = Some(io::ErrorKind::PermissionDenied);
 
         let error = update_in(&path, &store, |settings| {
@@ -509,7 +480,7 @@ mod tests {
                     width: 640.0,
                     height: Some(800.0),
                     min_width: 500.0,
-                    ask_keys: None,
+                    ..Panel::default()
                 },
                 service: Service::default(),
                 stop_agents_on_quit: true,
@@ -573,11 +544,7 @@ mod tests {
         let path = PathBuf::from("settings.json");
         let store = FakeStorage::default();
         let original = br#"{"stopAgentsOnQuit":true}"#.to_vec();
-        store
-            .files
-            .lock()
-            .unwrap()
-            .insert(path.clone(), original.clone());
+        store.put(&path, &original);
         *store.write_error.lock().unwrap() = Some(io::ErrorKind::Other);
         assert!(load_from(&path, &store).stop_agents_on_quit);
         assert_eq!(store.files.lock().unwrap().get(&path), Some(&original));

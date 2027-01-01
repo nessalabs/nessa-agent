@@ -11,6 +11,7 @@ import {
 } from "../../adapters/window-preferences"
 import { motionChoices } from "../../model/motion"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
+import { CardTextSize } from "./card-text-size"
 import { Group, Row, Segmented, Toggle } from "./settings-controls"
 import { Section } from "./settings-section"
 
@@ -52,6 +53,7 @@ function ColorSchemeSection() {
           art={(id) => <DesktopIcon name={colorSchemeIcons[id]} />}
         />
       </Row>
+      <CardTextSize />
     </Group>
   )
 }

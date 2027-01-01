@@ -10,6 +10,7 @@ use super::application::{Card, Cards, Surface, Told};
 use super::domain::{Point, Rect, Screen, Sight};
 
 use crate::panel::MAIN_WINDOW;
+use crate::settings::SettingsStore;
 use crate::typing::application::Fields;
 use crate::{host, host_log, platform};
 
@@ -18,6 +19,7 @@ pub const CARD_WINDOW: &str = "card";
 struct NativeCard {
     app: AppHandle,
     fields: Arc<Fields>,
+    settings: Arc<dyn SettingsStore>,
 }
 
 impl NativeCard {
@@ -69,6 +71,10 @@ impl Surface for NativeCard {
                 }
             })
             .collect()
+    }
+
+    fn text_size(&self) -> u32 {
+        self.settings.load().panel.card_text_size
     }
 
     fn mouse(&self) -> Option<Point> {
@@ -156,9 +162,13 @@ impl Surface for NativeCard {
     }
 }
 
-pub fn cards(app: &AppHandle, fields: Arc<Fields>) -> Cards {
+pub fn cards(app: &AppHandle, fields: Arc<Fields>, settings: Arc<dyn SettingsStore>) -> Cards {
     let app = app.clone();
-    Cards::new(Arc::new(NativeCard { app, fields }))
+    Cards::new(Arc::new(NativeCard {
+        app,
+        fields,
+        settings,
+    }))
 }
 
 pub fn make_quiet(app: &AppHandle, cards: &Cards) {
