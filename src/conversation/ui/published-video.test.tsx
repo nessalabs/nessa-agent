@@ -80,7 +80,12 @@ it("[CHATVIDEO-003|test|a-large-video-waits-for-play] a large video is read only
   await React.act(async () => arrive(new Blob(["film"])))
   await settle()
   expect(read).toHaveBeenCalledOnce()
-  expect(video()?.autoplay).toBe(true)
+  const play = vi.fn(async () => {})
+  Object.defineProperty(video(), "play", { value: play })
+  expect(video()?.autoplay).toBe(false)
+  expect(play).not.toHaveBeenCalled()
+  await React.act(async () => video()?.dispatchEvent(new Event("loadedmetadata")))
+  expect(play).toHaveBeenCalledOnce()
 })
 
 it("[CHATVIDEO-004|test|an-unplayable-video-says-so] a video that can't be played says so and can still be saved", async () => {
