@@ -11,6 +11,7 @@ use nessa_permission_grant_core::{
 };
 
 pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(16);
+pub(crate) const ASK_EVERY: Duration = Duration::from_millis(200);
 pub(crate) const SETTLE_AFTER: Duration = Duration::from_millis(1100);
 
 struct Shown {
@@ -285,9 +286,13 @@ impl GrantSession {
         if watch.reports(window.is_none()) {
             self.dispatch(Event::SettingsSeen { attempt, window });
         }
-        if !is_beat {
-            return true;
-        }
+        true
+    }
+
+    pub(crate) fn ask(&self, attempt: Attempt) -> bool {
+        let Some(Guiding { permission, .. }) = self.guiding(attempt) else {
+            return false;
+        };
         let status = self.probe.watched(permission);
         if status == GrantStatus::NotApplicable {
             tracing::info!(
@@ -380,6 +385,11 @@ impl GrantSession {
                         me.upgrade()
                             .is_some_and(|session| session.tick(attempt, &mut watch))
                     }),
+                );
+                let me = self.me.clone();
+                self.scheduler.every(
+                    ASK_EVERY,
+                    Box::new(move || me.upgrade().is_some_and(|session| session.ask(attempt))),
                 );
             }
             Effect::SettleLater { attempt } => {

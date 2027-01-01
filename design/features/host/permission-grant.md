@@ -94,8 +94,9 @@ Saurav (2026-12-19):
 - **PERMGRANT-015**: The guide is quick and moves smoothly (Saurav, 2027-01-01: "it was not fast and smooth as I hoped it would be").
   - The card first shows where it belongs, beside System Settings, and not before that window is there. When System Settings shows no window within about 3 s, the card shows low on the screen.
   - The guide's windows are made when the person presses Allow, before the old entry is cleared, so their pages load meanwhile.
-  - The card follows a moving System Settings at every look (16 ms). A look asks for that one window only. Searching all windows, the displays and the access are asked once every `LOOKS_A_BEAT` looks (about 0.2 s). Windows are also searched at once when that window goes, and at every look while System Settings is opening.
+  - The card follows a moving System Settings at every look (16 ms). A look asks for that one window only. All windows and the displays are read once every `LOOKS_A_BEAT` looks (about 0.2 s). Windows are also searched at once when that window goes, and at every look while System Settings is opening.
   - An open card goes before System Settings is closed for another permission, and stays where it is while System Settings is opened again after a drag that never ended.
+  - macOS is asked about the access every `ASK_EVERY` (200 ms), apart from the looks, so a slow answer never holds the card. On Saurav's Mac (M5, macOS 26.6, 2027-01-01) the Screen Recording answer takes about 10 ms, listing all windows 1.2 ms and reading one window 0.14 ms.
   - Pages hear of a view only when something they draw changed. A new place moves the windows and is not sent to pages.
   - The picture the drag carries is painted when the pill is pressed, before the drag starts.
 

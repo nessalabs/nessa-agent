@@ -117,17 +117,25 @@ impl GuideSurface for FakeSurface {
 type Task = Box<dyn FnMut() -> bool + Send>;
 type Once = Box<dyn FnOnce() + Send>;
 
+struct Repeating {
+    period: Duration,
+    waited: Duration,
+    task: Task,
+}
+
 #[derive(Default)]
 struct ManualScheduler {
-    repeating: Mutex<Vec<Task>>,
+    repeating: Mutex<Vec<Repeating>>,
     later: Mutex<Vec<Once>>,
-    scheduled: AtomicUsize,
 }
 
 impl Scheduler for ManualScheduler {
-    fn every(&self, _: Duration, task: Task) {
-        self.scheduled.fetch_add(1, Ordering::SeqCst);
-        self.repeating.lock().unwrap().push(task);
+    fn every(&self, period: Duration, task: Task) {
+        self.repeating.lock().unwrap().push(Repeating {
+            period,
+            waited: period,
+            task,
+        });
     }
 
     fn after(&self, _: Duration, task: Once) {
@@ -136,16 +144,21 @@ impl Scheduler for ManualScheduler {
 }
 
 impl ManualScheduler {
-    fn tick(&self) -> Vec<bool> {
+    fn tick(&self) {
         let mut tasks = std::mem::take(&mut *self.repeating.lock().unwrap());
-        let results: Vec<bool> = tasks.iter_mut().map(|task| task()).collect();
-        let kept = tasks
-            .into_iter()
-            .zip(results.iter())
-            .filter(|(_, keep)| **keep)
-            .map(|(task, _)| task);
-        self.repeating.lock().unwrap().extend(kept);
-        results
+        tasks.retain_mut(|each| {
+            each.waited += super::WATCH_EVERY;
+            if each.waited < each.period {
+                return true;
+            }
+            each.waited = Duration::ZERO;
+            (each.task)()
+        });
+        self.repeating.lock().unwrap().extend(tasks);
+    }
+
+    fn running(&self) -> usize {
+        self.repeating.lock().unwrap().len()
     }
 
     fn settle(&self) {
@@ -624,6 +637,8 @@ fn spec_permgrant_015_a_moving_window_is_followed_at_every_look_without_a_new_se
     assert_eq!(world.probe.1.load(Ordering::SeqCst), asked);
     world.scheduler.tick();
     assert_eq!(world.settings.searches.load(Ordering::SeqCst), searches + 1);
+    assert_eq!(world.probe.1.load(Ordering::SeqCst), asked);
+    world.scheduler.tick();
     assert_eq!(world.probe.1.load(Ordering::SeqCst), asked + 1);
 }
 
@@ -715,9 +730,12 @@ fn spec_permgrant_004_a_grant_seen_by_the_probe_settles_and_hides() {
     let world = world(GrantStatus::NotGranted);
     world.session.open(samples::ACCESSIBILITY);
     *world.probe.0.lock().unwrap() = GrantStatus::Granted;
-    assert_eq!(world.scheduler.tick(), vec![true]);
+    world.scheduler.tick();
     assert_eq!(last(&world).unwrap().stage, Stage::Granted);
-    assert_eq!(world.scheduler.tick(), vec![false]);
+    for _ in 0..LOOKS_A_BEAT * 2 {
+        world.scheduler.tick();
+    }
+    assert_eq!(world.scheduler.running(), 0);
     world.scheduler.settle();
     assert_eq!(
         world
@@ -754,8 +772,9 @@ fn reopening_stops_the_old_watch() {
     let world = world(GrantStatus::NotGranted);
     world.session.open(samples::ACCESSIBILITY);
     world.session.open(samples::SCREEN_RECORDING);
-    assert_eq!(world.scheduler.scheduled.load(Ordering::SeqCst), 2);
-    assert_eq!(world.scheduler.tick(), vec![false, true]);
+    assert_eq!(world.scheduler.running(), 4);
+    world.scheduler.tick();
+    assert_eq!(world.scheduler.running(), 2);
 }
 
 #[test]
@@ -773,7 +792,8 @@ fn closing_hides_and_stops_watching() {
             .map(|shown| shown.view),
         Some(None)
     );
-    assert_eq!(world.scheduler.tick(), vec![false]);
+    world.scheduler.tick();
+    assert_eq!(world.scheduler.running(), 0);
 }
 
 struct HeldDrag(Mutex<Option<Box<dyn DragListener>>>);

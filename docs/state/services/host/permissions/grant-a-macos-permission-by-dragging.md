@@ -181,7 +181,8 @@ Such a look asks macOS for that one window. Every `LOOKS_A_BEAT` looks (about
 0.2 s), once when that window goes, and at every look while System Settings is
 opening, it searches all windows again (the largest
 window of its owner's process on the main layer) and reads the displays; the
-access is asked on that same slow beat. A new place only moves the windows: the
+access is asked apart from that, every `ASK_EVERY` (200 ms), because macOS can
+take 10 ms to answer and the card would wait for it. A new place only moves the windows: the
 pages are told a view only when something they draw changed.
 
 A window missing for fewer
