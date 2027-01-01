@@ -415,6 +415,10 @@ fn spec_permgrant_012_a_drag_the_last_one_blocks_opens_settings_afresh() {
     assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
     assert_eq!(world.session.begin_drag(), None);
     world.scheduler.settle();
+    world.scheduler.tick();
+    assert_eq!(world.session.begin_drag(), None);
+    *world.settings.window.lock().unwrap() = Some(WINDOW);
+    world.scheduler.tick();
     assert!(world.session.begin_drag().is_some());
     assert_eq!(world.settings.quits.load(Ordering::SeqCst), quits + 1);
     assert_eq!(
@@ -578,6 +582,11 @@ fn spec_permgrant_015_the_card_stays_put_while_settings_is_opened_again() {
         world.scheduler.tick();
     }
     assert_eq!(last(&world).unwrap().card, beside);
+    assert_eq!(world.session.begin_drag(), None);
+    for _ in 0..UNOPENED_AFTER_MISSES {
+        world.scheduler.tick();
+    }
+    assert!(world.session.begin_drag().is_some());
 }
 
 #[test]

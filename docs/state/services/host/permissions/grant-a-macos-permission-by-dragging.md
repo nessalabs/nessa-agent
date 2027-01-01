@@ -163,7 +163,8 @@ that the drag ended. The watch also reads the mouse button: once it has been up
 for `LET_GO_AFTER_LOOKS` asks (about 0.6 s) during a drag, the card takes the
 badge back. A late answer for that drag still counts. The next drag may be
 refused because the last one is still open; then the session asks System
-Settings to close, waits up to two seconds, and opens the list again. Closing
+Settings to close, waits up to two seconds, and opens the list again. No drag
+starts until its window is seen, or about 3 s have passed. Closing
 ends the open drag. If System Settings stays open, that drag can stay open too,
 and the next try asks again.
 

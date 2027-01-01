@@ -14,10 +14,17 @@ pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(16);
 pub(crate) const ASK_EVERY: Duration = Duration::from_millis(200);
 pub(crate) const SETTLE_AFTER: Duration = Duration::from_millis(1100);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reopening {
+    No,
+    Closing,
+    Opening,
+}
+
 struct Shown {
     guide: GrantGuide,
     view: ShownView,
-    is_reopening: bool,
+    reopening: Reopening,
     added: Vec<Permission>,
     cleared: Vec<Permission>,
     clearing: Vec<Permission>,
@@ -52,7 +59,7 @@ impl GrantSession {
                     revision: 0,
                     view: None,
                 },
-                is_reopening: false,
+                reopening: Reopening::No,
                 added: Vec::new(),
                 cleared: Vec::new(),
                 clearing: Vec::new(),
@@ -205,7 +212,7 @@ impl GrantSession {
     }
 
     fn open_settings_afresh(&self, attempt: Attempt) {
-        self.lock().is_reopening = true;
+        self.lock().reopening = Reopening::Closing;
         let me = self.me.clone();
         self.scheduler.after(
             Duration::ZERO,
@@ -214,6 +221,7 @@ impl GrantSession {
                 let guiding = session
                     .guiding(attempt)
                     .filter(|guiding| guiding.hand == Hand::Resting);
+                let mut next = Reopening::No;
                 if let Some(guiding) = guiding {
                     tracing::warn!(
                         target: "nessa.permission_grant",
@@ -223,9 +231,10 @@ impl GrantSession {
                     session.settings.quit();
                     if session.guiding(attempt).is_some() {
                         session.open_settings(guiding.permission);
+                        next = Reopening::Opening;
                     }
                 }
-                session.lock().is_reopening = false;
+                session.lock().reopening = next;
             }),
         );
     }
@@ -241,7 +250,8 @@ impl GrantSession {
         let shown = self.lock();
         let (attempt, holder) = match shown.guide.guide() {
             Guide::Guiding(guiding)
-                if !shown.is_reopening && !matches!(guiding.hand, Hand::Dragging { .. }) =>
+                if shown.reopening == Reopening::No
+                    && !matches!(guiding.hand, Hand::Dragging { .. }) =>
             {
                 (guiding.attempt, guiding.permission.holder())
             }
@@ -269,7 +279,8 @@ impl GrantSession {
         else {
             return false;
         };
-        if self.lock().is_reopening {
+        let reopening = self.lock().reopening;
+        if reopening != Reopening::No {
             watch.await_settings();
         }
         let is_beat = watch.begins_beat();
@@ -285,6 +296,9 @@ impl GrantSession {
         let window = self.settings_window(watch, is_beat);
         if watch.reports(window.is_none()) {
             self.dispatch(Event::SettingsSeen { attempt, window });
+            if reopening == Reopening::Opening {
+                self.lock().reopening = Reopening::No;
+            }
         }
         true
     }
