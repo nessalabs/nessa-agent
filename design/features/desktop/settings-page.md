@@ -33,7 +33,7 @@ Sources, each quoted where a rule below rests on it:
 
 - **SETPAGE-001**: Settings masthead clearance, above-the-fold fit, condensing scroll title, arrival motion budget, search routing, Privacy and permissions tabs, nessa Studio footer toggle, and keyboard focus rings all hold.
   Required scenarios: settings-masthead-condense-arrival-search-hooks-studio-and-focus-ring
-- **SETPAGE-002**: With a modal pop-up open, Settings takes the pointer, the wheel and the keyboard from its first frame; nothing pressed in it, Escape included, closes the pop-up, and closing Settings gives the keyboard back to the pop-up.
+- **SETPAGE-002**: With a modal pop-up open, Settings takes the pointer, the wheel and the keyboard from its first frame; nothing pressed in it, Escape included, closes the pop-up, a dialog opened in it looks and closes as usual, and closing Settings gives the keyboard back to the pop-up.
   Required scenarios: settings-over-popup-chromium, settings-over-popup-webkit
 
 ## Plan

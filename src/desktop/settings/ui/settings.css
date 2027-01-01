@@ -23,7 +23,7 @@
   backdrop-filter: none;
 }
 
-.settings-over-dialog-layer [data-slot="dialog-surface"] {
+.settings-over-dialog-layer > [data-slot="dialog"] > [data-slot="dialog-surface"] {
   border: 0;
   border-radius: 0;
   background: none;

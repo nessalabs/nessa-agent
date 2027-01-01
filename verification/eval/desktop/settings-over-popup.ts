@@ -100,6 +100,24 @@ export async function settingsWorkOverPopup(
       await page.locator(".settings h1", { hasText: "Workspace" }).waitFor()
       assert.equal(await popup.count(), 1, "pressing in Settings leaves the pop-up open")
 
+      await page.locator(".settings-nav-item", { hasText: "Plugins" }).click()
+      const content = page.locator(".settings-content")
+      await content.getByRole("button", { name: "Lab notes" }).first().click()
+      await content.getByRole("button", { name: "Uninstall…" }).click()
+      const inner = page.locator('.settings [data-slot="dialog"]')
+      await inner.waitFor()
+      assert.ok(
+        await inner.locator('[data-slot="dialog-surface"]').evaluate((surface) => {
+          const { backgroundColor, borderTopWidth } = getComputedStyle(surface)
+          return backgroundColor !== "rgba(0, 0, 0, 0)" && borderTopWidth !== "0px"
+        }),
+        "a dialog opened in Settings keeps its own surface",
+      )
+      await page.keyboard.press("Escape")
+      await inner.waitFor({ state: "detached" })
+      assert.equal(await settings.count(), 1, "Escape closes only the inner dialog")
+      assert.equal(await popup.count(), 1, "the pop-up outlives the inner dialog")
+
       await page.keyboard.press("Escape")
       await page.keyboard.press(keys.settings)
       await settings.waitFor({ state: "detached" })
