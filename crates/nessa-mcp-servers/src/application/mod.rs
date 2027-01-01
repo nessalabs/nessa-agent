@@ -2,6 +2,7 @@ mod lent_tools;
 mod ports;
 mod settings;
 mod team;
+mod without_tool;
 
 pub use lent_tools::{
     lent_tool_named, LentToolAnswer, LentToolInputWords, LentToolUse, LentToolWords,
@@ -22,3 +23,4 @@ pub use settings::{
     McpServerSettingsError, ServerList, Unfinished, DRAIN_GRACE, INSPECT_BOUNDS,
 };
 pub use team::{TeamSession, TeamStandIn};
+pub use without_tool::WithoutTool;
