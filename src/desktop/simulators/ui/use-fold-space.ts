@@ -1,4 +1,4 @@
-import { useMemo, useRef, type RefObject } from "react"
+import { useMemo, type RefCallback } from "react"
 import {
   foldSpace,
   leafOf,
@@ -12,7 +12,7 @@ import { useBox } from "./use-box"
 import { useGlide } from "./use-glide"
 
 export interface FoldPlace {
-  readonly ref: RefObject<HTMLDivElement | null>
+  readonly ref: RefCallback<HTMLElement>
   readonly box: Box
   readonly leaf: Leaf
   readonly space: FoldSpace
@@ -31,8 +31,7 @@ export function useFoldSpace({
   roll: number
   dots?: number
 }): FoldPlace {
-  const ref = useRef<HTMLDivElement>(null)
-  const box = useBox(ref)
+  const [box, ref] = useBox()
   const seenRoll = useGlide(roll, turns)
   const leaf = useMemo(() => leafOf(model ?? noModel), [model])
   const space = useMemo(

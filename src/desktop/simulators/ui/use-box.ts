@@ -1,12 +1,11 @@
-import { useLayoutEffect, useState, type RefObject } from "react"
+import { useCallback, useState, type RefCallback } from "react"
 import type { Box } from "../model/fold-space"
 
 const unmeasured: Box = { width: 0, height: 0 }
 
-export function useBox(of: RefObject<HTMLElement | null>): Box {
+export function useBox(): readonly [Box, RefCallback<HTMLElement>] {
   const [box, setBox] = useState(unmeasured)
-  useLayoutEffect(() => {
-    const element = of.current
+  const ref = useCallback((element: HTMLElement | null) => {
     if (!element) return
     const measure = () => {
       const { offsetWidth: width, offsetHeight: height } = element
@@ -19,6 +18,6 @@ export function useBox(of: RefObject<HTMLElement | null>): Box {
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [of])
-  return box
+  }, [])
+  return [box, ref]
 }

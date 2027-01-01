@@ -39,6 +39,7 @@ afterEach(async () => {
   })
   await act(async () => root.unmount())
   host.remove()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -763,6 +764,17 @@ it("[SIMVIEW-014|test|slides] folds with the slider, and goes back to what the p
   await pass(500)
   await act(async () => readers[0]?.reader.draw(holds(36)))
   expect(percent()).toBe("20%")
+})
+
+it("[SIMVIEW-014|test|off] measures a folding phone chosen after one that doesn't fold", async () => {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(400)
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(700)
+  const leaf = () =>
+    host.querySelector<HTMLElement>(".phone-fold")?.style.getPropertyValue("--fold-leaf")
+  const { draw } = await show(phones().source, "17")
+  expect(leaf()).toBeUndefined()
+  for (const at of ["duo", "17", "duo"]) await draw(at)
+  expect(Number.parseFloat(leaf() ?? "0")).toBeGreaterThan(100)
 })
 
 it("[SIMVIEW-014|test|refused] shows how the phone really is when it never folds", async () => {
