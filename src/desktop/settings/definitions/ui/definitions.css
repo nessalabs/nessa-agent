@@ -413,7 +413,7 @@ html:not(.dark) .defs-under {
 .defs-back {
   transition: transform 320ms var(--desktop-spring);
 }
-:is(.defs-skill, .defs-hero, .defs-stage) > .defs-plate {
+:is(.defs-skill, .defs-hero) > .defs-plate {
   filter: drop-shadow(0 8px 14px oklch(0.2 0.06 var(--h) / 35%));
 }
 .defs-face {
@@ -431,13 +431,18 @@ html:not(.dark) .defs-face {
   margin: 8% auto;
 }
 
+.defs-founds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
 .defs-found {
   display: flex;
   align-items: center;
   gap: 14px;
   width: 100%;
   min-height: 54px;
-  margin-top: 16px;
   padding: 8px 16px 8px 14px;
   border: 0;
   border-radius: 16px;
@@ -448,7 +453,7 @@ html:not(.dark) .defs-face {
   text-align: left;
   cursor: pointer;
 }
-.defs-list > .defs-found:first-child {
+.defs-list > .defs-founds:first-child {
   margin-top: 0;
 }
 .defs-found:hover {
@@ -472,8 +477,17 @@ html:not(.dark) .defs-face {
 .defs-pile .defs-face {
   box-shadow: 0 0 0 2px var(--background);
 }
+.defs-away {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.defs-away > .defs-crumb {
+  margin-bottom: -6px;
+}
 .defs-bring {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   margin: 0;
   padding: 0;
@@ -486,6 +500,12 @@ html:not(.dark) .defs-face {
   align-items: center;
   gap: 6px 12px;
   padding-block: 8px;
+}
+.defs-adds {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
 }
 .defs-bring > li > span:nth-child(2) {
   flex: 1 1 150px;
@@ -500,21 +520,23 @@ html:not(.dark) .defs-face {
 }
 .defs-bring small {
   display: flex;
-  align-items: center;
   gap: 6px;
   color: var(--desktop-muted);
   font-size: 12px;
   line-height: 18px;
 }
 .defs-bring small > span {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 .defs-bring small svg {
   flex: none;
   width: 12px;
   height: 12px;
+  margin-top: 3px;
 }
 .defs-bring > [data-unusable] small {
   white-space: normal;
@@ -523,8 +545,8 @@ html:not(.dark) .defs-face {
   display: grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border-radius: 34%;
   background: color-mix(in oklab, var(--foreground) 6%, transparent);
   color: var(--desktop-muted);
@@ -544,7 +566,7 @@ html:not(.dark) .defs-face {
   display: grid;
   flex-basis: 100%;
   margin: 0;
-  padding: 0 0 0 48px;
+  padding: 0 0 0 52px;
   font-size: 12px;
 }
 .defs-fates > div {
@@ -1337,20 +1359,8 @@ button.defs-tr:hover,
   place-items: center;
   height: 190px;
 }
-.defs-stage::before {
-  content: "";
-  position: absolute;
-  width: 260px;
-  height: 190px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, oklch(0.7 0.14 var(--h) / 30%), transparent);
-}
-.defs-stage > * {
-  position: relative;
-}
 .defs-stage > .defs-someone {
   width: 158px;
-  filter: drop-shadow(0 14px 22px oklch(0.2 0.06 var(--h) / 35%));
   animation: defs-float 4.5s ease-in-out infinite;
 }
 .defs-name input {

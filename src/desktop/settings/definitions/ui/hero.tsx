@@ -34,6 +34,17 @@ function Skill({
   )
 }
 
+export function ToList({ onList }: { onList: (() => void) | undefined }) {
+  return (
+    <nav className="defs-crumb" aria-label="Agents and skills">
+      <button type="button" disabled={!onList} onClick={onList}>
+        <DesktopIcon name="chevronLeft" size={14} />
+        Agents and skills
+      </button>
+    </nav>
+  )
+}
+
 export function Hero({
   kind,
   name,
@@ -57,12 +68,7 @@ export function Hero({
 }) {
   return (
     <>
-      <nav className="defs-crumb" aria-label="Agents and skills">
-        <button type="button" disabled={!onList} onClick={onList}>
-          <DesktopIcon name="chevronLeft" size={14} />
-          Agents and skills
-        </button>
-      </nav>
+      <ToList onList={onList} />
       <header className="defs-hero" style={tint(look.hue)} onPointerMove={follow}>
         {kind === "agent" ? <Someone look={look} /> : <Plate look={look} size={104} />}
         {skills.length > 0 ? (

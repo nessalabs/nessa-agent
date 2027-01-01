@@ -17,7 +17,7 @@ sources:
   - src/desktop/settings/definitions/ui/definitions-context.tsx
   - src/desktop/settings/definitions/ui/definitions-tab.tsx
   - src/desktop/settings/definitions/ui/one-page.tsx
-  - src/desktop/settings/definitions/ui/found-dialog.tsx
+  - src/desktop/settings/definitions/ui/found-page.tsx
 sourceRevision: "21b42e4ab0ad54d7a4d8e950d8ebb8c30c65fd7c"
 diagramLinks: {}
 ---
@@ -60,16 +60,16 @@ sequenceDiagram
     participant P as Person
     participant S as Settings
     participant G as Gateway
-    P->>S: Add all
-    loop skills first, then agents
+    P->>S: Add one, or Add all skills or all agents
+    loop the skills an agent names first
         S->>G: add this one, by its id and the newest version known
         G-->>S: added, or why not
     end
     S->>G: read the list and the computer again
-    S-->>P: closed, or what is left with its reason
+    S-->>P: back to the list, or what is left with its reason
 ```
 
 One is added at a time, because an agent is refused until the skills it names are saved.
-Closing the dialog lets the one under way finish and starts no other; if it fails, a
-notice says so. No answer is told
-as a failure; the next press sends the same request id, so it is added once.
+Skills and agents each have their own page (`found` in the desk's place). Leaving it
+lets the one under way finish and starts no other; if it fails, a notice says so, as for
+a skill that came with an agent. No answer is told as a failure; the next press sends the same request id, so it is added once.
