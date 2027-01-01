@@ -23,7 +23,7 @@ import {
 } from "../internal/ids"
 import { notUploaded } from "./release-uploads"
 import type { LocalTabs } from "../local-tabs"
-import type { TurnModel } from "../../model/model-pick"
+import { pickPassedOn, takesImages, type TurnModel } from "../../model/model-pick"
 
 export function beginSend(
   tabs: LocalTabs,
@@ -70,9 +70,10 @@ export function beginSend(
   return replaceConversation(taken.tabs, {
     ...conv,
     cancellationStatus: undefined,
-    turns: retry
-      ? conv.turns.map((turn) => (turn.id === retry.id ? userTurn : turn))
-      : [...conv.turns, userTurn],
+    turns:
+      retry && !input.model
+        ? conv.turns.map((turn) => (turn.id === retry.id ? userTurn : turn))
+        : [...conv.turns.filter((turn) => turn !== retry), userTurn],
     draft: input.besideDraft ? conv.draft : [],
     draftReset: input.besideDraft ? conv.draftReset : (conv.draftReset ?? 0) + 1,
     ...(input.model
@@ -210,7 +211,7 @@ export function submissionRefusalMessage(reason: CommandFailure): string | undef
     case "question-changed":
       return "That question is no longer waiting, so your answer was not sent."
     case "model-unavailable":
-      return "This gateway cannot run the model selected for this conversation. The message is back in the draft; choose an available model in a new conversation."
+      return "This gateway cannot run the model selected for this conversation. The message is back in the draft; choose an available model."
     case "model-not-offered":
       return "The agent's account does not offer the model selected for this conversation, so the message was not sent. It is back in the draft; choose a model the picker offers."
     case "view-changed":
@@ -309,7 +310,7 @@ export function declineReason(
       message: "An attachment is no longer in this draft. Attach it again.",
     }
   const content = draftMessage(conv, input.content, input.besideDraft)
-  const imageInput = conv.remote?.capabilities.imageInput
+  const imageInput = takesImages(conv)
   if (imageInput === false && content.some(isImagePart))
     return {
       kind: "image-input-unsupported",
@@ -397,7 +398,7 @@ export function failSend(
       recoveredDraft === conv.draft ? conv.draftReset : (conv.draftReset ?? 0) + 1,
     turns: unwanted
       ? conv.turns.filter((turn) => turn !== failedTurn)
-      : conv.turns.map((turn) =>
+      : pickPassedOn(conv.turns, failedTurn).map((turn) =>
           turn.from === "user" &&
           turn.turnId === executionId &&
           (turn.receipt === "sending" || turn.receipt === "waiting")

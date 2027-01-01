@@ -52,7 +52,7 @@ import {
   type Turn,
   type UserTurn,
 } from "../model"
-import { waitingTurns } from "../model/model-pick"
+import { canTakeBack, waitingTurns } from "../model/model-pick"
 import { waitsForAnswer } from "../application/queries/waits-for-answer"
 import { EmptyState } from "./empty-state"
 import { Starting, Thinking, WaitingForAnswer } from "./thinking"
@@ -499,7 +499,9 @@ const TurnRow = React.memo(function TurnRow({
       ) : turn.receipt === "waiting" ? (
         <Waiting
           isSwitching={isSwitching}
-          onTakeBack={onTakeBack && (() => onTakeBack(turn.id))}
+          onTakeBack={
+            onTakeBack && canTakeBack(turn) ? () => onTakeBack(turn.id) : undefined
+          }
         />
       ) : (
         <ChatMessageActions>

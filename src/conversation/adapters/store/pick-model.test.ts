@@ -1,4 +1,4 @@
-import { preparedSubmissionFields } from "@nessa/client/internal"
+import { prepareSubmission, preparedSubmissionFields } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import type { ModelRequest } from "../../../chat-core"
 import { createDependencies } from "../../../composition/dependencies"
@@ -7,11 +7,13 @@ import { heldWork } from "../../application/held-work"
 import { ModelChangeFailedError } from "../../application/ports"
 import { waitingMessageDue } from "../../application/queries/model-pick"
 import { textContent, type UserTurn } from "../../model"
-import { shownModel } from "../../model/model-pick"
+import { shownModel, takesImages } from "../../model/model-pick"
 import { scenarioEffects } from "../scenario/effects"
 import {
   chooseModel,
+  followConversation,
   refollowConversation,
+  setDraft,
   sendDraft,
   sendWaiting,
   takeBackWork,
@@ -31,6 +33,16 @@ async function startedChat() {
     answers: [] as (() => Promise<void>)[],
     reads: true,
     revision: 0,
+    saidElsewhere: (sessionId: string, text: string) =>
+      effects.submit(
+        prepareSubmission({
+          sessionId,
+          turnId: crypto.randomUUID(),
+          requestId: crypto.randomUUID(),
+          mode: "queued",
+          text,
+        }),
+      ),
   }
   const dependencies = () =>
     createDependencies({
@@ -320,4 +332,108 @@ it("[CHATCORE-004|test|not-made-yet] a chat the gateway never made starts on the
   expect(made).toEqual([undefined, ASTRA.modelId])
   expect(chat.remote?.model).toBe(ASTRA.modelId)
   expect(chat.stagedModel).toBeUndefined()
+})
+
+it("[CHATCORE-006|test|still-followed] the chat is still followed after a refused change", async () => {
+  const { store, gateway, chat, say, pick } = await startedChat()
+  await store.dispatch(followConversation("c0"))
+  gateway.answers.push(refuse("model_unavailable"))
+  pick(ASTRA)
+  await say("go")
+  await gateway.saidElsewhere(chat().serverConversationId!, "from the window")
+  await new Promise((done) => setTimeout(done))
+  expect(
+    chat().turns.some(
+      (turn) => turn.from === "assistant" && turn.text === "from the window",
+    ),
+  ).toBe(true)
+})
+
+it("[CHATCORE-005|test|waits-in-order] a message sent again waits behind the newer pick", async () => {
+  const { store, gateway, chat, say, pick, works, drain } = await startedChat()
+  gateway.answers.push(refuse("model_unavailable"))
+  pick(ASTRA)
+  await say("two")
+  const failed = chat().turns.at(-1)!.id
+  store.dispatch(setDraft({ id: "c0", draft: [] }))
+  await works(true)
+  pick(OPUS)
+  await store.dispatch(
+    sendDraft({ id: "c0", content: textContent("one"), besideDraft: true }),
+  )
+  await store.dispatch(
+    sendDraft({ id: "c0", content: textContent("two"), retryTurnId: failed }),
+  )
+  await works(false)
+  await drain()
+  expect(gateway.log).toEqual(["model opus", "one on opus", "two on opus"])
+})
+
+it("[CHATCORE-005|test|never-waits] a spoken message that finds the agent busy leaves the waiting one its pick", async () => {
+  const { store, gateway, say, pick, works, drain, said } = await startedChat()
+  let answer = () => {}
+  gateway.answers.push(async () => {
+    await new Promise<void>((done) => (answer = done))
+    await refuse("turn_running")()
+  })
+  pick(ASTRA)
+  const spoken = store.dispatch(
+    sendDraft({
+      id: "c0",
+      content: textContent("spoken"),
+      besideDraft: true,
+      neverWaits: true,
+    }),
+  )
+  await new Promise((done) => setTimeout(done))
+  await say("typed")
+  answer()
+  await spoken
+  expect(said()).toEqual(["delivered", "failed", "waiting"])
+  await works(false)
+  await drain()
+  expect(gateway.log).toEqual(["model gpt-6-astra", "typed on gpt-6-astra"])
+})
+
+it("[CHATCORE-005|test|picture-for-the-picked-agent] a picture is held back by the running agent only until another is picked", async () => {
+  const { chat, pick } = await startedChat()
+  const blind = () => {
+    const { remote, ...rest } = chat()
+    return {
+      ...rest,
+      remote: {
+        ...remote!,
+        capabilities: { ...remote!.capabilities, imageInput: false },
+      },
+    }
+  }
+  expect(takesImages(blind())).toBe(false)
+  pick(ASTRA)
+  expect(takesImages(blind())).toBe(true)
+})
+
+it("[CHATCORE-005|test|taken-back] a message whose picture can't go back in the message box stays", async () => {
+  const { store, chat, say, pick, works } = await startedChat()
+  await works(true)
+  pick(ASTRA)
+  await store.dispatch(
+    sendDraft({
+      id: "c0",
+      besideDraft: true,
+      content: [
+        ...textContent("look"),
+        {
+          type: "image-reference",
+          digest: `sha256:${"a".repeat(64)}`,
+          mediaType: "image/png",
+          size: 4,
+        },
+      ],
+    }),
+  )
+  await say("next")
+  const pictured = chat().turns.at(-2)!
+  expect(pictured).toMatchObject({ receipt: "waiting" })
+  store.dispatch(waitingTakenBack({ id: "c0", turnId: pictured.id }))
+  expect(chat().turns).toContain(pictured)
 })

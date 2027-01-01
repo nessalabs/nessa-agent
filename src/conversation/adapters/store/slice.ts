@@ -451,6 +451,7 @@ export const sendWaiting = createAsyncThunk<
   const executionId = turn.turnId
   let operation: PreparedOperation | undefined
   let isOnModel = false
+  let isBusy = false
   let admissionAttempted = false
   const fail = (turns: readonly UserTurn[], stop: ModelStop, outcome: SendOutcome) => {
     for (const { turnId } of turns)
@@ -471,6 +472,7 @@ export const sendWaiting = createAsyncThunk<
     if (isMade) {
       const change = await changeModelFirst(id, { ...turn, model }, api)
       if (change === "gone" || (change === "waits" && !neverWaits)) return
+      isBusy = change === "waits"
       if (change !== "ready")
         throw new ModelStopped(
           change === "waits"
@@ -497,7 +499,7 @@ export const sendWaiting = createAsyncThunk<
       refused?.()
     }
     fail(
-      isOnModel ? [turn] : together(),
+      isOnModel || isBusy ? [turn] : together(),
       error instanceof ModelStopped
         ? error.stop
         : {
@@ -509,6 +511,8 @@ export const sendWaiting = createAsyncThunk<
     )
     throw error
   } finally {
+    const now = getState().conversation.conversations.find((item) => item.id === id)
+    if (now && now.readRequest === undefined) await dispatch(refollowConversation(id))
     if (control.end()) dispatch(controlFinished(id))
   }
 })

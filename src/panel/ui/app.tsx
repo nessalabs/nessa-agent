@@ -39,6 +39,7 @@ import {
   ConversationNotification,
   PermissionQuestion,
   shownModel,
+  takesImages,
   keepsWorking,
   shownAccess,
   takesAccessPick,
@@ -765,7 +766,7 @@ export function App({
                   canChoosePaths={canChoosePaths}
                   refusal={attachments.refusal}
                   files={attachments.files}
-                  imageInput={chat.active.remote?.capabilities.imageInput}
+                  imageInput={takesImages(chat.active)}
                   onRetryUploads={(files) => files.forEach(uploads.retry)}
                   onChooseFiles={attachments.chooseFiles}
                   onDismissRefusal={attachments.clearRefusal}

@@ -1,5 +1,5 @@
 import type { ModelRequest, ModelSelection } from "../../chat-core"
-import type { Conversation, UserTurn } from "./types"
+import type { Conversation, Turn, UserTurn } from "./types"
 
 export interface TurnModel {
   readonly selection: ModelSelection
@@ -32,4 +32,27 @@ export function waitingTogether(chat: Pick<Conversation, "turns">): UserTurn[] {
   const waiting = waitingTurns(chat)
   const nextPick = waiting.findIndex((turn, index) => index > 0 && turn.model?.isPick)
   return nextPick < 0 ? waiting : waiting.slice(0, nextPick)
+}
+
+export function takesImages(
+  chat: Pick<Conversation, "turns" | "remote" | "stagedModel">,
+): boolean | undefined {
+  const next = chat.stagedModel ?? waitingTurns(chat).at(-1)?.model?.selection
+  if (chat.remote && next && next.agent !== chat.remote.agent) return true
+  return chat.remote?.capabilities.imageInput
+}
+
+export const canTakeBack = (turn: UserTurn): boolean =>
+  turn.receipt === "waiting" &&
+  turn.content.every((part) => part.type !== "image-reference")
+
+export function pickPassedOn(turns: readonly Turn[], leaving: UserTurn): Turn[] {
+  const waiting = waitingTurns({ turns: [...turns] })
+  const place = waiting.indexOf(leaving)
+  const heir = place >= 0 && leaving.model?.isPick ? waiting[place + 1] : undefined
+  return turns.map((turn) =>
+    turn === heir && heir.model
+      ? { ...heir, model: { ...heir.model, isPick: true } }
+      : turn,
+  )
 }

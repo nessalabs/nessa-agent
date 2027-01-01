@@ -7,7 +7,7 @@ import {
   type ConversationSelection,
   type MessageContent,
 } from "../../model"
-import { runsOn, waitingTurns } from "../../model/model-pick"
+import { canTakeBack, pickPassedOn, runsOn, waitingTurns } from "../../model/model-pick"
 import { findConversation, replaceConversation } from "../internal"
 import type { LocalTabs } from "../local-tabs"
 
@@ -64,21 +64,12 @@ export const joinContent = (
 export function takeBackWaiting(tabs: LocalTabs, id: string, turnId: string): LocalTabs {
   const chat = findConversation(tabs, id)
   if (!chat || chat.modelAsked?.state === "asking") return tabs
-  const waiting = waitingTurns(chat)
-  const place = waiting.findIndex((turn) => turn.id === turnId)
-  const taken = waiting[place]
-  if (!taken) return tabs
-  const heir = taken.model?.isPick ? waiting[place + 1] : undefined
+  const taken = waitingTurns(chat).find((turn) => turn.id === turnId)
+  if (!taken || !canTakeBack(taken)) return tabs
   return replaceConversation(tabs, {
     ...chat,
     draft: joinContent(taken.content, chat.draft),
     draftReset: (chat.draftReset ?? 0) + 1,
-    turns: chat.turns
-      .filter((turn) => turn !== taken)
-      .map((turn) =>
-        turn === heir && heir.model
-          ? { ...heir, model: { ...heir.model, isPick: true as const } }
-          : turn,
-      ),
+    turns: pickPassedOn(chat.turns, taken).filter((turn) => turn !== taken),
   })
 }
