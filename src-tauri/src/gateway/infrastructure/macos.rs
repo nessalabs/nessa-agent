@@ -12,6 +12,7 @@ use crate::gateway::domain::value_objects::{
     ReconciliationIncarnation, ReconciliationTarget, ServiceConfiguration,
 };
 use nessa_local_storage::{OpenMode, PrivateDirectory};
+use nessa_messages_helper::{app_holding, SERVER_COPIES};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 #[cfg(test)]
@@ -137,9 +138,7 @@ struct LaunchdArtifacts {
 impl LaunchdArtifacts {
     fn for_label(home: &Path, label: &str) -> Self {
         Self {
-            runtimes: home
-                .join("Library/Application Support/Nessa/gateway-runtimes")
-                .join(label),
+            runtimes: home.join(SERVER_COPIES).join(label),
             plist: home
                 .join("Library/LaunchAgents")
                 .join(format!("{label}.plist")),
@@ -299,11 +298,7 @@ impl GatewayHost for Launchd {
     fn published_runtime_is_present(&self, fingerprint: &str) -> Result<bool, GatewayError> {
         let configuration = self.service_configuration();
         let label = service_label(configuration.stage(), configuration.instance());
-        let path = self
-            .home
-            .join("Library/Application Support/Nessa/gateway-runtimes")
-            .join(label)
-            .join(fingerprint);
+        let path = self.home.join(SERVER_COPIES).join(label).join(fingerprint);
         artifact_presence(&path).map_err(GatewayError::Registration)
     }
 
@@ -1488,7 +1483,7 @@ fn register(
     }
     let arguments = launch_settings(runtime_for_definition);
     let agents = home.join("Library/LaunchAgents");
-    let environment = service_environment(configuration, home, &fingerprint);
+    let environment = service_environment(configuration, home, &fingerprint, app_holding(runtime));
     let mut definition = launch_definition(&label, &arguments, &data, &environment, &log);
     let installed_data = installed
         .as_ref()
@@ -1906,6 +1901,7 @@ fn service_environment(
     configuration: &ServiceConfiguration,
     home: &Path,
     fingerprint: &str,
+    app: Option<&Path>,
 ) -> serde_json::Map<String, Value> {
     let mut environment = serde_json::Map::new();
     for (key, value) in [
@@ -1927,6 +1923,9 @@ fn service_environment(
     }
     if let Some(instance) = configuration.instance() {
         environment.insert("NESSA_INSTANCE".into(), instance.into());
+    }
+    if let Some(app) = app {
+        environment.insert("NESSA_MAC_APP".into(), app.to_string_lossy().into());
     }
     for (variable, directory) in configuration.agent_directories() {
         environment.insert(
@@ -3129,8 +3128,8 @@ mod tests {
             AgentDirectories::new(),
         )
         .unwrap();
-        let first = service_environment(&base, Path::new("/Users/me"), "fingerprint");
-        let same = service_environment(&base, Path::new("/Users/me"), "fingerprint");
+        let first = service_environment(&base, Path::new("/Users/me"), "fingerprint", None);
+        let same = service_environment(&base, Path::new("/Users/me"), "fingerprint", None);
         assert_eq!(first, same);
         for inherited in ["USER", "LOGNAME", "TMPDIR"] {
             assert!(!first.contains_key(inherited));
@@ -3147,7 +3146,7 @@ mod tests {
             )]),
         )
         .unwrap();
-        let changed = service_environment(&changed, Path::new("/Users/me"), "fingerprint");
+        let changed = service_environment(&changed, Path::new("/Users/me"), "fingerprint", None);
         let differences = changed
             .iter()
             .filter(|(key, value)| first.get(*key) != Some(*value))
@@ -3167,8 +3166,9 @@ mod tests {
         )
         .unwrap();
         let home = Path::new("/Users/me");
-        let first = service_environment(&configuration, home, "fingerprint");
-        let again = service_environment(&configuration, home, "fingerprint");
+        let app = Some(Path::new("/Applications/Nessa.app"));
+        let first = service_environment(&configuration, home, "fingerprint", app);
+        let again = service_environment(&configuration, home, "fingerprint", app);
         assert_eq!(first, again);
         let mut keys = first.keys().map(String::as_str).collect::<Vec<_>>();
         keys.sort_unstable();
@@ -3178,6 +3178,7 @@ mod tests {
                 "HOME",
                 "NESSA_DATA_DIR",
                 "NESSA_HOST",
+                "NESSA_MAC_APP",
                 "NESSA_PORT",
                 "NESSA_RUNTIME_FINGERPRINT",
                 "NESSA_STAGE",
@@ -3488,10 +3489,7 @@ mod recovery_tests {
         }
 
         fn runtimes(&self) -> PathBuf {
-            self.home
-                .path()
-                .join("Library/Application Support/Nessa/gateway-runtimes")
-                .join(&self.label)
+            self.home.path().join(SERVER_COPIES).join(&self.label)
         }
 
         fn published(self) -> Self {

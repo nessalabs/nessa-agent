@@ -1,7 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process"
 import { resolve, join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { assembleMessagesBundle } from "./messages-bundle.mjs"
 import { prepareBundledNode } from "./prepare-node.mjs"
 import { assembleDesktopRuntime } from "./prepare-runtime.mjs"
 import { runtimeExecutables } from "./runtime-layout.mjs"
@@ -40,7 +39,6 @@ export function prepareMacosRuntime({
       })
     },
     finalizeExecutables({ executables, out: runtime }) {
-      assembleMessagesBundle({ root, out: runtime })
       for (const name of executables) {
         const plist = runtimeEntitlements(name)
         execFileSync(

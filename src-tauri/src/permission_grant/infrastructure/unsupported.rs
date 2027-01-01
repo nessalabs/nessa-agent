@@ -2,7 +2,7 @@ use crate::permission_grant::application::{
     DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, PermissionProbe, Pointer,
     Prompted, SettingsFailure, SystemRecords, SystemSettings,
 };
-use nessa_permission_grant_core::{Holder, Permission, Rect, SettingsWindow};
+use nessa_permission_grant_core::{Permission, Rect, SettingsWindow};
 
 pub(crate) struct NoProbe;
 
@@ -51,12 +51,7 @@ impl SystemRecords for NoRecords {
 pub(crate) struct NoDrag;
 
 impl GuideDrag for NoDrag {
-    fn start(
-        &self,
-        _: Holder,
-        _: Box<dyn DragListener>,
-        _: Option<&DragPicture>,
-    ) -> Result<(), DragFailure> {
+    fn start(&self, _: Box<dyn DragListener>, _: Option<&DragPicture>) -> Result<(), DragFailure> {
         Err(DragFailure::NotApplicable)
     }
 }

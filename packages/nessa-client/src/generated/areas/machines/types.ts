@@ -3624,7 +3624,7 @@ export interface MessageSent {
   /** The words that went out, or may have. They are not the ones asked for when the card's text already went out with others. */
   text: string
 }
-/** What stood in the way. not_on_this_computer: Nessa does not run on a Mac of one person. waits_for_their_yes: macOS asked whether Nessa Messages may use Messages, and nobody answered in time. not_allowed: they said no. failed: anything else. */
+/** What stood in the way. not_on_this_computer: Nessa does not run on a Mac of one person. waits_for_their_yes: macOS asked whether Nessa may use Messages, and nobody answered in time. not_allowed: they said no. failed: anything else. */
 export const MessagesNotSentWhy = {
   NotOnThisComputer: "not_on_this_computer",
   WaitsForTheirYes: "waits_for_their_yes",

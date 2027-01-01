@@ -29,7 +29,7 @@ enum CatalogProbe {
     ScreenCapture,
     Accessibility,
     Microphone,
-    MessagesHelper,
+    FullDiskAccess,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -68,7 +68,7 @@ fn read(json: &'static str) -> Result<Vec<Permission>, String> {
                     CatalogProbe::ScreenCapture => Probe::ScreenCapture,
                     CatalogProbe::Accessibility => Probe::Accessibility,
                     CatalogProbe::Microphone => Probe::Microphone,
-                    CatalogProbe::MessagesHelper => Probe::MessagesHelper,
+                    CatalogProbe::FullDiskAccess => Probe::FullDiskAccess,
                 },
                 match entry.allowed_by {
                     CatalogAllowedBy::Dragging => AllowedBy::Dragging,

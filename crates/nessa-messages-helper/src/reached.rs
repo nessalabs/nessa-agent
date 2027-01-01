@@ -1,10 +1,10 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use nessa_messages::{Library, NobodysMac, Sender};
 use nessa_messages_apple::{OnThisMac, ThroughMessages, OSASCRIPT, WAITS_FOR_A_YES};
 
-use crate::{helper_beside, ByHelper, LONGEST};
+use crate::{executable_of, ByTheApp, LONGEST};
 
 pub struct Reached {
     pub library: Arc<dyn Library>,
@@ -22,16 +22,11 @@ impl Reached {
     }
 }
 
-pub fn helper_of_the_app(server: &Path) -> Option<PathBuf> {
-    let packed = server.with_file_name("manifest.json").is_file();
-    (cfg!(target_os = "macos") && packed).then(|| helper_beside(server))
-}
-
 pub fn reached_from(
     elsewhere: Option<PathBuf>,
     home: Option<PathBuf>,
     server: Option<PathBuf>,
-    helper: Option<PathBuf>,
+    app: Option<PathBuf>,
 ) -> Reached {
     let itself = |home: PathBuf, osascript: PathBuf| {
         let library = OnThisMac::new(home);
@@ -45,13 +40,13 @@ pub fn reached_from(
             program: server,
         }
     };
-    match (elsewhere, home, helper) {
-        (None, Some(home), Some(helper)) => {
-            let by_helper = Arc::new(ByHelper::new(helper.clone(), home, LONGEST));
+    match (elsewhere, home, app) {
+        (None, Some(home), Some(app)) => {
+            let by_the_app = Arc::new(ByTheApp::new(executable_of(&app), home, LONGEST));
             Reached {
-                library: by_helper.clone(),
-                sender: by_helper,
-                program: Some(helper),
+                library: by_the_app.clone(),
+                sender: by_the_app,
+                program: Some(app),
             }
         }
         (Some(home), ..) => {
@@ -69,26 +64,34 @@ pub fn reached_from(
 
 #[cfg(test)]
 mod tests {
+    use nessa_messages::Refused;
+
     use super::*;
 
     #[test]
-    fn spec_messages_015_the_helper_is_the_program_to_let_in_where_there_is_one() {
+    fn spec_messages_015_the_app_is_the_program_to_let_in_where_it_started_the_server() {
         let path = |name: &str| Some(PathBuf::from(name));
-        let named = |elsewhere, helper| {
-            reached_from(elsewhere, path("/home"), path("/server"), helper).program
-        };
-        assert_eq!(named(None, path("/helper")), path("/helper"));
+        let named =
+            |elsewhere, app| reached_from(elsewhere, path("/home"), path("/server"), app).program;
+        let app = || path("/Applications/Nessa.app");
+        assert_eq!(named(None, app()), app());
         assert_eq!(named(None, None), path("/server"));
-        assert_eq!(named(path("/made-up"), path("/helper")), path("/server"));
+        assert_eq!(named(path("/made-up"), app()), path("/server"));
     }
 
     #[test]
-    fn spec_messages_015_the_apps_server_asks_the_helper_even_when_it_is_gone() {
-        let folder = tempfile::tempdir().unwrap();
-        let server = folder.path().join("nessa");
-        assert_eq!(helper_of_the_app(&server), None);
-        std::fs::write(folder.path().join("manifest.json"), "{}").unwrap();
-        let on_a_mac = cfg!(target_os = "macos").then(|| helper_beside(&server));
-        assert_eq!(helper_of_the_app(&server), on_a_mac);
+    fn spec_messages_015_an_app_that_is_gone_is_a_failure_and_the_server_never_reads_instead() {
+        let home = tempfile::tempdir().unwrap();
+        let gone = home.path().join("Nessa.app");
+        let reached = reached_from(None, Some(home.path().into()), None, Some(gone.clone()));
+        match reached.library.missing() {
+            Err(Refused::Failed(why)) => {
+                assert!(
+                    why.contains(&*executable_of(&gone).to_string_lossy()),
+                    "{why}"
+                );
+            }
+            other => panic!("{other:?}"),
+        }
     }
 }

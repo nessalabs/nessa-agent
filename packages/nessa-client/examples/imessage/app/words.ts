@@ -106,10 +106,10 @@ export function missingWords({ missing, program }: MessagesAccess): {
 } {
   if (missing === "full_disk_access")
     return {
-      title: "Let Nessa Messages read your messages",
+      title: "Let Nessa read your messages",
       steps: [
         "Open System Settings, then Privacy & Security, then Full Disk Access.",
-        "Press + and choose Nessa Messages, the small app that reads them. Nessa itself doesn’t need this access.",
+        "Press + and choose Nessa.",
         "Come back here.",
       ],
       program,

@@ -4396,6 +4396,7 @@ dependencies = [
  "nessa-https-archives",
  "nessa-local-storage",
  "nessa-login-shell",
+ "nessa-messages-helper",
  "nessa-panel-watch-core",
  "nessa-permission-grant-core",
  "nessa-ssh-forward",

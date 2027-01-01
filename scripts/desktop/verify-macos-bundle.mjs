@@ -7,7 +7,6 @@ import { verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
 import { runtimeExecutables, verifyRuntimeLayout } from "./runtime-layout.mjs"
 import { verifyTerminalAutomation } from "./terminal-automation.mjs"
 import { signingIdentity, signingProblems } from "./runtime-signing.mjs"
-import { MESSAGES_BUNDLE, MESSAGES_EXECUTABLE } from "./messages-bundle.mjs"
 import { PANEL_BUNDLE, PANEL_EXECUTABLE } from "./panel-bundle.mjs"
 
 export function verifyMacosBundle({
@@ -27,16 +26,10 @@ export function verifyMacosBundle({
   if (!existsSync(resolve(app, "Contents/MacOS/nessa-app-host")))
     throw new Error(`${app} does not hold Contents/MacOS/nessa-app-host`)
   const panel = verifyPanelHelper(app)
-  verifyMessagesHelper(app)
 
   run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", app], {
     stdio: "inherit",
   })
-  run(
-    "codesign",
-    ["--verify", "--strict", "--verbose=2", resolve(runtime, MESSAGES_BUNDLE)],
-    { stdio: "inherit" },
-  )
   verifyTerminalAutomation(app, run)
   verifyTerminalAutomation(panel, run)
 
@@ -52,7 +45,7 @@ export function verifyMacosBundle({
     })
 
   if (signedForReal) {
-    const staged = [...Object.values(runtimeExecutables("darwin")), MESSAGES_BUNDLE]
+    const staged = Object.values(runtimeExecutables("darwin"))
     const problems = staged.flatMap((name) => {
       const shown = runCapture(
         "codesign",
@@ -106,15 +99,6 @@ export function verifyPanelHelper(app, read = (path) => readFileSync(path, "utf8
   if (!plist.includes("<string>so.nessa.app.panel</string>"))
     throw new Error(`${PANEL_BUNDLE} does not carry its own bundle identifier`)
   return helper
-}
-
-export function verifyMessagesHelper(app) {
-  const helper = resolve(app, "Contents/Resources/runtime", MESSAGES_BUNDLE, "Contents")
-  if (!existsSync(resolve(helper, "MacOS", MESSAGES_EXECUTABLE)))
-    throw new Error(`${app} does not hold ${MESSAGES_BUNDLE} with its executable`)
-  const plist = readFileSync(resolve(helper, "Info.plist"), "utf8")
-  if (!plist.includes("<string>so.nessa.app.messages</string>"))
-    throw new Error(`${MESSAGES_BUNDLE} does not carry its own bundle identifier`)
 }
 
 function main() {

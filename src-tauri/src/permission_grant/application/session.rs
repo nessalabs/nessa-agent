@@ -6,8 +6,8 @@ use crate::permission_grant::application::ports::{
     PermissionProbe, Pointer, Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
 };
 use nessa_permission_grant_core::{
-    view, AllowedBy, Attempt, Effect, Event, GrantGuide, Guide, Guiding, Hand, Holder, Permission,
-    Point, TakesEffect,
+    view, AllowedBy, Attempt, Effect, Event, GrantGuide, Guide, Guiding, Hand, Permission, Point,
+    TakesEffect,
 };
 
 pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(33);
@@ -191,12 +191,12 @@ impl GrantSession {
         drag: &dyn GuideDrag,
         picture: Option<&DragPicture>,
     ) -> Result<(), DragFailure> {
-        let (attempt, holder) = self.begin_drag().ok_or(DragFailure::NotGuiding)?;
+        let attempt = self.begin_drag().ok_or(DragFailure::NotGuiding)?;
         let listener = SessionDrag {
             session: self.me.clone(),
             attempt,
         };
-        drag.start(holder, Box::new(listener), picture)
+        drag.start(Box::new(listener), picture)
             .inspect_err(|failure| {
                 self.drag_ended(attempt, None);
                 if *failure == DragFailure::EarlierDragUnfinished {
@@ -238,18 +238,18 @@ impl GrantSession {
         }
     }
 
-    fn begin_drag(&self) -> Option<(Attempt, Holder)> {
+    fn begin_drag(&self) -> Option<Attempt> {
         let shown = self.lock();
-        let (attempt, holder) = match shown.guide.guide() {
+        let attempt = match shown.guide.guide() {
             Guide::Guiding(guiding)
                 if !shown.is_reopening && !matches!(guiding.hand, Hand::Dragging { .. }) =>
             {
-                (guiding.attempt, guiding.permission.holder())
+                guiding.attempt
             }
             Guide::Closed | Guide::Guiding(_) | Guide::Granted { .. } => return None,
         };
         self.apply(shown, Event::DragBegan { attempt });
-        Some((attempt, holder))
+        Some(attempt)
     }
 
     pub(crate) fn drag_moved(&self, attempt: Attempt, at: Point) {

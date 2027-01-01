@@ -18,7 +18,7 @@ export const FILES_API_LIMIT = 3000
 export const STRESS_SHARDS = 4
 
 const PACKAGING =
-  /^(scripts\/desktop\/(prepare|materialize-bin-links|precompress-web|runtime-|release-|build|bundle-|host-bundle|host-runtime|panel-bundle|messages-bundle|elf-|verify-)|scripts\/terminal\/|src-tauri\/(tauri[^/]*\.json|build\.rs|Cargo\.toml)$|crates\/nessa-sdk\/harnesses\/|\.github\/workflows\/(local-auth|release|host-bundle)\.yml$)/
+  /^(scripts\/desktop\/(prepare|materialize-bin-links|precompress-web|runtime-|release-|build|bundle-|host-bundle|host-runtime|panel-bundle|elf-|verify-)|scripts\/terminal\/|src-tauri\/(tauri[^/]*\.json|build\.rs|Cargo\.toml)$|crates\/nessa-sdk\/harnesses\/|\.github\/workflows\/(local-auth|release|host-bundle)\.yml$)/
 
 export const WINDOWS_SCHEDULE = "17 6 * * *"
 

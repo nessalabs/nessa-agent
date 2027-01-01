@@ -14,12 +14,10 @@ use objc2_foundation::{
 };
 use tauri::{AppHandle, Manager};
 
-use crate::permission_grant::application::{
-    bundle_of, DragFailure, DragListener, DragPicture, GuideDrag,
-};
+use crate::permission_grant::application::{DragFailure, DragListener, DragPicture, GuideDrag};
 use crate::permission_grant::infrastructure::surface::GUIDE_LABEL;
 use crate::platform::primary_height;
-use nessa_permission_grant_core::{Holder, Point};
+use nessa_permission_grant_core::Point;
 
 const ICON_SIZE: f64 = 64.0;
 
@@ -103,15 +101,10 @@ impl NativeDrag {
 impl GuideDrag for NativeDrag {
     fn start(
         &self,
-        holder: Holder,
         listener: Box<dyn DragListener>,
         picture: Option<&DragPicture>,
     ) -> Result<(), DragFailure> {
-        let bundle = self
-            .bundle
-            .as_deref()
-            .and_then(|nessa| bundle_of(holder, nessa))
-            .ok_or(DragFailure::NoAppBundle)?;
+        let bundle = self.bundle.as_deref().ok_or(DragFailure::NoAppBundle)?;
         let path = bundle.to_str().ok_or(DragFailure::NoAppBundle)?;
         let marker = MainThreadMarker::new().ok_or(DragFailure::NoGuideWindow)?;
         let window = self

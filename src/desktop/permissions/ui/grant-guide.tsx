@@ -4,7 +4,7 @@ import nessaAvatar from "./nessa-avatar-red.svg"
 import type { GuideStage, GuideView } from "../../../host"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
-import { guideSentence, permissionHolder } from "../model/permissions"
+import { guideSentence } from "../model/permissions"
 import "./grant.css"
 
 const DRAG_AFTER = 3
@@ -42,7 +42,7 @@ export function NessaPill({ app, granted }: { app: string; granted: boolean }) {
 }
 
 export function GuideCard({
-  app: nessa,
+  app,
   view,
   onDrag,
   onClose,
@@ -54,7 +54,6 @@ export function GuideCard({
 }) {
   const pressed = useRef<{ x: number; y: number; inX: number; inY: number } | null>(null)
   const settles = useSettle(view.stage)
-  const app = permissionHolder(view.permission, nessa)
   const sentence = guideSentence(view.permission, view.stage, app)
   const draggable = view.stage === "waiting" || view.stage === "dropped"
   const moved = (event: ReactPointerEvent<HTMLElement>) => {

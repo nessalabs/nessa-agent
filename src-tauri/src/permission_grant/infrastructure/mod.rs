@@ -3,7 +3,7 @@ pub(crate) mod commands;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::may_use_accessibility;
+pub(crate) use macos::{may_use_accessibility, run_if_asked_for_messages};
 mod scheduler;
 mod surface;
 #[cfg(not(target_os = "macos"))]
@@ -14,14 +14,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 #[cfg(any(target_os = "macos", test))]
-use nessa_permission_grant_core::Holder;
+use nessa_permission_grant_core::Probe;
 use tauri::AppHandle;
 
 use crate::app_link::{nessa_bundle, Role};
 #[cfg(any(target_os = "macos", test))]
 use crate::app_link::{shared_identifier, PANEL_IDENTIFIER_SUFFIX};
-#[cfg(target_os = "macos")]
-use crate::permission_grant::application::bundle_of;
 #[cfg(any(target_os = "macos", test))]
 use crate::permission_grant::application::GrantStatus;
 use crate::permission_grant::application::{name_of, GrantSession, GuideDrag};
@@ -33,25 +31,20 @@ pub(crate) struct PermissionGrants {
 }
 
 #[cfg(any(target_os = "macos", test))]
-fn entries_it_clears(
-    holder: Holder,
-    role: Role,
-    is_bundled: bool,
-    identifier: &str,
-) -> Vec<String> {
-    match role {
-        _ if holder == Holder::MessagesHelper => is_bundled
-            .then(|| format!("{}.messages", shared_identifier(identifier)))
-            .into_iter()
-            .collect(),
-        Role::Panel if is_bundled => {
-            let nessa = shared_identifier(identifier);
-            vec![
-                nessa.to_owned(),
-                format!("{nessa}{PANEL_IDENTIFIER_SUFFIX}"),
-            ]
-        }
-        Role::Panel | Role::Nessa => Vec::new(),
+const FORMER_MESSAGES_SUFFIX: &str = ".messages";
+
+#[cfg(any(target_os = "macos", test))]
+fn entries_it_clears(probe: Probe, role: Role, is_bundled: bool, identifier: &str) -> Vec<String> {
+    let nessa = shared_identifier(identifier);
+    let former = match (probe, role) {
+        (Probe::FullDiskAccess, _) => FORMER_MESSAGES_SUFFIX,
+        (_, Role::Panel) => PANEL_IDENTIFIER_SUFFIX,
+        (_, Role::Nessa) => return Vec::new(),
+    };
+    if is_bundled {
+        vec![nessa.to_owned(), format!("{nessa}{former}")]
+    } else {
+        Vec::new()
     }
 }
 
@@ -75,20 +68,15 @@ pub(crate) fn assemble(app: &AppHandle, executable: Option<&Path>, role: Role) -
     let scheduler = Arc::new(scheduler::ThreadScheduler);
     #[cfg(target_os = "macos")]
     {
-        let messages = bundle
-            .as_deref()
-            .and_then(|nessa| bundle_of(Holder::MessagesHelper, nessa))
-            .map(macos::MessagesHelper::new);
-        let identifier = &app.config().identifier;
-        let clears = |holder| entries_it_clears(holder, role, bundle.is_some(), identifier);
+        let full_disk = bundle.as_deref().map(macos::FullDisk::new);
+        let identifier = app.config().identifier.clone();
+        let is_bundled = bundle.is_some();
+        let clears = move |probe| entries_it_clears(probe, role, is_bundled, &identifier);
         let session = GrantSession::new(
-            Arc::new(macos::SystemProbe::new(role, messages)),
+            Arc::new(macos::SystemProbe::new(role, full_disk)),
             Arc::new(macos::Settings::new(app.clone())),
             Arc::new(macos::Mouse),
-            Arc::new(macos::Records::new(
-                clears(Holder::Nessa),
-                clears(Holder::MessagesHelper),
-            )),
+            Arc::new(macos::Records::new(clears)),
             surface,
             scheduler,
         );
@@ -129,7 +117,7 @@ mod tests {
     #[test]
     fn spec_permgrant_013_only_the_panel_clears_the_entry_both_apps_share() {
         let clears = |role, is_bundled, identifier| {
-            entries_it_clears(Holder::Nessa, role, is_bundled, identifier)
+            entries_it_clears(Probe::ScreenCapture, role, is_bundled, identifier)
         };
         assert_eq!(
             clears(Role::Panel, true, "so.nessa.app.panel"),
@@ -140,15 +128,18 @@ mod tests {
     }
 
     #[test]
-    fn spec_permgrant_014_either_app_clears_the_helpers_own_entry() {
+    fn spec_permgrant_014_either_app_clears_nessas_full_disk_access() {
         let clears = |role, is_bundled, identifier| {
-            entries_it_clears(Holder::MessagesHelper, role, is_bundled, identifier)
+            entries_it_clears(Probe::FullDiskAccess, role, is_bundled, identifier)
         };
         for (role, identifier) in [
             (Role::Panel, "so.nessa.app.panel"),
             (Role::Nessa, "so.nessa.app"),
         ] {
-            assert_eq!(clears(role, true, identifier), ["so.nessa.app.messages"]);
+            assert_eq!(
+                clears(role, true, identifier),
+                ["so.nessa.app", "so.nessa.app.messages"]
+            );
             assert!(clears(role, false, identifier).is_empty());
         }
     }

@@ -11,7 +11,7 @@ const mia = { address: "+1 (604) 555-0142", name: "Mia" }
 
 async function aPage(pick: (mac: { access: MessagesAccess }) => Promise<unknown>) {
   const mac: { access: MessagesAccess } = {
-    access: { missing: "full_disk_access", program: "/Nessa Messages.app" },
+    access: { missing: "full_disk_access", program: "/Applications/Nessa.app" },
   }
   const asked: unknown[] = []
   const main = document.createElement("main")
@@ -65,7 +65,7 @@ it("[MESSAGES-017|test|asked-with-one-press] asks for the messages with one pres
     mac.access = {}
     return { to: "messages" }
   })
-  expect(main.textContent).toContain("Other programs on this Mac can ask it too")
+  expect(main.textContent).toContain("Other programs on this Mac can ask it for them")
   expect(asked).toEqual([])
   await press("Allow")
   expect(asked).toEqual([{ kind: "access", to: "messages" }])
@@ -82,7 +82,7 @@ it("[MESSAGES-017|test|by-hand] keeps asking when it was closed, and gives the s
     throw new Error("unavailable")
   })
   await away.press("Allow")
-  expect(away.main.textContent).toContain("/Nessa Messages.app")
+  expect(away.main.textContent).toContain("/Applications/Nessa.app")
   expect(away.main.textContent).toContain("Check again")
 })
 
