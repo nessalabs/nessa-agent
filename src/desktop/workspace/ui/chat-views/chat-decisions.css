@@ -178,9 +178,10 @@
 
 .decisions-detail-meta {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: calc(var(--spacing) * 1.5);
   margin: 0 0 calc(var(--spacing) * -3);
+  padding-inline-end: calc(var(--spacing) * 10);
   color: var(--muted-foreground);
   font-size: var(--text-xs);
 }

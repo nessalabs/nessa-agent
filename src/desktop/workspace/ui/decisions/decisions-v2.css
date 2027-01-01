@@ -276,7 +276,7 @@
 
 .decisions-talk-pill {
   gap: 4px;
-  max-width: calc(100vw - 24px);
+  max-width: 100%;
 }
 
 .decisions-talk-live {
@@ -372,7 +372,7 @@
   flex: 0 1 auto;
   width: auto;
   min-width: 0;
-  max-width: min(360px, 44vw);
+  max-width: min(360px, 44cqw);
 }
 
 .decisions-surface .decision-pill .decisions-talk-send .decision-pill-go-words {
@@ -471,13 +471,33 @@
   font-size: 13px;
 }
 
-@media (max-width: 700px) {
-  .decisions-view-sheet[data-transcript] {
+@container decisions-frame (max-width: 1000px) {
+  .decisions-view-frame[data-side="open"] .decisions-view-sheet[data-transcript] {
     margin-bottom: 42vh;
   }
 
-  .decisions-transcript {
-    position: fixed;
+  .decisions-view-frame[data-side="open"] .decisions-transcript {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 280px;
+    z-index: 5;
+    width: auto;
+    height: 42vh;
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.14);
+  }
+}
+
+@container decisions-frame (max-width: 720px) {
+  .decisions-view-frame[data-side="closed"] .decisions-view-sheet[data-transcript] {
+    margin-bottom: 42vh;
+  }
+
+  .decisions-view-frame[data-side="closed"] .decisions-transcript {
+    position: absolute;
     right: 0;
     bottom: 0;
     left: 0;
@@ -488,6 +508,12 @@
     border-width: 1px 0 0;
     border-radius: 14px 14px 0 0;
     box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.14);
+  }
+}
+
+@media (max-width: 760px) {
+  .decisions-view-frame[data-side="open"] .decisions-transcript {
+    left: 0;
   }
 }
 
@@ -558,8 +584,13 @@
   color: var(--decisions-ink);
 }
 
-@media (max-width: 480px) {
-  .decisions-talk-hint,
+@container decision-dock (max-width: 640px) {
+  .decisions-talk-hint {
+    display: none;
+  }
+}
+
+@container decision-dock (max-width: 480px) {
   .decisions-talk-clock {
     display: none;
   }
@@ -577,7 +608,7 @@
   }
 }
 
-@media (max-width: 400px) {
+@container decision-dock (max-width: 400px) {
   .decisions-rule-offer {
     flex-wrap: wrap;
     justify-content: flex-end;

@@ -307,6 +307,12 @@ html:not(.dark) [data-surface] {
   padding: 0;
 }
 
+[data-changes-view] [data-slot="changes-view-toolbar"] {
+  flex-wrap: wrap;
+  row-gap: var(--spacing);
+  white-space: nowrap;
+}
+
 [data-surface] [data-slot="empty-state"] {
   font-family: inherit;
   letter-spacing: inherit;

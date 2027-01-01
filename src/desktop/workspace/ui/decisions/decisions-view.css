@@ -68,6 +68,8 @@
 }
 
 .decisions-view-frame {
+  container: decisions-frame / inline-size;
+  position: relative;
   display: flex;
   flex: 1;
   min-width: 0;
@@ -777,6 +779,7 @@ button.decisions-view-row:not([aria-current="true"]) .decisions-view-row-q {
 }
 
 .decision-pill-dock {
+  container: decision-dock / inline-size;
   position: sticky;
   bottom: 0;
   z-index: 2;
