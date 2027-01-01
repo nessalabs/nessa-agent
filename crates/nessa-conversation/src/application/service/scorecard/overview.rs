@@ -4,11 +4,11 @@ use super::{
 };
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_changes::application::ChangesRead;
-use nessa_conversation_core::{scorecard::ScorecardAction, ConversationId};
-use nessa_projection::scorecard::{
+use nessa_chat_ports::scorecard::{
     compute_session_time_spent, extract_session_tool_facts, fallback_changes,
     resolve_standing_and_tests, sum_snapshot_usd_cost_micros, summarize_rule_uses,
 };
+use nessa_conversation_core::{scorecard::ScorecardAction, ConversationId};
 
 impl ConversationService {
     pub async fn scorecard_overview(

@@ -387,7 +387,7 @@ export function agentTranscript(
                 : "error",
           stopReason: turn.status,
           terminalReason: turn.status,
-          finalText: turn.text || null,
+          finalText: null,
           usage,
           durationMs,
           numTurns: turn.usage || durationMs !== null || deniedCount > 0 ? 1 : null,

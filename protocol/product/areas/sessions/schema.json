@@ -12723,7 +12723,7 @@
       "description": "Tool sections matching the filter.",
       "properties": {
         "items": {
-          "x-whole": "crates/nessa-projection/src/scorecard/types.rs#ScorecardToolSectionId",
+          "x-whole": "crates/nessa-chat-ports/src/scorecard/types.rs#ScorecardToolSectionId",
           "type": "array",
           "maxItems": 6,
           "items": {

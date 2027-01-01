@@ -148,6 +148,12 @@ fn settled_view(conversation: &str) -> SessionView {
             plan: None,
             views: None,
             press: None,
+            submitted_at_ms: None,
+            started_at_ms: None,
+            ended_at_ms: None,
+            human_permission_wait_ms: None,
+            permission_denials: None,
+            usage: None,
         }],
         pending: Vec::new(),
         earlier: false,
@@ -201,6 +207,8 @@ fn settled_view(conversation: &str) -> SessionView {
         approval_mode: ApprovalMode::Ask,
         approval_modes: Vec::new(),
         approval_mode_change: None,
+        permission_denials: None,
+        usage: None,
     }
 }
 fn peer(

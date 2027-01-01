@@ -250,6 +250,7 @@
         "nessa-auth-core",
         "nessa-conversation-core",
         "nessa-session-view",
+        "nessa-trace-core",
         "nessa-types"
       ]
     },

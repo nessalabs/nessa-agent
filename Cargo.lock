@@ -5004,8 +5004,12 @@ dependencies = [
  "nessa-auth-core",
  "nessa-conversation-core",
  "nessa-session-view",
+ "nessa-trace-core",
  "nessa-types",
+ "serde_json",
+ "sha2 0.10.9",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

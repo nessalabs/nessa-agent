@@ -553,7 +553,7 @@ it("populates usage, durationMs, numTurns, and permissionDenials on turn_complet
     status: "completed",
     stopReason: "completed",
     terminalReason: "completed",
-    finalText: "Stopped after refusal.",
+    finalText: null,
     usage: {
       totalTokens: 43_000,
       inputTokens: 12_000,

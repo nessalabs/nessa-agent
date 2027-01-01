@@ -7,11 +7,11 @@ use crate::application::metadata_target::load_conversation;
 use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_auth_ports::application::app_credential::is_app_principal;
-use nessa_conversation_core::{
-    scorecard::{SteerKind, StoredSteer},
-    ConversationId,
+use nessa_chat_ports::scorecard::{
+    build_mid_turn_steer, build_question_override_steer, build_review_refusal_steer,
+    build_stopped_steer, clip_chars, non_empty_trimmed,
 };
-use nessa_projection::scorecard::{latest_active_turn_context, turn_context_for_id};
+use nessa_conversation_core::ConversationId;
 use nessa_trace_core::steers::SteerOriginKind;
 
 pub(in crate::application::service) fn steer_origin_from_turn_origin(
@@ -73,9 +73,9 @@ pub(in crate::application::service) fn steer_origin_from_caller(
         ),
         Initiator::Owner => {
             if let Some(wf) = caller.surface_id.strip_prefix(WORKFLOW_SURFACE_PREFIX) {
-                (SteerOriginKind::Workflow, non_empty(wf))
+                (SteerOriginKind::Workflow, non_empty_trimmed(wf))
             } else if let Some(ev) = caller.surface_id.strip_prefix(EVENT_SURFACE_PREFIX) {
-                (SteerOriginKind::Event, non_empty(ev))
+                (SteerOriginKind::Event, non_empty_trimmed(ev))
             } else if caller.surface_id.contains("decision-helper") {
                 (SteerOriginKind::DecisionHelper, None)
             } else if caller.surface_id.contains("auto-pick") {
@@ -86,7 +86,10 @@ pub(in crate::application::service) fn steer_origin_from_caller(
                     Some(caller.principal_id.as_str().to_owned()),
                 )
             } else {
-                (SteerOriginKind::Person, non_empty(&caller.surface_id))
+                (
+                    SteerOriginKind::Person,
+                    non_empty_trimmed(&caller.surface_id),
+                )
             }
         }
     }
@@ -100,15 +103,6 @@ fn device_detail(device: Device) -> Option<String> {
         Device::Peer => Some("peer".to_owned()),
         Device::Unknown => None,
     }
-}
-
-pub(super) fn non_empty(value: &str) -> Option<String> {
-    let trimmed = value.trim();
-    (!trimmed.is_empty()).then(|| trimmed.to_owned())
-}
-
-pub(super) fn clip(value: &str, max_chars: usize) -> String {
-    value.trim().chars().take(max_chars).collect()
 }
 
 impl ConversationService {
@@ -137,33 +131,18 @@ impl ConversationService {
         let Some(store) = self.scorecard_store().cloned() else {
             return;
         };
-        let Some((org_id, owner_id, project_id, chat_title)) = self.steer_context(id).await else {
+        let Some(ctx) = self.steer_context(id).await else {
             return;
         };
-        let (origin_kind, origin_detail) = origin;
-        let (turn_id, turn_number, before_text, target_text) = snapshot
-            .and_then(|snap| latest_active_turn_context(snap, Some(execution_id)))
-            .unwrap_or_else(|| (execution_id.to_owned(), 1, "Working on turn".into(), None));
-        let steer = StoredSteer {
-            steer_id: format!("steer-mid-{id}:{execution_id}"),
-            org_id,
-            project_id,
-            owner_id,
-            conversation_id: id.to_string(),
-            chat_title,
-            turn_id,
-            turn_number,
-            kind: SteerKind::Steered,
-            origin_kind: origin_kind.as_str().to_owned(),
-            origin_detail,
-            words: non_empty(&clip(words, 2048)),
-            before_text,
-            target_text,
-            after_text: None,
-            at_ms: self.inner.clock.unix_milliseconds(),
-            sent_at_ms: None,
-            evaluated_at_ms: None,
-        };
+        let steer = build_mid_turn_steer(
+            id,
+            ctx,
+            execution_id,
+            words,
+            origin,
+            snapshot,
+            self.inner.clock.unix_milliseconds(),
+        );
         let _ = store.upsert_steer(&steer);
     }
 
@@ -177,33 +156,18 @@ impl ConversationService {
         let Some(store) = self.scorecard_store().cloned() else {
             return;
         };
-        let Some((org_id, owner_id, project_id, chat_title)) = self.steer_context(id).await else {
+        let Some(ctx) = self.steer_context(id).await else {
             return;
         };
-        let (origin_kind, origin_detail) = steer_origin_from_caller(&Initiator::Owner, caller);
-        let (turn_number, before_text, target_text) = snapshot
-            .and_then(|snap| turn_context_for_id(snap, stopped_turn_id))
-            .unwrap_or_else(|| (1, "Running turn".into(), None));
-        let steer = StoredSteer {
-            steer_id: format!("steer-stop-{id}:{stopped_turn_id}"),
-            org_id,
-            project_id,
-            owner_id,
-            conversation_id: id.to_string(),
-            chat_title,
-            turn_id: stopped_turn_id.to_owned(),
-            turn_number,
-            kind: SteerKind::Stopped,
-            origin_kind: origin_kind.as_str().to_owned(),
-            origin_detail,
-            words: None,
-            before_text,
-            target_text,
-            after_text: None,
-            at_ms: self.inner.clock.unix_milliseconds(),
-            sent_at_ms: None,
-            evaluated_at_ms: None,
-        };
+        let origin = steer_origin_from_caller(&Initiator::Owner, caller);
+        let steer = build_stopped_steer(
+            id,
+            ctx,
+            stopped_turn_id,
+            origin,
+            snapshot,
+            self.inner.clock.unix_milliseconds(),
+        );
         let _ = store.upsert_steer(&steer);
     }
 
@@ -215,7 +179,7 @@ impl ConversationService {
         let Some(store) = self.scorecard_store().cloned() else {
             return;
         };
-        let words = non_empty(&clip(next_words, 2048));
+        let words = non_empty_trimmed(&clip_chars(next_words, 2048));
         if words.is_some() {
             let _ = store.update_latest_unanswered_stop_steer(
                 &id.to_string(),
@@ -240,30 +204,18 @@ impl ConversationService {
         let Some(store) = self.scorecard_store().cloned() else {
             return;
         };
-        let Some((org_id, owner_id, project_id, chat_title)) = self.steer_context(id).await else {
+        let Some(ctx) = self.steer_context(id).await else {
             return;
         };
-        let (origin_kind, origin_detail) = steer_origin_from_caller(initiator, caller);
-        let steer = StoredSteer {
-            steer_id: format!("steer-refuse-{id}:{execution_id}:{permission_id}"),
-            org_id,
-            project_id,
-            owner_id,
-            conversation_id: id.to_string(),
-            chat_title,
-            turn_id: execution_id.to_owned(),
-            turn_number: 1,
-            kind: SteerKind::Refused,
-            origin_kind: origin_kind.as_str().to_owned(),
-            origin_detail,
-            words: None,
-            before_text: clip(before, 512),
-            target_text: non_empty(&clip(target, 512)),
-            after_text: Some("Stopped and waited".to_owned()),
-            at_ms: self.inner.clock.unix_milliseconds(),
-            sent_at_ms: None,
-            evaluated_at_ms: None,
-        };
+        let origin = steer_origin_from_caller(initiator, caller);
+        let steer = build_review_refusal_steer(
+            id,
+            ctx,
+            (execution_id, permission_id),
+            (target, before),
+            origin,
+            self.inner.clock.unix_milliseconds(),
+        );
         let _ = store.upsert_steer(&steer);
     }
 
@@ -279,30 +231,18 @@ impl ConversationService {
         let Some(store) = self.scorecard_store().cloned() else {
             return;
         };
-        let Some((org_id, owner_id, project_id, chat_title)) = self.steer_context(id).await else {
+        let Some(ctx) = self.steer_context(id).await else {
             return;
         };
-        let (origin_kind, origin_detail) = steer_origin_from_caller(&Initiator::Owner, caller);
-        let steer = StoredSteer {
-            steer_id: format!("steer-q-{id}:{execution_id}:{question_id}"),
-            org_id,
-            project_id,
-            owner_id,
-            conversation_id: id.to_string(),
-            chat_title,
-            turn_id: execution_id.to_owned(),
-            turn_number: 1,
-            kind: SteerKind::OtherAnswer,
-            origin_kind: origin_kind.as_str().to_owned(),
-            origin_detail,
-            words: own_words.and_then(|w| non_empty(&clip(w, 2048))),
-            before_text: format!("Asked: {}", clip(prompt, 512)),
-            target_text: None,
-            after_text: None,
-            at_ms: self.inner.clock.unix_milliseconds(),
-            sent_at_ms: None,
-            evaluated_at_ms: None,
-        };
+        let origin = steer_origin_from_caller(&Initiator::Owner, caller);
+        let steer = build_question_override_steer(
+            id,
+            ctx,
+            (execution_id, question_id),
+            (prompt, own_words),
+            origin,
+            self.inner.clock.unix_milliseconds(),
+        );
         let _ = store.upsert_steer(&steer);
     }
 

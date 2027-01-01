@@ -7,7 +7,7 @@ pub mod rules_steers;
 pub mod send;
 pub mod tools;
 
-pub use nessa_projection::scorecard::{
+pub use nessa_chat_ports::scorecard::{
     ScorecardChanges, ScorecardExternalWait, ScorecardLongestWait, ScorecardMore,
     ScorecardOverview, ScorecardPart, ScorecardRule, ScorecardRuleState, ScorecardRuleUse,
     ScorecardRulesSummary, ScorecardSpot, ScorecardStanding, ScorecardSteer, ScorecardSteerAsk,

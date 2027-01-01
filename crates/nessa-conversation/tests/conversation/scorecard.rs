@@ -1142,12 +1142,12 @@ async fn non_command_failures_stay_out_of_failing_and_stuck_requires_live_turn()
         6_000,
     ));
     let snap_live = build_snapshot(&chat_id, vec![inv_live]);
-    let live_facts = nessa_projection::scorecard::extract_session_tool_facts(
+    let live_facts = nessa_chat_ports::scorecard::extract_session_tool_facts(
         Some(&snap_live),
         &std::collections::HashSet::from(["t-settled".to_owned()]),
     );
     assert_eq!(live_facts.trailing_fail_streak, 3);
-    let live_groups = nessa_projection::scorecard::groups_of(&live_facts.calls);
+    let live_groups = nessa_chat_ports::scorecard::groups_of(&live_facts.calls);
     let cargo_group = live_groups
         .iter()
         .find(|g| g.target == "cargo test")
@@ -1714,7 +1714,7 @@ async fn completed_status_with_classified_failure_and_unchanged_diff_context_rep
     );
 
     let snap = build_snapshot(&chat_id, vec![inv]);
-    let live_facts = nessa_projection::scorecard::extract_session_tool_facts(
+    let live_facts = nessa_chat_ports::scorecard::extract_session_tool_facts(
         Some(&snap),
         &std::collections::HashSet::new(),
     );

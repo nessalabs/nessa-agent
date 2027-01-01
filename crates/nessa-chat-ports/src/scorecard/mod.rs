@@ -1,9 +1,17 @@
+mod capture_builders;
 mod rules_steers;
 mod timeline;
 mod tool_extract;
 mod tools;
 mod types;
 
+pub use capture_builders::{
+    build_ask_assumption_rule_uses, build_corrected_rule_uses, build_disk_revert_steer,
+    build_helper_cited_rule_uses, build_mid_turn_steer, build_plan_follow_up_steer,
+    build_question_override_steer, build_review_refusal_steer,
+    build_settled_ask_steer_and_correction, build_settled_turn_effects, build_stopped_steer,
+    build_worktree_undo_steer, clip_chars, non_empty_trimmed, steer_origin_from_decision_actor,
+};
 pub use rules_steers::{
     build_steer_ask_query, build_steer_send_prompt, derive_steer_conversation_id,
     derive_steer_execution_id, edited_relative_paths, fallback_changes, project_scorecard_rules,
@@ -136,8 +144,4 @@ pub fn raw_final_assistant_text(record: &InvocationRecord) -> String {
         }
     }
     text
-}
-
-fn clip_chars(value: &str, max_chars: usize) -> String {
-    value.trim().chars().take(max_chars).collect()
 }

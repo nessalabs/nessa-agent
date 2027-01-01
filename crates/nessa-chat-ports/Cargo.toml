@@ -13,7 +13,11 @@ nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-auth-core = { path = "../nessa-auth-core" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-session-view = { path = "../nessa-session-view" }
+nessa-trace-core = { path = "../nessa-trace-core" }
 nessa-types = { path = "../nessa-types" }
+serde_json = "1"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt", "sync"] }

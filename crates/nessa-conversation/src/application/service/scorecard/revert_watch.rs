@@ -2,8 +2,8 @@ use super::super::{ConversationFolder, ConversationService};
 use crate::application::FolderFileRefusal;
 use nessa_agent_ports::agent_execution::sessions::InvocationRecord;
 use nessa_changes::domain::{blob_id, BlobHasher, ObjectFormat, ObjectId};
+use nessa_chat_ports::scorecard::edited_relative_paths;
 use nessa_conversation_core::ConversationId;
-use nessa_projection::scorecard::edited_relative_paths;
 use std::{
     collections::{HashMap, VecDeque},
     path::Path,

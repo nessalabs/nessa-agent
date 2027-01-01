@@ -3,11 +3,11 @@ use super::{
     ScorecardToolGroup, ScorecardToolRun, ScorecardToolSection, ScorecardToolSectionId,
 };
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
-use nessa_conversation_core::{scorecard::ScorecardAction, ConversationId};
-use nessa_projection::scorecard::{
+use nessa_chat_ports::scorecard::{
     extract_session_tool_facts, groups_in, part_after, part_from, runs_for_group,
     sections_for_calls,
 };
+use nessa_conversation_core::{scorecard::ScorecardAction, ConversationId};
 use std::collections::HashSet;
 
 impl ConversationService {

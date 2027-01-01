@@ -2,11 +2,11 @@ use super::{
     ConversationCaller, ConversationError, ConversationService, ScorecardPart, ScorecardRule,
     ScorecardSteer, ScorecardSteerAsk, ScorecardSteerPlace,
 };
-use nessa_conversation_core::{scorecard::ScorecardAction, ConversationId};
-use nessa_projection::scorecard::{
+use nessa_chat_ports::scorecard::{
     build_steer_ask_query, project_scorecard_rules, project_steer_page,
     snapshot_needs_confirmed_rules,
 };
+use nessa_conversation_core::{scorecard::ScorecardAction, ConversationId};
 
 impl ConversationService {
     pub async fn scorecard_rules(

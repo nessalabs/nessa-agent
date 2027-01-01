@@ -5,7 +5,6 @@ mod posts;
 pub mod projection;
 mod questions;
 pub mod records;
-pub mod scorecard;
 pub mod tool_uis;
 mod traceability;
 pub mod transcript;

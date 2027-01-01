@@ -4,13 +4,13 @@ use crate::application::{
     SubmittedMessage,
 };
 use crate::domain::ChannelId;
+use nessa_chat_ports::scorecard::{
+    build_steer_send_prompt, derive_steer_conversation_id, derive_steer_execution_id,
+    select_accessible_steers,
+};
 use nessa_conversation_core::{
     scorecard::{MarkSteersSentResult, ScorecardAction},
     ConversationId,
-};
-use nessa_projection::scorecard::{
-    build_steer_send_prompt, derive_steer_conversation_id, derive_steer_execution_id,
-    select_accessible_steers,
 };
 use nessa_types::agents::AgentId;
 
