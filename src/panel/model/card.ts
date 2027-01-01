@@ -95,6 +95,7 @@ export type CardEvent =
   | { readonly kind: "stepped"; readonly number: number; readonly to: "next" | "back" }
   | { readonly kind: "guessed"; readonly number: number; readonly at: number }
   | { readonly kind: "movedOn"; readonly number: number }
+  | { readonly kind: "looked"; readonly turn: string }
   | { readonly kind: "sent"; readonly askId: string }
   | { readonly kind: "not-sent"; readonly askId: string; readonly turn: string }
   | { readonly kind: "replied"; readonly number: number; readonly text: string }
@@ -209,6 +210,37 @@ export function shownCard({ number, line, kept, asks }: CardState): CardShown | 
   if (!ask) return null
   const { turn, near, at, picked, isFailed } = kept
   return { kind: "question", number, turn, near, at, ask, picked, isFailed }
+}
+
+export interface OnScreen {
+  readonly near: Spot
+  readonly text: string
+  readonly body?: "drawing" | "trips" | "question" | "click"
+  readonly at?: Spot
+  readonly marks?: Mark[]
+  readonly step?: number
+  readonly guess?: number
+}
+
+const LONGEST_SHOWN = 280
+const cut = (text: string) => [...text].slice(0, LONGEST_SHOWN).join("")
+
+export function onScreen(state: CardState): OnScreen | null {
+  const card = shownCard(state)
+  if (!card) return null
+  const at = { near: card.near, ...(card.at ? { at: card.at } : {}) }
+  if (card.kind === "question")
+    return { text: cut(card.ask.question), body: "question", ...at }
+  if (card.kind === "click") return { text: cut(card.reason), body: "click", ...at }
+  const { text, marks, drawing, trips, step, guess } = card
+  return {
+    text: cut(text),
+    ...(trips ? { body: "trips" } : {}),
+    ...at,
+    ...(marks?.length ? { marks: [...marks] } : {}),
+    ...(drawing ? { body: "drawing", step: step + 1 } : {}),
+    ...(guess === undefined ? {} : { guess }),
+  }
 }
 
 const cardKey = (state: CardState): string | null =>
@@ -366,9 +398,15 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
       })
     }
     case "movedOn":
-      return event.number === state.number && line?.marks
-        ? only({ line: { ...line, marks: undefined } })
-        : only({})
+      if (event.number !== state.number || line?.click) return only({})
+      if (line)
+        return only({
+          line: { ...line, marks: undefined, at: undefined },
+          pointed: state.pointed?.turn === line.from.turn ? null : state.pointed,
+        })
+      return only({ kept: kept && { ...kept, at: undefined } })
+    case "looked":
+      return only({ pointed: state.pointed?.turn === event.turn ? null : state.pointed })
     case "replied": {
       const text = event.text.trim()
       if (

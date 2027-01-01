@@ -17,6 +17,8 @@ import type {
   PageAccess,
   PageKind,
   RecordScope,
+  ScreenMark,
+  ScreenSpot,
   SessionAgentExit,
   SessionArtifact,
   SessionPlanProgress,
@@ -2005,12 +2007,37 @@ export interface SessionsListAllResult {
 export const SessionScreenReach = { Point: "point", All: "all" } as const
 export type SessionScreenReach =
   (typeof SessionScreenReach)[keyof typeof SessionScreenReach]
+/** What the card holds besides its line: a drawing with steps, departures, choices to pick from, or a click the person is asked about. */
+export const SessionScreenBody = {
+  Drawing: "drawing",
+  Trips: "trips",
+  Question: "question",
+  Click: "click",
+} as const
+export type SessionScreenBody = (typeof SessionScreenBody)[keyof typeof SessionScreenBody]
+/** The card an agent has on the person's screen, with what it draws and points at. Spots are counted like those in a picture of the screen. */
+export interface SessionScreenShown {
+  /** Its line as it shows now, cut to fit. */
+  text: string
+  /** What else it holds. Absent for a line alone. */
+  body?: SessionScreenBody
+  /** Where Nessa's pointer is, if it shows. */
+  at?: ScreenSpot
+  /** The marks on the screen. Absent when there are none. */
+  marks?: ScreenMark[]
+  /** Which step of the drawing shows, from 1. */
+  step?: number
+  /** Where the person put their guess in the drawing, in its own measure. */
+  guess?: number
+}
 /** The place on the person's screen a message was asked from. */
 export interface SessionScreen {
   /** The app that was in front, by its name. */
   app: string
   /** How much of the screen the message lets the agent use. */
   reach: SessionScreenReach
+  /** What an agent had on the screen when the person asked. Absent when there was nothing. */
+  shown?: SessionScreenShown
 }
 /** Submit one input; execution and request IDs stay fixed across retries. */
 export interface SessionSendParams {

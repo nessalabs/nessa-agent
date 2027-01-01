@@ -2,8 +2,8 @@
 use nessa_product_values::shapes::{
     ApprovalMode, ApprovalModeChoice, ArtifactCommentId, ArtifactId, ArtifactVersion, BudgetPeriod,
     CloudPageId, FollowId, FollowPlace, IssueSource, IssueSourceView, NativeHooksChoice, OwnerAsk,
-    PageAccess, PageKind, RecordScope, SessionAgentExit, SessionArtifact, SessionPlanProgress,
-    SessionQuestionEntry, SessionSummary, SessionViewCursor, WorkOwner,
+    PageAccess, PageKind, RecordScope, ScreenMark, ScreenSpot, SessionAgentExit, SessionArtifact,
+    SessionPlanProgress, SessionQuestionEntry, SessionSummary, SessionViewCursor, WorkOwner,
 };
 use serde::{Deserialize, Serialize};
 
@@ -1988,11 +1988,49 @@ impl SessionScreenReach {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SessionScreenBody {
+    #[serde(rename = "drawing")]
+    Drawing,
+    #[serde(rename = "trips")]
+    Trips,
+    #[serde(rename = "question")]
+    Question,
+    #[serde(rename = "click")]
+    Click,
+}
+impl SessionScreenBody {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Drawing => "drawing",
+            Self::Trips => "trips",
+            Self::Question => "question",
+            Self::Click => "click",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionScreenShown {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<SessionScreenBody>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<ScreenSpot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<Vec<ScreenMark>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guess: Option<u64>,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionScreen {
     pub app: String,
     pub reach: SessionScreenReach,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown: Option<SessionScreenShown>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

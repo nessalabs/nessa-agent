@@ -20,7 +20,6 @@ export {
   type ScreenEnded,
   type ScreenField,
   type ScreenPicture,
-  type ScreenMarkKind,
   type ScreenRefusal,
   type ServerHealthResult,
   type TerminalListed,
@@ -56,3 +55,4 @@ export {
   type WorkspaceWindow,
 } from "../generated/areas/desk/types.js"
 export { LocalPageMethod } from "../generated/areas/desk/types.js"
+export type { ScreenMarkKind } from "../generated/areas/shared/types.js"

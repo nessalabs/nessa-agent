@@ -44,6 +44,7 @@ import type {
   HostPoint,
   HostScreenAnswer,
   HostCardGiven,
+  HostDrawn,
   HostClickAnswer,
   HostClickEnd,
   PreviewPaneAction,
@@ -753,6 +754,17 @@ export function screenLook(turn: string, near: HostPoint): Promise<ArrayBuffer> 
   return invokeHost("screen_look", { turn, near })
 }
 
+export function screenSafe(
+  turn: string,
+  near: HostPoint,
+): Promise<{ from: HostPoint; to: HostPoint } | null> {
+  return invokeHost("screen_safe", { turn, near })
+}
+
+export function screenIsOne(one: HostPoint, other: HostPoint): Promise<boolean> {
+  return invokeHost("screen_is_one", { one, other })
+}
+
 export function screenCarry(from: string, to: string): Promise<void> {
   return invokeHost("screen_carry", { from, to })
 }
@@ -794,7 +806,7 @@ export function panelPageTry(from: number, name: string): Promise<void> {
   return invokeHost("panel_page_try", { from, name })
 }
 
-export function drawCard(card: HostCardGiven | null): Promise<boolean> {
+export function drawCard(card: HostCardGiven | null): Promise<HostDrawn> {
   return invokeHost("card_draw", { card })
 }
 

@@ -146,7 +146,7 @@ impl Surface for NativeCard {
     fn tell_panel(&self, told: Told) {
         if let Told::MovedOn { number } = told {
             host_log::warn(format!(
-                "the marks of card {number} are not shown: what is under them is not what the picture showed"
+                "card {number} no longer points at anything: something else is there now, or the panel is"
             ));
         }
         self.tell(MAIN_WINDOW, host::CARD_TOLD, told);
