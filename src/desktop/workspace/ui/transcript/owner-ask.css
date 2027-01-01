@@ -58,6 +58,7 @@
   transition: bottom var(--desktop-base) var(--desktop-out);
 }
 
+.workspace-conversation:has(.workspace-tray) .decision-chat-pill-dock,
 :root[data-motion="reduced"] .decision-chat-pill-dock {
   transition: none;
 }
