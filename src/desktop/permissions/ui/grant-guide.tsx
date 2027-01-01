@@ -1,18 +1,22 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import { GradientSurface } from "@nessa-ui/react/gradient-surface"
 import nessaAvatar from "./nessa-avatar-red.svg"
-import type { GuideStage, GuideView } from "../../../host"
+import type { GuideDragPicture, GuideStage, GuideView } from "../../../host"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
 import { guideSentence, permissionHolder } from "../model/permissions"
+import { dragPicture, type PillPicture } from "./drag-picture"
 import "./grant.css"
 
 const DRAG_AFTER = 3
 const CARD_GROUND = ["#141416"] as const
 
-export interface Grab {
+interface Press {
   readonly x: number
   readonly y: number
+  readonly inX: number
+  readonly inY: number
+  readonly pill: PillPicture | null
 }
 
 function useSettle(stage: GuideStage): number {
@@ -43,17 +47,17 @@ export function NessaPill({ app, granted }: { app: string; granted: boolean }) {
 export function GuideCard({
   app: nessa,
   view,
-  onPress,
+  paint,
   onDrag,
   onClose,
 }: {
   app: string
   view: GuideView
-  onPress?: (chip: HTMLElement) => void
-  onDrag: (grab: Grab) => void
+  paint: (chip: HTMLElement) => PillPicture | null
+  onDrag: (picture: GuideDragPicture | null) => void
   onClose: () => void
 }) {
-  const pressed = useRef<{ x: number; y: number; inX: number; inY: number } | null>(null)
+  const pressed = useRef<Press | null>(null)
   const settles = useSettle(view.stage)
   const app = permissionHolder(view.permission, nessa)
   const sentence = guideSentence(view.permission, view.stage, app)
@@ -63,7 +67,7 @@ export function GuideCard({
     if (!from || (event.buttons & 1) === 0) return
     if (Math.hypot(event.clientX - from.x, event.clientY - from.y) < DRAG_AFTER) return
     pressed.current = null
-    onDrag({ x: from.inX, y: from.inY })
+    onDrag(from.pill && dragPicture({ x: from.inX, y: from.inY }, from.pill))
   }
   return (
     <GradientSurface
@@ -95,8 +99,8 @@ export function GuideCard({
                 y: event.clientY,
                 inX: event.clientX - box.left,
                 inY: event.clientY - box.top,
+                pill: paint(event.currentTarget),
               }
-              onPress?.(event.currentTarget)
             }}
             onPointerMove={moved}
             onPointerLeave={moved}

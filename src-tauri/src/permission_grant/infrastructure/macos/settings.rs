@@ -46,10 +46,11 @@ impl SystemSettings for Settings {
         let address = NSString::from_str(&super::super::catalog::settings_url(permission));
         let url = NSURL::URLWithString(&address).ok_or(SettingsFailure::Refused)?;
         on_main(&self.app, move |_| {
-            let told = RcBlock::new(|_: *mut NSRunningApplication, failure: *mut NSError| {
+            let told = RcBlock::new(move |_: *mut NSRunningApplication, failure: *mut NSError| {
                 if let Some(failure) = unsafe { failure.as_ref() } {
                     tracing::warn!(
                         target: "nessa.permission_grant",
+                        permission = permission.id(),
                         failure = %failure.localizedDescription(),
                         "System Settings did not open"
                     );

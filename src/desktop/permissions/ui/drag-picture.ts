@@ -1,5 +1,4 @@
 import type { GuideDragPicture } from "../../../host"
-import type { Grab } from "./grant-guide"
 
 const PAD = 16
 const TILT = (-3 * Math.PI) / 180
@@ -7,6 +6,11 @@ const LIFT = 1.03
 const RING_ALPHA = 0.1
 const SHADOW_BLUR = 14
 const SHADOW_DROP = 6
+
+export interface Grab {
+  readonly x: number
+  readonly y: number
+}
 
 export interface PillPicture {
   readonly png: string

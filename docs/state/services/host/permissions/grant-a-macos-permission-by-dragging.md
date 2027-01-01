@@ -23,7 +23,7 @@ sources:
   - src/host/permission-grant.ts
   - src/host/window.ts
   - protocol/defaults/macos-permissions.json
-sourceRevision: "62b60d9dc3f444a881b6b09c0f9cbb50ec596816"
+sourceRevision: "8390f30df12aba48e73c0d9306dfb5c576e09ece"
 diagramLinks: {}
 model:
   spec: tla/services/host/permissions/PermissionGrantGuide.tla
@@ -177,7 +177,8 @@ one.
 The watch looks every `WATCH_EVERY` (16 ms) where the System Settings window is
 and re-places the card beside it, so the card follows a window the person moves.
 Such a look asks macOS for that one window. Every `LOOKS_A_BEAT` looks (about
-0.2 s), and when that window is gone, it searches all windows again (the largest
+0.2 s), once when that window goes, and at every look while System Settings is
+opening, it searches all windows again (the largest
 window of its owner's process on the main layer) and reads the displays; the
 access is asked on that same slow beat. A new place only moves the windows: the
 pages are told a view only when something they draw changed.

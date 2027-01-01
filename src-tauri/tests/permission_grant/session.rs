@@ -536,6 +536,52 @@ fn spec_permgrant_015_the_card_comes_in_once_where_it_belongs() {
 }
 
 #[test]
+fn spec_permgrant_015_a_window_that_stays_away_is_searched_for_on_the_slow_beat() {
+    let world = world(GrantStatus::NotGranted);
+    world.session.open(samples::ACCESSIBILITY);
+    *world.settings.window.lock().unwrap() = Some(WINDOW);
+    world.scheduler.tick();
+    *world.settings.window.lock().unwrap() = None;
+    world.scheduler.tick();
+    let searches = world.settings.searches.load(Ordering::SeqCst);
+    for _ in 0..super::LOOKS_A_BEAT * 5 {
+        world.scheduler.tick();
+    }
+    assert_eq!(world.settings.searches.load(Ordering::SeqCst), searches + 5);
+}
+
+#[test]
+fn spec_permgrant_015_the_card_stays_put_while_settings_is_opened_again() {
+    let world = world(GrantStatus::NotGranted);
+    world.session.open(samples::ACCESSIBILITY);
+    *world.settings.window.lock().unwrap() = Some(WINDOW);
+    world.scheduler.tick();
+    let beside = last(&world).unwrap().card;
+    let _ = world.session.drag(&UnfinishedDrag, None);
+    *world.settings.window.lock().unwrap() = None;
+    world.scheduler.tick();
+    world.scheduler.settle();
+    for _ in 0..super::LOST_AFTER_MISSES * 2 {
+        world.scheduler.tick();
+    }
+    assert_eq!(last(&world).unwrap().card, beside);
+}
+
+#[test]
+fn spec_permgrant_015_an_open_card_goes_before_settings_is_closed_for_another() {
+    let world = world(GrantStatus::NotGranted);
+    world.session.open(samples::SCREEN_RECORDING);
+    *world.settings.window.lock().unwrap() = Some(WINDOW);
+    world.scheduler.tick();
+    let surface = world.surface.clone();
+    meanwhile(&world, move |_| {
+        assert_eq!(surface.0.lock().unwrap().last().unwrap().view, None);
+    });
+    world.session.open(samples::ACCESSIBILITY);
+    assert_eq!(world.records.forgotten.lock().unwrap().len(), 2);
+}
+
+#[test]
 fn spec_permgrant_015_the_card_shows_even_when_settings_never_opens() {
     let world = world(GrantStatus::NotGranted);
     world.session.open(samples::ACCESSIBILITY);
@@ -626,14 +672,16 @@ fn spec_permgrant_003_a_settings_window_missing_for_a_moment_keeps_the_card() {
         .session
         .drag_moved(attempt, Point { x: 700.0, y: 400.0 });
     *world.settings.window.lock().unwrap() = None;
-    for _ in 1..super::LOST_AFTER_MISSES {
+    for _ in 0..super::LOOKS_A_BEAT {
         world.scheduler.tick();
     }
     let held = last(&world).unwrap();
     assert_eq!(held.card, beside);
     assert_eq!(held.target, Target::Hot);
     *world.settings.window.lock().unwrap() = Some(WINDOW);
-    world.scheduler.tick();
+    for _ in 0..super::LOOKS_A_BEAT {
+        world.scheduler.tick();
+    }
     *world.settings.window.lock().unwrap() = None;
     for _ in 1..super::LOST_AFTER_MISSES {
         world.scheduler.tick();

@@ -55,8 +55,13 @@ fn ask_for_microphone() -> Prompted {
     }
 }
 
-pub(super) fn finish(mut clear: Child) -> Result<(), String> {
-    for _ in 0..CLEAR_LOOKS {
+pub(super) fn finish(clear: Child) -> Result<(), String> {
+    let mut looks_left = CLEAR_LOOKS;
+    finish_within(&mut looks_left, clear)
+}
+
+fn finish_within(looks_left: &mut u32, mut clear: Child) -> Result<(), String> {
+    loop {
         match clear.try_wait() {
             Ok(Some(status)) if status.success() => return Ok(()),
             Ok(Some(_)) => {
@@ -66,7 +71,11 @@ pub(super) fn finish(mut clear: Child) -> Result<(), String> {
                 }
                 return Err(said.trim().to_owned());
             }
-            Ok(None) => nessa_timer::clock::os::sleep(CLEAR_LOOK_EVERY),
+            Ok(None) if *looks_left == 0 => break,
+            Ok(None) => {
+                *looks_left -= 1;
+                nessa_timer::clock::os::sleep(CLEAR_LOOK_EVERY);
+            }
             Err(error) => return Err(error.to_string()),
         }
     }
@@ -119,8 +128,10 @@ impl SystemRecords for Records {
                 (identifier, clear)
             })
             .collect();
+        let mut looks_left = CLEAR_LOOKS;
         for (identifier, clear) in clearing {
-            if let Err(failure) = clear.and_then(finish) {
+            let cleared = clear.and_then(|clear| finish_within(&mut looks_left, clear));
+            if let Err(failure) = cleared {
                 tracing::warn!(
                     target: "nessa.permission_grant",
                     permission = permission.id(),

@@ -17,12 +17,24 @@ pub(crate) const UNOPENED_AFTER_MISSES: u32 = 190;
 pub(crate) const LET_GO_AFTER_LOOKS: u32 = 37;
 pub(crate) const SETTLE_AFTER: Duration = Duration::from_millis(1100);
 
-#[derive(Default)]
 pub(crate) struct Watch {
+    awaits_settings: bool,
     looks: u32,
     misses: u32,
     looks_let_go: u32,
     followed: Option<u32>,
+}
+
+impl Default for Watch {
+    fn default() -> Self {
+        Self {
+            awaits_settings: true,
+            looks: 0,
+            misses: 0,
+            looks_let_go: 0,
+            followed: None,
+        }
+    }
 }
 
 impl Watch {
@@ -37,18 +49,20 @@ impl Watch {
         self.looks_let_go >= LET_GO_AFTER_LOOKS
     }
 
-    fn reports(&mut self, is_missing: bool, has_looked: bool) -> bool {
+    fn reports(&mut self, is_missing: bool) -> bool {
         self.misses = if is_missing {
             self.misses.saturating_add(1)
         } else {
             0
         };
-        let enough = if has_looked {
-            LOST_AFTER_MISSES
-        } else {
+        let enough = if self.awaits_settings {
             UNOPENED_AFTER_MISSES
+        } else {
+            LOST_AFTER_MISSES
         };
-        !is_missing || self.misses >= enough
+        let reports = !is_missing || self.misses >= enough;
+        self.awaits_settings &= !reports;
+        reports
     }
 }
 
@@ -144,6 +158,7 @@ impl GrantSession {
                 "a person asked to allow this again; its unused entry is cleared first"
             );
             if permission.allowed_by() == AllowedBy::Dragging {
+                self.dispatch_for(request, Event::Close);
                 self.settings.quit();
             }
             self.records.forget(permission);
@@ -301,14 +316,12 @@ impl GrantSession {
 
     pub(crate) fn tick(&self, attempt: Attempt, watch: &mut Watch) -> bool {
         let Some(Guiding {
-            permission,
-            hand,
-            has_looked,
-            ..
+            permission, hand, ..
         }) = self.guiding(attempt)
         else {
             return false;
         };
+        watch.awaits_settings |= self.lock().is_reopening;
         let is_beat = watch.begins_beat();
         let is_dragging = matches!(hand, Hand::Dragging { .. });
         if watch.is_let_go(is_dragging && !self.pointer.is_pressed()) {
@@ -320,7 +333,7 @@ impl GrantSession {
             self.dispatch(Event::LetGo { attempt });
         }
         let window = self.settings_window(watch, is_beat);
-        if watch.reports(window.is_none(), has_looked) {
+        if watch.reports(window.is_none()) {
             self.dispatch(Event::SettingsSeen { attempt, window });
         }
         if !is_beat {
@@ -355,6 +368,9 @@ impl GrantSession {
                 frame,
                 screen: None,
             });
+        }
+        if !is_beat && followed.is_none() && !watch.awaits_settings {
+            return None;
         }
         let found = self.settings.window();
         watch.followed = found.map(|found| found.id);

@@ -30,7 +30,13 @@ function Card({ stage }: { stage: GuideStage }) {
       data-surface="guide"
       style={{ width: 372, height: 108 }}
     >
-      <GuideCard app="Nessa" view={view(stage)} onDrag={() => {}} onClose={() => {}} />
+      <GuideCard
+        app="Nessa"
+        view={view(stage)}
+        paint={pillPicture}
+        onDrag={() => {}}
+        onClose={() => {}}
+      />
     </div>
   )
 }
@@ -47,6 +53,7 @@ function Live() {
       <GuideCard
         app="Nessa"
         view={view(stage)}
+        paint={pillPicture}
         onDrag={() => setStage("dragging")}
         onClose={() => setStage("waiting")}
       />
@@ -109,6 +116,7 @@ createRoot(element).render(
         <GuideCard
           app="Nessa"
           view={view("waiting", "hidden", "messages")}
+          paint={pillPicture}
           onDrag={() => {}}
           onClose={() => {}}
         />

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react"
+import React, { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import {
   closePermissionGrant,
@@ -10,7 +10,7 @@ import { useMotionInEffect } from "../../adapters/motion-preference"
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "../../styles.css"
-import { dragPicture, pillPicture, type PillPicture } from "../ui/drag-picture"
+import { pillPicture } from "../ui/drag-picture"
 import { DropTarget, GuideCard } from "../ui/grant-guide"
 
 type Surface = "guide" | "target"
@@ -26,7 +26,6 @@ function appOf(search: string): string {
 function GrantPage({ app, surface }: { app: string; surface: Surface }) {
   useMotionInEffect()
   const [view, setView] = useState<GuideView | null>(null)
-  const pill = useRef<PillPicture | null>(null)
   useEffect(() => {
     let stop: (() => void) | null = null
     let stopped = false
@@ -48,9 +47,8 @@ function GrantPage({ app, surface }: { app: string; surface: Surface }) {
         <GuideCard
           app={app}
           view={view}
-          onPress={(chip) => (pill.current = pillPicture(chip))}
-          onDrag={(grab) => {
-            const picture = pill.current && dragPicture(grab, pill.current)
+          paint={pillPicture}
+          onDrag={(picture) => {
             void dragPermissionGuide(picture).then((failure) => {
               if (failure) console.warn("The badge could not be dragged", failure)
             })

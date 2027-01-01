@@ -54,6 +54,7 @@ describe("GuideCard", () => {
         <GuideCard
           app="Nessa"
           view={view({})}
+          paint={() => null}
           onDrag={() => drags++}
           onClose={() => {}}
         />,
@@ -79,8 +80,11 @@ describe("GuideCard", () => {
         <GuideCard
           app="Nessa"
           view={view({})}
-          onPress={(chip) => steps.push(chip.textContent ?? "")}
-          onDrag={() => steps.push("drag")}
+          paint={(chip) => {
+            steps.push(chip.textContent ?? "")
+            return { png: "painted", width: 120, height: 72 }
+          }}
+          onDrag={(picture) => steps.push(`drag ${picture?.png}`)}
           onClose={() => {}}
         />,
       ),
@@ -93,7 +97,7 @@ describe("GuideCard", () => {
     act(() => {
       badge.dispatchEvent(pointer("pointermove", { x: 20, y: 20, buttons: 1 }))
     })
-    expect(steps).toEqual(["Nessa", "drag"])
+    expect(steps).toEqual(["Nessa", "drag painted"])
   })
 
   it("[PERMGRANT-014|test|the-helper-is-named] carries the app the permission is for", () => {
@@ -102,6 +106,7 @@ describe("GuideCard", () => {
         <GuideCard
           app="Nessa"
           view={view({ permission: "messages" })}
+          paint={() => null}
           onDrag={() => {}}
           onClose={() => {}}
         />,
@@ -116,6 +121,7 @@ describe("GuideCard", () => {
       <GuideCard
         app="Nessa"
         view={view({ stage })}
+        paint={() => null}
         onDrag={() => {}}
         onClose={() => {}}
       />
@@ -138,6 +144,7 @@ describe("GuideCard", () => {
         <GuideCard
           app="Nessa"
           view={view({ stage: "dropped" })}
+          paint={() => null}
           onDrag={() => {}}
           onClose={() => {}}
         />,
@@ -153,6 +160,7 @@ describe("GuideCard", () => {
         <GuideCard
           app="Nessa"
           view={view({ stage: "dragging" })}
+          paint={() => null}
           onDrag={() => drags++}
           onClose={() => {}}
         />,
