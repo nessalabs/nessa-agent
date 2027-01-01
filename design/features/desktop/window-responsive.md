@@ -28,6 +28,10 @@ Sources, each quoted where a rule below rests on it:
   Maybe if users want, we already give them the option to include their own",
   and "Let's not remove the ability for them to add their own headers. We can
   keep that as is".
+- Saurav, 2027-01-01: "can we fix all these make sure all our ui is responsive",
+  about Settings > Accounts, where the service icons ran into their names once
+  the Services view had been open, and "not just this but check every screen
+  there".
 - Tracking issue `#1974` (`#2045`, replacing `verification/desktop/scripts/responsive.mjs`).
 
 ## Observations and assumptions
@@ -46,6 +50,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: desktop-responsive-composer-chips-settings-fold-home-shape-and-overview-header
 - **RESP-002**: In a project's new chat nothing is drawn in the header until a picture is chosen, and again once it is removed. With no picture and with one, at wide and narrow widths and with the sidebar open and closed, Customize sits at the header's bottom right, clear of the titlebar's Add and of the greeting, takes the pointer, and opens its menu inside the window.
   Required scenarios: customize-sits-bottom-right-clear-of-add
+- **RESP-003**: At the smallest window the app allows (800x480), nothing a person presses is cut off or covered and no label runs into another: the service icons in Settings > Accounts after the Services view was open, the header of a decision that came back, the voice bar and the transcript on Decisions, the tabs and search on Tasks, the code review toolbar beside Close, and the pull request filters. A panel beside the page answers to the width it is left with, not to the window's.
+  Required scenarios: smallest-window-holds-chromium, smallest-window-holds-webkit
 
 ## Plan
 
@@ -54,8 +60,14 @@ Sources, each quoted where a rule below rests on it:
   `verification/desktop/scripts/responsive.mjs`.
 - [x] `eval` Story `verification/eval/desktop/stories/header-customize-place.ts`
   on the same world, in a project with one new chat.
+- [x] `eval` Stories `verification/eval/desktop/stories/smallest-window-holds-*.ts`
+  open the coherence screens in `screens/small-window.mjs` and press-test them.
+- [x] `test` `src/desktop/styles.test.ts` refuses a bare class two features both style,
+  since a view's sheet stays once it has loaded.
 
 ## Verification
 
 - `verification/eval/desktop/stories/window-responsive.ts`
 - `verification/eval/desktop/stories/header-customize-place.ts`
+- `verification/eval/desktop/stories/smallest-window-holds-chromium.ts`
+- `verification/eval/desktop/stories/smallest-window-holds-webkit.ts`
