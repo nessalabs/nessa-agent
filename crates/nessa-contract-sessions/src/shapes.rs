@@ -4616,6 +4616,7 @@ pub struct ProjectToolsGetParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectToolsSetParams {
+    pub request_id: String,
     #[serde(
         default,
         deserialize_with = "nessa_product_values::present",
@@ -4628,11 +4629,13 @@ pub struct ProjectToolsSetParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectToolsSetSuggestionsParams {
+    pub request_id: String,
     pub on: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectToolsAnswerSuggestionParams {
+    pub request_id: String,
     pub project_id: String,
     pub view_id: String,
     pub tools: Vec<ProjectTool>,

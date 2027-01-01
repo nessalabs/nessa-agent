@@ -1890,10 +1890,10 @@ const META: &[MethodMeta] = &[
     meta::<nessa_contract_sessions::methods::ReplyStylesGet>(None, false, false, false),
     meta::<nessa_contract_sessions::methods::ReplyStylesSet>(None, false, false, false),
     meta::<nessa_contract_sessions::methods::ProjectToolsGet>(None, false, false, false),
-    meta::<nessa_contract_sessions::methods::ProjectToolsSet>(None, false, false, false),
-    meta::<nessa_contract_sessions::methods::ProjectToolsSetSuggestions>(None, false, false, false),
+    meta::<nessa_contract_sessions::methods::ProjectToolsSet>(None, false, false, true),
+    meta::<nessa_contract_sessions::methods::ProjectToolsSetSuggestions>(None, false, false, true),
     meta::<nessa_contract_sessions::methods::ProjectToolsAnswerSuggestion>(
-        None, false, false, false,
+        None, false, false, true,
     ),
     meta::<nessa_contract_sessions::methods::StepAgentsGet>(None, false, false, false),
     meta::<nessa_contract_sessions::methods::StepAgentsSet>(None, false, false, true),

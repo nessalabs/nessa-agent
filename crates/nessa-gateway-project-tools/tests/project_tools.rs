@@ -75,6 +75,7 @@ async fn set(
     way: ToolWaySelection,
 ) -> Answer<ProjectToolsSetError> {
     let params = ProjectToolsSetParams {
+        request_id: "set".to_owned(),
         project_id: project.map(str::to_owned),
         tool,
         way,
@@ -83,7 +84,10 @@ async fn set(
 }
 
 async fn let_suggest(area: &ProjectToolsArea) -> Answer<ProjectToolsSetSuggestionsError> {
-    let params = ProjectToolsSetSuggestionsParams { on: false };
+    let params = ProjectToolsSetSuggestionsParams {
+        request_id: "let".to_owned(),
+        on: false,
+    };
     Handle::<ProjectToolsSetSuggestions>::handle(area, &caller(), params).await
 }
 
@@ -94,6 +98,7 @@ async fn settle(
     tools: &[shapes::ProjectTool],
 ) -> Answer<ProjectToolsAnswerSuggestionError> {
     let params = ProjectToolsAnswerSuggestionParams {
+        request_id: "answer".to_owned(),
         project_id: project.to_owned(),
         view_id: view.to_owned(),
         tools: tools.to_vec(),
@@ -200,11 +205,11 @@ async fn spec_projtools_002_a_change_names_the_person_and_the_request() {
     let caller = caller();
     let changed = setup.kept.changed_by();
     assert_eq!(changed.len(), 3);
-    for by in changed {
+    for (by, request) in changed.into_iter().zip(["set", "let", "answer"]) {
         assert_eq!(&by.principal_id, caller.principal());
         assert_eq!(&by.organization_id, caller.organization());
         assert_eq!(by.surface_id, caller.credential().as_str());
-        assert_eq!(by.action_id, caller.frame());
+        assert_eq!(by.action_id, request);
     }
 }
 

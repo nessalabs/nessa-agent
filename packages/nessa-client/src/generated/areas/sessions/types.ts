@@ -4251,6 +4251,8 @@ export interface ProjectToolsGetParams {
 }
 /** Save when one tool shows, for every project or for one. Recorded in the settings audit. */
 export interface ProjectToolsSetParams {
+  /** Stable action identifier the settings audit keeps. */
+  requestId: string
   /** Stored project identity; omitted saves the usual way, for every project. */
   projectId?: string
   /** Which tool changes. */
@@ -4260,11 +4262,15 @@ export interface ProjectToolsSetParams {
 }
 /** Let agents suggest tools to the caller, or not. Recorded in the settings audit. */
 export interface ProjectToolsSetSuggestionsParams {
+  /** Stable action identifier the settings audit keeps. */
+  requestId: string
   /** Whether agents may suggest tools, once for each project. */
   on: boolean
 }
 /** Answer the suggestion of tools that is open in a project. view_changed: it is not open any more. The agent gets no turn. Recorded in the settings audit. */
 export interface ProjectToolsAnswerSuggestionParams {
+  /** Stable action identifier the settings audit keeps. */
+  requestId: string
   /** The project the suggestion is for. */
   projectId: string
   /** The card, by the view that shows it. */

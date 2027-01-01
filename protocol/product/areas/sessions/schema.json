@@ -11903,8 +11903,15 @@
     "ProjectToolsSetParams": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["tool", "way"],
+      "required": ["requestId", "tool", "way"],
       "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier the settings audit keeps."
+        },
         "projectId": {
           "type": "string",
           "x-refuses-null": true,
@@ -11927,8 +11934,15 @@
     "ProjectToolsSetSuggestionsParams": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["on"],
+      "required": ["requestId", "on"],
       "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier the settings audit keeps."
+        },
         "on": {
           "type": "boolean",
           "description": "Whether agents may suggest tools, once for each project."
@@ -11939,8 +11953,15 @@
     "ProjectToolsAnswerSuggestionParams": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["projectId", "viewId", "tools"],
+      "required": ["requestId", "projectId", "viewId", "tools"],
       "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier the settings audit keeps."
+        },
         "projectId": {
           "type": "string",
           "minLength": 1,

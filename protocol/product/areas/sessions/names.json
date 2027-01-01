@@ -667,25 +667,25 @@
     },
     "projectTools.get": {
       "area": "sessions",
-      "client": "projects.getTools",
+      "client": "projects.getProjectTool",
       "permission": "projects.read",
       "right": null
     },
     "projectTools.set": {
       "area": "sessions",
-      "client": "projects.setTool",
+      "client": "projects.setProjectTool",
       "permission": "projects.change",
       "right": null
     },
     "projectTools.setSuggestions": {
       "area": "sessions",
-      "client": "projects.setToolSuggestions",
+      "client": "projects.setProjectToolSuggestions",
       "permission": "projects.change",
       "right": null
     },
     "projectTools.answerSuggestion": {
       "area": "sessions",
-      "client": "projects.answerToolSuggestion",
+      "client": "projects.answerProjectToolSuggestion",
       "permission": "projects.change",
       "right": null
     },

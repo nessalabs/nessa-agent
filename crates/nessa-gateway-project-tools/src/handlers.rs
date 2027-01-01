@@ -17,8 +17,8 @@ use nessa_product_values::SharedRefusal;
 use crate::answers::{answer, tool, way};
 use crate::{ProjectToolsArea, ToolsFailed};
 
-fn asked_by(caller: &Caller) -> ConversationCaller {
-    ConversationCaller::signed_in(caller.session(), caller.frame().to_owned())
+fn asked_by(caller: &Caller, action: &str) -> ConversationCaller {
+    ConversationCaller::signed_in(caller.session(), action.to_owned())
 }
 
 fn invalid<E>() -> Refused<E> {
@@ -53,7 +53,7 @@ impl Handle<ProjectToolsGet> for ProjectToolsArea {
         caller: &Caller,
         params: ProjectToolsGetParams,
     ) -> Result<ProjectTools, Refused<ProjectToolsGetError>> {
-        let by = asked_by(caller);
+        let by = asked_by(caller, caller.frame());
         let channel = params.project_id.as_deref().map(channel).transpose()?;
         let read = self.tools.read(by, channel).await;
         read.map(answer).map_err(|failed| {
@@ -76,7 +76,7 @@ impl Handle<ProjectToolsSet> for ProjectToolsArea {
         caller: &Caller,
         params: ProjectToolsSetParams,
     ) -> Result<ProjectTools, Refused<ProjectToolsSetError>> {
-        let by = asked_by(caller);
+        let by = asked_by(caller, &params.request_id);
         let channel = params.project_id.as_deref().map(channel).transpose()?;
         let chose = self
             .tools
@@ -102,7 +102,7 @@ impl Handle<ProjectToolsSetSuggestions> for ProjectToolsArea {
         caller: &Caller,
         params: ProjectToolsSetSuggestionsParams,
     ) -> Result<ProjectTools, Refused<ProjectToolsSetSuggestionsError>> {
-        let by = asked_by(caller);
+        let by = asked_by(caller, &params.request_id);
         let kept = self.tools.let_suggest(by, params.on).await;
         kept.map(answer).map_err(|failed| {
             refused(
@@ -124,7 +124,7 @@ impl Handle<ProjectToolsAnswerSuggestion> for ProjectToolsArea {
         caller: &Caller,
         params: ProjectToolsAnswerSuggestionParams,
     ) -> Result<ProjectTools, Refused<ProjectToolsAnswerSuggestionError>> {
-        let by = asked_by(caller);
+        let by = asked_by(caller, &params.request_id);
         let channel = channel(&params.project_id)?;
         let view = ViewId::read(&params.view_id).ok_or_else(invalid)?;
         let added = params.tools.into_iter().map(tool).collect();

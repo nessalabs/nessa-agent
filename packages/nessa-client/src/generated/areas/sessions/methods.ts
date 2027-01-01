@@ -1086,18 +1086,21 @@ export interface AreaMethods {
     errors: "project_not_found"
   }
   "projectTools.set": {
-    params: ProjectToolsSetParams
+    params: Omit<ProjectToolsSetParams, "requestId">
     result: ProjectTools
+    requestId: true
     errors: "project_not_found"
   }
   "projectTools.setSuggestions": {
-    params: ProjectToolsSetSuggestionsParams
+    params: Omit<ProjectToolsSetSuggestionsParams, "requestId">
     result: ProjectTools
+    requestId: true
     errors: never
   }
   "projectTools.answerSuggestion": {
-    params: ProjectToolsAnswerSuggestionParams
+    params: Omit<ProjectToolsAnswerSuggestionParams, "requestId">
     result: ProjectTools
+    requestId: true
     errors: "project_not_found" | "view_changed"
   }
   "stepAgents.get": {
