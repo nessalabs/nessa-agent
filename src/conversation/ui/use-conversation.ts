@@ -10,6 +10,7 @@ import {
 import type { AnswerOutcome } from "../model/access-approval"
 import type { UploadChange, UploadedFile } from "../application/ports"
 import { readyToSendAside } from "../application/queries/ready-aside"
+import { heldAccessDue } from "../application/queries/access-pick"
 import { useFollowedChats } from "./use-followed-chats"
 import { activeConversation } from "../application/queries/active-conversation"
 import {
@@ -27,8 +28,9 @@ import {
   moveActive,
   setDraft,
   setSelection,
-  controlConversation,
   raiseAccess,
+  pickAccess,
+  applyHeldAccess,
   setUsageLimitAutoContinue,
   stopGenerating,
   sendAside,
@@ -58,6 +60,11 @@ export function useConversation() {
       if (readyToSendAside(item))
         void dispatch(sendReadyAside({ id: item.id, connected: true }))
   }, [dispatch, conversations, gatewayAvailable])
+  useEffect(() => {
+    if (!gatewayAvailable) return
+    for (const item of conversations)
+      if (heldAccessDue(item)) void dispatch(applyHeldAccess(item.id))
+  }, [dispatch, conversations, gatewayAvailable])
   const steering =
     active.remote?.capabilities.steer === true &&
     active.remote.queueComplete &&
@@ -68,7 +75,7 @@ export function useConversation() {
 
   return {
     setApprovalMode: (id: string, mode: ApprovalMode) =>
-      dispatch(controlConversation({ id, control: { kind: "setApprovalMode", mode } })),
+      dispatch(pickAccess({ id, mode })),
     raiseAccess: (mode: ApprovalMode): Promise<"taken" | "changing" | "refused"> =>
       dispatch(raiseAccess({ id: active.id, mode })).unwrap(),
     setUsageLimitAutoContinue: (enabled: boolean) =>

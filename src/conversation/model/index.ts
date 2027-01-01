@@ -16,6 +16,7 @@ export {
   type ConversationLease,
   type ConversationRuntime,
   type ConversationTranscriptState,
+  type HeldAccess,
   type IdleConversation,
   type Phase,
   type ReadFailure,
