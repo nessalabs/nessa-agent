@@ -2,69 +2,16 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::Duration;
 
 use crate::permission_grant::application::ports::{
-    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, Opened,
-    PermissionProbe, Pointer, Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
+    DragFailure, DragListener, GrantStatus, GuideDrag, GuideSurface, Opened, PermissionProbe,
+    Pointer, Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
 };
 use nessa_permission_grant_core::{
-    view, AllowedBy, Attempt, Effect, Event, GrantGuide, Guide, Guiding, Hand, Holder, Permission,
-    Point, SettingsWindow, TakesEffect,
+    view, AllowedBy, Attempt, DragPicture, Effect, Event, GrantGuide, Guide, Guiding, Hand, Holder,
+    Permission, Point, SettingsWindow, TakesEffect, Watch,
 };
 
 pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(16);
-pub(crate) const LOOKS_A_BEAT: u32 = 12;
-pub(crate) const LOST_AFTER_MISSES: u32 = 25;
-pub(crate) const UNOPENED_AFTER_MISSES: u32 = 190;
-pub(crate) const LET_GO_AFTER_LOOKS: u32 = 37;
 pub(crate) const SETTLE_AFTER: Duration = Duration::from_millis(1100);
-
-pub(crate) struct Watch {
-    awaits_settings: bool,
-    looks: u32,
-    misses: u32,
-    looks_let_go: u32,
-    followed: Option<u32>,
-}
-
-impl Default for Watch {
-    fn default() -> Self {
-        Self {
-            awaits_settings: true,
-            looks: 0,
-            misses: 0,
-            looks_let_go: 0,
-            followed: None,
-        }
-    }
-}
-
-impl Watch {
-    fn begins_beat(&mut self) -> bool {
-        let is_beat = self.looks == 0;
-        self.looks = (self.looks + 1) % LOOKS_A_BEAT;
-        is_beat
-    }
-
-    fn is_let_go(&mut self, is_held_up: bool) -> bool {
-        self.looks_let_go = if is_held_up { self.looks_let_go + 1 } else { 0 };
-        self.looks_let_go >= LET_GO_AFTER_LOOKS
-    }
-
-    fn reports(&mut self, is_missing: bool) -> bool {
-        self.misses = if is_missing {
-            self.misses.saturating_add(1)
-        } else {
-            0
-        };
-        let enough = if self.awaits_settings {
-            UNOPENED_AFTER_MISSES
-        } else {
-            LOST_AFTER_MISSES
-        };
-        let reports = !is_missing || self.misses >= enough;
-        self.awaits_settings &= !reports;
-        reports
-    }
-}
 
 struct Shown {
     guide: GrantGuide,
@@ -321,7 +268,9 @@ impl GrantSession {
         else {
             return false;
         };
-        watch.awaits_settings |= self.lock().is_reopening;
+        if self.lock().is_reopening {
+            watch.await_settings();
+        }
         let is_beat = watch.begins_beat();
         let is_dragging = matches!(hand, Hand::Dragging { .. });
         if watch.is_let_go(is_dragging && !self.pointer.is_pressed()) {
@@ -362,18 +311,18 @@ impl GrantSession {
     }
 
     fn settings_window(&self, watch: &mut Watch, is_beat: bool) -> Option<SettingsWindow> {
-        let followed = watch.followed.filter(|_| !is_beat);
+        let followed = watch.followed().filter(|_| !is_beat);
         if let Some(frame) = followed.and_then(|id| self.settings.frame(id)) {
             return Some(SettingsWindow {
                 frame,
                 screen: None,
             });
         }
-        if !is_beat && followed.is_none() && !watch.awaits_settings {
+        if !watch.searches(is_beat) {
             return None;
         }
         let found = self.settings.window();
-        watch.followed = found.map(|found| found.id);
+        watch.follow(found.map(|found| found.id));
         found.map(|found| found.window)
     }
 

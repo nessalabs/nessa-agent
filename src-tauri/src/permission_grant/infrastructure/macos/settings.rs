@@ -43,7 +43,9 @@ fn frame_of(window: &ListedWindow) -> Rect {
 
 impl SystemSettings for Settings {
     fn open(&self, permission: Permission) -> Result<(), SettingsFailure> {
-        let address = NSString::from_str(&super::super::catalog::settings_url(permission));
+        let address = NSString::from_str(
+            &crate::permission_grant::infrastructure::catalog::settings_url(permission),
+        );
         let url = NSURL::URLWithString(&address).ok_or(SettingsFailure::Refused)?;
         on_main(&self.app, move |_| {
             let told = RcBlock::new(move |_: *mut NSRunningApplication, failure: *mut NSError| {

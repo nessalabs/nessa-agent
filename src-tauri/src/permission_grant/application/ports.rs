@@ -2,7 +2,9 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use nessa_permission_grant_core::{GuideView, Holder, Permission, Point, Rect, SettingsWindow};
+use nessa_permission_grant_core::{
+    DragPicture, GuideView, Holder, Permission, Point, Rect, SettingsWindow,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -110,35 +112,6 @@ pub(crate) enum DragFailure {
 pub(crate) trait DragListener: Send + Sync {
     fn moved(&self, at: Point);
     fn ended(&self, accepted_at: Option<Point>);
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct DragPicture {
-    pub(crate) png: Vec<u8>,
-    pub(crate) width: f64,
-    pub(crate) height: f64,
-    pub(crate) grab: Point,
-}
-
-impl DragPicture {
-    const LARGEST_SIDE: f64 = 400.0;
-    pub(crate) const LARGEST_PNG: usize = 512 * 1024;
-
-    pub(crate) fn new(png: Vec<u8>, width: f64, height: f64, grab: Point) -> Option<Self> {
-        let side = 1.0..=Self::LARGEST_SIDE;
-        let fits = side.contains(&width)
-            && side.contains(&height)
-            && (0.0..=width).contains(&grab.x)
-            && (0.0..=height).contains(&grab.y)
-            && !png.is_empty()
-            && png.len() <= Self::LARGEST_PNG;
-        fits.then_some(Self {
-            png,
-            width,
-            height,
-            grab,
-        })
-    }
 }
 
 pub(crate) trait GuideDrag: Send + Sync {

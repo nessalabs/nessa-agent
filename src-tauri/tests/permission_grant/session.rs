@@ -4,12 +4,12 @@ use std::time::Duration;
 
 use super::GrantSession;
 use crate::permission_grant::application::ports::{
-    DragFailure, DragListener, DragPicture, FoundWindow, GrantStatus, GuideDrag, GuideSurface,
-    PermissionProbe, Pointer, Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords,
-    SystemSettings,
+    DragFailure, DragListener, FoundWindow, GrantStatus, GuideDrag, GuideSurface, PermissionProbe,
+    Pointer, Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords, SystemSettings,
 };
 use nessa_permission_grant_core::{
-    samples, Guide, GuideView, Holder, Permission, Point, Rect, SettingsWindow, Stage, Target,
+    samples, DragPicture, Guide, GuideView, Holder, Permission, Point, Rect, SettingsWindow, Stage,
+    Target, LET_GO_AFTER_LOOKS, LOOKS_A_BEAT, LOST_AFTER_MISSES, UNOPENED_AFTER_MISSES,
 };
 
 struct FakeProbe(Mutex<GrantStatus>, AtomicUsize);
@@ -361,12 +361,12 @@ fn spec_permgrant_012_a_drag_macos_never_ends_gives_the_icon_back() {
     let attempt = world.session.begin_drag().unwrap().0;
     let over_list = Point { x: 700.0, y: 400.0 };
     world.session.drag_moved(attempt, over_list);
-    for _ in 0..super::LET_GO_AFTER_LOOKS * 2 {
+    for _ in 0..LET_GO_AFTER_LOOKS * 2 {
         world.scheduler.tick();
     }
     assert_eq!(last(&world).unwrap().target, Target::Hot);
     world.pointer.0.store(false, Ordering::SeqCst);
-    for _ in 1..super::LET_GO_AFTER_LOOKS {
+    for _ in 1..LET_GO_AFTER_LOOKS {
         world.scheduler.tick();
     }
     assert_eq!(last(&world).unwrap().target, Target::Hot);
@@ -514,7 +514,7 @@ fn spec_permgrant_015_the_card_comes_in_once_where_it_belongs() {
         *world.settings.opened.lock().unwrap(),
         vec![samples::SCREEN_RECORDING]
     );
-    for _ in 1..super::UNOPENED_AFTER_MISSES {
+    for _ in 1..UNOPENED_AFTER_MISSES {
         world.scheduler.tick();
     }
     let shown = last(&world).unwrap();
@@ -544,7 +544,7 @@ fn spec_permgrant_015_a_window_that_stays_away_is_searched_for_on_the_slow_beat(
     *world.settings.window.lock().unwrap() = None;
     world.scheduler.tick();
     let searches = world.settings.searches.load(Ordering::SeqCst);
-    for _ in 0..super::LOOKS_A_BEAT * 5 {
+    for _ in 0..LOOKS_A_BEAT * 5 {
         world.scheduler.tick();
     }
     assert_eq!(world.settings.searches.load(Ordering::SeqCst), searches + 5);
@@ -561,7 +561,7 @@ fn spec_permgrant_015_the_card_stays_put_while_settings_is_opened_again() {
     *world.settings.window.lock().unwrap() = None;
     world.scheduler.tick();
     world.scheduler.settle();
-    for _ in 0..super::LOST_AFTER_MISSES * 2 {
+    for _ in 0..LOST_AFTER_MISSES * 2 {
         world.scheduler.tick();
     }
     assert_eq!(last(&world).unwrap().card, beside);
@@ -585,7 +585,7 @@ fn spec_permgrant_015_an_open_card_goes_before_settings_is_closed_for_another() 
 fn spec_permgrant_015_the_card_shows_even_when_settings_never_opens() {
     let world = world(GrantStatus::NotGranted);
     world.session.open(samples::ACCESSIBILITY);
-    for _ in 0..super::UNOPENED_AFTER_MISSES {
+    for _ in 0..UNOPENED_AFTER_MISSES {
         world.scheduler.tick();
     }
     assert!(last(&world).unwrap().card.is_some());
@@ -612,7 +612,7 @@ fn spec_permgrant_015_a_moving_window_is_followed_at_every_look_without_a_new_se
         world.settings.searches.load(Ordering::SeqCst),
         world.probe.1.load(Ordering::SeqCst),
     );
-    for step in 1..super::LOOKS_A_BEAT {
+    for step in 1..LOOKS_A_BEAT {
         let before = last(&world).unwrap().card.unwrap();
         let mut moved = WINDOW;
         moved.frame.x += f64::from(step);
@@ -651,7 +651,7 @@ fn spec_permgrant_002_each_view_handed_over_carries_a_newer_revision() {
 fn spec_permgrant_003_an_old_attempts_misses_never_count_for_a_new_one() {
     let world = world(GrantStatus::NotGranted);
     world.session.open(samples::ACCESSIBILITY);
-    for _ in 1..super::UNOPENED_AFTER_MISSES {
+    for _ in 1..UNOPENED_AFTER_MISSES {
         world.scheduler.tick();
     }
     world.session.open(samples::SCREEN_RECORDING);
@@ -672,18 +672,18 @@ fn spec_permgrant_003_a_settings_window_missing_for_a_moment_keeps_the_card() {
         .session
         .drag_moved(attempt, Point { x: 700.0, y: 400.0 });
     *world.settings.window.lock().unwrap() = None;
-    for _ in 0..super::LOOKS_A_BEAT {
+    for _ in 0..LOOKS_A_BEAT {
         world.scheduler.tick();
     }
     let held = last(&world).unwrap();
     assert_eq!(held.card, beside);
     assert_eq!(held.target, Target::Hot);
     *world.settings.window.lock().unwrap() = Some(WINDOW);
-    for _ in 0..super::LOOKS_A_BEAT {
+    for _ in 0..LOOKS_A_BEAT {
         world.scheduler.tick();
     }
     *world.settings.window.lock().unwrap() = None;
-    for _ in 1..super::LOST_AFTER_MISSES {
+    for _ in 1..LOST_AFTER_MISSES {
         world.scheduler.tick();
     }
     assert_eq!(last(&world).unwrap().target, Target::Hot);

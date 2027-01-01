@@ -10,6 +10,7 @@ sources:
   - crates/nessa-permission-grant-core/src/guide.rs
   - crates/nessa-permission-grant-core/src/view.rs
   - crates/nessa-permission-grant-core/src/placement.rs
+  - crates/nessa-permission-grant-core/src/watch.rs
   - src-tauri/src/permission_grant/application/session.rs
   - src-tauri/src/permission_grant/infrastructure/macos/drag.rs
   - src-tauri/src/permission_grant/infrastructure/macos/settings.rs
