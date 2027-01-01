@@ -17,7 +17,7 @@ const PANEL_MESSAGES = '[data-slot="chat-tabs-messages"]'
 const PANEL_LIST_ROW = "[data-slot=conversation-history-item]"
 const PANEL_COMPOSER = '.nessa-panel [data-slot="chat-composer-editor"]'
 
-const asksToRun = (command: string, allowed: string, denied: string) => ({
+export const asksToRun = (command: string, allowed: string, denied: string) => ({
   do: "permission",
   title: "mcp.nessa.shell",
   kind: "execute",
@@ -46,7 +46,7 @@ interface PanelChat {
   readonly type: (text: string) => Promise<void>
 }
 
-async function inThePanel(
+export async function inThePanel(
   { world, people, abort }: CheckContext,
   browser: "chromium" | "webkit",
   title: string,

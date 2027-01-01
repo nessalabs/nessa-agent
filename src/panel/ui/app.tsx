@@ -39,6 +39,8 @@ import {
   ConversationNotification,
   PermissionQuestion,
   keepsWorking,
+  shownAccess,
+  takesAccessPick,
   usePermissionAsks,
   useQuestionAsks,
   waitsForAnswer,
@@ -898,15 +900,12 @@ export function App({
                           chat.active.remote?.approvalMode &&
                           chat.active.remote.approvalModes
                         ? {
-                            mode: chat.active.remote.approvalMode,
+                            mode: shownAccess(
+                              chat.active.accessHeld,
+                              chat.active.remote.approvalMode,
+                            ),
                             modes: chat.active.remote.approvalModes,
-                            disabled:
-                              chat.active.readError !== undefined ||
-                              chat.active.phase !== "idle" ||
-                              !!chat.active.controlPending ||
-                              !!chat.active.remote.approvalModeChange ||
-                              chat.active.remote.running ||
-                              chat.active.remote.pending.length > 0,
+                            disabled: !takesAccessPick(chat.active),
                             status: modeStatus,
                             onChange: (approvalMode) =>
                               void chat.setApprovalMode(chat.active.id, approvalMode),

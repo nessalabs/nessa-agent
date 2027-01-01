@@ -57,6 +57,9 @@ window never shows a choice as made before it is. The sources:
 - **ACCESS-007**: An agent with no full access setting of its own (Antigravity, Kiro), or whose own setting is fixed when it starts (OpenCode), keeps asking in Full, and Nessa allows each ask once, at once, by Cedar's `review.full_access`, attributed to the preset and not to a person. A review hook's refusal and a remembered deny still win, a review offering no allow for one request stays the person's, and nothing is allowed while a change of mode is unconfirmed.
   Required scenarios: full-allows-what-the-agent-asks, full-allows-what-opencode-asks
   Tier: pr
+- **ACCESS-008**: In the menu-bar panel a person changes Tool approval while the agent works or asks something, as in the window. A change the gateway takes holds from then on, and a raise to Full allows the question that waits. One it refuses while work is under way or messages wait is kept, shown as picked with no notice, and asked for once more when the chat is at rest. Picking the mode the chat runs at drops what is kept, and so does a change made elsewhere. A refusal with no work in the way is said.
+  Required scenarios: panel-picks-access-during-a-turn, panel-picks-access-during-a-turn-webkit, kept-while-messages-wait, every-order-ends, dropped-by-another-change, refusal-at-rest-is-said
+  Tier: pr
 
 ## Divergence rows
 

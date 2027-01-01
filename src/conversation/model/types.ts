@@ -62,6 +62,10 @@ export type ConversationLease = {
 }
 
 export type ApprovalMode = "ask" | "auto" | "full"
+export interface HeldAccess {
+  readonly mode: ApprovalMode
+  readonly from: ApprovalMode
+}
 export type ApprovalModeChoice = {
   id: ApprovalMode
   name: string
@@ -217,6 +221,7 @@ type ConversationState = {
   readRequest?: string
   cancellationStatus?: "cancelling" | "cancelled"
   controlPending?: boolean
+  accessHeld?: HeldAccess
   remote?: {
     latestInputId?: string
     agent: string

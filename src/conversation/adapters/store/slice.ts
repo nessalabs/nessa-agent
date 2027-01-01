@@ -32,6 +32,7 @@ import {
   type Conversation,
   type ConversationSelection,
   type AttachmentResource,
+  type HeldAccess,
   type MessageContent,
   type ReadFailure,
   type Turn,
@@ -74,6 +75,9 @@ import {
 } from "../../application/usecases/send-aside"
 import { commentOnQuote, removeQuote } from "../../application/usecases/draft-quotes"
 import { readyToSendAside } from "../../application/queries/ready-aside"
+import { heldAccessDue, takesAccessPick } from "../../application/queries/access-pick"
+import { keepsWorking } from "../../application/queries/keeps-working"
+import { refusedPick } from "../../model/held-access"
 import { addWordsToDraft } from "../../application/usecases/set-draft"
 import { sendEffect } from "../../model/send-effect"
 import { applyView } from "../../application/usecases/apply-view"
@@ -724,7 +728,7 @@ export const unfollowConversation = createAsyncThunk<void, string, ThunkConfig>(
 )
 
 export type Control =
-  | { kind: "setApprovalMode"; mode: ApprovalMode }
+  | { kind: "setApprovalMode"; mode: ApprovalMode; by?: "pick" | "held" }
   | { kind: "close" }
   | { kind: "reorder"; executionIds: string[] }
   | { kind: "remove"; target: ExecutionTarget }
@@ -821,8 +825,14 @@ export const controlConversation = createAsyncThunk<
     const turn = extra.controlTurns.take(id)
     if (!turn) return
     if (retryOperation) retryOperation.inflight = true
+    const workedWhenAsked = keepsWorking(current)
+    const ranAt = current.remote?.approvalMode
     try {
-      dispatch(controlStarted(id))
+      dispatch(
+        control.kind === "setApprovalMode" && control.by === "held"
+          ? heldAccessStarted(id)
+          : controlStarted(id),
+      )
       if (control.kind === "close")
         dispatch(cancellationChanged({ id, status: "cancelling" }))
       const created = await extra.conversation.create(serverId, current.selection)
@@ -897,6 +907,17 @@ export const controlConversation = createAsyncThunk<
         dispatch(uploadsReleased(id))
       }
       await dispatch(refollowConversation(id))
+      if (control.kind === "setApprovalMode" && control.by && ranAt) {
+        const now = getState().conversation.conversations.find((item) => item.id === id)
+        const pick = { mode: control.mode, from: ranAt }
+        const refused = refusedPick(pick, {
+          failure: commandFailure(error),
+          atWork: workedWhenAsked || (now !== undefined && keepsWorking(now)),
+          runsAt: now?.remote?.approvalMode ?? ranAt,
+        })
+        dispatch(accessHeld({ id, held: refused === "held" ? pick : undefined }))
+        if (refused !== "said") return
+      }
       dispatch(
         control.kind === "retry" && commandFailure(error) === "question-changed"
           ? submissionFailed({
@@ -922,6 +943,34 @@ export const controlConversation = createAsyncThunk<
     }
   },
 )
+export const pickAccess = createAsyncThunk<
+  void,
+  { id: string; mode: ApprovalMode },
+  ThunkConfig
+>("conversation/pickAccess", async ({ id, mode }, { dispatch, getState }) => {
+  const current = getState().conversation.conversations.find((item) => item.id === id)
+  if (!current || !takesAccessPick(current)) return
+  if (current.remote?.approvalMode === mode) {
+    dispatch(accessHeld({ id }))
+    return
+  }
+  await dispatch(
+    controlConversation({ id, control: { kind: "setApprovalMode", mode, by: "pick" } }),
+  )
+})
+
+export const applyHeldAccess = createAsyncThunk<void, string, ThunkConfig>(
+  "conversation/applyHeldAccess",
+  async (id, { dispatch, getState }) => {
+    const current = getState().conversation.conversations.find((item) => item.id === id)
+    if (!current?.accessHeld || !heldAccessDue(current)) return
+    const { mode } = current.accessHeld
+    await dispatch(
+      controlConversation({ id, control: { kind: "setApprovalMode", mode, by: "held" } }),
+    )
+  },
+)
+
 export const raiseAccess = createAsyncThunk<
   "taken" | "changing" | "refused",
   { id: string; mode: ApprovalMode },
@@ -1229,6 +1278,16 @@ const conversationSlice = createSlice({
         current.errorTurn = undefined
       }
     },
+    heldAccessStarted(state, action: PayloadAction<string>) {
+      const current = state.conversations.find((item) => item.id === action.payload)
+      if (!current) return
+      current.controlPending = true
+      current.readRequest = undefined
+    },
+    accessHeld(state, action: PayloadAction<{ id: string; held?: HeldAccess }>) {
+      const current = state.conversations.find((item) => item.id === action.payload.id)
+      if (current) current.accessHeld = action.payload.held
+    },
     controlFinished(state, action: PayloadAction<string>) {
       const current = state.conversations.find((item) => item.id === action.payload)
       if (current) current.controlPending = false
@@ -1278,6 +1337,8 @@ export const {
   viewReceived,
   controlStarted,
   controlFinished,
+  heldAccessStarted,
+  accessHeld,
 } = conversationSlice.actions
 export const conversationReducer: typeof conversationSlice.reducer = (state, action) => {
   const next = conversationSlice.reducer(state, action)

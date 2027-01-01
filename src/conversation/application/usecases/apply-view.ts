@@ -10,6 +10,7 @@ import {
   type UserTurn,
 } from "../../model"
 import type { AgentPart } from "../../model/types"
+import { stillHeld } from "../../model/held-access"
 import { sameAgentPlan } from "../../model/agent-plan"
 import { sameAgentViews } from "../../model/agent-view"
 import type { ConversationView } from "../view"
@@ -251,6 +252,7 @@ export function applyView(current: Conversation, view: ConversationView): Conver
             : "thinking"
           : "idle",
     pending: "",
+    accessHeld: stillHeld(current.accessHeld, view.approvalMode),
     readError: undefined,
     error: retainedError,
     failure: retainedError === undefined ? undefined : current.failure,
