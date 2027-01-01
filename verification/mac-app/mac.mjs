@@ -88,8 +88,7 @@ export function openMac(hands, directory) {
         .filter((line) => line.endsWith("}"))
         .map((line) => JSON.parse(line)),
     press: (pid, role, words) => run(hands, ["press", String(pid), role, words]).ok,
-    click: (pid, role, words) => run(hands, ["click", String(pid), role, words]).ok,
-    clickAt: (x, y) => run(hands, ["clickat", String(x), String(y)]).ok,
+    click: ({ x, y }) => run(hands, ["click", String(x), String(y)]).ok,
     sweep: (pid, points, ms) =>
       run(hands, ["sweep", String(pid), String(points), String(ms)]).ok,
     keys: (script) => run("osascript", ["-e", `tell application "System Events" to ${script}`]),

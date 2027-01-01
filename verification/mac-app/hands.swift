@@ -99,7 +99,11 @@ func read(_ pid: pid_t) {
   _ = walk(elements(of: pid)) { element, depth in
     let text = words(element)
     if !text.isEmpty || depth < 3 {
-      say(["depth": depth, "role": attribute(element, kAXRoleAttribute as String) as? String ?? "", "text": text])
+      let place = frame(of: element) ?? .zero
+      say([
+        "depth": depth, "role": attribute(element, kAXRoleAttribute as String) as? String ?? "", "text": text,
+        "x": Int(place.midX), "y": Int(place.midY),
+      ])
     }
     return true
   }
@@ -117,7 +121,7 @@ func find(_ pid: pid_t, _ role: String, _ wanted: String) -> AXUIElement? {
   return found
 }
 
-func center(of element: AXUIElement) -> CGPoint? {
+func frame(of element: AXUIElement) -> CGRect? {
   guard let place = attribute(element, kAXPositionAttribute as String),
     let size = attribute(element, kAXSizeAttribute as String)
   else { return nil }
@@ -125,7 +129,7 @@ func center(of element: AXUIElement) -> CGPoint? {
   var extent = CGSize.zero
   AXValueGetValue(place as! AXValue, .cgPoint, &origin)
   AXValueGetValue(size as! AXValue, .cgSize, &extent)
-  return CGPoint(x: origin.x + extent.width / 2, y: origin.y + extent.height / 2)
+  return CGRect(origin: origin, size: extent)
 }
 
 func click(_ point: CGPoint) {
@@ -169,13 +173,9 @@ case "read": read(pid_t(number(2)))
 case "press":
   guard let target = find(pid_t(number(2)), arguments[3], arguments[4]) else { exit(1) }
   exit(AXUIElementPerformAction(target, kAXPressAction as CFString) == .success ? 0 : 1)
-case "click":
-  guard let target = find(pid_t(number(2)), arguments[3], arguments[4]), let point = center(of: target)
-  else { exit(1) }
-  click(point)
-case "clickat": click(CGPoint(x: number(2), y: number(3)))
+case "click": click(CGPoint(x: number(2), y: number(3)))
 case "sweep": exit(sweep(pid_t(number(2)), by: Double(number(3)), overMs: Double(number(4))) ? 0 : 1)
 default:
-  fputs("hands watch <ms> | trusted | read <pid> | press <pid> <role> <words> | click <pid> <role> <words> | clickat <x> <y> | sweep <pid> <points> <ms>\n", stderr)
+  fputs("hands watch <ms> | trusted | read <pid> | press <pid> <role> <words> | click <x> <y> | sweep <pid> <points> <ms>\n", stderr)
   exit(2)
 }

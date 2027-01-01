@@ -59,4 +59,4 @@ jobs:
           path: out/Nessa.app.tar.gz
           key: mac-app-try-${{ matrix.commit }}
       - run: swiftc -O verification/mac-app/hands.swift -o hands
-      - run: node verification/mac-app/try.mjs "$PWD/hands" "$PWD/seen" ${{ matrix.commit }} "$PWD/out/Nessa.app.tar.gz"
+      - run: node verification/mac-app/walk.mjs "$PWD/hands" "$PWD/seen" ${{ matrix.commit }} "$PWD/out/Nessa.app.tar.gz"
