@@ -45,6 +45,11 @@ export const screens = [
     open: async (page) => {
       await page.locator(".defs-found").click()
       await page.locator("[data-found]").first().waitFor()
+      await page
+        .getByRole("dialog", { name: "On this computer" })
+        .evaluate((dialog) =>
+          Promise.all(dialog.getAnimations().map((each) => each.finished)),
+        )
     },
     sources: DEFINITIONS,
   },
