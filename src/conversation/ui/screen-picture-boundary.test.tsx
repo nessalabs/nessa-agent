@@ -45,7 +45,10 @@ it("[ONSCREEN-043|test|picture-again] a picture that did not load leaves the wor
 
   disk.isGone = false
   await act(async () => chat.querySelector("button")?.click())
-  await act(() => vi.waitFor(() => expect(chat.querySelector("svg")).not.toBeNull()))
+  await vi.waitFor(async () => {
+    await settled()
+    expect(chat.querySelector("svg")).not.toBeNull()
+  })
   expect(chat.querySelector("[role=alert]")).toBeNull()
   await show("two")
   expect(chat.querySelector("svg")).not.toBeNull()
