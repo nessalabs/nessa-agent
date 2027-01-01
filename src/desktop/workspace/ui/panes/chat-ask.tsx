@@ -149,7 +149,7 @@ export function useChatAsk(
     openDecisions({
       sessionId,
       askId: ask.parts[place.at]?.ask.askId ?? ask.item,
-      from: "chat",
+      ...(first.page ? {} : { from: "chat" as const }),
     })
 
   const act = (answer: ChatAnswer, words: readonly string[]) => {
@@ -200,7 +200,13 @@ export function useChatAsk(
 
   return {
     card: (
-      <div className="chat-ask" data-chat-ask={ask.item}>
+      <div
+        className="chat-ask"
+        data-chat-ask={ask.item}
+        {...(first.page
+          ? { "data-question": first.page.questionId }
+          : { "data-owner-ask": first.ask.askId })}
+      >
         <AskCard
           asks={{
             front: ask.question,
@@ -222,6 +228,9 @@ export function useChatAsk(
               type="button"
               className="ask-card-skip"
               data-chat-ask-details=""
+              {...(first.page
+                ? { "data-question-answer": "" }
+                : { "data-owner-ask-decide": "" })}
               onClick={details}
             >
               Details

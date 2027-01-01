@@ -3,7 +3,6 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { SETTLE_MS } from "../../../../conversation/model/panel-asks"
 import { desktopEventBus } from "../../../adapters/desktop-event-bus"
 import {
   followWorkspace,
@@ -24,6 +23,8 @@ class Observer {
   unobserve() {}
   disconnect() {}
 }
+
+const SETTLE_MS = 500
 
 let root: Root
 let host: HTMLDivElement
@@ -138,7 +139,7 @@ it("[WINASK-001|test|on-the-message-box] asks on the message box and not in the 
     "A",
     "B",
   ])
-  expect(host.querySelector("[data-owner-ask]")).toBeNull()
+  expect(host.querySelectorAll("[data-owner-ask]")).toHaveLength(1)
   expect(card()?.textContent).not.toContain("Skip")
 })
 

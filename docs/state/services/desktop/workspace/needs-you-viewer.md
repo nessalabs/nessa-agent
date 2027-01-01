@@ -14,6 +14,8 @@ sources:
   - docs/state/tla/services/desktop/workspace/NeedsYouViewer.tla
   - src/desktop/workspace/model/decisions-viewer.ts
   - src/desktop/workspace/model/waiting-decisions.ts
+  - src/desktop/workspace/model/chat-ask.ts
+  - src/desktop/workspace/ui/panes/chat-ask.tsx
   - src/desktop/workspace/ui/decisions/decision-answers.tsx
   - src/desktop/workspace/ui/decisions/decisions-view.tsx
   - src/desktop/workspace/ui/decisions/decision-doc.tsx
@@ -60,8 +62,8 @@ option, the other options, a side-by-side table when the agent gave effort or
 undo, and what the agent did. Each option shows the agent's write-up of it
 when there is one (`OwnerAskChoice.detail`), and its one-line consequence
 otherwise. A list on the left names the waiting questions and the decided
-ones, with no grouping by agent. When it opens from a watched chat's pill it
-is a modal over the chat, without the list.
+ones, with no grouping by agent. When it opens from Details on a
+decision in a watched chat it is a modal over the chat, without the list.
 
 One floating pill answers the decision in front: Go sends the picked option,
 or the recommended one when nothing is picked; the letters pick (keys A to D,
@@ -86,6 +88,11 @@ page.
   kept by chat, so a replaced question stays in front. The answer held
   before it leaves is the same reducer's `held`, kept by
   [the hold page](decision-answer-hold.md).
+- **The card on a chat's message box** holds no answer of its own. `chat-ask.ts`
+  reads this reducer's drafts and locks as the card's picks and turns each press
+  into its `draft`, `undraft`, `lock` and `unlock` events, so the card and the
+  viewer show the same half-finished answer. The card keeps only which of its
+  questions is in front. It sends without the hold.
 - **The answer** is the person's own message in the asking chat. The
   per-chat Decisions dialog, the viewer and the issue entry share the same
   pick, note, pending answer and outcome through `DecisionAnswersProvider`.
