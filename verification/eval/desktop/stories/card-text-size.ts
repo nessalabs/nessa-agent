@@ -161,6 +161,25 @@ export default story(
       await quickly(1)
       await shown(far, 23)
 
+      await card.getByText(far).hover({ timeout: STEP_MS })
+      const clicked = await card.locator(SIZE).evaluate((button: HTMLElement) => {
+        const { left, top, width, height } = button.getBoundingClientRect()
+        const at = { clientX: left + width / 2, clientY: top + height / 2, bubbles: true }
+        button.dispatchEvent(new MouseEvent("click", { ...at, detail: 1 }))
+        window.dispatchEvent(new PointerEvent("pointermove", at))
+        return { x: at.clientX, y: at.clientY }
+      })
+      await shown(far, 28)
+      const kept = await card.locator(SIZE).boundingBox()
+      assert.ok(kept)
+      const off = Math.hypot(
+        kept.x + kept.width / 2 - clicked.x,
+        kept.y + kept.height / 2 - clicked.y,
+      )
+      assert.ok(off <= 2, `a click before the next mouse reading moved it ${off} points`)
+      await quickly(5)
+      await shown(far, 23)
+
       const better = "Is this better? You can read it from a little further away now."
       await writes("even bigger please", `text larger\nsay ${better}`)
       await shown(better, 28)

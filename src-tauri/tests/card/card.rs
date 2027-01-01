@@ -1,4 +1,6 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread;
+use std::time::Duration;
 
 use super::application::{
     Card, Cards, Choice, Drawn, Face, Mark, MarkKind, Reply, ReplyPhase, Sizes, StepTo, Surface,
@@ -115,6 +117,7 @@ struct Fake {
     pressed: Mutex<bool>,
     keys: Mutex<Option<bool>>,
     text_size: Mutex<u32>,
+    after_text_size: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Fake {
@@ -155,7 +158,12 @@ impl Surface for Fake {
         screens()
     }
     fn text_size(&self) -> u32 {
-        *self.text_size.lock().unwrap()
+        let size = *self.text_size.lock().unwrap();
+        let after = self.after_text_size.lock().unwrap().take();
+        if let Some(after) = after {
+            after();
+        }
+        size
     }
     fn mouse(&self) -> Option<Point> {
         *self.mouse.lock().unwrap()
@@ -1599,6 +1607,28 @@ fn spec_onscreen_046_a_card_has_the_persons_text_size_and_changes_with_it() {
     assert_eq!(fake.did(), Vec::<String>::new());
     cards.show(line(2, None));
     assert_eq!(cards.shown().unwrap().text_size, 23);
+}
+
+#[test]
+fn spec_onscreen_046_two_changes_at_once_end_at_the_saved_size() {
+    let (fake, cards) = bench();
+    let cards = Arc::new(cards);
+    cards.show(line(1, None));
+    *fake.text_size.lock().unwrap() = 16;
+    let (other_fake, other_cards) = (fake.clone(), cards.clone());
+    let (ended, end) = mpsc::channel();
+    *fake.after_text_size.lock().unwrap() = Some(Box::new(move || {
+        let (done, is_done) = mpsc::channel();
+        let _ = ended.send(thread::spawn(move || {
+            *other_fake.text_size.lock().unwrap() = 19;
+            other_cards.text_resized();
+            let _ = done.send(());
+        }));
+        let _ = is_done.recv_timeout(Duration::from_millis(200));
+    }));
+    cards.text_resized();
+    end.recv().unwrap().join().unwrap();
+    assert_eq!(cards.shown().unwrap().text_size, 19);
 }
 
 #[test]
