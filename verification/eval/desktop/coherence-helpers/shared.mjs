@@ -653,6 +653,15 @@ const companionSources = [
 ]
 
 const companionScreens = [
+  {
+    ...appChats("companion-button", "few&beside=one", async (page) => {
+      await chatWithCompanions(page)
+      await page.keyboard.press(keys.settings)
+      await page.locator(css.settings).waitFor()
+    }),
+    name: "settings-over-popup",
+    sources: ["src/desktop/settings/ui/over-open-dialog."],
+  },
   appChats("companion-button", "few&beside=one", chatWithCompanions),
   appChats("companions-several", "few&beside=several", companionsListed),
   appChats("companion-big", "few&beside=one", companionBig),

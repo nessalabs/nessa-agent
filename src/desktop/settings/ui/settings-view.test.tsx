@@ -157,6 +157,7 @@ describe("Settings over an open dialog", () => {
       expect(settings()).not.toBeNull()
       expect(settingsLayer() !== null).toBe(layered)
       expect(settings()?.contains(document.activeElement)).toBe(true)
+      expect(settings()?.closest('[data-slot="dialog-body"]')).toBeNull()
     },
   )
 })
