@@ -7,6 +7,7 @@
 
 .new-project-name {
   height: 36px;
+  font-size: var(--desktop-text-body);
 }
 
 .new-project-hint {
@@ -52,6 +53,10 @@
   margin-inline: -8px;
 }
 
+.new-project-options:empty {
+  display: none;
+}
+
 .new-project-add,
 .choice-menu.new-project-option[data-tone="quiet"] {
   min-width: 0;
@@ -62,13 +67,9 @@
   font-weight: 400;
 }
 
-.choice-menu.new-project-where {
+.choice-menu.new-project-option {
   flex: 0 1 auto;
-}
-
-.choice-menu.new-project-tasks {
-  flex: none;
-  max-width: 45%;
+  max-width: 48%;
 }
 
 .new-project-add {

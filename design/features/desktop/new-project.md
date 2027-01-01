@@ -12,8 +12,8 @@
 
 ## Requirements
 
-- **NEWPROJ-001**: New project shows a name, instructions, and one row of menus: Add (files or folders), where its agents work, and where its tasks are kept. The tasks menu shows only when GitHub lists a repository or one is already chosen; otherwise the project keeps its tasks in Nessa.
-  Required scenarios: tasks-with-repositories, tasks-without-github
+- **NEWPROJ-001**: New project shows a name, instructions, and one row of menus: Add (files or folders), where its agents work, and where its tasks are kept. The tasks menu shows only when GitHub lists a repository or one is already chosen; without GitHub the project keeps its tasks in Nessa. When the repositories could not be read, the menu says so.
+  Required scenarios: tasks-with-repositories, tasks-without-github, tasks-unread
 
 Choosing the folder is [APPPICK-009](app-pickers.md). Making a project from the dialog end to end is THREAD-008.
 

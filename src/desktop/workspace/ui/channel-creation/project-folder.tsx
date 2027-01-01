@@ -4,12 +4,16 @@ import { pathName } from "../../model/channel-draft"
 
 type Place = "new" | "chosen" | "choose"
 
-const face = (text: string) => (
-  <span className="new-project-face">
-    <DesktopIcon name="folder" size={14} />
-    <span>{text}</span>
-  </span>
-)
+const option = (id: Place, label: string, title?: string): ChoiceOption<Place> => ({
+  id,
+  label,
+  face: (
+    <span className="new-project-face" title={title}>
+      <DesktopIcon name="folder" size={14} />
+      <span>{label}</span>
+    </span>
+  ),
+})
 
 export function ProjectFolder({
   folder,
@@ -22,26 +26,19 @@ export function ProjectFolder({
   onChoose: () => void
   onNew: () => void
 }) {
-  const options: ChoiceOption<Place>[] = [
-    { id: "new", label: "a new folder", face: face("Works in a new folder") },
-    ...(folder === null
-      ? []
-      : [
-          {
-            id: "chosen" as const,
-            label: pathName(folder),
-            face: face(`Works in ${pathName(folder)}`),
-          },
-        ]),
-    { id: "choose", label: "Choose a folder…", face: face("Choose a folder…") },
-  ]
   return (
     <ChoiceMenu
       tone="quiet"
-      label="Agents work in"
+      label="Folder"
       className="new-project-option new-project-where"
       value={folder === null ? "new" : "chosen"}
-      options={options}
+      options={[
+        option("new", "Works in a new folder"),
+        ...(folder === null
+          ? []
+          : [option("chosen", `Works in ${pathName(folder)}`, folder)]),
+        option("choose", "Choose a folder…"),
+      ]}
       disabled={disabled}
       onChange={(next) => (next === "choose" ? onChoose() : onNew())}
     />

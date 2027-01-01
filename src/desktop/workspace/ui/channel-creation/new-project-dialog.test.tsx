@@ -2,6 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
+import { Refusal } from "@nessa/client/internal"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../../clock"
 import { sampleMachineFolders } from "../../../folder-picker/testing"
@@ -9,6 +10,7 @@ import { MachineFoldersContext } from "../../../folder-picker/ui/machine-folders
 import { makeDesktopStore } from "../../../store"
 import type { ChannelSource } from "../../application/ports"
 import { createQuestionFlights } from "../../application/question-flights"
+import { draftChannel } from "../../adapters/store/commands"
 import { workspaceActions } from "../../adapters/store/slice"
 import { fakeSource, keptFilter, roomyGrid, settle } from "../../testing"
 import { inMemoryIssues } from "../../../issues/adapters/in-memory/in-memory-issues"
@@ -200,13 +202,41 @@ describe("where a new project's tasks are kept", () => {
     })
   })
 
-  it("[NEWPROJ-001|unit|tasks-without-github] shows no tasks menu while GitHub is not connected", async () => {
+  it("[NEWPROJ-001|unit|tasks-without-github] shows no tasks menu while GitHub is not connected, unless a repository is chosen", async () => {
     const repositories = vi.fn(async () => {
-      throw new Error("github_not_connected")
+      throw new Refusal("github.listRepositories", "github_not_connected", "no", {
+        message: "not connected",
+        listed: true,
+      })
     })
-    await opened(undefined, false, repositories)
+    const { store } = await opened(undefined, false, repositories)
     await vi.waitFor(() => expect(repositories).toHaveBeenCalled())
     await act(settle)
     expect(tasks()).toBeNull()
+    await act(async () => {
+      store.dispatch(
+        draftChannel({
+          change: { issues: { kind: "github", repository: "nessalabs/gateway" } },
+        }),
+      )
+    })
+    expect(tasks()?.textContent).toBe("GitHub · nessalabs/gateway")
+  })
+
+  it("[NEWPROJ-001|unit|tasks-unread] says in the menu that the repositories could not be read", async () => {
+    await opened(undefined, false, async () => {
+      throw new Error("lost")
+    })
+    await vi.waitFor(async () => {
+      await act(settle)
+      expect(tasks()?.textContent).toBe("Tasks in Nessa")
+    })
+    await act(async () =>
+      tasks()?.dispatchEvent(
+        new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
+      ),
+    )
+    const said = await seen('[role="menuitemradio"]', "Couldn’t read GitHub repositories")
+    expect(said.getAttribute("aria-disabled")).toBe("true")
   })
 })

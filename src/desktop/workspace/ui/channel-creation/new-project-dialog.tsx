@@ -95,7 +95,7 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (composing(event)) return
+    if (composing(event) || event.defaultPrevented) return
     if (event.key === "Enter" && (isMac ? event.metaKey : event.ctrlKey)) {
       event.preventDefault()
       create()
