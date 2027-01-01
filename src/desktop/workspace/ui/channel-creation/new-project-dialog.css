@@ -99,6 +99,10 @@
   white-space: nowrap;
 }
 
+.new-project-face .issues-place-glyph {
+  color: inherit;
+}
+
 .new-project-resources {
   display: flex;
   flex-wrap: wrap;
