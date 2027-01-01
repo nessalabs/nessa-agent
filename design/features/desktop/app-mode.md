@@ -26,8 +26,11 @@ Sources, each quoted where a rule below rests on it:
 - **APPMODE-001**: Switching to Simple hides Terminal and the feature switches and starts a new chat in Auto approval; switching back to Advanced restores them and starts a new chat in Ask for approval, unless Start chats in Auto approval is on. Both persist in `nessa.desktop.app-mode`.
   Required scenarios: simple-and-advanced-modes
 
-- **APPMODE-002**: A preset is a named list of features. Choosing one turns each feature's switch to match it, and Settings names the preset whose features are exactly those shown, or Custom. Nothing is stored for a preset, so a surface asks for a feature and never for a preset.
-  Required scenarios: presets
+- **APPMODE-002**: A preset is a named list of features. Choosing one turns each feature's switch to match it, except "Start chats in Auto approval": how a chat starts is the person's own choice, so a preset neither changes it nor looks at it. Settings names the preset whose features are exactly those shown, or Custom. Nothing is stored for a preset, so a surface asks for a feature and never for a preset.
+  Required scenarios: presets, presets-keep-the-starting-access
+
+- **APPMODE-003**: The preset Coding shows every feature except sharing outside a team. With it a project's settings list its [worktrees](project-worktrees.md).
+  Required scenarios: coding
 
 ## Plan
 

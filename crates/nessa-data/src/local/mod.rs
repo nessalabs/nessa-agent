@@ -4,7 +4,12 @@ mod encryption;
 pub use encryption::{open_encrypted, DatabaseKey};
 
 use rusqlite::{Connection, OpenFlags, TransactionBehavior};
-use std::{borrow::Cow, fmt, io, path::Path, sync::Arc};
+use std::{
+    borrow::Cow,
+    fmt, io,
+    path::Path,
+    sync::{Arc, Once},
+};
 
 pub use rusqlite;
 
@@ -250,6 +255,11 @@ fn open_mode(
     open_with_policy(path, schema, mode, key, false)
 }
 
+pub(crate) fn start_sqlite() {
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| drop(Connection::open_in_memory()));
+}
+
 fn open_with_policy(
     path: &Path,
     schema: &Schema,
@@ -262,6 +272,7 @@ fn open_with_policy(
         .ok_or_else(|| OpenError::Directory(io::ErrorKind::NotFound.into()))?;
     nessa_local_storage::verify_directory(directory).map_err(OpenError::Directory)?;
     drop(nessa_local_storage::open(path, mode).map_err(OpenError::File)?);
+    start_sqlite();
     let mut connection = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,

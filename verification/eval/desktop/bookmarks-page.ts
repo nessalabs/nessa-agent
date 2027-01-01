@@ -17,7 +17,7 @@ const rowOf = (page: Page, name: string) =>
     .filter({ has: page.getByText(name, { exact: true }) })
     .first()
 
-const shown = (page: Page) =>
+export const bookmarksShown = (page: Page) =>
   page.locator(".project-bookmarks-item").evaluateAll((rows) =>
     rows.map((row) => {
       const level = getComputedStyle(row).getPropertyValue("--bookmark-level")
@@ -41,7 +41,7 @@ async function carry(
   await page.mouse.move(x + aside, end.y + end.height * down, { steps: 12 })
 }
 
-async function showBookmarks(page: Page): Promise<void> {
+export async function showBookmarks(page: Page): Promise<void> {
   await page.locator(BAR).hover({ position: { x: 100, y: 16 } })
   await page.locator(BAR).getByRole("button", { name: "More", exact: true }).click()
   await page.getByRole("menuitem", { name: "Bookmarks", exact: true }).press("Enter")
@@ -123,7 +123,7 @@ export async function bookmarksPage(
   }
   const both = async (want: readonly string[], what: string) => {
     await waitFor(
-      async () => JSON.stringify([await shown(page), await kept()]),
+      async () => JSON.stringify([await bookmarksShown(page), await kept()]),
       (now) => now === JSON.stringify([want, want]),
       AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
       `${what}: ${want.join(" | ")}`,
@@ -238,7 +238,7 @@ export async function bookmarksPage(
 
   await page.getByRole("searchbox", { name: "Search bookmarks" }).fill("test blog")
   await waitFor(
-    () => shown(page),
+    () => bookmarksShown(page),
     (rows) => rows.join() === "Blog",
     abort,
     "the search to find it by its address",

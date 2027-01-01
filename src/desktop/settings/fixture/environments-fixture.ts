@@ -171,6 +171,7 @@ export function environmentsFixture(
   ): Worktree => ({
     sessionId: chat,
     project: `/Users/sam/code/${project}`,
+    branch: `nessa/${project}-${chat}`,
     folder: `/Users/sam/.nessa/own-copies/folders/${chat}`,
     stands,
     ...(stands === "removed" ? { removedAtMs: Date.UTC(2026, 11, 28, 12) } : {}),
