@@ -1,16 +1,7 @@
 import { agentForProvider } from "../../model/composer-options"
 import type { ModelRef } from "./workspace-index"
 import type { WorkspaceFailureReason } from "./failure"
-
-export interface ModelSelection {
-  readonly agent: string
-  readonly modelId: string
-}
-
-export interface ModelAttempt {
-  readonly requestId: string
-  readonly method: "setModel" | "switchAgent"
-}
+import type { ModelEffect, ModelRequest, ModelSelection } from "../../../chat-core"
 
 export function usableSelection(
   agent: string | undefined,
@@ -19,43 +10,30 @@ export function usableSelection(
   return !!agent && !!model?.modelId.trim() && agentForProvider(model.provider) === agent
 }
 
-export function sameSelection(a: ModelSelection, b: ModelSelection): boolean {
-  return a.agent === b.agent && a.modelId === b.modelId
-}
-
-export type ModelEffect = "subsequentResponses" | "nextTurn"
-export interface ModelReceipt {
-  readonly requestId: string
-  readonly model: string
-  readonly approvalMode: "ask" | "auto" | "full"
-  readonly effect: ModelEffect
-}
 interface ModelTarget {
   readonly messageId: string
   readonly model: ModelRef
   readonly selection: ModelSelection
 }
 
-interface ModelRequest extends ModelTarget {
-  readonly attempt: ModelAttempt
-}
+interface AskedChoice extends ModelTarget, ModelRequest {}
 
-interface ModelFailure extends ModelRequest {
+interface ModelFailure extends AskedChoice {
   readonly state: "refused" | "unknown"
   readonly reason: WorkspaceFailureReason
   readonly code?: string
 }
 
 export type ModelChoice =
-  | (ModelRequest & { readonly state: "asking" })
-  | (ModelRequest & { readonly state: "refresh-required" })
-  | (ModelRequest & { readonly state: "refreshing" })
+  | (AskedChoice & { readonly state: "asking" })
+  | (AskedChoice & { readonly state: "refresh-required" })
+  | (AskedChoice & { readonly state: "refreshing" })
   | ModelFailure
   | (ModelTarget & { readonly state: "superseded" })
 
 export type ModelSettlement =
-  | (ModelRequest & { readonly state: "confirmed" })
-  | (ModelRequest & { readonly state: "refresh-required" })
+  | (AskedChoice & { readonly state: "confirmed" })
+  | (AskedChoice & { readonly state: "refresh-required" })
   | ModelFailure
 
 export interface ModelControl {

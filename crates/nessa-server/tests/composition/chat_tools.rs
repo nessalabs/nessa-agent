@@ -80,3 +80,21 @@ fn spec_defs_021_the_folders_are_the_ones_the_agent_programs_use() {
     assert_eq!(folder(&moved, "claude"), Some(PathBuf::from("/a")));
     assert_eq!(folder(&moved, "codex"), Some(PathBuf::from("/b")));
 }
+
+#[test]
+fn spec_defs_025_the_record_is_the_one_the_installer_writes() {
+    let home = Some(PathBuf::from("/home/dana"));
+    let record = |state: Option<&str>| {
+        let state = state.map(|state| ("XDG_STATE_HOME".into(), state.into()));
+        let process = state.into_iter().collect();
+        let folders = AgentFolders::of(home.clone(), &process, account_folder);
+        folders.record().cloned()
+    };
+    let plain = Some(PathBuf::from("/home/dana/.agents/.skill-lock.json"));
+    assert_eq!(record(None), plain);
+    assert_eq!(record(Some("")), plain);
+    assert_eq!(
+        record(Some("/state")),
+        Some(PathBuf::from("/state/skills/.skill-lock.json"))
+    );
+}

@@ -26,6 +26,7 @@ impl Elsewhere for Elsewheres {
         Places {
             found: self.lying.lock().unwrap().keys().rev().cloned().collect(),
             unread: self.unread.clone(),
+            ..Places::default()
         }
     }
 

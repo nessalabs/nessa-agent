@@ -10,6 +10,7 @@ import { settingsHeadingId } from "../../ui/settings-controls"
 import { titleOf, type DefinitionKind } from "../model/definition"
 import {
   allWithSkills,
+  byPublisher,
   fieldsThatChange,
   foundOf,
   missingSkills,
@@ -40,6 +41,13 @@ const kindNames: Readonly<Record<DefinitionKind, string>> = {
   agent: "Agents",
   skill: "Skills",
 }
+
+const publisherName = (publisher: string | undefined) =>
+  publisher === undefined
+    ? "Others"
+    : publisher.includes(".")
+      ? publisher
+      : titleOf(publisher)
 
 const counted = (kind: DefinitionKind, count: number) =>
   `${count} ${kind}${count === 1 ? "" : "s"}`
@@ -176,6 +184,25 @@ function FoundRow({
 
 const worthASearch = 10
 
+function useStuck() {
+  const pinned = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const bar = pinned.current
+    const scroller = bar?.closest(".settings-scroll")
+    if (!bar || !scroller) return
+    const update = () => {
+      const { top } = bar.getBoundingClientRect()
+      const isStuck =
+        scroller.scrollTop > 0 && top <= scroller.getBoundingClientRect().top
+      bar.toggleAttribute("data-stuck", isStuck)
+    }
+    update()
+    scroller.addEventListener("scroll", update, { passive: true })
+    return () => scroller.removeEventListener("scroll", update)
+  }, [])
+  return pinned
+}
+
 export function FoundPage({
   kind,
   found,
@@ -200,7 +227,11 @@ export function FoundPage({
   const shown = addable.filter(({ name, ready }) =>
     matches(words, { name, description: ready.description }),
   )
-  const usable = shown.filter((item) => missingSkills(item, among).length === 0)
+  const canAdd = (item: Addable) => missingSkills(item, among).length === 0
+  const usable = shown.filter(canAdd)
+  const groups = byPublisher(shown)
+  const isGrouped = addable.some(({ origin }) => origin !== undefined)
+  const pinned = useStuck()
 
   const add = async (items: readonly Addable[]) => {
     const failed = new Map<string, string>()
@@ -232,38 +263,70 @@ export function FoundPage({
   return (
     <div className="defs-away">
       <ToList onList={onList} />
-      <PageHeader
-        title={`${kindNames[kind]} on this computer`}
-        titleProps={{ id: settingsHeadingId }}
-        actions={
-          usable.length > 1 ? (
-            <Button size="sm" disabled={isAdding} onClick={() => void add(usable)}>
-              {isAdding ? `Adding, ${left} to go` : `Add all ${usable.length}`}
-            </Button>
-          ) : null
-        }
-      />
-      {hasSearch ? (
-        <SearchField
-          aria-label={`Search ${kindNames[kind].toLowerCase()} on this computer`}
-          placeholder="Search"
-          value={words}
-          onValueChange={setWords}
+      <div ref={pinned} className="defs-pinned">
+        <PageHeader
+          title={`${kindNames[kind]} on this computer`}
+          titleProps={{ id: settingsHeadingId }}
+          actions={
+            usable.length > 1 ? (
+              <Button size="sm" disabled={isAdding} onClick={() => void add(usable)}>
+                {isAdding ? `Adding, ${left} to go` : `Add all ${usable.length}`}
+              </Button>
+            ) : null
+          }
         />
-      ) : null}
+        {hasSearch ? (
+          <SearchField
+            aria-label={`Search ${kindNames[kind].toLowerCase()} on this computer`}
+            placeholder="Search"
+            value={words}
+            onValueChange={(typed) => {
+              setWords(typed)
+              pinned.current?.closest(".settings-scroll")?.scrollTo?.(0, 0)
+            }}
+          />
+        ) : null}
+      </div>
       {shown.length > 0 ? (
-        <ul role="list" className="defs-bring defs-panel">
-          {shown.map((item) => (
-            <FoundRow
-              key={item.id}
-              item={item}
-              among={among}
-              failure={failures.get(item.id)}
-              isAdding={isAdding}
-              onAdd={() => void add([item])}
-            />
-          ))}
-        </ul>
+        groups.map(({ publisher, items }) => {
+          const ready = items.filter(canAdd)
+          const name = publisherName(publisher)
+          return (
+            <section key={publisher ?? ""} className="defs-has" data-publisher={name}>
+              {isGrouped ? (
+                <header>
+                  <h3>
+                    {name}
+                    <small>{items.length}</small>
+                  </h3>
+                  {ready.length > 1 ? (
+                    <Button
+                      variant="ghost"
+                      size="28"
+                      aria-label={`Add all ${ready.length} from ${name}`}
+                      disabled={isAdding}
+                      onClick={() => void add(ready)}
+                    >
+                      Add all
+                    </Button>
+                  ) : null}
+                </header>
+              ) : null}
+              <ul role="list" className="defs-bring defs-panel">
+                {items.map((item) => (
+                  <FoundRow
+                    key={item.id}
+                    item={item}
+                    among={among}
+                    failure={failures.get(item.id)}
+                    isAdding={isAdding}
+                    onAdd={() => void add([item])}
+                  />
+                ))}
+              </ul>
+            </section>
+          )
+        })
       ) : words ? (
         <p className="defs-empty">Nothing matches.</p>
       ) : null}

@@ -174,7 +174,11 @@ it("keeps to the limits the gateway has for a name and a key", () => {
   expect(new RegExp(name.pattern ?? "").test(longest)).toBe(true)
   expect([isSecretName(longest), isSecretName(`${longest}A`)]).toEqual([true, false])
   const asked = (key: string) => {
-    const open = stepOn(closedStep, { type: "vault", text: "@vault" }).step
+    const open = stepOn(closedStep, {
+      type: "draft",
+      text: "@vault",
+      word: { from: 0, to: 6, query: "vault" },
+    }).step
     const row = stepOn(open, { type: "new-key" }).step
     const typed = stepOn(row, { type: "pasted", row: 0, value: key }).step
     return stepOn(typed, { type: "keep", keepIn: "memory" }).step.at

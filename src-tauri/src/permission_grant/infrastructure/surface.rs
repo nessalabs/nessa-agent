@@ -6,7 +6,8 @@ use tauri::{
 };
 
 use crate::permission_grant::application::{GuideSurface, ShownView};
-use nessa_permission_grant_core::Rect;
+use crate::permission_grant::infrastructure::wire::{WireGuideView, WireShownView};
+use nessa_permission_grant_core::{Rect, CARD_HEIGHT, CARD_WIDTH};
 
 pub(crate) const GUIDE_LABEL: &str = "permission-guide";
 const TARGET_LABEL: &str = "permission-target";
@@ -15,6 +16,7 @@ pub(crate) struct WindowSurface {
     app: AppHandle,
     name: Arc<str>,
     placed: Arc<Mutex<Placed>>,
+    told: Mutex<Option<WireGuideView>>,
 }
 
 impl WindowSurface {
@@ -23,6 +25,7 @@ impl WindowSurface {
             app,
             name: name.into(),
             placed: Arc::new(Mutex::new(Placed::default())),
+            told: Mutex::new(None),
         }
     }
 }
@@ -147,13 +150,12 @@ fn render(app: &AppHandle, name: &str, shown: ShownView, placed: &Mutex<Placed>)
         return;
     }
     placed.revision = shown.revision;
+    #[cfg(target_os = "macos")]
+    if shown.view.is_none() {
+        crate::platform::stop_frames();
+    }
     let card = shown.view.and_then(|view| view.card);
     let target = shown.view.and_then(|view| view.target_area);
-    if let Some(card) = card {
-        if let Err(error) = window(app, name, Surface::Target, card) {
-            tracing::warn!(target: "nessa.permission_grant", %error, "could not prepare the permission target");
-        }
-    }
     for (surface, frame) in [(Surface::Guide, card), (Surface::Target, target)] {
         if let Err(error) = place(app, name, surface, frame, placed.of(surface)) {
             tracing::warn!(
@@ -167,6 +169,32 @@ fn render(app: &AppHandle, name: &str, shown: ShownView, placed: &Mutex<Placed>)
 }
 
 impl GuideSurface for WindowSurface {
+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+    fn each_frame(&self, task: Box<dyn FnMut() -> bool + Send>) {
+        #[cfg(target_os = "macos")]
+        crate::platform::each_frame(&self.app, GUIDE_LABEL, task);
+    }
+
+    fn prepare(&self) {
+        let (app, name) = (self.app.clone(), self.name.clone());
+        let prepared = self.app.run_on_main_thread(move || {
+            let unplaced = Rect::new(0.0, 0.0, CARD_WIDTH, CARD_HEIGHT);
+            for surface in [Surface::Guide, Surface::Target] {
+                if let Err(error) = window(&app, &name, surface, unplaced) {
+                    tracing::warn!(
+                        target: "nessa.permission_grant",
+                        surface = surface.label(),
+                        %error,
+                        "could not prepare the permission guide"
+                    );
+                }
+            }
+        });
+        if let Err(error) = prepared {
+            tracing::warn!(target: "nessa.permission_grant", %error, "could not reach the main thread");
+        }
+    }
+
     fn show(&self, shown: ShownView) {
         let app = self.app.clone();
         let name = self.name.clone();
@@ -177,27 +205,20 @@ impl GuideSurface for WindowSurface {
         {
             tracing::warn!(target: "nessa.permission_grant", %error, "could not reach the main thread");
         }
-        if let Err(error) = self.app.emit(
-            crate::host::PERMISSION_GRANT_VIEW,
-            super::wire::WireShownView::from(shown),
-        ) {
+        let mut told = self
+            .told
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(news) = WireShownView::from(shown).told_apart_from(*told) else {
+            return;
+        };
+        *told = news.view();
+        if let Err(error) = self.app.emit(crate::host::PERMISSION_GRANT_VIEW, news) {
             tracing::warn!(target: "nessa.permission_grant", %error, "could not announce the guide view");
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::Surface;
-
-    #[test]
-    fn spec_permgrant_013_the_card_gets_the_name_of_the_app_as_it_is() {
-        let page = Surface::Guide.page("Nessa+Work & #2");
-        let url = url::Url::parse("app://nessa/")
-            .unwrap()
-            .join(&page)
-            .unwrap();
-        let app = url.query_pairs().find(|(key, _)| key == "app").unwrap().1;
-        assert_eq!(app, "Nessa+Work & #2");
-    }
-}
+#[path = "../../../tests/permission_grant/surface.rs"]
+mod tests;

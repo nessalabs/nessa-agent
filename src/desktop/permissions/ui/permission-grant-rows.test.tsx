@@ -61,8 +61,7 @@ const grantedView: GuideView = {
   permission: "screen-recording",
   stage: "granted",
   target: "hidden",
-  card: null,
-  targetArea: null,
+  isPlaced: true,
 }
 
 describe("PermissionGrantRows", () => {

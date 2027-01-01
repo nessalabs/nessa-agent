@@ -453,6 +453,10 @@ fn spec_permgrant_003_refused_drop_rests() {
 fn spec_permgrant_004_grant_observed_closes_guide() {
     let (granted, effects) = run(&[
         open(samples::ACCESSIBILITY, false),
+        Event::SettingsSeen {
+            attempt: attempt(1),
+            window: Some(WINDOW),
+        },
         Event::Probed {
             attempt: attempt(1),
             granted: true,

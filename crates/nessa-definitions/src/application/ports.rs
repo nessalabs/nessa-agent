@@ -1,7 +1,10 @@
+use std::collections::BTreeMap;
+
 use async_trait::async_trait;
 
 use crate::domain::{
-    DefinitionId, Files, Invalid, Kind, Look, Name, Owner, Place, Refusal, Runs, Source, Versions,
+    DefinitionId, Files, Invalid, Kind, Look, Name, Origin, Owner, Place, Refusal, Runs, Source,
+    Versions,
 };
 
 use super::service::By;
@@ -228,6 +231,7 @@ pub trait DefinitionStore: Send + Sync {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Places {
     pub found: Vec<Place>,
+    pub origins: BTreeMap<Place, Origin>,
     pub unread: Vec<Source>,
 }
 

@@ -115,11 +115,26 @@ const secretScreens = [
     text: `Check ${MADE_UP_KEY} and gsk_${"M4deUp0nly7KeyTw0".repeat(3)}x`,
     then: async (page) => page.keyboard.press("Enter"),
   },
-  { name: "vault", text: "Use @vault", then: async () => {} },
+  { name: "at", text: "Use ", then: async (page) => page.keyboard.type("@") },
+  {
+    name: "at-narrowed",
+    text: `Check ${MADE_UP_KEY}`,
+    then: async (page) => {
+      await page.keyboard.press("Enter")
+      await page.getByRole("button", { name: "Use in this chat" }).click()
+      await page.locator("[data-key-pill]").first().waitFor()
+      await page.keyboard.type("Again with @")
+      await page.locator('[data-secret-pick="OPENAI_API_KEY"]').waitFor()
+      await page.keyboard.type("opk")
+    },
+  },
   {
     name: "new",
-    text: "Use @vault",
-    then: async (page) => page.locator('[data-secret-pick="new"]').click(),
+    text: "Use ",
+    then: async (page) => {
+      await page.keyboard.type("@vault")
+      await page.locator('[data-secret-pick="new"]').click()
+    },
   },
   {
     name: "bad-name",
