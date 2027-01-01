@@ -170,6 +170,52 @@ html:not(.dark) .channel-settings-page .teams-card {
   overflow-wrap: anywhere;
 }
 
+[data-project-worktrees] .settings-row {
+  overflow-wrap: anywhere;
+}
+
+.channel-settings .project-worktree :has(> .settings-row-leading) {
+  align-self: center;
+}
+
+.project-worktree-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: default;
+}
+
+.project-worktree-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transition: background-color var(--desktop-fast) ease;
+}
+
+.project-worktree-open:focus-visible {
+  outline: none;
+}
+
+.project-worktree-open:focus-visible::after {
+  border-radius: var(--desktop-radius-xs);
+  outline: var(--desktop-focus-outline);
+  outline-offset: -3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .project-worktree-open:hover::after {
+    background: var(--desktop-hover);
+  }
+}
+
+.project-worktree-go {
+  display: flex;
+  color: var(--desktop-faint);
+}
+
 [data-linked-folders] > .channel-settings-failure,
 [data-step-agents] > .channel-settings-failure {
   padding: 10px 0 0;

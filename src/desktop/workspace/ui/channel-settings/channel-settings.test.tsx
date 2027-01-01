@@ -12,6 +12,11 @@ import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { loadWorkspace } from "../../adapters/store/commands"
 import { workspaceActions } from "../../adapters/store/slice"
 import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
+import type { WorktreeSettingsGateway } from "../../../settings/adapters/worktree-settings-gateway"
+import { sampleWorktrees } from "../../../settings/adapters/sample-worktrees"
+import type { Worktree } from "../../../settings/model/worktree-list"
+import { WorktreesOfContext } from "../../../settings/ui/environments-provider"
+import { selectFocusedSessionId } from "../../adapters/store/selectors"
 import { ChannelSettingsHost } from "./channel-settings"
 import ChannelSettingsSheet from "./channel-settings-sheet"
 import { changeFeatures } from "../../../app-mode"
@@ -65,6 +70,8 @@ const press = async (target: HTMLElement | null | undefined) => {
 async function sheetShown(
   channels: Partial<ChannelSource>,
   change: Partial<Channel> = {},
+  worktrees?: WorktreeSettingsGateway,
+  onClose = () => {},
 ) {
   const listed = testIndex()
   const channel = { ...listed.channels[0], ...change } as Channel
@@ -93,19 +100,28 @@ async function sheetShown(
   await act(async () => {
     root.render(
       <Provider store={store}>
-        <ChannelSettingsSheet
-          channelId={channel.id}
-          name={channel.name}
-          home={null}
-          onClose={() => {}}
-          onClosed={() => {}}
-        />
+        <WorktreesOfContext.Provider value={worktrees && (() => worktrees)}>
+          <ChannelSettingsSheet
+            channelId={channel.id}
+            name={channel.name}
+            home={null}
+            onClose={onClose}
+            onClosed={() => {}}
+          />
+        </WorktreesOfContext.Provider>
       </Provider>,
     )
   })
   await act(settle)
-  return channel
+  return { ...channel, store }
 }
+const worktree = (chat: string, stands: Worktree["stands"], project = "/code/web") => ({
+  sessionId: chat,
+  project,
+  branch: `nessa/${chat}`,
+  folder: `/own/${chat}`,
+  stands,
+})
 const tab = (page: string) =>
   document.querySelector<HTMLElement>(`[data-channel-settings-tab="${page}"]`)
 
@@ -122,6 +138,96 @@ it("[WHODOES-010|component|advanced-only] lists who does what only while its fea
   await act(async () => changeFeatures({ kind: "feature", id: "step-agents", on: false }))
   expect(tab("steps")).toBeNull()
   expect(tab("general")?.getAttribute("aria-selected")).toBe("true")
+})
+
+it("[PROJWT-002|component|only-while-on] lists worktrees only while that feature is on", async () => {
+  await sheetShown({}, { folder: "/code/web" }, sampleWorktrees([]))
+  expect(tab("worktrees")).toBeNull()
+  await act(async () => changeFeatures({ kind: "mode", mode: "advanced" }))
+  await press(tab("worktrees"))
+  expect(document.querySelector("[data-project-worktrees]")?.textContent).toContain(
+    "None yet",
+  )
+  await act(async () =>
+    changeFeatures({ kind: "feature", id: "own-worktree", on: false }),
+  )
+  expect(tab("worktrees")).toBeNull()
+  expect(tab("general")?.getAttribute("aria-selected")).toBe("true")
+  await act(async () => changeFeatures({ kind: "preset", id: "coding" }))
+  expect(tab("worktrees")).not.toBeNull()
+})
+
+it("[PROJWT-003|component|opens-the-chat] names the chat, opens it and closes the settings", async () => {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  const listed = testIndex()
+  const chat = listed.sessions.find(
+    ({ channelId }) => channelId === listed.channels[0]?.id,
+  )
+  if (!chat) throw new Error("no chat")
+  let closed = 0
+  const { store } = await sheetShown(
+    {},
+    { folder: "/code/web" },
+    sampleWorktrees([
+      worktree(chat.id, "used"),
+      worktree("unlisted", "used"),
+      worktree("elsewhere", "used", "/code/api"),
+    ]),
+    () => {
+      closed += 1
+    },
+  )
+  await press(tab("worktrees"))
+  const used = (id: string) =>
+    document.querySelector<HTMLElement>(`[data-worktree-used="${id}"]`)
+  expect(used(chat.id)?.textContent).toContain(chat.title)
+  expect(used(chat.id)?.textContent).toContain(`nessa/${chat.id}`)
+  expect(used("unlisted")?.textContent).toContain("nessa/unlisted")
+  expect(used("unlisted")?.querySelector("button")).toBeNull()
+  expect(used("elsewhere")).toBeNull()
+  await press(used(chat.id)?.querySelector("button"))
+  expect(closed).toBe(1)
+  expect(selectFocusedSessionId(store.getState())).toBe(chat.id)
+})
+
+it("[PROJWT-004|component|remove-and-bring-back] removes a kept one and brings it back", async () => {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  await sheetShown(
+    {},
+    { folder: "/code/web" },
+    sampleWorktrees([worktree("old", "kept")]),
+  )
+  await press(tab("worktrees"))
+  const button = (name: string) =>
+    document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)
+  await press(button("Remove nessa/old"))
+  expect(button("Remove nessa/old")).toBeNull()
+  expect(document.activeElement).toBe(button("Bring back nessa/old"))
+  await press(button("Bring back nessa/old"))
+  expect(button("Remove nessa/old")).not.toBeNull()
+})
+
+it("[PROJWT-005|component|unread] says when they can't be read, and reads them again", async () => {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  let refuses = true
+  const gateway = sampleWorktrees([worktree("old", "kept")])
+  await sheetShown(
+    {},
+    { folder: "/code/web" },
+    {
+      ...gateway,
+      worktrees: async () => {
+        if (refuses) throw new Error("away")
+        return gateway.worktrees()
+      },
+    },
+  )
+  await press(tab("worktrees"))
+  const page = () => document.querySelector<HTMLElement>("[data-project-worktrees]")
+  expect(page()?.textContent).toContain("Couldn’t read the worktrees.")
+  refuses = false
+  await press(page()?.querySelector("button"))
+  expect(page()?.textContent).toContain("nessa/old")
 })
 
 const branchesSwitch = () =>

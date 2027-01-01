@@ -6,6 +6,7 @@ import {
   defaultFeatureSettings,
   featureOn,
   parseFeatureSettings,
+  presetFeatures,
   presetShown,
   serializeFeatureSettings,
   type FeatureSettings,
@@ -62,17 +63,38 @@ describe("app modes", () => {
     expect(presetShown(advanced)).toBe("everything")
     for (const preset of appPresets) {
       const set = applyFeatureChange(advanced, { kind: "preset", id: preset.id })
-      const on = appFeatures.filter(({ id }) => featureOn(set, id)).map(({ id }) => id)
+      const on = presetFeatures.filter(({ id }) => featureOn(set, id)).map(({ id }) => id)
       expect([...on].sort()).toEqual([...preset.features].sort())
       expect(presetShown(set)).toBe(preset.id)
       expect(parseFeatureSettings(serializeFeatureSettings(set))).toEqual(set)
       const own = applyFeatureChange(set, {
         kind: "feature",
-        id: "auto-approval-start",
-        on: true,
+        id: "branch-names",
+        on: !featureOn(set, "branch-names"),
       })
       expect(presetShown(own)).toBeUndefined()
     }
+  })
+
+  it("[APPMODE-002|unit|presets-keep-the-starting-access] a preset leaves Auto approval as the person set it", () => {
+    for (const on of [true, false]) {
+      const chosen = applyFeatureChange(advanced, {
+        kind: "feature",
+        id: "auto-approval-start",
+        on,
+      })
+      for (const { id } of appPresets) {
+        const set = applyFeatureChange(chosen, { kind: "preset", id })
+        expect(featureOn(set, "auto-approval-start")).toBe(on)
+        expect(presetShown(set)).toBe(id)
+      }
+    }
+  })
+
+  it("[APPMODE-003|unit|coding] Coding shows everything but sharing outside a team", () => {
+    const coding = applyFeatureChange(advanced, { kind: "preset", id: "coding" })
+    const off = presetFeatures.filter(({ id }) => !featureOn(coding, id))
+    expect(off.map(({ id }) => id)).toEqual(["teams"])
   })
 
   it("reads back what it stored", () => {
