@@ -386,13 +386,16 @@ export function collectRows({
     })
     const withDrawnStart = (node: Node, rect: DOMRect): DOMRect => {
       for (let at = node.parentElement; at; at = at === row ? null : at.parentElement) {
-        const { content, position, display } = getComputedStyle(at, "::before")
+        const before = document.createRange()
+        before.setStart(at, 0)
+        before.setEnd(node, 0)
+        if ([...before.getClientRects()].some(({ width }) => width > 0)) return rect
+        const { content, position, display, font } = getComputedStyle(at, "::before")
         if (/^".*\S.*"$/.test(content) && position === "static" && display === "inline") {
-          const { paddingLeft, borderLeftWidth } = getComputedStyle(at)
-          const start =
-            at.getBoundingClientRect().left +
-            Number.parseFloat(paddingLeft) +
-            Number.parseFloat(borderLeftWidth)
+          const pen = document.createElement("canvas").getContext("2d")
+          if (!pen) return rect
+          pen.font = font
+          const start = rect.left - pen.measureText(JSON.parse(content)).width
           return new DOMRect(start, rect.top, rect.right - start, rect.height)
         }
       }
