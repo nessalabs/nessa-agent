@@ -63,7 +63,7 @@ async function show(
     root.render(
       <Provider store={store}>
         <ClockProvider now={() => 1_700_086_400_000} elapsed={() => 0}>
-          <DefinitionsProvider gateway={gateway}>
+          <DefinitionsProvider gatewayOf={() => gateway}>
             <ActiveWorkspaceProvider controller={environment(gatewayId)}>
               <SettingsPageChosen.Provider value={chosen}>
                 {isHere ? <DefinitionsTab /> : null}
@@ -137,6 +137,7 @@ it("spec_defspage_003_a_new_agent_is_saved_with_its_look_when_its_text_is", asyn
       note: "First version",
       ifLatest: 0,
     },
+    "draft",
   ])
   expect(draw).toHaveBeenCalledWith(
     { kind: "agent", name: "bug-hunter" },
@@ -302,7 +303,7 @@ it("spec_defspage_006_what_someone_else_saved_is_not_replaced_unasked", async ()
   await press("Save")
   const ref = { kind: "skill", name: "write-release-notes" } as const
   const theirs = { files: [{ path: "SKILL.md" }], note: "", baseVersion: 1, ifLatest: 1 }
-  await real.save(ref, { ...theirs, description: "Theirs" })
+  await real.save(ref, { ...theirs, description: "Theirs" }, "draft")
   await real.use(ref, 2, 1)
   await press("Save and use")
   expect(shows("Version 2 was saved while you were editing.")).toBe(false)
@@ -368,7 +369,11 @@ it("spec_defspage_003_a_name_someone_else_just_took_gets_a_number", async () => 
   await type(field("When to use it"), "Leads")
   await type(field("Text"), "Lead.")
   const first = { files: [{ path: "AGENT.md", text: "Theirs" }], note: "", ifLatest: 0 }
-  await real.save({ kind: "agent", name: "lead" }, { ...first, description: "Theirs" })
+  await real.save(
+    { kind: "agent", name: "lead" },
+    { ...first, description: "Theirs" },
+    "draft",
+  )
   await press("Save")
   expect(shows("Lead 2")).toBe(true)
   expect(field("Text").value).toBe("Lead.")
@@ -436,19 +441,17 @@ it("spec_defspage_006_a_draft_stays_with_its_own_gateway", async () => {
   expect(field("Text").value).toBe("For here")
 })
 
-const losesFirst = (real: DefinitionsGateway) => {
+const losesFirst = (real: DefinitionsGateway, lost = 1) => {
   const asked: ToSave[] = []
   const answers = new Map<string, Changed>()
   const gateway: DefinitionsGateway = {
     ...real,
-    save: async (ref, what) => {
+    save: async (ref, what, by) => {
       asked.push(what)
       const key = JSON.stringify(what)
-      const known = answers.get(key)
-      if (known) return known
-      const answer = await real.save(ref, what)
+      const answer = answers.get(key) ?? (await real.save(ref, what, by))
       answers.set(key, answer)
-      return asked.length === 1 ? { ok: false, why: "unanswered" } : answer
+      return asked.length <= lost ? { ok: false, why: "unanswered" } : answer
     },
   }
   return { gateway, asked }
@@ -546,4 +549,56 @@ it("spec_defspage_006_what_was_put_away_while_editing_can_be_brought_back", asyn
   await press("Save")
   await press("Save and use")
   expect(document.querySelector("textarea")).toBeNull()
+})
+
+it("spec_defspage_010_what_was_typed_stays_when_two_answers_are_lost", async () => {
+  const { gateway, asked } = losesFirst(definitionsFixture("empty"), 2)
+  await show(gateway)
+  await press("New agent")
+  await type(field("Name"), "Lead")
+  await press("Create")
+  await type(field("When to use it"), "Leads")
+  await type(field("Text"), "First.")
+  await press("Save")
+  await type(field("Text"), "Second.")
+  await press("Save")
+  expect(field("Text").value).toBe("Second.")
+  await press("Save")
+  expect(asked.map(({ files }) => files[0].text)).toEqual([
+    "First.",
+    "First.",
+    "First.",
+    "Second.",
+  ])
+  expect(await gateway.list("agent")).toMatchObject([{ inUse: 2, latest: 2 }])
+})
+
+it("spec_defspage_006_every_step_of_a_save_reaches_the_gateway_it_began_on", async () => {
+  const real = definitionsFixture("empty")
+  const other = definitionsFixture("empty")
+  let answer = () => {}
+  const waits = new Promise<void>((go) => (answer = go))
+  const draw = vi.fn(real.draw)
+  const elsewhere = vi.fn(other.draw)
+  await show({
+    ...real,
+    draw,
+    save: async (...all) => {
+      await waits
+      return real.save(...all)
+    },
+  })
+  await press("New agent")
+  await type(field("Name"), "Lead")
+  await press("Create")
+  await type(field("When to use it"), "Leads")
+  await type(field("Text"), "Lead.")
+  await press("Save")
+  await show({ ...other, draw: elsewhere }, true, 0, "elsewhere")
+  answer()
+  await settle()
+  await settle()
+  expect(draw).toHaveBeenCalledOnce()
+  expect(elsewhere).not.toHaveBeenCalled()
+  expect(shows("Lead")).toBe(false)
 })

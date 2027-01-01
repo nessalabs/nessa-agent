@@ -1046,7 +1046,10 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                                 >
                                                   <SecretsProvider value={secretsFixture}>
                                                     <DefinitionsProvider
-                                                      gateway={definitionsPreview}
+                                                      gatewayOf={
+                                                        definitionsPreview &&
+                                                        (() => definitionsPreview)
+                                                      }
                                                     >
                                                       <Settings
                                                         hostKind="browser"

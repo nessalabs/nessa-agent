@@ -34,6 +34,8 @@ export interface ToSave {
   readonly runs?: DefinitionRuns
 }
 
+export type SavedBy = "draft" | "runs"
+
 export interface DefinitionsGateway {
   list(kind: DefinitionKind): Promise<readonly Saved[]>
   get(ref: Ref, version: number): Promise<DefinitionsGetResult>
@@ -42,7 +44,7 @@ export interface DefinitionsGateway {
   numbers(ref: Ref): Promise<readonly DefinitionNumbers[]>
   turns(ref: Ref, before?: number): Promise<Page<DefinitionTurn>>
   found(): Promise<OnComputer>
-  save(ref: Ref, what: ToSave): Promise<Changed>
+  save(ref: Ref, what: ToSave, by: SavedBy): Promise<Changed>
   use(ref: Ref, version: number, ifInUse: number): Promise<Changed>
   putAway(ref: Ref, away: boolean): Promise<Changed>
   draw(ref: Ref, look: DefinitionLook): Promise<Changed>

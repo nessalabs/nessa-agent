@@ -704,8 +704,8 @@ function startWindow(
                                                                                     }
                                                                                   >
                                                                                     <DefinitionsProvider
-                                                                                      gateway={
-                                                                                        dependencies.definitions
+                                                                                      gatewayOf={
+                                                                                        dependencies.definitionsOf
                                                                                       }
                                                                                     >
                                                                                       <TeamsProvider

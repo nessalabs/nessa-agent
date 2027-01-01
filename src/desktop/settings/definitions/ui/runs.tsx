@@ -32,6 +32,7 @@ export function useGiveSkill(): (agent: Saved, skill: string) => void {
       `${titleOf(agent.name)} could not be changed`,
       agent,
       runningWith(agent, withSkill(runs, skill), note),
+      "runs",
     )
   }
 }
@@ -81,6 +82,7 @@ export function RunsOnChoice({
                 },
                 `Runs on ${listed.displayName}`,
               ),
+              "runs",
             )
           }}
         />

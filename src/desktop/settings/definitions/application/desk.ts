@@ -1,7 +1,7 @@
 import type { DefinitionsGetResult } from "@nessa/client/internal"
 import type { Ref } from "../model/definition"
 import type { Look } from "../model/look"
-import type { ToSave } from "./ports"
+import type { Changed, ToSave } from "./ports"
 
 export type OneTab = "text" | "skills" | "versions" | "turns"
 
@@ -37,6 +37,18 @@ export interface Work {
   }
   readonly unanswered?: Asked
   readonly landed?: number
+}
+
+export function afterAnswer(work: Work, asked: Asked, answer: Changed): Work | undefined {
+  if (!answer.ok)
+    return { ...work, unanswered: answer.why === "unanswered" ? asked : undefined }
+  if (asked.draft === work.draft) return undefined
+  const latest = answer.now.version
+  return {
+    draft: work.draft,
+    landed: latest,
+    ...(work.from ? { from: { ...work.from, latest } } : {}),
+  }
 }
 
 export interface OnDesk {

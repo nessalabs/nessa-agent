@@ -107,15 +107,19 @@ it("spec_defspage_010_the_same_ask_after_no_answer_is_the_same_request", async (
       return done
     },
   })
-  expect(await gateway.save(ref, what)).toEqual({ ok: false, why: "unanswered" })
-  expect(await gateway.save(ref, { ...what, note: "other" })).toMatchObject({ ok: false })
-  expect(await gateway.save(ref, { ...what, note: "other" })).toMatchObject({ ok: false })
+  expect(await gateway.save(ref, what, "draft")).toEqual({ ok: false, why: "unanswered" })
+  expect(await gateway.save(ref, { ...what, note: "other" }, "draft")).toMatchObject({
+    ok: false,
+  })
+  expect(await gateway.save(ref, { ...what, note: "other" }, "draft")).toMatchObject({
+    ok: false,
+  })
   answers = true
-  expect(await gateway.save(ref, { ...what, note: "other" })).toEqual({
+  expect(await gateway.save(ref, { ...what, note: "other" }, "draft")).toEqual({
     ok: true,
     now: done,
   })
-  await gateway.save(ref, { ...what, note: "other" })
+  await gateway.save(ref, { ...what, note: "other" }, "draft")
   expect(requests).toEqual(["id-1", "id-2", "id-2", "id-2", "id-3"])
 })
 
@@ -183,10 +187,28 @@ it("spec_defspage_010_a_refusal_shared_by_all_is_not_told_as_no_answer", async (
     "definitions.save": refuse,
     "definitions.setInUse": refuse,
   })
-  expect(await gateway.save(ref, what)).toEqual({ ok: false, why: "too_long" })
+  expect(await gateway.save(ref, what, "draft")).toEqual({ ok: false, why: "too_long" })
   expect(await gateway.use(ref, 2, 1)).toEqual({ ok: false, why: "refused" })
   code = "not_supported"
-  expect(await gateway.save(ref, what)).toEqual({ ok: false, why: "refused" })
+  expect(await gateway.save(ref, what, "draft")).toEqual({ ok: false, why: "refused" })
   code = "rate_limited"
-  expect(await gateway.save(ref, what)).toEqual({ ok: false, why: "unanswered" })
+  expect(await gateway.save(ref, what, "draft")).toEqual({ ok: false, why: "unanswered" })
+})
+
+it("spec_defspage_010_another_change_leaves_a_lost_save_its_request", async () => {
+  let answers = false
+  const answer = () => {
+    if (!answers) throw losing()
+    return done
+  }
+  const { gateway, requests } = world({
+    "definitions.save": answer,
+    "definitions.setArchived": answer,
+  })
+  await gateway.save(ref, what, "draft")
+  answers = true
+  await gateway.putAway(ref, false)
+  await gateway.save(ref, what, "runs")
+  await gateway.save(ref, what, "draft")
+  expect(requests).toEqual(["id-1", "id-2", "id-3", "id-1"])
 })

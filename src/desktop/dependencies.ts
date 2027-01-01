@@ -307,7 +307,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly libraryFolders: FolderSource | undefined
   readonly sampleHearing: Hearing | undefined
   readonly replyStyle: ReplyStyleGateway | undefined
-  readonly definitions: DefinitionsGateway | undefined
+  readonly definitionsOf: ((gatewayId: string) => DefinitionsGateway) | undefined
   readonly worktreeSettings: WorktreeSettingsGateway | undefined
   readonly installedApps: InstalledAppsGateway | undefined
   readonly appSessions: AppSessions | undefined
@@ -953,11 +953,6 @@ export function createDesktopDependencies(
           .request()
           .then((gateways) => gateways.replyStyleGateway(calls)),
       ),
-      definitions: lazyAsyncGateway<DefinitionsGateway>(() =>
-        settingsGatewaysCode
-          .request()
-          .then((gateways) => gateways.definitionsGateway({ connected: calls, newId })),
-      ),
       teams: lazyAsyncGateway<TeamsGateway>(() =>
         settingsGatewaysCode
           .request()
@@ -1034,6 +1029,21 @@ export function createDesktopDependencies(
     settingsGatewaysById.set(id, made)
     return made
   }
+  const definitionsById = new Map<string, DefinitionsGateway>()
+  const definitionsOf = (id: string): DefinitionsGateway => {
+    const held = definitionsById.get(id)
+    if (held) return held
+    const made = lazyAsyncGateway<DefinitionsGateway>(() =>
+      settingsGatewaysCode.request().then((gateways) =>
+        gateways.definitionsGateway({
+          connected: async () => (await clientOf(id)) as WindowGatewayClient,
+          newId,
+        }),
+      ),
+    )
+    definitionsById.set(id, made)
+    return made
+  }
   const environments = gatewayRegistry && registryEnvironments(gatewayRegistry)
   const agentDescriptionsOf =
     gatewayRegistry && describedAgentsByGateway(gatewayRegistry, after)
@@ -1077,6 +1087,7 @@ export function createDesktopDependencies(
     workspace,
     ...(artifacts ? { artifacts } : {}),
     ...activeGateways,
+    definitionsOf: source ? definitionsOf : undefined,
     ownCloud: source ? settingsGatewaysOf(LOCAL_GATEWAY_ID).cloud : samples?.cloud,
     settingsEnvironments,
     agentDescriptionsOf,
@@ -1500,7 +1511,6 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   cloud: undefined,
   nessaCloudWebhooks: undefined,
   replyStyle: undefined,
-  definitions: undefined,
   worktreeSettings: undefined,
   teams: undefined,
   usage: undefined,

@@ -10,7 +10,7 @@ import {
 import { useRaiseFailure, useResolveFailure } from "../../../toasts"
 import { needsUse } from "../application/changes"
 import { newDesk, type Desk, type OnDesk } from "../application/desk"
-import type { Changed, DefinitionsGateway, ToSave } from "../application/ports"
+import type { Changed, DefinitionsGateway, SavedBy, ToSave } from "../application/ports"
 import type { Ref, Saved } from "../model/definition"
 import { refusalWords, type Refusal } from "../model/refusal-words"
 
@@ -26,20 +26,21 @@ export function useDesk(gatewayId: string): Desk {
 export const useOnDesk = (desk: Desk): OnDesk =>
   useSyncExternalStore(desk.subscribe, desk.read)
 
-export const DefinitionsContext = createContext<DefinitionsGateway | undefined>(undefined)
+export type GatewayOf = (gatewayId: string) => DefinitionsGateway
+
+export const DefinitionsContext = createContext<GatewayOf | undefined>(undefined)
 
 export function DefinitionsProvider({
-  gateway,
+  gatewayOf,
   children,
 }: {
-  gateway: DefinitionsGateway | undefined
+  gatewayOf: GatewayOf | undefined
   children: ReactNode
 }) {
-  const around = useContext(DesksContext)
-  const [own] = useState(() => around ?? new Map<string, Desk>())
+  const [desks] = useState(() => new Map<string, Desk>())
   return (
-    <DesksContext.Provider value={own}>
-      <DefinitionsContext.Provider value={gateway}>
+    <DesksContext.Provider value={desks}>
+      <DefinitionsContext.Provider value={gatewayOf}>
         {children}
       </DefinitionsContext.Provider>
     </DesksContext.Provider>
@@ -57,6 +58,7 @@ export interface SavedHere {
     title: string,
     item: Ref & Pick<Saved, "inUse">,
     what: ToSave,
+    by: SavedBy,
     own?: OwnWords,
   ): Promise<Changed>
 }
@@ -95,9 +97,15 @@ export function useSavedHere(
     [desk, resolve, tell],
   )
   const saveAndUse = useCallback(
-    (title: string, item: Ref & Pick<Saved, "inUse">, what: ToSave, own?: OwnWords) =>
+    (
+      title: string,
+      item: Ref & Pick<Saved, "inUse">,
+      what: ToSave,
+      by: SavedBy,
+      own?: OwnWords,
+    ) =>
       desk.during(async () => {
-        const saved = await act(title, () => gateway.save(item, what), own)
+        const saved = await act(title, () => gateway.save(item, what, by), own)
         if (!needsUse(saved)) return saved
         const { version } = saved.now
         await act(`Version ${version} is saved, but not in use`, () =>

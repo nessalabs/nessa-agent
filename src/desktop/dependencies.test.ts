@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { LOCAL_GATEWAY_ID } from "./workspace/model/gateway-id"
 import type { ClientFiles, ClientGroups } from "@nessa/client/internal"
 import { answeringClient, losing } from "@nessa/client/testing"
 import { describe, expect, it, vi } from "vitest"
@@ -618,6 +619,62 @@ describe("the window's workspace", () => {
     })
     expect(remoteFetch).toHaveBeenCalledTimes(1)
     expect(localFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it("spec_defspage_010_a_lost_save_is_repeated_on_its_own_gateway_after_a_switch", async () => {
+    const local = fakeGateway()
+    const remote = fakeGateway()
+    const sent: (string | undefined)[] = []
+    const answeredBy = (name: string) =>
+      answeringClient({
+        "definitions.save": () => {
+          sent.push(name)
+          throw losing()
+        },
+      })
+    const requests: (string | undefined)[] = []
+    const keeping = ({ calls }: ReturnType<typeof answeredBy>) => ({
+      ...calls,
+      definitions: {
+        ...calls.definitions,
+        save: (
+          params: Parameters<typeof calls.definitions.save>[0],
+          options?: { requestId?: string },
+        ) => {
+          requests.push(options?.requestId)
+          return calls.definitions.save(params)
+        },
+      },
+    })
+    const { gatewayRegistry, activeWorkspace, definitionsOf } = createDesktopDependencies(
+      {
+        gateway: async () => ({
+          ...fixtureCalls(local.client, keeping(answeredBy("here"))),
+        }),
+        gatewayStore: { read: () => [], write: () => {} },
+        connectRemote: async () => ({
+          ...fixtureCalls(remote.client, keeping(answeredBy("there"))),
+          productSession: { gatewayId: "cloud-1" },
+        }),
+      },
+    )
+    if (!gatewayRegistry || !activeWorkspace || !definitionsOf)
+      throw new Error("missing workspaces")
+    await gatewayRegistry.add({
+      label: "Cloud Box",
+      url: "wss://cloud.example",
+      credential: `nessa-hosted:${JSON.stringify({ token: "sample", expiresAt: 9_999_999_999_999 })}`,
+    })
+    const ref = { kind: "skill", name: "review" } as const
+    const what = { files: [{ path: "SKILL.md", text: "Read." }], note: "", ifLatest: 0 }
+    activeWorkspace.switchWorkspace("cloud-1")
+    await definitionsOf("cloud-1").save(ref, what, "draft")
+    activeWorkspace.switchWorkspace(LOCAL_GATEWAY_ID)
+    await definitionsOf("cloud-1").save(ref, what, "draft")
+    expect(sent).toEqual(["there", "there"])
+    expect(requests[0]).toBeDefined()
+    expect(requests[1]).toBe(requests[0])
+    gatewayRegistry.dispose()
   })
 
   it("[NDEV-083|test|own-computer] new sign-ins are looked for on the window's own gateway", async () => {

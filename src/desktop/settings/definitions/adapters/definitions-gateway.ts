@@ -9,7 +9,7 @@ import {
   type DefinitionInvalidDetails,
   type DefinitionSource,
 } from "@nessa/client/internal"
-import type { Changed, DefinitionsGateway, Page } from "../application/ports"
+import type { Changed, DefinitionsGateway, Page, SavedBy } from "../application/ports"
 import { refKey, type Ref } from "../model/definition"
 import { onComputer } from "../model/found"
 import type { Refusal } from "../model/refusal-words"
@@ -53,11 +53,12 @@ export function definitionsGateway(options: {
   const unanswered = new Map<string, { asked: string; requestId: string }>()
 
   const change = async (
+    slot: SavedBy | "use" | "away" | "look" | "add",
     ref: Ref,
     ask: readonly unknown[],
     send: (client: DefinitionsClient, requestId: string) => Promise<DefinitionChanged>,
   ): Promise<Changed> => {
-    const key = refKey(ref)
+    const key = `${slot}:${refKey(ref)}`
     const asked = JSON.stringify(ask)
     const last = unanswered.get(key)
     const requestId = last?.asked === asked ? last.requestId : options.newId()
@@ -67,7 +68,7 @@ export function definitionsGateway(options: {
       unanswered.delete(key)
       return { ok: true, now }
     } catch (cause) {
-      const why = whyOf(cause, ask[0] === "save")
+      const why = whyOf(cause, slot === "draft" || slot === "runs")
       if (why !== "unanswered") unanswered.delete(key)
       return why === "definition_invalid"
         ? { ok: false, why, problem: refusalDetails(cause) as DefinitionInvalidDetails }
@@ -140,25 +141,25 @@ export function definitionsGateway(options: {
       })
       return onComputer(items, [...unread])
     },
-    save: (ref, { files, ...what }) =>
-      change(ref, ["save", files, what], ({ definitions }, requestId) =>
+    save: (ref, { files, ...what }, by) =>
+      change(by, ref, [files, what], ({ definitions }, requestId) =>
         definitions.save({ ...only(ref), files: [...files], ...what }, { requestId }),
       ),
     use: (ref, version, ifInUse) =>
-      change(ref, ["use", version, ifInUse], ({ definitions }, requestId) =>
+      change("use", ref, [version, ifInUse], ({ definitions }, requestId) =>
         definitions.setInUse({ ...only(ref), version, ifInUse }, { requestId }),
       ),
     putAway: (ref, archived) =>
-      change(ref, ["put away", archived], ({ definitions }, requestId) =>
+      change("away", ref, [archived], ({ definitions }, requestId) =>
         definitions.setArchived({ ...only(ref), archived }, { requestId }),
       ),
     draw: (ref, look) =>
-      change(ref, ["draw", look], ({ definitions }, requestId) =>
+      change("look", ref, [look], ({ definitions }, requestId) =>
         definitions.setLook({ ...only(ref), look }, { requestId }),
       ),
     add: (item, note) => {
       const { id, name, ready } = item
-      return change(item, ["add", id, ready.latest], ({ definitions }, requestId) =>
+      return change("add", item, [id, ready.latest], ({ definitions }, requestId) =>
         definitions.addFound({ id, name, note, ifLatest: ready.latest }, { requestId }),
       )
     },

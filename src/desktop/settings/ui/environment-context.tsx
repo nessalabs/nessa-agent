@@ -31,7 +31,6 @@ import {
   type FieldReading,
   type Values,
 } from "../model/environment-values"
-import { DefinitionsProvider } from "../definitions/ui/definitions-context"
 import { AgentRuntimesProvider } from "./agent-runtimes-provider"
 import {
   Agent37Provider,
@@ -135,11 +134,7 @@ function ScopedTo({
                       gateway={gateways.rentedMachines}
                       awayKeys={gateways.awayKeys}
                     >
-                      <CloudSourcesOf sources={gateways.cloud}>
-                        <DefinitionsProvider gateway={gateways.definitions}>
-                          {children}
-                        </DefinitionsProvider>
-                      </CloudSourcesOf>
+                      <CloudSourcesOf sources={gateways.cloud}>{children}</CloudSourcesOf>
                     </RentedMachinesProvider>
                   </GithubProvider>
                 </Agent37Provider>

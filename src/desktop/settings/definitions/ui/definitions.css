@@ -949,8 +949,7 @@ html:not(.dark) .defs-hero {
   margin-inline: 4px;
 }
 .defs-model {
-  max-width: calc(100% + 8px);
-  margin-left: -8px;
+  max-width: 100%;
 }
 
 .defs-editor {

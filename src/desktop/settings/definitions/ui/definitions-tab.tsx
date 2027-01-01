@@ -133,8 +133,8 @@ function Here({
 }
 
 export function DefinitionsTab() {
-  const gateway = useContext(DefinitionsContext)
   const gatewayId = useActiveWorkspace()?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
+  const gateway = useContext(DefinitionsContext)?.(gatewayId)
   return gateway ? (
     <Here key={gatewayId} gateway={gateway} gatewayId={gatewayId} />
   ) : (
