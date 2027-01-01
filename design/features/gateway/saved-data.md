@@ -26,6 +26,8 @@ build's and no step started there, so forgetting a step deleted chats.
   Required scenarios: a-chat-saved-at-version-5-opens-shows-and-goes-on, only-a-message-sent-past-the-queue-is-refused
 - **SAVED-006**: A chat saved at record version 6 reads unchanged. Version 7 also saves what a person answered to an agent's question. An answer that doesn't fit the question it answers is refused as damage. A question that closed before then says only that it closed.
   Required scenarios: what-was-answered-is-saved-and-a-closed-question-of-before-still-reads, an-answer-must-fit-the-question-it-answers
+- **SAVED-007**: A chat saved at record version 7 reads unchanged. Version 8 also saves which question of an agent a message answered ([DSET-012](../agents/decision-settlement.md)). A message saved before says nothing about it.
+  Required scenarios: a-message-saved-before-says-nothing-of-what-it-answered
 
 ## The two shapes
 
@@ -82,7 +84,7 @@ Not built, each with what would call for it:
 
 ## Verification
 
-- `spec_saved_001_*` to `spec_saved_003_*`, and the refusals of SAVED-005, in `crates/nessa-session-records/src/snapshot/steps.rs`.
+- `spec_saved_001_*` to `spec_saved_003_*`, and `spec_saved_006_*`, `spec_saved_007_*` and the refusals of SAVED-005, in `crates/nessa-session-records/src/snapshot/steps.rs`.
 - `spec_saved_005_a_chat_saved_at_version_5_*` in `crates/nessa-session-store/tests/session_storage/saved_earlier.rs`, on a database an earlier build wrote.
 - `spec_saved_004_*` in `crates/nessa-data/tests/open.rs`, and the reset tests of each store.
 - [Conversation store reset](../../../docs/state/services/storage/conversation-store-reset.md) models the reset of the chats folder.

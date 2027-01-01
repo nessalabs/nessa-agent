@@ -65,6 +65,9 @@ writing the full defaults on first launch is buying.
   does to it. Once answered it stays in the chat as
   `src/conversation/ui/answered-card.tsx`, which the main window draws too;
   `src/conversation/model/answered-ask.ts` says what was picked.
+  `option-letter.ts` beside it owns the letters of the options, `owner-question.ts`
+  turns an agent's decision into the question that card takes, and
+  `message-answer.ts` turns a message that answered one into the answered card.
   Clock-driven labels share the provider-scoped publication in
   `src/clock/ui/provider.tsx`; `src/clock/index.ts` is its public module map.
   Conversation and workspace supply both clocks at their composition roots:
@@ -487,7 +490,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `github-issues/model/pull-changes.ts`, and drawn by `github-issues/ui/github-pull-code.tsx`
   in the review view chats use (`src/desktop/ui/change-review.tsx`). The sample
   workspace's pull requests are in `github-issues/adapters/in-memory/`.
-- The desktop model picker stages a selection for the next message.
+- The model picker stages a selection for the next message, in the window and in
+  the panel ([panel](../state/services/desktop/chat/change-the-model-in-the-panel.md)).
   `src/chat-core/` decides what a message's model needs (`model/model-change.ts`),
   runs the change in order (`application/make-model-change.ts`) and asks the
   gateway for it (`adapters/ask-for-model.ts`). It imports neither app, which

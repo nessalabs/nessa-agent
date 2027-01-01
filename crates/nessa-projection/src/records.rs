@@ -65,6 +65,17 @@ pub fn person_words(message: &UserMessage) -> Vec<ConversationPersonWords> {
         .collect()
 }
 
+pub fn message_answered(message: &UserMessage) -> Option<ConversationMessageAnswered> {
+    message
+        .answered()
+        .map(|answered| ConversationMessageAnswered {
+            ask_id: answered.ask().to_owned(),
+            question: answered.question().to_owned(),
+            options: answered.options().map(str::to_owned).collect(),
+            picked: answered.picked(),
+        })
+}
+
 pub fn message_plugin(message: &UserMessage) -> Option<String> {
     match message.sender() {
         MessageSender::Plugin(plugin) => Some(plugin.as_str().to_owned()),

@@ -19,6 +19,7 @@ import {
   type TimerPress,
   type UploadFailure,
 } from "../model"
+import type { ModelReceipt, ModelRequest } from "../../chat-core"
 import type { LocalTabs } from "./local-tabs"
 
 export interface ConversationGateway {
@@ -54,6 +55,7 @@ export interface ConversationListFollower {
 }
 
 export interface ConversationEffects {
+  changeModel(conversationId: string, request: ModelRequest): Promise<ModelReceipt>
   setApprovalMode(conversationId: string, mode: ApprovalMode): Promise<ApprovalMode>
   setUsageLimitAutoContinue(enabled: boolean): Promise<boolean>
   create(
@@ -111,6 +113,20 @@ export class SubmissionRefusedError extends Error {
       { cause },
     )
     this.name = "SubmissionRefusedError"
+  }
+}
+
+export class ModelChangeFailedError extends Error {
+  constructor(
+    readonly uncertain: boolean,
+    readonly code?: string,
+    readonly reason?: CommandFailure,
+    cause?: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : "The model was not changed.", {
+      cause,
+    })
+    this.name = "ModelChangeFailedError"
   }
 }
 

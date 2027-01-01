@@ -2,9 +2,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use nessa_permission_grant_core::{
-    DragPicture, FoundWindow, GuideView, Holder, Permission, Point, Rect,
-};
+use nessa_permission_grant_core::{DragPicture, FoundWindow, GuideView, Permission, Point, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -112,7 +110,6 @@ pub(crate) trait DragListener: Send + Sync {
 pub(crate) trait GuideDrag: Send + Sync {
     fn start(
         &self,
-        holder: Holder,
         listener: Box<dyn DragListener>,
         picture: Option<&DragPicture>,
     ) -> Result<(), DragFailure>;

@@ -14,7 +14,7 @@
     </dict>
   </array>
   <key>NSAppleEventsUsageDescription</key>
-  <string>Nessa opens Terminal so you can sign in to your agent provider.</string>
+  <string>Nessa asks Messages to send a text when you press Send, and opens Terminal so you can sign in to your agent provider.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Nessa listens while you talk to your agents, or to an app that you allowed to use the microphone.</string>
 </dict>

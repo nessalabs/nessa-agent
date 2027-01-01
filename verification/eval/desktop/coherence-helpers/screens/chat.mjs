@@ -1278,6 +1278,20 @@ export const screens = [
     })),
   ),
   {
+    name: "panel-open-cards-many-list",
+    page: "/tray-preview.html?quiet&open=many",
+    ready: "[data-pill]",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.locator("[data-pill]").last().click()
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      "src/panel/fixture/open-cards-preview.tsx",
+      "src/conversation/ui/open-cards.",
+    ],
+  },
+  {
     name: "panel-ask-three-linux",
     page: "/tray-preview.html?question=three&layout",
     ready: ".question-dock",
@@ -1370,6 +1384,23 @@ export const screens = [
       "src/panel/fixture/missed-preview.tsx",
       "src/conversation/ui/skipped-question.tsx",
       "src/conversation/model/skipped-ask.ts",
+    ],
+  })),
+  ...[
+    ["picked", "[data-pending-model-switch]"],
+    ["waiting", "[data-message-waiting] button"],
+    ["switching", "[data-message-waiting]"],
+    ["refused", "[data-send-failure]"],
+  ].map(([state, ready]) => ({
+    name: `panel-model-${state}`,
+    page: `/tray-preview.html?model=${state}`,
+    ready,
+    size: { width: 420, height: 760 },
+    sources: [
+      "src/panel/fixture/model-switch-preview.tsx",
+      "src/conversation/ui/pending-model-switch.tsx",
+      "src/conversation/ui/transcript.tsx",
+      "src/conversation/ui/conversation-notification.tsx",
     ],
   })),
   {

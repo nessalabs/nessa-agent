@@ -186,11 +186,11 @@ export function showPage({
       return make(
         "div",
         "notice",
-        make("h1", "", "Let Nessa Messages read your messages"),
+        make("h1", "", "Let Nessa read your messages"),
         make(
           "p",
           "",
-          "Only this small app gets the access, not Nessa. Other programs on this Mac can ask it too.",
+          "macOS calls this Full Disk Access and it covers all your files. Nessa uses it only for your messages. Other programs on this Mac can ask Nessa for them.",
         ),
         button("Allow", () => void allow(), "btn main"),
       )

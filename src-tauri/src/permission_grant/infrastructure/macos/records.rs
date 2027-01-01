@@ -11,7 +11,7 @@ use objc2::{class, msg_send};
 use objc2_foundation::NSString;
 
 use crate::permission_grant::application::{Prompted, SystemRecords};
-use nessa_permission_grant_core::{Holder, Permission, Probe};
+use nessa_permission_grant_core::{Permission, Probe};
 
 const TCCUTIL: &str = "/usr/bin/tccutil";
 const AUDIO: &str = "soun";
@@ -91,35 +91,29 @@ fn service(permission: Permission) -> &'static str {
         Probe::ScreenCapture => "ScreenCapture",
         Probe::Accessibility => "Accessibility",
         Probe::Microphone => "Microphone",
-        Probe::MessagesHelper => "SystemPolicyAllFiles",
+        Probe::FullDiskAccess => "SystemPolicyAllFiles",
     }
 }
 
 pub(crate) struct Records {
-    nessa: Vec<String>,
-    messages_helper: Vec<String>,
+    clears: Box<dyn Fn(Probe) -> Vec<String> + Send + Sync>,
 }
 
 impl Records {
-    pub(crate) fn new(nessa: Vec<String>, messages_helper: Vec<String>) -> Self {
+    pub(crate) fn new(clears: impl Fn(Probe) -> Vec<String> + Send + Sync + 'static) -> Self {
         Self {
-            nessa,
-            messages_helper,
+            clears: Box::new(clears),
         }
     }
 }
 
 impl SystemRecords for Records {
     fn forget(&self, permission: Permission) {
-        let identifiers = match permission.holder() {
-            Holder::Nessa => &self.nessa,
-            Holder::MessagesHelper => &self.messages_helper,
-        };
-        let clearing: Vec<_> = identifiers
-            .iter()
+        let clearing: Vec<_> = (self.clears)(permission.probe())
+            .into_iter()
             .map(|identifier| {
                 let clear = Command::new(TCCUTIL)
-                    .args(["reset", service(permission), identifier])
+                    .args(["reset", service(permission), &identifier])
                     .stdin(Stdio::null())
                     .stdout(Stdio::null())
                     .stderr(Stdio::piped())
@@ -146,7 +140,7 @@ impl SystemRecords for Records {
     fn prompt(&self, permission: Permission) -> Prompted {
         match permission.probe() {
             Probe::Microphone => ask_for_microphone(),
-            Probe::ScreenCapture | Probe::Accessibility | Probe::MessagesHelper => {
+            Probe::ScreenCapture | Probe::Accessibility | Probe::FullDiskAccess => {
                 Prompted::NotAsked
             }
         }

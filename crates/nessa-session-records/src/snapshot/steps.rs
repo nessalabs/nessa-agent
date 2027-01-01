@@ -20,6 +20,10 @@ pub(super) const RECORD_STEPS: &[RecordStep] = &[
         from: 6,
         change: |_| Ok(()),
     },
+    RecordStep {
+        from: 7,
+        change: |_| Ok(()),
+    },
 ];
 
 const _: () = {
@@ -99,12 +103,14 @@ fn convert(bytes: &[u8], found: u64, steps: &[RecordStep]) -> Result<Vec<u8>, bo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::snapshot::checkpoint::history_fixture;
     use crate::snapshot::semantic::{
         decode_batch, decode_batch_with, encode_batch, read_batch_with, BatchRead, ReadChange,
     };
     use nessa_agent_domain::agent_execution::sessions::SessionId;
     use nessa_agent_domain::agent_execution::{
         executions::ExecutionId,
+        prompts::AnsweredAsk,
         questions::{QuestionChoice, QuestionId},
     };
     use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
@@ -311,6 +317,32 @@ mod tests {
         let before = written(&before);
         let read = to_current(&before, RECORD_STEPS).ok().unwrap();
         assert_eq!(decode_batch(&read, &context).unwrap(), closed);
+    }
+
+    #[test]
+    fn spec_saved_007_a_message_saved_before_says_nothing_of_what_it_answered() {
+        let accepted = |answered: Option<AnsweredAsk>| {
+            let mut sent = history_fixture(1).invocations.remove(0);
+            sent.request.user_message = sent.request.user_message.clone().answering(answered);
+            [SessionChange::InputAccepted(Box::new(sent))]
+        };
+        let asked = AnsweredAsk::new(
+            "0123456789abcdef0123456789abcdef",
+            "Which?",
+            ["One", "Two"],
+            Some(1),
+        );
+        let now = accepted(asked.ok());
+        let bytes = encode_batch(&now).unwrap();
+        assert_eq!(decode_batch(&bytes, &ProviderContext::Absent).unwrap(), now);
+
+        let said = accepted(None);
+        let mut before: Value = serde_json::from_slice(&encode_batch(&said).unwrap()).unwrap();
+        before["schemaVersion"] = 7.into();
+        assert!(!before.to_string().contains("user_answered"));
+        let before = written(&before);
+        let read = to_current(&before, RECORD_STEPS).ok().unwrap();
+        assert_eq!(decode_batch(&read, &ProviderContext::Absent).unwrap(), said);
     }
 
     #[test]

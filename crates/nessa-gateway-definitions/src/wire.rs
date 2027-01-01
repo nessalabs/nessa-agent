@@ -265,7 +265,13 @@ pub fn file_read(read: FileRead) -> DefinitionsReadFileResult {
     }
 }
 
-fn one_found(Found { place, read }: Found) -> DefinitionFound {
+fn one_found(
+    Found {
+        place,
+        origin,
+        read,
+    }: Found,
+) -> DefinitionFound {
     let (ready, problem) = match read {
         Err(why) => (None, Some(invalid(why))),
         Ok(usable) => (
@@ -293,6 +299,7 @@ fn one_found(Found { place, read }: Found) -> DefinitionFound {
             Kind::Skill => DefinitionKind::Skill,
         },
         source: place.source.as_str().into(),
+        origin: origin.map(|origin| origin.as_str().into()),
         ready,
         problem,
     }

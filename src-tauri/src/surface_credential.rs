@@ -618,9 +618,7 @@ mod tests {
             let expected = if stage == "dev" {
                 SurfaceCommandError::wrong_stage("ci", "dev")
             } else {
-                SurfaceCommandError::message(
-                    "The credential request does not match the verified gateway endpoint",
-                )
+                SurfaceCommandError::not_listening()
             };
             assert_eq!(result.err(), Some(expected));
             assert_eq!(credential.reads(), 0);

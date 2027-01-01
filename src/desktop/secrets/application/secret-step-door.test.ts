@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { sampleSecretsGateway } from "../adapters/sample-secrets"
+import { withKeyNames } from "./key-names"
 import { SecretStepDoor, type StepCode } from "./secret-step-door"
 import { SecretStepRun } from "./secret-step-run"
 
@@ -25,7 +26,7 @@ function door(first = "") {
   const send = vi.fn(() => void (text = ""))
   const code: StepCode = { request, loaded: () => loaded }
   const made = new SecretStepDoor(code, {
-    gateway: sampleSecretsGateway(),
+    gateway: withKeyNames(sampleSecretsGateway()),
     sessionId: "s",
     unlock: async () => true,
     draftText: () => text,
@@ -128,7 +129,7 @@ describe("a message sent before the check for keys is there", () => {
 
   it("[NAMEDSECRET-013|test|opens-when-typed] opens the vault list for an @vault typed meanwhile", async () => {
     const typed = door("use ")
-    typed.type("use @vault")
+    for (const text of ["use @", "use @v", "use @vault"]) typed.type(text)
     await typed.arrives()
     expect(typed.at()).toBe("picking")
     const found = door("use @vault")

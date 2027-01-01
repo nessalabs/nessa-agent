@@ -10391,6 +10391,13 @@
           "$ref": "#/$defs/DefinitionSource",
           "description": "Whose folder it lies in."
         },
+        "origin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Where it was installed from, such as cloudflare/skills, when the program that installed it wrote that down."
+        },
         "ready": {
           "$ref": "#/$defs/DefinitionFoundReady",
           "description": "There when it can be saved."

@@ -68,6 +68,36 @@ async function nothingBetween(page: Page, abort: AbortSignal) {
   if (before) await page.setViewportSize(before)
 }
 
+async function headerStays(page: Page, abort: AbortSignal) {
+  const before = page.viewportSize()
+  await page.setViewportSize({ width: 1280, height: 300 })
+  await page.locator(".settings-scroll").evaluate((list) => {
+    list.scrollTop = list.scrollHeight
+  })
+  await waitFor(
+    () =>
+      page.evaluate(() => {
+        const list = document.querySelector(".settings-scroll")
+        const header = document.querySelector(".defs-pinned")
+        const title = header?.querySelector("h1, h2")
+        if (!list || !header || !title) return undefined
+        const { left, top, width, height } = title.getBoundingClientRect()
+        const inFront = document.elementFromPoint(left + width / 2, top + height / 2)
+        return {
+          hasMoved: list.scrollTop > 0,
+          isAtTheTop:
+            header.getBoundingClientRect().top === list.getBoundingClientRect().top,
+          isCovered: header.hasAttribute("data-stuck"),
+          isInFront: title.contains(inFront),
+        }
+      }),
+    (now) => now !== undefined && Object.values(now).every(Boolean),
+    abort,
+    "the header to stay in front while the list scrolls",
+  )
+  if (before) await page.setViewportSize(before)
+}
+
 export async function agentsAndSkills(
   engine: "chromium" | "webkit",
   { world, people, abort }: CheckContext,
@@ -80,6 +110,15 @@ export async function agentsAndSkills(
     writeFileSync(file, text)
   }
   put(".agents/skills/review-changes/SKILL.md", SKILL)
+  put(
+    ".agents/.skill-lock.json",
+    JSON.stringify({
+      version: 3,
+      skills: {
+        "review-changes": { source: "cloudflare/skills", sourceType: "github" },
+      },
+    }),
+  )
   put(".claude/agents/reviewer.md", AGENT)
   put(".claude/agents/broken.md", "---\nname: Broken\n---\nNo description.\n")
 
@@ -114,7 +153,9 @@ export async function agentsAndSkills(
   await press("1 skill on this computer")
   await page.getByRole("heading", { name: "Skills on this computer" }).waitFor()
   await page.getByRole("button", { name: "Add Review changes" }).waitFor()
+  await page.getByRole("heading", { name: "Cloudflare" }).waitFor()
   await staysInside(page, "The skills found", abort)
+  await headerStays(page, abort)
   const lines = await page
     .locator("[data-found] small > span")
     .evaluate((text) => text.clientHeight / parseFloat(getComputedStyle(text).lineHeight))

@@ -879,6 +879,35 @@ fn a_message_carries_the_press_that_sent_it() {
 }
 
 #[test]
+fn spec_dset_012_an_answered_ask_keeps_what_was_asked_and_refuses_what_no_ask_has() {
+    let id = "0123456789abcdef0123456789abcdef";
+    let day = ["Saturday", " Sunday "];
+    let answered = AnsweredAsk::new(id, " Which day? ", day, Some(1)).unwrap();
+    assert_eq!(answered.ask(), id);
+    assert_eq!(answered.question(), "Which day?");
+    assert_eq!(
+        answered.options().collect::<Vec<_>>(),
+        ["Saturday", "Sunday"]
+    );
+    assert_eq!(answered.picked(), Some(1));
+    let question = "q".repeat(AnsweredAsk::MAX_QUESTION_BYTES + 1);
+    let option = "o".repeat(AnsweredAsk::MAX_OPTION_BYTES + 1);
+    for refused in [
+        AnsweredAsk::new("12", "Which day?", day, None),
+        AnsweredAsk::new(&id.to_uppercase(), "Which day?", day, None),
+        AnsweredAsk::new(id, " ", day, None),
+        AnsweredAsk::new(id, &question, day, None),
+        AnsweredAsk::new(id, "Which day?", ["Saturday", &option], None),
+        AnsweredAsk::new(id, "Which day?", ["Saturday", ""], None),
+        AnsweredAsk::new(id, "Which day?", [], None),
+        AnsweredAsk::new(id, "Which day?", ["a", "b", "c", "d", "e"], None),
+        AnsweredAsk::new(id, "Which day?", day, Some(2)),
+    ] {
+        assert_eq!(refused, Err(ExecutionError::InvalidAnsweredAsk));
+    }
+}
+
+#[test]
 fn a_message_names_every_string_its_chat_shows() {
     let words = PersonWords::new(
         ExecutionId::new("turn-1").unwrap(),
@@ -911,12 +940,18 @@ fn a_message_names_every_string_its_chat_shows() {
         .unwrap()
         .showing(Some("Later today"))
         .unwrap(),
+    ))
+    .answering(Some(
+        AnsweredAsk::new(&"a".repeat(32), "Which day?", ["Saturday", "Sunday"], None).unwrap(),
     ));
     assert_eq!(
         message.written_texts().collect::<Vec<_>>(),
         [
             "Look at these",
             "Later today",
+            "Which day?",
+            "Saturday",
+            "Sunday",
             "turn-1",
             "Keep the old names",
             "the second row",

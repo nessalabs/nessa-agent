@@ -483,7 +483,32 @@ html:not(.dark) .defs-face {
   gap: 16px;
 }
 .defs-away > .defs-crumb {
-  margin-bottom: -6px;
+  margin-bottom: -18px;
+}
+.defs-pinned {
+  position: sticky;
+  z-index: 6;
+  top: 0;
+  display: grid;
+  gap: 16px;
+  margin-bottom: -16px;
+  padding: 12px 0 16px;
+}
+.defs-pinned::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -14px 4px;
+  border-radius: 0 0 18px 18px;
+  background: linear-gradient(var(--defs-card), var(--defs-card)), var(--background);
+  box-shadow: var(--defs-frame), var(--defs-drop);
+  opacity: 0;
+}
+.defs-pinned[data-stuck]::before {
+  opacity: 1;
+}
+.defs-pinned ~ * button {
+  scroll-margin-top: 120px;
 }
 .defs-bring {
   display: grid;
@@ -1329,12 +1354,33 @@ button.defs-tr:hover,
 .defs-has > h3:first-child {
   margin-top: 0;
 }
-.defs-has > :first-child:not(ul, h3) {
+.defs-has > :first-child:not(ul, h3, header) {
   margin-top: 0;
   margin-bottom: 14px;
 }
 .defs-away > .defs-has {
   margin-top: 8px;
+}
+.defs-has > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+  margin-bottom: 6px;
+}
+.defs-has > header h3 {
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.defs-has > header small {
+  margin-left: 6px;
+  color: var(--desktop-muted);
+  font-size: 12px;
+  font-weight: 400;
 }
 .defs-panel {
   padding: 4px 14px;

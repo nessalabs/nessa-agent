@@ -48,6 +48,13 @@
 //! the button says, and the press names the version the person had on screen.
 //!
 //! ```text
+//! AnsweredAsk(ask, question, options, pick?) --> UserMessage (what it answered)
+//! ```
+//!
+//! A message can be the answer to a question an agent asked. The question is
+//! kept with it as it stood, so the chat still says what was asked.
+//!
+//! ```text
 //! TurnOffer (asked of the host, at delivery) --> UserMessage (what goes with it)
 //! ```
 //!
@@ -67,6 +74,9 @@
 //!
 //! The earlier turns a native session has not seen, after a fork or an agent
 //! switch, go with the first turn that runs in it, ahead of the message.
+mod answered_ask;
+pub use answered_ask::AnsweredAsk;
+
 mod prompt;
 pub use prompt::{
     PromptContribution, PromptContributionView, PromptSource, PromptSourceKind, PromptText,

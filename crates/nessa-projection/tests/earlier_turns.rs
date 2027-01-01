@@ -4,7 +4,7 @@ use crate::tool_uis::NoMcpToolUis;
 #[allow(unused_imports)]
 use crate::{IntoView, ViewOf};
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, MessageChunk};
-use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
+use nessa_agent_domain::agent_execution::prompts::{AnsweredAsk, PromptText, UserMessage};
 use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_session_view::view::{
@@ -209,6 +209,34 @@ fn a_gap_is_read_between_two_points() {
     assert_eq!(gap.messages[0].starts_at, Some(from));
     assert!(gap.messages[0].user_text.is_empty());
     assert_eq!(gap.messages[0].parts[0].text, long[400..]);
+}
+
+#[test]
+fn spec_dset_012_a_message_without_its_beginning_does_not_say_what_it_answered() {
+    let long: String = (0..30_000).map(|at| format!("w{at:05} ")).collect();
+    let mut snapshot = chat(&[long]);
+    let asked = AnsweredAsk::new(&"a".repeat(32), "Which?", ["asked 0", "No"], Some(0));
+    let message = &mut snapshot.invocations[0].request.user_message;
+    *message = message.clone().answering(asked.ok());
+    let cut = view_of(&snapshot);
+    assert!(cut.messages[0].starts_at.is_some());
+    assert!(cut.messages[0].answered.is_none());
+    let end = ConversationPoint {
+        execution_id: "turn-0".into(),
+        at: Some(ConversationPartPosition { part: 0, byte: 700 }),
+    };
+    let from = Some(ConversationPartPosition { part: 0, byte: 400 });
+    let gap = page(
+        &snapshot,
+        &end,
+        Some(&ConversationPoint {
+            at: from,
+            ..end.clone()
+        }),
+    );
+    assert!(gap.messages[0].answered.is_none());
+    let whole = page(&snapshot, &end, None);
+    assert!(whole.messages[0].answered.is_some());
 }
 
 #[test]

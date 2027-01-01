@@ -1,5 +1,5 @@
 use crate::{
-    application::{EndpointDiscovery, EndpointPublication},
+    application::{unanswered, EndpointDiscovery, EndpointPublication},
     domain::{
         EndpointIdentity, GatewayEndpoint, GatewayEndpointAdvertisement, ManagedRuntimeIdentity,
     },
@@ -123,12 +123,12 @@ impl FileEndpointDiscovery {
         }
         let advertisement = record_advertisement(&record)?;
         let address = advertisement_address(advertisement.endpoint())?;
-        let health = read_health(address)?;
+        let health = read_health(address).map_err(unanswered)?;
         if !health.matches(&advertisement) {
-            return Err(io::Error::new(
+            return Err(unanswered(io::Error::new(
                 ErrorKind::PermissionDenied,
                 "published gateway endpoint belongs to a different process",
-            ));
+            )));
         }
         Ok(Some(advertisement))
     }

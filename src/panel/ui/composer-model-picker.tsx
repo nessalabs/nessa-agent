@@ -13,6 +13,14 @@ function contextLabel(tokens: number) {
     : `${Math.round(tokens / 1_000)}K`
 }
 
+export function modelName(
+  catalog: AgentsListResult,
+  { agent, modelId }: { agent: string; modelId: string },
+): string {
+  const models = catalog.items.find((entry) => entry.agent === agent)?.models
+  return models?.find((model) => model.modelId === modelId)?.displayName ?? modelId
+}
+
 export function agentMark(agent: string) {
   const known = agentChoice(agent)
   const name = known?.name ?? agent

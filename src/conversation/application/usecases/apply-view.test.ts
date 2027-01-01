@@ -116,6 +116,21 @@ it("projects exact review and tool targets while preserving the next unsent draf
   expect(projected.remote?.tools).toEqual(view.tools)
   expect(projected.remote?.truncated).toBe(true)
 })
+it("[PANELASK-018|test|the-answer-comes-with-the-message] a message keeps the decision it answered, and takes one that a later view adds", () => {
+  const answered = { askId: "0".repeat(32), question: "Which?", options: ["A", "B"] }
+  const turnOf = (current: ReturnType<typeof applyView>, more: object) =>
+    applyView(current, {
+      ...view,
+      messages: [{ ...view.messages[0]!, ...more }],
+    })
+  const plain = turnOf({ ...conversation("tab"), serverConversationId: "server" }, {})
+  expect(plain.turns[0]).not.toHaveProperty("answered")
+  const given = turnOf(plain, { answered: { ...answered, picked: 1 } })
+  expect(given.turns[0]).toMatchObject({ answered: { ...answered, picked: 1 } })
+  const again = turnOf(given, { answered: { ...answered, picked: 1 } })
+  expect(again.turns[0]).toBe(given.turns[0])
+})
+
 it("keeps the plan with the turn that set it, also before the answer has words (CHATVIEW-012)", () => {
   const plan = {
     version: "run/1",

@@ -155,6 +155,20 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
     }
   }
   return {
+    async changeModel(id, { selection, attempt }) {
+      control(id)
+      const view = get(id)
+      view.agent = selection.agent
+      view.model = selection.modelId
+      view.revision = String(Number(view.revision) + 1)
+      changed(id)
+      return {
+        requestId: attempt.requestId,
+        model: selection.modelId,
+        approvalMode: view.approvalMode,
+        effect: "nextTurn",
+      }
+    },
     async setApprovalMode() {
       throw new Error("Scenario does not offer approval-mode changes.")
     },

@@ -163,7 +163,17 @@ impl RuntimeVersions for LabelDirectory {
         if metadata.uid() != unsafe { libc::geteuid() } {
             return Err("Staged runtime entry has another owner".into());
         }
-        fs::remove_dir_all(&path).map_err(|error| error.to_string())
+        let removed = if sha256(name) {
+            let removing = self.0.join(format!("{STAGING_PREFIX}{name}"));
+            if fs::symlink_metadata(&removing).is_ok() {
+                self.remove(&format!("{STAGING_PREFIX}{name}"))?;
+            }
+            fs::rename(&path, &removing).map_err(|error| error.to_string())?;
+            removing
+        } else {
+            path
+        };
+        fs::remove_dir_all(&removed).map_err(|error| error.to_string())
     }
 }
 

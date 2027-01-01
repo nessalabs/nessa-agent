@@ -9,6 +9,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_DRAFT_ATTACHMENT_BYTES,
   MAX_DRAFT_ATTACHMENTS,
+  takesImages,
   type FileAttachment,
   type useConversation,
 } from "../../conversation"
@@ -246,7 +247,7 @@ export function useFileAttachments(
       return
     }
     if (
-      target.remote?.capabilities.imageInput === false &&
+      takesImages(target) === false &&
       held.some((file) => isImageFile(declaredMediaType(file.name, file.type)))
     ) {
       refuse({ reason: "images-not-supported" }, destination)

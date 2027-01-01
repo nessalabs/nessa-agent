@@ -13,9 +13,10 @@ import type {
   PublishedFile,
   UsageLimitNotice,
 } from "../model"
-import type { AgentPart } from "../model/types"
+import type { AgentPart, PendingModelChange } from "../model/types"
 import type { AgentPlan } from "../model/agent-plan"
 import type { AgentView } from "../model/agent-view"
+import type { MessageAnswered } from "../model/message-answer"
 import type { OwnerAskView } from "../model/owner-ask"
 import type { PermissionAsk } from "../model/permission-ask"
 export type ConversationView = {
@@ -34,6 +35,7 @@ export type ConversationView = {
     requestedMode: ApprovalMode
     status: string
   }
+  modelChange?: PendingModelChange
   title: string | null
   usageLimitAutoContinue?: boolean
   sessionId: string
@@ -51,6 +53,7 @@ export type ConversationView = {
     userText: string
     agent?: AgentSource
     plugin?: string
+    answered?: MessageAnswered
     mcpApp?: { server: string }
     notSent?: boolean
     attachments: ImageReference[]

@@ -5,11 +5,7 @@ import { basename, join } from "node:path"
 import test from "node:test"
 import { runtimeFingerprint } from "./runtime-fingerprint.mjs"
 import { runtimeExecutables } from "./runtime-layout.mjs"
-import {
-  verifyMacosBundle,
-  verifyMessagesHelper,
-  verifyPanelHelper,
-} from "./verify-macos-bundle.mjs"
+import { verifyMacosBundle, verifyPanelHelper } from "./verify-macos-bundle.mjs"
 
 const SIGNED_OUTPUT = `Executable=/Nessa.app/Contents/Resources/runtime/nessa
 CodeDirectory v=20500 size=100 flags=0x10000(runtime) hashes=1+1 location=embedded
@@ -43,14 +39,6 @@ function macosBundleFixture(
       "<dict><key>LSUIElement</key><true/><key>CFBundleIdentifier</key><string>so.nessa.app.panel</string></dict>",
     )
   }
-
-  const messages = join(app, "Contents/Resources/runtime/Nessa Messages.app/Contents")
-  mkdirSync(join(messages, "MacOS"), { recursive: true })
-  writeFileSync(join(messages, "MacOS/Nessa Messages"), "helper", { mode: 0o755 })
-  writeFileSync(
-    join(messages, "Info.plist"),
-    "<dict><key>CFBundleIdentifier</key><string>so.nessa.app.messages</string></dict>",
-  )
 
   const all = Object.values(runtimeExecutables("darwin"))
   for (const name of all) {
@@ -163,18 +151,8 @@ test("signed macOS bundle verification checks codesign display for nessa-termina
   })
   assert.deepEqual(
     checked.map(([, name]) => name),
-    ["node", "nessa", "nessa-mcp", "nessa-terminal-helper", "Nessa Messages.app"],
+    ["node", "nessa", "nessa-mcp", "nessa-terminal-helper"],
   )
-})
-
-test("macOS bundle verification requires the messages helper under its own identifier", (t) => {
-  const { app } = macosBundleFixture(t)
-  verifyMessagesHelper(app)
-  const helper = join(app, "Contents/Resources/runtime/Nessa Messages.app/Contents")
-  writeFileSync(join(helper, "Info.plist"), "<string>so.nessa.app</string>")
-  assert.throws(() => verifyMessagesHelper(app), /own bundle identifier/)
-  rmSync(join(helper, "MacOS"), { recursive: true })
-  assert.throws(() => verifyMessagesHelper(app), /with its executable/)
 })
 
 test("macOS bundle verification requires the Dock-less Nessa Panel helper", (t) => {
