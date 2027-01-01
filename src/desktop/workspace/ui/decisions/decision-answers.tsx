@@ -141,7 +141,7 @@ function useWordsKept(
   useEffect(() => {
     const kept = written.current
     const items = new Set(listed.map((each) => each.item))
-    for (const item of items) if (!viewer.skips.includes(item)) kept.delete(item)
+    for (const item of items) kept.delete(item)
     for (const each of listed) {
       const words = writtenOn(viewer, each)
       if (!words) continue

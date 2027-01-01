@@ -38,7 +38,7 @@ import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
 import { Home } from "../../../ui/home"
 import { ChatCorner, cornerRoom } from "../chat-views/chat-corner"
 import { Transcript } from "../transcript/transcript"
-import { useSecretStep } from "../../../secrets"
+import { useSecretStep, withoutTheTellingLine } from "../../../secrets"
 import { useComposerVoice, VoiceDock } from "../../../voice"
 import { useComposerDictation } from "../../../dictation"
 import { useChatAsk } from "./chat-ask"
@@ -308,7 +308,10 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
       ? undefined
       : (going) => {
           const isAlone = images.images.length + quotes.quotes.length === 0
-          if (asking.say(going?.text ?? "", isAlone) !== "message") return
+          const said = asking.say(going?.text ?? "", isAlone)
+          if (said === "held" && going)
+            onTextChange(withoutTheTellingLine(going.text).text)
+          if (said !== "message") return
           send({
             draft: going,
             imageIds: images.images.map((image) => image.id),

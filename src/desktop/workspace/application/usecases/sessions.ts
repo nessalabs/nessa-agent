@@ -44,6 +44,7 @@ import {
   type WorkspaceState,
 } from "../workspace-state"
 import { choicesAtStart } from "./chat-base"
+import { withExpectedAnswer } from "./expected-answer"
 import { draftHome } from "./panes"
 
 function startingRun(state: WorkspaceState, sessionId: string): WorkspaceState {
@@ -91,7 +92,8 @@ export function messageSent(
   )
     return state
   const attached = selection?.imageIds ? liveImages : []
-  const { localImages: _ignored, ...sent } = message
+  const { localImages: _ignored, ...sent } =
+    initiator === "person" ? withExpectedAnswer(state, sessionId, message) : message
   const started =
     draft && startsOn
       ? withSession(
@@ -361,7 +363,7 @@ export function messageResent(
   const resent = withSent(state, sessionId, messageId, (message) =>
     message.delivery?.state === "failed" || message.delivery?.state === "waiting"
       ? {
-          ...message,
+          ...withExpectedAnswer(state, sessionId, message),
           ...(message.delivery.state === "failed" &&
           message.selectionIntent &&
           !message.delivery.selectionApplied

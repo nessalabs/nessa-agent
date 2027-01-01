@@ -466,3 +466,39 @@ it("[WINASK-007|test|one-card-for-the-answer] any message that answers is the ca
     "And tell me when",
   )
 })
+
+it("[WINASK-007|test|stays-a-message] a button pressed in an agent's view is no answer", async () => {
+  const { store } = await shown({ ask })
+  await act(async () => {
+    await store.dispatch(
+      sendMessage({
+        sessionId: "c",
+        text: "Hold",
+        initiator: "person",
+        press: { view: "v", version: 1, action: "a" } as never,
+      }),
+    )
+  })
+  expect(answerRow()).toBeNull()
+})
+
+it("[WINASK-003|test|words-survive-a-skip] a refused skip leaves the words in one place", async () => {
+  const optional = { ...question, questions: question.questions.slice(0, 1) }
+  const { source, type, text, ends } = await shown({ questions: [optional] })
+  source.answerQuestion = async () => {
+    throw new WorkspaceSourceError("refused" as never)
+  }
+  await wait(SETTLE_MS)
+  await type("my words")
+  await enter()
+  await wait(SETTLE_MS)
+  const back = text()
+  await press(
+    host.querySelector<HTMLButtonElement>(
+      ".ask-card-skip:not([data-chat-ask-details])",
+    ) ?? undefined,
+  )
+  await wait()
+  await ends()
+  expect(back + text()).toBe("my words")
+})

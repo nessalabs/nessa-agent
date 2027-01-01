@@ -4,6 +4,7 @@ const openAsk = async (page) => {
   await page.getByText("release", { exact: true }).first().click()
   await page.getByText("Bump Tauri to 2.4").first().click()
   await page.locator('[data-chat-ask] [aria-disabled="false"]').first().waitFor()
+  await page.mouse.move(900, 200)
   await page.waitForTimeout(600)
 }
 

@@ -11,8 +11,10 @@ import {
   useSettling,
   type DeckEvent,
   type QuestionAsks,
+  type QuestionDeck,
   type QuestionDesk,
 } from "../../../../conversation"
+import { withoutTheTellingLine } from "../../../secrets"
 import { composerFieldSelector } from "../../../model/composer-field"
 import type { ComposerAsk } from "../../../ui/composer"
 import { retryReview } from "../../adapters/store/commands"
@@ -110,11 +112,14 @@ export function useChatAsk(
     composer.current?.querySelector<HTMLElement>(composerFieldSelector)?.focus()
   const first = ask?.parts[0]
   const isQueued = useWaitingAnswer(first)
+  const sentId = viewer && ask && entryOf(viewer.messages, ask.item)?.id
   const isInChat = useWorkspaceSelector(
     (state) =>
-      first !== undefined &&
-      selectOutbox(state, sessionId).some((row) => row.expectedAskId === first.ask.askId),
+      sentId !== undefined &&
+      selectOutbox(state, sessionId).some((row) => row.id === sentId),
   )
+  const [toldInChat, setToldInChat] = useState<string>()
+  if (isInChat && toldInChat !== sentId) setToldInChat(sentId)
   const giveBack = (words: string) => {
     const now = selectComposerDraft(store.getState(), sessionId)?.text ?? ""
     onTextChange(now.trim() ? `${now}\n\n${words}` : words)
@@ -264,7 +269,9 @@ export function useChatAsk(
             onEnd={focusField}
           />
           <div className="chat-ask-foot">
-            {isInChat ? null : <AnswerStatus decision={first} />}
+            {sentId !== undefined && toldInChat === sentId ? null : (
+              <AnswerStatus decision={first} />
+            )}
             {first.page ? null : (
               <AutoPickLine sessionId={sessionId} askId={first.ask.askId} />
             )}
@@ -295,6 +302,19 @@ export function useChatAsk(
       return "taken"
     },
   }
+}
+
+function withoutTellingLines(deck: QuestionDeck): QuestionDeck {
+  const given = [...deck.given].map(
+    ([key, each]) =>
+      [
+        key,
+        each?.ownWords === undefined
+          ? each
+          : { ...each, ownWords: withoutTheTellingLine(each.ownWords).text },
+      ] as const,
+  )
+  return { ...deck, given: new Map(given) }
 }
 
 function loadingAsks(

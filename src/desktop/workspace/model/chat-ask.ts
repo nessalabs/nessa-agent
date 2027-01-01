@@ -1,5 +1,6 @@
 import {
   deckAfter,
+  deckWords,
   freshDeck,
   ownerQuestion,
   type AskedQuestion,
@@ -140,7 +141,15 @@ export function chatAskAfter(
   event: DeckEvent,
 ): ChatAskTurn {
   const before = deckOf(state, ask, place)
-  const { deck, answer, displaced } = deckAfter(before, ask.question.questions, event)
+  const turned = deckAfter(before, ask.question.questions, event)
+  const { deck, answer } = turned
+  const left = deckWords(deck)
+  const displaced =
+    answer === null
+      ? deckWords(before)
+          .filter((words) => !left.includes(words))
+          .join("\n\n") || undefined
+      : turned.displaced
   const isLeaving = event.kind !== "move" && deck.at !== place.at
   const events = ask.parts.flatMap((each, part): readonly ViewerEvent[] => {
     const key = ask.question.questions[part]?.key ?? ""
