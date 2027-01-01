@@ -4092,3 +4092,4 @@ export const appRightsStartOff: readonly PluginRight[] = [
 export const maxIssueCountsProjects = 1024 as const
 export const maxLibraryPage = 200 as const
 export const maxLibraryQueryCharacters = 128 as const
+export const definitionLimits = { nameCharacters: 64, noteCharacters: 500 } as const

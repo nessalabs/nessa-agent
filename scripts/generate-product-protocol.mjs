@@ -746,6 +746,18 @@ tsPieces.constant(
   "machines",
   `export const simulatorLimits = ${JSON.stringify(simulatorLimits)} as const\n`,
 )
+const savedDefinition = schema.$defs.DefinitionsSaveParams.properties
+const definitionLimits = {
+  nameCharacters: savedDefinition.name.maxLength,
+  noteCharacters: savedDefinition.note.maxLength,
+}
+for (const [name, limit] of Object.entries(definitionLimits))
+  if (!Number.isSafeInteger(limit) || limit <= 0)
+    throw new Error(`Invalid definition limit: ${name}`)
+tsPieces.constant(
+  "work",
+  `export const definitionLimits = ${JSON.stringify(definitionLimits)} as const\n`,
+)
 const transcriptStates = schema.$defs.SessionView.properties.transcriptState.enum
 if (
   !Array.isArray(transcriptStates) ||
