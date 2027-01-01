@@ -113,13 +113,17 @@ export function useChatAsk(
   const first = ask?.parts[0]
   const isQueued = useWaitingAnswer(first)
   const sentId = viewer && ask && entryOf(viewer.messages, ask.item)?.id
-  const isInChat = useWorkspaceSelector(
+  const rowState = useWorkspaceSelector(
     (state) =>
-      sentId !== undefined &&
-      selectOutbox(state, sessionId).some((row) => row.id === sentId),
+      selectOutbox(state, sessionId).find((row) => row.id === sentId)?.delivery?.state,
   )
-  const [toldInChat, setToldInChat] = useState<string>()
-  if (isInChat && toldInChat !== sentId) setToldInChat(sentId)
+  const [failedInChat, setFailedInChat] = useState<string>()
+  if (rowState === "failed" && failedInChat !== sentId) setFailedInChat(sentId)
+  const isToldInChat =
+    rowState === "waiting" ||
+    (sentId !== undefined &&
+      failedInChat === sentId &&
+      entryOf(viewer?.failures ?? {}, ask?.item ?? "") !== "unconfirmed")
   const giveBack = (words: string) => {
     const now = selectComposerDraft(store.getState(), sessionId)?.text ?? ""
     onTextChange(now.trim() ? `${now}\n\n${words}` : words)
@@ -236,7 +240,7 @@ export function useChatAsk(
             asks={{
               front: ask.question,
               ...(field ? { field } : {}),
-              deck,
+              deck: withoutTellingLines(deck),
               done: deckDone(deck, fields),
               pending: isPending,
               ready: isReady,
@@ -269,9 +273,7 @@ export function useChatAsk(
             onEnd={focusField}
           />
           <div className="chat-ask-foot">
-            {sentId !== undefined && toldInChat === sentId ? null : (
-              <AnswerStatus decision={first} />
-            )}
+            {isToldInChat ? null : <AnswerStatus decision={first} />}
             {first.page ? null : (
               <AutoPickLine sessionId={sessionId} askId={first.ask.askId} />
             )}

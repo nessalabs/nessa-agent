@@ -17,6 +17,7 @@ import type { TranscriptQuestion } from "../../model/transcript"
 import type { OwnerAsk, SessionSummary } from "../../model/workspace-index"
 import { fakeSource, summary, testIndex, testStore, type FakeSource } from "../../testing"
 import { ClockProvider } from "../../../../clock"
+import { withKeysNamed } from "../../../secrets/model/named-text"
 import { sampleMachineFolders } from "../../../folder-picker/testing"
 import { MachineFoldersContext } from "../../../folder-picker/ui/machine-folders-context"
 import { DecisionsProvider } from "../chrome/decisions-source"
@@ -328,6 +329,10 @@ it("[WINASK-007|test|unsent-answer-says-so] an answer that was not sent says so 
   expect(answerRow()?.hasAttribute("data-unsent")).toBe(true)
   expect(answerRow()?.textContent).toContain("Hold")
   expect(answerRow()?.querySelector(".workspace-answer + *")?.textContent).toBeTruthy()
+  expect(card()?.querySelector("[data-decisions-failure]")).toBeNull()
+  await press(host.querySelector<HTMLButtonElement>("[data-unsent-dismiss]") ?? undefined)
+  expect(answerRow()).toBeNull()
+  expect(card()?.querySelector("[data-decisions-failure]")).toBeNull()
 })
 
 it("[WINASK-003|test|ordinary-message] words with a quote, or for a question that takes none, are a message", async () => {
@@ -501,4 +506,27 @@ it("[WINASK-003|test|words-survive-a-skip] a refused skip leaves the words in on
   await wait()
   await ends()
   expect(back + text()).toBe("my words")
+})
+
+it("[WINASK-007|test|unsent-answer-says-so] an answer nobody confirmed says so on the card", async () => {
+  await shown({ ask })
+  await wait(SETTLE_MS)
+  await press(options()[1])
+  await wait()
+  expect(card()?.querySelector("[data-decisions-failure]")?.textContent).toContain(
+    "Message sent",
+  )
+})
+
+it("[WINASK-003|test|own-words] the card shows own words without what an agent is told about a key", async () => {
+  const { type } = await shown({ questions: [question] })
+  await wait(SETTLE_MS)
+  await type(withKeysNamed("use $ONE", [], ["ONE"]))
+  await enter()
+  await press(
+    host.querySelector<HTMLButtonElement>('[aria-label="Previous question"]') ??
+      undefined,
+  )
+  expect(card()?.textContent).toContain("You wrote: use $ONE")
+  expect(card()?.textContent).not.toContain("kept by Nessa")
 })
