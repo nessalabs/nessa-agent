@@ -167,9 +167,14 @@ export default story(
               if (random.int(2) === 0) await settles(`the list after step ${step}`)
             }
             await settles("the list at the end")
+            await waitFor(
+              async () => states.at(-1),
+              (state) => state === "live",
+              abort,
+              "the list to be followed again after the last cut",
+            )
             assert.equal(starts, 1, "it goes on after cuts and restarts")
             assert.ok(states.includes("waiting"), "a cut connection shows")
-            assert.equal(states.at(-1), "live")
             stopping.abort()
             await following
           },
