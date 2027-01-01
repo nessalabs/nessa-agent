@@ -158,6 +158,7 @@ pub struct Guiding {
     pub permission: Permission,
     pub screen: Rect,
     pub settings: Option<SettingsWindow>,
+    pub has_looked: bool,
     pub hand: Hand,
 }
 
@@ -244,6 +245,12 @@ impl Guiding {
             .and_then(|window| window.screen)
             .unwrap_or(self.screen)
     }
+
+    pub(super) fn card(&self) -> Option<Rect> {
+        let settings = self.settings.map(|window| window.frame);
+        self.has_looked
+            .then(|| card_frame(settings, self.card_screen()))
+    }
 }
 
 impl GrantGuide {
@@ -305,6 +312,7 @@ impl GrantGuide {
                             permission,
                             screen,
                             settings: None,
+                            has_looked: false,
                             hand: Hand::Resting,
                         })),
                         vec![
@@ -333,6 +341,7 @@ impl GrantGuide {
                     (
                         self.to(Guide::Guiding(Guiding {
                             settings: window,
+                            has_looked: true,
                             hand,
                             ..guiding
                         })),
@@ -390,10 +399,7 @@ impl GrantGuide {
                     self.to(Guide::Granted {
                         attempt,
                         permission: guiding.permission,
-                        card: Some(card_frame(
-                            guiding.settings.map(|window| window.frame),
-                            guiding.card_screen(),
-                        )),
+                        card: guiding.card(),
                     }),
                     vec![Effect::SettleLater { attempt }],
                 ),

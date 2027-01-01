@@ -488,11 +488,15 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   in the review view chats use (`src/desktop/ui/change-review.tsx`). The sample
   workspace's pull requests are in `github-issues/adapters/in-memory/`.
 - The desktop model picker stages a selection for the next message.
-  `workspace/model/model-choice.ts` defines the target, request identity and
-  usable selection check shared by the subscription and Retry.
+  `src/chat-core/` decides what a message's model needs (`model/model-change.ts`),
+  runs the change in order (`application/make-model-change.ts`) and asks the
+  gateway for it (`adapters/ask-for-model.ts`). It imports neither app, which
+  `scripts/architecture/chat-core-boundary.mjs` holds.
+  `workspace/model/model-choice.ts` holds what the window keeps of a change, and
+  the usable selection check shared by the subscription and Retry.
   `adapters/store/session-commands.ts` captures the target on admission and
-  drains waiting messages in order. `adapters/store/model-commands.ts` chooses
-  the method at first dispatch and settles the matching attempt. A stale
+  drains waiting messages in order. `adapters/store/model-commands.ts` gives
+  the core what the window holds and settles the matching attempt. A stale
   selection refusal makes Retry refresh the existing conversation subscription.
   Team chats get the target from `adapters/store/profile-commands.ts` and bind
   the profile before submission. `model-commands.test.ts` exercises ordering,

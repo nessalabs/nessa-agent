@@ -17,6 +17,8 @@ sources:
   - "src/desktop/workspace/adapters/gateway/gateway-source.test.ts"
   - "src/desktop/workspace/adapters/gateway/gateway-source-usage-limit.test.ts"
   - "src/desktop/workspace/adapters/store/model-commands.ts"
+  - "src/chat-core/model/model-change.ts"
+  - "src/chat-core/application/make-model-change.ts"
   - "src/desktop/workspace/adapters/store/model-commands.test.ts"
   - "src/desktop/workspace/adapters/store/effects.ts"
   - "src/desktop/workspace/adapters/store/commands.ts"
