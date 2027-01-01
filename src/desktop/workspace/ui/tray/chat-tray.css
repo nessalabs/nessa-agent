@@ -7,14 +7,14 @@
   display: none;
 }
 
-.workspace-tray:not(:has([data-slot="tray-item"])) {
+.workspace-tray[data-empty] {
   position: relative;
   z-index: 2;
   height: 0;
   margin-bottom: 0;
 }
 
-.workspace-tray:not(:has([data-slot="tray-item"])) [data-slot="composer-tray-trailing"] {
+.workspace-tray[data-empty] [data-slot="composer-tray-trailing"] {
   position: absolute;
   right: 0;
   bottom: 10px;
