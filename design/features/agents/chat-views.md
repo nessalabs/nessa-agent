@@ -160,8 +160,8 @@ request that builds it.
 - A press was first planned as its own command. It is a message with one more
   field instead: the chat's queue already owns order, retries and receipts, so
   a second command would have been a second owner of all three.
-- A press looked like typing to the panel, so it turned down a waiting
-  permission. A press now never answers or interrupts anything else.
+- A press looked like typing to the panel, which then turned down a waiting
+  permission for any message. A press never answers or interrupts anything else.
 - An away chat tells a card in words when it is new or changed. The far view
   carries at most eight changed cards, so an old one that was left out may be
   told once more. That is accepted.

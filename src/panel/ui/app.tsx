@@ -961,13 +961,7 @@ export function App({
                   pasteAttachmentMinLength={500}
                   onPasteAttachment={pasteAttachment}
                   onPasteFiles={(files) => void attachments.addFiles(files)}
-                  placeholder={
-                    asking
-                      ? "Or say what to do instead"
-                      : answersHere
-                        ? ANSWER_HINT
-                        : "Ask me anything"
-                  }
+                  placeholder={answersHere ? ANSWER_HINT : "Ask me anything"}
                   aria-label="Message"
                   maxHeight={240}
                 />
