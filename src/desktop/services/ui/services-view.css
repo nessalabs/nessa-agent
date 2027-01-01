@@ -194,6 +194,10 @@ h3.services-summary {
   font-variant-numeric: tabular-nums;
 }
 
+ul + .services-found .service-port.service-port {
+  margin-inline-end: 34px;
+}
+
 .service-port-only {
   padding-inline: 10px;
   color: var(--desktop-muted);
