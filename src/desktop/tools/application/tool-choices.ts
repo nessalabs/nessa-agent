@@ -24,7 +24,7 @@ const unheard = () => {}
 
 export function toolChoices(
   source: ToolsSource,
-  onAttention: (run: () => void) => () => void,
+  onAttention: (gatewayId: string, run: () => void) => () => void,
 ): ToolChoices {
   const places = new Map<string, Map<string, Kept>>()
   const last = new Map<string, Promise<unknown>>()
@@ -82,7 +82,7 @@ export function toolChoices(
         watching.add(listener)
         if (watching.size === 1) {
           const look = () => void read().catch(unheard)
-          stopAttention = onAttention(look)
+          stopAttention = onAttention(gatewayId, look)
           look()
         }
         return () => {

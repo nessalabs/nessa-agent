@@ -119,7 +119,7 @@ async fn adding_settles_the_suggestion_and_shows_its_tools(harness: &dyn Project
     assert_eq!(settled.tools, [ProjectTool::Keys]);
 
     assert_eq!(add(view, &[]).await, Err(ToolsFailed::NotAsked));
-    assert_eq!(harness.changed_by()[before..], std::slice::from_ref(owner));
+    assert_eq!(harness.changed_by()[before..], [owner]);
 }
 
 async fn not_now_settles_the_suggestion_and_changes_no_tool(harness: &dyn ProjectToolsHarness) {

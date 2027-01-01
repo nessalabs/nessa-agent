@@ -159,6 +159,28 @@ it("[PROJTOOLS-008|test|could-not-be-kept] shows what is kept and says so", asyn
   expect(shownWays()[1]).toBe("Same as Settings")
 })
 
+it("[PROJTOOLS-008|test|an-older-answer] says nothing of an older choice that failed when a later one was kept", async () => {
+  const source = sampleTools()
+  const fails: (() => void)[] = []
+  const sometimes: ToolsSource["choose"] = (place, tool, way) =>
+    way === "off"
+      ? new Promise((_, reject) => fails.push(() => reject(new Error("away"))))
+      : source.choose(place, tool, way)
+  await act(async () =>
+    root.render(
+      <ProjectToolsPage
+        onSettings={() => {}}
+        at={inShop({ ...source, choose: sometimes })}
+      />,
+    ),
+  )
+  await choose("keys", "Off")
+  await choose("keys", "Always")
+  await act(async () => fails[0]?.())
+  await vi.waitFor(() => expect(shownWays()[1]).toBe("Always"))
+  expect(place.querySelector('[role="alert"]')).toBeNull()
+})
+
 it("says when the choices can't be read, and reads them again", async () => {
   const source = sampleTools()
   const read = vi

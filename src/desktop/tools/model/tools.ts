@@ -14,7 +14,7 @@ export const toolLooks: Readonly<
     name: "Database",
     detail: "The tables of the project’s database.",
   },
-  api: { name: "API", detail: "The requests of the project, to try." },
+  api: { name: "API", detail: "Try the project’s requests." },
 }
 
 export const toolWays = [

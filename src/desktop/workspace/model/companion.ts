@@ -1,3 +1,5 @@
+import { toolIds, type ProjectTool } from "../../tools/model/tools"
+
 export interface CompanionRef {
   readonly appId: string | null
   readonly view: string
@@ -34,6 +36,16 @@ export const servicesView = "services"
 export const keysView = "keys"
 export const databaseView = "database"
 export const requestsView = "requests"
+
+export const toolViews: Readonly<Record<ProjectTool, string>> = {
+  services: servicesView,
+  keys: keysView,
+  database: databaseView,
+  api: requestsView,
+}
+
+export const toolOf = ({ appId, view }: CompanionRef): ProjectTool | undefined =>
+  appId === null ? toolIds.find((tool) => toolViews[tool] === view) : undefined
 
 export const isServices = ({ appId, view }: CompanionRef) =>
   appId === null && view === servicesView

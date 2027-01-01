@@ -6,6 +6,29 @@ import { toolChoices } from "./tool-choices"
 
 const never = () => () => {}
 
+it("[PROJTOOLS-003|test|not-read-yet] reads again when the gateway that was away answers", async () => {
+  const kept = sampleTools()
+  let isAway = true
+  const source: ToolsSource = {
+    ...kept,
+    read: (place) => (isAway ? Promise.reject(new Error("away")) : kept.read(place)),
+  }
+  const runs = new Map<string, () => void>()
+  const choices = toolChoices(source, (gatewayId, run) => {
+    runs.set(gatewayId, run)
+    return () => void runs.delete(gatewayId)
+  })
+  const at = choices.at("box", "shop")
+  const stop = at.subscribe(() => {})
+  await expect(at.read()).rejects.toThrow("away")
+  expect(at.snapshot()).toBeUndefined()
+  isAway = false
+  runs.get("box")?.()
+  await vi.waitFor(() => expect(at.snapshot()?.effective.services).toBe("helps"))
+  stop()
+  expect(runs.size).toBe(0)
+})
+
 it("[PROJTOOLS-008|test|an-older-answer] keeps the newest choice when an older answer comes late", async () => {
   const kept = sampleTools()
   const gates: (() => void)[] = []
@@ -47,7 +70,7 @@ it("asks again after an answer that never came, and when the window gets attenti
     .fn<(place: Parameters<ToolsSource["read"]>[0]) => Promise<ProjectTools>>(kept.read)
     .mockRejectedValueOnce(new Error("away"))
   const stopped = vi.fn()
-  const at = toolChoices({ ...kept, read }, (run) => {
+  const at = toolChoices({ ...kept, read }, (_, run) => {
     attention = run
     return stopped
   }).at("local")

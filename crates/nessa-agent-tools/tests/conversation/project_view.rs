@@ -75,7 +75,7 @@ impl Project {
         project
     }
 
-    async fn opened(&self, id: &ConversationId, channel: Option<&Channel>) {
+    pub(super) async fn opened(&self, id: &ConversationId, channel: Option<&Channel>) {
         self.fixture
             .service
             .create(

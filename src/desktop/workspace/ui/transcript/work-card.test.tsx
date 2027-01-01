@@ -9,6 +9,9 @@ import { workspaceActions } from "../../adapters/store/slice"
 import { changeFeatures } from "../../../app-mode/adapters/app-mode-preference"
 import type { ServicesSource } from "../../../services/application/ports"
 import type { ServiceState } from "../../../services/model/service"
+import { sampleTools } from "../../../tools/adapters/sample-tools"
+import { toolChoices } from "../../../tools/application/tool-choices"
+import { ToolsContext } from "../../../tools/ui/tools-context"
 import { ServicesContext } from "../../../services/ui/services-context"
 import type { ChangesSource, WorkSource } from "../../application/ports"
 import { chatGateway } from "../../application/workspace-state"
@@ -68,6 +71,7 @@ function listing(count: number): ChangeListing {
 }
 
 let host: HTMLDivElement
+const tools = toolChoices(sampleTools(), () => () => {})
 let root: Root
 beforeEach(() => {
   host = document.createElement("div")
@@ -135,9 +139,11 @@ async function shown(work: ChatWork | null, files = 3, services?: ServicesSource
       <Provider store={store}>
         <ChangesProvider source={changes}>
           <WorkProvider source={workSource}>
-            <ServicesContext.Provider value={services}>
-              <WorkCard sessionId={sessionId} />
-            </ServicesContext.Provider>
+            <ToolsContext.Provider value={tools}>
+              <ServicesContext.Provider value={services}>
+                <WorkCard sessionId={sessionId} />
+              </ServicesContext.Provider>
+            </ToolsContext.Provider>
           </WorkProvider>
         </ChangesProvider>
       </Provider>,

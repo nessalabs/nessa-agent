@@ -34,6 +34,7 @@ mod screen_tools;
 mod screen_trips;
 #[cfg(unix)]
 mod suggest_tools;
+#[cfg(unix)]
 mod transcript_tools;
 #[cfg(unix)]
 mod view_tool;

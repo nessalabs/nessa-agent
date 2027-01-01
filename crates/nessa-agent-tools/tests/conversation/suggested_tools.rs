@@ -6,7 +6,7 @@ use nessa_conversation::application::{
     ConversationError, ConversationRepository, OwnerTransfer, SettingsChange, SettingsOutcome,
 };
 use nessa_conversation::domain::{
-    ProjectTool, StoredTools, SuggestionStands, ToolSuggestion, ToolWay,
+    ProjectTool, StoredTools, SuggestionStands, ToolSuggestion, ToolWay, TwinOf,
 };
 use serde_json::{json, Value};
 
@@ -197,6 +197,24 @@ async fn spec_projtools_005_only_in_a_project_of_the_person_and_in_their_turn() 
 }
 
 #[tokio::test]
+async fn spec_projtools_005_only_where_the_project_was_made() {
+    let desk = Desk::at_work().await;
+    let twin = TwinOf::new("laptop", desk.project.channel.id().clone()).unwrap();
+    let asked = ChannelRequest {
+        twin_of: Some(twin),
+        ..request(None)
+    };
+    let (by, owner) = (caller("person", "twin"), caller("person", "twin").owner());
+    let service = &desk.project.fixture.service;
+    let made = service.create_channel(by, owner, "twin".into(), asked);
+    let made = made.await.unwrap();
+    let chat = made.coordinator_id();
+    desk.project.opened(&chat, Some(&made)).await;
+    assert!(desk.may_suggest(&chat).await.is_empty());
+    assert_eq!(desk.may_suggest(&desk.lead).await.len(), 4);
+}
+
+#[tokio::test]
 async fn spec_projtools_005_a_team_is_not_asked() {
     let desk = Desk::at_work().await;
     desk.sets(ProjectTool::Services, ToolWay::Off).await;
@@ -328,4 +346,30 @@ async fn spec_projtools_007_a_card_a_stopped_gateway_was_showing_can_be_answered
             assert!(matches!(old, Err(ConversationError::ViewChanged)));
         }
     }
+}
+
+#[tokio::test]
+async fn spec_projtools_007_a_card_that_is_shown_and_not_saved_is_the_one_to_answer() {
+    let desk = Desk::at_work().await;
+    let records = desk.project.fixture.kept_in("records");
+    let aside = desk.project.fixture.kept_in("aside");
+    std::fs::rename(&records, &aside).unwrap();
+    std::fs::write(&records, "not a folder").unwrap();
+    desk.is_refused(&desk.lead, both(), "view_not_saved").await;
+    std::fs::remove_file(&records).unwrap();
+    std::fs::rename(&aside, &records).unwrap();
+
+    let asked = desk.kept().await.suggestion.unwrap();
+    assert_eq!(asked.stands, SuggestionStands::Open);
+    let next = json!({"value": "1", "label": "Tests"});
+    desk.project.call(&desk.lead, "show_number", next).await;
+    let shown = desk.cards(&desk.lead).await;
+    assert_eq!(shown.len(), 2);
+    assert_eq!(shown[0].0, asked.view.to_string());
+    desk.is_refused(&desk.lead, both(), "asked_already").await;
+    let answered = desk.answers(asked.view, &[ProjectTool::Services]).await;
+    assert_eq!(
+        answered.unwrap().way(ProjectTool::Services),
+        ToolWay::Always
+    );
 }

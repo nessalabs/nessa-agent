@@ -171,7 +171,8 @@ html:not(.dark) .channel-settings-page .teams-card {
 }
 
 [data-linked-folders] > .channel-settings-failure,
-[data-step-agents] > .channel-settings-failure {
+[data-step-agents] > .channel-settings-failure,
+[data-project-tools] > .channel-settings-failure {
   padding: 10px 0 0;
 }
 

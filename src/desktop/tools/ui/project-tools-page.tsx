@@ -44,7 +44,7 @@ export function ProjectToolsPage({
           <>
             Settings has the usual choice for every project.{" "}
             <button type="button" className="teams-text-button" onClick={onSettings}>
-              Open
+              Open Settings
             </button>
           </>
         }

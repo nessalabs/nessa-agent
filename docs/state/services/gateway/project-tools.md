@@ -8,7 +8,7 @@ summary: A person chooses how each tool beside a chat shows. An agent can
   suggest tools once for a project, and the person answers in one step.
 sources:
   - crates/nessa-conversation/src/application/service/creating/tools.rs
-  - crates/nessa-conversation/src/domain/value_objects/tool_way.rs
+  - crates/nessa-conversation/src/domain/value_objects/tool_ways.rs
   - crates/nessa-gateway-project-tools/src/handlers.rs
   - design/features/gateway/project-tools.md
 sourceRevision: "f624c2414dfb2ed2ac1aad8ac6a85103dc7f1d4e"
@@ -19,7 +19,7 @@ model:
 modelCheck:
   sourceRevision: "f624c2414dfb2ed2ac1aad8ac6a85103dc7f1d4e"
   checker: tlc-1.7.4
-  date: 2027-01-01T07:44:55.760Z
+  date: 2027-01-01T08:08:01.063Z
   config: tla/services/gateway/ProjectTools.cfg
   modelDigest: 31faa95406287eac829df070638dbcf291965a9253e34a9082316da4e7102c5b
   states: 924
@@ -62,7 +62,8 @@ stateDiagram-v2
 
 A suggestion, a choice and an answer each wait for the one before. So `Showing` is seen from
 outside only when a gateway stopped there. The card then may or may not be in the chat. It can
-be answered when it is, and a new suggestion may take its place. The card that was replaced can't
+be answered when it is, and a new suggestion may take its place. A card that is in the chat but
+couldn't be saved yet is `Open` too: the next save carries it. The card that was replaced can't
 be answered any more.
 
 The person can change a tool's way at any time, also of a tool that an open card names. What

@@ -2,7 +2,6 @@
 
 /// A page Nessa can put beside a chat.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum ProjectTool {
     /// The servers of the chat, with their logs.
     Services,
@@ -38,7 +37,6 @@ impl ProjectTool {
 
 /// When a tool shows.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum ToolWay {
     /// When Nessa finds something for it.
     #[default]
@@ -73,7 +71,6 @@ impl ToolWay {
 /// What a person chose at one level, for each tool. Nothing chosen follows the
 /// level above.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct ToolWays {
     services: Option<ToolWay>,
     keys: Option<ToolWay>,
@@ -108,7 +105,6 @@ impl ToolWays {
 
 /// Where a project's one suggestion stands.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum SuggestionStands {
     /// Its card is being put in the chat.
     Showing,

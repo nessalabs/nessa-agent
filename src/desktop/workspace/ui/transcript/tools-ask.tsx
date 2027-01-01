@@ -3,16 +3,9 @@ import type { AgentView, ToolsAsk } from "../../../../conversation"
 import { ToolsAskCard } from "../../../tools/ui/tools-ask-card"
 import { openView } from "../../adapters/store/commands"
 import { useWorkspaceDispatch } from "../../adapters/store/hooks"
-import { databaseView, keysView, requestsView, servicesView } from "../../model/companion"
+import { toolViews } from "../../model/companion"
 import { useOwnFolderHere } from "../use-keys-here"
 import { useToolsOfChat } from "../use-tools-here"
-
-const pages: Record<ProjectTool, string> = {
-  services: servicesView,
-  keys: keysView,
-  database: databaseView,
-  api: requestsView,
-}
 
 export function ToolsAskHere({
   view,
@@ -32,7 +25,7 @@ export function ToolsAskHere({
       openView({
         kind: "companion",
         sessionId,
-        companion: { appId: null, view: pages[tool] },
+        companion: { appId: null, view: toolViews[tool] },
       }),
     )
   }

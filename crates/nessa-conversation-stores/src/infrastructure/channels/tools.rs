@@ -94,7 +94,7 @@ fn write_way(
     tool: ProjectTool,
     way: Option<ToolWay>,
 ) -> Result<(), ConversationError> {
-    match way {
+    let written = match way {
         None => connection.execute(
             "DELETE FROM tool_ways \
              WHERE organization_id = ?1 AND owner_id = ?2 AND channel = ?3 AND tool = ?4",
@@ -102,13 +102,17 @@ fn write_way(
         ),
         Some(way) => connection.execute(
             "INSERT INTO tool_ways (organization_id, owner_id, channel, tool, way) \
-             VALUES (?1, ?2, ?3, ?4, ?5) \
+             SELECT ?1, ?2, ?3, ?4, ?5 \
+             WHERE ?3 = '' OR EXISTS (SELECT 1 FROM channels WHERE channel = ?3) \
              ON CONFLICT (organization_id, owner_id, channel, tool) \
              DO UPDATE SET way = excluded.way",
             params![organization, owner, channel, tool.as_str(), way.as_str()],
         ),
     }
     .map_err(failed)?;
+    if way.is_some() && written == 0 {
+        return Err(ConversationError::ChannelNotFound);
+    }
     Ok(())
 }
 
@@ -201,7 +205,7 @@ impl ToolStore for LocalChannelStore {
                 return Ok(());
             };
             let tools = names(&asked.tools)?;
-            connection
+            let written = connection
                 .execute(
                     "INSERT INTO tool_suggestions \
                      (organization_id, owner_id, channel, view, tools, stands) \
@@ -219,6 +223,9 @@ impl ToolStore for LocalChannelStore {
                     ],
                 )
                 .map_err(failed)?;
+            if written == 0 {
+                return Err(ConversationError::ChannelNotFound);
+            }
             Ok(())
         })
     }

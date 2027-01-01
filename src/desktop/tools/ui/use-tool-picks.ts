@@ -18,6 +18,7 @@ export function useToolPicks(at: ToolsAt | undefined): ToolPicks {
   const tools = useToolsAt(at)
   const [picks, setPicks] = useState<Picks>({})
   const [isUnkept, setIsUnkept] = useState(false)
+  const latest = useRef<Partial<Record<ProjectTool, number>>>({})
   const count = useRef(0)
   const settle = (tool: ProjectTool, seq: number) =>
     setPicks((now) => (now[tool]?.seq === seq ? { ...now, [tool]: undefined } : now))
@@ -31,12 +32,13 @@ export function useToolPicks(at: ToolsAt | undefined): ToolPicks {
     pick: (tool, way) => {
       if (!at) return
       const seq = (count.current += 1)
+      latest.current[tool] = seq
       setIsUnkept(false)
       setPicks((now) => ({ ...now, [tool]: { seq, way } }))
       void at
         .choose(tool, way)
         .catch(async () => {
-          setIsUnkept(true)
+          if (latest.current[tool] === seq) setIsUnkept(true)
           await at.read().catch(() => undefined)
         })
         .then(() => settle(tool, seq))

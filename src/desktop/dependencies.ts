@@ -1057,9 +1057,16 @@ export function createDesktopDependencies(
     : samples?.tools
   const tools =
     toolsSource &&
-    toolChoices(toolsSource, (run) => {
+    toolChoices(toolsSource, (gatewayId, run) => {
       window.addEventListener("focus", run)
-      return () => window.removeEventListener("focus", run)
+      const stop =
+        gatewayId === LOCAL_GATEWAY_ID
+          ? source?.followClient(run)
+          : gatewayRegistry?.followSource(gatewayId, (remote) => remote.followClient(run))
+      return () => {
+        stop?.()
+        window.removeEventListener("focus", run)
+      }
     })
   const settingsEnvironments: SettingsEnvironments | undefined = environments && {
     descriptionsOf: agentDescriptionsOf,

@@ -304,6 +304,7 @@ impl ConversationService {
             may_ask: channel.as_ref().is_some_and(|channel| {
                 !channel.id().is_default()
                     && channel.made_for_app().is_none()
+                    && channel.twin_of().is_none()
                     && channel.owner() == record.owner()
             }),
             channel: channel
@@ -395,19 +396,14 @@ impl ConversationService {
             |suggestion| store.set_suggestion(&of.organization, &of.person, &channel, suggestion);
         keep(Some(stands(SuggestionStands::Showing))).await?;
         let shown = self.record_view(source, call, ViewWrite::Show(card)).await;
-        match shown {
-            Ok(record) => {
-                if keep(Some(stands(SuggestionStands::Open))).await.is_err() {
-                    tracing::warn!("a shown suggestion of tools still says it is being shown");
-                }
-                Ok(record)
-            }
-            Err(error) => {
-                if keep(None).await.is_err() {
-                    tracing::warn!("a suggestion of tools that was not shown is still on record");
-                }
-                Err(SuggestError::View(error))
-            }
+        let is_in_the_chat = matches!(shown, Ok(_) | Err(ViewWriteError::NotSaved));
+        let now = is_in_the_chat.then(|| stands(SuggestionStands::Open));
+        if keep(now).await.is_err() {
+            tracing::warn!(
+                is_in_the_chat,
+                "a suggestion of tools still says it is being shown"
+            );
         }
+        shown.map_err(SuggestError::View)
     }
 }
