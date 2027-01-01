@@ -284,32 +284,6 @@ fn what_the_window_reads_as_blank_is_refused() {
 }
 
 #[test]
-fn spec_investigate_005_the_window_keeps_the_same_limits() {
-    let shared: Value =
-        serde_json::from_str(include_str!("../fixtures/investigation-limits.json")).unwrap();
-    assert_eq!(
-        shared,
-        json!({
-            "format": INVESTIGATION_FORMAT,
-            "bytes": MAX_INVESTIGATION_BYTES,
-            "claims": MAX_CLAIMS,
-            "evidence": MAX_EVIDENCE,
-            "items": MAX_ITEMS,
-            "rows": MAX_ROWS,
-            "cells": MAX_CELLS,
-            "line": MAX_LINE,
-            "text": MAX_TEXT,
-            "quote": MAX_QUOTE,
-            "label": MAX_LABEL,
-            "claimId": MAX_CLAIM_ID,
-            "path": MAX_PATH,
-            "url": MAX_URL,
-            "linesAround": nessa_artifacts::domain::investigation::LINES_AROUND,
-        })
-    );
-}
-
-#[test]
 fn a_new_answer_has_not_been_tried_or_looked_at_again() {
     let before = Investigation::read(WHOLE.as_bytes()).unwrap();
     let same = before.answer.clone().unwrap();

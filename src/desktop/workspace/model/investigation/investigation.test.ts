@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest"
 import whole from "../../../../../crates/nessa-chat-artifacts/tests/fixtures/investigation.json"
-import shared from "../../../../../crates/nessa-chat-artifacts/tests/fixtures/investigation-limits.json"
-import {
-  investigationFormat,
-  investigationLimits,
-  readInvestigation,
-  type Claim,
-} from "./investigation"
+import published from "./generated/limits?raw"
+import { investigationLimits } from "./generated/limits"
+import { readInvestigation, type Claim } from "./investigation"
 import {
   chainsOf,
   evidenceWords,
@@ -67,8 +63,10 @@ describe("reading an investigation", () => {
   })
 })
 
-it("[INVESTIGATE-005|test|the-window-keeps-the-same-limits] shares them with the gateway", () => {
-  expect({ format: investigationFormat, ...investigationLimits }).toEqual(shared)
+it("[INVESTIGATE-005|test|the-window-keeps-the-same-limits] takes them from the gateway", async () => {
+  const { renderInvestigationLimits } =
+    await import("../../../../../scripts/generate-investigation-limits.mjs")
+  expect(published).toBe(renderInvestigationLimits())
   const longest = "🐈".repeat(investigationLimits.line)
   expect(read({ ...whole, answer: longest })?.answer).toBe(longest)
 })

@@ -1,21 +1,4 @@
-export const investigationFormat = "nessa.investigation/1"
-
-export const investigationLimits = {
-  bytes: 512 * 1024,
-  claims: 24,
-  evidence: 8,
-  items: 12,
-  rows: 12,
-  cells: 60,
-  line: 240,
-  text: 600,
-  quote: 1_000,
-  label: 120,
-  claimId: 40,
-  path: 4_096,
-  url: 2_000,
-  linesAround: 2,
-} as const
+import { investigationFormat, investigationLimits } from "./generated/limits"
 
 const states = ["looking", "found", "likely", "several", "not_found"] as const
 const evidenceKinds = ["quote", "absent", "said"] as const
