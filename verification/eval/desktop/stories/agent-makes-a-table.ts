@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { advancedMode, gateway, mock, story, waitFor } from "../../src/index.ts"
 import { runTurn } from "../artifacts.ts"
 import { projectChatInWindow } from "../linked-pages.ts"
+import { namespaceOf } from "../namespace.ts"
 
 const MAKE = [
   "create table orders (id integer primary key, status text, total_cents integer)",
@@ -35,6 +36,7 @@ export default story(
     const beside = page.locator('[data-companion="/database"]').first()
     assert.equal(await beside.count(), 0, "no database yet")
 
+    const nessa = namespaceOf(world.server.directory)
     const steps = [
       { do: "write", path: "make.cjs", text: make },
       {
@@ -43,6 +45,12 @@ export default story(
         script: `'${process.execPath}' make.cjs`,
         save: "made",
       },
+      {
+        do: "run",
+        title: "Keep a copy of Nessa's data",
+        script: `mkdir kept && cp -R '${nessa}/auth' '${nessa}/conversations' kept/ && test -f kept/auth/secrets.sqlite3 && echo kept-$((20 + 22))`,
+        save: "kept",
+      },
       read("read_rows", { database: "shop.db", table: "orders" }),
       read("read_rows", { sql: "select sum(total_cents) * 3 as thrice from orders" }),
     ]
@@ -50,12 +58,13 @@ export default story(
     const told = JSON.stringify(await owner.sessions.get({ sessionId }))
     assert.ok(!make.includes("18630"))
     assert.match(told, /18630/, "the agent read what it made")
+    assert.match(told, /kept-42/, "a copy of Nessa's data is in the project")
 
     const found = await owner.databases.list({ sessionId })
     assert.deepEqual(
       found.items.map(({ source }) => source),
       ["shop.db"],
-      "the gateway finds what the agent made",
+      "the gateway finds what the agent made, and not Nessa's own data",
     )
     await waitFor(
       () =>
