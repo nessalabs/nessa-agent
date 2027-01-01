@@ -9,6 +9,7 @@ import type {
   CardPlace,
   PageCard,
   Point,
+  Size,
 } from "../application/card-page"
 import { textSizeAt, textStepOf } from "../../sketch"
 import { CardChoices } from "./choices"
@@ -39,6 +40,7 @@ function valueUnder(at: CardPageShown["mouse"]): string | null {
 const FAR = 40
 const GLIDE_MS = 320
 const ROOM = 96
+const SIDES = 40
 const STAYS = 16
 const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
@@ -50,12 +52,15 @@ const sizeOf = ({ offsetWidth, offsetHeight }: HTMLElement) => ({
   height: offsetHeight,
 })
 
-function fitText(points: number, card: HTMLElement | null, height: number): boolean {
+function fitText(points: number, card: HTMLElement | null, screen: Size): boolean {
   const root = document.documentElement
   const wanted = textStepOf(points)
   let step = wanted
   root.style.fontSize = `${textSizeAt(step).size}px`
-  while (card && step > 0 && card.offsetHeight > height - ROOM) {
+  const isTooLarge = () =>
+    card !== null &&
+    (card.offsetHeight > screen.height - ROOM || card.offsetWidth > screen.width - SIDES)
+  while (step > 0 && isTooLarge()) {
     step -= 1
     root.style.fontSize = `${textSizeAt(step).size}px`
   }
@@ -116,8 +121,13 @@ function Shown({
   useLayoutEffect(() => {
     const element = view.current
     const measure = () => {
-      const height = isPlaced ? window.innerHeight : screen.availHeight
-      isAtMost.current = fitText(textSize, element, height)
+      isAtMost.current = fitText(
+        textSize,
+        element,
+        isPlaced
+          ? { width: window.innerWidth, height: window.innerHeight }
+          : { width: screen.availWidth, height: screen.availHeight },
+      )
       page.measured(number, {
         card: element ? sizeOf(element) : { width: 0, height: 0 },
         labels: labels.current.map((label) => label && sizeOf(label)),

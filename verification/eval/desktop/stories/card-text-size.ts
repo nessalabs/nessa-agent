@@ -145,6 +145,10 @@ export default story(
       await shown(far, 19)
       const fitted = await box()
       assert.ok(fitted && fitted.height <= 190 - 96, "a card too tall is made to fit")
+      await card.setViewportSize({ width: 440, height: 760 })
+      await shown(far, 16)
+      const narrow = await box()
+      assert.ok(narrow && narrow.width <= 440 - 40, "a card too wide is made to fit")
       await card.setViewportSize({ width: 1000, height: 760 })
       await shown(far, 23)
 
