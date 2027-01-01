@@ -21,6 +21,7 @@ import { openSession } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import {
   selectChannel,
+  selectChatNamed,
   selectGatewaysById,
   selectSession,
 } from "../../adapters/store/selectors"
@@ -57,13 +58,15 @@ const itsOwn = (
   channelId: string,
   { gatewayId, folder }: ProjectPart,
   everywhere: Worktrees,
-) =>
-  ofProject(everywhere, {
+) => {
+  const chatNamed = selectChatNamed(state)
+  return ofProject(everywhere, {
     id: channelId,
     ...(folder === undefined ? {} : { folder }),
     projectOf: (chat) =>
-      selectSession(state, qualifyEntityId(gatewayId, chat))?.channelId,
+      selectSession(state, chatNamed(qualifyEntityId(gatewayId, chat)))?.channelId,
   }).all
+}
 
 export function ProjectWorktreesPage({
   channelId,
@@ -161,6 +164,7 @@ function WorktreesOn({
   readonly onLeave: () => void
 }) {
   const { gatewayId } = computer
+  const chatNamed = useWorkspaceSelector(selectChatNamed)
   const all = useWorkspaceSelector(
     (state) => itsOwn(state, channelId, computer, everywhere),
     shallowEqual,
@@ -190,7 +194,7 @@ function WorktreesOn({
           {used.map((worktree) => (
             <UsedRow
               key={worktree.sessionId}
-              sessionId={qualifyEntityId(gatewayId, worktree.sessionId)}
+              sessionId={chatNamed(qualifyEntityId(gatewayId, worktree.sessionId))}
               worktree={worktree}
               contents={contents.get(worktree.sessionId)}
               onLeave={onLeave}

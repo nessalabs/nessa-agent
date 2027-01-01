@@ -18,8 +18,8 @@ project, shown by the preset for coding.
   Required scenarios: remove-and-bring-back
 - **PROJWT-005**: When the list can't be read, the page says so and can read it again. When a computer lists only some of its worktrees, the page says there may be more. It reads again when the window comes to the front.
   Required scenarios: unread, reads-again-in-front
-- **PROJWT-006**: A project can have chats on several computers: this one, and each where the project also lives or one of its chats was moved. The page lists the worktrees of each, and names the computer. One that isn't connected is named as offline, and is read once it is back.
-  Required scenarios: every-computer
+- **PROJWT-006**: A project can have chats on several computers: this one, and each where the project also lives or one of its chats was moved. The page lists the worktrees of each, and names the computer. One that isn't connected is named as offline, and is read once it is back. A moved chat is the same chat here as everywhere in the window.
+  Required scenarios: every-computer, a-moved-chat
 
 ## Plan
 

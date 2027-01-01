@@ -11,6 +11,7 @@ import { fixtureCatalog } from "../../adapters/in-memory/fixture-catalog"
 import {
   LOCAL_GATEWAY_ID,
   qualifyEntityId,
+  type CloudBoxMetadata,
   type GatewayConnectionState,
 } from "../../model/gateway-id"
 import { loadWorkspace } from "../../adapters/store/commands"
@@ -256,7 +257,11 @@ it("[PROJWT-005|component|reads-again-in-front] reads again when the window come
 })
 
 const BOX = "remote_box"
-const boxAt = (status: GatewayConnectionState, isOrganization = false) =>
+const boxAt = (
+  status: GatewayConnectionState,
+  isOrganization = false,
+  cloudBox?: CloudBoxMetadata,
+) =>
   workspaceActions.gatewaysUpdated({
     gateways: [
       {
@@ -266,6 +271,7 @@ const boxAt = (status: GatewayConnectionState, isOrganization = false) =>
         isLocal: false,
         status,
         isOrganization,
+        ...(cloudBox ? { cloudBox } : {}),
         updatedAtMs: 1,
       },
     ],
@@ -315,6 +321,43 @@ it("[PROJWT-006|component|every-computer] lists those on each computer, and foll
   await act(settle)
   await press(document.querySelector<HTMLElement>(`[data-worktree-used="away"] button`))
   expect(selectFocusedSessionId(store.getState())).toBe(away.id)
+})
+
+it("[PROJWT-006|component|a-moved-chat] opens a chat moved to a cloud box under the name it always had", async () => {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  const listed = testIndex()
+  const chat = listed.sessions.find(
+    ({ channelId }) => channelId === listed.channels[0]?.id,
+  )
+  if (!chat) throw new Error("no chat")
+  const { store } = await sheetShown(
+    {},
+    { folder: "/code/web", chatFolders: [qualifyEntityId(BOX, "its-folder")] },
+    (id) => sampleWorktrees(id === BOX ? [worktree(chat.id, "used", "/other")] : []),
+    undefined,
+    listed,
+  )
+  await act(async () => {
+    store.dispatch(boxAt("connected", false, { boxId: "box-1", cloud: "boat" }))
+    store.dispatch(
+      workspaceActions.chatPlacesHeard({
+        places: [
+          {
+            sessionId: chat.id,
+            work: "there",
+            boxId: "box-1",
+            trouble: null,
+            told: null,
+          },
+        ],
+      }),
+    )
+  })
+  await press(tab("worktrees"))
+  const used = document.querySelector<HTMLElement>(`[data-worktree-used="${chat.id}"]`)
+  expect(used?.textContent).toContain(chat.title)
+  await press(used?.querySelector("button"))
+  expect(selectFocusedSessionId(store.getState())).toBe(chat.id)
 })
 
 it("[PROJWT-002|component|none-on-a-team-server] has no such page for a project on a team's server", async () => {
