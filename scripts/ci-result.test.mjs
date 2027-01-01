@@ -262,7 +262,7 @@ test("the live gateway check runs its test, required, on the programs the run bu
   assert.match(text, /^ {10}built: eval-programs\r?$/m)
   assert.match(
     text,
-    /NESSA_EVAL_LIVE: required\r?\n {8}run: node --test verification\/eval\/src\/live\.test\.ts\r?\n/,
+    /NESSA_EVAL_LIVE: required\r?\n {8}run: \|\r?\n(?: {10}.*\r?\n)* {10}pnpm eval:test\r?\n/,
   )
 })
 

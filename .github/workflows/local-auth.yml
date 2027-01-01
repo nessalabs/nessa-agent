@@ -483,19 +483,17 @@ jobs:
           browsers: chromium
       # The pair prepare tests skip when `target/debug/nessa`,
       # `target/debug/nessa-fake-kms` or `openssl` is absent (#2031), so they run
-      # here, where the first two were just unpacked.
-      - name: Test the evaluation suite's core
+      # here, where the first two were just unpacked. The suite includes
+      # live.test.ts, which this variable stops from skipping its window.
+      - name: Test the evaluation suite's core and a live gateway and window
         if: ${{ !cancelled() }}
+        env:
+          NESSA_EVAL_LIVE: required
         run: |
           test -x target/debug/nessa
           test -x target/debug/nessa-fake-kms
           command -v openssl
           pnpm eval:test
-      - name: Test the eval core against a live gateway and window
-        if: ${{ !cancelled() }}
-        env:
-          NESSA_EVAL_LIVE: required
-        run: node --test verification/eval/src/live.test.ts
   # The evaluation suite's pr tier, in eight parts that each get a runner. In
   # one job it ran out of its time budget: 95 of the 113 failures of run
   # 50966122957 were checks it had no time left for.
