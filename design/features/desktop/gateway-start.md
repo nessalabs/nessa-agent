@@ -78,6 +78,11 @@ Sources, each quoted where a rule below rests on it:
   Checked by the `spec_gwstart_004_*` tests in `src-tauri/tests/gateway/infrastructure/recovery.rs`.
 - **GWSTART-005**: On a Mac, Nessa reports a matched gateway ready before it removes old copies, and quitting does not wait for that removal. When the removal cannot be recorded, a newer failed state replaces ready; the same gateway found again keeps its ready revision. After a failed copy, the next try removes old copies first and is ready after that.
   Checked by the `spec_gwstart_005_*` tests in `src-tauri/tests/gateway/application.rs` and `src-tauri/tests/gateway/infrastructure/recovery.rs`.
+- **GWSTART-006**: A window keeps reconnecting by itself while the gateway it knows does not answer: gone, slow, or being replaced by another. Only a fault that waiting can't fix stops it: an unreadable or unsafe record, the wrong stage, or a missing credential. A Nessa window opened in that gap says it is connecting, not that Nessa can't start. The setup window also has the host check the gateway; a check that fails is a failed start, shown with its retry.
+  Required scenarios: panel-reconnects-by-itself
+  Also checked by the `spec_gwstart_006_*` tests in `crates/nessa-gateway-endpoint/tests/infrastructure/file.rs` and `src-tauri/tests/gateway_endpoint/application.rs`, and by `src/session/adapters/client/credential-source.test.ts` and `src/desktop/workspace/adapters/gateway/gateway-source.test.ts`.
+- **GWSTART-007**: A sign-in the gateway spent more than a second on, finished or not, leaves one log line with the time of each step: checking the credential (with a guest's record, which is part of letting the guest in), writing the record, and reading what the person may do. Time spent waiting for the client or writing to it is shown but never the reason for the line, and no name or secret is in it.
+  Checked by the `spec_gwstart_007_*` tests in `crates/nessa-gateway`.
 
 ## Plan
 
