@@ -164,7 +164,7 @@ button.decision-chat-pill-question {
 }
 
 .workspace-conversation:has(.workspace-jump:not([data-hidden])):not(
-    :has(.workspace-tray:not([data-empty]))
+    :has([data-slot="tray-item"])
   )
   .decision-chat-pill-dock {
   bottom: 52px;
