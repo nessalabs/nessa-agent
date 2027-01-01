@@ -11,6 +11,11 @@
     :has(.workspace-jump:not([data-hidden]))
   ) {
   display: none;
+  transition: display 220ms allow-discrete;
+}
+
+:root[data-motion="reduced"] .workspace-tray {
+  transition: none;
 }
 
 .desktop-icon-button.workspace-jump[data-placement="inline"] {
@@ -22,5 +27,18 @@
 }
 
 .desktop-icon-button.workspace-jump[data-placement="inline"][data-hidden] {
-  translate: 0 4px;
+  translate: 0 12px;
+}
+
+@starting-style {
+  .desktop-icon-button.workspace-jump[data-placement="inline"]:not([data-hidden]) {
+    opacity: 0;
+    translate: 0 12px;
+    scale: 0.8;
+  }
+}
+
+:root[data-motion="reduced"]
+  .desktop-icon-button.workspace-jump[data-placement="inline"][data-hidden] {
+  translate: none;
 }

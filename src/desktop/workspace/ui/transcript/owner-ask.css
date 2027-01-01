@@ -164,5 +164,5 @@ button.decision-chat-pill-question {
 
 .workspace-transcript-frame:has(.workspace-jump:not([data-hidden]))
   .decision-chat-pill-dock {
-  bottom: 48px;
+  bottom: 52px;
 }

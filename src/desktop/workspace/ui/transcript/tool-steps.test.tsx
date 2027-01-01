@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { act } from "react"
-import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, expect, it } from "vitest"
+import type { Root } from "react-dom/client"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { StepPart } from "../../model/transcript"
+import { clockedRoot } from "./testing/clocked-root"
 import { SiteIconProvider, type SiteIcon } from "./site-icon"
 import { ToolSteps } from "./tool-steps"
 
 let root: Root
 let host: HTMLDivElement
+let windowNow: number
+const now = () => windowNow
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -19,7 +22,8 @@ beforeEach(() => {
   })) as unknown as typeof window.matchMedia
   host = document.createElement("div")
   document.body.append(host)
-  root = createRoot(host)
+  root = clockedRoot(host, now)
+  windowNow = T0 + 3000
 })
 
 afterEach(async () => {
@@ -60,6 +64,18 @@ const rows = () => [
 ]
 const body = () =>
   host.querySelector<HTMLElement>(`[id="${line()?.getAttribute("aria-controls")}"]`)
+
+it("[TRACE-002|component|time-asleep-is-not-work] times running calls on the window's own clock, not on a system clock that ran on while the computer slept", async () => {
+  const asleep = 115 * 60_000
+  const system = vi.spyOn(Date, "now").mockImplementation(() => windowNow + asleep)
+  try {
+    await act(async () => root.render(<ToolSteps steps={steps} />))
+    expect(line()?.textContent).toContain("3.0s")
+    expect(line()?.textContent).not.toContain("115m")
+  } finally {
+    system.mockRestore()
+  }
+})
 
 it("is open while its turn runs, its last call at work", async () => {
   await act(async () => root.render(<ToolSteps steps={steps} />))

@@ -229,10 +229,7 @@ export function Composer({
       <ComposerSpoken notes={notes} />
       <div
         className="desktop-composer-seat"
-        data-full-access={
-          settings && !profile && access?.value === "full-access" ? "" : undefined
-        }
-        data-rising={rising ? "" : undefined}
+        data-rising={settings && !profile && rising ? "" : undefined}
       >
         <form
           ref={formRef}

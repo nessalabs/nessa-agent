@@ -575,7 +575,7 @@
 
 .desktop-icon-button.workspace-jump {
   position: absolute;
-  bottom: calc(var(--icon-button-size) / -2);
+  bottom: 12px;
   left: 50%;
   z-index: 2;
   translate: -50% 0;
@@ -584,8 +584,9 @@
   box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
   color: var(--foreground);
   transition:
-    opacity var(--desktop-fast) var(--desktop-out),
-    translate var(--desktop-base) var(--desktop-out);
+    opacity 200ms ease,
+    translate 380ms var(--desktop-spring),
+    scale 380ms var(--desktop-spring);
 }
 
 .desktop-icon-button.workspace-jump:hover:not(:disabled) {
@@ -599,7 +600,21 @@
 .desktop-icon-button.workspace-jump[data-hidden] {
   opacity: 0;
   pointer-events: none;
-  translate: -50% 4px;
+  translate: -50% 28px;
+  scale: 0.8;
+  transition:
+    opacity 180ms ease,
+    translate 220ms var(--desktop-ease),
+    scale 220ms var(--desktop-ease);
+}
+
+:root[data-motion="reduced"] .desktop-icon-button.workspace-jump {
+  transition: opacity 120ms ease;
+}
+
+:root[data-motion="reduced"] .desktop-icon-button.workspace-jump[data-hidden] {
+  translate: -50% 0;
+  scale: none;
 }
 
 .split-panes-ghost .workspace-jump {

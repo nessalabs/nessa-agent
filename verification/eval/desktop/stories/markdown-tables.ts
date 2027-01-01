@@ -305,14 +305,19 @@ export default story(
           .closest(".workspace-pane")
           ?.querySelector(".workspace-dock .desktop-composer")
           ?.getBoundingClientRect()
-        const middle = at.top + at.height / 2
-        const hit = document.elementFromPoint(at.left + at.width / 2, middle)
+        const hit = document.elementFromPoint(
+          at.left + at.width / 2,
+          at.top + at.height / 2,
+        )
         return {
-          off: composer ? Math.round(middle - composer.top) : null,
+          gap: composer ? Math.round(composer.top - at.bottom) : null,
           onTop: Boolean(hit?.closest(".workspace-jump")),
         }
       })
-      assert.ok(placed.off !== null && Math.abs(placed.off) <= 6 && placed.onTop)
+      assert.ok(
+        placed.gap !== null && placed.gap >= 8 && placed.gap <= 20 && placed.onTop,
+        `the button stands clear of the composer: ${placed.gap}px`,
+      )
       await jump.click()
       await waitFor(
         () => jump.count(),

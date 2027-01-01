@@ -9,7 +9,7 @@ composer. One prop chooses between three
 layouts, so the choice can change later without rebuilding the composer: the
 model inside the line, the model and access under the composer, or always two
 rows. Turning on Full access raises a red shade from under the composer once,
-which then shrinks into a thin red line for as long as Full access is on.
+which then fades and leaves nothing behind. The access label says that it is on.
 
 Sources, each quoted where a rule below rests on it:
 
@@ -28,7 +28,7 @@ Sources, each quoted where a rule below rests on it:
 - A line whose field would be narrower than 120 px takes two rows, so a narrow
   pane never cuts the draft to a few letters.
 - Whether the shade rises is decided by the person's own pick in this composer.
-  A chat that opens with Full access already on shows only the thin line.
+  A chat that opens with Full access already on shows only its access label.
 
 ## Requirements
 
@@ -38,7 +38,7 @@ Sources, each quoted where a rule below rests on it:
 - **COMPOSER-002**: One `layout` prop places the controls: `line` keeps the model inside, `below` puts access and the model under the composer, and `rows` always takes two rows. `below` is the one used unless a place asks for another. `line` and `below` take two rows for a second line, words past the end, an attachment, the page, or a field narrower than 120 px.
   Required scenarios: grows-for-its-contents, narrow-field, one-prop-places-the-controls
 
-- **COMPOSER-003**: Choosing Full access when it was off raises the shade once. Leaving Full access, or opening a chat that already has it, raises nothing.
+- **COMPOSER-003**: Choosing Full access when it was off raises the shade once, and nothing of it stays once it has faded. Leaving Full access, or opening a chat that already has it, raises nothing.
   Required scenarios: rises-when-turned-on
 
 ## Plan

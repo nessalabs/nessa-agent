@@ -261,14 +261,19 @@ export default story(
       abort,
       "the shade to settle",
     )
-    assert.equal(await seat.getAttribute("data-full-access"), "")
-    await pickAccessMode(page, dock, "ask", abort)
     await waitFor(
-      () => seat.getAttribute("data-full-access"),
-      (full) => full === null,
+      () =>
+        seat.evaluate((element) =>
+          ["::before", "::after"]
+            .map((part) => getComputedStyle(element, part))
+            .filter((part) => part.content !== "none" && part.content !== "normal")
+            .every((part) => part.opacity === "0"),
+        ),
+      (gone) => gone,
       abort,
-      "the red line to leave with full access",
+      "nothing red to stay under the composer while full access is on",
     )
+    await pickAccessMode(page, dock, "ask", abort)
 
     const originalViewport = page.viewportSize()
     const beforeKeys = await page

@@ -30,6 +30,10 @@ Sources, each quoted where a rule below rests on it:
 - **LONGCHAT-001**: A long conversation opens on its newest turn, virtualizes mounted messages while sweeping top-to-bottom in exact turn order, lands at the end on Jump to latest, detaches on a fresh wheel, and preserves end-following across height changes.
   Required scenarios: long-chat-virtualized-scroll-jump-to-latest-and-end-following
 
+Jump to latest stands 12 px clear above the composer. It rises from the composer
+as it shows and sinks back as it leaves; with reduced motion it only fades. The
+markdown-tables story measures the gap.
+
 ## Plan
 
 - [x] `eval` Story `verification/eval/desktop/stories/long-chat-scroll.ts` on a
