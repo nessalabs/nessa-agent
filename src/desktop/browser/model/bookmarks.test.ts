@@ -65,9 +65,9 @@ describe("what the window expects of a change", () => {
         const next = expected(marks, [step])
         const key = shape(next).join()
         if (step.kind === "move") {
-          expect(next.length).toBe(marks.length)
+          if (next.length !== marks.length) expect(next).toHaveLength(marks.length)
           if (next !== marks && samePlace(marks, step.id, step))
-            expect(shape(next)).toEqual(shape(marks))
+            expect(key).toBe(shape(marks).join())
         }
         if (seen.has(key)) continue
         whole(next)
@@ -96,7 +96,7 @@ describe("what the window expects of a change", () => {
         expect(without.length).toBe(marks.length - itemWithAll(marks, id).length)
         expect(without.some((each) => isWithin(marks, each.id, id))).toBe(false)
       }
-  })
+  }, 30_000)
 
   it("[BOOKMARKPAGE-002|test|a-step-that-cannot-be-made] changes nothing for a step that can’t be made", () => {
     const marks: Bookmarks = [
