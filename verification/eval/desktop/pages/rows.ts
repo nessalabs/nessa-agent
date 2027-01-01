@@ -7,6 +7,30 @@ export function chatRow(page: Page, conversationId: string): Locator {
   return page.locator(`[data-session-row="${conversationId}"]`)
 }
 
+export function reachRow(
+  page: Page,
+  conversationId: string,
+  title: string,
+  abort: AbortSignal,
+): Promise<number> {
+  const row = chatRow(page, conversationId).filter({ hasText: title })
+  return waitFor(
+    async () => {
+      const drawn = await row.count()
+      if (drawn === 0)
+        await page.locator(".workspace-list-scroll").evaluateAll(([list]) => {
+          if (!list) return
+          const isAtEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 2
+          list.scrollTop = isAtEnd ? 0 : list.scrollTop + list.clientHeight
+        })
+      return drawn
+    },
+    (count) => count > 0,
+    abort,
+    `the row "${title}" in the list, scrolled to where it is drawn`,
+  )
+}
+
 export async function chooseOnRow(
   page: Page,
   conversationId: string,

@@ -1,5 +1,7 @@
 use super::*;
 
+pub const TEST_FRAME_BYTES: u64 = 16 * 1024;
+
 pub fn test_acp_binding_with_audit(
     mode: &str,
     capacity: usize,
@@ -85,7 +87,7 @@ pub fn test_acp_configuration(mode: &str, capacity: usize) -> (TempDir, AcpConfi
         shutdown_grace: SHUTDOWN_GRACE,
         kill_timeout: Duration::from_secs(2),
         event_capacity: capacity,
-        max_frame_bytes: 8192,
+        max_frame_bytes: TEST_FRAME_BYTES as usize,
         max_incoming_frame_bytes: 8192,
         images: None,
         clock: Arc::new(nessa_agent_engine::clock::RuntimeClock::new()),

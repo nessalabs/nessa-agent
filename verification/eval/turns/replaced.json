@@ -722,36 +722,6 @@
       ]
     },
     {
-      "path": "verification/desktop/scripts/runtime-copy.mjs",
-      "cases": [
-        {
-          "rule": "ONBOARD-002",
-          "scenario": "agents-offered-while-starting",
-          "tier": "merge"
-        }
-      ]
-    },
-    {
-      "path": "verification/desktop/fixtures/runtime-copy/main.tsx",
-      "cases": [
-        {
-          "rule": "ONBOARD-002",
-          "scenario": "agents-offered-while-starting",
-          "tier": "merge"
-        }
-      ]
-    },
-    {
-      "path": "verification/desktop/fixtures/runtime-copy/vite.config.ts",
-      "cases": [
-        {
-          "rule": "ONBOARD-002",
-          "scenario": "agents-offered-while-starting",
-          "tier": "merge"
-        }
-      ]
-    },
-    {
       "path": "scripts/smoke-install-agent.mjs",
       "cases": [
         {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import type { WebSocket as PlaywrightWebSocket } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { chatRow } from "../pages/rows.ts"
+import { chatRow, reachRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 import { newChat, sendText } from "../../src/client-steps.ts"
 
@@ -119,12 +119,6 @@ export default story(
     try {
       await page.reload()
       await waitFor(
-        () => chatRow(page, mainId).count(),
-        (count) => count > 0,
-        abort,
-        "main chat row to render after reload",
-      )
-      await waitFor(
         () => listed.some((frame) => !frame.payload.more),
         (complete) => complete,
         abort,
@@ -157,13 +151,9 @@ export default story(
     )
 
     const oldest = chats[0]
-    await waitFor(
-      () => chatRow(page, oldest.conversationId).count(),
-      (count) => count > 0,
-      abort,
-      `oldest wide chat ${oldest.title} to appear in the list`,
-    )
+    await reachRow(page, oldest.conversationId, oldest.title, abort)
     await chatRow(page, oldest.conversationId).first().click()
+    await reachRow(page, mainId, "", abort)
     await chatRow(page, mainId).first().click()
 
     const renamed = chats[1]
@@ -173,13 +163,7 @@ export default story(
       sessionId: renamed.conversationId,
       title: updatedTitle,
     })
-    await waitFor(
-      () =>
-        chatRow(page, renamed.conversationId).filter({ hasText: updatedTitle }).count(),
-      (count) => count > 0,
-      abort,
-      "renamed wide chat title to appear in the window",
-    )
+    await reachRow(page, renamed.conversationId, updatedTitle, abort)
 
     const change = listed.slice(before)
     const named = change.flatMap((frame) =>

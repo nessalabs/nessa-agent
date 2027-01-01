@@ -3,6 +3,7 @@ import type { FoundRequests } from "../../../requests/application/found-requests
 import { RequestsView } from "../../../requests/ui/requests-view"
 import { useRequestsPage } from "../../../requests/ui/use-requests-page"
 import { IconButton } from "../../../ui/icon-button"
+import { turnOf } from "../../../ui/use-chat-look"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { servicesAt, type CompanionRef } from "../../model/companion"
@@ -27,7 +28,7 @@ export function ChatRequests({
     source: here,
     sessionId,
     project: chat?.channelId ?? "",
-    isWorking: chat?.status === "running",
+    turn: turnOf(chat),
     servicesAt: at,
   })
   return (

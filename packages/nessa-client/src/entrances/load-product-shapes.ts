@@ -14,9 +14,21 @@ async function load(): Promise<void> {
   }
 }
 
-export function loadProductShapes(clock: Clock, opening: AbortSignal): Promise<void> {
-  const late = wait(clock, LONGEST_LOAD_MS, opening).then(() => {
+export async function loadProductShapes(
+  clock: Clock,
+  ended?: AbortSignal,
+): Promise<void> {
+  const settled = new AbortController()
+  const end = () => settled.abort(ended?.reason)
+  if (ended?.aborted) end()
+  ended?.addEventListener("abort", end, { once: true })
+  const late = wait(clock, LONGEST_LOAD_MS, settled.signal).then(() => {
     throw new RetryableConnectError(`${said} in time`)
   })
-  return Promise.race([load(), late])
+  try {
+    await Promise.race([load(), late])
+  } finally {
+    ended?.removeEventListener("abort", end)
+    settled.abort()
+  }
 }

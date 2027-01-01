@@ -27,7 +27,7 @@ function Page({ source, ports, writes }: Shown & { source: RequestsSource }) {
     source: found,
     sessionId: "chat",
     project: "default",
-    isWorking: false,
+    turn: 0,
     servicesAt: undefined,
   })
   const isListed = page.found !== undefined

@@ -195,22 +195,24 @@ export default story(
       abort,
       "the emptied composer to go back to one line",
     )
-    const narrowed = new Set<string | undefined>()
     for (const width of [1000, 760, 640, 560, 480, 420, 380]) {
       await page.setViewportSize({ width, height: 700 })
-      const at = await waitFor(
+      await waitFor(
         () =>
-          form.evaluate((element) => ({
-            shape: (element as HTMLElement).dataset.shape,
-            field: element.querySelector("[data-composer-field]")?.clientWidth ?? 0,
-          })),
-        (now) => now.shape === "rows" || now.field >= 120,
+          form.evaluate((element) => {
+            const line = element.querySelector<HTMLElement>("[data-composer-field]")
+            return {
+              shape: (element as HTMLElement).dataset.shape,
+              room: element.clientWidth,
+              field: line?.clientWidth ?? 0,
+              draft: line?.textContent ?? "",
+            }
+          }),
+        (now) => now.shape === "line" && now.field >= 120,
         abort,
-        `a usable field in a window ${width} px wide`,
+        `the model to leave the line its room in a window ${width} px wide`,
       )
-      narrowed.add(at.shape)
     }
-    assert.deepEqual([...narrowed], ["line"], "the model leaves the line its room")
     if (view) await page.setViewportSize(view)
 
     await modelChip.click()

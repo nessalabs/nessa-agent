@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react"
-import { useWhenTurnEnds } from "../../ui/use-chat-look"
+import { useWhenTurnEnds, type Turn } from "../../ui/use-chat-look"
 import type { FoundRequests } from "../application/found-requests"
 import { newPage, requestsPage } from "../model/page"
 
@@ -7,13 +7,13 @@ export function useRequestsPage({
   source,
   sessionId,
   project,
-  isWorking,
+  turn,
   servicesAt,
 }: {
   source: Pick<FoundRequests, "ask">
   sessionId: string
   project: string
-  isWorking: boolean
+  turn: Turn
   servicesAt: string | undefined
 }) {
   const [page, did] = useReducer(requestsPage, newPage)
@@ -28,7 +28,7 @@ export function useRequestsPage({
     }
   }, [source, sessionId, project, asking])
   const [look] = useState(() => () => did({ did: "look" }))
-  useWhenTurnEnds(isWorking, look)
+  useWhenTurnEnds(turn, look)
   const [seenAt, setSeenAt] = useState(servicesAt)
   if (seenAt !== servicesAt) {
     setSeenAt(servicesAt)

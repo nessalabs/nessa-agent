@@ -1,16 +1,16 @@
 import { useEffect, useReducer, useState } from "react"
-import { useWhenTurnEnds } from "../../ui/use-chat-look"
+import { useWhenTurnEnds, type Turn } from "../../ui/use-chat-look"
 import { unanswered, type DatabasesSource } from "../application/ports"
 import { databasePage, newPage } from "../model/page"
 
 export function useDatabasePage({
   source,
   sessionId,
-  isWorking,
+  turn,
 }: {
   source: DatabasesSource
   sessionId: string
-  isWorking: boolean
+  turn: Turn
 }) {
   const [page, did] = useReducer(databasePage, newPage)
   const [view] = useState(() => crypto.randomUUID())
@@ -25,6 +25,6 @@ export function useDatabasePage({
     return () => void (isLeft = true)
   }, [source, sessionId, view, waiting])
   const [ended] = useState(() => () => did({ did: "turn_ended" }))
-  useWhenTurnEnds(isWorking, ended)
+  useWhenTurnEnds(turn, ended)
   return { page, did }
 }

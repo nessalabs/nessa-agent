@@ -9,6 +9,7 @@ import {
   type SampleTable,
 } from "../adapters/sample-databases"
 import type { DatabasesSource } from "../application/ports"
+import type { Turn } from "../../ui/use-chat-look"
 import type { Question, Told } from "../model/page"
 import { DatabaseView } from "./database-view"
 import { copyOf, lackingIn, type Database } from "../model/database"
@@ -40,13 +41,13 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-function Page({ source, isWorking }: { source: DatabasesSource; isWorking: boolean }) {
-  const { page, did } = useDatabasePage({ source, sessionId: "chat", isWorking })
-  return <DatabaseView page={page} did={did} isWorking={isWorking} />
+function Page({ source, turn }: { source: DatabasesSource; turn: Turn }) {
+  const { page, did } = useDatabasePage({ source, sessionId: "chat", turn })
+  return <DatabaseView page={page} did={did} isWorking={turn === "working"} />
 }
 
-const show = (source: DatabasesSource, isWorking = false) =>
-  act(async () => root.render(<Page source={source} isWorking={isWorking} />))
+const show = (source: DatabasesSource, turn: Turn = 1) =>
+  act(async () => root.render(<Page source={source} turn={turn} />))
 const says = (words: string) =>
   vi.waitFor(() => expect(place.textContent).toContain(words))
 const but = (about: Question["about"], told: Told): DatabasesSource => ({
@@ -261,10 +262,10 @@ it("[DATABASE-009|test|made-during-the-chat] looks again when the agent’s turn
     ask: (chat, view, question) =>
       sampleDatabases(isMade ? [sampleDatabase] : []).ask(chat, view, question),
   }
-  await show(source, true)
+  await show(source, "working")
   await says("No database")
   isMade = true
-  await show(source, false)
+  await show(source, 2)
   await says("Maya Chen")
 })
 
@@ -335,10 +336,10 @@ it("[OWNDATA-008|test|not-while-the-chat-works] waits for the turn, and says why
     ask: async (chat, view, question) =>
       question.about === "set_back" ? locked : rest.ask(chat, view, question),
   }
-  await show(source, true)
+  await show(source, "working")
   await says("200 rows")
   expect(button("Set back…").disabled).toBe(true)
-  await show(source, false)
+  await show(source, 2)
   await press("Set back…")
   await inDialog("Set back")
   await says("Another program is using it, or didn’t close it properly.")
