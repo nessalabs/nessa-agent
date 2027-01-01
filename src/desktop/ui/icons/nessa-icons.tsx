@@ -737,6 +737,12 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M7 13.25v-2.5M10 13.25v-6M13 13.25v-4" />
     </>,
   ),
+  investigationKind: drawn(
+    <>
+      <circle cx="9" cy="9" r="5" />
+      <path d="M12.75 12.75l3.5 3.5M7 9.1l1.4 1.4 2.6-2.9" />
+    </>,
+  ),
   textKind: drawn(<path d="M4.5 5.5h11M4.5 8.5h11M4.5 11.5h11M4.5 14.5h6.5" />),
   wordKind: drawn(
     <>

@@ -10,6 +10,7 @@ pub const CLOSE_THREAD_TOOL: &str = "close_thread";
 pub const CREATE_THREAD_TOOL: &str = "create_thread";
 pub const PUBLISH_FILE_TOOL: &str = "publish_file";
 pub const EDIT_ARTIFACT_TOOL: &str = "edit_artifact";
+pub const SHOW_INVESTIGATION_TOOL: &str = "show_investigation";
 pub const READ_ARTIFACT_TOOL: &str = "read_artifact";
 pub const LIST_ARTIFACT_COMMENTS_TOOL: &str = "list_artifact_comments";
 pub const LIST_ARTIFACTS_TOOL: &str = "list_artifacts";

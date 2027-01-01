@@ -2,6 +2,7 @@ use crate::artifacts::ChatAgentSource;
 use crate::publish_file::{PublishFileError, MAX_DOCUMENT_BYTES};
 use crate::ChatArtifacts;
 use nessa_agent_ports::agent_execution::sessions::{is_document, ArtifactId};
+use nessa_chat_ports::{artifact_kind, ArtifactKind};
 use std::cmp::Reverse;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -138,7 +139,9 @@ impl ChatArtifacts {
                 .map_err(|error| ReadArtifactError::Publish(PublishFileError::of_store(error)))?
                 .ok_or(ReadArtifactError::Publish(PublishFileError::NotFound))?
         };
-        if !is_document(target.file.media_type()) {
+        let media = target.file.media_type();
+        let is_investigation = artifact_kind(media.as_str()) == ArtifactKind::Investigation;
+        if !is_document(media) && !is_investigation {
             return Err(ReadArtifactError::Publish(PublishFileError::NotADocument));
         }
         if target.file.size() > MAX_DOCUMENT_BYTES as u64 {
