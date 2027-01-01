@@ -37,7 +37,7 @@
         "world.window.host",
         "artifacts.listVersions"
       ],
-      "shards": 5
+      "shards": 6
     },
     "full": {
       "profile": "default",
@@ -50,7 +50,7 @@
         "artifacts.listVersions"
       ],
       "engines": ["chromium", "webkit"],
-      "shards": 2
+      "shards": 3
     },
     "chaos": {
       "profile": "brutal",

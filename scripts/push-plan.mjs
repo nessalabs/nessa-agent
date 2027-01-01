@@ -96,6 +96,15 @@ export const ROWS = [
       TYPESCRIPT_CONFIG,
     ),
   },
+  {
+    command: "eval:typecheck",
+    owns: either(
+      (path) =>
+        /\.(tsx?|m[jt]s)$/.test(path) &&
+        (path.startsWith("verification/") || path.startsWith("packages/nessa-client/")),
+      TYPESCRIPT_CONFIG,
+    ),
+  },
   { command: "rust:changed", owns: startsWith("crates/", "src-tauri/") },
 ]
 

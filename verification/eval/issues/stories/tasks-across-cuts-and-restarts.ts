@@ -5,6 +5,7 @@ import { follow, open } from "../feed.ts"
 import { GATEWAY_ONLY, gatewayWorld } from "../world.ts"
 
 const STEPS = 12
+const RECONNECT = { maxAttempts: 60 }
 
 export default story(
   {
@@ -98,6 +99,7 @@ export default story(
         assert.deepEqual(open(feed.held.values()), open(truth))
         await feed.stop()
       },
+      RECONNECT,
     )
   },
 )

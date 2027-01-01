@@ -78,7 +78,7 @@ export default story(
         { requestId: randomUUID() },
       )
       await page.evaluate(() =>
-        window.localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
+        localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
       )
       await page.reload()
       await openAppPage(page, abort, APP)
