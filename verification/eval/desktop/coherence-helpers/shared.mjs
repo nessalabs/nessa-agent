@@ -928,8 +928,8 @@ async function duoAt(page, name) {
   await page.locator("[data-picture=shown]").first().waitFor()
   await page.getByRole("button", { name, exact: true }).click()
   await page.mouse.move(900, 20)
-  const bent = name === "Closed" ? "shut" : "spread"
-  await page.locator(`.phone-fold[data-bent=${bent}]`).waitFor()
+  const [bent, lit] = name === "Closed" ? ["shut", "outside"] : ["spread", "inside"]
+  await page.locator(`.phone-fold[data-bent=${bent}][data-lit=${lit}]`).waitFor()
   await page.waitForTimeout(1200)
 }
 

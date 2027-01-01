@@ -1,5 +1,5 @@
 import { NotDone } from "./asked"
-import type { Screen } from "./turned"
+import { edges, type Screen } from "./turned"
 
 export interface Program {
   readonly say: (line: string) => void
@@ -20,6 +20,7 @@ interface Opened {
   readonly program: Program
   readonly displays: readonly Display[]
   readonly waiting: Waiting[]
+  readonly isOver: () => boolean
   down?: string | undefined
 }
 
@@ -37,7 +38,12 @@ interface Touched {
 
 export const consumerPage = 0x0c
 export const keyboardPage = 0x07
-const edgeNames = ["-", "l", "t", "b", "r"]
+const edgeNames: ReadonlyMap<number, string> = new Map([
+  [edges.left, "l"],
+  [edges.top, "t"],
+  [edges.bottom, "b"],
+  [edges.right, "r"],
+])
 const steps: ReadonlyMap<string, string> = new Map([
   ["begin", "down"],
   ["move", "move"],
@@ -55,28 +61,32 @@ const displaysIn = (line: string): readonly Display[] =>
     size: sizeOf(Number(width), Number(height)),
   }))
 
+const letGo = "the phone let go of the touch screen"
 const off = (words: string) => new NotDone("touchOff", words)
 
 export class OwnHand {
   #opened: Promise<Opened> | undefined
+  #refused: NotDone | undefined
 
   constructor(
     private readonly begin: Begin,
     private readonly wait: (ms: number) => Promise<void>,
     private readonly openMs: number,
+    private readonly lit: () => Promise<Screen>,
   ) {}
 
   async ready(): Promise<void> {
+    if (this.#refused) throw this.#refused
     await this.#open()
   }
 
-  async touch({ type, x, y, edge = 0 }: Touched, screen: Screen | undefined) {
+  async touch({ type, x, y, edge = 0 }: Touched) {
     const opened = await this.#open()
     const held = opened.down
     if (type === "end" && held === undefined) return
-    const display = held ?? displayOf(opened.displays, screen)
+    const display = held ?? (await this.#display(opened.displays))
     const step = held === undefined ? "down" : steps.get(type)
-    await this.#say(opened, `${step} ${display} ${edgeNames[edge] ?? "-"} ${x} ${y}`)
+    await this.#say(opened, `${step} ${display} ${edgeNames.get(edge) ?? "-"} ${x} ${y}`)
     opened.down = type === "end" ? undefined : display
   }
 
@@ -84,8 +94,15 @@ export class OwnHand {
     await this.#say(await this.#open(), `key ${way} ${page} ${usage}`)
   }
 
+  async #display(displays: readonly Display[]): Promise<string> {
+    const [first] = displays
+    if (first && displays.length === 1) return first.id
+    return nearest(displays, await this.lit())
+  }
+
   #say(opened: Opened, line: string): Promise<void> {
     return new Promise((done, failed) => {
+      if (opened.isOver()) return failed(new NotDone("notDone", letGo))
       opened.waiting.push({ done, failed })
       opened.program.say(`${line}\n`)
     })
@@ -103,7 +120,10 @@ export class OwnHand {
     return new Promise((resolve, reject) => {
       const waiting: Waiting[] = []
       let isReady = false
+      let isOver = false
       const over = (words: string) => {
+        if (isOver) return
+        isOver = true
         reject(off(words))
         for (const each of waiting.splice(0))
           each.failed(new NotDone("perhapsDone", words))
@@ -111,10 +131,13 @@ export class OwnHand {
       }
       const program = this.begin({
         line: (line) => {
+          if (isOver) return
           const isWell = !line.startsWith("ERROR ")
           if (isReady) {
             const next = waiting.shift()
-            return isWell ? next?.done() : next?.failed(off(line.slice(6)))
+            if (isWell) return next?.done()
+            this.#refused = off(line.slice(6))
+            return next?.failed(this.#refused)
           }
           const displays = line.startsWith("READY") ? displaysIn(line) : []
           if (displays.length === 0) {
@@ -122,12 +145,12 @@ export class OwnHand {
             return over(isWell ? "the phone took no touch screen" : line.slice(6))
           }
           isReady = true
-          resolve({ program, displays, waiting })
+          resolve({ program, displays, waiting, isOver: () => isOver })
         },
-        ended: () => over("the phone let go of the touch screen"),
+        ended: () => over(letGo),
       })
       void this.wait(this.openMs).then(() => {
-        if (isReady) return
+        if (isReady || isOver) return
         program.end()
         over("the phone’s touch screen did not start in time")
       })
@@ -135,9 +158,7 @@ export class OwnHand {
   }
 }
 
-function displayOf(displays: readonly Display[], screen: Screen | undefined): string {
-  const [first] = displays
-  if (!screen || !first || displays.length === 1) return first?.id ?? "1"
+function nearest(displays: readonly Display[], screen: Screen): string {
   const [width, height] = sizeOf(screen.width, screen.height)
   const away = ({ size: [wide, high] }: Display) =>
     Math.abs(wide - width) + Math.abs(high - height)

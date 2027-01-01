@@ -1,12 +1,18 @@
-use std::{io, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    io,
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
 
-use nessa_local_storage::{create_directory, PrivateTempFile};
+use nessa_local_storage::create_directory;
 use nessa_simulators::application::SimulatorError;
 
 use crate::Xcrun;
 
 const SOURCE: &str = include_str!("hand.m");
-const BUILD_TIME: Duration = Duration::from_secs(60);
+const BUILD_TIME: Duration = Duration::from_secs(30);
 const HOW: [&str; 9] = [
     "--sdk",
     "iphonesimulator",
@@ -18,6 +24,12 @@ const HOW: [&str; 9] = [
     "-framework",
     "Foundation",
 ];
+
+fn name() -> String {
+    let mut from = DefaultHasher::new();
+    (SOURCE, HOW).hash(&mut from);
+    format!("hand-{:016x}", from.finish())
+}
 
 pub struct OwnHand {
     pub xcrun: Arc<Xcrun>,
@@ -40,9 +52,8 @@ impl OwnHand {
     async fn built(&self) -> Result<PathBuf, SimulatorError> {
         let failed = |error: io::Error| SimulatorError::failed(error.to_string());
         create_directory(&self.folder).map_err(failed)?;
-        let (program, source) = (self.folder.join("hand"), self.folder.join("hand.m"));
-        let is_same = std::fs::read(&source).is_ok_and(|kept| kept == SOURCE.as_bytes());
-        if is_same && program.is_file() {
+        let program = self.folder.join(name());
+        if program.is_file() {
             return Ok(program);
         }
         let building = tempfile::tempdir_in(&self.folder).map_err(failed)?;
@@ -55,10 +66,6 @@ impl OwnHand {
             .collect();
         self.xcrun.run(&asked, BUILD_TIME).await?.well()?;
         std::fs::rename(&into, &program).map_err(failed)?;
-        let mut kept = PrivateTempFile::new_in(&self.folder).map_err(failed)?;
-        io::Write::write_all(kept.as_file_mut(), SOURCE.as_bytes()).map_err(failed)?;
-        kept.persist(&source)
-            .map_err(|error| SimulatorError::failed(error.to_string()))?;
         Ok(program)
     }
 }

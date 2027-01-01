@@ -14,7 +14,7 @@ import { NotDone, type Asked } from "./asked"
 import { now } from "./composition/clock"
 import { Hands } from "./hands"
 import { OwnHand, type Begin } from "./own-hand"
-import { Simulator } from "./simulator"
+import { Simulator, wanted } from "./simulator"
 import { Poses, sendPicture } from "./picture"
 import { poseOf, type Screen } from "./turned"
 import { ask, headersOf, InputLine, rawGet } from "./wire"
@@ -93,13 +93,16 @@ async function open({ library, device, xcrun, hand }: Given): Promise<Opened> {
   const reach = { socketPath, secret }
   const helper = `${basePath}/helper/${encodeURIComponent(device)}`
   const poses = new Poses((ms) => wait(ms))
-  let screen: Screen | undefined
   const input = new InputLine(reach, `${helper}/ws`, (told) => {
-    screen = told
     poses.hear(poseOf(told))
   })
   const own = hand
-    ? new OwnHand(handIn(xcrun, device, hand), (ms) => wait(ms), handMs)
+    ? new OwnHand(
+        handIn(xcrun, device, hand),
+        (ms) => wait(ms),
+        handMs,
+        async () => wanted<Screen>(await ask(reach, `${helper}/config`)),
+      )
     : undefined
   const isPicture = ({ url, headers }: IncomingMessage) =>
     url === picturePath && headers.authorization === headersOf(reach).authorization
@@ -130,7 +133,7 @@ async function open({ library, device, xcrun, hand }: Given): Promise<Opened> {
     get: (path) => ask(reach, `${helper}${path}`),
     pasteboard: (sent) =>
       ask(reach, `${basePath}/pasteboard?device=${encodeURIComponent(device)}`, sent),
-    input: new Hands(input, own, () => screen),
+    input: new Hands(input, own),
     poses,
     wait: (ms) => wait(ms),
     now,

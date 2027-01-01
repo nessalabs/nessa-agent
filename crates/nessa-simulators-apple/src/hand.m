@@ -116,6 +116,7 @@ static Device *keyboard(void) {
   NSArray *pairs = @[ pair(DesktopPage, Keyboard), pair(ConsumerPage, ConsumerControl) ];
   Device *made = begun(DesktopPage, Keyboard, pairs, @{@"Built-In" : @NO});
   if (made && isSeen(made)) keys = made;
+  else [made.service cancel];
   return keys;
 }
 
@@ -127,7 +128,7 @@ static BOOL touched(Device *screen, char phase, char edge, double x, double y) {
   uint64_t now = mach_absolute_time();
   BOOL isDown = phase != 'u';
   uint32_t mask = phase == 'm' ? Position : Range | Touch | (isDown ? Identity : 0);
-  const char *edges = "blrt", *found = strchr(edges, edge);
+  const char *edges = "btrl", *found = strchr(edges, edge);
   uint32_t from = found ? FromEdge | 1 << (FirstEdge + (found - edges)) : 0;
   CFTypeRef hand = newHand(NULL, now, HandTransducer, 0, 0, mask, 0, x, y, 0, 0, 0, isDown,
                            isDown, 0);

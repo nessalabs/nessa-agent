@@ -1216,6 +1216,10 @@ async fn spec_sim_023_touch_that_is_switched_off_goes_on_by_nessas_own_hand() {
         .filter(|line| line.get("hand").is_some())
         .count();
     assert_eq!(by_hand, 4);
+    world.all.stop(new(), id(ON)).await.unwrap();
+    world.all.start(new(), id(ON)).await.unwrap();
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+    assert_eq!(world.helpers(ON).len(), 2);
     assert_eq!(world.asked("--sdk iphonesimulator clang"), 1);
 }
 
@@ -1240,6 +1244,41 @@ async fn spec_sim_019_a_repair_replaces_a_helper_that_no_longer_answers() {
     world.shows(json!({ "deaf": helper }));
     world.all.repair(new(), id(ON)).await.unwrap();
     assert_eq!(world.helpers(ON).len(), 2);
+}
+
+#[tokio::test]
+async fn spec_sim_019_a_helper_that_refused_is_replaced_once_touch_is_on_again() {
+    let world = world();
+    world.shows(json!({ "shadowed": true }));
+    world.all.act(new(), id(ON), spot()).await.unwrap_err();
+    world.shows(json!({}));
+    world.all.repair(new(), id(ON)).await.unwrap();
+    world.all.repair(new(), id(ON)).await.unwrap();
+    assert_eq!(world.helpers(ON).len(), 2);
+}
+
+#[tokio::test]
+async fn spec_sim_019_a_stop_cuts_a_repair_and_a_phone_turned_on_anew_needs_none() {
+    let world = world();
+    world.shows(json!({ "shadowed": true }));
+    world.change(|devices| devices["kickHangs"] = json!(true));
+    let restarted = format!("simctl spawn {ON} launchctl kickstart");
+    let stopped = async {
+        while world.asked(&restarted) == 0 {
+            sleep(Duration::from_millis(20)).await;
+        }
+        world.all.stop(new(), id(ON)).await
+    };
+    let (cut, stopped) = tokio::join!(world.all.repair(new(), id(ON)), stopped);
+    let error = SimulatorError::Stopped { perhaps_done: true };
+    assert_eq!((cut, stopped), (Err(error.clone()), Ok(())));
+    let kept = world.audit.repairs.lock().unwrap().clone();
+    assert_eq!(kept.last().unwrap().end, Some(PowerEnd::Failed(error)));
+    world.shows(json!({}));
+    world.all.start(new(), id(ON)).await.unwrap();
+    world.all.repair(new(), id(ON)).await.unwrap();
+    assert_eq!(world.asked(&restarted), 1);
+    assert_eq!(world.audit.repairs.lock().unwrap().len(), kept.len());
 }
 
 #[tokio::test]

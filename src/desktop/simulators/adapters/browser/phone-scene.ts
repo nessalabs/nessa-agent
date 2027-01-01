@@ -4,6 +4,7 @@ import {
   faceOf,
   innerRound,
   round,
+  spineOut,
   thick,
   type FacePart,
   type FoldSpace,
@@ -308,7 +309,7 @@ export function openPhoneScene(host: HTMLElement): PhoneScene | undefined {
     gl.uniform2f(shadow.of("stage"), width, height)
     gl.uniform1f(shadow.of("dots"), space.dots)
     const end = high / 2 - round
-    const start = (round / 2) * Math.max(0, 1 - degrees / 90)
+    const start = (round - spineOut) * Math.min(1, Math.max(0, 2 - degrees / 45))
     const corners = (leafPlace: Matrix) =>
       [
         [start, -end],

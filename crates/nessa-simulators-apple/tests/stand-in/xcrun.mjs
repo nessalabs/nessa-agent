@@ -143,7 +143,7 @@ if (action === "list" && rest[0] === "runtimes") {
   set(id, "Booted")
 } else if (action === "spawn") {
   const inside = rest.slice(1).join(" ")
-  if (inside.endsWith("/hand")) {
+  if (/\/hand-\w+$/.test(inside)) {
     if (world.hand !== true) {
       process.stdout.write(`${world.hand}\n`)
       process.exit(1)
@@ -156,6 +156,8 @@ if (action === "list" && rest[0] === "runtimes") {
     }
     process.exit(0)
   }
+  if (world.kickHangs && inside.includes("kickstart"))
+    await new Promise((done) => setTimeout(done, 60_000))
   if (world.kickFails && inside.includes("kickstart"))
     refuse("The operation couldn’t be completed.", 1)
   const screenFile = join(folder, "screen.json")

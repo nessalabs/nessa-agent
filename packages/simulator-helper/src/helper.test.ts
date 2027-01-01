@@ -975,8 +975,13 @@ const duo = "READY 1:1398x2034 3:2007x2853"
 
 function handed({
   says = [duo],
+  answer = "OK",
   screen = { width: 1_398, height: 2_034 },
-}: { says?: readonly string[]; screen?: { width: number; height: number } } = {}) {
+}: {
+  says?: readonly string[]
+  answer?: string
+  screen?: { width: number; height: number }
+} = {}) {
   const shown = { screen, isOff: true }
   const bySim: object[] = []
   const programs: { said: string[]; told: Parameters<Begin>[0]; isEnded: boolean }[] = []
@@ -988,7 +993,7 @@ function handed({
     return {
       say: (line) => {
         program.said.push(line.trim())
-        queueMicrotask(() => told.line("OK"))
+        if (answer) queueMicrotask(() => told.line(answer))
       },
       end: () => {
         program.isEnded = true
@@ -996,7 +1001,12 @@ function handed({
     }
   }
   let late: () => void = () => {}
-  const own = new OwnHand(begin, () => new Promise((done) => (late = done)), 9)
+  const own = new OwnHand(
+    begin,
+    () => new Promise((done) => (late = done)),
+    9,
+    async () => shown.screen,
+  )
   const serveSim = {
     fold: notAsked,
     tell: notAsked,
@@ -1005,7 +1015,7 @@ function handed({
       bySim.push(message)
     },
   }
-  const hands = new Hands(serveSim, own, () => shown.screen)
+  const hands = new Hands(serveSim, own)
   return { hands, shown, bySim, programs, late: () => late(), serveSim }
 }
 const touch = (type: string, x = 0.5, y = 0.25, edge?: number) => ({ type, x, y, edge })
@@ -1062,7 +1072,15 @@ it("[SIM-023|test|ready] is ready only once the phone took the hand, and begins 
   const opening = silent.hands.ready(true)
   silent.late()
   await expect(opening).rejects.toMatchObject({ why: "touchOff" })
-  const none = new Hands(silent.serveSim, undefined, () => undefined)
+  expect(silent.programs[0]?.isEnded).toBe(true)
+  await silent.hands.ready(true)
+  silent.programs[0]?.told.line(duo)
+  silent.programs[0]?.told.ended()
+  await silent.hands.send(touchKind, touch("begin"))
+  await silent.hands.send(touchKind, touch("end"))
+  expect(silent.programs).toHaveLength(2)
+  expect(silent.programs[1]?.said).toEqual(["down 1 - 0.5 0.25", "up 1 - 0.5 0.25"])
+  const none = new Hands(silent.serveSim, undefined)
   await expect(none.ready(true)).rejects.toMatchObject({ why: "touchOff" })
   await none.ready(false)
   await expect(none.send(touchKind, touch("begin"))).rejects.toMatchObject({
@@ -1071,10 +1089,51 @@ it("[SIM-023|test|ready] is ready only once the phone took the hand, and begins 
 })
 
 it("[SIM-023|test|goes-on] says that a step may have been done when the phone let go in the middle of it", async () => {
-  const { hands, programs } = handed()
+  const { hands, programs } = handed({ answer: "" })
   await hands.ready(true)
   const sent = hands.send(touchKind, touch("begin"))
-  await Promise.resolve()
+  await vi.waitFor(() => expect(programs[0]?.said).toHaveLength(1))
   programs[0]?.told.ended()
   await expect(sent).rejects.toMatchObject({ why: "perhapsDone" })
+  const late = hands.send(touchKind, touch("begin"))
+  await vi.waitFor(() => expect(programs).toHaveLength(2))
+  await Promise.resolve()
+  programs[1]?.told.ended()
+  await expect(late).rejects.toMatchObject({ why: "notDone" })
+})
+
+it("[SIM-023|test|goes-on] holds on its own keyboard what serve-sim held, and says when a lift may be missing", async () => {
+  const held = handed()
+  held.shown.isOff = false
+  await held.hands.send(keyKind, { type: "down", usage: 227 })
+  held.shown.isOff = true
+  await held.hands.send(keyKind, { type: "down", usage: 25 })
+  await held.hands.send(keyKind, { type: "up", usage: 25 })
+  await held.hands.send(keyKind, { type: "up", usage: 227 })
+  expect(held.programs[0]?.said).toEqual([
+    "key down 7 227",
+    "key down 7 25",
+    "key up 7 25",
+    "key up 7 227",
+  ])
+  for (const [kind, down, up] of [
+    [keyKind, { type: "down", usage: 40 }, { type: "up", usage: 40 }],
+    [touchKind, touch("begin"), touch("end")],
+  ] as const) {
+    const { hands, shown, programs } = handed()
+    shown.isOff = false
+    await hands.send(kind, down)
+    shown.isOff = true
+    await expect(hands.send(kind, up)).rejects.toMatchObject({ why: "perhapsDone" })
+    await hands.send(kind, down)
+    expect(programs[0]?.said).toHaveLength(1)
+  }
+})
+
+it("[SIM-023|test|ready] is not ready any more once the phone refused a step of it", async () => {
+  const { hands } = handed({ answer: "ERROR this iOS took no keyboard" })
+  await hands.ready(true)
+  const key = hands.send(keyKind, { type: "down", usage: 4 })
+  await expect(key).rejects.toMatchObject({ why: "touchOff" })
+  await expect(hands.ready(true)).rejects.toMatchObject({ why: "touchOff" })
 })

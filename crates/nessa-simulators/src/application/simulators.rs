@@ -186,6 +186,7 @@ impl Simulators {
                 phone
                     .may_still_start
                     .store(may_still_start, Ordering::Relaxed);
+                phone.is_half_repaired.store(false, Ordering::Relaxed);
                 all.ended(change, true, turned).await
             }
             .await;
@@ -219,6 +220,7 @@ impl Simulators {
                 let turned = all.apple.turn_off(&id).await;
                 if turned.is_ok() {
                     phone.may_still_start.store(false, Ordering::Relaxed);
+                    phone.is_half_repaired.store(false, Ordering::Relaxed);
                 }
                 all.ended(change, asked_is_kept, turned).await
             }

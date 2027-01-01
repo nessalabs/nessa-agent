@@ -75,7 +75,7 @@ const isBroken = ({ status }: Reply) => status >= 500
 
 const unreadable = "ax_unavailable"
 
-function wanted<Body>(reply: Reply): Body {
+export function wanted<Body>(reply: Reply): Body {
   if (isOk(reply)) return reply.body as Body
   const { code, words } = reasonOf(reply)
   const isFault = isBroken(reply) && code !== unreadable
