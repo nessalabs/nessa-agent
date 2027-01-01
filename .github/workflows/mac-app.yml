@@ -1,0 +1,113 @@
+name: Mac app
+on:
+  push:
+    branches: [claude/project-thread-wo3ryi]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  room:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: What this Mac lets a program see and press
+        run: |
+          set -x
+          sw_vers; whoami; launchctl managername
+          mkdir -p out
+          swiftc -O verification/mac-app/hands.swift -o hands
+          ./hands trusted
+          system_profiler SPDisplaysDataType | head -30
+          ./hands watch 100 > out/windows.jsonl & W=$!
+          sleep 1
+          cat > r.swift <<'S'
+          import Foundation
+          import Security
+          var out: AnyObject?
+          let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "so.nessa.try", kSecAttrAccount as String: "a", kSecReturnData as String: true]
+          print("read", SecItemCopyMatching(q as CFDictionary, &out))
+          S
+          swiftc r.swift -o r
+          security default-keychain; security show-keychain-info || true
+          security add-generic-password -s so.nessa.try -a a -w hello
+          ./r & R=$!
+          sleep 8
+          screencapture -x out/keychain.png || true
+          kill $R || true
+          open -a "System Settings"; sleep 8
+          P=$(pgrep -x "System Settings")
+          ./hands read "$P" | head -60 || true
+          osascript -e 'tell application "System Events" to get name of every process whose visible is true' || true
+          screencapture -x out/settings.png || true
+          kill $W
+          cat out/windows.jsonl | cut -c1-300
+          xcrun simctl list devices available | head -40
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: room
+          path: out
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          prefix-key: mac-app
+          cache-on-failure: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - uses: ./.github/actions/pnpm-install
+      - name: Build Nessa.app
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
+          CARGO_PROFILE_RELEASE_STRIP: "false"
+        run: |
+          ghostty="$(scripts/terminal/ghostty.sh)"
+          eval "$ghostty"
+          export PTY_RUNTIME_GHOSTTY_SOURCE
+          node scripts/desktop/build.mjs --stage prod --bundles app
+      - name: Pack it
+        run: |
+          mkdir -p out
+          app=$(find target src-tauri/target -maxdepth 5 -name Nessa.app -path '*bundle/macos*' | head -1)
+          echo "$app"; find "$app" -name '*.app'; codesign -dv "$app" 2>&1 || true
+          tar -C "$(dirname "$app")" -czf out/Nessa.app.tar.gz Nessa.app
+          echo "APP=$app" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nessa-app
+          path: out/Nessa.app.tar.gz
+          retention-days: 3
+      - name: Open it
+        if: ${{ !cancelled() }}
+        run: |
+          set -x
+          mkdir -p look
+          swiftc -O verification/mac-app/hands.swift -o hands
+          cp -R "$APP" /Applications/
+          ./hands watch 100 > look/windows.jsonl & W=$!
+          date +%s%3N; open /Applications/Nessa.app
+          sleep 45
+          screencapture -x look/first.png || true
+          ps -axo pid,ppid,command | grep -i nessa | grep -v "grep\|runner" | cut -c1-220
+          for p in $(pgrep -f "Nessa.*Contents/MacOS"); do ps -o command= -p "$p"; ./hands read "$p" | head -120; done || true
+          find ~/Library/Application\ Support/so.nessa.app ~/Library/Logs -maxdepth 4 2>/dev/null | grep -i nessa | head -60
+          find ~/Library/Application\ Support/so.nessa.app -name host.log -exec cat {} \; | tail -80
+          find ~/.nessa -maxdepth 4 | head -60
+          log show --last 3m --predicate 'process == "tccd" AND eventMessage CONTAINS "so.nessa"' --style compact | cut -c1-260 | head -60
+          kill $W
+          cut -c1-260 look/windows.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: look
+          path: look
