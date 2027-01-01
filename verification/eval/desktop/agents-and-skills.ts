@@ -115,6 +115,10 @@ export async function agentsAndSkills(
   await page.getByRole("heading", { name: "Skills on this computer" }).waitFor()
   await page.getByRole("button", { name: "Add Review changes" }).waitFor()
   await staysInside(page, "The skills found", abort)
+  const lines = await page
+    .locator("[data-found] small > span")
+    .evaluate((text) => text.clientHeight / parseFloat(getComputedStyle(text).lineHeight))
+  assert.equal(Math.round(lines * 10) / 10, 2, "a long description takes two lines")
   await press("Agents and skills")
   await press("1 agent on this computer")
   await page.getByRole("heading", { name: "Agents on this computer" }).waitFor()

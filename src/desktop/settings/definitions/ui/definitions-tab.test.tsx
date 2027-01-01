@@ -217,27 +217,26 @@ it("spec_defspage_007_one_that_fails_says_why_and_the_others_go_on", async () =>
   await open("some", {
     ...real,
     add: async (item, note) =>
-      item.kind === "skill" && item.ready.latest > 0
+      item.ready.name === "check-contrast"
         ? { ok: false, why: "definition_changed" }
         : real.add(item, note),
   })
   await press("2 skills on this computer")
   await press("Add all 2")
   expect(shows("It changed in the meantime. Try again.")).toBe(true)
-  await press("Agents and skills")
-  expect(
-    document.querySelector("[data-definition='skill/check-contrast']"),
-  ).not.toBeNull()
+  const left = [...document.querySelectorAll<HTMLElement>("[data-found]")]
+  expect(left.map((row) => row.dataset.found)).toEqual(["claude/skill/check-contrast"])
 })
 
 it("spec_defspage_007_skills_and_agents_have_their_own_page_and_a_search_narrows_add_all", async () => {
   await open("many")
   await press("38 skills on this computer")
   expect(document.querySelector("[data-found*='/agent/']")).toBeNull()
-  await type(field("Search skills on this computer"), "found 2")
-  await press("Add all 11")
+  await type(field("Search skills on this computer"), "found")
+  await press("Add all 35")
+  expect(shows("Nothing matches.")).toBe(true)
   await type(field("Search skills on this computer"), "")
-  expect(document.querySelectorAll("[data-found]")).toHaveLength(27)
+  expect(document.querySelectorAll("[data-found]")).toHaveLength(3)
   await press("Agents and skills")
   await press("2 agents on this computer")
   expect(document.querySelector("[data-found*='/skill/']")).toBeNull()

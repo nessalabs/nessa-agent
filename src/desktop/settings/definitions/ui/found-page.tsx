@@ -196,6 +196,7 @@ export function FoundPage({
   const among = found.addable
   const own = foundOf(found, kind)
   const { addable = [], unusable = [], unread = [] } = own ?? {}
+  const [hasSearch] = useState(addable.length > worthASearch)
   const shown = addable.filter(({ name, ready }) =>
     matches(words, { name, description: ready.description }),
   )
@@ -242,7 +243,7 @@ export function FoundPage({
           ) : null
         }
       />
-      {addable.length > worthASearch ? (
+      {hasSearch ? (
         <SearchField
           aria-label={`Search ${kindNames[kind].toLowerCase()} on this computer`}
           placeholder="Search"
