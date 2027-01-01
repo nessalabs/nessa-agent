@@ -100,7 +100,12 @@ describe("one project wherever its sessions run", () => {
   it("[PROJWT-001|unit|every-computer] knows each computer its chats can be on, and its folder there", () => {
     const here = { ...root(BOX), folder: "/code/web" }
     const there = { ...twin, folder: "/work/web" }
-    const [project] = joinProjects([here, there], [], context).channels
+    const old = {
+      ...twin,
+      id: qualifyEntityId(BOX_GW, "ch_old"),
+      folder: "/work/web-old",
+    }
+    const [project] = joinProjects([here, there, old], [], context).channels
     expect(partsOf(project!)).toEqual([
       { gatewayId: "local", folder: "/code/web" },
       { gatewayId: BOX_GW, folder: "/work/web" },

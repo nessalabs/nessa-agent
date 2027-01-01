@@ -68,8 +68,10 @@ export function joinProjects(
     for (const twin of twinsOf.get(channel.id) ?? [])
       on[parseQualifiedId(twin.id).gatewayId] ??= twin.id
     const folders: Record<string, string> = {}
-    for (const { id, folder } of twinsOf.get(channel.id) ?? [])
-      if (folder !== undefined) folders[parseQualifiedId(id).gatewayId] = folder
+    for (const { id, folder } of twinsOf.get(channel.id) ?? []) {
+      const { gatewayId } = parseQualifiedId(id)
+      if (folder !== undefined && on[gatewayId] === id) folders[gatewayId] = folder
+    }
     const homeGateway =
       channel.place.homeBox === null
         ? undefined

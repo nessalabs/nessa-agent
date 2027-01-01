@@ -38,7 +38,9 @@ export function useWorktreeComputers(channelId: string): readonly WorktreeComput
   return useMemo(() => {
     if (!project) return []
     return partsOf(project).flatMap((part) => {
-      const gateway = gateways[part.gatewayId]
+      const gateway = Object.hasOwn(gateways, part.gatewayId)
+        ? gateways[part.gatewayId]
+        : undefined
       if (gateway?.isOrganization) return []
       const isLocal = part.gatewayId === LOCAL_GATEWAY_ID
       return {

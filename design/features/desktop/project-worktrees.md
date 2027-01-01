@@ -24,7 +24,7 @@ project, shown by the preset for coding.
 ## Plan
 
 The gateway's list stays the one owner of which worktrees there are, and the chats' store of
-which project a chat is in. The page joins the two each time it reads, and keeps nothing.
+which project a chat is in. The page joins the two whenever either changes, and keeps nothing.
 Reading, removing and bringing back are the code of the list in Settings.
 
 Left out: worktrees a person made with `git worktree add`, which Nessa's list doesn't know.
@@ -36,7 +36,7 @@ Left out: worktrees a person made with `git worktree add`, which Nessa's list do
 | A size | The list is read again | The sizes are asked for again, and the old answer is dropped |
 | Remove or Bring back | It fails, or the answer is lost | Says so on the row, and reads the list again |
 
-Joining costs O(worktrees). Sizes are asked for one at a time.
+Joining costs O(worktrees) for each change in the chats while the page is open. Sizes are asked for one at a time.
 
 ## Verification
 
