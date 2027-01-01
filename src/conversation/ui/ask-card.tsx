@@ -3,7 +3,7 @@ import { Check, ChevronLeft, ChevronRight } from "lucide-react"
 import { fieldSettled, givenTo, type AskedField } from "../model/question-deck"
 import { LoadingDock } from "./question-dock"
 import type { QuestionAsks } from "./use-question-asks"
-import { optionLetter, optionNamed } from "../model/option-letter"
+import { optionNamed, shownLetter } from "../model/option-letter"
 import "./option-letter.css"
 import "./question-dock.css"
 import "./ask-card.css"
@@ -265,7 +265,7 @@ function Face({
               if (event.detail > 0) onLeave()
             }}
           >
-            <kbd className="option-letter">{optionLetter(index)}</kbd>
+            <kbd className="option-letter">{shownLetter(field.options, index)}</kbd>
             <span>
               <b>{option.label}</b>
               {asks.recommended === option.value ? (

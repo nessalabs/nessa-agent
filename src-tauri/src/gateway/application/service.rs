@@ -267,6 +267,8 @@ struct StartupProgress {
     journal: Arc<dyn GatewayReconciliationJournalSession>,
     state: Arc<Mutex<ProgressState>>,
     deferred_stage: Mutex<Option<DeferredStageWait>>,
+    #[cfg(any(target_os = "macos", test))]
+    early_ready: Mutex<Option<StartupRestore>>,
 }
 
 struct DeferredStageWait {
@@ -607,6 +609,24 @@ impl GatewayReconciliationProgress for StartupProgress {
     }
 
     #[cfg(any(target_os = "macos", test))]
+    fn gateway_serving(&self, gateway: &ReconciledGateway) {
+        let early = publish_early_ready(&self.lifecycle, &self.events, &self.attempt, gateway);
+        if let (Some(early), Ok(mut slot)) = (early, self.early_ready.lock()) {
+            *slot = Some(early);
+        }
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    fn behind_ready(&self, work: &mut dyn FnMut() -> Result<(), String>) -> Result<(), String> {
+        let is_ready = self.early_ready.lock().is_ok_and(|early| early.is_some());
+        if is_ready {
+            self.journal.while_lock_yielded(work)
+        } else {
+            work()
+        }
+    }
+
+    #[cfg(any(target_os = "macos", test))]
     fn begin_deferred_stage(
         &self,
         fingerprint: &str,
@@ -629,14 +649,26 @@ impl StartupProgress {
     fn take_deferred_stage(&self) -> Option<DeferredStageWait> {
         self.deferred_stage.lock().ok()?.take()
     }
+
+    fn take_early_ready(&self) -> Option<StartupRestore> {
+        #[cfg(any(target_os = "macos", test))]
+        {
+            self.early_ready.lock().ok()?.take()
+        }
+        #[cfg(not(any(target_os = "macos", test)))]
+        {
+            None
+        }
+    }
 }
 
-fn publish_ready_while_stage_finishes(
-    executor: &ReconciliationExecutor,
+fn publish_early_ready(
+    lifecycle: &Mutex<Lifecycle>,
+    events: &Arc<dyn GatewayStartupEvents>,
     receipt: &Arc<AttemptReceipt>,
     gateway: &ReconciledGateway,
 ) -> Option<StartupRestore> {
-    let Ok(mut current) = executor.lifecycle.lock() else {
+    let Ok(mut current) = lifecycle.lock() else {
         return None;
     };
     let owns = current
@@ -650,12 +682,18 @@ fn publish_ready_while_stage_finishes(
         startup: current.startup.clone(),
         ready_gateway: current.ready_gateway.clone(),
     };
-    current.ready_gateway = Some(gateway.clone());
-    current.startup = current.startup.next(GatewayStartupPhase::Ready);
-    let startup = current.startup.clone();
+    let unchanged_ready = matches!(current.startup.phase(), GatewayStartupPhase::Ready)
+        && current.ready_gateway.as_ref() == Some(gateway);
+    let startup = (!unchanged_ready).then(|| {
+        current.ready_gateway = Some(gateway.clone());
+        current.startup = current.startup.next(GatewayStartupPhase::Ready);
+        current.startup.clone()
+    });
     let _ = receipt.release_surface();
     drop(current);
-    publish(&executor.startup_events, &startup);
+    if let Some(startup) = &startup {
+        publish(events, startup);
+    }
     Some(previous)
 }
 
@@ -667,7 +705,12 @@ fn publish_runtime_behind_ready(
     deferred: &mut DeferredStageWait,
 ) -> Result<(), GatewayError> {
     plan_deferred_stage(progress, deferred)?;
-    let early = publish_ready_while_stage_finishes(executor, receipt, gateway);
+    let early = publish_early_ready(
+        &executor.lifecycle,
+        &executor.startup_events,
+        receipt,
+        gateway,
+    );
     let stage_result = if early.is_some() {
         progress
             .journal
@@ -1552,6 +1595,8 @@ fn execute_attempt(
             step: StartupStep::Preparing,
         })),
         deferred_stage: Mutex::new(None),
+        #[cfg(any(target_os = "macos", test))]
+        early_ready: Mutex::new(None),
     };
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         executor.host.register(
@@ -1566,6 +1611,9 @@ fn execute_attempt(
             "gateway host panicked during reconciliation".into(),
         ))
     });
+    if let (Err(_), Some(early)) = (&physical, progress.take_early_ready()) {
+        restore_startup(executor, early);
+    }
     let deferred = progress.take_deferred_stage();
     if let (Ok(gateway), Some(mut deferred)) = (&physical, deferred) {
         if let Err(error) =

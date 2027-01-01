@@ -669,6 +669,14 @@ pub trait GatewayReconciliationProgress: Send + Sync {
     ) -> Result<LifecycleObservation, GatewayError>;
 
     #[cfg(any(target_os = "macos", test))]
+    fn gateway_serving(&self, _gateway: &ReconciledGateway) {}
+
+    #[cfg(any(target_os = "macos", test))]
+    fn behind_ready(&self, work: &mut dyn FnMut() -> Result<(), String>) -> Result<(), String> {
+        work()
+    }
+
+    #[cfg(any(target_os = "macos", test))]
     fn begin_deferred_stage(
         &self,
         _fingerprint: &str,

@@ -1,7 +1,7 @@
 import { useId, useState } from "react"
 import { Check, ChevronRight } from "lucide-react"
 import { answeredFields, answeredFraming, type AnsweredAsk } from "../model/answered-ask"
-import { optionLetter } from "../model/option-letter"
+import { shownLetter } from "../model/option-letter"
 import "./option-letter.css"
 import "./answered-card.css"
 
@@ -40,7 +40,7 @@ export function AnsweredCard({ ask }: { ask: AnsweredAsk }) {
             {options.map(({ label, picked }, index) =>
               open || picked ? (
                 <li key={index} data-picked={picked || undefined}>
-                  <kbd className="option-letter">{optionLetter(index)}</kbd>
+                  <kbd className="option-letter">{shownLetter(options, index)}</kbd>
                   <span>{label}</span>
                   {picked ? <Check aria-hidden="true" /> : null}
                   {picked ? <b className="sr-only">, picked</b> : null}

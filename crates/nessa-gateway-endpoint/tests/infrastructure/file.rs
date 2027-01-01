@@ -1,5 +1,5 @@
 use nessa_gateway_endpoint::{
-    application::{DiscoverGatewayEndpoint, PublishGatewayEndpoint},
+    application::{is_unanswered, DiscoverGatewayEndpoint, PublishGatewayEndpoint},
     domain::{
         EndpointIdentity, GatewayEndpoint, GatewayEndpointAdvertisement, ManagedRuntimeIdentity,
     },
@@ -8,8 +8,9 @@ use nessa_gateway_endpoint::{
 use nessa_local_storage::{open, OpenMode};
 use serde_json::Value;
 #[cfg(unix)]
-use std::{fs, os::unix::fs::PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use std::{
+    fs,
     io::{ErrorKind, Read, Write},
     net::{SocketAddr, TcpListener},
     path::{Path, PathBuf},
@@ -275,7 +276,36 @@ fn absent_record_falls_back_but_mismatched_identity_is_refused() {
         .execute()
         .unwrap_err();
     assert_eq!(error.kind(), ErrorKind::PermissionDenied);
+    assert!(is_unanswered(&error));
     server.join().unwrap();
+}
+
+#[test]
+fn spec_gwstart_006_a_gateway_that_is_gone_or_slow_is_told_apart_from_a_bad_record() {
+    let temporary = tempfile::tempdir().unwrap();
+    let logs = private_logs(&temporary);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    PublishGatewayEndpoint::new(&publication(&logs))
+        .execute(&advertisement(&endpoint(address.port()), None))
+        .unwrap();
+    let silent = DiscoverGatewayEndpoint::new(&discovery(&logs))
+        .execute()
+        .unwrap_err();
+    assert!(is_unanswered(&silent), "{silent}");
+
+    drop(listener);
+    let gone = DiscoverGatewayEndpoint::new(&discovery(&logs))
+        .execute()
+        .unwrap_err();
+    assert!(is_unanswered(&gone), "{gone}");
+    assert_eq!(gone.kind(), ErrorKind::ConnectionRefused);
+
+    fs::write(logs.join(ENDPOINT_FILE), b"{}").unwrap();
+    let malformed = DiscoverGatewayEndpoint::new(&discovery(&logs))
+        .execute()
+        .unwrap_err();
+    assert!(!is_unanswered(&malformed), "{malformed}");
 }
 
 #[test]
