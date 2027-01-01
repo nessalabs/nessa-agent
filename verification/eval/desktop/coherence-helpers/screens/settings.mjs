@@ -38,22 +38,21 @@ export const screens = [
     size: { width, height: 900 },
     sources: DEFINITIONS,
   })),
-  {
-    name: "settings-definitions-found",
-    page: "/settings-preview.html?view=definitions&saved=some",
+  ...[
+    ["found-skills", "skill", "many", 1280],
+    ["found-skills-narrow", "skill", "many", 700],
+    ["found-agents", "agent", "some", 1280],
+  ].map(([name, kind, sample, width]) => ({
+    name: `settings-definitions-${name}`,
+    page: `/settings-preview.html?view=definitions&saved=${sample}`,
     ready: ".defs-found",
-    size: { width: 1280, height: 900 },
+    size: { width, height: 900 },
     open: async (page) => {
-      await page.locator(".defs-found").click()
+      await page.locator(`[data-more='${kind}']`).click()
       await page.locator("[data-found]").first().waitFor()
-      await page
-        .getByRole("dialog", { name: "On this computer" })
-        .evaluate((dialog) =>
-          Promise.all(dialog.getAnimations().map((each) => each.finished)),
-        )
     },
     sources: DEFINITIONS,
-  },
+  })),
   {
     name: "settings-definitions-agent",
     page: "/settings-preview.html?view=definitions&saved=some",

@@ -1,7 +1,8 @@
 import { expect, it } from "vitest"
 
 import desk from "../../../protocol/product/areas/desk/schema.json"
-import { piecesOf, readWritten } from "./written"
+import { piecesOf } from "./pieces"
+import { readWritten } from "./written"
 
 const house = `say Here is a house.
 line red 390,470 500,290 610,470

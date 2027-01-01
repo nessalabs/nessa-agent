@@ -235,14 +235,15 @@ export async function largeVideoStartsAfterPlay(
   const play = card.getByRole("button", { name: `Play ${FILM_NAME}` })
   await play.waitFor()
   assert.equal(await card.locator("video").count(), 0, "nothing is read before Play")
-  const height = (await card.boundingBox())?.height
+  const tall = async () => Math.round((await card.boundingBox())?.height ?? 0)
+  const height = await tall()
   await play.focus()
   await page.keyboard.press("Enter")
   await card.getByRole("status").filter({ hasText: "Loading video…" }).waitFor()
   const focused = () =>
     page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
   assert.equal(await focused(), `${FILM_NAME} player`)
-  assert.equal((await card.boundingBox())?.height, height, "the card keeps its height")
+  assert.equal(await tall(), height, "the card keeps its height")
   await waitFor(
     async () =>
       (await card.locator("video").count()) === 1
@@ -253,6 +254,6 @@ export async function largeVideoStartsAfterPlay(
     "the video to start by itself after it arrives",
   )
   assert.equal(await focused(), `${FILM_NAME} player`)
-  assert.equal((await card.boundingBox())?.height, height, "the card keeps its height")
+  assert.equal(await tall(), height, "the card keeps its height")
   assert.deepEqual(window.errors(), [])
 }

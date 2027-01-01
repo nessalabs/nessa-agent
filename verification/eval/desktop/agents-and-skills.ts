@@ -6,7 +6,7 @@ import { openSettings, waitFor, type CheckContext } from "../src/index.ts"
 
 const SKILL = `---
 name: review-changes
-description: Reading a change before it is merged
+description: Reading a change before it is merged. ${"Use it for every change, large or small, and say what is wrong. ".repeat(8)}
 ---
 # How to read
 
@@ -49,6 +49,22 @@ async function staysInside(page: Page, where: string, abort: AbortSignal) {
       `${where} to end inside a ${width} px window`,
     )
   }
+  if (before) await page.setViewportSize(before)
+}
+
+async function nothingBetween(page: Page, abort: AbortSignal) {
+  const before = page.viewportSize()
+  await page.setViewportSize({ width: 640, height: 900 })
+  await waitFor(
+    async () => {
+      const text = await page.locator(".defs-sheet").boundingBox()
+      const details = await page.locator(".defs-side").boundingBox()
+      return text && details ? details.y - (text.y + text.height) : undefined
+    },
+    (gap) => gap !== undefined && gap >= 0 && gap <= 40,
+    abort,
+    "the details to follow right under a short text",
+  )
   if (before) await page.setViewportSize(before)
 }
 
@@ -95,14 +111,24 @@ export async function agentsAndSkills(
   }
 
   await openSettings(page, abort, "Agents and skills")
-  await press("2 more on this computer")
-  const dialog = page.getByRole("dialog", { name: "On this computer" })
+  await press("1 skill on this computer")
+  await page.getByRole("heading", { name: "Skills on this computer" }).waitFor()
+  await page.getByRole("button", { name: "Add Review changes" }).waitFor()
+  await staysInside(page, "The skills found", abort)
+  const lines = await page
+    .locator("[data-found] small > span")
+    .evaluate((text) => text.clientHeight / parseFloat(getComputedStyle(text).lineHeight))
+  assert.equal(Math.round(lines * 10) / 10, 2, "a long description takes two lines")
+  await press("Agents and skills")
+  await press("1 agent on this computer")
+  await page.getByRole("heading", { name: "Agents on this computer" }).waitFor()
   assert.match(
-    (await dialog.locator("[data-unusable]").textContent()) ?? "",
+    (await page.locator("[data-unusable]").textContent()) ?? "",
     /^Broken.*description/i,
   )
-  await press("Add all 2")
-  await dialog.waitFor({ state: "detached" })
+  await staysInside(page, "The agents found", abort)
+  await press("Add Reviewer")
+  await page.locator('[data-definition="agent/reviewer"]').waitFor()
   assert.deepEqual(await kept(), [
     {
       ref: "agent/reviewer",
@@ -141,6 +167,7 @@ export async function agentsAndSkills(
     SKILL.replace("Read every changed line twice.", "Read it once."),
     "the header and every other line stay as they were",
   )
+  await nothingBetween(page, abort)
   await staysInside(page, "One skill", abort)
   await press("Agents and skills")
 
