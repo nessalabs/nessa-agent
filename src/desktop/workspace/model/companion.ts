@@ -1,4 +1,4 @@
-import { toolIds, type ProjectTool } from "../../tools/model/tools"
+import { toolIds, type ProjectTool } from "../../tools/model/tools.ts"
 
 export interface CompanionRef {
   readonly appId: string | null
