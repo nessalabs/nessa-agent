@@ -47,7 +47,7 @@ Issue `#3198`. The window's side is [the Bookmarks page](../desktop/bookmarks-pa
 ## Rules
 
 - **BOOKMARKS-001**: Each person has their own bookmarks. They outlive a restart.
-  Required scenarios: each-person-has-their-own-and-they-outlive-a-restart
+  Required scenarios: each-person-has-their-own-and-they-outlive-a-restart, bookmarks-are-what-was-asked
 - **BOOKMARKS-002**: Whatever steps are made, each item is in one place, its folder exists and is a folder, and a folder is followed by all it holds. A kept list that is not so is refused, not repaired.
   Required scenarios: a-list-out-of-order-is-not-read, every-reachable-tree-is-whole
 - **BOOKMARKS-003** [provable]: A folder never lands inside itself or anything it holds.
@@ -69,7 +69,7 @@ Issue `#3198`. The window's side is [the Bookmarks page](../desktop/bookmarks-pa
 - **BOOKMARKS-012**: An agent reads and changes bookmarks only in a turn its chat's person started. A turn a workflow or an event started is refused, even when it acts for that person.
   Required scenarios: an-agent-reaches-bookmarks-only-in-a-turn-its-person-started, a-turn-nobody-started-reaches-no-bookmarks, only-a-refusal-reads-as-not-allowed
 - **BOOKMARKS-013**: An agent can make folders and file bookmarks into them in one call, and a refusal tells it the step.
-  Required scenarios: a-refusal-names-the-step, an-agent-files-bookmarks-into-folders-in-one-call
+  Required scenarios: a-refusal-names-the-step, an-agent-files-bookmarks-into-folders-in-one-call, filed-by-an-agent-seen-in-the-window-and-after-a-restart
 - **BOOKMARKS-014**: A long list is read in parts of one revision. A part asked for after a change is refused. A step with something its kind does not take is refused.
   Required scenarios: a-long-list-comes-in-pages-of-one-revision, what-a-step-does-not-take-is-refused
 - **BOOKMARKS-015**: Only the person themselves reads, changes and follows their bookmarks. A plugin, a guest, a visitor and a device with a grant are refused. The bookmarks' Cedar policy decides this from who asks, how they were admitted and whose bookmarks they are, for reading, changing and following alike, and a refusal by it is logged. When the policy gives no answer, nothing is shown.
