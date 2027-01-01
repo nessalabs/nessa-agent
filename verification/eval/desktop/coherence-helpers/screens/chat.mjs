@@ -1498,6 +1498,7 @@ export const screens = [
         failed: "[role=alert]",
       }
       await page.locator(`[data-slot='chat-bubble'] ${part[state]}`).waitFor()
+      await page.waitForTimeout(400)
     },
     sources: [
       "src/panel/fixture/drawing-preview.tsx",

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 
 import desk from "../../../protocol/product/areas/desk/schema.json"
-import { piecesOf } from "./pieces"
+import { isDrawn, piecesOf, saidIn } from "./pieces"
 import { readWritten } from "./written"
 
 const house = `say Here is a house.
@@ -183,4 +183,16 @@ it("[ONSCREEN-025|test|same-sign] a written sign holds what the protocol's sign 
   expect(readWritten(`sign ${most(title.maxLength + 1)}`, true).sign).toBeUndefined()
   const many = Array.from({ length: rows.maxItems + 1 }, () => "stop Q #FCCC0A | There")
   expect(readWritten(["sign One", ...many].join("\n"), true).skipped).toHaveLength(1)
+})
+
+it("[ONSCREEN-043|test|known-before-it-is-drawn] what a block says and whether it draws are known without reading it whole", () => {
+  for (const block of [
+    house,
+    sign,
+    "say When?\nsay Today?\nchoice Now | line",
+    "point 5,5",
+  ]) {
+    const { say, strokes } = readWritten(block, true)
+    expect([saidIn(block), isDrawn(block)]).toEqual([say, strokes.length > 0])
+  }
 })

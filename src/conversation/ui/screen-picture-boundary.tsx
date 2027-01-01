@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 
 interface Props {
+  words: ReactNode
   onAgain: () => void
   children: ReactNode
 }
@@ -25,14 +26,17 @@ export class ScreenPictureBoundary extends Component<Props, { failed: boolean }>
   override render() {
     if (!this.state.failed) return this.props.children
     return (
-      <div
-        role="alert"
-        className="nessa-text-2 my-2 flex items-center gap-2 text-muted-foreground"
-      >
-        Couldn’t show this drawing
-        <Button variant="tinted" size="24" onClick={this.again}>
-          <span className="nessa-text-2">Try again</span>
-        </Button>
+      <div className="my-2 flex flex-col gap-2">
+        <div
+          role="alert"
+          className="nessa-text-2 flex items-center gap-2 text-muted-foreground"
+        >
+          Couldn’t show this drawing
+          <Button variant="tinted" size="24" onClick={this.again}>
+            <span className="nessa-text-2">Try again</span>
+          </Button>
+        </div>
+        {this.props.words}
       </div>
     )
   }

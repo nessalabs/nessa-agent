@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { piecesOf } from "../../sketch"
+import { isDrawn, piecesOf, saidIn } from "../../sketch"
 import { ScreenPictureBoundary } from "./screen-picture-boundary"
 
 interface Block {
@@ -15,8 +15,11 @@ let newest = late()
 
 function WrittenScreen(block: Block) {
   const [Picture, setPicture] = React.useState(() => newest)
+  const said = saidIn(block.lines)
+  const words = said ? <p>{said}</p> : null
   return (
     <ScreenPictureBoundary
+      words={words}
       onAgain={() => {
         if (newest === Picture) newest = late()
         setPicture(() => newest)
@@ -24,7 +27,12 @@ function WrittenScreen(block: Block) {
     >
       <React.Suspense
         fallback={
-          <div className="my-2 aspect-video w-68 max-w-full rounded-lg bg-foreground/5" />
+          <div className="my-2 flex max-w-68 flex-col gap-2 empty:hidden">
+            {isDrawn(block.lines) ? (
+              <div className="aspect-video w-68 max-w-full rounded-lg bg-foreground/5" />
+            ) : null}
+            {words}
+          </div>
         }
       >
         <Picture {...block} />
