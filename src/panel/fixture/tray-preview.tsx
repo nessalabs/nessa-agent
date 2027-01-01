@@ -11,6 +11,7 @@ import { KeptPagePreview } from "./kept-page-preview"
 import { PagePreview } from "./page-preview"
 import { AnsweredPreview } from "./answered-preview"
 import { MissedPreview } from "./missed-preview"
+import { ModelSwitchPreview } from "./model-switch-preview"
 import { OpenCardsPreview } from "./open-cards-preview"
 import { PlanPreview } from "./plan-preview"
 import { QuotesPreview } from "./quotes-preview"
@@ -40,6 +41,7 @@ const permission = new URLSearchParams(window.location.search).get("permission")
 const question = new URLSearchParams(window.location.search).get("question")
 const answered = new URLSearchParams(window.location.search).get("answered")
 const missed = new URLSearchParams(window.location.search).get("missed")
+const model = new URLSearchParams(window.location.search).get("model")
 const timer = new URLSearchParams(window.location.search).get("timer")
 const message = new URLSearchParams(window.location.search).get("message")
 const page = new URLSearchParams(window.location.search).get("page")
@@ -70,6 +72,11 @@ createRoot(element).render(
     {missed ? (
       <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
         <MissedPreview name={missed} />
+      </ClockProvider>
+    ) : null}
+    {model ? (
+      <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
+        <ModelSwitchPreview name={model} />
       </ClockProvider>
     ) : null}
     {message ? (

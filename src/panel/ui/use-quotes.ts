@@ -4,6 +4,7 @@ import {
   quoteContent,
   quotedCommentFits,
   textContent,
+  type AskedDecision,
   type QuotedPassage,
   type useConversation,
 } from "../../conversation"
@@ -15,6 +16,7 @@ type Viewed =
 export function useQuotes(
   chat: ReturnType<typeof useConversation>,
   focusComposer: () => void,
+  asked: AskedDecision | undefined,
 ) {
   const [viewed, setViewed] = React.useState<Viewed | null>(null)
   const active = chat.active.id
@@ -28,12 +30,14 @@ export function useQuotes(
 
   const sayRef = React.useRef(chat.sayBesideDraft)
   sayRef.current = chat.sayBesideDraft
+  const askedRef = React.useRef(asked)
+  askedRef.current = asked
   const reply = React.useCallback(
     ({ quote, comment }: QuotedPassage) => {
-      const isTaken = sayRef.current([
-        ...quoteContent([{ quote, comment: "" }]),
-        ...textContent(comment),
-      ])
+      const isTaken = sayRef.current(
+        [...quoteContent([{ quote, comment: "" }]), ...textContent(comment)],
+        askedRef.current,
+      )
       if (!isTaken) return "not-sent"
       focusComposer()
       return null

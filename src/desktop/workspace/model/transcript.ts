@@ -216,6 +216,7 @@ export interface TurnMessage {
   readonly press?: ViewPress
   readonly views?: readonly AgentView[]
   readonly personWords?: readonly PersonWords[]
+  readonly sentWhileAsked?: string
   readonly answered?: MessageAnswered
   readonly threadAsk?: ThreadAskTurn
   readonly working?: true

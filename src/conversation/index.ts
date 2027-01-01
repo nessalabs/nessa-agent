@@ -12,6 +12,7 @@ export {
   UNNAMED_PERSON,
 } from "./model"
 export { ConversationNotification } from "./ui/conversation-notification"
+export { PendingModelSwitch } from "./ui/pending-model-switch"
 export { OpenCards } from "./ui/open-cards"
 export { ConversationList } from "./ui/conversation-list"
 export { commandErrorCleared } from "./adapters/store/history"
@@ -33,6 +34,7 @@ export type { AnsweredAsk } from "./model/answered-ask"
 export {
   expectedAnswer,
   messageAnswer,
+  type AskedDecision,
   type MessageAnswered,
 } from "./model/message-answer"
 export { letterAt, optionLetter, optionNamed } from "./model/option-letter"
@@ -251,6 +253,7 @@ export {
 
 export { keepsWorking } from "./application/queries/keeps-working"
 export { takesAccessPick } from "./application/queries/access-pick"
+export { pendingSwitch, shownModel, takesImages } from "./model/model-pick"
 export { shownAccess } from "./model/held-access"
 export { waitsForAnswer } from "./application/queries/waits-for-answer"
 export { ANSWER_HINT, AskCard } from "./ui/ask-card"

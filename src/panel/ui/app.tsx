@@ -40,6 +40,10 @@ import {
   AGENT_HUES,
   ConversationNotification,
   PermissionQuestion,
+  PendingModelSwitch,
+  pendingSwitch,
+  shownModel,
+  takesImages,
   keepsWorking,
   shownAccess,
   takesAccessPick,
@@ -108,7 +112,7 @@ import { useHostDrop } from "./use-host-drop"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 
 import { approvalLabel, ComposerTray } from "./composer-tray"
-import { agentMark, ComposerModelPicker } from "./composer-model-picker"
+import { agentMark, ComposerModelPicker, modelName } from "./composer-model-picker"
 import { useBindCatalogFallback, useConversationChoices } from "./use-agent-choices"
 import { AttachmentDropZone } from "./attachment-drop-zone"
 import { AttachmentNotices, AttachmentReadingStatus } from "./attachment-notices"
@@ -192,13 +196,13 @@ export function App({
     setSelection: chat.setSelection,
   })
   const selection = chat.active.selection
-  const modelValue = chat.active.remote
-    ? { agent: chat.active.remote.agent, model: chat.active.remote.model }
-    : selection
-      ? { agent: selection.agent, model: selection.model }
-      : !chat.active.serverConversationId && selectedAgent && selectedModel
-        ? { agent: selectedAgent.agent, model: selectedModel.modelId }
-        : undefined
+  const shown = shownModel(chat.active)
+  const modelValue = shown
+    ? { agent: shown.agent, model: shown.modelId }
+    : !chat.active.serverConversationId && selectedAgent && selectedModel
+      ? { agent: selectedAgent.agent, model: selectedModel.modelId }
+      : undefined
+  const switching = pendingSwitch(chat.active)
   const selectedApprovalMode =
     selection &&
     selection.agent === selectedAgent?.agent &&
@@ -307,7 +311,7 @@ export function App({
     isComposerDrawn: drawn,
     focusComposer,
   })
-  const quotes = useQuotes(chat, focusComposer)
+  const quotes = useQuotes(chat, focusComposer, asked)
   const closeSheets = () => {
     closePaste()
     quotes.close()
@@ -459,9 +463,18 @@ export function App({
     [],
   )
 
+  const takeBackRef = React.useRef(chat.takeBack)
+  takeBackRef.current = chat.takeBack
+  const activeId = chat.active.id
+  const handleTakeBack = React.useCallback(
+    (turnId: string) => void takeBackRef.current(activeId, turnId),
+    [activeId],
+  )
+
   const generating = chat.active.phase !== "idle"
   const asking = permissions.total > 0 || ownerAsk?.access !== undefined
-  const agent = modelValue ? agentMark(modelValue.agent).name : "the agent"
+  const runningAgent = chat.active.remote?.agent ?? modelValue?.agent
+  const agent = runningAgent ? agentMark(runningAgent).name : "the agent"
 
   const conversationTabs: ChatTabItem[] = chat.conversations.map((item) => ({
     id: item.id,
@@ -662,6 +675,7 @@ export function App({
                     canSignInToProvider={canSignInToProvider}
                     onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
                     onSendAgain={handleSendAgain}
+                    onTakeBack={handleTakeBack}
                     agentName={agent}
                     ownerAsked={ownerAsk !== undefined}
                   />
@@ -770,7 +784,7 @@ export function App({
                   canChoosePaths={canChoosePaths}
                   refusal={attachments.refusal}
                   files={attachments.files}
-                  imageInput={chat.active.remote?.capabilities.imageInput}
+                  imageInput={takesImages(chat.active)}
                   onRetryUploads={(files) => files.forEach(uploads.retry)}
                   onChooseFiles={attachments.chooseFiles}
                   onDismissRefusal={attachments.clearRefusal}
@@ -796,6 +810,20 @@ export function App({
                       gatewayAvailable={chat.gatewayAvailable}
                     />
                   )}
+                  {switching && choices ? (
+                    <PendingModelSwitch
+                      from={{
+                        agent: switching.from.agent,
+                        modelName:
+                          chat.active.remote?.runtime?.modelName ??
+                          modelName(choices.catalog, switching.from),
+                      }}
+                      to={{
+                        agent: switching.to.agent,
+                        modelName: modelName(choices.catalog, switching.to),
+                      }}
+                    />
+                  ) : null}
                 </>
               }
             />
@@ -951,10 +979,12 @@ export function App({
                   <ComposerModelPicker
                     catalog={choices.catalog}
                     value={modelValue}
-                    valueName={chat.active.remote?.runtime?.modelName}
-                    onChoose={({ agent, model }) =>
-                      showConversation(() => chat.chooseModel(agent, model))
+                    valueName={
+                      chat.active.stagedModel
+                        ? undefined
+                        : chat.active.remote?.runtime?.modelName
                     }
+                    onChoose={({ agent, model }) => chat.chooseModel(agent, model)}
                   />
                 ) : null}
                 {answersHere && contentText(chat.active.draft).trim() ? (

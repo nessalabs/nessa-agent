@@ -148,6 +148,7 @@ fn settled_view(conversation: &str) -> SessionView {
             plan: None,
             views: None,
             press: None,
+            answered: None,
         }],
         pending: Vec::new(),
         earlier: false,

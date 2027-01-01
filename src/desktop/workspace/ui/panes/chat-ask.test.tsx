@@ -484,6 +484,17 @@ it("[WINASK-007|test|one-card-for-the-answer] any message that answers is the ca
   )
 })
 
+it("[WINASK-007|test|one-answer-for-a-decision] a message after words that may be the answer is not the card", async () => {
+  const { store } = await shown({ ask })
+  for (const text of ["hold", "After lunch"])
+    await act(async () => {
+      await store.dispatch(sendMessage({ sessionId: "c", text, initiator: "person" }))
+    })
+  await wait()
+  expect(answerRow()).toBeNull()
+  expect(host.textContent).toContain("After lunch")
+})
+
 it("[WINASK-007|test|stays-a-message] a button pressed in an agent's view is no answer", async () => {
   const { store } = await shown({ ask })
   await act(async () => {

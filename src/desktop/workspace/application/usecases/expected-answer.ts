@@ -7,7 +7,7 @@ export function withExpectedAnswer(
   sessionId: string,
   message: TurnMessage,
 ): TurnMessage {
-  const { answered: _, ...row } = message
+  const { answered: _, sentWhileAsked: _asked, ...row } = message
   const ask = sessionOf(state, sessionId)?.ask
   if (
     !ask ||
@@ -24,11 +24,11 @@ export function withExpectedAnswer(
     (each) =>
       each.role === "user" &&
       each.id !== row.id &&
-      each.answered?.askId === ask.askId &&
+      (each.sentWhileAsked ?? each.answered?.askId) === ask.askId &&
       each.delivery?.state !== "failed",
   )
   const answered = isAnswered
     ? undefined
     : expectedAnswer(askedDecision(ask), textContent(messageText(row)), [])
-  return answered ? { ...row, answered } : row
+  return { ...row, sentWhileAsked: ask.askId, ...(answered ? { answered } : {}) }
 }

@@ -84,5 +84,8 @@ describe("the answer a message is expected to be", () => {
     expect(next({ ...answer, answered: { ...answer.answered, askId: "other" } })).toEqual(
       asked,
     )
+    const unsure = { ...answer, answered: undefined, sentWhileAsked: asked }
+    expect(next(unsure)).toBeUndefined()
+    expect(next({ ...unsure, receipt: "failed" })).toEqual(asked)
   })
 })

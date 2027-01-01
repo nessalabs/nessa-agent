@@ -60,6 +60,27 @@ describe("local submission evidence", () => {
     })
     expect(plain.conversations[0]!.turns[0]).not.toHaveProperty("answered")
   })
+  it("[PANELASK-019|test|one-answer-for-a-decision] words that may be the answer, or wait for another model, keep the next message from being drawn as the answer", () => {
+    const asked = { askId: "0".repeat(32), question: "Ship?", options: ["Ship"] }
+    const unsure = { ...identity, content: textContent("ship"), asked }
+    const held = {
+      ...unsure,
+      content: textContent("Ship"),
+      model: { selection: { agent: "claude", modelId: "next" } },
+    }
+    for (const first of [unsure, held]) {
+      const both = beginSend(beginSend(emptyLocalTabs(), first), {
+        ...identity,
+        executionId: "second",
+        actionId: "second-action",
+        content: textContent("After lunch"),
+        asked,
+      })
+      expect(both.conversations[0]!.turns).toHaveLength(2)
+      for (const turn of both.conversations[0]!.turns)
+        expect(turn).not.toHaveProperty("answered")
+    }
+  })
   it("preserves exact content and permits a second queued draft", () => {
     const content = textContent("  code\n ")
     const pending = beginSend(emptyLocalTabs(), { ...identity, content })
@@ -137,12 +158,12 @@ describe("openConversation / closeConversation", () => {
       },
       selection,
     )
+    expect(next.conversations).toHaveLength(1)
     expect(next.conversations[0]).toMatchObject({
       serverConversationId: "saved-id",
       draft,
+      stagedModel: { agent: "claude", modelId: "claude-sonnet-5" },
     })
-    expect(next.conversations[1]).toMatchObject({ id: "c1", selection })
-    expect(next.activeId).toBe("c1")
   })
 
   it("keeps an unsent draft when its model changes", () => {
@@ -158,7 +179,7 @@ describe("openConversation / closeConversation", () => {
     expect(next.activeId).toBe("c0")
   })
 
-  it("opens another tab once a turn has started, even before a server identity arrives", () => {
+  it("holds a pick for the next message once a turn has started, even before a server identity arrives", () => {
     const pending = beginSend(emptyLocalTabs(), {
       ...identity,
       content: textContent("Already sending"),
@@ -170,8 +191,12 @@ describe("openConversation / closeConversation", () => {
     }
     const next = chooseModel(pending, selection)
     expect(next.conversations[0]?.turns).toHaveLength(1)
+    expect(next.conversations).toHaveLength(1)
     expect(next.conversations[0]?.selection).toBeUndefined()
-    expect(next.conversations[1]?.selection).toEqual(selection)
+    expect(next.conversations[0]?.stagedModel).toEqual({
+      agent: "codex",
+      modelId: "gpt-6-astra",
+    })
   })
 
   it("never empties the tabs", () => {
