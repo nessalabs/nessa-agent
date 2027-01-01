@@ -138,7 +138,7 @@ h3.services-summary {
   outline-offset: 1px;
 }
 
-.service-mark {
+.service-status-mark {
   width: 7px;
   height: 7px;
   box-sizing: border-box;
@@ -150,15 +150,15 @@ h3.services-summary {
     opacity var(--desktop-base) ease;
 }
 
-.service-mark[data-mark="waiting"] {
+.service-status-mark[data-mark="waiting"] {
   background: var(--desktop-faint);
 }
 
-.service-mark[data-mark="bad"] {
+.service-status-mark[data-mark="bad"] {
   background: var(--destructive);
 }
 
-.service-mark[data-mark="off"] {
+.service-status-mark[data-mark="off"] {
   border: 1.5px solid var(--desktop-faint);
   background: none;
 }

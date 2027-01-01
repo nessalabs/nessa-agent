@@ -2,7 +2,7 @@ use crate::part::{on_the_wire, ROOM_FOR_THE_REST};
 use crate::{Database, Engine, Found, MAX_ANSWER_BYTES, MOST_DATABASES};
 use nessa_databases_core::{addresses, is_env, is_named_as_sqlite, Address, Known, SQLITE_START};
 use nessa_databases_talk::{is_a_name, MAX_SOURCE_CHARS};
-use nessa_folder_reader::{files, text};
+use nessa_folder_reader::{files, is_among_nessas_own, text};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Read;
@@ -76,6 +76,9 @@ pub(crate) fn open(folder: &Path, source: &str) -> Option<(Database, Source)> {
         return None;
     }
     if is_env(path.rsplit('/').next()?) {
+        if is_among_nessas_own(folder, path) {
+            return None;
+        }
         let (_, address) = env_file(folder, path)
             .into_iter()
             .find(|(name, _)| Some(name.as_str()) == variable)?;
@@ -149,6 +152,9 @@ fn inside(folder: &Path, path: &str) -> Option<PathBuf> {
     let parts: Vec<_> = Path::new(path).components().collect();
     let is_plain = |part: &Component<'_>| matches!(part, Component::Normal(_));
     if parts.is_empty() || parts.len() > DEEP + 1 || !parts.iter().all(is_plain) {
+        return None;
+    }
+    if is_among_nessas_own(folder, path) {
         return None;
     }
     let mut at = folder.to_path_buf();

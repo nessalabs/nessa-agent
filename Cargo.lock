@@ -7403,6 +7403,7 @@ dependencies = [
  "nessa-docs-core",
  "nessa-enterprise",
  "nessa-eval-control",
+ "nessa-folder-reader",
  "nessa-found-servers",
  "nessa-found-servers-talk",
  "nessa-gateway",

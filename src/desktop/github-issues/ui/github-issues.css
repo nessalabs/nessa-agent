@@ -335,14 +335,9 @@
 
 .gh-buckets {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
   padding: 2px 0;
-}
-
-.gh-buckets::-webkit-scrollbar {
-  display: none;
 }
 
 .gh-bk {

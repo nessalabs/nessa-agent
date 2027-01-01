@@ -13,7 +13,7 @@ function FoundRow({ server }: { server: FoundServer }) {
   return (
     <li className="service" data-found={port}>
       <div className="service-row service-found">
-        <span className="service-mark" data-mark="on" aria-hidden="true" />
+        <span className="service-status-mark" data-mark="on" aria-hidden="true" />
         <span className="service-words">
           <span className="service-name" title={program}>
             {program}

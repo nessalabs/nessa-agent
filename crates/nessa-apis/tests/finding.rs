@@ -55,6 +55,9 @@ fn spec_apitest_002_files_in_folders() {
         ("a/x.txt", "GET /no"),
         ("node_modules/p/x.http", "GET /no"),
         (".git/x.http", "GET /no"),
+        ("kept/auth/secrets.sqlite3", ""),
+        ("kept/conversations/x.http", "GET /no"),
+        ("kept/x.http", "GET /no"),
     ]);
     assert_eq!(addresses(folder.path()), ["/1", "/2", "/3", "/4"]);
     let found = list(folder.path());

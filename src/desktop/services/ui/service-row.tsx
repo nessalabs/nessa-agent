@@ -49,7 +49,7 @@ export function ServiceRow({
           onClick={() => onOpen(!isOpen)}
         >
           <span
-            className="service-mark"
+            className="service-status-mark"
             data-mark={act === undefined ? markOf(service) : "waiting"}
             aria-hidden="true"
           />
