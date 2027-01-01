@@ -310,9 +310,10 @@ const found: readonly DefinitionFound[] = [
 ]
 
 const manyFound: readonly DefinitionFound[] = Array.from({ length: 36 }, (_, at) => ({
-  id: `claude/skill/found-${at + 1}`,
+  id: `${at < 24 ? "shared" : "claude"}/skill/found-${at + 1}`,
   kind: "skill",
-  source: "claude",
+  source: at < 24 ? "shared" : "claude",
+  ...(at < 24 ? { origin: at < 16 ? "cloudflare/skills" : "clerk/skills" } : {}),
   ready: {
     name: at === 0 ? "a".repeat(64) : `found-${at + 1}`,
     description: `Use when part ${at + 1} of the work needs a second look. ${"It goes through every step and says what is missing. ".repeat(6)}`,

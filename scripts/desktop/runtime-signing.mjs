@@ -7,19 +7,11 @@ export function signingIdentity(value) {
   return !identity || identity === "-" ? undefined : identity
 }
 
-export function signingArguments(
-  path,
-  { identity, development, entitlements, hardened } = {},
-) {
+export function signingArguments(path, { identity, development, entitlements } = {}) {
   const real = signingIdentity(identity)
   const args = real
     ? ["--force", "--sign", real, "--timestamp", "--options", "runtime"]
-    : [
-        "--force",
-        "--sign",
-        signingIdentity(development) ?? "-",
-        ...(hardened ? ["--options", "runtime"] : []),
-      ]
+    : ["--force", "--sign", signingIdentity(development) ?? "-"]
   if (entitlements) args.push("--entitlements", entitlements)
   args.push(path)
   return args

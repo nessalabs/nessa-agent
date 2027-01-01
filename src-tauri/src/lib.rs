@@ -69,6 +69,11 @@ use std::time::Duration;
 
 use tauri::{Manager, WindowEvent};
 
+#[cfg(target_os = "macos")]
+pub fn run_if_asked_for_messages() -> Option<std::process::ExitCode> {
+    permission_grant::infrastructure::run_if_asked_for_messages()
+}
+
 pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
     host_log::install(startup_log_directory().as_deref());
     log_process_started();

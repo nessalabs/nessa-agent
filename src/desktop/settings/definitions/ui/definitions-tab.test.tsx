@@ -242,6 +242,27 @@ it("spec_defspage_007_skills_and_agents_have_their_own_page_and_a_search_narrows
   expect(document.querySelector("[data-found*='/skill/']")).toBeNull()
 })
 
+it("spec_defspage_012_a_group_is_added_on_its_own", async () => {
+  await open("many")
+  await press("38 skills on this computer")
+  const groups = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-publisher]")].map((group) => [
+      group.dataset.publisher,
+      group.querySelectorAll("[data-found]").length,
+    ])
+  const before = [
+    ["Clerk", 8],
+    ["Cloudflare", 16],
+    ["Others", 14],
+  ]
+  expect(groups()).toEqual(before)
+  await press("Add all 8 from Clerk")
+  expect(groups()).toEqual(before.slice(1))
+  await press("Agents and skills")
+  await press("2 agents on this computer")
+  expect(shows("Others")).toBe(false)
+})
+
 it("spec_defspage_008_giving_a_skill_makes_a_version_that_is_in_use_at_once", async () => {
   const real = definitionsFixture("some")
   await open("some", real)
