@@ -5,6 +5,7 @@ const line = (number: number, copy: string | null = null): PageCard => ({
   number,
   at: null,
   marks: [],
+  textSize: 14,
   face: {
     kind: "line",
     text: "Here",
@@ -45,6 +46,7 @@ function bench(now: PageCard | null = null) {
     takeKeys: vi.fn(async () => true),
     reply: vi.fn(async () => {}),
     holdKeys: vi.fn(async (): Promise<string | null> => "control-option"),
+    resizeText: vi.fn(async () => {}),
   }
   return { host, waiting, page: cardPage(host) }
 }
@@ -135,4 +137,20 @@ it("[ONSCREEN-022|test|keys-to-hold] a card that asks says which keys to hold, a
     expect(page.snapshot().holdKeys).toBe(signs)
   }
   expect(host.holdKeys).toHaveBeenCalledTimes(3)
+})
+
+it("[ONSCREEN-047|test|a-press-asks-for-the-next] a press on Aa asks for the next size, and the card shows what it is told", async () => {
+  const { host, page } = bench()
+  page.resizeText()
+  expect(host.resizeText).not.toHaveBeenCalled()
+  page.draw(line(1))
+  page.resizeText()
+  expect(host.resizeText).toHaveBeenLastCalledWith(16)
+  expect(page.snapshot().card?.textSize).toBe(14)
+  page.draw({ ...line(1), textSize: 28 })
+  page.resizeText()
+  expect(host.resizeText).toHaveBeenLastCalledWith(13)
+  page.draw(null)
+  page.resizeText()
+  expect(host.resizeText).toHaveBeenCalledTimes(2)
 })

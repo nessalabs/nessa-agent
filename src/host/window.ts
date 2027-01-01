@@ -908,6 +908,15 @@ export function askNotSent(): Promise<void> {
   return invokeHost("ask_not_sent")
 }
 
+export async function readCardTextSize(): Promise<number | null> {
+  if (!inTauri) return null
+  return invokeHost("card_text_size")
+}
+
+export function setCardTextSize(size: number): Promise<void> {
+  return invokeHost("set_card_text_size", { size })
+}
+
 export async function readAskKeys(): Promise<string | null> {
   if (!inTauri) return null
   return invokeHost("ask_keys")

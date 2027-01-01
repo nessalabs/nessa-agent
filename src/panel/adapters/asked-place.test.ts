@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest"
 import type { ScreenAsk, ScreenField } from "@nessa/client/internal"
 import type { Drawn, ScreenCard } from "../application/screen-card"
 import type { OnScreen, Spot } from "../model/card"
-import { readWritten, type Mark } from "../../sketch"
+import { readWritten, type Mark, type TextChange } from "../../sketch"
 import {
   askedPlace,
   type ClickAnswer,
@@ -82,6 +82,7 @@ const host = () =>
     type: vi.fn(async () => ({ outcome: "typed" as const, field })),
     click: vi.fn(async (): Promise<ClickAnswer> => ({ ...clickedNow, found })),
     clickEnded: vi.fn(async (): Promise<ClickEnd> => clickedNow),
+    resizeText: vi.fn(async (_: TextChange) => {}),
   }) satisfies ScreenHost
 
 const held = { app: "Mail", near: { x: 4, y: 5 }, chat: "chat", isPictured: true }
@@ -695,6 +696,29 @@ it("[ONSCREEN-040|test|told-what-it-missed] the chat's next message names the li
     long.slice(0, 120),
     "jump",
   ])
+})
+
+it("[ONSCREEN-048|test|asked-once] a change of the text size is made once, before the card shows, and the agent hears when it failed", async () => {
+  current = fakeClient().client
+  const shown = card()
+  const mac = host()
+  const place = askedPlace(session, mac, shown, keep)
+  await place.begin(3, "turn", held)
+  place.wrote("turn", block("turn:0", "text larger\n", false))
+  place.wrote("turn", block("turn:0", "text larger\nsay Is", false))
+  place.wrote("turn", block("turn:0", "text larger\nsay Is this better?"))
+  await vi.waitFor(() => expect(shown.wrote).toHaveBeenCalledTimes(1))
+  expect(mac.resizeText).toHaveBeenCalledExactlyOnceWith("larger")
+  expect(mac.resizeText).toHaveBeenCalledBefore(shown.wrote)
+
+  mac.resizeText.mockRejectedValueOnce(new Error("no room"))
+  place.wrote("turn", block("turn:1", "text 28\n", false))
+  place.wrote("turn", block("turn:1", "text 28\nsay There."))
+  await vi.waitFor(() => expect(shown.wrote).toHaveBeenCalledTimes(2))
+  expect(mac.resizeText).toHaveBeenLastCalledWith(28)
+  await new Promise((done) => setTimeout(done))
+  const { missed } = await place.begin(3, "next", held)
+  expect(missed).toEqual(["The size of the words on their cards stayed as it was."])
 })
 
 it("[ONSCREEN-041|test|end-waits-for-the-words] the end of a turn waits for the words that are still on their way", async () => {

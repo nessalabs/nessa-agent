@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from "react"
 import { MiniView, MiniViewAction } from "@nessa-ui/react/mini-view"
 import { Check, X } from "lucide-react"
 
@@ -8,6 +15,7 @@ import type {
   CardPageShown,
   PageCard,
 } from "../application/card-page"
+import { textSizeAt, textStepOf } from "../../sketch"
 import { CardChoices } from "./choices"
 import { CardClick } from "./click"
 import { CardDrawing } from "./drawing"
@@ -35,6 +43,8 @@ function valueUnder(at: CardPageShown["mouse"]): string | null {
 
 const FAR = 40
 const GLIDE_MS = 320
+const ROOM = 96
+const HOLDS = 32
 const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
 const isEmpty = (face: Extract<CardFace, { kind: "line" }>): boolean =>
@@ -45,8 +55,74 @@ const sizeOf = ({ offsetWidth, offsetHeight }: HTMLElement) => ({
   height: offsetHeight,
 })
 
+function setTextSize(points: number, card: HTMLElement | null): void {
+  const root = document.documentElement
+  let step = textStepOf(points)
+  root.style.fontSize = `${textSizeAt(step).size}px`
+  while (card && step > 0 && card.offsetHeight > screen.availHeight - ROOM) {
+    step -= 1
+    root.style.fontSize = `${textSizeAt(step).size}px`
+  }
+}
+
+function TextSize({
+  textSize,
+  mouse,
+  isLeft,
+  isAbove,
+  onPress,
+}: {
+  textSize: number
+  mouse: CardPageShown["mouse"]
+  isLeft: boolean
+  isAbove: boolean
+  onPress: () => void
+}) {
+  const button = useRef<HTMLButtonElement>(null)
+  const [held, setHeld] = useState<CSSProperties | null>(null)
+  useEffect(() => {
+    const box = button.current?.getBoundingClientRect()
+    const isNear =
+      mouse &&
+      box &&
+      Math.hypot(
+        mouse.x - (box.left + box.right) / 2,
+        mouse.y - (box.top + box.bottom) / 2,
+      ) < HOLDS
+    if (!isNear) setHeld(null)
+  }, [mouse])
+  const hold = ({ offsetLeft, offsetTop, offsetWidth, offsetHeight }: HTMLElement) => {
+    const card = button.current?.parentElement
+    if (!card || !mouse) return
+    setHeld({
+      ...(isLeft
+        ? { left: "auto", right: card.offsetWidth - offsetLeft - offsetWidth }
+        : { left: offsetLeft, right: "auto" }),
+      ...(isAbove
+        ? { top: "auto", bottom: card.offsetHeight - offsetTop - offsetHeight }
+        : { top: offsetTop }),
+    })
+  }
+  return (
+    <button
+      ref={button}
+      type="button"
+      aria-label={`Text size, ${textSizeAt(textStepOf(textSize)).name}`}
+      className="screen-card-tool screen-card-text-size"
+      data-left={isLeft || undefined}
+      style={held ?? {}}
+      onClick={({ currentTarget }) => {
+        hold(currentTarget)
+        onPress()
+      }}
+    >
+      Aa
+    </button>
+  )
+}
+
 function Shown({
-  card: { number, at, marks, face },
+  card: { number, at, marks, textSize, face },
   shown: { place, mouse, isLeaving, copied, holdKeys },
   page,
 }: {
@@ -59,32 +135,36 @@ function Shown({
   const isBare = face.kind === "line" && isEmpty(face)
   useLayoutEffect(() => {
     const element = view.current
-    const measure = () =>
+    const measure = () => {
+      setTextSize(textSize, element)
       page.measured(number, {
         card: element ? sizeOf(element) : { width: 0, height: 0 },
         labels: labels.current.map((label) => label && sizeOf(label)),
       })
+    }
     measure()
     if (!element) return
     const sizes = new ResizeObserver(measure)
     sizes.observe(element)
     return () => sizes.disconnect()
-  }, [page, number, marks, at, isBare])
+  }, [page, number, marks, at, textSize, isBare])
 
   const { corner = { x: 0, y: 0 }, isLeft = false, isAbove = false } = place ?? {}
-  const stood = useRef<typeof corner | null>(null)
+  const stood = useRef<{ corner: typeof corner; textSize: number } | null>(null)
   useLayoutEffect(() => {
     if (!place || isBare) return
     const from = stood.current
-    stood.current = place.corner
+    stood.current = { corner: place.corner, textSize }
+    if (from?.textSize !== textSize) return
     const { x, y } = place.corner
-    if (!from || Math.hypot(from.x - x, from.y - y) < FAR) return
+    const by = { x: from.corner.x - x, y: from.corner.y - y }
+    if (Math.hypot(by.x, by.y) < FAR) return
     const glide = view.current?.animate(
-      [{ translate: `${from.x - x}px ${from.y - y}px` }, { translate: "0 0" }],
+      [{ translate: `${by.x}px ${by.y}px` }, { translate: "0 0" }],
       { duration: isStill() ? 0 : GLIDE_MS, easing: "cubic-bezier(0.77, 0, 0.175, 1)" },
     )
     return () => glide?.cancel()
-  }, [place, isBare])
+  }, [place, textSize, isBare])
   return (
     <div data-in={(place !== null && !isLeaving) || undefined} className="screen-card-in">
       <Marks
@@ -120,10 +200,17 @@ function Shown({
             onReply={(words) => page.reply(number, words)}
             onClose={() => page.close(number)}
           />
+          <TextSize
+            textSize={textSize}
+            mouse={mouse}
+            isLeft={isLeft}
+            isAbove={isAbove}
+            onPress={page.resizeText}
+          />
           <button
             type="button"
             aria-label="Close"
-            className="screen-card-close"
+            className="screen-card-tool screen-card-close"
             data-left={isLeft || undefined}
             onClick={() =>
               face.kind === "click" ? page.click(number, false) : page.close(number)

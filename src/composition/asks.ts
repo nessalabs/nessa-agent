@@ -18,9 +18,12 @@ import {
   screenOver,
   screenClick,
   screenClickEnded,
+  readCardTextSize,
+  setCardTextSize,
   screenRead,
   screenType,
 } from "../host"
+import { changedTextSize } from "../sketch"
 import { askChat } from "../panel/adapters/ask-chat"
 import { askedPlace, type AskedPlace } from "../panel/adapters/asked-place"
 import { cardAsks } from "../panel/adapters/card-asks"
@@ -148,6 +151,10 @@ export function startAsks(
       type: screenType,
       click: screenClick,
       clickEnded: screenClickEnded,
+      resizeText: async (change) => {
+        const size = (await readCardTextSize()) ?? 0
+        await setCardTextSize(changedTextSize(size, change).size)
+      },
     },
     card,
     async (chat, bytes) => {

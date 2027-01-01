@@ -15,6 +15,7 @@ import {
   pickOnCard,
   guessOnCard,
   readAskKeys,
+  setCardTextSize,
   replyOnCard,
   stepOnCard,
   takeKeysOnCard,
@@ -36,6 +37,7 @@ const page = cardPage({
   takeKeys: takeKeysOnCard,
   reply: replyOnCard,
   holdKeys: readAskKeys,
+  resizeText: setCardTextSize,
 })
 
 const container = document.getElementById("root")

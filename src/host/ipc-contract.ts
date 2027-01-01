@@ -268,6 +268,8 @@ export interface HostCommands {
   call_pill_drag: { args: undefined; result: void; role: "nessa" }
   ask_keys: { args: undefined; result: string | null; role: "nessa" }
   set_ask_keys: { args: { keys: string }; result: void; role: "nessa" }
+  card_text_size: { args: undefined; result: number; role: "both" }
+  set_card_text_size: { args: { size: number }; result: void; role: "both" }
   ask_said: { args: { id: number; words: string }; result: boolean; role: "panel" }
   ask_bar_done: { args: undefined; result: void; role: "panel" }
   ask_next: { args: undefined; result: HostAsk | null; role: "panel" }
@@ -476,7 +478,9 @@ export interface HostClickCount {
 
 export type HostDrawn = "shown" | "moved" | "on_panel"
 
-export type HostCard = CardWith<HostClickFace & { readonly count: HostClickCount }>
+export type HostCard = CardWith<HostClickFace & { readonly count: HostClickCount }> & {
+  readonly textSize: number
+}
 export type HostCardGiven = CardWith<HostClickFace>
 
 interface CardWith<Click> {

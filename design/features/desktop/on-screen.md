@@ -182,6 +182,8 @@ point 400,620
 - `choice` is one of up to five answers, with what it means after a `|`. Pressed
   once the turn is over, its words are the person's next message.
 - `sign`, `stop` and `from` make a station sign of up to four rows.
+- `text larger`, `text smaller` or a size from 13 to 28 changes how large the words on
+  cards are, from then on. It draws nothing itself.
 - Spots are those of the newest picture, 0 to 1000 each way. The block has no number
   of its own for the picture: a line shows by the one that is there as it arrives.
 - A line that can't be read, or is one too many, is skipped, and so is a spot
@@ -210,6 +212,13 @@ ready-made too: words to copy, choices, a drawing, a guess, a station sign, an
 answer to say or type, and a yes or no to a click. The host puts the card on the screen. So spacing,
 buttons, closing and leaving are done once.
 
+- The words are 14 points. The person can have 13, 14, 16, 19, 23 or 28: with "Aa",
+  which shows under the cross while the mouse is on the card, with the slider in
+  Settings under Appearance, or by asking. It is one setting for all cards. Everything
+  on a card grows with its words, and so do the labels of marks; Nessa's pointer and the lines stay
+  as they are. A card too tall for the screen takes the largest size that fits, for that card only.
+- A card that shows in Nessa Panel takes a change from Settings with the next card,
+  since Settings is in the other app.
 - A line is up to 280 characters. It may point at a spot, and it may carry
   words to copy, for when Nessa can't type. Its line breaks become spaces, so
   that the card always fits the screen. For the same reason, what a choice means
@@ -680,6 +689,11 @@ so that the owner can see later why something was clicked.
 - **ONSCREEN-044**: Asked for a drawing, the agent draws it on the screen while it writes.
   Required scenarios: drawn-while-written
 - **ONSCREEN-045** [test]: A written choice counts once, only after its turn is over, and is the person's next message with the field of that turn.
+- **ONSCREEN-046** [test]: The words on a card have the one size the person chose, 14 points until then, and a card that shows takes a new size at once. It is kept where Nessa and Nessa Panel both read it.
+- **ONSCREEN-047** [test]: Each press on "Aa" is one size up, and after the largest it starts over. The button stays under the mouse while it is pressed again.
+- **ONSCREEN-048** [test]: Asked for larger or smaller words, the agent changes them with one written line. It counts once, and the agent hears if it failed.
+- **ONSCREEN-049**: The person changes how large the words on a card are on the card, in Settings, or by asking.
+  Required scenarios: text-size
 
 ## Plan
 
@@ -722,6 +736,9 @@ that step's pull request, so that no rule is on main without its check.
   written. Before it counts as done, it is tried on a Mac with Codex and with Claude: the
   first line shows before the answer is finished, the pen starts at the mouse, a
   drawing lands where the picture had it, and a small request brings no list of steps.
+
+- [ ] `text size` ONSCREEN-046 to 049: one setting and three ways to change it. Before it
+  counts as done, "Aa" is pressed through all sizes on a Mac, with a card on either side of its spot.
 
 ## Adversarial review
 

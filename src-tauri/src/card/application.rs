@@ -159,6 +159,8 @@ pub struct Card {
     pub at: Option<Point>,
     pub marks: Vec<Mark>,
     pub face: Face,
+    #[serde(default, rename = "textSize", skip_deserializing)]
+    pub text_size: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -200,6 +202,7 @@ pub struct Sizes {
 
 pub trait Surface: Send + Sync {
     fn screens(&self) -> Vec<Screen>;
+    fn text_size(&self) -> u32;
     fn mouse(&self) -> Option<Point>;
     fn is_pressed(&self) -> bool;
     fn pictured(&self, turn: &str) -> Vec<Sight>;
@@ -271,6 +274,8 @@ impl Cards {
             .card
             .as_ref()
             .is_some_and(|shown| shown.number == card.number);
+        let shown = desk.card.as_ref().filter(|_| is_same);
+        card.text_size = shown.map_or_else(|| self.surface.text_size(), |shown| shown.text_size);
         if let Face::Click { counts, count, .. } = &mut card.face {
             *count = match &desk.card {
                 Some(Card {
@@ -328,6 +333,13 @@ impl Cards {
         let number = card.number;
         self.surface.tell_panel(Told::MovedOn { number });
         drawn
+    }
+
+    pub fn resize_text(&self, size: u32) {
+        if let Some(card) = &mut self.desk().card {
+            card.text_size = size;
+            self.surface.draw(Some(card));
+        }
     }
 
     pub fn shown(&self) -> Option<Card> {

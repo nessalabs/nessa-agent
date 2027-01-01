@@ -1,18 +1,49 @@
-use tauri::{State, WebviewWindow};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use super::wire::{AreaWire, PlaceWire};
 use super::CARD_WINDOW;
 use crate::ask::infrastructure::AskDeps;
 use crate::card::application::{Card, Drawn, Sizes, StepTo};
 use crate::card::domain::Point;
+use crate::composition::ShellDeps;
+use crate::desktop_window::{only, only_desktop};
 use crate::panel::MAIN_WINDOW;
 
-fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
-    if window.label() == label {
-        Ok(())
-    } else {
-        Err(format!("only the {label} window may call this"))
+fn only_ours(window: &WebviewWindow) -> Result<(), String> {
+    only(window, MAIN_WINDOW)
+        .or_else(|_| only(window, CARD_WINDOW))
+        .or_else(|_| only_desktop(window))
+}
+
+#[tauri::command]
+pub(crate) fn card_text_size(
+    window: WebviewWindow,
+    shell: State<'_, ShellDeps>,
+) -> Result<u32, String> {
+    only_ours(&window)?;
+    let panel = shell
+        .settings
+        .load_panel()
+        .map_err(|error| error.to_string())?;
+    Ok(panel.card_text_size)
+}
+
+#[tauri::command(async)]
+pub(crate) fn set_card_text_size(
+    window: WebviewWindow,
+    app: AppHandle,
+    shell: State<'_, ShellDeps>,
+    size: u32,
+) -> Result<(), String> {
+    only_ours(&window)?;
+    shell
+        .settings
+        .update(&mut |settings| settings.panel.card_text_size = size)
+        .map_err(|error| error.to_string())?;
+    if let Some(ask) = app.try_state::<AskDeps>() {
+        ask.cards.resize_text(size);
     }
+    Ok(())
 }
 
 #[tauri::command]

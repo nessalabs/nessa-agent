@@ -1,3 +1,4 @@
+import { nextTextSize } from "../../sketch"
 import type { HostDrawing, HostMark, HostTrips } from "../../host"
 
 export type Point = HostMark["from"]
@@ -71,6 +72,7 @@ export interface PageCard {
   readonly number: number
   readonly at: Point | null
   readonly marks: readonly PageMark[]
+  readonly textSize: number
   readonly face: CardFace
 }
 
@@ -97,6 +99,7 @@ export interface CardPageHost {
   takeKeys(number: number): Promise<boolean>
   reply(number: number, words: string): Promise<void>
   holdKeys(): Promise<string | null>
+  resizeText(size: number): Promise<void>
 }
 
 export interface CardPageShown {
@@ -206,6 +209,11 @@ export function cardPage(host: CardPageHost) {
       }),
     reply: (number: number, words: string) =>
       void host.reply(number, words).catch(wrong("take the reply")),
+    resizeText(): void {
+      if (!shown.card || shown.isLeaving) return
+      const { size } = nextTextSize(shown.card.textSize)
+      void host.resizeText(size).catch(wrong("change the size of its text"))
+    },
     copy(number: number): void {
       void host
         .copy(number)

@@ -169,7 +169,7 @@ pub fn asks(app: &AppHandle, settings: Arc<dyn SettingsStore>) -> AskDeps {
         finder(fields.clone()),
         AskKeys::Off,
     );
-    let cards = Arc::new(cards(app, fields.clone()));
+    let cards = Arc::new(cards(app, fields.clone(), settings.clone()));
     let clicks = clicking::clicks(app, fields.clone(), cards.clone());
     AskDeps {
         settings,

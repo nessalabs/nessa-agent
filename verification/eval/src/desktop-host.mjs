@@ -376,7 +376,22 @@ export function gatewayHost({
     const turns = { isTipLeft: false, isTipAbove: false, mouse }
     return { corner, tip, marks: put, isLeft: false, isAbove: false, ...turns }
   }
+  const TEXT_SIZE = "nessa-fake-host-card-text-size"
+  const textSize = () => Number(localStorage.getItem(TEXT_SIZE) ?? 14)
+  const resizeText = (size) => {
+    if (!isMainPage || !cardNow) return
+    cardNow = { ...cardNow, textSize: size }
+    cardWire.postMessage({ card: cardNow })
+  }
+  const cardText = (command, { size } = {}) => {
+    if (command === "card_text_size") return Promise.resolve(textSize())
+    localStorage.setItem(TEXT_SIZE, `${size}`)
+    resizeText(size)
+    cardWire.postMessage({ textSize: size })
+    return Promise.resolve(null)
+  }
   cardWire.addEventListener("message", ({ data }) => {
+    if (data.textSize) resizeText(data.textSize)
     if (data.told && isMainPage) window.__fakeHostEmit("nessa://card-told", data.told)
     if (data.clickEnds && isMainPage) window.__fakeHostClickEnds(data.clickEnds)
     if (data.read && isMainPage) cardWire.postMessage({ card: cardNow })
@@ -406,7 +421,10 @@ export function gatewayHost({
   const card = (command, args) => {
     switch (command) {
       case "card_draw": {
-        cardNow = args.card
+        cardNow = args.card && {
+          ...args.card,
+          textSize: args.card.number === cardNow?.number ? cardNow.textSize : textSize(),
+        }
         const isPointing = cardNow && (cardNow.marks.length > 0 || cardNow.at)
         const hidden = isPointing ? window.__fakeHostHidesMarks : undefined
         if (hidden) cardNow = { ...cardNow, marks: [], at: null }
@@ -581,6 +599,7 @@ export function gatewayHost({
     invoke(command, args, options) {
       if (command.startsWith("ask_") || command === "set_ask_keys")
         return ask(command, args)
+      if (command.endsWith("card_text_size")) return cardText(command, args)
       if (command.startsWith("card_")) return card(command, args)
       if (command.startsWith("screen_")) return Promise.resolve(screen(command, args))
       if (command.startsWith("speech_")) return speech(command, args, options)

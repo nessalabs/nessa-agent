@@ -1,6 +1,6 @@
 pub const REACH: f64 = 20.0;
 const EDGE: f64 = 8.0;
-const CROSS: f64 = 10.0;
+const CROSS: f64 = 12.0;
 const INK: f64 = 6.0;
 const INK_REACH: f64 = 9.0;
 const BESIDE: f64 = 4.0;

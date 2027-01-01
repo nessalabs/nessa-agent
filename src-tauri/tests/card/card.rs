@@ -114,6 +114,7 @@ struct Fake {
     sight: Mutex<Sight>,
     pressed: Mutex<bool>,
     keys: Mutex<Option<bool>>,
+    text_size: Mutex<u32>,
 }
 
 impl Fake {
@@ -152,6 +153,9 @@ fn covered() -> Sight {
 impl Surface for Fake {
     fn screens(&self) -> Vec<Screen> {
         screens()
+    }
+    fn text_size(&self) -> u32 {
+        *self.text_size.lock().unwrap()
     }
     fn mouse(&self) -> Option<Point> {
         *self.mouse.lock().unwrap()
@@ -220,6 +224,7 @@ fn line(number: u64, copy: Option<&str>) -> Card {
         at: None,
         turn: "turn".into(),
         marks: Vec::new(),
+        text_size: 0,
         face: Face::Line {
             text: "Here".into(),
             copy: copy.map(Into::into),
@@ -397,6 +402,7 @@ fn spec_onscreen_010_a_press_names_its_card_and_copies_only_what_that_card_holds
     };
     cards.show(Card {
         face: question,
+        text_size: 0,
         ..line(5, None)
     });
     assert!(cards.copy(5).is_err());
@@ -958,6 +964,7 @@ fn spec_onscreen_011_a_card_is_attended_while_the_keys_are_held() {
 
 fn asks_to_click(number: u64, click: u64, counts: bool) -> Card {
     Card {
+        text_size: 0,
         face: Face::Click {
             click,
             app: "Mail".into(),
@@ -1569,4 +1576,26 @@ fn spec_onscreen_042_a_card_stays_when_its_pointer_has_left_and_more_is_written(
         assert_eq!(next.tip, None);
         assert_eq!((next.corner, next.is_left), (first.corner, first.is_left));
     }
+}
+
+#[test]
+fn spec_onscreen_046_a_card_has_the_persons_text_size_and_changes_with_it() {
+    let (fake, cards) = bench();
+    *fake.text_size.lock().unwrap() = 19;
+    cards.show(line(1, None));
+    assert_eq!(cards.shown().unwrap().text_size, 19);
+
+    fake.did();
+    cards.resize_text(23);
+    assert_eq!(fake.did(), ["draw 1"]);
+    cards.show(line(1, Some("more")));
+    assert_eq!(cards.shown().unwrap().text_size, 23);
+
+    *fake.text_size.lock().unwrap() = 23;
+    cards.hide();
+    fake.did();
+    cards.resize_text(28);
+    assert_eq!(fake.did(), Vec::<String>::new());
+    cards.show(line(2, None));
+    assert_eq!(cards.shown().unwrap().text_size, 23);
 }
