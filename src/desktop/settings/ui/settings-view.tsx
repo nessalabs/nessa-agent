@@ -3,6 +3,7 @@ import type { HostKind } from "../../../host/features"
 import { desktopEventBus } from "../../adapters/desktop-event-bus"
 import type { SettingId, SettingsTabId } from "../model/settings-catalogue"
 import { isSettingsKey } from "../model/settings-keys"
+import { OverOpenDialog } from "./over-open-dialog"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 
 export function openSettings(
@@ -110,11 +111,13 @@ export function SettingsHost({
 }) {
   if (!open) return null
   return (
-    <SurfaceBoundary place="overlay" onClose={onClose}>
-      <Suspense fallback={null}>
-        <settingsSurface.Surface key={opened} {...props} onClose={onClose} />
-      </Suspense>
-    </SurfaceBoundary>
+    <OverOpenDialog>
+      <SurfaceBoundary place="overlay" onClose={onClose}>
+        <Suspense fallback={null}>
+          <settingsSurface.Surface key={opened} {...props} onClose={onClose} />
+        </Suspense>
+      </SurfaceBoundary>
+    </OverOpenDialog>
   )
 }
 

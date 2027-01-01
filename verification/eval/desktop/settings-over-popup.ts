@@ -22,7 +22,7 @@ export async function settingsWorkOverPopup(
     assert.ok(browser, "browser handle available")
     const context = await browser.newContext({
       viewport: { width: 1280, height: 600 },
-      reducedMotion: "reduce",
+      reducedMotion: "no-preference",
     })
     try {
       const page = await context.newPage()
@@ -34,9 +34,52 @@ export async function settingsWorkOverPopup(
       const settings = page.locator(".settings")
       await popup.waitFor()
 
+      await motionSettled(page, abort, "the pop-up to arrive")
+      await page.evaluate(() => {
+        const frames: number[] = []
+        Object.assign(window, { settingsFrames: frames })
+        const sample = () => {
+          const shown = document.querySelector(".settings")
+          if (shown) {
+            let opacity = 1
+            for (let each: Element | null = shown; each; each = each.parentElement)
+              opacity *= Number(getComputedStyle(each).opacity)
+            frames.push(opacity)
+          }
+          if (frames.length < 20) requestAnimationFrame(sample)
+        }
+        requestAnimationFrame(sample)
+      })
       await page.keyboard.press(keys.settings)
       await settings.waitFor()
+      const frames = await waitFor(
+        () =>
+          page.evaluate(
+            () => (window as unknown as { settingsFrames: number[] }).settingsFrames,
+          ),
+        (all) => all.length >= 20,
+        AbortSignal.any([abort, AbortSignal.timeout(STEP_MS)]),
+        "twenty frames of Settings",
+      )
+      assert.deepEqual(
+        frames.filter((opacity) => opacity < 1),
+        [],
+        "nothing behind Settings shows through on any frame",
+      )
       await motionSettled(page, abort, "Settings to arrive")
+      const command = (await page.evaluate(() => navigator.userAgent)).includes(
+        "Macintosh",
+      )
+        ? "Meta"
+        : "Control"
+      await page.keyboard.press(`${command}+KeyF`)
+      await page.keyboard.type("dark")
+      assert.equal(
+        await page.locator(".settings-search input").inputValue(),
+        "dark",
+        "the keyboard reaches Settings before anything in it is pressed",
+      )
+      await page.keyboard.press("Escape")
       const scroller = page.locator(".settings-scroll")
       const over = await scroller.boundingBox()
       assert.ok(over, "the Settings page is drawn")
@@ -48,6 +91,7 @@ export async function settingsWorkOverPopup(
         AbortSignal.any([abort, AbortSignal.timeout(STEP_MS)]),
         "Settings to scroll before anything in it is pressed",
       )
+      await page.locator(".settings-content[data-condensed]").waitFor()
 
       const category = page.locator(".settings-nav-item", { hasText: "Workspace" })
       const at = await category.boundingBox()
