@@ -1,8 +1,8 @@
 use crate::permission_grant::application::{
-    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, PermissionProbe, Pointer,
-    Prompted, SettingsFailure, SystemRecords, SystemSettings,
+    DragFailure, DragListener, GrantStatus, GuideDrag, PermissionProbe, Pointer, Prompted,
+    SettingsFailure, SystemRecords, SystemSettings,
 };
-use nessa_permission_grant_core::{Holder, Permission, Rect, SettingsWindow};
+use nessa_permission_grant_core::{DragPicture, FoundWindow, Holder, Permission, Rect};
 
 pub(crate) struct NoProbe;
 
@@ -21,7 +21,11 @@ impl SystemSettings for NoSettings {
 
     fn quit(&self) {}
 
-    fn window(&self) -> Option<SettingsWindow> {
+    fn window(&self) -> Option<FoundWindow> {
+        None
+    }
+
+    fn frame(&self, _: u32) -> Option<Rect> {
         None
     }
 

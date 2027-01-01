@@ -1,3 +1,4 @@
+use crate::quiet::with_dialogs;
 use core_foundation::{
     array::CFArray,
     base::{TCFType, ToVoid},
@@ -79,13 +80,13 @@ fn read_query(mut query: Query) -> Result<Option<Vec<u8>>, SecretReadFailure> {
     }
 }
 pub fn read(service: &str, account: &str) -> Result<Option<Vec<u8>>, SecretReadFailure> {
-    read_query(query(service, account))
+    with_dialogs(|| read_query(query(service, account)))
 }
 pub fn write(service: &str, account: &str, bytes: &[u8]) -> Result<(), SecretUnavailable> {
-    write_in(&default_keychain()?, service, account, bytes)
+    with_dialogs(|| write_in(&default_keychain()?, service, account, bytes))
 }
 pub fn delete(service: &str, account: &str) -> Result<(), SecretUnavailable> {
-    delete_in(&default_keychain()?, service, account)
+    with_dialogs(|| delete_in(&default_keychain()?, service, account))
 }
 pub(super) fn default_keychain() -> Result<SecKeychain, SecretUnavailable> {
     SecKeychain::default_for_domain(SecPreferencesDomain::User)

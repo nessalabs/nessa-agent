@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import type { CheckContext, WindowEngine } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
-import { startPreviewServer } from "../enterprise/preview-server.ts"
+import { FIRST_PAGE_MS, startPreviewServer } from "../enterprise/preview-server.ts"
 
 const SLOT_PREVIEW = "/issue-provider-preview.html?view=slot"
 const STEP_MS = 15_000
@@ -106,7 +106,9 @@ export async function providerSlotInWindow(
           const page = await context.newPage()
           const errors: string[] = []
           page.on("pageerror", (error) => errors.push(error.message))
-          await page.goto(new URL(SLOT_PREVIEW, preview.url).href, { timeout: 45_000 })
+          await page.goto(new URL(SLOT_PREVIEW, preview.url).href, {
+            timeout: FIRST_PAGE_MS,
+          })
           await page.evaluate(
             (dark) => document.documentElement.classList.toggle("dark", dark),
             theme === "dark",

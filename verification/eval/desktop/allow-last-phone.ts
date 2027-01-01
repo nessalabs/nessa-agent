@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import type { CheckContext, WindowEngine } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
-import { startPreviewServer } from "../enterprise/preview-server.ts"
+import { FIRST_PAGE_MS, startPreviewServer } from "../enterprise/preview-server.ts"
 
 const PREVIEW = "/devices-preview.html?view=machines&answer=unsaved"
 const PHONE = "[data-devices-introduced]"
@@ -27,7 +27,7 @@ export async function allowLastPhoneInWindow(
         const page = await context.newPage()
         const errors: string[] = []
         page.on("pageerror", (error) => errors.push(error.message))
-        await page.goto(new URL(PREVIEW, preview.url).href, { timeout: 45_000 })
+        await page.goto(new URL(PREVIEW, preview.url).href, { timeout: FIRST_PAGE_MS })
         await page.locator(PHONE).click({ timeout: STEP_MS })
         await page.locator("[data-allow-phone-always]").click({ timeout: STEP_MS })
         await page

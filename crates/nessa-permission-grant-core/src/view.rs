@@ -1,5 +1,5 @@
 use super::guide::{Guide, Hand, Permission};
-use super::placement::{card_frame, target_area, Rect};
+use super::placement::{target_area, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
@@ -42,8 +42,9 @@ pub fn view(guide: Guide) -> Option<GuideView> {
             target_area: None,
         }),
         Guide::Guiding(guiding) => {
-            let settings = guiding.settings.map(|window| window.frame);
-            let area = settings.and_then(target_area);
+            let area = guiding
+                .settings
+                .and_then(|window| target_area(window.frame));
             let (stage, target) = match guiding.hand {
                 Hand::Resting => (Stage::Waiting, Target::Hidden),
                 Hand::Dropped => (Stage::Dropped, Target::Hidden),
@@ -61,7 +62,7 @@ pub fn view(guide: Guide) -> Option<GuideView> {
                 permission: guiding.permission,
                 stage,
                 target,
-                card: Some(card_frame(settings, guiding.card_screen())),
+                card: guiding.card(),
                 target_area: area.filter(|_| target != Target::Hidden),
             })
         }

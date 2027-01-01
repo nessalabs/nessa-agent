@@ -5,7 +5,7 @@ use crate::permission_grant::application::Scheduler;
 pub(crate) struct ThreadScheduler;
 
 impl Scheduler for ThreadScheduler {
-    fn every(&self, period: Duration, task: Box<dyn Fn() -> bool + Send + Sync>) {
+    fn every(&self, period: Duration, mut task: Box<dyn FnMut() -> bool + Send>) {
         std::thread::spawn(move || loop {
             nessa_timer::clock::os::sleep(period);
             if !task() {

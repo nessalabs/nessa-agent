@@ -75,8 +75,7 @@ const dropped = (permission: Permission): GuideView => ({
   permission,
   stage: "dropped",
   target: "hidden",
-  card: null,
-  targetArea: null,
+  isPlaced: true,
 })
 
 function Panel({
