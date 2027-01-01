@@ -413,7 +413,7 @@ impl Simulators {
         }
     }
 
-    pub(super) async fn is_on(&self, id: &SimulatorId) -> Result<(), SimulatorError> {
+    pub(super) async fn is_on(&self, id: &SimulatorId) -> Result<Mac, SimulatorError> {
         let mac = self.read().await?;
         let power = power_of(&mac, id)?;
         if let Some(missing) = mac.missing {
@@ -422,12 +422,13 @@ impl Simulators {
         if power != Power::On {
             return Err(SimulatorError::Off);
         }
-        Ok(())
+        Ok(mac)
     }
 
     async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, SimulatorError> {
-        self.is_on(id).await?;
-        self.helpers.open(id).await.map_err(SimulatorError::failed)
+        let folds = self.is_on(id).await?.folds(id);
+        let opened = self.helpers.open(id, folds).await;
+        opened.map_err(SimulatorError::failed)
     }
 
     async fn why(&self, id: &SimulatorId, failure: HelperFailure) -> SimulatorError {
@@ -581,7 +582,7 @@ mod tests {
             None
         }
 
-        async fn open(&self, _: &SimulatorId) -> Result<Box<dyn Helper>, String> {
+        async fn open(&self, _: &SimulatorId, _: bool) -> Result<Box<dyn Helper>, String> {
             Err("none".to_owned())
         }
     }

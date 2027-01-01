@@ -72,9 +72,10 @@ interface Given {
   readonly device: string
   readonly xcrun: string
   readonly hand: string
+  readonly folds: boolean
 }
 
-async function open({ library, device, xcrun, hand }: Given): Promise<Opened> {
+async function open({ library, device, xcrun, hand, folds }: Given): Promise<Opened> {
   const { simMiddleware } = (await import(
     pathToFileURL(join(library, "dist", "middleware.js")).href
   )) as ServeSim
@@ -137,6 +138,7 @@ async function open({ library, device, xcrun, hand }: Given): Promise<Opened> {
     poses,
     wait: (ms) => wait(ms),
     now,
+    folds,
     run: randomBytes(4).toString("hex"),
   })
   return {
@@ -158,10 +160,11 @@ async function answered(simulator: Simulator, asked: Asked): Promise<object> {
   }
 }
 
-const [library = "", device = "", xcrun = "", hand = ""] = process.argv.slice(2)
+const [library = "", device = "", xcrun = "", hand = "", folds = ""] =
+  process.argv.slice(2)
 const lines = createInterface({ input: process.stdin })
 lines.on("close", () => process.exit(0))
-const opened = open({ library, device, xcrun, hand })
+const opened = open({ library, device, xcrun, hand, folds: folds !== "" })
 opened.then(
   ({ picture }) => say({ ready: true, picture }),
   (error: unknown) => {

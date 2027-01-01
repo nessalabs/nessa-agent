@@ -47,6 +47,7 @@ const displaysIn = (line: string): readonly Display[] =>
     size: sizeOf(Number(width), Number(height)),
   }))
 
+const notTaken = "not taken"
 const letGo = "the phone let go of the touch screen"
 const off = (words: string) => new NotDone("touchOff", words)
 
@@ -140,6 +141,7 @@ export class OwnHand {
     return new Promise((resolve, reject) => {
       let session: Session | undefined
       let isOver = false
+      let hasTaken = false
       const over = (words: string) => {
         if (isOver) return
         isOver = true
@@ -153,8 +155,12 @@ export class OwnHand {
           const error = line.startsWith("ERROR ") ? off(line.slice(6)) : undefined
           if (session) {
             session.answered(error)
-            if (!error) return
-            this.#refused = error
+            if (!error) {
+              hasTaken = true
+              this.#refused = undefined
+              return
+            }
+            if (!hasTaken || error.message !== notTaken) this.#refused = error
             program.end()
             return over(letGo)
           }

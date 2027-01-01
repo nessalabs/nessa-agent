@@ -34,6 +34,7 @@ const ended: (() => void)[] = []
 
 const notAsked = () => Promise.reject(new Error("not asked"))
 const unused = {
+  folds: false,
   poses: { now: undefined, sideways: undefined, folding: notAsked },
   input: { fold: notAsked, tell: notAsked, ready: notAsked },
 }
@@ -477,6 +478,42 @@ it("[SIM-007|test|no-accessibility] still touches the phone when what is on its 
     words: "Accessibility unavailable on this simulator.",
   })
   expect(done().map(({ type }) => type)).toEqual(["begin", "end"])
+})
+
+it("[SIM-006|test|settled] waits until a phone that was just opened says its real screen, and not for ever", async () => {
+  const closed = { width: 1_398, height: 2_034 }
+  const open = { width: 2_007, height: 2_853, hingeDegrees: 130 }
+  const told = async (folds: boolean, says: readonly object[]) => {
+    let time = 0
+    const asked: object[] = []
+    const simulator = new Simulator({
+      ...unused,
+      folds,
+      get: async () => {
+        const body = says[Math.min(asked.length, says.length - 1)]!
+        asked.push(body)
+        return { status: 200, body }
+      },
+      pasteboard: notAsked,
+      input: { ...unused.input, send: async () => {} },
+      wait: async (ms) => void (time += ms),
+      now: () => time,
+      run: "r",
+    })
+    const tap = { id: 1, ask: "tapSpot", at: { x: 0.5, y: 0.5 } } as const
+    await simulator.answer(tap)
+    const first = asked.length
+    await simulator.answer(tap)
+    expect(asked.length).toBe(first + 1)
+    return { first, last: asked.at(-1), time }
+  }
+  const unknown = { width: 0, height: 0 }
+  expect(await told(true, [unknown, closed, open])).toMatchObject({
+    first: 3,
+    last: open,
+  })
+  expect(await told(false, [unknown, closed])).toMatchObject({ first: 2, last: closed })
+  expect((await told(true, [closed])).time).toBeLessThan(2_200)
 })
 
 it("[SIM-007|test|slow-phone] a drag on a slow phone skips steps, on a quick one it skips none, and both end where they should", async () => {
@@ -1146,6 +1183,21 @@ it("[SIM-023|test|ready] is not ready any more once the phone refused a step of 
   await expect(key).rejects.toMatchObject({ why: "touchOff" })
   await expect(hands.ready(true)).rejects.toMatchObject({ why: "touchOff" })
   expect(programs[0]?.isEnded).toBe(true)
+})
+
+it("[SIM-023|test|ready] is ready again when a program that had taken steps lost the phone, or the next one takes them", async () => {
+  const { hands, programs, answer } = handed()
+  const tap = () => hands.send(touchKind, touch("begin"))
+  await tap()
+  answer("ERROR not taken")
+  await expect(tap()).rejects.toMatchObject({ why: "touchOff" })
+  await hands.ready(true)
+  await expect(tap()).rejects.toMatchObject({ why: "touchOff" })
+  await expect(hands.ready(true)).rejects.toMatchObject({ why: "touchOff" })
+  answer("OK")
+  await tap()
+  await hands.ready(true)
+  expect(programs.map(({ said }) => said.length)).toEqual([2, 1, 1])
 })
 
 it("[SIM-023|test|goes-on] ends the program that refused a lift, so nothing stays down", async () => {

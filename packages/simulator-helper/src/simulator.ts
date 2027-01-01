@@ -20,6 +20,7 @@ const keys = { delete: 0x2a, return: 0x28 } as const
 const stepMs = 16
 const turnMs = 4_000
 const lookMs = 50
+const settleMs = 2_000
 
 export type Told = { readonly elements: readonly Element[] } | { readonly at: Spot }
 
@@ -30,6 +31,7 @@ export interface Parts {
   readonly poses: Pick<Poses, "now" | "folding" | "sideways">
   readonly wait: (ms: number) => Promise<void>
   readonly now: () => number
+  readonly folds: boolean
   readonly run: string
 }
 
@@ -99,6 +101,7 @@ function elementOf(node: Node, { x, y, w, h }: Box, run: string): Element {
 
 export class Simulator {
   readonly #finger: Finger
+  #isSettled = false
 
   constructor(private readonly parts: Parts) {
     this.#finger = new Finger({
@@ -163,7 +166,17 @@ export class Simulator {
   }
 
   async #screen(): Promise<Screen> {
-    return wanted<Screen>(await this.parts.get("/config"))
+    const { get, wait, now, folds } = this.parts
+    const read = async () => wanted<Screen>(await get("/config"))
+    const began = now()
+    let screen = await read()
+    while (!this.#isSettled) {
+      this.#isSettled = isWhole(screen, folds) || now() - began > settleMs
+      if (this.#isSettled) break
+      await wait(lookMs)
+      screen = await read()
+    }
+    return screen
   }
 
   async #tapElement(element: string): Promise<Told> {
@@ -264,6 +277,9 @@ export class Simulator {
     }
   }
 }
+
+const isWhole = ({ width, hingeDegrees }: Screen, folds: boolean) =>
+  width > 0 && (!folds || hingeDegrees !== undefined)
 
 async function begun<Done>(step: () => Promise<Done>): Promise<Done> {
   try {

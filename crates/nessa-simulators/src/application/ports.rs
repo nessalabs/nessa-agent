@@ -71,7 +71,7 @@ pub enum HelperFailure {
 #[async_trait]
 pub trait Helpers: Send + Sync + 'static {
     async fn missing(&self) -> Option<Missing>;
-    async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, String>;
+    async fn open(&self, id: &SimulatorId, folds: bool) -> Result<Box<dyn Helper>, String>;
 }
 
 #[async_trait]

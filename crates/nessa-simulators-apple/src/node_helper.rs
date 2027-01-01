@@ -138,7 +138,7 @@ impl Helpers for NodeHelpers {
         (!program.is_file()).then_some(Missing::Helper)
     }
 
-    async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, String> {
+    async fn open(&self, id: &SimulatorId, folds: bool) -> Result<Box<dyn Helper>, String> {
         let program = self.write_program().map_err(|error| error.to_string())?;
         let hand = self.own_hand.program().await;
         let xcrun = self.own_hand.xcrun.program.as_deref();
@@ -150,6 +150,7 @@ impl Helpers for NodeHelpers {
             .arg(id.as_str())
             .arg(xcrun.unwrap_or(Path::new("")))
             .arg(hand.unwrap_or_default())
+            .arg(if folds { "folds" } else { "" })
             .env_clear()
             .envs((self.env)().await)
             .stdin(Stdio::piped())

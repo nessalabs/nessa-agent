@@ -128,8 +128,8 @@ sequenceDiagram
   Required scenarios: stops-a-start, earlier-refused, later-runs, still-looks-off
 - **SIM-005** [test]: `simulators.getScreen` answers what is on the screen, each element with a name, role, words, place and whether it can be used. Places are parts of the screen as it is seen, whichever way the phone is turned or folded, also when an app stays upright, sits small in the middle, or the system is in front. What is off the screen is left out. An answer too large for one call is cut at the end and says so.
   Required scenarios: elements, turned, cut-when-large
-- **SIM-006** [test]: `simulators.tap` touches an element by name or a place. An element is looked up again right before the touch, and one that is gone or off the screen is refused with `simulator_element_gone` and nothing is touched. A tap at a place doesn't read the screen first. A name is good only for the helper that gave it: after another took over, it is gone. While what is on the screen can't be read, nothing is touched by name. The answer says where the finger touched, which is the middle of what is seen of an element, to about a point and as large as it was just before the touch, in the same parts of the screen as a place that is asked for.
-  Required scenarios: by-name, by-place, gone-refused, helper-replaced, unread-refused, says-where, turned
+- **SIM-006** [test]: `simulators.tap` touches an element by name or a place. An element is looked up again right before the touch, and one that is gone or off the screen is refused with `simulator_element_gone` and nothing is touched. A tap at a place doesn't read the screen first. A name is good only for the helper that gave it: after another took over, it is gone. While what is on the screen can't be read, nothing is touched by name. The answer says where the finger touched, which is the middle of what is seen of an element, to about a point and as large as it was just before the touch, in the same parts of the screen as a place that is asked for. Right after a phone is opened it may not say its screen's size yet, or, when it folds, how far it is open. The first touch waits for both, up to 2 seconds.
+  Required scenarios: by-name, by-place, gone-refused, helper-replaced, unread-refused, says-where, turned, settled
 - **SIM-007** [test]: `simulators.drag`, `simulators.type` and `simulators.press` move a finger from one place to another, put text in the field that is in use by pasting it or by pressing its keys, and press the home or side button, or the delete or return key. A drag that begins at the bottom edge is told to iOS as one, so it goes home. A place means the same spot whichever way the phone is turned. When an app is drawn sideways and nobody told the helper which way, an element is not touched by name and the answer says to turn it upright. A finger that was put down is lifted, also when a step fails.
   Required scenarios: does-not-read-first, turned-phone, turned-elsewhere, no-accessibility, any-letter, by-keys, by-keys-broken, keys, finger-lifted, slow-phone, from-the-edge
 - **SIM-008** [test]: Calls on one simulator run one at a time in the order they came. A call on one never waits for another simulator. One that waited 4 minutes, a stop too, is refused as busy and does nothing.
@@ -163,7 +163,7 @@ sequenceDiagram
 
 - **SIM-022** [test]: `simulators.getLook` says whether a phone that is on is light or dark and how large its text is, in Apple's twelve sizes, read from the phone each time and never remembered. `simulators.setLook` sets one of them or both; a call with neither is refused. When the second fails after the first was set, the answer says that something may have changed. A part the phone doesn't say is left out.
   Required scenarios: model
-- **SIM-023** [test]: When serve-sim refuses a touch, a key or the side button because touch is switched off, the helper does the same step with Nessa's own hand, and everything after it. A finger that was down goes on where it is. The hand touches the screen that is lit, and lifts where the finger came down. Keys that serve-sim held are held on it too. When the refused step was the lift of a finger or key that serve-sim had put down, the answer is perhaps done. A program whose step the phone refused is ended, so nothing it held stays down. When the program in the phone ends, the next step begins another, and a step it ended in is answered as perhaps done. It is built once, and again only when Nessa brings another version. When it can't be built, or the phone doesn't take it or refuses a step of it, touch stays off as in SIM-019.
+- **SIM-023** [test]: When serve-sim refuses a touch, a key or the side button because touch is switched off, the helper does the same step with Nessa's own hand, and everything after it. A finger that was down goes on where it is. The hand touches the screen that is lit, and lifts where the finger came down. Keys that serve-sim held are held on it too. When the refused step was the lift of a finger or key that serve-sim had put down, the answer is perhaps done. A program whose step the phone refused is ended, so nothing it held stays down. When the program in the phone ends, the next step begins another, and a step it ended in is answered as perhaps done. It is built once, and again only when Nessa brings another version. When it can't be built, or the phone doesn't take it or refuses its first step, or has no keyboard for it, touch stays off as in SIM-019. A refusal after it took steps means the phone let go, as when iOS restarts its touch service, so the next one is tried.
   Required scenarios: goes-on, lit-screen, ready, own-hand, refused-hand
 
 ## Cost
@@ -195,8 +195,17 @@ through a pipe of their own, so nothing serve-sim prints can be taken for one.
 A plugin's calls run one at a time, as any plugin's do. So its own stop waits
 for its own start; a person's stop, or another plugin's, does not.
 
-Nessa's own hand was tried on iOS 27.3 with an iPhone. Older systems, a phone that folds
-at every angle, and the side button by it were not.
+Nessa's own hand was tried on a Mac with an iPhone on iOS 26.5, 27.0 and 27.3, upright and
+sideways, and with an iPhone Duo on iOS 27.3, closed, at 90 and 130 degrees and flat. Two
+things iOS does there are not changed by Nessa:
+
+- After iOS restarts its touch service, a swipe up no longer goes home on a closed Duo until it
+  was opened once. Taps work. A repair restarts that service too.
+- The on-screen keyboard goes away at the first key or paste, as with any keyboard that is
+  connected, and comes back when the hand ends.
+
+An iPhone turned upside down keeps its home bar at the end where it was, and the other end
+opens Notification Center. An Intel Mac was not tried.
 
 The tests use a stand-in for `xcrun` and one for serve-sim. What serve-sim does
 with a real phone was read in its source, not seen.

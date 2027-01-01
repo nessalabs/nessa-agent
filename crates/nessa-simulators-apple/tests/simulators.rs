@@ -1155,6 +1155,24 @@ async fn spec_sim_021_each_simulator_says_which_model_it_is_and_the_shape_of_its
 }
 
 #[tokio::test]
+async fn spec_sim_006_a_phone_that_folds_is_touched_once_it_says_how_far_it_is_open() {
+    for (model, looks) in [("iPhone-Duo", 3), ("iPhone-17", 1)] {
+        let mut phone = of_model(ON, model);
+        phone["state"] = json!("Booted");
+        let world = world_with(
+            json!({ "devices": { "com.apple.CoreSimulator.SimRuntime.iOS-27-1": [phone] } }),
+            Some(stand_in("xcrun.mjs")),
+            stand_in("serve-sim"),
+        );
+        world.shows(json!({ "folds": true, "unsure": 2, "looks": true }));
+        world.all.act(new(), id(ON), spot()).await.unwrap();
+        let done = world.done(ON);
+        let asked = done.iter().filter(|line| line["looked"] == true).count();
+        assert_eq!(asked, looks, "{model}");
+    }
+}
+
+#[tokio::test]
 async fn spec_sim_019_a_repair_makes_touches_work_again() {
     let world = world();
     world.shows(json!({ "shadowed": true }));

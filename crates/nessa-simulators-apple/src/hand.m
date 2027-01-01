@@ -24,7 +24,7 @@
 enum { DigitizerPage = 0x0d, TouchScreen = 0x04 };
 enum { DesktopPage = 0x01, Keyboard = 0x06 };
 enum { ConsumerPage = 0x0c, ConsumerControl = 0x01 };
-enum { ServiceSeen = 10, ServiceEnded = 20 };
+enum { ServiceSeen = 10, ServiceEnded = 11 };
 enum { Range = 1 << 0, Touch = 1 << 1, Position = 1 << 2, Identity = 1 << 5 };
 enum { FromEdge = 1 << 18, FirstEdge = 24 };
 enum { HandTransducer = 3, BuiltInField = 4, DisplayIntegratedField = 0xB0019 };
@@ -102,11 +102,10 @@ static NSDictionary *pair(uint32_t page, uint32_t usage) {
 }
 
 static Device *screenOn(CADisplay *display) {
-  return begun(DigitizerPage, TouchScreen, @[ pair(DigitizerPage, TouchScreen) ], @{
-    @"Built-In" : @YES,
-    @"DisplayIntegrated" : @YES,
-    @"displayUUID" : display.uniqueId,
-  });
+  NSMutableDictionary *more =
+      [@{@"Built-In" : @YES, @"DisplayIntegrated" : @YES} mutableCopy];
+  more[@"displayUUID"] = display.uniqueId;
+  return begun(DigitizerPage, TouchScreen, @[ pair(DigitizerPage, TouchScreen) ], more);
 }
 
 static Device *keys;
