@@ -33,6 +33,7 @@ nessa-product-values = { path = "../nessa-product-values" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-trace-core = { path = "../nessa-trace-core" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-cedar = { path = "../nessa-cedar" }
 nessa-changes = { path = "../nessa-changes" }

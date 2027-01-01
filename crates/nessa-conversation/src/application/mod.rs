@@ -344,8 +344,15 @@ pub use service::{
     MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ, SHARE_READ,
 };
 pub use service::{
-    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, TimerPressError, ViewWrite,
-    ViewWriteError, MAX_APP_ARTIFACT_BYTES,
+    AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, ScorecardChanges,
+    ScorecardLongestWait, ScorecardMore, ScorecardOverview, ScorecardPart, ScorecardRule,
+    ScorecardRuleState, ScorecardRuleUse, ScorecardRulesSummary, ScorecardSpot, ScorecardStanding,
+    ScorecardSteer, ScorecardSteerAsk, ScorecardSteerOrigin, ScorecardSteerPlace,
+    ScorecardSteerSend, ScorecardTestsStand, ScorecardTestsState, ScorecardTimeSpent,
+    ScorecardToolAsk, ScorecardToolFailure, ScorecardToolGroup, ScorecardToolGroupKind,
+    ScorecardToolNotRunBy, ScorecardToolRun, ScorecardToolRunEnd, ScorecardToolSection,
+    ScorecardToolSectionId, ScorecardToolShow, SessionCostReader, SteerOriginKind, TimerPressError,
+    ViewWrite, ViewWriteError, GRANT_READER_SURFACE, MAX_APP_ARTIFACT_BYTES,
 };
 pub use service::{AwaitedReview, ChangePage, ListChange, ListChanges, ListScope, OpenRow};
 pub use service::{ChangesFailure, ConversationChanges};

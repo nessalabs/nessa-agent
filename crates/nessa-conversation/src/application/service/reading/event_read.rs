@@ -231,6 +231,9 @@ pub fn project_events(
                         ExecutionUpdate::PermissionRequested { .. } => {
                             projected.status = Some("waiting_permission")
                         }
+                        ExecutionUpdate::PermissionAnswered { .. } => {
+                            projected.status = Some("permission_answered")
+                        }
                         ExecutionUpdate::PermissionCancelled(_) => {
                             projected.status = Some("permission_cancelled")
                         }

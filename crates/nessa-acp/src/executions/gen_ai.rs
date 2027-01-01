@@ -93,6 +93,22 @@ pub(super) fn observe_event(recorder: &mut TraceRecorder, at: Duration, event: &
                 },
             );
         }
+        ExecutionUpdate::PermissionAnswered {
+            id,
+            tool_id,
+            effect,
+            basis,
+        } => {
+            recorder.permission(
+                at,
+                PermissionFact::Answered {
+                    id: id.as_str().to_owned(),
+                    tool_id: tool_id.as_str().to_owned(),
+                    effect: effect.as_str().to_owned(),
+                    decider: answer_basis_decider(basis).to_owned(),
+                },
+            );
+        }
         ExecutionUpdate::QuestionAsked { .. }
         | ExecutionUpdate::QuestionAnswered { .. }
         | ExecutionUpdate::QuestionClosed { .. } => {}
@@ -112,6 +128,7 @@ pub(super) fn tool_fact(
         .filter(|title| !title.is_empty());
     let name = name
         .filter(|name| !name.is_empty())
+        .or_else(|| update.tool_name().map(str::to_owned))
         .or(title)
         .or_else(|| update.kind().map(kind_spelling).map(str::to_owned))
         .unwrap_or_else(|| id.clone());
@@ -144,6 +161,19 @@ pub(super) fn permission_decider(basis: &ApprovalBasis) -> &'static str {
         ApprovalBasis::Rule(_) => "rule",
         ApprovalBasis::Deadline(_) => "deadline",
         ApprovalBasis::Hook(_) => "hook",
+    }
+}
+
+fn answer_basis_decider(
+    basis: &nessa_agent_ports::agent_execution::permissions::PermissionAnswerBasis,
+) -> &'static str {
+    use nessa_agent_ports::agent_execution::permissions::PermissionAnswerBasis;
+    match basis {
+        PermissionAnswerBasis::Person => "person",
+        PermissionAnswerBasis::Mode => "mode",
+        PermissionAnswerBasis::Rule { .. } => "rule",
+        PermissionAnswerBasis::Deadline => "deadline",
+        PermissionAnswerBasis::Hook { .. } => "hook",
     }
 }
 

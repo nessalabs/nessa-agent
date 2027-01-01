@@ -10,14 +10,25 @@
 //! ```
 //!
 //! Arrows mean the update produces observed data composed from these values.
+mod fingerprint;
 mod identity;
 /// Whether text is one JSON value; also the one judge of an app's structured
 /// context (`prompts::AppModelContext`), so it is shared within the context.
 pub(in crate::agent_execution) mod json;
 mod mcp;
+mod outcome;
 mod tool;
+#[doc(hidden)]
+pub use fingerprint::{
+    attach_derived_fingerprint, fingerprint_command_target, fingerprint_keys_target,
+    fingerprint_mcp_target, fingerprint_path_target, fingerprint_url_target,
+};
 pub use identity::ToolCallId;
 pub use mcp::{McpTool, MAX_MCP_NAME_BYTES};
+pub use outcome::{
+    is_valid_target_fingerprint, is_valid_tool_name, validate_target_fingerprint,
+    validate_tool_name, ToolOutcomeClass, MAX_TOOL_NAME_BYTES, TARGET_FINGERPRINT_BYTES,
+};
 #[doc(hidden)]
 pub use tool::ToolObservationUndo;
 pub use tool::{

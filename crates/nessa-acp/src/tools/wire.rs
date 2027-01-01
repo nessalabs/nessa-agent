@@ -178,6 +178,84 @@ pub(crate) fn path(value: impl Into<String>) -> Result<FilePath, AgentError> {
     FilePath::new(value).map_err(|error| protocol(&error.to_string()))
 }
 
+pub(crate) fn attach_outcome_and_fingerprint(
+    mut update: ToolCallUpdate,
+    frame: &Value,
+) -> ToolCallUpdate {
+    if update.outcome_class().is_none() {
+        let timed_out = [
+            "/rawOutput/timed_out",
+            "/rawOutput/timedOut",
+            "/_meta/terminal_exit/timed_out",
+            "/_meta/terminal_exit/timedOut",
+        ]
+        .into_iter()
+        .any(|ptr| frame.pointer(ptr).and_then(Value::as_bool) == Some(true));
+        if timed_out {
+            update = update.with_outcome_class(
+                nessa_agent_domain::agent_execution::tools::ToolOutcomeClass::TimedOut,
+            );
+        } else if let Some(code) = [
+            "/rawOutput/exit_code",
+            "/rawOutput/exitCode",
+            "/_meta/terminal_exit/exit_code",
+            "/_meta/terminal_exit/exitCode",
+        ]
+        .into_iter()
+        .find_map(|ptr| frame.pointer(ptr).and_then(Value::as_i64))
+        .and_then(|code| i32::try_from(code).ok())
+        .filter(|&code| code != 0)
+        {
+            update = update.with_outcome_class(
+                nessa_agent_domain::agent_execution::tools::ToolOutcomeClass::NonZeroExit { code },
+            );
+        }
+    }
+    let raw = frame.get("rawInput").and_then(Value::as_object);
+    let raw_path = raw.and_then(|obj| {
+        ["file_path", "filePath", "notebook_path", "path"]
+            .into_iter()
+            .find_map(|k| obj.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()))
+    });
+    let raw_cmd = raw.and_then(|obj| {
+        ["command", "cmd"]
+            .into_iter()
+            .find_map(|k| match obj.get(k) {
+                Some(Value::String(s)) if !s.trim().is_empty() => Some(s.clone()),
+                Some(Value::Array(items)) => {
+                    let parts: Vec<&str> = items.iter().filter_map(Value::as_str).collect();
+                    (!parts.is_empty()).then(|| parts.join(" "))
+                }
+                _ => None,
+            })
+    });
+    let raw_url = raw.and_then(|obj| obj.get("url").and_then(Value::as_str));
+    let keys = if let Some(args) = update.mcp_arguments() {
+        serde_json::from_str::<Value>(args.as_str())
+            .ok()
+            .and_then(|v| v.as_object().map(|m| m.keys().cloned().collect()))
+            .unwrap_or_default()
+    } else if let Some(obj) = raw {
+        if obj.contains_key("server") && obj.contains_key("tool") {
+            obj.get("arguments")
+                .and_then(Value::as_object)
+                .map(|m| m.keys().cloned().collect())
+                .unwrap_or_default()
+        } else {
+            obj.keys().cloned().collect()
+        }
+    } else {
+        Vec::new()
+    };
+    nessa_agent_domain::agent_execution::tools::attach_derived_fingerprint(
+        update,
+        raw_path,
+        raw_cmd.as_deref(),
+        raw_url,
+        keys,
+    )
+}
+
 #[cfg(test)]
 #[path = "../../tests/acp/tools/wire.rs"]
 mod tests;

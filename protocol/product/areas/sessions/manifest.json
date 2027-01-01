@@ -685,6 +685,76 @@
       "grant": "sessions.change",
       "lane": "requests",
       "result": "SessionMutationResult"
+    },
+    "scorecard.getOverview": {
+      "params": "ScorecardGetOverviewParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "ScorecardOverview"
+    },
+    "scorecard.listTools": {
+      "params": "ScorecardListToolsParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "ScorecardListToolsResult"
+    },
+    "scorecard.listMoreTools": {
+      "params": "ScorecardListMoreToolsParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "ScorecardListMoreToolsResult"
+    },
+    "scorecard.listRuns": {
+      "params": "ScorecardListRunsParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "ScorecardListRunsResult"
+    },
+    "scorecard.listMoreRuns": {
+      "params": "ScorecardListMoreRunsParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "ScorecardListMoreRunsResult"
+    },
+    "scorecard.listRules": {
+      "params": "ScorecardListRulesParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "ScorecardListRulesResult"
+    },
+    "scorecard.listSteers": {
+      "params": "ScorecardListSteersParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "ScorecardListSteersResult"
+    },
+    "scorecard.listMoreSteers": {
+      "params": "ScorecardListMoreSteersParams",
+      "grant": "sessions.read",
+      "right": "sessions.read",
+      "lane": "requests",
+      "result": "ScorecardListMoreSteersResult"
+    },
+    "scorecard.sendSteers": {
+      "params": "ScorecardSendSteersParams",
+      "grant": "sessions.change",
+      "right": "sessions.change.everywhere",
+      "lane": "requests",
+      "result": "ScorecardSendSteersResult"
+    },
+    "projects.markSteersEvaluated": {
+      "params": "ProjectsMarkSteersEvaluatedParams",
+      "grant": "projects.change",
+      "right": "projects.change.everywhere",
+      "lane": "requests",
+      "result": "ProjectsMarkSteersEvaluatedResult"
     }
   },
   "events": {

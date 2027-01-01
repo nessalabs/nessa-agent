@@ -47,6 +47,7 @@ nessa-agent-engine = { path = "../nessa-agent-engine" }
 nessa-sync = { workspace = true }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-trace-core = { path = "../nessa-trace-core" }
 async-trait = "0.1"
 base64 = "0.22"
 jsonschema = { version = "0.60.2", default-features = false }

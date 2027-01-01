@@ -126,6 +126,7 @@ const outcomes: Readonly<Record<SessionErrorCode, Outcome>> = {
   [SessionErrorCode.RuleLimitReached]: "failed",
   [SessionErrorCode.RuleQuestionNotAllowed]: "failed",
   [SessionErrorCode.AskNotReturned]: "failed",
+  [SessionErrorCode.Moved]: "failed",
 }
 
 export type Asked = "tool" | "resource" | "conversation"

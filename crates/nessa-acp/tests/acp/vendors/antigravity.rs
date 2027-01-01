@@ -38,6 +38,7 @@ fn profile(mode: ApprovalMode, effort: Option<&str>) -> AntigravityProfile {
         servers: ["mcptest".to_owned(), "mcp".to_owned()].into(),
         plan: None,
         usage: None,
+        tools: Default::default(),
     }
 }
 

@@ -94,9 +94,15 @@ function sameAssistantTurn(a: AssistantTurn, b: AssistantTurn): boolean {
     a.text === b.text &&
     a.thought === b.thought &&
     a.status === b.status &&
+    a.submittedAtMs === b.submittedAtMs &&
+    a.startedAtMs === b.startedAtMs &&
+    a.endedAtMs === b.endedAtMs &&
+    a.permissionDenials === b.permissionDenials &&
+    a.humanPermissionWaitMs === b.humanPermissionWaitMs &&
     a.authenticationRequired === b.authenticationRequired &&
     a.requiredWorkFailed === b.requiredWorkFailed &&
     sameUsageLimit(a.usageLimit, b.usageLimit) &&
+    JSON.stringify(a.usage) === JSON.stringify(b.usage) &&
     sameAgentViews(a.views, b.views) &&
     sameAgentPlan(a.plan, b.plan) &&
     sameAgentParts(a.parts, b.parts)
@@ -182,6 +188,20 @@ export function applyView(current: Conversation, view: ConversationView): Conver
         authenticationRequired: message.authenticationRequired,
         ...(message.requiredWorkFailed === true ? { requiredWorkFailed: true } : {}),
         ...(message.usageLimit === undefined ? {} : { usageLimit: message.usageLimit }),
+        ...(message.submittedAtMs === undefined
+          ? {}
+          : { submittedAtMs: message.submittedAtMs }),
+        ...(message.startedAtMs === undefined
+          ? {}
+          : { startedAtMs: message.startedAtMs }),
+        ...(message.endedAtMs === undefined ? {} : { endedAtMs: message.endedAtMs }),
+        ...(message.permissionDenials === undefined
+          ? {}
+          : { permissionDenials: message.permissionDenials }),
+        ...(message.humanPermissionWaitMs === undefined
+          ? {}
+          : { humanPermissionWaitMs: message.humanPermissionWaitMs }),
+        ...(message.usage === undefined ? {} : { usage: message.usage }),
         status: message.error ?? message.status,
       }
       const prevAssistant = knownAssistants.get(message.turnId)

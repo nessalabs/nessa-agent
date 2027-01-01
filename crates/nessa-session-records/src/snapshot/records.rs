@@ -458,6 +458,12 @@ pub(super) enum Update<T = String> {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         deadline: Option<SavedDeadline>,
     },
+    PermissionAnswered {
+        id: String,
+        tool_id: String,
+        effect: SavedEffect,
+        basis: permissions::AnsweredBasis,
+    },
     DeadlineAnswered {
         id: String,
         effect: SavedEffect,
@@ -831,6 +837,17 @@ impl<'a> From<&'a ExecutionEvent> for Event<&'a str> {
                     options: permissions::choices(options),
                     deadline: deadline.as_ref().map(saved_deadline),
                 },
+                ExecutionUpdate::PermissionAnswered {
+                    id,
+                    tool_id,
+                    effect,
+                    basis,
+                } => Update::PermissionAnswered {
+                    id: id.as_str().into(),
+                    tool_id: tool_id.as_str().into(),
+                    effect: saved_effect(*effect),
+                    basis: basis.into(),
+                },
                 ExecutionUpdate::DeadlineAnswered { id, effect, reason } => {
                     Update::DeadlineAnswered {
                         id: id.as_str().into(),
@@ -1144,6 +1161,21 @@ impl Event {
                     input: input.into(),
                     options: permissions::decode_choices(options)?,
                     deadline: deadline.and_then(restore_deadline),
+                }
+            }
+            Update::PermissionAnswered {
+                id,
+                tool_id,
+                effect,
+                basis,
+            } => {
+                validate_observation_id(&id).map_err(corrupt)?;
+                validate_observation_id(&tool_id).map_err(corrupt)?;
+                ExecutionUpdate::PermissionAnswered {
+                    id: PermissionId::new(id).map_err(corrupt)?,
+                    tool_id: ToolCallId::new(tool_id).map_err(corrupt)?,
+                    effect: effect.into(),
+                    basis: basis.decode()?,
                 }
             }
             Update::DeadlineAnswered { id, effect, reason } => {

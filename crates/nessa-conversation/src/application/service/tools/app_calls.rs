@@ -229,7 +229,11 @@ impl ConversationService {
                         shown();
                         every.send_replace(());
                     });
-                    Arc::new(AppReviews::new(dropped, changed))
+                    Arc::new(AppReviews::with_clock(
+                        dropped,
+                        changed,
+                        self.inner.clock.clone(),
+                    ))
                 })
                 .clone()
         })

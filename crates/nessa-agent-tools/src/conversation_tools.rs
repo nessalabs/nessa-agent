@@ -405,6 +405,12 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                             "additionalProperties": false,
                         },
                         "note": {"type": "string", "minLength": 1, "maxLength": MAX_SCREENING_REASON_BYTES},
+                        "citedRuleIds": {
+                            "type": "array",
+                            "maxItems": 32,
+                            "items": {"type": "string", "minLength": 1, "maxLength": 128},
+                            "description": "Confirmed project rule IDs that informed this screening verdict.",
+                        },
                     },
                     "required": ["askId", "verdict"],
                     "additionalProperties": false,
@@ -1821,6 +1827,7 @@ async fn run(
                         prediction_option: args.prediction.as_ref().map(|p| p.option),
                         prediction_confidence: args.prediction.and_then(|p| p.confidence),
                         note: args.note,
+                        cited_rule_ids: args.cited_rule_ids,
                     },
                 )
                 .await

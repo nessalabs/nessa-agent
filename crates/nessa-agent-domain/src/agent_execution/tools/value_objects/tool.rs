@@ -2,6 +2,7 @@
 
 use super::{
     json::{is_json, is_json_object},
+    outcome::ToolOutcomeClass,
     McpTool, ToolCallId,
 };
 use crate::agent_execution::ExecutionError;
@@ -102,6 +103,9 @@ pub struct ToolCallUpdate {
     /// The input the agent reported for this call. None leaves any already
     /// observed as it was.
     input: Option<ToolCallInput>,
+    tool_name: Option<String>,
+    outcome_class: Option<ToolOutcomeClass>,
+    target_fingerprint: Option<String>,
 }
 impl ToolCallUpdate {
     /// Own one sparse update for `id`. `title`, `kind`, and `status` replace their
@@ -126,6 +130,9 @@ impl ToolCallUpdate {
             mcp_tool: None,
             mcp_arguments: None,
             input: None,
+            tool_name: None,
+            outcome_class: None,
+            target_fingerprint: None,
         }
     }
     /// This update with `content` as its replacement content collection, which
@@ -167,6 +174,32 @@ impl ToolCallUpdate {
             ..self
         }
     }
+    /// This update, also carrying the bounded provider tool name (`"Read"`,
+    /// `"exec_command"`, or MCP `<server>/<tool>`). Without it the update leaves
+    /// any tool name already observed as it was.
+    pub fn with_tool_name(self, tool_name: impl Into<String>) -> Self {
+        Self {
+            tool_name: Some(tool_name.into()),
+            ..self
+        }
+    }
+    /// This update, also carrying how the finished tool call ended. Without it
+    /// the update leaves any outcome classification already observed as it was.
+    pub fn with_outcome_class(self, outcome_class: ToolOutcomeClass) -> Self {
+        Self {
+            outcome_class: Some(outcome_class),
+            ..self
+        }
+    }
+    /// This update, also carrying the 16-character lowercase hex target
+    /// fingerprint. Without it the update leaves any fingerprint already
+    /// observed as it was.
+    pub fn with_target_fingerprint(self, target_fingerprint: impl Into<String>) -> Self {
+        Self {
+            target_fingerprint: Some(target_fingerprint.into()),
+            ..self
+        }
+    }
     /// Tool identity to which this update must be applied.
     pub fn id(&self) -> &ToolCallId {
         &self.id
@@ -203,6 +236,18 @@ impl ToolCallUpdate {
     pub fn input(&self) -> Option<&ToolCallInput> {
         self.input.as_ref()
     }
+    /// The provider tool name this update carries; None leaves the observed one.
+    pub fn tool_name(&self) -> Option<&str> {
+        self.tool_name.as_deref()
+    }
+    /// The finished outcome classification this update carries; None leaves the observed one.
+    pub fn outcome_class(&self) -> Option<ToolOutcomeClass> {
+        self.outcome_class
+    }
+    /// The secret-free target fingerprint this update carries; None leaves the observed one.
+    pub fn target_fingerprint(&self) -> Option<&str> {
+        self.target_fingerprint.as_deref()
+    }
     /// Retained title, path, content, MCP identity and argument allocations,
     /// including vector and box storage. ToolCall accounts for retained
     /// identities in addition to these observation bytes.
@@ -220,6 +265,8 @@ impl ToolCallUpdate {
             &self.mcp_tool,
             &self.mcp_arguments,
             &self.input,
+            &self.tool_name,
+            &self.target_fingerprint,
             limit,
         )
     }
@@ -238,12 +285,15 @@ pub struct ToolObservation {
     mcp_tool: Option<Box<McpTool>>,
     mcp_arguments: Option<McpCallArguments>,
     input: Option<ToolCallInput>,
+    tool_name: Option<String>,
+    outcome_class: Option<ToolOutcomeClass>,
+    target_fingerprint: Option<String>,
 }
 /// Moved prior fields for a reversible entity-owned observation replacement.
 #[doc(hidden)]
 pub struct ToolObservationUndo {
     previous: ToolObservation,
-    changed: [bool; 8],
+    changed: [bool; 11],
 }
 impl ToolObservation {
     /// Last observed display title; None means no title has been observed.
@@ -281,6 +331,18 @@ impl ToolObservation {
     pub fn input(&self) -> Option<&ToolCallInput> {
         self.input.as_ref()
     }
+    /// Last observed provider tool name; None where no update has carried one.
+    pub fn tool_name(&self) -> Option<&str> {
+        self.tool_name.as_deref()
+    }
+    /// Last observed finished outcome classification; None while running or unknown.
+    pub fn outcome_class(&self) -> Option<ToolOutcomeClass> {
+        self.outcome_class
+    }
+    /// Last observed secret-free target fingerprint; None where none was derived.
+    pub fn target_fingerprint(&self) -> Option<&str> {
+        self.target_fingerprint.as_deref()
+    }
     /// Retained payload allocation in bytes, including vector capacity. Saturates at
     /// usize::MAX on overflow; excludes fixed identity/entity storage.
     pub fn payload_bytes(&self) -> usize {
@@ -296,6 +358,8 @@ impl ToolObservation {
             &self.mcp_tool,
             &self.mcp_arguments,
             &self.input,
+            &self.tool_name,
+            &self.target_fingerprint,
             limit,
         )
     }
@@ -314,6 +378,9 @@ impl ToolObservation {
             mcp_tool: self.mcp_tool.clone(),
             mcp_arguments: self.mcp_arguments.clone(),
             input: self.input.clone(),
+            tool_name: self.tool_name.clone(),
+            outcome_class: self.outcome_class,
+            target_fingerprint: self.target_fingerprint.clone(),
         }
     }
     #[doc(hidden)]
@@ -349,9 +416,20 @@ impl ToolObservation {
             } else {
                 &self.input
             },
+            if update.tool_name.is_some() {
+                &update.tool_name
+            } else {
+                &self.tool_name
+            },
+            if update.target_fingerprint.is_some() {
+                &update.target_fingerprint
+            } else {
+                &self.target_fingerprint
+            },
             usize::MAX,
         )
     }
+    #[allow(clippy::too_many_arguments)]
     fn measure_payload(
         title: &Option<String>,
         locations: &Option<Vec<FileLocation>>,
@@ -359,9 +437,13 @@ impl ToolObservation {
         mcp_tool: &Option<Box<McpTool>>,
         mcp_arguments: &Option<McpCallArguments>,
         input: &Option<ToolCallInput>,
+        tool_name: &Option<String>,
+        target_fingerprint: &Option<String>,
         limit: usize,
     ) -> usize {
         let mut bytes = title.as_ref().map_or(0, String::capacity);
+        bytes = bytes.saturating_add(tool_name.as_ref().map_or(0, String::capacity));
+        bytes = bytes.saturating_add(target_fingerprint.as_ref().map_or(0, String::capacity));
         bytes = bytes.saturating_add(mcp_tool.as_ref().map_or(0, |tool| {
             size_of::<McpTool>().saturating_add(tool.payload_bytes())
         }));
@@ -418,6 +500,9 @@ impl ToolObservation {
             update.mcp_tool.is_some(),
             update.mcp_arguments.is_some(),
             update.input.is_some(),
+            update.tool_name.is_some(),
+            update.outcome_class.is_some(),
+            update.target_fingerprint.is_some(),
         ];
         let mut previous = self;
         let next = Self {
@@ -431,6 +516,13 @@ impl ToolObservation {
                 .mcp_arguments
                 .or_else(|| previous.mcp_arguments.take()),
             input: update.input.or_else(|| previous.input.take()),
+            tool_name: update.tool_name.or_else(|| previous.tool_name.take()),
+            outcome_class: update
+                .outcome_class
+                .or_else(|| previous.outcome_class.take()),
+            target_fingerprint: update
+                .target_fingerprint
+                .or_else(|| previous.target_fingerprint.take()),
         };
         (next, ToolObservationUndo { previous, changed })
     }
@@ -445,6 +537,9 @@ impl ToolObservation {
             mcp_tool,
             mcp_arguments,
             input,
+            tool_name,
+            outcome_class,
+            target_fingerprint,
         } = self;
         let ToolObservationUndo { previous, changed } = undo;
         Self {
@@ -472,6 +567,21 @@ impl ToolObservation {
                 mcp_arguments
             },
             input: if changed[7] { previous.input } else { input },
+            tool_name: if changed[8] {
+                previous.tool_name
+            } else {
+                tool_name
+            },
+            outcome_class: if changed[9] {
+                previous.outcome_class
+            } else {
+                outcome_class
+            },
+            target_fingerprint: if changed[10] {
+                previous.target_fingerprint
+            } else {
+                target_fingerprint
+            },
         }
     }
 }
@@ -683,192 +793,5 @@ impl ToolContent {
 }
 
 #[cfg(test)]
-mod reversible_tests {
-    use super::*;
-
-    fn content_pointer(observation: &ToolObservation) -> *const ToolContent {
-        observation.content().as_ref().unwrap().as_ptr()
-    }
-
-    #[test]
-    fn sparse_replacement_and_rollback_move_existing_large_payloads() {
-        let id = ToolCallId::new("tool").unwrap();
-        let original = ToolObservation::default().with_update(ToolCallUpdate::new(
-            id.clone(),
-            Some("t".repeat(1024 * 1024)),
-            None,
-            None,
-            None,
-            Some(vec![ToolContent::text("c".repeat(1024 * 1024))]),
-        ));
-        let title = original.title().as_ref().unwrap().as_ptr();
-        let content = content_pointer(&original);
-        let (replacement, undo) = original.with_reversible_update(ToolCallUpdate::new(
-            id.clone(),
-            Some("new title".into()),
-            None,
-            Some(ToolStatus::Running),
-            None,
-            None,
-        ));
-        assert_eq!(content_pointer(&replacement), content);
-        assert_eq!(undo.previous.title().as_ref().unwrap().as_ptr(), title);
-        assert!(undo.previous.content().is_none());
-        let restored = replacement.restored(undo);
-        assert_eq!(restored.title().as_ref().unwrap().as_ptr(), title);
-        assert_eq!(content_pointer(&restored), content);
-        assert_eq!(restored.status(), &None);
-        let (cleared, undo) = restored.with_reversible_update(ToolCallUpdate::new(
-            id,
-            None,
-            None,
-            None,
-            None,
-            Some(Vec::new()),
-        ));
-        assert!(cleared.content().as_ref().unwrap().is_empty());
-        assert_eq!(content_pointer(&undo.previous), content);
-        let restored = cleared.restored(undo);
-        assert_eq!(restored.title().as_ref().unwrap().as_ptr(), title);
-        assert_eq!(content_pointer(&restored), content);
-    }
-
-    #[test]
-    fn an_observation_rebuilt_from_its_update_is_the_same_observation() {
-        let id = ToolCallId::new("tool").unwrap();
-        let full = ToolObservation::default().with_update(
-            ToolCallUpdate::new(
-                id.clone(),
-                Some("title".into()),
-                Some(ToolKind::Fetch),
-                Some(ToolStatus::Failed),
-                Some(vec![FileLocation::new(
-                    FilePath::new("a").unwrap(),
-                    Some(2),
-                )]),
-                Some(vec![
-                    ToolContent::text("text"),
-                    ToolContent::structured("{}").unwrap(),
-                ]),
-            )
-            .with_mcp_tool(McpTool::new("server", "tool").unwrap()),
-        );
-        let update = full.as_update(id.clone());
-        assert_eq!(update.id(), &id);
-        assert_eq!(ToolObservation::default().with_update(update), full);
-        let empty = ToolObservation::default();
-        assert_eq!(empty.clone().with_update(empty.as_update(id)), empty);
-    }
-
-    #[test]
-    fn rollback_restores_the_mcp_identity_an_update_replaced_or_left() {
-        let id = ToolCallId::new("tool").unwrap();
-        let bare = || ToolCallUpdate::new(id.clone(), None, None, None, None, None);
-        let first = McpTool::new("first", "tool").unwrap();
-        let second = McpTool::new("second", "tool").unwrap();
-        let original = ToolObservation::default().with_update(bare().with_mcp_tool(first.clone()));
-        let (replaced, undo) =
-            original.with_reversible_update(bare().with_mcp_tool(second.clone()));
-        assert_eq!(replaced.mcp_tool(), Some(&second));
-        assert_eq!(replaced.restored(undo).mcp_tool(), Some(&first));
-        let original = ToolObservation::default().with_update(bare().with_mcp_tool(first.clone()));
-        let (kept, undo) = original.with_reversible_update(bare());
-        assert_eq!(kept.mcp_tool(), Some(&first));
-        assert_eq!(kept.restored(undo).mcp_tool(), Some(&first));
-        let (named, undo) =
-            ToolObservation::default().with_reversible_update(bare().with_mcp_tool(first));
-        assert!(named.mcp_tool().is_some());
-        assert_eq!(named.restored(undo).mcp_tool(), None);
-    }
-
-    #[test]
-    fn a_tool_input_is_one_object_within_the_bound_and_rollback_restores_it() {
-        let at_the_bound = format!(r#"{{"a":"{}"}}"#, "x".repeat(MAX_TOOL_INPUT_BYTES - 8));
-        assert!(ToolCallInput::new(at_the_bound.clone()).is_ok());
-        assert!(matches!(
-            ToolCallInput::new(format!("{at_the_bound} ")),
-            Err(ExecutionError::ValueTooLong {
-                field: "tool input",
-                ..
-            })
-        ));
-        assert_eq!(
-            ToolCallInput::new(String::from("[1]")).unwrap_err(),
-            ExecutionError::InvalidToolInput
-        );
-        let id = ToolCallId::new("tool").unwrap();
-        let bare = || ToolCallUpdate::new(id.clone(), None, None, None, None, None);
-        let input = ToolCallInput::new(r#"{"cmd":"ls"}"#).unwrap();
-        let original = ToolObservation::default().with_update(bare().with_input(input.clone()));
-        assert_eq!(original.input(), Some(&input));
-        assert!(original.payload_bytes() >= input.as_str().len());
-        let longer = ToolCallInput::new(r#"{"cmd":"ls -la"}"#).unwrap();
-        assert_eq!(
-            original.payload_bytes_after(&bare()),
-            original.payload_bytes()
-        );
-        assert_eq!(
-            original.payload_bytes_after(&bare().with_input(longer)),
-            original.payload_bytes() + 4
-        );
-        let arguments = McpCallArguments::new(String::from(r#"{"q":1}"#)).unwrap();
-        assert_eq!(
-            original.payload_bytes_after(&bare().with_mcp_arguments(arguments.clone())),
-            original.payload_bytes() + size_of::<McpCallArguments>() + arguments.as_str().len()
-        );
-        let (kept, undo) = original.clone().with_reversible_update(bare());
-        assert_eq!(kept.input(), Some(&input));
-        assert_eq!(kept.restored(undo).input(), Some(&input));
-        let (replaced, undo) =
-            original.with_reversible_update(bare().with_input(ToolCallInput::new("{}").unwrap()));
-        assert_eq!(replaced.input().map(ToolCallInput::as_str), Some("{}"));
-        let rebuilt = ToolObservation::default().with_update(replaced.clone().as_update(id));
-        assert_eq!(rebuilt, replaced);
-        assert_eq!(replaced.restored(undo).input(), Some(&input));
-    }
-
-    #[test]
-    fn mcp_call_arguments_are_one_object_within_the_bound_and_an_update_keeps_them() {
-        let at_the_bound = format!(r#"{{"a":"{}"}}"#, "x".repeat(MAX_MCP_ARGUMENTS_BYTES - 8));
-        assert_eq!(at_the_bound.len(), MAX_MCP_ARGUMENTS_BYTES);
-        let kept = McpCallArguments::new(at_the_bound.clone()).unwrap();
-        assert_eq!(kept.as_str(), at_the_bound);
-        assert!(matches!(
-            McpCallArguments::new(format!("{at_the_bound} ")),
-            Err(ExecutionError::ValueTooLong {
-                field: "mcp tool arguments",
-                max_bytes: MAX_MCP_ARGUMENTS_BYTES,
-            })
-        ));
-        assert_eq!(
-            McpCallArguments::new("[1]").unwrap_err(),
-            ExecutionError::InvalidMcpCallArguments
-        );
-        assert_eq!(
-            McpCallArguments::new("null").unwrap_err(),
-            ExecutionError::InvalidMcpCallArguments
-        );
-        let id = ToolCallId::new("tool").unwrap();
-        let bare = || ToolCallUpdate::new(id.clone(), None, None, None, None, None);
-        let arguments = McpCallArguments::new(r#"{"city":"Oslo"}"#).unwrap();
-        let original =
-            ToolObservation::default().with_update(bare().with_mcp_arguments(arguments.clone()));
-        assert_eq!(original.mcp_arguments(), Some(&arguments));
-        let (kept, undo) = original.clone().with_reversible_update(bare());
-        assert_eq!(kept.mcp_arguments(), Some(&arguments));
-        assert_eq!(kept.restored(undo).mcp_arguments(), Some(&arguments));
-        let (replaced, undo) = original.with_reversible_update(
-            bare().with_mcp_arguments(McpCallArguments::new("{}").unwrap()),
-        );
-        assert_eq!(
-            replaced.mcp_arguments().map(McpCallArguments::as_str),
-            Some("{}")
-        );
-        let rebuilt = ToolObservation::default().with_update(replaced.clone().as_update(id));
-        assert_eq!(
-            rebuilt.mcp_arguments().map(McpCallArguments::as_str),
-            Some("{}")
-        );
-        assert_eq!(replaced.restored(undo).mcp_arguments(), Some(&arguments));
-    }
-}
+#[path = "../../../../tests/domain/tools_reversible.rs"]
+mod reversible_tests;

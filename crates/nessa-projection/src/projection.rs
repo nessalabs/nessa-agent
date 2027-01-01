@@ -1,18 +1,16 @@
 use crate::agent_views::{
     changed_views, pressed, room_for_changed, turn_views, unlisted, unlisted_views,
 };
+pub use crate::lease::lease_view;
 use crate::posts::PostedTurns;
 use crate::questions::{answered_ask, answered_part};
 use crate::records;
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
+use crate::traceability::{self, ProjectionTraceability};
 use crate::usage_limits::{
     published_usage_limit, usage_limit_independent_failure, usage_limit_refusal,
 };
 use crate::view_of::{IntoView, ViewOf};
-use nessa_agent_domain::agent_execution::leases::{
-    EnvironmentRef, LeaseCleanup, LeaseEndCause, LeasePhase, LeaseRefusal, LeaseRevision,
-    SandboxProfile,
-};
 use nessa_agent_domain::agent_execution::prompts::MessageSender;
 use nessa_agent_domain::agent_execution::tools::{McpTool, MAX_TOOL_INPUT_BYTES};
 use nessa_agent_domain::agent_execution::{
@@ -38,10 +36,7 @@ use nessa_agent_ports::agent_execution::permissions::{
 use nessa_agent_ports::agent_execution::{
     agents::{ended_turns, resumed_request, AgentError},
     executions::{ExecutionEvent, ExecutionUpdate},
-    sessions::{
-        CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
-        LeaseRecord, PlanRecord, SessionSnapshot,
-    },
+    sessions::{CommittedSession, CommittedStatus, InvocationRecord, PlanRecord, SessionSnapshot},
 };
 use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
 use nessa_session_view::agent_view::ConversationAgentView;
@@ -52,9 +47,7 @@ use nessa_session_view::plan::{checked, finished, ConversationAgentPlan, Convers
 use nessa_session_view::view::{
     ConversationApprovalModeChangeView, ConversationArtifactAsk, ConversationBound,
     ConversationBudgetExhausted, ConversationBudgetPeriod, ConversationBudgetScope,
-    ConversationCapabilities, ConversationEarlier, ConversationHandoffKind, ConversationLeaseCause,
-    ConversationLeaseCleanup, ConversationLeaseEnvironment, ConversationLeaseRefusal,
-    ConversationLeaseSandbox, ConversationLeaseState, ConversationLeaseView, ConversationLifecycle,
+    ConversationCapabilities, ConversationEarlier, ConversationHandoffKind, ConversationLifecycle,
     ConversationLifecyclePhase, ConversationMcpTool, ConversationMessage,
     ConversationMessageStatus, ConversationModelChangeEffect, ConversationModelChangeView,
     ConversationPart, ConversationPartPosition, ConversationPending, ConversationPendingMode,
@@ -92,107 +85,6 @@ pub const MAX_INTERACTION_LIST_BYTES: usize = MAX_REVIEW_LIST_BYTES + MAX_QUESTI
 const _: () = assert!(MAX_INTERACTION_LIST_BYTES <= MAX_VIEW_BYTES * 2 / 5);
 const REQUIRED_WORK_FAILURE: &str = "The turn could not complete all required work.";
 const PROVIDER_FAILURE_PREFIX: &str = "The agent provider reported an error: ";
-
-pub fn lease_view(current: &CurrentLease) -> ConversationLeaseView {
-    let mut view = ConversationLeaseView {
-        state: ConversationLeaseState::Unreadable,
-        revision: None,
-        environment: None,
-        host: None,
-        sandbox: None,
-        cause: None,
-        cleanup: None,
-        refusal: None,
-        dropped_events: 0,
-        commands: None,
-    };
-    let terms = match current.state() {
-        CurrentLeaseState::Unreadable { .. } => return view,
-        CurrentLeaseState::Refused { refusal, .. } => {
-            view.state = ConversationLeaseState::Refused;
-            view.refusal = Some(match refusal {
-                LeaseRefusal::SandboxUnavailable => ConversationLeaseRefusal::SandboxUnavailable,
-                LeaseRefusal::EnvironmentUnreachable => {
-                    ConversationLeaseRefusal::EnvironmentUnreachable
-                }
-                LeaseRefusal::EnvironmentVersionMismatch => {
-                    ConversationLeaseRefusal::EnvironmentVersionMismatch
-                }
-                LeaseRefusal::EnvironmentBusy => ConversationLeaseRefusal::EnvironmentBusy,
-                LeaseRefusal::AgentUnavailable | LeaseRefusal::EnvironmentNotGranted => {
-                    ConversationLeaseRefusal::AgentUnavailable
-                }
-                LeaseRefusal::EnvironmentPlatformUnsupported => {
-                    ConversationLeaseRefusal::EnvironmentPlatformUnsupported
-                }
-                LeaseRefusal::EnvironmentInstallFailed => {
-                    ConversationLeaseRefusal::EnvironmentInstallFailed
-                }
-            });
-            current.records().first().and_then(|record| match record {
-                LeaseRecord::Refused { terms, .. } => Some(terms),
-                _ => None,
-            })
-        }
-        CurrentLeaseState::Held(lease) => {
-            view.dropped_events = lease.dropped_events();
-            view.commands = u64::try_from(lease.commands().len())
-                .ok()
-                .filter(|live| *live > 0);
-            let (state, cause, cleanup) = match lease.phase() {
-                LeasePhase::Live => (ConversationLeaseState::Live, None, None),
-                LeasePhase::Ending { cause } => (ConversationLeaseState::Ending, Some(cause), None),
-                LeasePhase::Ended { cause, cleanup } => {
-                    (ConversationLeaseState::Ended, Some(cause), Some(cleanup))
-                }
-                LeasePhase::Interrupted {
-                    cause,
-                    late_cleanup,
-                } => (
-                    ConversationLeaseState::Interrupted,
-                    Some(cause),
-                    late_cleanup,
-                ),
-            };
-            view.state = state;
-            view.cause = cause.map(|cause| match cause {
-                LeaseEndCause::Stopped => ConversationLeaseCause::Stopped,
-                LeaseEndCause::Closed => ConversationLeaseCause::Closed,
-                LeaseEndCause::Revoked => ConversationLeaseCause::Revoked,
-                LeaseEndCause::Expired => ConversationLeaseCause::Expired,
-                LeaseEndCause::Lost => ConversationLeaseCause::Lost,
-                LeaseEndCause::Idle => ConversationLeaseCause::Idle,
-            });
-            view.cleanup = cleanup.map(|cleanup| match cleanup {
-                LeaseCleanup::Confirmed { forced: false } => ConversationLeaseCleanup::Confirmed,
-                LeaseCleanup::Confirmed { forced: true } => ConversationLeaseCleanup::Forced,
-                LeaseCleanup::NotHeld => ConversationLeaseCleanup::NotHeld,
-            });
-            Some(lease.terms())
-        }
-    };
-    view.revision = current.revision().map(LeaseRevision::get);
-    if let Some(terms) = terms {
-        view.environment = Some(match &terms.environment {
-            EnvironmentRef::Here => ConversationLeaseEnvironment::Here,
-            EnvironmentRef::Boat => ConversationLeaseEnvironment::Boat,
-            EnvironmentRef::Ssh(host) => {
-                view.host = Some(host.as_str().to_owned());
-                ConversationLeaseEnvironment::Ssh
-            }
-            EnvironmentRef::Peer(peer) => {
-                view.host = Some(peer.name());
-                ConversationLeaseEnvironment::Peer
-            }
-            EnvironmentRef::OrgSandbox => ConversationLeaseEnvironment::OrgSandbox,
-        });
-        view.sandbox = Some(match terms.sandbox {
-            SandboxProfile::HarnessDefault => ConversationLeaseSandbox::HarnessDefault,
-            SandboxProfile::None => ConversationLeaseSandbox::None,
-        });
-    }
-    view
-}
 
 fn record_status(record: &InvocationRecord, restarted: bool) -> ConversationMessageStatus {
     let ending = record.ending().map(|event| event.stage);
@@ -252,6 +144,7 @@ pub struct Projection {
     budget_refusals: HashMap<String, ConversationBudgetExhausted>,
     person_turns: HashSet<String>,
     posted: Option<Arc<PostedTurns>>,
+    trace: ProjectionTraceability,
 }
 
 #[derive(Clone, Debug)]
@@ -816,6 +709,7 @@ impl Projection {
             budget_refusals: snapshot.map_or_else(HashMap::new, budget_refusals),
             person_turns: HashSet::new(),
             posted: snapshot.and_then(PostedTurns::of).map(Arc::new),
+            trace: ProjectionTraceability::default(),
             view: ConversationView {
                 selection: None,
                 approval_mode_change: None,
@@ -883,8 +777,11 @@ impl Projection {
                 }),
                 unreadable: Vec::new(),
                 unreadable_truncated: false,
+                usage: snapshot.and_then(traceability::session_usage_view),
+                permission_denials: None,
             },
         };
+        projection.trace.set_snapshot_base(snapshot);
         if let Some(snapshot) = snapshot {
             projection.view.earlier = snapshot.invocations.len() > MAX_MESSAGES;
             projection.view.truncated = snapshot.notes.len() > MAX_VIEW_NOTES;
@@ -923,6 +820,9 @@ impl Projection {
         if let Some(snapshot) = snapshot {
             projection.mark_ended_turns(snapshot);
         }
+        projection.view.permission_denials = projection
+            .trace
+            .total_permission_denials(&projection.view.messages);
         projection.bump();
         projection
     }
@@ -1293,8 +1193,21 @@ impl Projection {
             error: None,
             plan: self.turn_plans.get(id).map(|plan| turn_plan(id, plan)),
             views: self.turn_views.get(id).cloned().unwrap_or_default(),
+            display_text: String::new(),
+            rule_citations: Vec::new(),
+            submitted_at_ms: None,
+            started_at_ms: None,
+            ended_at_ms: None,
+            permission_denials: None,
+            human_permission_wait_ms: None,
+            usage: None,
         });
         self.view.messages.len() - 1
+    }
+
+    pub fn set_admitted_rules(&mut self, execution_id: &str, rules: Vec<(String, u64)>) {
+        self.trace.set_admitted_rules(execution_id, rules);
+        self.bump();
     }
 
     pub fn injected(&mut self, id: &str, target: &str) {
@@ -1325,6 +1238,7 @@ impl Projection {
         else {
             return;
         };
+        self.trace.observe_permission_requested(event);
         let execution = event.execution_id().as_str();
         self.requested_permissions.insert(
             (execution.to_owned(), permission.as_str().to_owned()),
@@ -1357,6 +1271,9 @@ impl Projection {
         let execution = event.execution_id().as_str();
         match event.update() {
             ExecutionUpdate::PermissionRequested { .. } => self.observe_permission(event),
+            ExecutionUpdate::PermissionAnswered { id, .. } => {
+                self.resolved_permission(execution, id.as_str());
+            }
             ExecutionUpdate::QuestionAsked { id, question } => {
                 self.asked_questions.insert(
                     (execution.to_owned(), id.as_str().to_owned()),
@@ -1665,6 +1582,17 @@ impl Projection {
             ExecutionUpdate::QuestionAsked { .. } | ExecutionUpdate::PermissionRequested { .. } => {
                 self.view.messages[index].status = ConversationMessageStatus::Running;
             }
+            ExecutionUpdate::PermissionAnswered { .. } => {
+                self.view.messages[index].status = ConversationMessageStatus::Running;
+                self.trace.observe_permission_answered(
+                    event,
+                    &mut self.view.messages[index],
+                    &mut self.view.tools,
+                    &self.tool_rows,
+                );
+                self.view.permission_denials =
+                    self.trace.total_permission_denials(&self.view.messages);
+            }
             ExecutionUpdate::PermissionCancelled(_)
             | ExecutionUpdate::QuestionAnswered { .. }
             | ExecutionUpdate::QuestionClosed { .. }
@@ -1701,25 +1629,33 @@ impl Projection {
                     agreed
                 });
                 let at = event.observed_at_ms().filter(|at| *at <= LATEST_TIME_MS);
-                let row = (id.to_owned(), clipped(update.id().as_str(), 256));
+                let clipped_tool_id = clipped(update.id().as_str(), 256);
+                let row = (id.to_owned(), clipped_tool_id.clone());
                 let tool = if let Some(&position) = self.tool_rows.get(&row) {
                     &mut self.view.tools[position]
                 } else {
+                    let approval = self.trace.tool_approval(id, &clipped_tool_id);
+                    let started_at_ms = approval
+                        .and_then(|state| state.post_approval_start_ms)
+                        .or_else(|| at.filter(|_| !heard));
+                    let permission_wait_ms = approval
+                        .and_then(|state| (state.human_wait_ms > 0).then_some(state.human_wait_ms));
                     self.tool_rows.insert(row, self.view.tools.len());
                     self.view.tools.push(ConversationTool {
                         background_task_id: None,
                         input: String::new(),
                         details: String::new(),
                         execution_id: id.into(),
-                        tool_id: clipped(update.id().as_str(), 256),
+                        tool_id: clipped_tool_id.clone(),
                         title: "Tool".into(),
                         kind: String::new(),
                         status: "pending".into(),
                         mcp: None,
                         structured_content: None,
                         native_hooks: None,
-                        started_at_ms: at.filter(|_| !heard),
+                        started_at_ms,
                         ended_at_ms: None,
+                        permission_wait_ms,
                         changes: Vec::new(),
                         changes_cut: false,
                         steps: Vec::new(),
@@ -1841,6 +1777,14 @@ impl Projection {
                         ToolStatus::Pending | ToolStatus::Running => tool.ended_at_ms = None,
                     }
                 }
+                self.trace.observe_tool_outcome(
+                    id,
+                    &clipped_tool_id,
+                    update.outcome_class(),
+                    &mut self.view.messages[index],
+                );
+                self.view.permission_denials =
+                    self.trace.total_permission_denials(&self.view.messages);
             }
             ExecutionUpdate::SubagentTool { parent_id, update } => {
                 self.view.messages[index].status = ConversationMessageStatus::Running;
@@ -1903,6 +1847,7 @@ impl Projection {
         for id in gone {
             self.tool_parts.remove(&id);
             self.execution_hooks.remove(&id);
+            self.trace.remove_execution(&id);
         }
         self.tool_rows = self
             .view
@@ -1978,6 +1923,7 @@ impl Projection {
 
     fn record(&mut self, record: &InvocationRecord, restarted: bool) {
         let id = record.request.execution_id.as_str();
+        self.trace.begin_record(record);
         if let Some((target, offset)) = steering_point(record) {
             let points = self.steering_points.entry(target.to_owned()).or_default();
             if !points.contains(&offset) {
@@ -2049,6 +1995,10 @@ impl Projection {
         self.view.messages[index].plugin = records::message_plugin(&record.request.user_message);
         self.view.messages[index].parts.clear();
         self.view.messages[index].retained_text = 0;
+        self.view.messages[index].display_text.clear();
+        self.view.messages[index].rule_citations.clear();
+        self.view.messages[index].permission_denials = None;
+        self.view.messages[index].human_permission_wait_ms = None;
         self.tool_parts.remove(id);
         self.execution_hooks.remove(id);
         self.view.messages[index].event_count = 0;
@@ -2060,6 +2010,7 @@ impl Projection {
             self.observe(event);
         }
         let index = self.ensure_message(id);
+        traceability::apply_invocation_metadata(&mut self.view.messages[index], record);
         match injected_place(record, restarted) {
             Some((target, offset)) => {
                 self.injected(id, target);
@@ -2123,10 +2074,14 @@ impl Projection {
         change: Option<ConversationApprovalModeChangeView>,
     ) -> ConversationView {
         let mut view = self.view.clone();
+        self.trace.finalize_messages(&mut view.messages);
         view.plan = self.plan_view(&view.messages);
         plans_running(&mut view.messages);
         if let Some(posted) = &self.posted {
             posted.cut_view(&mut view);
+            for message in &mut view.messages {
+                traceability::recompute_display_text(message);
+            }
         }
         if let Some(change) = change {
             let digest = Sha256::digest(
@@ -2450,6 +2405,7 @@ fn input_fits_a_page(conversation_id: &str, message: &ConversationMessage) -> bo
     .read();
     let mut input = message.clone();
     input.parts.clear();
+    input.display_text.clear();
     input.retained_text = 0;
     input.starts_at = None;
     input.plan = None;
@@ -2667,6 +2623,7 @@ fn cut_turn(
         message.starts_at = Some(from);
     }
     message.retained_text = message.parts.iter().map(|part| part.text.len()).sum();
+    traceability::recompute_display_text(message);
     let calls: HashSet<&str> = message
         .parts
         .iter()
@@ -2698,12 +2655,15 @@ fn trim_head(view: &mut ConversationView, size: usize, excess: Option<usize>) ->
         message.retained_text -= start;
         part.text.drain(..start);
         at.byte += start;
-        return resized(size, before, encoded_len(part));
+        let updated = resized(size, before, encoded_len(part));
+        traceability::recompute_display_text(message);
+        return updated;
     }
     message.retained_text -= part.text.len();
     at.part += 1;
     at.byte = 0;
     let part = message.parts.remove(0);
+    traceability::recompute_display_text(message);
     let mut size = removed(size, &part);
     if part.kind == "tool" {
         let execution = message.execution_id.clone();
@@ -2814,3 +2774,6 @@ mod agent_view_tests;
 #[cfg(test)]
 #[path = "../tests/posts.rs"]
 mod post_tests;
+#[cfg(test)]
+#[path = "../tests/traceability.rs"]
+mod traceability_tests;

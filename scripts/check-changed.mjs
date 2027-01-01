@@ -69,6 +69,7 @@ const GROUPS = [
       "crates/nessa-gateway-machines/",
       "crates/nessa-gateway-project-files/",
       "crates/nessa-gateway-chat-work/",
+      "crates/nessa-gateway-scorecard/",
       "crates/nessa-gateway-sessions/",
       "crates/nessa-gateway-timers/",
       "crates/nessa-gateway-definitions/",

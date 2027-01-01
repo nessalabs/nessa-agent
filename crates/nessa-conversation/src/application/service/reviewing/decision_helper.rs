@@ -90,6 +90,7 @@ pub struct DecisionScreenInput {
     pub prediction_option: Option<u8>,
     pub prediction_confidence: Option<f64>,
     pub note: Option<String>,
+    pub cited_rule_ids: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,25 +120,14 @@ fn one_line(raw: Option<&str>) -> Option<String> {
 
 fn format_prediction_json(option: Option<u8>, confidence: Option<f64>) -> Option<String> {
     let opt = option?;
-    let conf = confidence
-        .filter(|value| value.is_finite())
-        .map(|value| value.clamp(0.0, 1.0));
-    Some(match conf {
-        Some(confidence) => json!({ "option": opt, "confidence": confidence }).to_string(),
-        None => json!({ "option": opt }).to_string(),
-    })
+    let val = match confidence.filter(|v| v.is_finite()) {
+        Some(c) => json!({ "option": opt, "confidence": c.clamp(0.0, 1.0) }),
+        None => json!({ "option": opt }),
+    };
+    Some(val.to_string())
 }
 
-pub(in crate::application::service) fn validate_project_id_opt(
-    project_id: Option<&str>,
-) -> Result<(), ConversationError> {
-    if let Some(id) = project_id {
-        if id.is_empty() || id.chars().count() > 128 {
-            return Err(ConversationError::InvalidInput);
-        }
-    }
-    Ok(())
-}
+pub(in crate::application::service) use super::super::scorecard::capture_rules::validate_project_id_opt;
 
 fn untrusted_json(value: &Value) -> Result<String, ConversationError> {
     Ok(serde_json::to_string_pretty(value)
@@ -1130,7 +1120,7 @@ impl ConversationService {
             apply_screening_verdict(phase, ask_screening_kind(&row.ask), input.verdict, now_ms);
         if input
             .prediction_option
-            .is_some_and(|option| usize::from(option) >= row.ask.choices.len())
+            .is_some_and(|o| usize::from(o) >= row.ask.choices.len())
         {
             return Err(ConversationError::InvalidInput);
         }
@@ -1139,9 +1129,17 @@ impl ConversationService {
         let screening_note = input
             .note
             .as_deref()
-            .and_then(|raw| cut_utf8_prefix(raw, MAX_SCREENING_REASON_BYTES))
+            .and_then(|r| cut_utf8_prefix(r, MAX_SCREENING_REASON_BYTES))
             .map(ToOwned::to_owned);
-
+        self.record_screening_cited_rules(
+            &target_record,
+            &row.project_id,
+            &row.ask.ask_id,
+            &verdict_result,
+            &input,
+            screening_note.as_deref(),
+        )
+        .await;
         match verdict_result {
             ScreeningVerdictResult::DroppedLate => Ok(DecisionScreenOutcome::DroppedLate),
             ScreeningVerdictResult::AnswerEligible => {
@@ -1150,7 +1148,7 @@ impl ConversationService {
                     .ask
                     .choices
                     .get(usize::from(choice))
-                    .map(|choice| choice.label.trim())
+                    .map(|c| c.label.trim())
                     .ok_or(ConversationError::InvalidInput)?;
                 let reason = one_line(input.answer_reason.as_deref())
                     .ok_or(ConversationError::InvalidInput)?;

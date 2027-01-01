@@ -77,7 +77,7 @@ impl ConversationService {
             return Ok(WorkCarried::Is(WorkOutcome::NoWorktree));
         };
         self.none_works(&chats).await?;
-        copies
+        let outcome = copies
             .change_work(AskForWork {
                 chat: holder,
                 change,
@@ -85,7 +85,11 @@ impl ConversationService {
                 asked_in: id.clone(),
                 over,
             })
-            .await
+            .await?;
+        if change == WorkChange::Undo && matches!(outcome, WorkCarried::Is(WorkOutcome::Done)) {
+            self.record_worktree_undo(id, caller).await;
+        }
+        Ok(outcome)
     }
 
     pub(super) fn copies_here(

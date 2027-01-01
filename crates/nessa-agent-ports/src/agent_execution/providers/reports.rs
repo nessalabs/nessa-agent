@@ -419,65 +419,7 @@ type FinalizedExecutionParts<'a> = (
     &'a FinalizedExecutionProjection,
 );
 
-/// The tokens one prompt result reported: the ACP prompt's own reply, never
-/// `usage_update`, which says how full the context is. A count the agent did
-/// not report is `None`, never an estimate, and a result that reported none
-/// has no `PromptUsage` at all.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PromptUsage {
-    prompt_id: i64,
-    at_ms: u64,
-    input: Option<u64>,
-    output: Option<u64>,
-    reasoning: Option<u64>,
-    cache_read: Option<u64>,
-}
-impl PromptUsage {
-    /// The counts prompt `prompt_id`'s result reported when it arrived at
-    /// `at_ms` (Unix milliseconds), or `None` when it reported none.
-    pub fn new(
-        prompt_id: i64,
-        at_ms: u64,
-        input: Option<u64>,
-        output: Option<u64>,
-        reasoning: Option<u64>,
-        cache_read: Option<u64>,
-    ) -> Option<Self> {
-        (input.is_some() || output.is_some() || reasoning.is_some() || cache_read.is_some())
-            .then_some(Self {
-                prompt_id,
-                at_ms,
-                input,
-                output,
-                reasoning,
-                cache_read,
-            })
-    }
-    /// The prompt request this result answered.
-    pub fn prompt_id(&self) -> i64 {
-        self.prompt_id
-    }
-    /// When the result arrived, in Unix milliseconds.
-    pub fn at_ms(&self) -> u64 {
-        self.at_ms
-    }
-    /// Model input tokens.
-    pub fn input(&self) -> Option<u64> {
-        self.input
-    }
-    /// Model output tokens.
-    pub fn output(&self) -> Option<u64> {
-        self.output
-    }
-    /// Reasoning tokens, when the agent counts them apart from output.
-    pub fn reasoning(&self) -> Option<u64> {
-        self.reasoning
-    }
-    /// Input tokens read from the provider's cache.
-    pub fn cache_read(&self) -> Option<u64> {
-        self.cache_read
-    }
-}
+pub use nessa_agent_domain::agent_execution::executions::{PromptUsage, UsageCost};
 
 /// Provider result and any separate delivery or audit failure.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -534,7 +476,16 @@ impl ExecutionReport {
                     .saturating_add(session(&report.session_state))
             }
         };
-        std::mem::size_of::<ExecutionReportState>().saturating_add(owned)
+        let usage_cost = self
+            .usage
+            .as_ref()
+            .and_then(PromptUsage::cost)
+            .map_or(0, |cost| {
+                cost.amount().len().saturating_add(cost.currency().len())
+            });
+        std::mem::size_of::<ExecutionReportState>()
+            .saturating_add(owned)
+            .saturating_add(usage_cost)
     }
 
     /// Retain the actual provider result (None if unknown), independent failure,

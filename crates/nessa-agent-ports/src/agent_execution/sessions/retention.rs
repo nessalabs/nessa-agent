@@ -98,6 +98,14 @@ impl Witness {
                 undo.interval = Some(interval);
                 undo.inserted = Some(id.clone());
             }
+            ExecutionUpdate::PermissionAnswered { id, .. } => {
+                if let Some(point) = self.requests.get(id) {
+                    undo.interval = Some(
+                        self.intervals
+                            .retain_until_now(point.index, point.cost.bytes())?,
+                    );
+                }
+            }
             ExecutionUpdate::PermissionCancelled(record) => {
                 if let Some(point) = self.requests.get(record.request().id()) {
                     undo.interval = Some(

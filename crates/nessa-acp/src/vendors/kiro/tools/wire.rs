@@ -64,11 +64,17 @@ fn tool_name(value: &Value) -> Result<Option<KiroToolName>, AgentError> {
     }))
 }
 
+impl ObservedTool {
+    pub(in crate::vendors::kiro) fn traced_name(&self) -> Option<String> {
+        self.name.as_ref().map(KiroToolName::reviewed)
+    }
+}
+
 pub(in crate::vendors::kiro) fn tool_call(
     value: &Value,
     tools: &mut HashMap<String, ObservedTool>,
 ) -> Result<ToolCallUpdate, AgentError> {
-    let update = acp_tool_call(value)?;
+    let mut update = acp_tool_call(value)?;
     let id = identifier(value, "toolCallId")?;
     let name = tool_name(value)?;
     if !tools.contains_key(id) && tools.len() >= MAX_TOOLS {
@@ -78,10 +84,17 @@ pub(in crate::vendors::kiro) fn tool_call(
     if name.is_some() {
         observed.name = name;
     }
-    Ok(match observed.name.as_ref().and_then(KiroToolName::mcp) {
-        Some(mcp) => update.with_mcp_tool(mcp),
-        None => update,
-    })
+    if let Some(mcp) = observed.name.as_ref().and_then(KiroToolName::mcp) {
+        update = update.with_mcp_tool(mcp);
+    }
+    if let Some(reviewed) = observed.name.as_ref().map(KiroToolName::reviewed) {
+        if nessa_agent_domain::agent_execution::tools::is_valid_tool_name(&reviewed) {
+            update = update.with_tool_name(reviewed);
+        }
+    } else if let Some(kind) = *update.kind() {
+        update = update.with_tool_name(crate::tools::wire::kind_spelling(kind));
+    }
+    Ok(update)
 }
 
 pub(in crate::vendors::kiro) fn permission_input(

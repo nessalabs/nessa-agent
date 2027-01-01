@@ -79,18 +79,39 @@ fn accepted_kind(value: &Value) -> Option<String> {
 /// protocol's own shape, with no extension of its own to interpret. What is
 /// added is the retention, which is
 /// what makes a later permission request answerable.
+impl ObservedTool {
+    pub(in crate::vendors::opencode) fn traced_name(&self) -> Option<String> {
+        self.kind.clone()
+    }
+}
+
 pub(in crate::vendors::opencode) fn tool_call(
     value: &Value,
     tools: &mut HashMap<String, ObservedTool>,
 ) -> Result<ToolCallUpdate, AgentError> {
-    let update = acp_tool_call(value)?;
+    let mut update = acp_tool_call(value)?;
     let id = identifier(value, "toolCallId")?;
     let kind = accepted_kind(value);
+    let derived_name = |kind: Option<&str>, raw_input: Option<&Value>| -> Option<String> {
+        match (kind, raw_input) {
+            (Some("other"), Some(arguments)) if leaves_workspace(arguments) => {
+                Some("external_directory".to_owned())
+            }
+            (Some(kind), _) => Some(kind.to_owned()),
+            _ => None,
+        }
+    };
     if let Some(observed) = tools.get_mut(id) {
         if kind.is_some() {
             observed.kind = kind;
         }
+        if let Some(name) = derived_name(observed.kind.as_deref(), value.get("rawInput")) {
+            update = update.with_tool_name(name);
+        }
         return Ok(update);
+    }
+    if let Some(name) = derived_name(kind.as_deref(), value.get("rawInput")) {
+        update = update.with_tool_name(name);
     }
     if tools.len() >= MAX_TOOLS {
         return Err(protocol("too many tool calls in one execution"));

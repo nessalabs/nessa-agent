@@ -129,6 +129,9 @@ pub use permission_rules::{PermissionMemory, RulesOpenError};
 mod browser_policy;
 pub use browser_policy::CedarBrowserPolicyEvaluator;
 
+mod scorecard_policy;
+pub use scorecard_policy::CedarScorecardPolicy;
+
 mod deletion_audit;
 pub use deletion_audit::{DeletionAsk, DeletionInitiator, DurableConversationDeletionAudit};
 mod review_notice_audit;
@@ -147,6 +150,11 @@ pub use observed_audit::ObservedExecutionAudit;
 #[cfg(test)]
 #[path = "../../tests/conversation/store.rs"]
 mod store_tests;
+
+#[cfg(feature = "own-tests")]
+#[cfg(test)]
+#[path = "../../tests/conversation/scorecard_store.rs"]
+mod scorecard_store_tests;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use record_read::TestReadGate;

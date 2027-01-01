@@ -18,7 +18,8 @@ use nessa_agent_domain::agent_execution::{
     },
     tools::{
         FileLocation, ToolContent, MAX_MCP_ARGUMENTS_BYTES, MAX_MCP_NAME_BYTES,
-        MAX_STRUCTURED_RESULT_BYTES, MAX_TOOL_INPUT_BYTES,
+        MAX_STRUCTURED_RESULT_BYTES, MAX_TOOL_INPUT_BYTES, MAX_TOOL_NAME_BYTES,
+        TARGET_FINGERPRINT_BYTES,
     },
 };
 use nessa_agent_ports::agent_execution::agents::{DiagnosticTreeLimits, ProviderDiagnostic};
@@ -130,9 +131,15 @@ pub(super) enum Shape {
     QueueEntry,
     QueueIds,
     Tool,
+    ToolOutcome,
+    ToolExitCode,
     SubagentTool,
     McpTool,
     Review,
+    PermissionAnswered,
+    AnsweredBasis,
+    AnsweredRule,
+    AnsweredHook,
     Deadline,
     DeadlineNotice,
     Decline,
@@ -178,7 +185,9 @@ impl Shape {
             | Self::Initiator
             | Self::Grant
             | Self::Shared
-            | Self::Agent => KEY_BYTES,
+            | Self::Agent
+            | Self::ToolOutcome
+            | Self::AnsweredBasis => KEY_BYTES,
             Self::GroupCheckpoint | Self::SaveIdentity | Self::FixedBytes(_) | Self::Number => 0,
             _ => LARGE_STRING,
         }
@@ -368,6 +377,16 @@ impl Shape {
             (SubagentTool, "parent_id") => Text(256),
             (SubagentTool, "tool") => Tool,
             (Update, "PermissionRequested" | "PermissionCancelled") => Review,
+            (Update, "PermissionAnswered") => PermissionAnswered,
+            (PermissionAnswered, "id" | "tool_id") => Text(256),
+            (PermissionAnswered, "effect") => Text(16),
+            (PermissionAnswered, "basis") => AnsweredBasis,
+            (AnsweredBasis, "Rule") => AnsweredRule,
+            (AnsweredRule, "rule_id") => Text(
+                nessa_agent_ports::agent_execution::permissions::ActionContext::MAX_IDENTITY_BYTES,
+            ),
+            (AnsweredBasis, "Hook") => AnsweredHook,
+            (AnsweredHook, "index") => Number,
             (Update, "DeadlineAnswered") => DeadlineNotice,
             (Update, "ReviewDeclined") => Decline,
             (Update, "QuestionAsked" | "QuestionAnswered" | "QuestionClosed") => Ask,
@@ -386,6 +405,11 @@ impl Shape {
             (Tool, "mcp_tool") => McpTool,
             (Tool, "mcp_arguments") => Text(MAX_MCP_ARGUMENTS_BYTES),
             (Tool, "input") => Text(MAX_TOOL_INPUT_BYTES),
+            (Tool, "tool_name") => Text(MAX_TOOL_NAME_BYTES),
+            (Tool, "outcome_class") => ToolOutcome,
+            (ToolOutcome, "NonZeroExit") => ToolExitCode,
+            (ToolExitCode, "code") => Number,
+            (Tool, "target_fingerprint") => Text(TARGET_FINGERPRINT_BYTES),
             (McpTool, "server" | "tool") => Text(MAX_MCP_NAME_BYTES),
             (ContentItem, "Structured") => Text(MAX_STRUCTURED_RESULT_BYTES),
             (Tool, "id") | (Review, "id" | "execution_id" | "tool_id" | "session_id") => Text(256),
@@ -456,6 +480,21 @@ impl Shape {
             AppModelContext => matches!(key, "app" | "update" | "text" | "structured_content"),
             ProjectRule => matches!(key, "id" | "rev" | "text"),
             McpTool => matches!(key, "server" | "tool"),
+            ToolOutcome => matches!(
+                key,
+                "Ok" | "DeniedByPerson"
+                    | "DeniedByPolicy"
+                    | "CancelledByStop"
+                    | "TimedOut"
+                    | "NonZeroExit"
+                    | "McpTransportFailure"
+                    | "ProviderToolError"
+            ),
+            ToolExitCode => key == "code",
+            PermissionAnswered => matches!(key, "id" | "tool_id" | "effect" | "basis"),
+            AnsweredBasis => matches!(key, "Person" | "Rule" | "Mode" | "Hook" | "Deadline"),
+            AnsweredRule => key == "rule_id",
+            AnsweredHook => key == "index",
             SnapshotLease => matches!(key, "revision" | "records"),
             LeaseRecord => matches!(key, "kind" | "body"),
             Note => matches!(

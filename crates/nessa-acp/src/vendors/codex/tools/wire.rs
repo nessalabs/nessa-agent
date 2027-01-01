@@ -539,6 +539,10 @@ pub(in crate::vendors::codex) fn tool_call(
         update = update.with_content(content);
     }
     if let Some(tool) = mcp_tool(value, mcp) {
+        let qualified = format!("{}/{}", tool.server(), tool.tool());
+        if nessa_agent_domain::agent_execution::tools::is_valid_tool_name(&qualified) {
+            update = update.with_tool_name(qualified);
+        }
         update = update.with_mcp_tool(tool);
     }
     let name = declared_name(value)?;
@@ -563,8 +567,22 @@ pub(in crate::vendors::codex) fn tool_call(
             if let Some(accumulated) = accumulated {
                 tool.output = accumulated;
             }
+            if update.tool_name().is_none() {
+                if let Some(candidate) = tool.name.as_deref().or(tool.kind.as_deref()) {
+                    if nessa_agent_domain::agent_execution::tools::is_valid_tool_name(candidate) {
+                        update = update.with_tool_name(candidate);
+                    }
+                }
+            }
         }
         None => {
+            if update.tool_name().is_none() {
+                if let Some(candidate) = name.or(kind) {
+                    if nessa_agent_domain::agent_execution::tools::is_valid_tool_name(candidate) {
+                        update = update.with_tool_name(candidate);
+                    }
+                }
+            }
             tools.entries.insert(
                 id,
                 ObservedTool {

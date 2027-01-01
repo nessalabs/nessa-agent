@@ -337,6 +337,7 @@ const readFailures: Record<SessionErrorCode, ReadFailure> = {
   mcp_result_too_large: "unavailable",
   mcp_timed_out: "unavailable",
   mcp_remote_error: "unavailable",
+  moved: "unavailable",
 }
 
 function codeOf(error: unknown): SessionErrorCode | undefined {

@@ -792,6 +792,18 @@ export interface SessionMessage {
   plan?: SessionAgentPlan
   /** The views this turn's agent showed, in the order it showed them, each as it is now whatever turn changed it since. Listed with the turn's end, as plan is. */
   views?: SessionAgentView[]
+  /** Unix milliseconds when the turn was submitted. */
+  submittedAtMs?: number
+  /** Unix milliseconds when the turn entered active execution. */
+  startedAtMs?: number
+  /** Unix milliseconds when the turn settled. */
+  endedAtMs?: number
+  /** Count of distinct tool calls denied by a person during this turn. */
+  permissionDenials?: number
+  /** Milliseconds spent waiting on a person to answer permission reviews during this turn. */
+  humanPermissionWaitMs?: number
+  /** Token counts, context window occupancy, and reported cost for this turn. */
+  usage?: SessionPromptUsage
 }
 /** A waiting input that may be removed before dispatch. */
 export interface SessionPending {
@@ -1190,6 +1202,10 @@ export interface SessionView {
   postsOnly?: true
   /** The org sandbox this session runs in, carried by its view. Absent for a session that does not run in an org sandbox. */
   sandbox?: SessionSandbox
+  /** Session-wide folded token totals and latest live context window occupancy. */
+  usage?: SessionPromptUsage
+  /** Total distinct tool calls denied by a person across this session. */
+  permissionDenials?: number
 }
 /** Idempotently create or reopen one named session. */
 export interface SessionsCreateParams {
@@ -4300,6 +4316,455 @@ export interface SessionsSetAgentResult {
   applied: boolean
   /** Approval preset committed by this switch. */
   approvalMode?: ApprovalMode
+}
+/** Token counts, context occupancy, and reported cost for a turn or session. */
+export interface SessionPromptUsage {
+  /** Input tokens reported for this turn or session. */
+  inputTokens?: number
+  /** Output tokens reported for this turn or session. */
+  outputTokens?: number
+  /** Reasoning tokens reported separately by the provider. */
+  reasoningTokens?: number
+  /** Cached input tokens read during this turn or session. */
+  cacheReadTokens?: number
+  /** Live context window tokens occupied after the turn. */
+  contextUsedTokens?: number
+  /** Context window limit in tokens reported by the provider. */
+  contextSizeTokens?: number
+  /** Provider-reported cost amount string. */
+  costAmount?: string
+  /** ISO currency code for costAmount. */
+  costCurrency?: string
+}
+/** Where the session stands right now. */
+export const ScorecardStandingState = {
+  Working: "working",
+  Stopped: "stopped",
+  Ready: "ready",
+  NeedsOk: "needs_ok",
+  NeedsAnswer: "needs_answer",
+  Stuck: "stuck",
+} as const
+export type ScorecardStandingState =
+  (typeof ScorecardStandingState)[keyof typeof ScorecardStandingState]
+/** Current session standing for the scorecard overview. */
+export interface ScorecardStanding {
+  state: ScorecardStandingState
+  /** For ready: whether the branch has been pushed. Absent when unknown. */
+  isPushed?: boolean
+  /** For ready: newest command whose last finished run failed. */
+  stillFailing?: string
+  /** For needs_ok: tool or command waiting on approval. */
+  tool?: string
+  /** For needs_answer: open question waiting on an answer. */
+  question?: string
+  /** For stuck: consecutive failure count on the newest streak. */
+  failedTimes?: number
+}
+/** How the session's newest test command stands. */
+export const ScorecardTestsState = {
+  Passed: "passed",
+  Failing: "failing",
+  NotRun: "not_run",
+} as const
+export type ScorecardTestsState =
+  (typeof ScorecardTestsState)[keyof typeof ScorecardTestsState]
+/** Status of the session's test runs. */
+export interface ScorecardTestsStand {
+  state: ScorecardTestsState
+  /** Test command that ran, present for passed and failing. */
+  command?: string
+}
+/** Diff line totals for the session. */
+export interface ScorecardChanges {
+  /** Lines added. */
+  additions: number
+  /** Lines deleted. */
+  deletions: number
+}
+/** Summary of reported rule adherence on this session. */
+export interface ScorecardRulesSummary {
+  /** Count of rules corrected during this session. */
+  corrected: number
+}
+/** Longest single human wait interval on the session. */
+export interface ScorecardLongestWait {
+  /** Duration in milliseconds. */
+  ms: number
+  /** Tool, command, or question that waited on the person. */
+  on: string
+}
+/** Session duration and human-wait breakdown. */
+export interface ScorecardTimeSpent {
+  /** Total elapsed turn and human-wait time in milliseconds. */
+  totalMs: number
+  /** Time spent waiting on the person in milliseconds, excluding helper screening. */
+  waitedOnYouMs: number
+  /** Longest single human wait when any occurred. */
+  longestWait?: ScorecardLongestWait
+}
+/** Read the scorecard overview for one session. */
+export interface ScorecardGetOverviewParams {
+  /** Canonical lowercase hyphenated UUID identifying the session. */
+  sessionId: string
+}
+/** Scorecard overview metrics for one session. Absent fields are unknown, never faked as zero. */
+export interface ScorecardOverview {
+  standing: ScorecardStanding
+  tests?: ScorecardTestsStand
+  changes?: ScorecardChanges
+  rules?: ScorecardRulesSummary
+  /** Count of steers recorded on this session. */
+  steers?: number
+  /** Total tool calls on this session, including waiting and running. */
+  toolCalls?: number
+  /** Session cost in USD microdollars when known. */
+  costMicros?: number
+  time?: ScorecardTimeSpent
+}
+/** Turn and optional tool call location inside a session. */
+export interface ScorecardSpot {
+  /** Turn identifier in the session. */
+  turnId: string
+  /** Optional tool call identifier inside the turn. */
+  toolCallId?: string
+}
+/** Grouped tool call category. */
+export const ScorecardToolGroupKind = {
+  Command: "command",
+  Edit: "edit",
+  Read: "read",
+  Search: "search",
+  Other: "other",
+} as const
+export type ScorecardToolGroupKind =
+  (typeof ScorecardToolGroupKind)[keyof typeof ScorecardToolGroupKind]
+/** Known cause of a failed tool call. */
+export const ScorecardToolFailure = {
+  ExitCode: "exit_code",
+  TimedOut: "timed_out",
+  RefusedByRule: "refused_by_rule",
+  Connection: "connection",
+  AgentError: "agent_error",
+} as const
+export type ScorecardToolFailure =
+  (typeof ScorecardToolFailure)[keyof typeof ScorecardToolFailure]
+/** Lifecycle or terminal state of one tool run. */
+export const ScorecardToolRunState = {
+  Waiting: "waiting",
+  Running: "running",
+  Completed: "completed",
+  Failed: "failed",
+  NotRun: "not_run",
+} as const
+export type ScorecardToolRunState =
+  (typeof ScorecardToolRunState)[keyof typeof ScorecardToolRunState]
+/** Why a tool call did not run. */
+export const ScorecardToolNotRunBy = { You: "you", Stop: "stop" } as const
+export type ScorecardToolNotRunBy =
+  (typeof ScorecardToolNotRunBy)[keyof typeof ScorecardToolNotRunBy]
+/** How one tool call stands or ended. */
+export interface ScorecardToolRunEnd {
+  state: ScorecardToolRunState
+  /** Active post-approval duration in milliseconds for completed runs. */
+  ms?: number
+  /** Failure reason when known for failed runs. */
+  why?: ScorecardToolFailure
+  /** Who prevented execution for not_run calls. */
+  by?: ScorecardToolNotRunBy
+}
+/** One tool call run inside a tool group. */
+export interface ScorecardToolRun {
+  /** Unique tool run identifier within the session. */
+  id: string
+  /** One-based turn number. */
+  turn: number
+  /** Snippet of the turn prompt. */
+  turnText: string
+  spot: ScorecardSpot
+  end: ScorecardToolRunEnd
+}
+/** Tool calls grouped by kind and target. */
+export interface ScorecardToolGroup {
+  /** Group key of kind and target. */
+  key: string
+  kind: ScorecardToolGroupKind
+  /** Command, file path, or search words. */
+  target: string
+  /** Total calls in this group. */
+  runs: number
+  /** Failed run count, excluding refused or stopped not_run calls. */
+  failures: number
+  /** True when the last finished run in this group failed. */
+  isFailing: boolean
+  latest: ScorecardToolRun
+}
+/** Section identifier on the tools view. */
+export const ScorecardToolSectionId = {
+  Failing: "failing",
+  Failed: "failed",
+  Command: "command",
+  Edit: "edit",
+  Look: "look",
+  Other: "other",
+} as const
+export type ScorecardToolSectionId =
+  (typeof ScorecardToolSectionId)[keyof typeof ScorecardToolSectionId]
+/** One bounded page of tool groups within a section. */
+export interface ScorecardToolGroupPart {
+  items: ScorecardToolGroup[]
+  /** Opaque continuation key when more groups remain. */
+  next?: string
+  /** Remaining group count after items. */
+  left?: number
+}
+/** One tool section with its count and initial page of groups. */
+export interface ScorecardToolSection {
+  id: ScorecardToolSectionId
+  /** Group count in failing and failed, total run count in other sections. */
+  count: number
+  groups: ScorecardToolGroupPart
+}
+/** Filter tab on the tools view. */
+export const ScorecardToolShow = {
+  Everything: "everything",
+  Look: "look",
+  Edit: "edit",
+  Command: "command",
+  Failed: "failed",
+} as const
+export type ScorecardToolShow = (typeof ScorecardToolShow)[keyof typeof ScorecardToolShow]
+/** Search and filter criteria for scorecard tool groups. */
+export interface ScorecardToolAsk {
+  /** Case-insensitive substring matched against target. */
+  find: string
+  show: ScorecardToolShow
+}
+/** List tool sections for a session scorecard. */
+export interface ScorecardListToolsParams {
+  sessionId: string
+  ask: ScorecardToolAsk
+  /** Maximum groups returned per section. */
+  limit: number
+}
+/** Tool sections matching the filter. */
+export interface ScorecardListToolsResult {
+  items: ScorecardToolSection[]
+}
+/** Read the next page of tool groups in one section. */
+export interface ScorecardListMoreToolsParams {
+  sessionId: string
+  ask: ScorecardToolAsk
+  section: ScorecardToolSectionId
+  /** Last group key from the previous page. */
+  after: string
+  limit: number
+}
+/** Next page of tool groups in one section. */
+export interface ScorecardListMoreToolsResult {
+  items: ScorecardToolGroup[]
+  next?: string
+  left?: number
+}
+/** List newest-first runs of one tool group. */
+export interface ScorecardListRunsParams {
+  sessionId: string
+  groupKey: string
+  limit: number
+}
+/** First page of runs for one tool group, newest first. */
+export interface ScorecardListRunsResult {
+  items: ScorecardToolRun[]
+  next?: string
+  left?: number
+}
+/** Read the next page of runs for one tool group. */
+export interface ScorecardListMoreRunsParams {
+  sessionId: string
+  groupKey: string
+  after: string
+  limit: number
+}
+/** Next page of runs for one tool group. */
+export interface ScorecardListMoreRunsResult {
+  items: ScorecardToolRun[]
+  next?: string
+  left?: number
+}
+/** Adherence state of a project rule on this session. */
+export const ScorecardRuleState = {
+  Corrected: "corrected",
+  Followed: "followed",
+  NotUsed: "not_used",
+  Told: "told",
+} as const
+export type ScorecardRuleState =
+  (typeof ScorecardRuleState)[keyof typeof ScorecardRuleState]
+/** One recorded citation or correction of a project rule. */
+export interface ScorecardRuleUse {
+  id: string
+  turn: number
+  note: string
+  spot: ScorecardSpot
+}
+/** One rule told to the session, at its newest told revision, with recorded uses. */
+export interface ScorecardRule {
+  id: string
+  rev: number
+  text: string
+  state: ScorecardRuleState
+  uses: ScorecardRuleUse[]
+}
+/** List rules told to a session, corrected first. */
+export interface ScorecardListRulesParams {
+  sessionId: string
+}
+/** Rules told to the session, corrected first. */
+export interface ScorecardListRulesResult {
+  items: ScorecardRule[]
+}
+/** Kind of steering intervention recorded on a session. */
+export const ScorecardSteerKind = {
+  Steered: "steered",
+  Stopped: "stopped",
+  Refused: "refused",
+  OtherAnswer: "other_answer",
+  ChangedPlan: "changed_plan",
+  Undone: "undone",
+} as const
+export type ScorecardSteerKind =
+  (typeof ScorecardSteerKind)[keyof typeof ScorecardSteerKind]
+/** Filter over steer kinds. */
+export const ScorecardSteerKindFilter = {
+  Any: "any",
+  Steered: "steered",
+  Stopped: "stopped",
+  Refused: "refused",
+  OtherAnswer: "other_answer",
+  ChangedPlan: "changed_plan",
+  Undone: "undone",
+} as const
+export type ScorecardSteerKindFilter =
+  (typeof ScorecardSteerKindFilter)[keyof typeof ScorecardSteerKindFilter]
+/** Distinguished origin actor that produced the steer. */
+export const ScorecardSteerOriginKind = {
+  Person: "person",
+  Grant: "grant",
+  Agent: "agent",
+  Workflow: "workflow",
+  Event: "event",
+  DecisionHelper: "decision_helper",
+  AutoPick: "auto_pick",
+  App: "app",
+  Plugin: "plugin",
+  Nudge: "nudge",
+  Internal: "internal",
+} as const
+export type ScorecardSteerOriginKind =
+  (typeof ScorecardSteerOriginKind)[keyof typeof ScorecardSteerOriginKind]
+/** Filter over steer origins. human matches person and grant. */
+export const ScorecardSteerOriginFilter = {
+  Any: "any",
+  Human: "human",
+  Person: "person",
+  Grant: "grant",
+  Agent: "agent",
+  Workflow: "workflow",
+  Event: "event",
+  DecisionHelper: "decision_helper",
+  AutoPick: "auto_pick",
+  App: "app",
+  Plugin: "plugin",
+  Nudge: "nudge",
+  Internal: "internal",
+} as const
+export type ScorecardSteerOriginFilter =
+  (typeof ScorecardSteerOriginFilter)[keyof typeof ScorecardSteerOriginFilter]
+/** Origin kind and optional provenance detail of a steer. */
+export interface ScorecardSteerOrigin {
+  kind: ScorecardSteerOriginKind
+  detail?: string
+}
+/** One recorded steering intervention, newest first. */
+export interface ScorecardSteer {
+  id: string
+  kind: ScorecardSteerKind
+  origin: ScorecardSteerOrigin
+  words?: string
+  /** Unix milliseconds when the steer happened. */
+  atMs: number
+  /** Unix milliseconds when the steer was sent into a follow-up session. */
+  sentAtMs?: number
+  sessionTitle: string
+  before: string
+  target?: string
+  after?: string
+}
+/** Scope of steers listed or sent. */
+export const ScorecardSteerPlace = {
+  Session: "session",
+  Project: "project",
+  Everywhere: "everywhere",
+} as const
+export type ScorecardSteerPlace =
+  (typeof ScorecardSteerPlace)[keyof typeof ScorecardSteerPlace]
+/** Filter criteria for listing steers. */
+export interface ScorecardSteerAsk {
+  place: ScorecardSteerPlace
+  kind: ScorecardSteerKindFilter
+  /** Lookback window in days for project and everywhere scopes; omitted for a single session or all time. */
+  days?: number
+  isUnsentOnly: boolean
+  /** Optional origin filter; omitted or any includes all origins, human includes person and grant. */
+  origin?: ScorecardSteerOriginFilter
+}
+/** List the first page of steers matching ask. */
+export interface ScorecardListSteersParams {
+  sessionId: string
+  ask: ScorecardSteerAsk
+  limit: number
+}
+/** First page of steers, newest first. */
+export interface ScorecardListSteersResult {
+  items: ScorecardSteer[]
+  next?: string
+  left?: number
+}
+/** Read the next page of steers after a steer identifier. */
+export interface ScorecardListMoreSteersParams {
+  sessionId: string
+  ask: ScorecardSteerAsk
+  after: string
+  limit: number
+}
+/** Next page of steers, newest first. */
+export interface ScorecardListMoreSteersResult {
+  items: ScorecardSteer[]
+  next?: string
+  left?: number
+}
+/** Idempotently start a new session with selected steers and mark them sent once started. */
+export interface ScorecardSendSteersParams {
+  sessionId: string
+  requestId: string
+  steerIds: string[]
+  prompt: string
+  agentId: string
+  place: ScorecardSteerPlace
+}
+/** Session started from the selected steers. */
+export interface ScorecardSendSteersResult {
+  sessionId: string
+}
+/** Mark batch-processed steers as evaluated without starting a session. */
+export interface ProjectsMarkSteersEvaluatedParams {
+  projectId?: string
+  requestId: string
+  steerIds: string[]
+}
+/** Count of steers marked evaluated. */
+export interface ProjectsMarkSteersEvaluatedResult {
+  marked: number
 }
 export const transcriptStates = [
   "not_loaded",

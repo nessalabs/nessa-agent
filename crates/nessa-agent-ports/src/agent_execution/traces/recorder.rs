@@ -45,168 +45,15 @@ const NESSA_PERMISSION_ID: &str = "nessa.permission.id";
 const NESSA_PERMISSION_EFFECT: &str = "nessa.permission.effect";
 const NESSA_PERMISSION_STATE: &str = "nessa.permission.state";
 const NESSA_PERMISSION_DECIDER: &str = "nessa.permission.decider";
+const NESSA_PERMISSION_WAIT_MS: &str = "nessa.permission.wait_ms";
 const NESSA_CONTEXT_USED: &str = "nessa.context.used_tokens";
 const NESSA_CONTEXT_SIZE: &str = "nessa.context.size_tokens";
 const NESSA_COST_AMOUNT: &str = "nessa.context.cost.amount";
 const NESSA_COST_CURRENCY: &str = "nessa.context.cost.currency";
 
-/// Who the turn's spans name, taken from the binding that is already running.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TurnIdentity {
-    conversation_id: String,
-    execution_id: String,
-    provider_name: String,
-    agent_name: String,
-    model: String,
-    native_hooks: Option<bool>,
-}
-
-impl TurnIdentity {
-    /// Identity of one turn.
-    ///
-    /// `conversation_id` is the conversation the session was opened for.
-    /// `execution_id` is the turn. `provider_name` is the GenAI provider name
-    /// (`anthropic`, `openai`). `agent_name` is the harness (`claude`, `codex`).
-    /// `model` is the model the binding selected. `native_hooks` is the launch
-    /// choice for the harness's own hooks, when this binding has one.
-    pub fn new(
-        conversation_id: impl Into<String>,
-        execution_id: impl Into<String>,
-        provider_name: impl Into<String>,
-        agent_name: impl Into<String>,
-        model: impl Into<String>,
-        native_hooks: Option<bool>,
-    ) -> Self {
-        Self {
-            conversation_id: conversation_id.into(),
-            execution_id: execution_id.into(),
-            provider_name: provider_name.into(),
-            agent_name: agent_name.into(),
-            model: model.into(),
-            native_hooks,
-        }
-    }
-}
-
-/// Which channel a model chunk belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ModelChannel {
-    /// Text the transcript shows.
-    Text,
-    /// Provider reasoning. It is not copied onto a span.
-    Thought,
-}
-
-/// How far a tool call has moved.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ToolProgress {
-    /// Announced or still running.
-    Running,
-    /// The harness reported success.
-    Completed,
-    /// The harness reported failure.
-    Failed,
-}
-
-/// One tool observation, already translated by the harness profile.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ToolFact {
-    id: String,
-    name: String,
-    tool_type: String,
-    progress: ToolProgress,
-    arguments: Option<String>,
-    result: Option<String>,
-    category_name: bool,
-}
-
-impl ToolFact {
-    /// A tool call the profile has already named.
-    ///
-    /// `tool_type` is `function` for a harness tool and `extension` for an MCP
-    /// call. `arguments` and `result` are dropped unless content capture is on.
-    pub fn new(
-        id: impl Into<String>,
-        name: impl Into<String>,
-        tool_type: impl Into<String>,
-        progress: ToolProgress,
-        arguments: Option<String>,
-        result: Option<String>,
-    ) -> Self {
-        Self {
-            id: id.into(),
-            name: name.into(),
-            tool_type: tool_type.into(),
-            progress,
-            arguments,
-            result,
-            category_name: false,
-        }
-    }
-
-    /// `name` is a category label rather than the provider's own tool name.
-    ///
-    /// A later specific name replaces it. A specific name is not replaced by a
-    /// later category label.
-    pub fn with_category_name(mut self, category_name: bool) -> Self {
-        self.category_name = category_name;
-        self
-    }
-}
-
-/// A permission fact already produced for a tool call.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PermissionFact {
-    /// A review is waiting.
-    Requested {
-        /// Review identity.
-        id: String,
-        /// Tool call the review is about.
-        tool_id: String,
-        /// Tool name the review carried.
-        tool_name: String,
-        /// Arguments, dropped unless content capture is on.
-        arguments: Option<String>,
-        /// `function`, or `extension` when the review already names an MCP tool.
-        tool_type: String,
-        /// Whether `tool_name` is a category label rather than the provider's name.
-        category_name: bool,
-    },
-    /// Someone answered the review.
-    Answered {
-        /// Review identity.
-        id: String,
-        /// Tool call the review is about.
-        tool_id: String,
-        /// `allow` or `deny`.
-        effect: String,
-        /// Who answered: `person`, `rule`, `mode`, `hook`, `deadline`, `provider`, or `runtime`.
-        decider: String,
-    },
-    /// The review was withdrawn.
-    Cancelled {
-        /// Review identity.
-        id: String,
-        /// Tool call the review is about.
-        tool_id: String,
-        /// Who withdrew it.
-        decider: String,
-    },
-    /// The review never became a choice.
-    Declined {
-        /// Review identity.
-        id: String,
-        /// Tool name, when the decline carried one.
-        tool_name: Option<String>,
-    },
-    /// The deadline answered because nobody did.
-    Deadline {
-        /// Review identity.
-        id: String,
-        /// The effect the deadline selected.
-        effect: String,
-    },
-}
+pub use nessa_agent_domain::agent_execution::executions::{
+    ModelChannel, PermissionFact, ToolFact, ToolProgress, TurnIdentity,
+};
 
 struct OpenSpan {
     trace_id: String,
@@ -224,6 +71,8 @@ struct OpenTool {
     span: OpenSpan,
     id: String,
     permission_id: Option<String>,
+    permission_requested_at: Option<Duration>,
+    permission_resolved_at: Option<Duration>,
     /// Result text from a running update. A later patch may report only status.
     result: Option<String>,
     /// The current tool name is a category label, so a specific name may replace it.
@@ -442,8 +291,10 @@ impl TraceRecorder {
                 self.note_arguments(&tool_id, arguments.as_deref());
                 if self.permission_is_terminal(&tool_id) {
                     self.prefer_tool_name(&tool_id, &tool_name, category_name);
+                    self.record_late_request_wait(&tool_id, at);
                     return;
                 }
+                self.note_permission_requested(&tool_id, at);
                 self.mark_permission(&tool_id, &id, "requested", None, None);
             }
             PermissionFact::Answered {
@@ -460,12 +311,16 @@ impl TraceRecorder {
                     Some(effect.as_str()),
                     Some(decider.as_str()),
                 );
+                self.resolve_permission_wait(&tool_id, at);
             }
             PermissionFact::Cancelled {
                 id,
                 tool_id,
                 decider,
-            } => self.mark_permission(&tool_id, &id, "cancelled", None, Some(decider.as_str())),
+            } => {
+                self.mark_permission(&tool_id, &id, "cancelled", None, Some(decider.as_str()));
+                self.resolve_permission_wait(&tool_id, at);
+            }
             PermissionFact::Declined { id, tool_name } => {
                 if let Some(name) = tool_name.as_deref() {
                     self.mark_permission_by_name(name, &id, "declined");
@@ -480,6 +335,7 @@ impl TraceRecorder {
             }
             PermissionFact::Deadline { id, effect } => {
                 self.mark_permission_by_review(
+                    at,
                     &id,
                     "deadline",
                     Some(effect.as_str()),
@@ -684,6 +540,8 @@ impl TraceRecorder {
                 span,
                 id: fact.id.clone(),
                 permission_id: None,
+                permission_requested_at: None,
+                permission_resolved_at: None,
                 result: None,
                 category_name: fact.category_name && displayed_is_named,
             });
@@ -788,6 +646,51 @@ impl TraceRecorder {
         set_str(&mut tool.span.attributes, ATTR_TOOL_ARGUMENTS, arguments);
     }
 
+    fn note_permission_requested(&mut self, tool_id: &str, at: Duration) {
+        let Some(turn) = self.turn.as_mut() else {
+            return;
+        };
+        let Some(tool) = turn.tools.iter_mut().find(|tool| tool.id == tool_id) else {
+            return;
+        };
+        tool.permission_requested_at.get_or_insert(at);
+    }
+
+    fn resolve_permission_wait(&mut self, tool_id: &str, at: Duration) {
+        let Some(turn) = self.turn.as_mut() else {
+            return;
+        };
+        let Some(tool) = turn.tools.iter_mut().find(|tool| tool.id == tool_id) else {
+            return;
+        };
+        tool.permission_resolved_at = Some(at);
+        if let Some(requested_at) = tool.permission_requested_at.take() {
+            let wait_ms =
+                u64::try_from(at.saturating_sub(requested_at).as_millis()).unwrap_or(u64::MAX);
+            set_int(&mut tool.span.attributes, NESSA_PERMISSION_WAIT_MS, wait_ms);
+            if at > tool.span.start {
+                tool.span.start = at;
+            }
+        }
+    }
+
+    fn record_late_request_wait(&mut self, tool_id: &str, requested_at: Duration) {
+        let Some(turn) = self.turn.as_mut() else {
+            return;
+        };
+        let Some(tool) = turn.tools.iter_mut().find(|tool| tool.id == tool_id) else {
+            return;
+        };
+        if let Some(resolved_at) = tool.permission_resolved_at {
+            let wait_ms = u64::try_from(resolved_at.saturating_sub(requested_at).as_millis())
+                .unwrap_or(u64::MAX);
+            set_int(&mut tool.span.attributes, NESSA_PERMISSION_WAIT_MS, wait_ms);
+            if resolved_at > tool.span.start {
+                tool.span.start = resolved_at;
+            }
+        }
+    }
+
     fn permission_is_terminal(&self, tool_id: &str) -> bool {
         self.turn.as_ref().is_some_and(|turn| {
             turn.tools.iter().any(|tool| {
@@ -863,6 +766,7 @@ impl TraceRecorder {
 
     fn mark_permission_by_review(
         &mut self,
+        at: Duration,
         review_id: &str,
         state: &str,
         effect: Option<&str>,
@@ -886,6 +790,15 @@ impl TraceRecorder {
         }
         if let Some(decider) = decider {
             set_str(&mut tool.span.attributes, NESSA_PERMISSION_DECIDER, decider);
+        }
+        tool.permission_resolved_at = Some(at);
+        if let Some(requested_at) = tool.permission_requested_at.take() {
+            let wait_ms =
+                u64::try_from(at.saturating_sub(requested_at).as_millis()).unwrap_or(u64::MAX);
+            set_int(&mut tool.span.attributes, NESSA_PERMISSION_WAIT_MS, wait_ms);
+            if at > tool.span.start {
+                tool.span.start = at;
+            }
         }
     }
 

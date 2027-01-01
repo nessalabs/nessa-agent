@@ -1,0 +1,146 @@
+{
+  "NessaScorecard": {
+    "entityTypes": {
+      "Caller": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "id": { "type": "String", "required": true },
+            "organization": { "type": "String", "required": true },
+            "appNamespace": { "type": "String", "required": true },
+            "kind": { "type": "String", "required": true },
+            "memberGroups": {
+              "type": "Set",
+              "element": { "type": "String" },
+              "required": true
+            },
+            "grantCapabilities": {
+              "type": "Set",
+              "element": { "type": "String" },
+              "required": true
+            },
+            "grantBindingOwner": { "type": "String", "required": false },
+            "appActsFor": { "type": "String", "required": false },
+            "appRights": {
+              "type": "Set",
+              "element": { "type": "String" },
+              "required": true
+            }
+          },
+          "additionalAttributes": false
+        }
+      },
+      "Target": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "id": { "type": "String", "required": true },
+            "organization": { "type": "String", "required": true },
+            "appNamespace": { "type": "String", "required": true },
+            "ownerKind": { "type": "String", "required": true },
+            "ownerId": { "type": "String", "required": true },
+            "deleted": { "type": "Boolean", "required": true },
+            "decisionHelper": { "type": "Boolean", "required": true },
+            "madeFor": { "type": "String", "required": false },
+            "projectOwnerKind": { "type": "String", "required": false },
+            "projectOwnerId": { "type": "String", "required": false }
+          },
+          "additionalAttributes": false
+        }
+      }
+    },
+    "actions": {
+      "scorecard.overview": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Target"],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "scorecard.tools": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Target"],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "scorecard.runs": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Target"],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "scorecard.rules": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Target"],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "scorecard.steers.chat": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Target"],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "scorecard.steers.project": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Target"],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "scorecard.steers.everywhere": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Target"],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "scorecard.send_steers": {
+        "appliesTo": {
+          "principalTypes": ["Caller"],
+          "resourceTypes": ["Target"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "place": { "type": "String", "required": true },
+              "catalogueOwnerId": { "type": "String", "required": false }
+            },
+            "additionalAttributes": false
+          }
+        }
+      }
+    }
+  }
+}

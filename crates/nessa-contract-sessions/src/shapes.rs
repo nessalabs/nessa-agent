@@ -924,6 +924,18 @@ pub struct SessionMessage {
     pub plan: Option<SessionAgentPlan>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub views: Option<Vec<SessionAgentView>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub submitted_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_denials: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub human_permission_wait_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<SessionPromptUsage>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1242,6 +1254,10 @@ pub struct SessionView {
     pub posts_only: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<SessionSandbox>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<SessionPromptUsage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_denials: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4628,4 +4644,711 @@ pub struct SessionsSetAgentResult {
     pub applied: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval_mode: Option<ApprovalMode>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionPromptUsage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_read_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_used_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_size_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_amount: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_currency: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScorecardStandingState {
+    #[serde(rename = "working")]
+    Working,
+    #[serde(rename = "stopped")]
+    Stopped,
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "needs_ok")]
+    NeedsOk,
+    #[serde(rename = "needs_answer")]
+    NeedsAnswer,
+    #[serde(rename = "stuck")]
+    Stuck,
+}
+impl ScorecardStandingState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Working => "working",
+            Self::Stopped => "stopped",
+            Self::Ready => "ready",
+            Self::NeedsOk => "needs_ok",
+            Self::NeedsAnswer => "needs_answer",
+            Self::Stuck => "stuck",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardStanding {
+    pub state: ScorecardStandingState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_pushed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still_failing: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_times: Option<u64>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScorecardTestsState {
+    #[serde(rename = "passed")]
+    Passed,
+    #[serde(rename = "failing")]
+    Failing,
+    #[serde(rename = "not_run")]
+    NotRun,
+}
+impl ScorecardTestsState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Passed => "passed",
+            Self::Failing => "failing",
+            Self::NotRun => "not_run",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardTestsStand {
+    pub state: ScorecardTestsState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardChanges {
+    pub additions: u64,
+    pub deletions: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardRulesSummary {
+    pub corrected: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardLongestWait {
+    pub ms: u64,
+    pub on: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardTimeSpent {
+    pub total_ms: u64,
+    pub waited_on_you_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub longest_wait: Option<ScorecardLongestWait>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardGetOverviewParams {
+    pub session_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardOverview {
+    pub standing: ScorecardStanding,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tests: Option<ScorecardTestsStand>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changes: Option<ScorecardChanges>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<ScorecardRulesSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steers: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_calls: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_micros: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<ScorecardTimeSpent>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardSpot {
+    pub turn_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_call_id: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScorecardToolGroupKind {
+    #[serde(rename = "command")]
+    Command,
+    #[serde(rename = "edit")]
+    Edit,
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "search")]
+    Search,
+    #[serde(rename = "other")]
+    Other,
+}
+impl ScorecardToolGroupKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Command => "command",
+            Self::Edit => "edit",
+            Self::Read => "read",
+            Self::Search => "search",
+            Self::Other => "other",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScorecardToolFailure {
+    #[serde(rename = "exit_code")]
+    ExitCode,
+    #[serde(rename = "timed_out")]
+    TimedOut,
+    #[serde(rename = "refused_by_rule")]
+    RefusedByRule,
+    #[serde(rename = "connection")]
+    Connection,
+    #[serde(rename = "agent_error")]
+    AgentError,
+}
+impl ScorecardToolFailure {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ExitCode => "exit_code",
+            Self::TimedOut => "timed_out",
+            Self::RefusedByRule => "refused_by_rule",
+            Self::Connection => "connection",
+            Self::AgentError => "agent_error",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScorecardToolRunState {
+    #[serde(rename = "waiting")]
+    Waiting,
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "completed")]
+    Completed,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "not_run")]
+    NotRun,
+}
+impl ScorecardToolRunState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::Running => "running",
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+            Self::NotRun => "not_run",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScorecardToolNotRunBy {
+    #[serde(rename = "you")]
+    You,
+    #[serde(rename = "stop")]
+    Stop,
+}
+impl ScorecardToolNotRunBy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::You => "you",
+            Self::Stop => "stop",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardToolRunEnd {
+    pub state: ScorecardToolRunState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<ScorecardToolFailure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<ScorecardToolNotRunBy>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardToolRun {
+    pub id: String,
+    pub turn: u64,
+    pub turn_text: String,
+    pub spot: ScorecardSpot,
+    pub end: ScorecardToolRunEnd,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardToolGroup {
+    pub key: String,
+    pub kind: ScorecardToolGroupKind,
+    pub target: String,
+    pub runs: u64,
+    pub failures: u64,
+    pub is_failing: bool,
+    pub latest: ScorecardToolRun,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScorecardToolSectionId {
+    #[serde(rename = "failing")]
+    Failing,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "command")]
+    Command,
+    #[serde(rename = "edit")]
+    Edit,
+    #[serde(rename = "look")]
+    Look,
+    #[serde(rename = "other")]
+    Other,
+}
+impl ScorecardToolSectionId {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Failing => "failing",
+            Self::Failed => "failed",
+            Self::Command => "command",
+            Self::Edit => "edit",
+            Self::Look => "look",
+            Self::Other => "other",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardToolGroupPart {
+    pub items: Vec<ScorecardToolGroup>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardToolSection {
+    pub id: ScorecardToolSectionId,
+    pub count: u64,
+    pub groups: ScorecardToolGroupPart,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScorecardToolShow {
+    #[serde(rename = "everything")]
+    Everything,
+    #[serde(rename = "look")]
+    Look,
+    #[serde(rename = "edit")]
+    Edit,
+    #[serde(rename = "command")]
+    Command,
+    #[serde(rename = "failed")]
+    Failed,
+}
+impl ScorecardToolShow {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Everything => "everything",
+            Self::Look => "look",
+            Self::Edit => "edit",
+            Self::Command => "command",
+            Self::Failed => "failed",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardToolAsk {
+    pub find: String,
+    pub show: ScorecardToolShow,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardListToolsParams {
+    pub session_id: String,
+    pub ask: ScorecardToolAsk,
+    pub limit: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardListToolsResult {
+    pub items: Vec<ScorecardToolSection>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardListMoreToolsParams {
+    pub session_id: String,
+    pub ask: ScorecardToolAsk,
+    pub section: ScorecardToolSectionId,
+    pub after: String,
+    pub limit: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardListMoreToolsResult {
+    pub items: Vec<ScorecardToolGroup>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardListRunsParams {
+    pub session_id: String,
+    pub group_key: String,
+    pub limit: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardListRunsResult {
+    pub items: Vec<ScorecardToolRun>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardListMoreRunsParams {
+    pub session_id: String,
+    pub group_key: String,
+    pub after: String,
+    pub limit: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardListMoreRunsResult {
+    pub items: Vec<ScorecardToolRun>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u64>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScorecardRuleState {
+    #[serde(rename = "corrected")]
+    Corrected,
+    #[serde(rename = "followed")]
+    Followed,
+    #[serde(rename = "not_used")]
+    NotUsed,
+    #[serde(rename = "told")]
+    Told,
+}
+impl ScorecardRuleState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Corrected => "corrected",
+            Self::Followed => "followed",
+            Self::NotUsed => "not_used",
+            Self::Told => "told",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardRuleUse {
+    pub id: String,
+    pub turn: u64,
+    pub note: String,
+    pub spot: ScorecardSpot,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardRule {
+    pub id: String,
+    pub rev: u64,
+    pub text: String,
+    pub state: ScorecardRuleState,
+    pub uses: Vec<ScorecardRuleUse>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardListRulesParams {
+    pub session_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardListRulesResult {
+    pub items: Vec<ScorecardRule>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScorecardSteerKind {
+    #[serde(rename = "steered")]
+    Steered,
+    #[serde(rename = "stopped")]
+    Stopped,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "other_answer")]
+    OtherAnswer,
+    #[serde(rename = "changed_plan")]
+    ChangedPlan,
+    #[serde(rename = "undone")]
+    Undone,
+}
+impl ScorecardSteerKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Steered => "steered",
+            Self::Stopped => "stopped",
+            Self::Refused => "refused",
+            Self::OtherAnswer => "other_answer",
+            Self::ChangedPlan => "changed_plan",
+            Self::Undone => "undone",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScorecardSteerKindFilter {
+    #[serde(rename = "any")]
+    Any,
+    #[serde(rename = "steered")]
+    Steered,
+    #[serde(rename = "stopped")]
+    Stopped,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "other_answer")]
+    OtherAnswer,
+    #[serde(rename = "changed_plan")]
+    ChangedPlan,
+    #[serde(rename = "undone")]
+    Undone,
+}
+impl ScorecardSteerKindFilter {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Any => "any",
+            Self::Steered => "steered",
+            Self::Stopped => "stopped",
+            Self::Refused => "refused",
+            Self::OtherAnswer => "other_answer",
+            Self::ChangedPlan => "changed_plan",
+            Self::Undone => "undone",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScorecardSteerOriginKind {
+    #[serde(rename = "person")]
+    Person,
+    #[serde(rename = "grant")]
+    Grant,
+    #[serde(rename = "agent")]
+    Agent,
+    #[serde(rename = "workflow")]
+    Workflow,
+    #[serde(rename = "event")]
+    Event,
+    #[serde(rename = "decision_helper")]
+    DecisionHelper,
+    #[serde(rename = "auto_pick")]
+    AutoPick,
+    #[serde(rename = "app")]
+    App,
+    #[serde(rename = "plugin")]
+    Plugin,
+    #[serde(rename = "nudge")]
+    Nudge,
+    #[serde(rename = "internal")]
+    Internal,
+}
+impl ScorecardSteerOriginKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Grant => "grant",
+            Self::Agent => "agent",
+            Self::Workflow => "workflow",
+            Self::Event => "event",
+            Self::DecisionHelper => "decision_helper",
+            Self::AutoPick => "auto_pick",
+            Self::App => "app",
+            Self::Plugin => "plugin",
+            Self::Nudge => "nudge",
+            Self::Internal => "internal",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScorecardSteerOriginFilter {
+    #[serde(rename = "any")]
+    Any,
+    #[serde(rename = "human")]
+    Human,
+    #[serde(rename = "person")]
+    Person,
+    #[serde(rename = "grant")]
+    Grant,
+    #[serde(rename = "agent")]
+    Agent,
+    #[serde(rename = "workflow")]
+    Workflow,
+    #[serde(rename = "event")]
+    Event,
+    #[serde(rename = "decision_helper")]
+    DecisionHelper,
+    #[serde(rename = "auto_pick")]
+    AutoPick,
+    #[serde(rename = "app")]
+    App,
+    #[serde(rename = "plugin")]
+    Plugin,
+    #[serde(rename = "nudge")]
+    Nudge,
+    #[serde(rename = "internal")]
+    Internal,
+}
+impl ScorecardSteerOriginFilter {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Any => "any",
+            Self::Human => "human",
+            Self::Person => "person",
+            Self::Grant => "grant",
+            Self::Agent => "agent",
+            Self::Workflow => "workflow",
+            Self::Event => "event",
+            Self::DecisionHelper => "decision_helper",
+            Self::AutoPick => "auto_pick",
+            Self::App => "app",
+            Self::Plugin => "plugin",
+            Self::Nudge => "nudge",
+            Self::Internal => "internal",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardSteerOrigin {
+    pub kind: ScorecardSteerOriginKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardSteer {
+    pub id: String,
+    pub kind: ScorecardSteerKind,
+    pub origin: ScorecardSteerOrigin,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+    pub at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent_at_ms: Option<u64>,
+    pub session_title: String,
+    pub before: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScorecardSteerPlace {
+    #[serde(rename = "session")]
+    Session,
+    #[serde(rename = "project")]
+    Project,
+    #[serde(rename = "everywhere")]
+    Everywhere,
+}
+impl ScorecardSteerPlace {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Session => "session",
+            Self::Project => "project",
+            Self::Everywhere => "everywhere",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardSteerAsk {
+    pub place: ScorecardSteerPlace,
+    pub kind: ScorecardSteerKindFilter,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<u64>,
+    pub is_unsent_only: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<ScorecardSteerOriginFilter>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardListSteersParams {
+    pub session_id: String,
+    pub ask: ScorecardSteerAsk,
+    pub limit: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardListSteersResult {
+    pub items: Vec<ScorecardSteer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardListMoreSteersParams {
+    pub session_id: String,
+    pub ask: ScorecardSteerAsk,
+    pub after: String,
+    pub limit: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardListMoreSteersResult {
+    pub items: Vec<ScorecardSteer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardSendSteersParams {
+    pub session_id: String,
+    pub request_id: String,
+    pub steer_ids: Vec<String>,
+    pub prompt: String,
+    pub agent_id: String,
+    pub place: ScorecardSteerPlace,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScorecardSendSteersResult {
+    pub session_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectsMarkSteersEvaluatedParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    pub request_id: String,
+    pub steer_ids: Vec<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectsMarkSteersEvaluatedResult {
+    pub marked: u64,
 }

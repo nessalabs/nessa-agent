@@ -180,10 +180,27 @@ export type AgentPart = {
   answered?: AnsweredAsk
 }
 
+export type TurnUsageSummary = {
+  readonly inputTokens?: number
+  readonly outputTokens?: number
+  readonly reasoningTokens?: number
+  readonly cacheReadTokens?: number
+  readonly contextUsedTokens?: number
+  readonly contextSizeTokens?: number
+  readonly costAmount?: string
+  readonly costCurrency?: string
+}
+
 export type AssistantTurn = {
   authenticationRequired?: boolean
   requiredWorkFailed?: boolean
   usageLimit?: UsageLimitNotice
+  submittedAtMs?: number
+  startedAtMs?: number
+  endedAtMs?: number
+  permissionDenials?: number
+  humanPermissionWaitMs?: number
+  usage?: TurnUsageSummary
   parts: AgentPart[]
   views?: AgentView[]
   plan?: AgentPlan

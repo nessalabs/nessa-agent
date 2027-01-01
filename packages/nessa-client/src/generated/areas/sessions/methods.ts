@@ -56,6 +56,8 @@ import type {
   ProjectsListResult,
   ProjectsListRulesParams,
   ProjectsListRulesResult,
+  ProjectsMarkSteersEvaluatedParams,
+  ProjectsMarkSteersEvaluatedResult,
   ProjectsPackFolderParams,
   ProjectsPackFolderResult,
   ProjectsReadFolderPackParams,
@@ -82,6 +84,24 @@ import type {
   ReviewsCancelParams,
   ReviewsReadParams,
   ReviewsReadResult,
+  ScorecardGetOverviewParams,
+  ScorecardListMoreRunsParams,
+  ScorecardListMoreRunsResult,
+  ScorecardListMoreSteersParams,
+  ScorecardListMoreSteersResult,
+  ScorecardListMoreToolsParams,
+  ScorecardListMoreToolsResult,
+  ScorecardListRulesParams,
+  ScorecardListRulesResult,
+  ScorecardListRunsParams,
+  ScorecardListRunsResult,
+  ScorecardListSteersParams,
+  ScorecardListSteersResult,
+  ScorecardListToolsParams,
+  ScorecardListToolsResult,
+  ScorecardOverview,
+  ScorecardSendSteersParams,
+  ScorecardSendSteersResult,
   SessionCommandReceipt,
   SessionCreateResult,
   SessionEarlier,
@@ -1609,6 +1629,149 @@ export interface AreaMethods {
       | "session_setup_changed"
       | "revoked"
   }
+  "scorecard.getOverview": {
+    params: ScorecardGetOverviewParams
+    result: ScorecardOverview
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+  }
+  "scorecard.listTools": {
+    params: ScorecardListToolsParams
+    result: ScorecardListToolsResult
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+  }
+  "scorecard.listMoreTools": {
+    params: ScorecardListMoreToolsParams
+    result: ScorecardListMoreToolsResult
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "moved"
+  }
+  "scorecard.listRuns": {
+    params: ScorecardListRunsParams
+    result: ScorecardListRunsResult
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+  }
+  "scorecard.listMoreRuns": {
+    params: ScorecardListMoreRunsParams
+    result: ScorecardListMoreRunsResult
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "moved"
+  }
+  "scorecard.listRules": {
+    params: ScorecardListRulesParams
+    result: ScorecardListRulesResult
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+  }
+  "scorecard.listSteers": {
+    params: ScorecardListSteersParams
+    result: ScorecardListSteersResult
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "project_not_found"
+  }
+  "scorecard.listMoreSteers": {
+    params: ScorecardListMoreSteersParams
+    result: ScorecardListMoreSteersResult
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "project_not_found"
+      | "moved"
+  }
+  "scorecard.sendSteers": {
+    params: Omit<ScorecardSendSteersParams, "requestId">
+    result: ScorecardSendSteersResult
+    requestId: true
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
+      | "audit_unavailable"
+      | "context_not_restored"
+      | "agent_not_configured"
+      | "agent_unsupported"
+      | "agent_unavailable"
+      | "agent_sign_in_required"
+      | "agent_startup_deadline"
+      | "agent_exited"
+      | "agent_operation_failed"
+      | "sandbox_unavailable"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "approval_mode_uncertain"
+      | "model_change_uncertain"
+      | "submission_unresolved"
+      | "project_not_found"
+      | "plugin_limit_reached"
+      | "revoked"
+      | "owner_required"
+      | "profile_required"
+      | "profile_not_usable"
+      | "model_account_missing"
+      | "drive_policy_unenforceable"
+      | "approval_mode_not_applied"
+      | "model_change_not_applied"
+      | "turn_running"
+  }
+  "projects.markSteersEvaluated": {
+    params: Omit<ProjectsMarkSteersEvaluatedParams, "requestId">
+    result: ProjectsMarkSteersEvaluatedResult
+    requestId: true
+    errors: "project_not_found"
+  }
 }
 
 export const areaMethodNames = {
@@ -1715,6 +1878,16 @@ export const areaMethodNames = {
   ProjectFilesGetBranch: "projectFiles.getBranch",
   ProjectsListBranches: "projects.listBranches",
   SessionsSetProfile: "sessions.setProfile",
+  ScorecardGetOverview: "scorecard.getOverview",
+  ScorecardListTools: "scorecard.listTools",
+  ScorecardListMoreTools: "scorecard.listMoreTools",
+  ScorecardListRuns: "scorecard.listRuns",
+  ScorecardListMoreRuns: "scorecard.listMoreRuns",
+  ScorecardListRules: "scorecard.listRules",
+  ScorecardListSteers: "scorecard.listSteers",
+  ScorecardListMoreSteers: "scorecard.listMoreSteers",
+  ScorecardSendSteers: "scorecard.sendSteers",
+  ProjectsMarkSteersEvaluated: "projects.markSteersEvaluated",
 } as const
 export const areaReadyMethods = [
   "sessions.create",
@@ -1820,6 +1993,16 @@ export const areaReadyMethods = [
   "projectFiles.getBranch",
   "projects.listBranches",
   "sessions.setProfile",
+  "scorecard.getOverview",
+  "scorecard.listTools",
+  "scorecard.listMoreTools",
+  "scorecard.listRuns",
+  "scorecard.listMoreRuns",
+  "scorecard.listRules",
+  "scorecard.listSteers",
+  "scorecard.listMoreSteers",
+  "scorecard.sendSteers",
+  "projects.markSteersEvaluated",
 ] as const
 export const areaMethodGrants = {
   "sessions.create": "sessions.change",
@@ -1925,6 +2108,16 @@ export const areaMethodGrants = {
   "projectFiles.getBranch": "projects.read",
   "projects.listBranches": "projects.read",
   "sessions.setProfile": "sessions.change",
+  "scorecard.getOverview": "sessions.read",
+  "scorecard.listTools": "sessions.read",
+  "scorecard.listMoreTools": "sessions.read",
+  "scorecard.listRuns": "sessions.read",
+  "scorecard.listMoreRuns": "sessions.read",
+  "scorecard.listRules": "sessions.read",
+  "scorecard.listSteers": "sessions.read",
+  "scorecard.listMoreSteers": "sessions.read",
+  "scorecard.sendSteers": "sessions.change",
+  "projects.markSteersEvaluated": "projects.change",
 } as const
 export const areaEventNames = {
   ReviewsWaitingChanged: "reviews.waitingChanged",

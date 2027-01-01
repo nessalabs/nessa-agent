@@ -72,6 +72,7 @@ test("[CONTRACT-022|test|a-limit-with-an-owner-is-named] a limit somebody else o
     "sessions.startFresh",
     "sessions.fork",
     "sessions.resetSandbox",
+    "scorecard.sendSteers",
     "artifacts.create",
     "issues.create",
     "issues.setLead",

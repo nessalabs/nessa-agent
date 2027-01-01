@@ -108,7 +108,7 @@ fn settled_attributes(mut event: Event, settled: &SettledAsk) -> Event {
     };
     event.attr(
         "decision.time_to_answer_ms",
-        at_ms.saturating_sub(ask.asked_at_ms),
+        at_ms.saturating_sub(ask.shown_at_ms.unwrap_or(ask.asked_at_ms)),
     )
 }
 
@@ -430,5 +430,36 @@ mod tests {
         let conversation = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
         traces.asked(&Telemetry::off(), &conversation, None, &ask("a"), None);
         assert_eq!(traces.open_count(), 0);
+    }
+
+    #[test]
+    fn time_to_answer_measures_from_shown_at_ms_excluding_helper_screening() {
+        let recording = Recording::default();
+        let telemetry = Telemetry::new(vec![Box::new(recording.clone())], 16).unwrap();
+        let conversation = ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap();
+        let traces = DecisionTraces::default();
+        let mut screened = ask("11112222333344445555666677778888");
+        screened.asked_at_ms = 1_000;
+        screened.shown_at_ms = Some(5_000);
+        traces.asked(&telemetry, &conversation, None, &screened, None);
+        traces.settled(
+            &telemetry,
+            &conversation,
+            &SettledAsk {
+                ask: screened,
+                outcome: OwnerDecisionOutcome::Decided {
+                    text: "Rename".into(),
+                    choice: Some(0),
+                    at_ms: 8_500,
+                    settled_by: DecisionActor::Pill,
+                },
+            },
+        );
+        assert!(telemetry.flush(Duration::from_secs(5)));
+        let events = recording.0.lock().unwrap().clone();
+        assert_eq!(
+            attribute(&events[1], "decision.time_to_answer_ms"),
+            Some(&Value::from(3_500_u64))
+        );
     }
 }

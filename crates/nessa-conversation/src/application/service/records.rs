@@ -21,9 +21,10 @@ pub(super) enum Gate {
     Creation,
     ThreadFamilies,
     Forks,
+    SteerSends,
 }
 
-const GATES: usize = 7;
+const GATES: usize = 8;
 
 impl Gate {
     fn index(self) -> usize {
@@ -35,6 +36,7 @@ impl Gate {
             Self::Creation => 4,
             Self::ThreadFamilies => 5,
             Self::Forks => 6,
+            Self::SteerSends => 7,
         }
     }
 }
@@ -152,6 +154,10 @@ impl ConversationRecords {
 
     pub(super) fn forks(&self) -> Gates<'_> {
         self.gate(Gate::Forks)
+    }
+
+    pub(super) fn steer_sends(&self) -> Gates<'_> {
+        self.gate(Gate::SteerSends)
     }
 
     pub(super) fn with<R>(

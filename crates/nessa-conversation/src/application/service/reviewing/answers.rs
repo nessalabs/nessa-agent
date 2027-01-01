@@ -106,16 +106,46 @@ impl ConversationService {
                     && pending.id == question_id
             };
             let question = live.question(shown).ok_or_else(stale)?;
+            let prompt = question
+                .waits()
+                .and_then(|w| {
+                    w.question
+                        .questions()
+                        .first()
+                        .map(|q| q.prompt().to_owned())
+                })
+                .or_else(|| question.waits().map(|w| w.question.message().to_owned()))
+                .unwrap_or_else(|| "Question".to_owned());
+            let own_words = choices
+                .as_ref()
+                .and_then(|list| list.iter().find_map(|c| c.own_words().map(str::to_owned)));
             let reviews = live.agent.acting_as(actor.into()).reviews();
             let answered = match choices {
                 Some(choices) => reviews.answer(&question, choices).await,
                 None => reviews.decline(&question).await,
             };
-            answered.map_err(|error| match error {
-                ReviewError::NotWaiting => stale(),
-                ReviewError::Invalid(_) => ConversationError::InvalidInput,
-                _ => ConversationError::Unavailable,
-            })
+            match answered {
+                Ok(()) => {
+                    if own_words.is_some() {
+                        service
+                            .record_question_override(
+                                &id,
+                                execution_id.as_str(),
+                                question_id.as_str(),
+                                &prompt,
+                                own_words.as_deref(),
+                                &caller,
+                            )
+                            .await;
+                    }
+                    Ok(())
+                }
+                Err(error) => Err(match error {
+                    ReviewError::NotWaiting => stale(),
+                    ReviewError::Invalid(_) => ConversationError::InvalidInput,
+                    _ => ConversationError::Unavailable,
+                }),
+            }
         })
         .await
     }
@@ -188,11 +218,35 @@ impl ConversationService {
             {
                 return Err(ConversationError::NotFound);
             }
+            let app_before = live.app_reviews.review(&review);
             match live
                 .app_reviews
                 .answer(&execution, &permission, &review, &option, answered_by)
             {
-                ReviewAnswer::Ended => return Ok(()),
+                ReviewAnswer::Ended => {
+                    if let Some(app_rev) = app_before {
+                        let is_deny = app_rev.options.iter().any(|o| {
+                            o.id == option
+                                && o.effect
+                                    == nessa_session_view::view::ConversationPermissionOptionEffect::Deny
+                        });
+                        if is_deny {
+                            service
+                                .record_review_refusal(
+                                    &id,
+                                    &execution,
+                                    &permission,
+                                    Some(&app_rev.tool_id),
+                                    &app_rev.tool_name,
+                                    &app_rev.title,
+                                    initiation.initiator(),
+                                    &caller,
+                                )
+                                .await;
+                        }
+                    }
+                    return Ok(());
+                }
                 ReviewAnswer::Stale => return Err(stale()),
                 ReviewAnswer::NotAnAppReview => {}
             }
@@ -201,15 +255,50 @@ impl ConversationService {
                     && pending.execution_id == execution_id
                     && pending.id == permission_id
             };
-            let answer = match live.permission(shown) {
+            let (deny_meta, answer): (Option<(String, String, String)>, _) = match live.permission(shown) {
                 Some(asked) => {
+                    let meta = asked.waits().and_then(|w| {
+                        let is_deny = w.options.find(&option_id).is_some_and(|o| {
+                            o.decision().effect()
+                                == nessa_agent_domain::agent_execution::permissions::PermissionEffect::Deny
+                        });
+                        is_deny.then(|| {
+                            let name = w.content.tool_name();
+                            let title = w.content.title().unwrap_or("Permission");
+                            let target = if name.trim().is_empty() {
+                                title.to_owned()
+                            } else {
+                                name.to_owned()
+                            };
+                            (
+                                w.tool_id.as_str().to_owned(),
+                                target,
+                                title.to_owned(),
+                            )
+                        })
+                    });
                     let reviews = live.agent.acting_as(actor.into()).reviews();
-                    reviews.choose(&asked, &option_id).await
+                    (meta, reviews.choose(&asked, &option_id).await)
                 }
-                None => Err(ReviewError::NotWaiting),
+                None => (None, Err(ReviewError::NotWaiting)),
             };
             service.inner.live_changes.publish(&id);
-            answer.map_err(ConversationError::PermissionAnswer)
+            answer.map_err(ConversationError::PermissionAnswer)?;
+            if let Some((tool_id, target, before)) = deny_meta {
+                service
+                    .record_review_refusal(
+                        &id,
+                        &execution,
+                        &permission,
+                        Some(&tool_id),
+                        &target,
+                        &before,
+                        initiation.initiator(),
+                        &caller,
+                    )
+                    .await;
+            }
+            Ok(())
         })
         .await
     }

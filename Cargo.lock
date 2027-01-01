@@ -5239,6 +5239,7 @@ dependencies = [
  "nessa-sync",
  "nessa-telemetry",
  "nessa-timer",
+ "nessa-trace-core",
  "nessa-types",
  "nessa-view-timers",
  "nessa-workspace-windows",
@@ -5341,6 +5342,7 @@ dependencies = [
  "nessa-sync",
  "nessa-telemetry",
  "nessa-timer",
+ "nessa-trace-core",
  "nessa-types",
  "nessa-workspace-windows",
  "serde",
@@ -6273,6 +6275,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-gateway-scorecard"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-auth-ports",
+ "nessa-contract-sessions",
+ "nessa-conversation",
+ "nessa-conversation-core",
+ "nessa-gateway-frame",
+ "nessa-model-egress",
+ "nessa-product-values",
+ "nessa-session-view",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nessa-gateway-services"
 version = "0.1.0"
 dependencies = [
@@ -7041,9 +7061,11 @@ dependencies = [
  "nessa-agent-launch",
  "nessa-agent-ports",
  "nessa-contract-sessions",
+ "nessa-conversation-core",
  "nessa-product-values",
  "nessa-projection-core",
  "nessa-session-view",
+ "nessa-trace-core",
  "nessa-types",
  "serde",
  "serde_json",
@@ -7391,6 +7413,7 @@ dependencies = [
  "nessa-gateway-people",
  "nessa-gateway-project-files",
  "nessa-gateway-readers",
+ "nessa-gateway-scorecard",
  "nessa-gateway-services",
  "nessa-gateway-sessions",
  "nessa-gateway-simulators",
@@ -7780,6 +7803,10 @@ dependencies = [
  "pin-project-lite",
  "tokio",
 ]
+
+[[package]]
+name = "nessa-trace-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-types"

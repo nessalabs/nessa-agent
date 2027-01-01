@@ -1027,6 +1027,107 @@
         "session_setup_changed",
         "revoked"
       ]
+    },
+    "scorecard.getOverview": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        }
+      ]
+    },
+    "scorecard.listTools": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        }
+      ]
+    },
+    "scorecard.listMoreTools": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "moved"
+      ]
+    },
+    "scorecard.listRuns": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        }
+      ]
+    },
+    "scorecard.listMoreRuns": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "moved"
+      ]
+    },
+    "scorecard.listRules": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        }
+      ]
+    },
+    "scorecard.listSteers": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "project_not_found"
+      ]
+    },
+    "scorecard.listMoreSteers": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        "project_not_found",
+        "moved"
+      ]
+    },
+    "scorecard.sendSteers": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-conversation/tests/conversation/scorecard.rs::send_steers_is_idempotent_on_request_id"
+      ],
+      "answeredWithin": "workspaceStart",
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        {
+          "group": "startingAChat"
+        }
+      ]
+    },
+    "projects.markSteersEvaluated": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["project_not_found"]
     }
   },
   "errorDetails": {},

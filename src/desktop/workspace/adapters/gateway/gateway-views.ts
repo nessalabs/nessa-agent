@@ -1028,6 +1028,12 @@ export function transcriptFrom(
             workspace: view.runtime.workspace,
             modelName: view.runtime.modelName,
             contextWindowTokens: view.runtime.contextWindowTokens,
+            ...(view.usage?.contextUsedTokens === undefined
+              ? {}
+              : { contextUsedTokens: view.usage.contextUsedTokens }),
+            ...(view.usage?.contextSizeTokens === undefined
+              ? {}
+              : { contextSizeTokens: view.usage.contextSizeTokens }),
           },
         }
       : {}),

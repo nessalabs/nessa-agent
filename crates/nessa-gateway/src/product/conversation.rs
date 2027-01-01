@@ -41,22 +41,11 @@ pub(super) fn trace_refused_command(method: &str, response: &OutgoingMessage) {
 }
 
 pub(super) fn trace_refused(method: &str, code: &str) {
-    if ![
-        "sessions.",
-        "turns.",
-        "reviews.",
-        "questions.",
-        "decisions.",
-        "permissionRules.",
-        "projects.",
-        "grants.",
-    ]
-    .iter()
-    .any(|family| method.starts_with(family))
-    {
-        return;
+    let prefixes =
+        "sessions.|turns.|reviews.|questions.|decisions.|permissionRules.|projects.|grants.|scorecard.";
+    if prefixes.split('|').any(|family| method.starts_with(family)) {
+        tracing::warn!(method, code, "session command refused");
     }
-    tracing::warn!(method, code, "session command refused");
 }
 
 pub(super) struct ReadView {

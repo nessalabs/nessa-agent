@@ -99,6 +99,7 @@ pub enum ConversationError {
     RevisionChanged,
     AskChanged,
     ViewChanged,
+    ScorecardMoved,
     AskNotSettled,
     ExplainWindowExpired,
     RuleNotFound,

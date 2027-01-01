@@ -140,6 +140,7 @@ pub fn comes_before_the_work(error: &ConversationError) -> bool {
         | Code::McpServerUnavailable
         | Code::McpTimedOut
         | Code::McpRemoteError
-        | Code::McpResultTooLarge => false,
+        | Code::McpResultTooLarge
+        | Code::Moved => false,
     }
 }

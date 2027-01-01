@@ -1,0 +1,27 @@
+[package]
+name = "nessa-gateway-scorecard"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The gateway's handlers for a session's scorecard overview, tools, runs, rules, and steers"
+
+[dependencies]
+nessa-auth-ports = { path = "../nessa-auth-ports" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-model-egress = { path = "../nessa-model-egress" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-session-view = { path = "../nessa-session-view" }
+async-trait = "0.1"
+tracing = "0.1"
+
+[dev-dependencies]
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[lints]
+workspace = true

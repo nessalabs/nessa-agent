@@ -237,7 +237,7 @@ fn app_model_context_text(message: &UserMessage) -> Option<String> {
     Some(format!("{APP_CONTEXT_PREAMBLE}[{}]", entries.join(",")))
 }
 
-const PROJECT_RULES_PREAMBLE: &str = "Confirmed rules for this project (follow them without asking; when an assumption in ask_owner rests on one, set basis to \"rule\" with rule: {\"id\", \"rev\"}):\n";
+pub(crate) const PROJECT_RULES_PREAMBLE: &str = "Confirmed rules for this project (follow them without asking; when an assumption in ask_owner rests on one, set basis to \"rule\" with rule: {\"id\", \"rev\"}; whenever one or more of these rules shaped a decision, tool choice, or answer in this turn, end your final message with a single trailing line `[nessa-rules: <id>@<rev>, ...]` citing only the rules actually applied, and omit that line when none applied):\n";
 
 fn project_rules_text(message: &UserMessage) -> Option<String> {
     if message.project_rules().is_empty() {

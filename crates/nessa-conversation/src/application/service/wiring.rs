@@ -234,4 +234,8 @@ pub struct ConversationWiring {
     pub ownership: Option<OwnershipWiring>,
     pub chat_parts: Option<ChatPartsWiring>,
     pub agent_pages: Option<Arc<dyn AgentPages>>,
+    pub scorecard_store: Option<Arc<dyn nessa_conversation_core::scorecard::ScorecardStore>>,
+    pub scorecard_policy:
+        Option<Arc<dyn nessa_conversation_core::scorecard::ScorecardPolicyEvaluator>>,
+    pub session_cost_reader: Option<Arc<dyn super::scorecard::SessionCostReader>>,
 }

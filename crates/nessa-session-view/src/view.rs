@@ -3,11 +3,20 @@ use nessa_types::agents::AgentId;
 use serde::Serialize;
 
 mod artifacts;
+mod parts;
+mod traceability;
 
 pub use artifacts::{
     ConversationArtifact, ConversationArtifactActor, ConversationArtifactActorKind,
     ConversationArtifactSource, ConversationArtifactSourceKind,
 };
+pub use parts::{
+    ConversationAnswerChoice, ConversationAnsweredAsk, ConversationCarriedTurn,
+    ConversationHandoffAgent, ConversationHandoffKind, ConversationNoteAuthor,
+    ConversationNoteAuthorKind, ConversationPart, ConversationRuntime, ConversationSkippedAsk,
+    ConversationUploadedFile,
+};
+pub use traceability::ConversationPromptUsage;
 
 pub const MAX_VIEW_BYTES: usize = 60_000;
 
@@ -79,6 +88,10 @@ pub struct ConversationView {
     #[serde(default)]
     pub unreadable: Vec<ConversationUnreadable>,
     pub unreadable_truncated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<ConversationPromptUsage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub permission_denials: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -260,6 +273,22 @@ pub struct ConversationMessage {
     pub plan: Option<super::plan::ConversationAgentPlan>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub views: Vec<super::agent_view::ConversationAgentView>,
+    #[serde(skip)]
+    pub display_text: String,
+    #[serde(skip)]
+    pub rule_citations: Vec<(String, u64)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub submitted_at_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub started_at_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ended_at_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub permission_denials: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub human_permission_wait_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<ConversationPromptUsage>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -682,6 +711,8 @@ pub struct ConversationTool {
     pub started_at_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ended_at_ms: Option<u64>,
+    #[serde(skip)]
+    pub permission_wait_ms: Option<u64>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<ConversationToolChange>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -1915,107 +1946,4 @@ pub struct ConversationHandoff {
 }
 fn is_zero(value: &u32) -> bool {
     *value == 0
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ConversationHandoffKind {
-    Switch,
-    Restart,
-    Fork,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConversationHandoffAgent {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub agent: Option<String>,
-    pub model: String,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConversationCarriedTurn {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub agent: Option<ConversationAgentSource>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub plugin: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub said: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reply: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConversationNoteAuthor {
-    pub kind: ConversationNoteAuthorKind,
-    pub surface: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub person: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub agent: Option<ConversationAgentSource>,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ConversationNoteAuthorKind {
-    Owner,
-    Grant,
-    Agent,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct ConversationRuntime {
-    pub model: String,
-    pub provider: String,
-    pub workspace: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConversationPart {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub message_id: Option<String>,
-    pub offset: usize,
-    pub kind: String,
-    pub text: String,
-    pub tool_id: String,
-    pub notice_id: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub notice_kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub skipped: Option<ConversationSkippedAsk>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub answered: Option<ConversationAnsweredAsk>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConversationAnsweredAsk {
-    pub message: String,
-    pub questions: Vec<ConversationAsked>,
-    pub choices: Vec<ConversationAnswerChoice>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConversationAnswerChoice {
-    pub key: String,
-    pub values: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub own_words: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConversationSkippedAsk {
-    pub tool_id: String,
-    pub tool_name: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConversationUploadedFile {
-    pub digest: String,
-    #[serde(rename = "mediaType")]
-    pub mime_type: String,
-    pub size: u64,
-    pub name: String,
 }

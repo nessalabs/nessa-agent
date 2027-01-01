@@ -1,0 +1,10 @@
+[package]
+name = "nessa-trace-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure turn and session traceability folds, steer classification, and rule-citation parsing"
+
+[lints]
+workspace = true

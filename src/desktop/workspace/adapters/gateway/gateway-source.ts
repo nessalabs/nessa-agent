@@ -2649,6 +2649,7 @@ function reasonFor(code: SessionErrorCode, uncertain: boolean): WorkspaceFailure
     case SessionErrorCode.RuleLimitReached:
     case SessionErrorCode.RuleQuestionNotAllowed:
     case SessionErrorCode.AskNotReturned:
+    case SessionErrorCode.Moved:
       return "unavailable"
     case SessionErrorCode.RevokedAfterSave:
       return "unavailable"

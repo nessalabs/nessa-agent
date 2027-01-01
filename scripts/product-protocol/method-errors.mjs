@@ -202,6 +202,8 @@ export const methodErrorEnums = {
     "decisions.showAnyway",
     "projects.listRules",
     "projects.changeRule",
+    "projects.markSteersEvaluated",
+    "scorecard.",
     "attachments.beginUpload",
     "attachments.writeUpload",
     ...voiceMethodsOfChats,

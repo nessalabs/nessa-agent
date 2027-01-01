@@ -698,6 +698,76 @@
       "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
+    },
+    {
+      "name": "scorecard.getOverview",
+      "params": "ScorecardGetOverviewParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "scorecard.listTools",
+      "params": "ScorecardListToolsParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "scorecard.listMoreTools",
+      "params": "ScorecardListMoreToolsParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "scorecard.listRuns",
+      "params": "ScorecardListRunsParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "scorecard.listMoreRuns",
+      "params": "ScorecardListMoreRunsParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "scorecard.listRules",
+      "params": "ScorecardListRulesParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "scorecard.listSteers",
+      "params": "ScorecardListSteersParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "scorecard.listMoreSteers",
+      "params": "ScorecardListMoreSteersParams",
+      "grant": "sessions.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "scorecard.sendSteers",
+      "params": "ScorecardSendSteersParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "projects.markSteersEvaluated",
+      "params": "ProjectsMarkSteersEvaluatedParams",
+      "grant": "projects.change",
+      "readOnly": false,
+      "destructive": false
     }
   ]
 }

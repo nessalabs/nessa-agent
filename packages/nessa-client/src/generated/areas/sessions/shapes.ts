@@ -97,6 +97,7 @@ export type AreaShapeName =
   | "ProjectsListBranchesResult"
   | "ProjectsListResult"
   | "ProjectsListRulesResult"
+  | "ProjectsMarkSteersEvaluatedResult"
   | "ProjectsPackFolderResult"
   | "ProjectsReadFolderPackResult"
   | "ProjectsSetCoordinatorResult"
@@ -115,6 +116,41 @@ export type AreaShapeName =
   | "ReplyStyles"
   | "ReviewsReadResult"
   | "RuleChanged"
+  | "ScorecardChanges"
+  | "ScorecardListMoreRunsResult"
+  | "ScorecardListMoreSteersResult"
+  | "ScorecardListMoreToolsResult"
+  | "ScorecardListRulesResult"
+  | "ScorecardListRunsResult"
+  | "ScorecardListSteersResult"
+  | "ScorecardListToolsResult"
+  | "ScorecardLongestWait"
+  | "ScorecardOverview"
+  | "ScorecardRule"
+  | "ScorecardRuleState"
+  | "ScorecardRuleUse"
+  | "ScorecardRulesSummary"
+  | "ScorecardSendSteersResult"
+  | "ScorecardSpot"
+  | "ScorecardStanding"
+  | "ScorecardStandingState"
+  | "ScorecardSteer"
+  | "ScorecardSteerKind"
+  | "ScorecardSteerOrigin"
+  | "ScorecardSteerOriginKind"
+  | "ScorecardTestsStand"
+  | "ScorecardTestsState"
+  | "ScorecardTimeSpent"
+  | "ScorecardToolFailure"
+  | "ScorecardToolGroup"
+  | "ScorecardToolGroupKind"
+  | "ScorecardToolGroupPart"
+  | "ScorecardToolNotRunBy"
+  | "ScorecardToolRun"
+  | "ScorecardToolRunEnd"
+  | "ScorecardToolRunState"
+  | "ScorecardToolSection"
+  | "ScorecardToolSectionId"
   | "Sequence"
   | "SequenceActor"
   | "SequenceStep"
@@ -187,6 +223,7 @@ export type AreaShapeName =
   | "SessionPermissionOriginKind"
   | "SessionPersonWords"
   | "SessionPlanStep"
+  | "SessionPromptUsage"
   | "SessionPublishAsk"
   | "SessionPullAsk"
   | "SessionPush"
@@ -460,6 +497,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"minItems":0,"maxItems":1001,"items":{"$ref":"Project"}},"complete":{"type":["boolean"]},"next":{"type":["string"],"minLength":13,"maxLength":13,"pattern":"^ch_[a-z2-7]{10}$"}},"required":["items","complete"]}',
   ProjectsListRulesResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"projectId":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"items":{"type":["array"],"maxItems":128,"items":{"$ref":"ProjectRuleRecord"}},"proposals":{"type":["array"],"maxItems":64,"items":{"$ref":"ProjectRuleProposal"}},"truncated":{"type":["boolean"]}},"required":["projectId","items","proposals","truncated"]}',
+  ProjectsMarkSteersEvaluatedResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"marked":{"type":["integer"],"minimum":0,"maximum":4294967295}},"required":["marked"]}',
   ProjectsPackFolderResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"pack":{"$ref":"ProjectFolderPack"}},"required":["pack"]}',
   ProjectsReadFolderPackResult:
@@ -495,6 +534,74 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"offset":{"type":["integer"],"minimum":0},"totalBytes":{"type":["integer"],"minimum":0,"maximum":268435456},"data":{"type":["string"],"maxLength":43692}},"required":["offset","totalBytes","data"]}',
   RuleChanged:
     '{"type":["object"],"additionalProperties":false,"properties":{"projectId":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"ruleId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["projectId","revision"]}',
+  ScorecardChanges:
+    '{"type":["object"],"additionalProperties":false,"properties":{"additions":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"deletions":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["additions","deletions"]}',
+  ScorecardListMoreRunsResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":200,"items":{"$ref":"ScorecardToolRun"}},"next":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"left":{"type":["integer"],"minimum":1,"maximum":4294967295}},"required":["items"]}',
+  ScorecardListMoreSteersResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":200,"items":{"$ref":"ScorecardSteer"}},"next":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"left":{"type":["integer"],"minimum":1,"maximum":4294967295}},"required":["items"]}',
+  ScorecardListMoreToolsResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":200,"items":{"$ref":"ScorecardToolGroup"}},"next":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":2560},"left":{"type":["integer"],"minimum":1,"maximum":4294967295}},"required":["items"]}',
+  ScorecardListRulesResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":128,"items":{"$ref":"ScorecardRule"}}},"required":["items"]}',
+  ScorecardListRunsResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":200,"items":{"$ref":"ScorecardToolRun"}},"next":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"left":{"type":["integer"],"minimum":1,"maximum":4294967295}},"required":["items"]}',
+  ScorecardListSteersResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":200,"items":{"$ref":"ScorecardSteer"}},"next":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"left":{"type":["integer"],"minimum":1,"maximum":4294967295}},"required":["items"]}',
+  ScorecardListToolsResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":6,"items":{"$ref":"ScorecardToolSection"}}},"required":["items"]}',
+  ScorecardLongestWait:
+    '{"type":["object"],"additionalProperties":false,"properties":{"ms":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"on":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":2048}},"required":["ms","on"]}',
+  ScorecardOverview:
+    '{"type":["object"],"additionalProperties":false,"properties":{"standing":{"$ref":"ScorecardStanding"},"tests":{"$ref":"ScorecardTestsStand"},"changes":{"$ref":"ScorecardChanges"},"rules":{"$ref":"ScorecardRulesSummary"},"steers":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"toolCalls":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"costMicros":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"time":{"$ref":"ScorecardTimeSpent"}},"required":["standing"]}',
+  ScorecardRule:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"rev":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"text":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":4096},"state":{"$ref":"ScorecardRuleState"},"uses":{"type":["array"],"maxItems":200,"items":{"$ref":"ScorecardRuleUse"}}},"required":["id","rev","text","state","uses"]}',
+  ScorecardRuleState:
+    '{"type":["string"],"enum":["corrected","followed","not_used","told"]}',
+  ScorecardRuleUse:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"turn":{"type":["integer"],"minimum":1,"maximum":4294967295},"note":{"type":["string"],"minLength":0,"maxLength":2048,"x-utf8MaxBytes":4096},"spot":{"$ref":"ScorecardSpot"}},"required":["id","turn","note","spot"]}',
+  ScorecardRulesSummary:
+    '{"type":["object"],"additionalProperties":false,"properties":{"corrected":{"type":["integer"],"minimum":0,"maximum":4294967295}},"required":["corrected"]}',
+  ScorecardSendSteersResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["sessionId"]}',
+  ScorecardSpot:
+    '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"toolCallId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["turnId"]}',
+  ScorecardStanding:
+    '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"ScorecardStandingState"},"isPushed":{"type":["boolean"]},"stillFailing":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":2048},"tool":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":2048},"question":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":4096},"failedTimes":{"type":["integer"],"minimum":3,"maximum":4294967295}},"required":["state"]}',
+  ScorecardStandingState:
+    '{"type":["string"],"enum":["working","stopped","ready","needs_ok","needs_answer","stuck"]}',
+  ScorecardSteer:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"kind":{"$ref":"ScorecardSteerKind"},"origin":{"$ref":"ScorecardSteerOrigin"},"words":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":8192},"atMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"sentAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"sessionTitle":{"type":["string"],"minLength":0,"maxLength":512,"x-utf8MaxBytes":1024},"before":{"type":["string"],"minLength":0,"maxLength":2048,"x-utf8MaxBytes":4096},"target":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":2048},"after":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":4096}},"required":["id","kind","origin","atMs","sessionTitle","before"]}',
+  ScorecardSteerKind:
+    '{"type":["string"],"enum":["steered","stopped","refused","other_answer","changed_plan","undone"]}',
+  ScorecardSteerOrigin:
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScorecardSteerOriginKind"},"detail":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":1024}},"required":["kind"]}',
+  ScorecardSteerOriginKind:
+    '{"type":["string"],"enum":["person","grant","agent","workflow","event","decision_helper","auto_pick","app","plugin","nudge","internal"]}',
+  ScorecardTestsStand:
+    '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"ScorecardTestsState"},"command":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":2048}},"required":["state"]}',
+  ScorecardTestsState: '{"type":["string"],"enum":["passed","failing","not_run"]}',
+  ScorecardTimeSpent:
+    '{"type":["object"],"additionalProperties":false,"properties":{"totalMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"waitedOnYouMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"longestWait":{"$ref":"ScorecardLongestWait"}},"required":["totalMs","waitedOnYouMs"]}',
+  ScorecardToolFailure:
+    '{"type":["string"],"enum":["exit_code","timed_out","refused_by_rule","connection","agent_error"]}',
+  ScorecardToolGroup:
+    '{"type":["object"],"additionalProperties":false,"properties":{"key":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":2560},"kind":{"$ref":"ScorecardToolGroupKind"},"target":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":2048},"runs":{"type":["integer"],"minimum":1,"maximum":4294967295},"failures":{"type":["integer"],"minimum":0,"maximum":4294967295},"isFailing":{"type":["boolean"]},"latest":{"$ref":"ScorecardToolRun"}},"required":["key","kind","target","runs","failures","isFailing","latest"]}',
+  ScorecardToolGroupKind:
+    '{"type":["string"],"enum":["command","edit","read","search","other"]}',
+  ScorecardToolGroupPart:
+    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":200,"items":{"$ref":"ScorecardToolGroup"}},"next":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":2560},"left":{"type":["integer"],"minimum":1,"maximum":4294967295}},"required":["items"]}',
+  ScorecardToolNotRunBy: '{"type":["string"],"enum":["you","stop"]}',
+  ScorecardToolRun:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"turn":{"type":["integer"],"minimum":1,"maximum":4294967295},"turnText":{"type":["string"],"minLength":0,"maxLength":2048,"x-utf8MaxBytes":4096},"spot":{"$ref":"ScorecardSpot"},"end":{"$ref":"ScorecardToolRunEnd"}},"required":["id","turn","turnText","spot","end"]}',
+  ScorecardToolRunEnd:
+    '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"ScorecardToolRunState"},"ms":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"why":{"$ref":"ScorecardToolFailure"},"by":{"$ref":"ScorecardToolNotRunBy"}},"required":["state"]}',
+  ScorecardToolRunState:
+    '{"type":["string"],"enum":["waiting","running","completed","failed","not_run"]}',
+  ScorecardToolSection:
+    '{"type":["object"],"additionalProperties":false,"properties":{"id":{"$ref":"ScorecardToolSectionId"},"count":{"type":["integer"],"minimum":0,"maximum":4294967295},"groups":{"$ref":"ScorecardToolGroupPart"}},"required":["id","count","groups"]}',
+  ScorecardToolSectionId:
+    '{"type":["string"],"enum":["failing","failed","command","edit","look","other"]}',
   Sequence:
     '{"type":["object"],"additionalProperties":false,"properties":{"actors":{"type":["array"],"items":{"$ref":"SequenceActor"},"maxItems":8,"minItems":1},"steps":{"type":["array"],"items":{"$ref":"SequenceStep"},"maxItems":14,"minItems":1}},"required":["actors","steps"]}',
   SequenceActor:
@@ -583,7 +690,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   SessionMcpTool:
     '{"type":["object"],"additionalProperties":false,"properties":{"server":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"tool":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"resourceUri":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"argumentsJson":{"type":["string"],"maxLength":32768,"x-utf8MaxBytes":32768}},"required":["server","tool"]}',
   SessionMessage:
-    '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"turn":{"type":["integer"],"minimum":0,"maximum":4294967295},"userText":{"type":["string"],"minLength":0,"maxLength":65536,"x-utf8MaxBytes":65536},"retried":{"type":["boolean"]},"resumedFrom":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"resumeAttempt":{"type":["integer"],"minimum":1,"maximum":255},"retryOwed":{"type":["boolean"]},"notSent":{"type":["boolean"]},"retryAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"attachments":{"type":["array"],"maxItems":10,"items":{"$ref":"ImageAttachment"}},"uploads":{"type":["array"],"maxItems":10,"items":{"$ref":"UploadedFileAttachment"}},"files":{"type":["array"],"maxItems":10,"items":{"$ref":"LinkedFile"}},"artifact":{"$ref":"SessionArtifactReference"},"press":{"$ref":"SessionViewPress"},"personWords":{"type":["array"],"items":{"$ref":"SessionPersonWords"},"minItems":1,"maxItems":4},"mcpApp":{"$ref":"SessionMessageMcpApp"},"agent":{"$ref":"SessionAgentSource"},"plugin":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"status":{"$ref":"SessionMessageStatus"},"error":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"authenticationRequired":{"type":["boolean"]},"requiredWorkFailed":{"type":["boolean"]},"usageLimit":{"$ref":"SessionUsageLimit"},"budgetExhausted":{"$ref":"SessionBudgetExhausted"},"turnFacts":{"$ref":"SessionTurnFacts"},"steeringTarget":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"parts":{"type":["array"],"maxItems":4096,"items":{"$ref":"SessionPart"}},"steeringOffset":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"startsAt":{"$ref":"SessionPartPosition"},"plan":{"$ref":"SessionAgentPlan"},"views":{"type":["array"],"items":{"$ref":"SessionAgentView"},"minItems":1,"maxItems":4}},"required":["turnId","turn","userText","attachments","files","status","parts"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"turn":{"type":["integer"],"minimum":0,"maximum":4294967295},"userText":{"type":["string"],"minLength":0,"maxLength":65536,"x-utf8MaxBytes":65536},"retried":{"type":["boolean"]},"resumedFrom":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"resumeAttempt":{"type":["integer"],"minimum":1,"maximum":255},"retryOwed":{"type":["boolean"]},"notSent":{"type":["boolean"]},"retryAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"attachments":{"type":["array"],"maxItems":10,"items":{"$ref":"ImageAttachment"}},"uploads":{"type":["array"],"maxItems":10,"items":{"$ref":"UploadedFileAttachment"}},"files":{"type":["array"],"maxItems":10,"items":{"$ref":"LinkedFile"}},"artifact":{"$ref":"SessionArtifactReference"},"press":{"$ref":"SessionViewPress"},"personWords":{"type":["array"],"items":{"$ref":"SessionPersonWords"},"minItems":1,"maxItems":4},"mcpApp":{"$ref":"SessionMessageMcpApp"},"agent":{"$ref":"SessionAgentSource"},"plugin":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64,"pattern":"^[a-z0-9][a-z0-9_-]*$"},"status":{"$ref":"SessionMessageStatus"},"error":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"authenticationRequired":{"type":["boolean"]},"requiredWorkFailed":{"type":["boolean"]},"usageLimit":{"$ref":"SessionUsageLimit"},"budgetExhausted":{"$ref":"SessionBudgetExhausted"},"turnFacts":{"$ref":"SessionTurnFacts"},"steeringTarget":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"parts":{"type":["array"],"maxItems":4096,"items":{"$ref":"SessionPart"}},"steeringOffset":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"startsAt":{"$ref":"SessionPartPosition"},"plan":{"$ref":"SessionAgentPlan"},"views":{"type":["array"],"items":{"$ref":"SessionAgentView"},"minItems":1,"maxItems":4},"submittedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"startedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"endedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"permissionDenials":{"type":["integer"],"minimum":1,"maximum":4294967295},"humanPermissionWaitMs":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"usage":{"$ref":"SessionPromptUsage"}},"required":["turnId","turn","userText","attachments","files","status","parts"]}',
   SessionMessageDelivery: '{"type":["string"],"enum":["record_only","next_turn"]}',
   SessionMessageDraft:
     '{"type":["object"],"additionalProperties":false,"properties":{"to":{"type":["string"],"minLength":1,"maxLength":120,"x-utf8MaxBytes":480},"address":{"type":["string"],"minLength":1,"maxLength":120,"x-utf8MaxBytes":480},"subject":{"type":["string"],"minLength":1,"maxLength":120,"x-utf8MaxBytes":480},"text":{"type":["string"],"minLength":1,"maxLength":4000,"x-utf8MaxBytes":16000}},"required":["to","text"]}',
@@ -631,6 +738,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":256},"text":{"type":["string"],"maxLength":49152}},"required":["turnId","text"]}',
   SessionPlanStep:
     '{"type":["object"],"additionalProperties":false,"properties":{"text":{"type":["string"],"minLength":1,"maxLength":200,"x-utf8MaxBytes":800},"status":{"type":["string"],"enum":["pending","in_progress","done","failed","skipped"]},"note":{"type":["string"],"minLength":1,"maxLength":200,"x-utf8MaxBytes":800}},"required":["text","status"]}',
+  SessionPromptUsage:
+    '{"type":["object"],"additionalProperties":false,"properties":{"inputTokens":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"outputTokens":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"reasoningTokens":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"cacheReadTokens":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"contextUsedTokens":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"contextSizeTokens":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"costAmount":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"costCurrency":{"type":["string"],"minLength":1,"maxLength":16,"x-utf8MaxBytes":16}},"required":[]}',
   SessionPublishAsk:
     '{"type":["object"],"additionalProperties":false,"properties":{"artifactId":{"$ref":"ArtifactId"},"version":{"$ref":"ArtifactVersion"},"title":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255},"kind":{"$ref":"PageKind"},"access":{"$ref":"PageAccess"},"name":{"type":["string"],"minLength":1,"maxLength":30,"pattern":"^[a-z0-9]+(-[a-z0-9]+)*$"},"together":{"type":["boolean"]},"pageId":{"$ref":"CloudPageId"},"url":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":1024,"pattern":"^https?://[^\\\\s\\"\\\\\\\\<>\\\\u0000-\\\\u001f\\\\u007f]+$"},"takenDown":{"type":["boolean"]},"note":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["artifactId","version","title","kind","access","together","takenDown"]}',
   SessionPullAsk:
@@ -687,7 +796,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   SessionUsageLimit:
     '{"type":["object"],"additionalProperties":false,"properties":{"provider":{"type":["string"],"enum":["claude","codex","antigravity"]},"recovery":{"type":["string"],"enum":["timed_reset","user_action","unknown"]},"resetsAtMs":{"type":["integer"],"minimum":1704067200000,"maximum":4102444800000},"autoResuming":{"type":["boolean"]},"planName":{"type":["string"],"minLength":1,"maxLength":80},"upgradeUrl":{"type":["string"],"maxLength":512,"x-utf8MaxBytes":512,"pattern":"^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:[/?#][!-~]*)?$"}},"required":["provider","recovery"]}',
   SessionView:
-    '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"revision":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"serverNowMs":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"messages":{"type":["array"],"items":{"$ref":"SessionMessage"},"maxItems":128},"pending":{"type":["array"],"items":{"$ref":"SessionPending"},"maxItems":128},"permissions":{"type":["array"],"items":{"$ref":"SessionReviewEntry"},"maxItems":144},"tools":{"type":["array"],"items":{"$ref":"SessionTool"},"maxItems":128},"plan":{"$ref":"SessionAgentPlan"},"capabilities":{"$ref":"SessionCapabilities"},"lifecycle":{"$ref":"SessionLifecycle"},"truncated":{"type":["boolean"]},"earlier":{"type":["boolean"]},"interactionViewError":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"queueComplete":{"type":["boolean"]},"transcriptState":{"type":["string"],"enum":["not_loaded","partial","complete_empty","complete","stale","unknown"]},"runtime":{"$ref":"SessionRuntime"},"setup":{"type":["array"],"maxItems":2,"items":{"$ref":"SessionSetup"}},"companions":{"type":["array"],"maxItems":9,"items":{"$ref":"SessionCompanion"}},"changedViews":{"type":["array"],"items":{"$ref":"SessionAgentView"},"minItems":1,"maxItems":8},"timerClocks":{"type":["array"],"items":{"$ref":"SessionTimerClock"},"minItems":1,"maxItems":16},"lease":{"$ref":"SessionLease"},"artifacts":{"type":["array"],"items":{"$ref":"SessionArtifact"},"maxItems":64},"artifactsTotal":{"type":["integer"],"minimum":0,"maximum":4294967295},"artifactsUnread":{"type":["boolean"]},"notes":{"type":["array"],"items":{"$ref":"SessionNote"},"maxItems":64},"handoffs":{"type":["array"],"items":{"$ref":"SessionHandoff"},"maxItems":256},"unreadable":{"type":["array"],"items":{"$ref":"SessionUnreadable"},"maxItems":32},"unreadableTruncated":{"type":["boolean"]},"title":{"type":["string","null"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"questions":{"type":["array"],"maxItems":8,"items":{"$ref":"SessionQuestionEntry"}},"approvalMode":{"$ref":"ApprovalMode"},"approvalModes":{"type":["array"],"items":{"$ref":"ApprovalModeChoice"},"maxItems":3},"approvalModeChange":{"$ref":"ApprovalModeChange"},"modelChange":{"$ref":"ModelChange"},"usageLimitAutoContinue":{"type":["boolean"]},"modelChangeEffect":{"$ref":"ModelChangeEffect"},"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"sideOf":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"sideSession":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"sideAsk":{"$ref":"OwnerAsk"},"postsOnly":{"type":["boolean"],"const":true},"sandbox":{"$ref":"SessionSandbox"}},"required":["sessionId","revision","serverNowMs","messages","pending","permissions","tools","capabilities","lifecycle","truncated","earlier","queueComplete","transcriptState","title","questions","artifacts","artifactsTotal","notes","handoffs","unreadable","unreadableTruncated","approvalMode","approvalModes","agent","model"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"sessionId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"revision":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"serverNowMs":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"messages":{"type":["array"],"items":{"$ref":"SessionMessage"},"maxItems":128},"pending":{"type":["array"],"items":{"$ref":"SessionPending"},"maxItems":128},"permissions":{"type":["array"],"items":{"$ref":"SessionReviewEntry"},"maxItems":144},"tools":{"type":["array"],"items":{"$ref":"SessionTool"},"maxItems":128},"plan":{"$ref":"SessionAgentPlan"},"capabilities":{"$ref":"SessionCapabilities"},"lifecycle":{"$ref":"SessionLifecycle"},"truncated":{"type":["boolean"]},"earlier":{"type":["boolean"]},"interactionViewError":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"queueComplete":{"type":["boolean"]},"transcriptState":{"type":["string"],"enum":["not_loaded","partial","complete_empty","complete","stale","unknown"]},"runtime":{"$ref":"SessionRuntime"},"setup":{"type":["array"],"maxItems":2,"items":{"$ref":"SessionSetup"}},"companions":{"type":["array"],"maxItems":9,"items":{"$ref":"SessionCompanion"}},"changedViews":{"type":["array"],"items":{"$ref":"SessionAgentView"},"minItems":1,"maxItems":8},"timerClocks":{"type":["array"],"items":{"$ref":"SessionTimerClock"},"minItems":1,"maxItems":16},"lease":{"$ref":"SessionLease"},"artifacts":{"type":["array"],"items":{"$ref":"SessionArtifact"},"maxItems":64},"artifactsTotal":{"type":["integer"],"minimum":0,"maximum":4294967295},"artifactsUnread":{"type":["boolean"]},"notes":{"type":["array"],"items":{"$ref":"SessionNote"},"maxItems":64},"handoffs":{"type":["array"],"items":{"$ref":"SessionHandoff"},"maxItems":256},"unreadable":{"type":["array"],"items":{"$ref":"SessionUnreadable"},"maxItems":32},"unreadableTruncated":{"type":["boolean"]},"title":{"type":["string","null"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"questions":{"type":["array"],"maxItems":8,"items":{"$ref":"SessionQuestionEntry"}},"approvalMode":{"$ref":"ApprovalMode"},"approvalModes":{"type":["array"],"items":{"$ref":"ApprovalModeChoice"},"maxItems":3},"approvalModeChange":{"$ref":"ApprovalModeChange"},"modelChange":{"$ref":"ModelChange"},"usageLimitAutoContinue":{"type":["boolean"]},"modelChangeEffect":{"$ref":"ModelChangeEffect"},"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"sideOf":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"sideSession":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"sideAsk":{"$ref":"OwnerAsk"},"postsOnly":{"type":["boolean"],"const":true},"sandbox":{"$ref":"SessionSandbox"},"usage":{"$ref":"SessionPromptUsage"},"permissionDenials":{"type":["integer"],"minimum":1,"maximum":4294967295}},"required":["sessionId","revision","serverNowMs","messages","pending","permissions","tools","capabilities","lifecycle","truncated","earlier","queueComplete","transcriptState","title","questions","artifacts","artifactsTotal","notes","handoffs","unreadable","unreadableTruncated","approvalMode","approvalModes","agent","model"]}',
   SessionViewAction:
     '{"type":["object"],"additionalProperties":false,"properties":{"id":{"type":["string"],"minLength":1,"maxLength":32,"pattern":"^[a-z0-9_-]{1,32}$"},"label":{"type":["string"],"minLength":1,"maxLength":24,"x-utf8MaxBytes":96},"answer":{"type":["string"],"minLength":1,"maxLength":400,"x-utf8MaxBytes":1600},"sends":{"type":["boolean"]}},"required":["id","label","answer"]}',
   SessionViewClock:
@@ -905,6 +1014,16 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "projectFiles.getBranch": ["ProjectFilesGetBranchResult"],
   "projects.listBranches": ["ProjectsListBranchesResult"],
   "sessions.setProfile": ["SessionMutationResult"],
+  "scorecard.getOverview": ["ScorecardOverview"],
+  "scorecard.listTools": ["ScorecardListToolsResult"],
+  "scorecard.listMoreTools": ["ScorecardListMoreToolsResult"],
+  "scorecard.listRuns": ["ScorecardListRunsResult"],
+  "scorecard.listMoreRuns": ["ScorecardListMoreRunsResult"],
+  "scorecard.listRules": ["ScorecardListRulesResult"],
+  "scorecard.listSteers": ["ScorecardListSteersResult"],
+  "scorecard.listMoreSteers": ["ScorecardListMoreSteersResult"],
+  "scorecard.sendSteers": ["ScorecardSendSteersResult"],
+  "projects.markSteersEvaluated": ["ProjectsMarkSteersEvaluatedResult"],
 }
 export const areaMethodChanges = {
   "sessions.followView": "SessionViewFollowed",
@@ -1955,4 +2074,114 @@ export const areaMethodErrors: Readonly<Record<string, readonly string[]>> = {
     "session_setup_changed",
     "revoked",
   ],
+  "scorecard.getOverview": [
+    "session_not_found",
+    "session_deleted",
+    "capabilities_refused",
+    "session_unreadable",
+    "deferred_source_unavailable",
+    "deferred_source_changed",
+  ],
+  "scorecard.listTools": [
+    "session_not_found",
+    "session_deleted",
+    "capabilities_refused",
+    "session_unreadable",
+    "deferred_source_unavailable",
+    "deferred_source_changed",
+  ],
+  "scorecard.listMoreTools": [
+    "session_not_found",
+    "session_deleted",
+    "capabilities_refused",
+    "session_unreadable",
+    "deferred_source_unavailable",
+    "deferred_source_changed",
+    "moved",
+  ],
+  "scorecard.listRuns": [
+    "session_not_found",
+    "session_deleted",
+    "capabilities_refused",
+    "session_unreadable",
+    "deferred_source_unavailable",
+    "deferred_source_changed",
+  ],
+  "scorecard.listMoreRuns": [
+    "session_not_found",
+    "session_deleted",
+    "capabilities_refused",
+    "session_unreadable",
+    "deferred_source_unavailable",
+    "deferred_source_changed",
+    "moved",
+  ],
+  "scorecard.listRules": [
+    "session_not_found",
+    "session_deleted",
+    "capabilities_refused",
+    "session_unreadable",
+    "deferred_source_unavailable",
+    "deferred_source_changed",
+  ],
+  "scorecard.listSteers": [
+    "session_not_found",
+    "session_deleted",
+    "capabilities_refused",
+    "session_unreadable",
+    "deferred_source_unavailable",
+    "deferred_source_changed",
+    "project_not_found",
+  ],
+  "scorecard.listMoreSteers": [
+    "session_not_found",
+    "session_deleted",
+    "capabilities_refused",
+    "session_unreadable",
+    "deferred_source_unavailable",
+    "deferred_source_changed",
+    "project_not_found",
+    "moved",
+  ],
+  "scorecard.sendSteers": [
+    "session_not_found",
+    "session_deleted",
+    "capabilities_refused",
+    "session_unreadable",
+    "deferred_source_unavailable",
+    "deferred_source_changed",
+    "session_limit_reached",
+    "session_closed",
+    "session_setup_changed",
+    "audit_unavailable",
+    "context_not_restored",
+    "agent_not_configured",
+    "agent_unsupported",
+    "agent_unavailable",
+    "agent_sign_in_required",
+    "agent_startup_deadline",
+    "agent_exited",
+    "agent_operation_failed",
+    "sandbox_unavailable",
+    "environment_not_configured",
+    "environment_unavailable",
+    "model_unavailable",
+    "model_not_offered_by_provider",
+    "approval_mode_unavailable",
+    "approval_mode_uncertain",
+    "model_change_uncertain",
+    "submission_unresolved",
+    "project_not_found",
+    "plugin_limit_reached",
+    "revoked",
+    "owner_required",
+    "profile_required",
+    "profile_not_usable",
+    "model_account_missing",
+    "drive_policy_unenforceable",
+    "approval_mode_not_applied",
+    "model_change_not_applied",
+    "turn_running",
+  ],
+  "projects.markSteersEvaluated": ["project_not_found"],
 }

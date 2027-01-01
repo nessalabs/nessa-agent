@@ -257,7 +257,9 @@ impl TurnEvent {
                     tool: refused.decline().declared().map(str::to_owned),
                 }
             }
-            ExecutionUpdate::ReviewDeclined(_) | ExecutionUpdate::Finished(_) => return None,
+            ExecutionUpdate::PermissionAnswered { .. }
+            | ExecutionUpdate::ReviewDeclined(_)
+            | ExecutionUpdate::Finished(_) => return None,
         })
     }
 }

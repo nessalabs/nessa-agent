@@ -18,12 +18,16 @@ pub use aggregates::InvocationQueueUndo;
 pub use entities::{InvocationHistory, InvocationHistoryError, InvocationObservation};
 pub use error::SchedulingError;
 pub use value_objects::{
-    AgentSource, ExecutionId, ExecutionOutcome, GrantInitiator, HostTurnFacts, Initiation,
-    Initiator, InvocationCancellation, InvocationCancellationError, InvocationKind,
-    InvocationStage, MessageChunk, MessageId, MessageKind, QueueMutation, QueueOrderChange,
-    QueueOrderError, QueueRemovalCause, Resumption, SchedulingCause, SchedulingInitiator,
-    SchedulingTransition, SchedulingTransitionError, SharedInitiator, SubmissionMode, ToolChecking,
+    AgentSource, ExecutionId, ExecutionOutcome, FinishReason, GrantInitiator, HostTurnFacts,
+    Initiation, Initiator, InvocationCancellation, InvocationCancellationError, InvocationKind,
+    InvocationStage, MessageChunk, MessageId, MessageKind, ModelChannel, PermissionFact,
+    PromptUsage, QueueMutation, QueueOrderChange, QueueOrderError, QueueRemovalCause,
+    ReportedUsage, Resumption, SchedulingCause, SchedulingInitiator, SchedulingTransition,
+    SchedulingTransitionError, SharedInitiator, SubmissionMode, ToolChecking, ToolFact,
+    ToolProgress, TurnIdentity, UsageCost,
 };
+#[doc(hidden)]
+pub use value_objects::{TurnObservations, TurnUsage};
 
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]

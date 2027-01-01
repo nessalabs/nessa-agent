@@ -366,8 +366,18 @@ impl ConversationService {
                 .settled(&self.telemetry(), conversation, &replaced);
             self.on_rule_question_settled(conversation, &project_id, &replaced, None)
                 .await;
+            self.record_settled_ask_effects(conversation, &project_id, &replaced)
+                .await;
             self.after_ask_settled(conversation, &replaced);
         }
+        self.record_ask_rule_assumptions(
+            conversation,
+            &project_id,
+            record.organization().as_str(),
+            &ask,
+            turn.map(|t| t.execution.as_str()),
+        )
+        .await;
         self.decision_traces().asked(
             &self.telemetry(),
             conversation,

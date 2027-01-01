@@ -64,7 +64,7 @@ async fn mode_holds(live: &LiveConversation) -> bool {
     })
 }
 
-fn completed_reply(snapshot: &SessionSnapshot, execution: &str) -> Option<String> {
+pub(super) fn completed_reply(snapshot: &SessionSnapshot, execution: &str) -> Option<String> {
     let start = nessa_projection::reply_from(snapshot, execution)?;
     let record = snapshot
         .invocations
@@ -1078,6 +1078,7 @@ impl ConversationService {
             let settler_principal =
                 settler_principal_for(message.sender(), &actor, initiation.initiator())
                     .map(str::to_owned);
+            let started_initiator = started_by.initiator().clone();
             let mut turn = HostTurn {
                 facts: host_facts,
                 notes: notes.unwrap_or_default(),
@@ -1118,6 +1119,9 @@ impl ConversationService {
             if matches!(mode, SubmissionMode::Steer) && !writer.is_owner() {
                 service.screen_asks().let_go(&id);
             }
+            let pre_turn_reverts = service
+                .maybe_detect_pre_turn_reverts(&id, known || writer.is_internal())
+                .await;
             let given = match mode {
                 SubmissionMode::Queue => agent.send(sent).await.map(Steered::Waits),
                 SubmissionMode::Steer => agent.steer(sent).await,
@@ -1159,6 +1163,18 @@ impl ConversationService {
                 Err(error) if again => return Err(Halt::Again(error)),
                 delivery => delivery?,
             };
+            let joined = matches!(&steered, Steered::Joined(_));
+            let turn_origin = origin.as_ref().and_then(Option::as_ref);
+            service
+                .maybe_on_turn_dispatched(
+                    &id,
+                    known || writer.is_internal(),
+                    (&execution_id, &settle_text, joined),
+                    pre_turn_reverts,
+                    (turn_origin, &started_initiator, &caller),
+                    &live,
+                )
+                .await;
             let shows = answered.is_some()
                 || nessa_projection::message_shows(&message)
                 || !live.agent.session().shows_only_posts().await;
@@ -1169,9 +1185,7 @@ impl ConversationService {
                     .summarize_message(
                         &id,
                         &message,
-                        answered
-                            .as_ref()
-                            .map(|(ask, settler)| (ask.as_str(), *settler)),
+                        answered.as_ref().map(|(ask, s)| (ask.as_str(), *s)),
                         person,
                         answer_writes,
                     )
@@ -1234,27 +1248,15 @@ impl ConversationService {
             self.screen_asks()
                 .over(&screen_turn(conversation, id.as_str()));
             let (sign_in, reply) = if new_submission {
-                live.agent
-                    .session()
-                    .read_snapshot(|snapshot| {
-                        (
-                            super::sign_in::settled_sign_in(snapshot, &id),
-                            completed_reply(snapshot, &id),
-                        )
-                    })
-                    .await
-                    .unwrap_or((None, None))
+                self.settled_turn_facts(conversation, &live, &id).await
             } else {
                 (None, None)
             };
             if new_submission {
                 self.report_sign_in(live.opened_agent, sign_in);
             }
-            let service = self.clone();
-            let settled_in = conversation.clone();
-            let settled = live.clone();
+            let (service, settled_in, settled) = (self.clone(), conversation.clone(), live);
             self.spawn_task(async move { service.turn_is_over(&settled_in, settled).await });
-            drop(live);
             if let Some(reply) = reply {
                 self.summarize_reply(conversation, &reply).await;
             }
@@ -1265,25 +1267,14 @@ impl ConversationService {
         if !live.watched.lock().await.insert(id.clone()) {
             return false;
         }
-        let service = self.clone();
-        let conversation = conversation.clone();
+        let (service, conversation) = (self.clone(), conversation.clone());
         self.spawn_task(async move {
             let _result = turn.result().await;
             service.turns_ended(&conversation);
             service
                 .screen_asks()
                 .over(&screen_turn(&conversation, id.as_str()));
-            let (sign_in, reply) = live
-                .agent
-                .session()
-                .read_snapshot(|snapshot| {
-                    (
-                        super::sign_in::settled_sign_in(snapshot, &id),
-                        completed_reply(snapshot, &id),
-                    )
-                })
-                .await
-                .unwrap_or((None, None));
+            let (sign_in, reply) = service.settled_turn_facts(&conversation, &live, &id).await;
             service.report_sign_in(live.opened_agent, sign_in);
             live.watched.lock().await.remove(&id);
             service.turn_is_over(&conversation, live).await;

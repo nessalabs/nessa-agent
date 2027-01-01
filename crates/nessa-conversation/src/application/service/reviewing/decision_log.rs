@@ -707,9 +707,7 @@ impl ConversationService {
             execution,
         };
         match self
-            .inner
-            .summaries
-            .record_decision_change(&conversation, &ask_id, change)
+            .record_decision_change_with_scorecard(&conversation, &ask_id, change, &caller)
             .await
         {
             Ok(false) => {}

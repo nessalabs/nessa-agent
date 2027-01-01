@@ -378,5 +378,45 @@
   "sessions.setProfile": {
     "readOnly": false,
     "destructive": false
+  },
+  "scorecard.getOverview": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "scorecard.listTools": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "scorecard.listMoreTools": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "scorecard.listRuns": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "scorecard.listMoreRuns": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "scorecard.listRules": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "scorecard.listSteers": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "scorecard.listMoreSteers": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "scorecard.sendSteers": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "projects.markSteersEvaluated": {
+    "readOnly": false,
+    "destructive": false
   }
 }

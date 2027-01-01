@@ -7,7 +7,10 @@ use super::{
 };
 use crate::agent_execution::agents::AgentError;
 use crate::agent_execution::{
-    permissions::{CancellationOrigin, DeclinedReview, PermissionCancellation},
+    permissions::{
+        ActionContext, CancellationOrigin, DeclinedReview, PermissionAnswerBasis,
+        PermissionCancellation,
+    },
     tools::ToolReviewInput,
 };
 use nessa_agent_domain::agent_execution::{
@@ -17,10 +20,27 @@ use nessa_agent_domain::agent_execution::{
         PermissionReviewDeadline,
     },
     questions::{AgentQuestion, QuestionChoice, QuestionId},
-    tools::{ToolCall, ToolCallId, ToolCallUpdate, ToolObservation},
+    tools::{
+        validate_target_fingerprint, validate_tool_name, ToolCall, ToolCallId, ToolCallUpdate,
+        ToolObservation,
+    },
 };
 
 use std::mem::{size_of, size_of_val};
+
+fn validate_optional_tool_fields(
+    tool_name: Option<&str>,
+    target_fingerprint: Option<&str>,
+) -> Result<(), AgentError> {
+    if let Some(name) = tool_name {
+        validate_tool_name(name).map_err(|error| AgentError::InvalidInput(error.to_string()))?;
+    }
+    if let Some(fingerprint) = target_fingerprint {
+        validate_target_fingerprint(fingerprint)
+            .map_err(|error| AgentError::InvalidInput(error.to_string()))?;
+    }
+    Ok(())
+}
 
 /// An immutable observation correlated to one execution.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,6 +68,7 @@ impl ExecutionEvent {
             ExecutionUpdate::Message(chunk) => validate_message_chunk(chunk),
             ExecutionUpdate::Tool(tool) => {
                 validate_observation_id(tool.id().as_str())?;
+                validate_optional_tool_fields(tool.tool_name(), tool.target_fingerprint())?;
                 ExecutionController::validate_tool_payload(
                     ToolCall::initial_payload_bytes(&self.execution_id, tool)
                         .saturating_add(tool.id().as_str().len()),
@@ -56,6 +77,7 @@ impl ExecutionEvent {
             ExecutionUpdate::SubagentTool { parent_id, update } => {
                 validate_observation_id(parent_id.as_str())?;
                 validate_observation_id(update.id().as_str())?;
+                validate_optional_tool_fields(update.tool_name(), update.target_fingerprint())?;
                 if parent_id == update.id() {
                     return Err(AgentError::Protocol(
                         "subagent tool cannot be its own parent".into(),
@@ -75,6 +97,10 @@ impl ExecutionEvent {
                 options,
                 deadline: _,
             } => {
+                validate_optional_tool_fields(
+                    observation.tool_name(),
+                    observation.target_fingerprint(),
+                )?;
                 ExecutionController::validate_review_payload(
                     &self.execution_id,
                     id,
@@ -88,6 +114,22 @@ impl ExecutionEvent {
                         .saturating_add(self.execution_id.as_str().len())
                         .saturating_add(tool_id.as_str().len().saturating_mul(2)),
                 )
+            }
+            ExecutionUpdate::PermissionAnswered {
+                id, tool_id, basis, ..
+            } => {
+                validate_observation_id(id.as_str())?;
+                validate_observation_id(tool_id.as_str())?;
+                if let PermissionAnswerBasis::Rule { rule_id } = basis {
+                    if rule_id.trim().is_empty()
+                        || rule_id.len() > ActionContext::MAX_IDENTITY_BYTES
+                    {
+                        return Err(AgentError::InvalidInput(
+                            "invalid permission rule ID".into(),
+                        ));
+                    }
+                }
+                Ok(())
             }
             ExecutionUpdate::PermissionCancelled(record) => {
                 let request = record.request();
@@ -165,6 +207,19 @@ impl ExecutionEvent {
                         .as_ref()
                         .map_or(0, |deadline| deadline.reason().len()),
                 ),
+            ExecutionUpdate::PermissionAnswered {
+                id, tool_id, basis, ..
+            } => id
+                .as_str()
+                .len()
+                .saturating_add(tool_id.as_str().len())
+                .saturating_add(match basis {
+                    PermissionAnswerBasis::Rule { rule_id } => rule_id.len(),
+                    PermissionAnswerBasis::Person
+                    | PermissionAnswerBasis::Mode
+                    | PermissionAnswerBasis::Hook { .. }
+                    | PermissionAnswerBasis::Deadline => 0,
+                }),
             ExecutionUpdate::PermissionCancelled(record) => {
                 let actor = match record.origin() {
                     CancellationOrigin::Client(actor) => actor
@@ -330,6 +385,18 @@ pub enum ExecutionUpdate {
         /// When this review answers itself if nobody does, and as what.
         /// Absent means the review waits for a person.
         deadline: Option<PermissionReviewDeadline>,
+    },
+    /// Durable observation that a pending review was answered, recording the
+    /// settled effect and decision basis alongside the event's arrival timestamp.
+    PermissionAnswered {
+        /// Review identity, scoped to this execution.
+        id: PermissionId,
+        /// Tool call the review was about.
+        tool_id: ToolCallId,
+        /// Whether the answer allowed or denied the proposed action.
+        effect: PermissionEffect,
+        /// Who or what selected this answer.
+        basis: PermissionAnswerBasis,
     },
     /// The review's deadline passed and selected `effect`.
     ///

@@ -377,6 +377,8 @@ export interface TranscriptRuntime {
   readonly workspace: string
   readonly modelName: string
   readonly contextWindowTokens: number
+  readonly contextUsedTokens?: number
+  readonly contextSizeTokens?: number
 }
 
 export interface Activity {

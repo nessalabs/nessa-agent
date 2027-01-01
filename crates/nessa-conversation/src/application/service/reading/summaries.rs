@@ -164,15 +164,21 @@ impl ConversationService {
         settled_by_principal: Option<&str>,
     ) -> Result<(), ConversationError> {
         let settled = next.settled().cloned();
+        let derived_title = next.title().map(|t| t.as_str().to_owned());
         let project_id = self.project_id_of(id).await?;
         self.inner
             .summaries
             .record(id, next, &project_id, settled_by_principal)
             .await?;
+        if let Some(title) = derived_title.as_deref() {
+            self.sync_steers_chat_title(id, title).await;
+        }
         if let Some(settled) = settled {
             self.decision_traces()
                 .settled(&self.telemetry(), id, &settled);
             self.on_rule_question_settled(id, &project_id, &settled, settled_by_principal)
+                .await;
+            self.record_settled_ask_effects(id, &project_id, &settled)
                 .await;
             self.after_ask_settled(id, &settled);
         }
@@ -242,12 +248,14 @@ impl ConversationService {
             if previous.title() == Some(&title) {
                 return Ok(false);
             }
+            let new_title = title.as_str().to_owned();
             let project_id = service.project_id_of(&id).await?;
             service
                 .inner
                 .summaries
                 .record(&id, previous.after_renaming(title), &project_id, None)
                 .await?;
+            service.sync_steers_chat_title(&id, &new_title).await;
             service.inner.live_changes.publish(&id);
             Ok(true)
         })

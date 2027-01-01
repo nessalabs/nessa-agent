@@ -138,6 +138,7 @@ pub(crate) struct AntigravityProfile {
     plan: Option<AccountPlan>,
     /// The account's usage read; absent for an agent started on another host.
     usage: Option<Arc<usage::AgyUsage>>,
+    tools: std::collections::HashMap<String, String>,
 }
 
 /// The plan `session/new` or `session/load` reports.
@@ -325,7 +326,9 @@ impl AcpProfile for AntigravityProfile {
         Ok(())
     }
 
-    fn begin_execution(&mut self) {}
+    fn begin_execution(&mut self) {
+        self.tools.clear();
+    }
 
     fn session_opened(&mut self, result: &Value) {
         self.plan = reported_plan(result);
@@ -340,11 +343,25 @@ impl AcpProfile for AntigravityProfile {
     }
 
     fn tool_call(&mut self, value: &Value) -> Result<ToolCallUpdate, AgentError> {
-        tools::tool_call(value, &self.servers)
+        let mut update = tools::tool_call(value, &self.servers)?;
+        if let Some(name) = update.tool_name() {
+            if self.tools.len() < nessa_agent_ports::agent_execution::executions::MAX_TOOLS {
+                self.tools
+                    .entry(update.id().as_str().to_owned())
+                    .or_insert_with(|| name.to_owned());
+            }
+        } else if let Some(retained) = self.tools.get(update.id().as_str()) {
+            update = update.with_tool_name(retained.clone());
+        }
+        Ok(update)
     }
 
     fn permission_input(&self, request: &Value) -> Result<ToolReviewInput, AgentError> {
         tools::permission_input(request, &self.servers)
+    }
+
+    fn traced_tool_name(&self, id: &str) -> Option<String> {
+        self.tools.get(id).cloned()
     }
 }
 

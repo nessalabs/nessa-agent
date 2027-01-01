@@ -254,6 +254,7 @@ fn conversation(out: &mut String, error: &ConversationError) {
             return group.end();
         }
         E::Review(error) => review(error),
+        E::ScorecardMoved => "scorecard-moved",
         E::Storage(error) => return storage_cause(out, error),
         E::McpApp(error) => {
             let mut group = Group::new(out, "mcp-app");

@@ -12,6 +12,7 @@ use nessa_gateway_chat_work::{ChatWorkArea, OpensChats, ServiceChatWork};
 use nessa_gateway_definitions::DefinitionsArea;
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_project_files::{ProjectFilesArea, ServiceProjectFiles};
+use nessa_gateway_scorecard::{OpensScorecard, ScorecardArea, ServiceScorecard};
 use nessa_gateway_sessions::{voice::application::VoiceCalls, *};
 use nessa_gateway_timers::{ServiceTimers, TimerDoor, TimersArea};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
@@ -69,6 +70,10 @@ pub(super) fn sessions(
         door: door.clone(),
         work: Arc::new(ServiceChatWork(conversation.service.as_deref().cloned())),
     };
+    let scorecard = ScorecardArea {
+        door: door.clone(),
+        scorecard: Arc::new(ServiceScorecard(conversation.service.as_deref().cloned())),
+    };
     let follows = SessionFollows {
         door,
         service: conversation.service.clone(),
@@ -82,7 +87,8 @@ pub(super) fn sessions(
     let routes = routes
         .join(project_files.routes())
         .join(timers.routes())
-        .join(chat_work.routes());
+        .join(chat_work.routes())
+        .join(scorecard.routes());
     (routes, follows)
 }
 
@@ -117,30 +123,23 @@ impl ChatDoor for Door {
     }
 }
 
+#[rustfmt::skip]
 #[async_trait]
 impl TimerDoor for Door {
-    async fn open(
-        &self,
-        method: &'static str,
-        caller: &Caller,
-        chat: &ConversationId,
-        request_id: String,
-    ) -> Result<ConversationCaller, &'static str> {
-        self.0.open(method, caller, chat, request_id).await
-    }
+    async fn open(&self, m: &'static str, c: &Caller, chat: &ConversationId, req: String) -> Result<ConversationCaller, &'static str> { self.0.open(m, c, chat, req).await }
 }
 
+#[rustfmt::skip]
 #[async_trait]
 impl OpensChats for Door {
-    async fn open(
-        &self,
-        method: &'static str,
-        caller: &Caller,
-        chat: &ConversationId,
-        request_id: String,
-    ) -> Result<ConversationCaller, &'static str> {
-        self.0.open(method, caller, chat, request_id).await
-    }
+    async fn open(&self, m: &'static str, c: &Caller, chat: &ConversationId, req: String) -> Result<ConversationCaller, &'static str> { self.0.open(m, c, chat, req).await }
+}
+
+#[rustfmt::skip]
+#[async_trait]
+impl OpensScorecard for Door {
+    async fn open_chat(&self, m: &'static str, c: &Caller, chat: &ConversationId, req: String) -> Result<ConversationCaller, &'static str> { self.0.open(m, c, chat, req).await }
+    async fn may_read_chat(&self, c: &Caller, chat: &ConversationId) -> Result<(), &'static str> { self.0.reads(c, chat).await }
 }
 
 fn unread(method: &'static str) -> impl FnOnce(NotRead) -> Unread {
@@ -150,50 +149,15 @@ fn unread(method: &'static str) -> impl FnOnce(NotRead) -> Unread {
     }
 }
 
+#[rustfmt::skip]
 #[async_trait]
 impl ChatViews for Door {
-    async fn may_watch(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
-        self.0.may_watch(caller, chat).await.map_err(Shut::told)
-    }
-
-    async fn may_open_files(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
-        self.0
-            .may_open_files(caller, chat)
-            .await
-            .map_err(Shut::told)
-    }
-
-    async fn read(&self, caller: &Caller, chat: &ConversationId) -> Result<SessionView, Unread> {
-        let read = self.0.read(caller, chat).await;
-        read.map_err(unread(names::SESSIONS_GET))
-    }
-
-    async fn earlier(
-        &self,
-        caller: &Caller,
-        chat: &ConversationId,
-        Between { before, after }: Between,
-    ) -> Result<ConversationEarlier, Unread> {
-        self.0
-            .earlier(caller, chat, &before, after.as_ref())
-            .await
-            .map_err(unread(names::SESSIONS_GET_EARLIER))
-    }
-
-    async fn list(&self, caller: &Caller, archived: bool) -> Result<SessionsListResult, Unread> {
-        let listed = self.0.list(caller, archived).await;
-        listed.map_err(unread(names::SESSIONS_LIST))
-    }
-
-    async fn observe(
-        &self,
-        caller: &Caller,
-        archived: bool,
-        from: Option<SessionObserveCursor>,
-    ) -> Result<SessionsListAllResult, Unread> {
-        let page = self.0.observe(caller, archived, from).await;
-        page.map_err(unread(names::SESSIONS_LIST_ALL))
-    }
+    async fn may_watch(&self, c: &Caller, chat: &ConversationId) -> Result<(), Shut> { self.0.may_watch(c, chat).await.map_err(Shut::told) }
+    async fn may_open_files(&self, c: &Caller, chat: &ConversationId) -> Result<(), Shut> { self.0.may_open_files(c, chat).await.map_err(Shut::told) }
+    async fn read(&self, c: &Caller, chat: &ConversationId) -> Result<SessionView, Unread> { self.0.read(c, chat).await.map_err(unread(names::SESSIONS_GET)) }
+    async fn earlier(&self, c: &Caller, chat: &ConversationId, Between { before, after }: Between) -> Result<ConversationEarlier, Unread> { self.0.earlier(c, chat, &before, after.as_ref()).await.map_err(unread(names::SESSIONS_GET_EARLIER)) }
+    async fn list(&self, c: &Caller, archived: bool) -> Result<SessionsListResult, Unread> { self.0.list(c, archived).await.map_err(unread(names::SESSIONS_LIST)) }
+    async fn observe(&self, c: &Caller, archived: bool, from: Option<SessionObserveCursor>) -> Result<SessionsListAllResult, Unread> { self.0.observe(c, archived, from).await.map_err(unread(names::SESSIONS_LIST_ALL)) }
 }
 
 fn not_placed(refused: WebhookRefused) -> NotPlaced {

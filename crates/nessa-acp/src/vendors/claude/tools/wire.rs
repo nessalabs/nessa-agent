@@ -387,7 +387,13 @@ pub(in crate::vendors::claude) fn tool_call(
     let (declared, pending_cache) = if let Some(name) = frame_tool_name(value)? {
         let observed = if enabled_name(name, mcp_prefixes) {
             if let Some(tool) = mcp_tool(name, mcp_prefixes) {
+                let qualified = format!("{}/{}", tool.server(), tool.tool());
+                if nessa_agent_domain::agent_execution::tools::is_valid_tool_name(&qualified) {
+                    update = update.with_tool_name(qualified);
+                }
                 update = update.with_mcp_tool(tool);
+            } else if nessa_agent_domain::agent_execution::tools::is_valid_tool_name(name) {
+                update = update.with_tool_name(name);
             }
             let arguments_json = match cached {
                 CachedInput::Replace(encoded) => Some(encoded),
@@ -402,6 +408,9 @@ pub(in crate::vendors::claude) fn tool_call(
                 arguments_json,
             }
         } else {
+            if nessa_agent_domain::agent_execution::tools::is_valid_tool_name(name) {
+                update = update.with_tool_name(name);
+            }
             ObservedTool::Declined
         };
         if names
@@ -431,17 +440,33 @@ pub(in crate::vendors::claude) fn tool_call(
         if retain_name {
             names.insert(id.clone(), observed);
         }
-    } else if let (Some(slot), Some(cached)) = (
+    } else if let (Some((retained_name, slot)), Some(cached)) = (
         names.get_mut(&id).and_then(|tool| match tool {
-            ObservedTool::Reviewable { arguments_json, .. } => Some(arguments_json),
+            ObservedTool::Reviewable {
+                name,
+                arguments_json,
+            } => Some((name.clone(), arguments_json)),
             ObservedTool::Declined => None,
         }),
         pending_cache,
     ) {
+        if update.tool_name().is_none() {
+            let candidate = match mcp_tool(&retained_name, mcp_prefixes) {
+                Some(mcp) => format!("{}/{}", mcp.server(), mcp.tool()),
+                None => retained_name,
+            };
+            if nessa_agent_domain::agent_execution::tools::is_valid_tool_name(&candidate) {
+                update = update.with_tool_name(candidate);
+            }
+        }
         match cached {
             CachedInput::Replace(encoded) => *slot = Some(encoded),
             CachedInput::Cleared => *slot = None,
             CachedInput::Unchanged => {}
+        }
+    } else if update.tool_name().is_none() {
+        if let Some(kind) = *update.kind() {
+            update = update.with_tool_name(crate::tools::wire::kind_spelling(kind));
         }
     }
     parents.apply(id, parent_action);

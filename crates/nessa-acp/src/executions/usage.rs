@@ -1,34 +1,29 @@
-//! Token and context figures an ACP payload actually carried.
+//! ACP usage frames, translated into [`ReportedUsage`].
 //!
-//! `usage_update` reports how full the session context is (`used`, `size`),
+//! `usage_update` carries `used` and `size` for the session context window,
 //! not model input and output. Input and output tokens are recorded only from
 //! fields a prompt result or update actually has.
 
-use nessa_agent_ports::agent_execution::{providers::PromptUsage, traces::ReportedUsage};
+pub(crate) use nessa_agent_domain::agent_execution::executions::{TurnObservations, TurnUsage};
+use nessa_agent_ports::agent_execution::traces::ReportedUsage;
 use serde_json::Value;
 
-/// The tokens prompt `prompt_id`'s result reported at `at_ms`, for its
-/// settlement.
-pub(crate) fn prompt_usage(
-    prompt_id: i64,
-    at_ms: u64,
-    reported: &ReportedUsage,
-) -> Option<PromptUsage> {
-    PromptUsage::new(
-        prompt_id,
-        at_ms,
-        reported.input_tokens(),
-        reported.output_tokens(),
-        reported.reasoning_tokens(),
-        reported.cache_read_tokens(),
-    )
+/// Figures present on `value`. Absent fields stay absent.
+#[cfg(test)]
+pub(crate) fn reported_usage(value: &Value) -> ReportedUsage {
+    reported_usage_with_meta(value, None)
 }
 
-/// Figures present on `value`. Absent fields stay absent.
-pub(crate) fn reported_usage(value: &Value) -> ReportedUsage {
+/// Figures present on `value`, reading vendor-scoped `_meta.<own_meta>.usage` when `own_meta` is given.
+pub(crate) fn reported_usage_with_meta(value: &Value, own_meta: Option<&str>) -> ReportedUsage {
     let mut usage = from_object(value);
-    if let Some(nested) = value.get("usage").filter(|nested| nested.is_object()) {
-        usage = merge(usage, from_tokens(nested));
+    for nested in ["usage", "tokenUsage"] {
+        if let Some(child) = value.get(nested) {
+            usage = merge(usage, from_tokens(child));
+        }
+    }
+    if let Some(meta) = own_meta.and_then(|key| value.get("_meta")?.get(key)?.get("usage")) {
+        usage = merge(usage, from_tokens(meta));
     }
     usage
 }
@@ -97,3 +92,7 @@ fn number_text(value: &Value) -> Option<String> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/acp/executions/usage.rs"]
+mod tests;

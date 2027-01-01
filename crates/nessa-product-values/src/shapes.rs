@@ -734,6 +734,8 @@ pub enum SessionErrorCode {
     ViewChanged,
     #[serde(rename = "own_copy_not_made")]
     OwnCopyNotMade,
+    #[serde(rename = "moved")]
+    Moved,
 }
 impl SessionErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -839,6 +841,7 @@ impl SessionErrorCode {
             Self::FolderOnOtherBranch => "folder_on_other_branch",
             Self::ViewChanged => "view_changed",
             Self::OwnCopyNotMade => "own_copy_not_made",
+            Self::Moved => "moved",
         }
     }
 }

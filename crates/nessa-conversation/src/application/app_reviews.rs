@@ -1,18 +1,29 @@
+mod building;
+
+use building::{browser_review, encoded_len, review_of};
+#[allow(unused_imports)]
+pub use building::{
+    browser_tool_name, conversation_browser_tool, domain_browser_tool, fits, fits_browser,
+    new_review_id, AppReviewWait,
+};
+
 use super::live_changes::LiveChangePublisher;
 use super::mcp_apps::{
     ContextDrop, DroppedContexts, McpAppAuditPhase, McpAppAuditRecord, McpAppInitiator, McpAppRef,
     McpAppWithdrawal,
 };
 use super::service::AwaitedReview;
-use crate::domain::BrowserTool;
 use nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
 use nessa_agent_domain::agent_execution::prompts::{AppModelContext, UserMessage};
+use nessa_auth_ports::application::ports::Clock;
 use nessa_product_values::limits::MCP_APP_REVIEW_DEADLINE_MS;
-use nessa_projection::{permission_option, review_entry, MAX_LISTED_REVIEWS};
+use nessa_projection::{review_entry, MAX_LISTED_REVIEWS};
+#[cfg(test)]
+use nessa_session_view::view::ConversationPermissionOrigin;
 use nessa_session_view::view::{
-    ConversationBrowserAsk, ConversationBrowserTool, ConversationPermission,
-    ConversationPermissionAsk, ConversationPermissionOptionEffect, ConversationPermissionOrigin,
-    ConversationPublishAsk, ConversationReviewEntry, ConversationReviewKind,
+    ConversationBrowserAsk, ConversationPermission, ConversationPermissionAsk,
+    ConversationPermissionOptionEffect, ConversationPublishAsk, ConversationReviewEntry,
+    ConversationReviewKind,
 };
 use std::{
     collections::{BTreeMap, HashSet, VecDeque},
@@ -26,60 +37,13 @@ pub const APP_REVIEW_DEADLINE: Duration = Duration::from_millis(MCP_APP_REVIEW_D
 pub const ALLOW: &str = "allow";
 pub const DENY: &str = "deny";
 pub const ALLOW_APP: &str = "nessa.remember.allow";
-fn options(
-    ask: ReviewAsk,
-) -> &'static [(
-    &'static str,
-    &'static str,
-    ConversationPermissionOptionEffect,
-)] {
-    const TOOL: [(&str, &str, ConversationPermissionOptionEffect); 2] = [
-        (ALLOW, "Allow", ConversationPermissionOptionEffect::Allow),
-        (DENY, "Deny", ConversationPermissionOptionEffect::Deny),
-    ];
-    const MESSAGE: [(&str, &str, ConversationPermissionOptionEffect); 3] = [
-        (ALLOW, "Allow", ConversationPermissionOptionEffect::Allow),
-        (
-            ALLOW_APP,
-            "Always allow this app",
-            ConversationPermissionOptionEffect::Allow,
-        ),
-        (DENY, "Deny", ConversationPermissionOptionEffect::Deny),
-    ];
-    const BROWSER_READ: [(&str, &str, ConversationPermissionOptionEffect); 3] = [
-        (ALLOW, "Allow", ConversationPermissionOptionEffect::Allow),
-        (
-            ALLOW_APP,
-            "Always allow reading this site",
-            ConversationPermissionOptionEffect::Allow,
-        ),
-        (DENY, "Deny", ConversationPermissionOptionEffect::Deny),
-    ];
-    const BROWSER_EFFECT: [(&str, &str, ConversationPermissionOptionEffect); 3] = [
-        (ALLOW, "Allow", ConversationPermissionOptionEffect::Allow),
-        (
-            ALLOW_APP,
-            "Always allow this on this site",
-            ConversationPermissionOptionEffect::Allow,
-        ),
-        (DENY, "Deny", ConversationPermissionOptionEffect::Deny),
-    ];
-    match ask {
-        ReviewAsk::RunTool
-        | ReviewAsk::WriteFolder
-        | ReviewAsk::BrowserTabs
-        | ReviewAsk::PublishPage => &TOOL,
-        ReviewAsk::SendMessage => &MESSAGE,
-        ReviewAsk::BrowserRead => &BROWSER_READ,
-        ReviewAsk::BrowserEffect => &BROWSER_EFFECT,
-    }
-}
 pub const MAX_OPEN_APP_REVIEWS: usize = 16;
 const _: () = assert!(MAX_OPEN_REVIEWS + MAX_OPEN_APP_REVIEWS == MAX_LISTED_REVIEWS);
 pub const MAX_APP_REVIEW_BYTES: usize = 16_000;
 pub const MAX_RELEASED_MOUNTS: usize = 1024;
 pub const MAX_HELD_CONTEXTS: usize = UserMessage::MAX_APP_MODEL_CONTEXTS;
 const APP_REVIEW_PREFIX: &str = "app-";
+const MAX_RECORDED_WAITS: usize = 512;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReviewAsk {
@@ -151,6 +115,7 @@ struct Pending {
     review: ConversationPermission,
     bytes: usize,
     app: McpAppRef,
+    requested_at_ms: Option<u64>,
     end: oneshot::Sender<ReviewEnd>,
 }
 
@@ -159,6 +124,7 @@ pub struct AppReviews {
     updates: tokio::sync::Mutex<()>,
     dropped: Arc<dyn DroppedContexts>,
     changed: LiveChangePublisher,
+    clock: Option<Arc<dyn Clock>>,
 }
 #[derive(Default)]
 struct Reviews {
@@ -171,6 +137,7 @@ struct Reviews {
     deleted: bool,
     contexts: Vec<HeldContext>,
     messages: HashSet<String>,
+    waits: VecDeque<AppReviewWait>,
 }
 struct HeldContext {
     app: McpAppRef,
@@ -221,13 +188,33 @@ pub struct Waiting {
 }
 
 impl AppReviews {
+    #[cfg(test)]
     pub fn new(dropped: Arc<dyn DroppedContexts>, changed: LiveChangePublisher) -> Self {
         Self {
             state: Mutex::default(),
             updates: tokio::sync::Mutex::default(),
             dropped,
             changed,
+            clock: None,
         }
+    }
+
+    pub fn with_clock(
+        dropped: Arc<dyn DroppedContexts>,
+        changed: LiveChangePublisher,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            state: Mutex::default(),
+            updates: tokio::sync::Mutex::default(),
+            dropped,
+            changed,
+            clock: Some(clock),
+        }
+    }
+
+    fn now_ms(&self) -> Option<u64> {
+        self.clock.as_ref().map(|clock| clock.unix_milliseconds())
     }
 
     fn report_dropped(
@@ -448,6 +435,7 @@ impl AppReviews {
         if bytes > MAX_APP_REVIEW_BYTES {
             return Err(ReviewRefusal::TooLarge);
         }
+        let requested_at_ms = self.now_ms();
         let mut state = self.state.lock().expect("app reviews");
         state.live(epoch, app)?;
         if state.pending.len() >= MAX_OPEN_APP_REVIEWS || state.bytes + bytes > MAX_APP_REVIEW_BYTES
@@ -463,6 +451,7 @@ impl AppReviews {
                 review,
                 bytes,
                 app: app.clone(),
+                requested_at_ms,
                 end,
             },
         );
@@ -473,6 +462,24 @@ impl AppReviews {
             permission_id,
             ended: Some(ended),
         })
+    }
+
+    pub fn waits(&self) -> Vec<AppReviewWait> {
+        let state = self.state.lock().expect("app reviews");
+        let mut out: Vec<AppReviewWait> = state.waits.iter().cloned().collect();
+        for pending in state.pending.values() {
+            if let Some(requested_at_ms) = pending.requested_at_ms {
+                out.push(AppReviewWait {
+                    execution_id: pending.review.execution_id.clone(),
+                    permission_id: pending.review.permission_id.clone(),
+                    tool_name: pending.review.tool_name.clone(),
+                    requested_at_ms,
+                    ended_at_ms: None,
+                    denied_by_person: false,
+                });
+            }
+        }
+        out
     }
 
     pub fn issue<T>(
@@ -542,6 +549,7 @@ impl AppReviews {
         option: &str,
         by: ReviewAnswerer,
     ) -> ReviewAnswer {
+        let answered_at_ms = self.now_ms();
         let mut state = self.state.lock().expect("app reviews");
         let Some(key) = state.key(permission) else {
             return ReviewAnswer::NotAnAppReview;
@@ -559,6 +567,19 @@ impl AppReviews {
             None => return ReviewAnswer::Stale,
         };
         let open = state.remove(key).expect("present");
+        if let Some(requested_at_ms) = open.requested_at_ms {
+            if state.waits.len() >= MAX_RECORDED_WAITS {
+                state.waits.pop_front();
+            }
+            state.waits.push_back(AppReviewWait {
+                execution_id: open.review.execution_id.clone(),
+                permission_id: open.review.permission_id.clone(),
+                tool_name: open.review.tool_name.clone(),
+                requested_at_ms,
+                ended_at_ms: answered_at_ms,
+                denied_by_person: matches!(end, ReviewEnd::Denied(_)),
+            });
+        }
         drop(state);
         (self.changed)();
         let _ = open.end.send(end);
@@ -716,171 +737,6 @@ impl Drop for MessageInFlight {
     }
 }
 
-pub fn fits(
-    permission_id: &str,
-    ask: ReviewAsk,
-    app: &McpAppRef,
-    server: &str,
-    tool: &str,
-    arguments_json: &str,
-) -> bool {
-    encoded_len(&review_of(
-        &"0".repeat(32),
-        permission_id,
-        ask,
-        app,
-        server,
-        tool,
-        arguments_json,
-    )) <= MAX_APP_REVIEW_BYTES
-}
-
-pub fn fits_browser(
-    permission_id: &str,
-    ask: ReviewAsk,
-    app: &McpAppRef,
-    server: &str,
-    arguments_json: &str,
-    browser: &ConversationBrowserAsk,
-) -> bool {
-    encoded_len(&browser_review(
-        review_of(
-            &"0".repeat(32),
-            permission_id,
-            ask,
-            app,
-            server,
-            browser_tool_name(browser.tool),
-            arguments_json,
-        ),
-        ask,
-        browser.clone(),
-    )) <= MAX_APP_REVIEW_BYTES
-}
-
-pub const fn domain_browser_tool(tool: ConversationBrowserTool) -> BrowserTool {
-    match tool {
-        ConversationBrowserTool::BrowserTabs => BrowserTool::Tabs,
-        ConversationBrowserTool::BrowserRead => BrowserTool::Read,
-        ConversationBrowserTool::BrowserScreenshot => BrowserTool::Screenshot,
-        ConversationBrowserTool::BrowserNavigate => BrowserTool::Navigate,
-        ConversationBrowserTool::BrowserAct => BrowserTool::Act,
-    }
-}
-
-pub const fn conversation_browser_tool(tool: BrowserTool) -> ConversationBrowserTool {
-    match tool {
-        BrowserTool::Tabs => ConversationBrowserTool::BrowserTabs,
-        BrowserTool::Read => ConversationBrowserTool::BrowserRead,
-        BrowserTool::Screenshot => ConversationBrowserTool::BrowserScreenshot,
-        BrowserTool::Navigate => ConversationBrowserTool::BrowserNavigate,
-        BrowserTool::Act => ConversationBrowserTool::BrowserAct,
-    }
-}
-
-pub const fn browser_tool_name(tool: ConversationBrowserTool) -> &'static str {
-    domain_browser_tool(tool).name()
-}
-
-fn browser_options(
-    ask: ReviewAsk,
-    browser: &ConversationBrowserAsk,
-) -> Vec<(&'static str, String, ConversationPermissionOptionEffect)> {
-    let tool = domain_browser_tool(browser.tool);
-    let saved = tool.rule_tool();
-    let does = if saved == BrowserTool::Read.name() {
-        "reading"
-    } else if saved == BrowserTool::Navigate.name() {
-        "opening"
-    } else {
-        "on"
-    };
-    let always = browser
-        .site
-        .as_ref()
-        .filter(|_| tool != BrowserTool::Tabs)
-        .map(|site| format!("Always allow {does} {site}"))
-        .filter(|_| options(ask).iter().any(|&(id, _, _)| id == ALLOW_APP));
-    let mut offered = vec![(
-        ALLOW,
-        "Allow once".to_owned(),
-        ConversationPermissionOptionEffect::Allow,
-    )];
-    if let Some(label) = always {
-        offered.push((ALLOW_APP, label, ConversationPermissionOptionEffect::Allow));
-    }
-    offered.push((
-        DENY,
-        "Deny".to_owned(),
-        ConversationPermissionOptionEffect::Deny,
-    ));
-    offered
-}
-
-fn review_of(
-    key: &str,
-    permission_id: &str,
-    ask: ReviewAsk,
-    app: &McpAppRef,
-    server: &str,
-    tool: &str,
-    arguments_json: &str,
-) -> ConversationPermission {
-    ConversationPermission {
-        review: key.to_owned(),
-        execution_id: app.execution_id.clone(),
-        permission_id: permission_id.to_owned(),
-        tool_id: app.tool_id.clone(),
-        title: match ask {
-            ReviewAsk::RunTool => format!("An app asks to run {tool} on {server}"),
-            ReviewAsk::SendMessage => {
-                format!("The {tool} app on {server} asks to send a message as you")
-            }
-            ReviewAsk::WriteFolder => {
-                "A remote agent asks to write in the folder you shared".to_owned()
-            }
-            ReviewAsk::BrowserEffect => "An agent asks to use the browser".to_owned(),
-            ReviewAsk::BrowserRead => "An agent asks to read a browser tab".to_owned(),
-            ReviewAsk::BrowserTabs => "An agent asks to see your browser tabs".to_owned(),
-            ReviewAsk::PublishPage => "An agent asks to publish a page".to_owned(),
-        },
-        tool_name: tool.to_owned(),
-        arguments_json: arguments_json.to_owned(),
-        options: options(ask)
-            .iter()
-            .map(|&(id, label, effect)| permission_option(id, label, effect, false))
-            .collect(),
-        origin: ConversationPermissionOrigin::App {
-            server: server.to_owned(),
-            tool: tool.to_owned(),
-        },
-        ask: ask.shown(),
-        deadline: None,
-        browser: None,
-        publish: None,
-        push: None,
-    }
-}
-
-fn browser_review(
-    review: ConversationPermission,
-    ask: ReviewAsk,
-    browser: ConversationBrowserAsk,
-) -> ConversationPermission {
-    ConversationPermission {
-        options: browser_options(ask, &browser)
-            .iter()
-            .map(|(id, label, effect)| permission_option(id, label, *effect, false))
-            .collect(),
-        browser: Some(browser),
-        ..review
-    }
-}
-
-fn encoded_len(review: &ConversationPermission) -> usize {
-    serde_json::to_vec(review).map_or(usize::MAX, |encoded| encoded.len())
-}
-
 fn withdraw_ended(ended: BTreeMap<u64, Pending>, by: &McpAppInitiator) {
     for (_, open) in ended {
         let _ = open.end.send(ReviewEnd::Withdrawn {
@@ -888,10 +744,6 @@ fn withdraw_ended(ended: BTreeMap<u64, Pending>, by: &McpAppInitiator) {
             by: Some(by.clone()),
         });
     }
-}
-
-pub fn new_review_id() -> String {
-    format!("{APP_REVIEW_PREFIX}{}", Uuid::new_v4())
 }
 
 impl Waiting {

@@ -89,3 +89,26 @@ pub(super) fn issue_provider(
         _ => None,
     }
 }
+
+#[cfg(unix)]
+pub(super) fn environments(root: &Path) -> crate::conversation::application::Environments {
+    crate::conversation::application::Environments::new(
+        nessa_conversation_stores::infrastructure::in_process_environment(),
+        Arc::new(nessa_conversation_stores::infrastructure::FilePlaces::new(
+            root,
+        )),
+    )
+}
+
+pub(super) fn session_costs(
+    usage: Option<Arc<dyn nessa_model_egress::application::UsageRead>>,
+) -> Option<Arc<dyn nessa_conversation::application::SessionCostReader>> {
+    usage.map(|u| Arc::new(nessa_gateway_scorecard::EgressSessionCosts(u)) as _)
+}
+
+pub(super) fn cedar_scorecard(
+) -> Result<Arc<nessa_conversation_stores::infrastructure::CedarScorecardPolicy>, String> {
+    nessa_conversation_stores::infrastructure::CedarScorecardPolicy::new()
+        .map(Arc::new)
+        .map_err(|e| e.to_string())
+}

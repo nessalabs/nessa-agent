@@ -99,11 +99,11 @@ pub mod executions {
         ConfigurationControlStage, EffortChangeOutcome, EffortChangeStage, EffortLevelChange,
         EffortLevelChangeRecord, ExecutionAudit, ExecutionAuditRecord, ExecutionController,
         ExecutionEvent, ExecutionRequest, ExecutionUpdate, LateProviderResultRecord,
-        NativeHooksLaunchCause, NativeHooksLaunchRecord, PermissionAuthoritySource, PlanProgress,
-        QueueAdmissionRecord, QueueOrderCause, QueueOrderRecord, QueueSettlementRecord,
-        SessionClosureRecord, SteeringAcknowledgementRecord, SteeringAuditCause,
-        SteeringAuditStage, Submitter, TurnResumption, TurnResumptionRecord,
-        UntestedVersionLaunchRecord,
+        NativeHooksLaunchCause, NativeHooksLaunchRecord, PermissionAnswerBasis,
+        PermissionAuthoritySource, PlanProgress, QueueAdmissionRecord, QueueOrderCause,
+        QueueOrderRecord, QueueSettlementRecord, SessionClosureRecord,
+        SteeringAcknowledgementRecord, SteeringAuditCause, SteeringAuditStage, Submitter,
+        TurnResumption, TurnResumptionRecord, UntestedVersionLaunchRecord,
     };
 }
 
@@ -210,11 +210,11 @@ pub mod permissions {
         is_remember_option, once_option, ActionContext, ApprovalAttribution, ApprovalBasis,
         ApprovalModeSnapshot, ApprovalRuleReference, CancellationOrigin, ConfiguredRefusal,
         DeclinedReview, HookRefusal, IdlePermissionRules, IdleReviewNotices, PermissionAnswer,
-        PermissionAnswerDelivery, PermissionAnswerRecord, PermissionCaller, PermissionCancellation,
-        PermissionCancellationRequest, PermissionResolution, PermissionRules,
-        PermissionSelectionState, QuestionAnswer, QuestionAnswerRecord, QuestionRefusalRecord,
-        RefusedAsk, RememberError, RememberRequest, ReviewDeclineRecord, ReviewNotice,
-        ReviewNotices, SettledRule, StopKind, REMEMBER_ALLOW,
+        PermissionAnswerBasis, PermissionAnswerDelivery, PermissionAnswerRecord, PermissionCaller,
+        PermissionCancellation, PermissionCancellationRequest, PermissionResolution,
+        PermissionRules, PermissionSelectionState, QuestionAnswer, QuestionAnswerRecord,
+        QuestionRefusalRecord, RefusedAsk, RememberError, RememberRequest, ReviewDeclineRecord,
+        ReviewNotice, ReviewNotices, SettledRule, StopKind, REMEMBER_ALLOW,
     };
 }
 
@@ -256,8 +256,8 @@ pub mod providers {
         ProviderSessionDeleter, ProviderSessionDeletion, ProviderSessionDeletionFuture,
         ProviderSessionState, ReportedVersion, ResourceCleanup, SessionCloseOwnership,
         SessionCloseRequest, SessionConfigurationKind, SessionConfigurationRecord, SessionLine,
-        SteeringOutcome, TurnStopCleanup, UserFileError, UserImageError, UserImageFuture,
-        UserImageSource, VersionFit,
+        SteeringOutcome, TurnStopCleanup, UsageCost, UserFileError, UserImageError,
+        UserImageFuture, UserImageSource, VersionFit,
     };
 }
 
@@ -326,10 +326,12 @@ pub mod subagents {
 /// For a host: the tools an agent calls, and what they answer.
 pub mod tools {
     pub use nessa_agent_domain::agent_execution::tools::{
-        FileLocation, FilePath, McpCallArguments, McpTool, ToolCall, ToolCallId, ToolCallInput,
-        ToolCallUpdate, ToolContent, ToolContentView, ToolKind, ToolObservation, ToolStatus,
-        MAX_MCP_ARGUMENTS_BYTES, MAX_MCP_NAME_BYTES, MAX_STRUCTURED_RESULT_BYTES,
-        MAX_TOOL_INPUT_BYTES,
+        is_valid_target_fingerprint, is_valid_tool_name, validate_target_fingerprint,
+        validate_tool_name, FileLocation, FilePath, McpCallArguments, McpTool, ToolCall,
+        ToolCallId, ToolCallInput, ToolCallUpdate, ToolContent, ToolContentView, ToolKind,
+        ToolObservation, ToolOutcomeClass, ToolStatus, MAX_MCP_ARGUMENTS_BYTES, MAX_MCP_NAME_BYTES,
+        MAX_STRUCTURED_RESULT_BYTES, MAX_TOOL_INPUT_BYTES, MAX_TOOL_NAME_BYTES,
+        TARGET_FINGERPRINT_BYTES,
     };
     pub use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 }

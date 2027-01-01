@@ -2226,6 +2226,40 @@
           "minItems": 1,
           "maxItems": 4,
           "description": "The views this turn's agent showed, in the order it showed them, each as it is now whatever turn changed it since. Listed with the turn's end, as plan is."
+        },
+        "submittedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix milliseconds when the turn was submitted."
+        },
+        "startedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix milliseconds when the turn entered active execution."
+        },
+        "endedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix milliseconds when the turn settled."
+        },
+        "permissionDenials": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Count of distinct tool calls denied by a person during this turn."
+        },
+        "humanPermissionWaitMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Milliseconds spent waiting on a person to answer permission reviews during this turn."
+        },
+        "usage": {
+          "$ref": "#/$defs/SessionPromptUsage",
+          "description": "Token counts, context window occupancy, and reported cost for this turn."
         }
       },
       "required": [
@@ -3402,6 +3436,16 @@
         "sandbox": {
           "$ref": "#/$defs/SessionSandbox",
           "description": "The org sandbox this session runs in, carried by its view. Absent for a session that does not run in an org sandbox."
+        },
+        "usage": {
+          "$ref": "#/$defs/SessionPromptUsage",
+          "description": "Session-wide folded token totals and latest live context window occupancy."
+        },
+        "permissionDenials": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Total distinct tool calls denied by a person across this session."
         }
       },
       "required": [
@@ -12155,6 +12199,1156 @@
           "required": ["approvalMode"]
         }
       }
+    },
+    "SessionPromptUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Token counts, context occupancy, and reported cost for a turn or session.",
+      "properties": {
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Input tokens reported for this turn or session."
+        },
+        "outputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Output tokens reported for this turn or session."
+        },
+        "reasoningTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Reasoning tokens reported separately by the provider."
+        },
+        "cacheReadTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Cached input tokens read during this turn or session."
+        },
+        "contextUsedTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Live context window tokens occupied after the turn."
+        },
+        "contextSizeTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Context window limit in tokens reported by the provider."
+        },
+        "costAmount": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Provider-reported cost amount string."
+        },
+        "costCurrency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "x-utf8MaxBytes": 16,
+          "description": "ISO currency code for costAmount."
+        }
+      },
+      "required": []
+    },
+    "ScorecardStandingState": {
+      "type": "string",
+      "enum": ["working", "stopped", "ready", "needs_ok", "needs_answer", "stuck"],
+      "description": "Where the session stands right now."
+    },
+    "ScorecardStanding": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Current session standing for the scorecard overview.",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/ScorecardStandingState"
+        },
+        "isPushed": {
+          "type": "boolean",
+          "description": "For ready: whether the branch has been pushed. Absent when unknown."
+        },
+        "stillFailing": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 2048,
+          "description": "For ready: newest command whose last finished run failed."
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 2048,
+          "description": "For needs_ok: tool or command waiting on approval."
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-utf8MaxBytes": 4096,
+          "description": "For needs_answer: open question waiting on an answer."
+        },
+        "failedTimes": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 4294967295,
+          "description": "For stuck: consecutive failure count on the newest streak."
+        }
+      },
+      "required": ["state"]
+    },
+    "ScorecardTestsState": {
+      "type": "string",
+      "enum": ["passed", "failing", "not_run"],
+      "description": "How the session's newest test command stands."
+    },
+    "ScorecardTestsStand": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Status of the session's test runs.",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/ScorecardTestsState"
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 2048,
+          "description": "Test command that ran, present for passed and failing."
+        }
+      },
+      "required": ["state"]
+    },
+    "ScorecardChanges": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Diff line totals for the session.",
+      "properties": {
+        "additions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Lines added."
+        },
+        "deletions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Lines deleted."
+        }
+      },
+      "required": ["additions", "deletions"]
+    },
+    "ScorecardRulesSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Summary of reported rule adherence on this session.",
+      "properties": {
+        "corrected": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Count of rules corrected during this session."
+        }
+      },
+      "required": ["corrected"]
+    },
+    "ScorecardLongestWait": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Longest single human wait interval on the session.",
+      "properties": {
+        "ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Duration in milliseconds."
+        },
+        "on": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 2048,
+          "description": "Tool, command, or question that waited on the person."
+        }
+      },
+      "required": ["ms", "on"]
+    },
+    "ScorecardTimeSpent": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Session duration and human-wait breakdown.",
+      "properties": {
+        "totalMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Total elapsed turn and human-wait time in milliseconds."
+        },
+        "waitedOnYouMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Time spent waiting on the person in milliseconds, excluding helper screening."
+        },
+        "longestWait": {
+          "$ref": "#/$defs/ScorecardLongestWait",
+          "description": "Longest single human wait when any occurred."
+        }
+      },
+      "required": ["totalMs", "waitedOnYouMs"]
+    },
+    "ScorecardGetOverviewParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read the scorecard overview for one session.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session."
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "ScorecardOverview": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Scorecard overview metrics for one session. Absent fields are unknown, never faked as zero.",
+      "properties": {
+        "standing": {
+          "$ref": "#/$defs/ScorecardStanding"
+        },
+        "tests": {
+          "$ref": "#/$defs/ScorecardTestsStand"
+        },
+        "changes": {
+          "$ref": "#/$defs/ScorecardChanges"
+        },
+        "rules": {
+          "$ref": "#/$defs/ScorecardRulesSummary"
+        },
+        "steers": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Count of steers recorded on this session."
+        },
+        "toolCalls": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Total tool calls on this session, including waiting and running."
+        },
+        "costMicros": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Session cost in USD microdollars when known."
+        },
+        "time": {
+          "$ref": "#/$defs/ScorecardTimeSpent"
+        }
+      },
+      "required": ["standing"]
+    },
+    "ScorecardSpot": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Turn and optional tool call location inside a session.",
+      "properties": {
+        "turnId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Turn identifier in the session."
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Optional tool call identifier inside the turn."
+        }
+      },
+      "required": ["turnId"]
+    },
+    "ScorecardToolGroupKind": {
+      "type": "string",
+      "enum": ["command", "edit", "read", "search", "other"],
+      "description": "Grouped tool call category."
+    },
+    "ScorecardToolFailure": {
+      "type": "string",
+      "enum": ["exit_code", "timed_out", "refused_by_rule", "connection", "agent_error"],
+      "description": "Known cause of a failed tool call."
+    },
+    "ScorecardToolRunState": {
+      "type": "string",
+      "enum": ["waiting", "running", "completed", "failed", "not_run"],
+      "description": "Lifecycle or terminal state of one tool run."
+    },
+    "ScorecardToolNotRunBy": {
+      "type": "string",
+      "enum": ["you", "stop"],
+      "description": "Why a tool call did not run."
+    },
+    "ScorecardToolRunEnd": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How one tool call stands or ended.",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/ScorecardToolRunState"
+        },
+        "ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Active post-approval duration in milliseconds for completed runs."
+        },
+        "why": {
+          "$ref": "#/$defs/ScorecardToolFailure",
+          "description": "Failure reason when known for failed runs."
+        },
+        "by": {
+          "$ref": "#/$defs/ScorecardToolNotRunBy",
+          "description": "Who prevented execution for not_run calls."
+        }
+      },
+      "required": ["state"]
+    },
+    "ScorecardToolRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One tool call run inside a tool group.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "Unique tool run identifier within the session."
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "One-based turn number."
+        },
+        "turnText": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2048,
+          "x-utf8MaxBytes": 4096,
+          "description": "Snippet of the turn prompt."
+        },
+        "spot": {
+          "$ref": "#/$defs/ScorecardSpot"
+        },
+        "end": {
+          "$ref": "#/$defs/ScorecardToolRunEnd"
+        }
+      },
+      "required": ["id", "turn", "turnText", "spot", "end"]
+    },
+    "ScorecardToolGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Tool calls grouped by kind and target.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 2560,
+          "description": "Group key of kind and target."
+        },
+        "kind": {
+          "$ref": "#/$defs/ScorecardToolGroupKind"
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 2048,
+          "description": "Command, file path, or search words."
+        },
+        "runs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Total calls in this group."
+        },
+        "failures": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Failed run count, excluding refused or stopped not_run calls."
+        },
+        "isFailing": {
+          "type": "boolean",
+          "description": "True when the last finished run in this group failed."
+        },
+        "latest": {
+          "$ref": "#/$defs/ScorecardToolRun"
+        }
+      },
+      "required": ["key", "kind", "target", "runs", "failures", "isFailing", "latest"]
+    },
+    "ScorecardToolSectionId": {
+      "type": "string",
+      "enum": ["failing", "failed", "command", "edit", "look", "other"],
+      "description": "Section identifier on the tools view."
+    },
+    "ScorecardToolGroupPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One bounded page of tool groups within a section.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/ScorecardToolGroup"
+          }
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 2560,
+          "description": "Opaque continuation key when more groups remain."
+        },
+        "left": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Remaining group count after items."
+        }
+      },
+      "required": ["items"]
+    },
+    "ScorecardToolSection": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One tool section with its count and initial page of groups.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ScorecardToolSectionId"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Group count in failing and failed, total run count in other sections."
+        },
+        "groups": {
+          "$ref": "#/$defs/ScorecardToolGroupPart"
+        }
+      },
+      "required": ["id", "count", "groups"]
+    },
+    "ScorecardToolShow": {
+      "type": "string",
+      "enum": ["everything", "look", "edit", "command", "failed"],
+      "description": "Filter tab on the tools view."
+    },
+    "ScorecardToolAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Search and filter criteria for scorecard tool groups.",
+      "properties": {
+        "find": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 1024,
+          "description": "Case-insensitive substring matched against target."
+        },
+        "show": {
+          "$ref": "#/$defs/ScorecardToolShow"
+        }
+      },
+      "required": ["find", "show"]
+    },
+    "ScorecardListToolsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List tool sections for a session scorecard.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "ask": {
+          "$ref": "#/$defs/ScorecardToolAsk"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Maximum groups returned per section."
+        }
+      },
+      "required": ["sessionId", "ask", "limit"]
+    },
+    "ScorecardListToolsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Tool sections matching the filter.",
+      "properties": {
+        "items": {
+          "x-whole": "crates/nessa-projection/src/scorecard/types.rs#ScorecardToolSectionId",
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/ScorecardToolSection"
+          }
+        }
+      },
+      "required": ["items"]
+    },
+    "ScorecardListMoreToolsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read the next page of tool groups in one section.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "ask": {
+          "$ref": "#/$defs/ScorecardToolAsk"
+        },
+        "section": {
+          "$ref": "#/$defs/ScorecardToolSectionId"
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 2560,
+          "description": "Last group key from the previous page."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": ["sessionId", "ask", "section", "after", "limit"]
+    },
+    "ScorecardListMoreToolsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Next page of tool groups in one section.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/ScorecardToolGroup"
+          }
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 2560
+        },
+        "left": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        }
+      },
+      "required": ["items"]
+    },
+    "ScorecardListRunsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List newest-first runs of one tool group.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "groupKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 2560
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": ["sessionId", "groupKey", "limit"]
+    },
+    "ScorecardListRunsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "First page of runs for one tool group, newest first.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/ScorecardToolRun"
+          }
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512
+        },
+        "left": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        }
+      },
+      "required": ["items"]
+    },
+    "ScorecardListMoreRunsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read the next page of runs for one tool group.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "groupKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 2560
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": ["sessionId", "groupKey", "after", "limit"]
+    },
+    "ScorecardListMoreRunsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Next page of runs for one tool group.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/ScorecardToolRun"
+          }
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512
+        },
+        "left": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        }
+      },
+      "required": ["items"]
+    },
+    "ScorecardRuleState": {
+      "type": "string",
+      "enum": ["corrected", "followed", "not_used", "told"],
+      "description": "Adherence state of a project rule on this session."
+    },
+    "ScorecardRuleUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One recorded citation or correction of a project rule.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2048,
+          "x-utf8MaxBytes": 4096
+        },
+        "spot": {
+          "$ref": "#/$defs/ScorecardSpot"
+        }
+      },
+      "required": ["id", "turn", "note", "spot"]
+    },
+    "ScorecardRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One rule told to the session, at its newest told revision, with recorded uses.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-utf8MaxBytes": 4096
+        },
+        "state": {
+          "$ref": "#/$defs/ScorecardRuleState"
+        },
+        "uses": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/ScorecardRuleUse"
+          }
+        }
+      },
+      "required": ["id", "rev", "text", "state", "uses"]
+    },
+    "ScorecardListRulesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List rules told to a session, corrected first.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "ScorecardListRulesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Rules told to the session, corrected first.",
+      "properties": {
+        "items": {
+          "x-whole": "crates/nessa-trace-core/src/rule_citations.rs#MAX_ADMITTED_RULES_PER_TURN",
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/ScorecardRule"
+          }
+        }
+      },
+      "required": ["items"]
+    },
+    "ScorecardSteerKind": {
+      "type": "string",
+      "enum": ["steered", "stopped", "refused", "other_answer", "changed_plan", "undone"],
+      "description": "Kind of steering intervention recorded on a session."
+    },
+    "ScorecardSteerKindFilter": {
+      "type": "string",
+      "enum": ["any", "steered", "stopped", "refused", "other_answer", "changed_plan", "undone"],
+      "description": "Filter over steer kinds."
+    },
+    "ScorecardSteerOriginKind": {
+      "type": "string",
+      "enum": [
+        "person",
+        "grant",
+        "agent",
+        "workflow",
+        "event",
+        "decision_helper",
+        "auto_pick",
+        "app",
+        "plugin",
+        "nudge",
+        "internal"
+      ],
+      "description": "Distinguished origin actor that produced the steer."
+    },
+    "ScorecardSteerOriginFilter": {
+      "type": "string",
+      "enum": [
+        "any",
+        "human",
+        "person",
+        "grant",
+        "agent",
+        "workflow",
+        "event",
+        "decision_helper",
+        "auto_pick",
+        "app",
+        "plugin",
+        "nudge",
+        "internal"
+      ],
+      "description": "Filter over steer origins. human matches person and grant."
+    },
+    "ScorecardSteerOrigin": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Origin kind and optional provenance detail of a steer.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ScorecardSteerOriginKind"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 1024
+        }
+      },
+      "required": ["kind"]
+    },
+    "ScorecardSteer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One recorded steering intervention, newest first.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256
+        },
+        "kind": {
+          "$ref": "#/$defs/ScorecardSteerKind"
+        },
+        "origin": {
+          "$ref": "#/$defs/ScorecardSteerOrigin"
+        },
+        "words": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 8192
+        },
+        "atMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix milliseconds when the steer happened."
+        },
+        "sentAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix milliseconds when the steer was sent into a follow-up session."
+        },
+        "sessionTitle": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 1024
+        },
+        "before": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2048,
+          "x-utf8MaxBytes": 4096
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 2048
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-utf8MaxBytes": 4096
+        }
+      },
+      "required": ["id", "kind", "origin", "atMs", "sessionTitle", "before"]
+    },
+    "ScorecardSteerPlace": {
+      "type": "string",
+      "enum": ["session", "project", "everywhere"],
+      "description": "Scope of steers listed or sent."
+    },
+    "ScorecardSteerAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Filter criteria for listing steers.",
+      "properties": {
+        "place": {
+          "$ref": "#/$defs/ScorecardSteerPlace"
+        },
+        "kind": {
+          "$ref": "#/$defs/ScorecardSteerKindFilter"
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3650,
+          "description": "Lookback window in days for project and everywhere scopes; omitted for a single session or all time."
+        },
+        "isUnsentOnly": {
+          "type": "boolean"
+        },
+        "origin": {
+          "$ref": "#/$defs/ScorecardSteerOriginFilter",
+          "description": "Optional origin filter; omitted or any includes all origins, human includes person and grant."
+        }
+      },
+      "required": ["place", "kind", "isUnsentOnly"]
+    },
+    "ScorecardListSteersParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List the first page of steers matching ask.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "ask": {
+          "$ref": "#/$defs/ScorecardSteerAsk"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": ["sessionId", "ask", "limit"]
+    },
+    "ScorecardListSteersResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "First page of steers, newest first.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/ScorecardSteer"
+          }
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256
+        },
+        "left": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        }
+      },
+      "required": ["items"]
+    },
+    "ScorecardListMoreSteersParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Read the next page of steers after a steer identifier.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "ask": {
+          "$ref": "#/$defs/ScorecardSteerAsk"
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": ["sessionId", "ask", "after", "limit"]
+    },
+    "ScorecardListMoreSteersResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Next page of steers, newest first.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/ScorecardSteer"
+          }
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256
+        },
+        "left": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        }
+      },
+      "required": ["items"]
+    },
+    "ScorecardSendSteersParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Idempotently start a new session with selected steers and mark them sent once started.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256
+        },
+        "steerIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "x-utf8MaxBytes": 256
+          }
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768,
+          "x-utf8MaxBytes": 32768
+        },
+        "agentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32
+        },
+        "place": {
+          "$ref": "#/$defs/ScorecardSteerPlace"
+        }
+      },
+      "required": ["sessionId", "requestId", "steerIds", "prompt", "agentId", "place"]
+    },
+    "ScorecardSendSteersResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Session started from the selected steers.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "ProjectsMarkSteersEvaluatedParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Mark batch-processed steers as evaluated without starting a session.",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256
+        },
+        "steerIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "x-utf8MaxBytes": 256
+          }
+        }
+      },
+      "required": ["requestId", "steerIds"]
+    },
+    "ProjectsMarkSteersEvaluatedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Count of steers marked evaluated.",
+      "properties": {
+        "marked": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": ["marked"]
     }
   }
 }

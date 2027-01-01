@@ -549,6 +549,7 @@ export const SessionErrorCode = {
   FolderOnOtherBranch: "folder_on_other_branch",
   ViewChanged: "view_changed",
   OwnCopyNotMade: "own_copy_not_made",
+  Moved: "moved",
 } as const
 export type SessionErrorCode = (typeof SessionErrorCode)[keyof typeof SessionErrorCode]
 /** Nessa name of a binding-owned native approval preset. */

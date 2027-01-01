@@ -1521,3 +1521,46 @@ async fn spec_review_011_own_history_read_asks_nothing() {
         assert_eq!(asked[0].1.arguments_json, r#"{"limit":5}"#);
     }
 }
+
+#[tokio::test]
+async fn answered_permission_emits_durable_event_after_request_with_basis_and_arrival_timestamp() {
+    use nessa_agent_domain::agent_execution::tools::ToolOutcomeClass;
+    use nessa_agent_ports::agent_execution::permissions::PermissionAnswerBasis;
+
+    let _slot = process_test_slot().await;
+    let (root, agent) = agent_with_live_allow(Arc::new(AllowingReview)).await;
+    let finished = finish_turn(&agent).await;
+    let snapshot = agent.session_manager().snapshot().await.unwrap();
+    let _ = agent.close(close_action()).await;
+    assert_gone(&root, "pid");
+    assert_eq!(finished.unwrap(), Ok(ExecutionOutcome::Completed));
+
+    let events = &snapshot.invocations[0].events;
+    let req_index = events
+        .iter()
+        .position(|event| matches!(event.update(), ExecutionUpdate::PermissionRequested { .. }))
+        .expect("permission requested event");
+    let ans_index = events
+        .iter()
+        .position(|event| matches!(event.update(), ExecutionUpdate::PermissionAnswered { .. }))
+        .expect("permission answered event");
+    assert!(req_index < ans_index);
+    let answered = &events[ans_index];
+    assert!(answered.observed_at_ms().is_some());
+    assert!(matches!(
+        answered.update(),
+        ExecutionUpdate::PermissionAnswered {
+            effect: PermissionEffect::Allow,
+            basis: PermissionAnswerBasis::Rule { rule_id },
+            ..
+        } if &**rule_id == "pr_live"
+    ));
+
+    let terminal_tool = events.iter().rev().find_map(|event| match event.update() {
+        ExecutionUpdate::Tool(update) if update.outcome_class().is_some() => Some(update),
+        _ => None,
+    });
+    if let Some(tool) = terminal_tool {
+        assert_eq!(tool.outcome_class(), Some(ToolOutcomeClass::Ok));
+    }
+}

@@ -265,6 +265,54 @@ impl Cancellation {
     }
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) enum AnsweredBasis {
+    Person,
+    Rule {
+        rule_id: String,
+    },
+    Mode,
+    Hook {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        index: Option<usize>,
+    },
+    Deadline,
+}
+
+impl From<&PermissionAnswerBasis> for AnsweredBasis {
+    fn from(basis: &PermissionAnswerBasis) -> Self {
+        match basis {
+            PermissionAnswerBasis::Person => Self::Person,
+            PermissionAnswerBasis::Rule { rule_id } => Self::Rule {
+                rule_id: (**rule_id).to_owned(),
+            },
+            PermissionAnswerBasis::Mode => Self::Mode,
+            PermissionAnswerBasis::Hook { index } => Self::Hook { index: *index },
+            PermissionAnswerBasis::Deadline => Self::Deadline,
+        }
+    }
+}
+
+impl AnsweredBasis {
+    pub(super) fn decode(self) -> Result<PermissionAnswerBasis, StorageError> {
+        Ok(match self {
+            Self::Person => PermissionAnswerBasis::Person,
+            Self::Rule { rule_id } => {
+                if rule_id.trim().is_empty() || rule_id.len() > ActionContext::MAX_IDENTITY_BYTES {
+                    return Err(corrupt("invalid answered permission rule ID"));
+                }
+                PermissionAnswerBasis::Rule {
+                    rule_id: rule_id.into_boxed_str(),
+                }
+            }
+            Self::Mode => PermissionAnswerBasis::Mode,
+            Self::Hook { index } => PermissionAnswerBasis::Hook { index },
+            Self::Deadline => PermissionAnswerBasis::Deadline,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -332,6 +380,93 @@ mod tests {
         assert_ne!(unreadable, saved);
         assert!(matches!(
             serde_json::from_str::<Cancellation>(&unreadable)
+                .unwrap()
+                .decode(),
+            Err(StorageError::Corrupt(_))
+        ));
+    }
+
+    #[test]
+    fn permission_answered_and_tool_outcome_fields_round_trip_without_schema_bump() {
+        use crate::snapshot::{
+            records::{CancellationContext, Event},
+            tools::Tool,
+        };
+        use nessa_agent_domain::agent_execution::tools::{ToolKind, ToolOutcomeClass, ToolStatus};
+        use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
+
+        assert_eq!(StorageError::SCHEMA_VERSION, 7);
+
+        let execution = ExecutionId::new("turn-1").unwrap();
+        for basis in [
+            PermissionAnswerBasis::Person,
+            PermissionAnswerBasis::Rule {
+                rule_id: "rule-allow-read".into(),
+            },
+            PermissionAnswerBasis::Mode,
+            PermissionAnswerBasis::Hook { index: Some(2) },
+            PermissionAnswerBasis::Hook { index: None },
+            PermissionAnswerBasis::Deadline,
+        ] {
+            let event = ExecutionEvent::new(
+                execution.clone(),
+                ExecutionUpdate::PermissionAnswered {
+                    id: PermissionId::new("perm-1").unwrap(),
+                    tool_id: ToolCallId::new("call-1").unwrap(),
+                    effect: PermissionEffect::Allow,
+                    basis,
+                },
+            )
+            .stamped_at_arrival(1_700_000_005_000);
+            let encoded = serde_json::to_string(&Event::from(&event)).unwrap();
+            let decoded = serde_json::from_str::<Event>(&encoded)
+                .unwrap()
+                .decode(CancellationContext::Checkpoint, &execution)
+                .unwrap();
+            assert_eq!(decoded, event);
+        }
+
+        for outcome in [
+            ToolOutcomeClass::Ok,
+            ToolOutcomeClass::DeniedByPerson,
+            ToolOutcomeClass::DeniedByPolicy,
+            ToolOutcomeClass::CancelledByStop,
+            ToolOutcomeClass::TimedOut,
+            ToolOutcomeClass::NonZeroExit { code: 127 },
+            ToolOutcomeClass::McpTransportFailure,
+            ToolOutcomeClass::ProviderToolError,
+        ] {
+            let update = ToolCallUpdate::new(
+                ToolCallId::new("call-1").unwrap(),
+                Some("Run command".into()),
+                Some(ToolKind::Execute),
+                Some(ToolStatus::Completed),
+                None,
+                None,
+            )
+            .with_tool_name("exec_command")
+            .with_outcome_class(outcome)
+            .with_target_fingerprint("0123456789abcdef");
+            let saved = serde_json::to_string(&Tool::from(&update)).unwrap();
+            let restored = serde_json::from_str::<Tool>(&saved)
+                .unwrap()
+                .decode()
+                .unwrap();
+            assert_eq!(restored, update);
+        }
+
+        let secret_fingerprint = serde_json::json!({
+            "id": "call-1",
+            "title": null,
+            "kind": "Execute",
+            "status": "Failed",
+            "locations": null,
+            "content": null,
+            "tool_name": "exec_command",
+            "target_fingerprint": "raw-secret-token"
+        });
+        assert!(matches!(
+            serde_json::from_value::<Tool>(secret_fingerprint)
                 .unwrap()
                 .decode(),
             Err(StorageError::Corrupt(_))

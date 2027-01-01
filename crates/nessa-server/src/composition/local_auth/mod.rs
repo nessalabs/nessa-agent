@@ -29,9 +29,9 @@ use self::journal::{
     OsJournalFiles,
 };
 use self::journal::{prepare_access_grants_path, receiver_access};
+use self::providers::{cedar_scorecard, issue_provider, session_costs};
 #[cfg(unix)]
-use self::providers::github_provider;
-use self::providers::issue_provider;
+use self::providers::{environments, github_provider};
 use self::restore::{accepted_restore_live, bind_restored_catalogue_owner};
 use self::terminal_runtime::prepare_terminal_runtime;
 
@@ -86,8 +86,7 @@ use crate::{
         infrastructure::{DurableWarmUpAudit, FileWarmUpRecords},
     },
     conversation::application::{
-        ConversationAgents, ConversationDependencies, ConversationLimits, DriveTools, Environments,
-        McpAppPorts,
+        ConversationAgents, ConversationDependencies, ConversationLimits, DriveTools, McpAppPorts,
     },
 };
 #[cfg(all(test, unix))]
@@ -965,10 +964,10 @@ pub(super) async fn product_state(
                         apps: app_store.clone(),
                         policy: policy.clone(),
                     }),
-                    voice_lease_authority: voice.as_ref().map(|voice| {
-                        voice.calls.clone()
-                            as Arc<dyn crate::conversation::application::VoiceLeaseAuthority>
-                    }),
+                    voice_lease_authority: voice.as_ref().map(|v| v.calls.clone() as _),
+                    session_cost_reader: session_costs(
+                        ledger.as_ref().map(|l| l.budgets.usage.clone()),
+                    ),
                     apps_by_principal: apps_by_principal.clone(),
                     #[cfg(unix)]
                     lending_policy: lending_policy.clone(),
@@ -1992,6 +1991,7 @@ struct ConversationSettings {
     team_profiles: crate::conversation::application::agent_profiles::TeamProfiles,
     principal_admission: Arc<dyn crate::conversation::application::PrincipalAdmission>,
     voice_lease_authority: Option<Arc<dyn crate::conversation::application::VoiceLeaseAuthority>>,
+    session_cost_reader: Option<Arc<dyn crate::conversation::application::SessionCostReader>>,
     apps_by_principal: Option<Arc<super::record_tools::AppsByPrincipal>>,
     #[cfg(unix)]
     lending_policy: Arc<dyn nessa_app_package::LentToolPolicyEvaluator>,
@@ -2103,6 +2103,7 @@ async fn conversations(
         team_profiles,
         principal_admission,
         voice_lease_authority,
+        session_cost_reader,
         apps_by_principal,
         lending_policy,
         people,
@@ -2972,9 +2973,7 @@ async fn conversations(
                             },
                         )
                     });
-                    let agent_pages = composed_pages
-                        .as_ref()
-                        .map(|composed| composed.agent_pages.clone());
+                    let agent_pages = composed_pages.as_ref().map(|c| c.agent_pages.clone());
                     *built_chat_sink
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner) =
@@ -2983,6 +2982,9 @@ async fn conversations(
                 }),
             ),
             agent_pages: None,
+            scorecard_store: Some(metadata.clone()),
+            scorecard_policy: Some(cedar_scorecard().map_err(RunError::Agent)?),
+            session_cost_reader,
         },
     )
     .map_err(|error| RunError::Agent(error.to_string()))?;
@@ -3098,16 +3100,6 @@ async fn conversations(
 
 fn setup_error(error: impl std::fmt::Display) -> RunError {
     RunError::Authentication(error.to_string())
-}
-
-#[cfg(unix)]
-fn environments(root: &Path) -> Environments {
-    Environments::new(
-        nessa_conversation_stores::infrastructure::in_process_environment(),
-        Arc::new(nessa_conversation_stores::infrastructure::FilePlaces::new(
-            root,
-        )),
-    )
 }
 
 #[cfg(all(test, unix))]

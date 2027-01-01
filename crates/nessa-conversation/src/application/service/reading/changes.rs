@@ -222,7 +222,9 @@ impl ConversationService {
         }))
     }
 
-    fn changes_service(&self) -> Result<Arc<ChangesService>, ChangesFailure> {
+    pub(in crate::application::service) fn changes_service(
+        &self,
+    ) -> Result<Arc<ChangesService>, ChangesFailure> {
         self.inner
             .reading
             .changes

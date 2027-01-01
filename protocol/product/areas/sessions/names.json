@@ -93,6 +93,12 @@
       "many": "voice",
       "area": "sessions",
       "client": "voice"
+    },
+    "scorecard": {
+      "one": "scorecard",
+      "many": "scorecards",
+      "area": "sessions",
+      "client": "sessions"
     }
   },
   "methods": {
@@ -718,6 +724,66 @@
       "client": "sessions.pressTimer",
       "permission": "sessions.change",
       "right": null
+    },
+    "scorecard.getOverview": {
+      "area": "sessions",
+      "client": "sessions.getScorecardOverview",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "scorecard.listTools": {
+      "area": "sessions",
+      "client": "sessions.listScorecardTools",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "scorecard.listMoreTools": {
+      "area": "sessions",
+      "client": "sessions.listScorecardMoreTools",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "scorecard.listRuns": {
+      "area": "sessions",
+      "client": "sessions.listScorecardRuns",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "scorecard.listMoreRuns": {
+      "area": "sessions",
+      "client": "sessions.listScorecardMoreRuns",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "scorecard.listRules": {
+      "area": "sessions",
+      "client": "sessions.listScorecardRules",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "scorecard.listSteers": {
+      "area": "sessions",
+      "client": "sessions.listScorecardSteers",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "scorecard.listMoreSteers": {
+      "area": "sessions",
+      "client": "sessions.listScorecardMoreSteers",
+      "permission": "sessions.read",
+      "right": "sessions.read"
+    },
+    "scorecard.sendSteers": {
+      "area": "sessions",
+      "client": "sessions.sendScorecardSteers",
+      "permission": "sessions.change",
+      "right": "sessions.change.everywhere"
+    },
+    "projects.markSteersEvaluated": {
+      "area": "sessions",
+      "client": "projects.markSteersEvaluated",
+      "permission": "projects.change",
+      "right": "projects.change.everywhere"
     }
   },
   "events": {

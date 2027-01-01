@@ -217,6 +217,10 @@
       "layer": "domain",
       "only": []
     },
+    "nessa-trace-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-types": {
       "layer": "domain"
     },
@@ -794,6 +798,10 @@
       "area": "people"
     },
     "nessa-gateway-chat-work": {
+      "layer": "adapters",
+      "area": "sessions"
+    },
+    "nessa-gateway-scorecard": {
       "layer": "adapters",
       "area": "sessions"
     },

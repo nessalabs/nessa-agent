@@ -126,9 +126,78 @@ impl ChannelFolders for ScriptedFolders {
     }
 }
 
+struct PreloadedSnapshots {
+    inner: InMemoryStorage,
+    snapshots: Arc<
+        Mutex<
+            std::collections::HashMap<
+                String,
+                nessa_agent_ports::agent_execution::sessions::SessionSnapshot,
+            >,
+        >,
+    >,
+}
+
+impl nessa_agent_ports::agent_execution::sessions::SessionStorage for PreloadedSnapshots {
+    fn open(
+        &self,
+        id: nessa_agent_domain::agent_execution::sessions::SessionId,
+    ) -> nessa_agent_ports::agent_execution::sessions::StorageFuture<
+        '_,
+        Box<dyn nessa_agent_ports::agent_execution::sessions::SessionStorageLease>,
+    > {
+        self.inner.open(id)
+    }
+    fn open_existing(
+        &self,
+        id: nessa_agent_domain::agent_execution::sessions::SessionId,
+    ) -> nessa_agent_ports::agent_execution::sessions::StorageFuture<
+        '_,
+        Option<Box<dyn nessa_agent_ports::agent_execution::sessions::SessionStorageLease>>,
+    > {
+        self.inner.open_existing(id)
+    }
+    fn read_committed(
+        &self,
+        id: nessa_agent_domain::agent_execution::sessions::SessionId,
+    ) -> nessa_agent_ports::agent_execution::sessions::StorageFuture<
+        '_,
+        Option<nessa_agent_ports::agent_execution::sessions::CommittedSession>,
+    > {
+        let preset = self.snapshots.lock().unwrap().get(id.as_str()).cloned();
+        Box::pin(async move {
+            if let Some(snapshot) = preset {
+                return Ok(Some(
+                    nessa_agent_ports::agent_execution::sessions::CommittedSession::new(
+                        id,
+                        "preset-incarnation".into(),
+                        1,
+                        1,
+                        1,
+                        Some(snapshot),
+                        nessa_agent_ports::agent_execution::sessions::CommittedStatus::new(
+                            nessa_agent_ports::agent_execution::sessions::CommittedCompleteness::Complete,
+                            nessa_agent_ports::agent_execution::sessions::CommittedFreshness::Current,
+                        ),
+                    )?,
+                ));
+            }
+            self.inner.read_committed(id).await
+        })
+    }
+}
+
 struct Harness {
     _dir: tempfile::TempDir,
     store: Arc<LocalConversationStore>,
+    snapshots: Arc<
+        Mutex<
+            std::collections::HashMap<
+                String,
+                nessa_agent_ports::agent_execution::sessions::SessionSnapshot,
+            >,
+        >,
+    >,
     channels: Arc<LocalChannelStore>,
     provider: Arc<ProviderFactory>,
     service: ConversationService,
@@ -276,12 +345,17 @@ fn harness_inner(member: Option<(PrincipalId, GroupId)>, deny_rule_commits: bool
         project_file: Arc::clone(&project_file),
     });
     let hook = Arc::new(RecordingHook::default());
+    let snapshots = Arc::default();
+    let storage = Arc::new(PreloadedSnapshots {
+        inner: InMemoryStorage::new(),
+        snapshots: Arc::clone(&snapshots),
+    });
     let service = ConversationService::with_wiring(
         ConversationDependencies {
             input_files: None,
             access_policy: policy,
             agents,
-            storage: Arc::new(InMemoryStorage::new()),
+            storage,
             metadata: store.clone(),
             mode_audit: Arc::new(AcceptingModeAudit),
             creation_audit: Arc::new(AcceptingCreationAudit),
@@ -314,6 +388,10 @@ fn harness_inner(member: Option<(PrincipalId, GroupId)>, deny_rule_commits: bool
             }),
             decision_helper_hook: Some(hook.clone()),
             chat_parts: Some(crate::application::ChatPartsWiring::disabled()),
+            scorecard_store: Some(store.clone()),
+            scorecard_policy: Some(Arc::new(
+                crate::infrastructure::CedarScorecardPolicy::new().unwrap(),
+            )),
             ..Default::default()
         },
     )
@@ -321,6 +399,7 @@ fn harness_inner(member: Option<(PrincipalId, GroupId)>, deny_rule_commits: bool
     Harness {
         _dir: dir,
         store,
+        snapshots,
         channels,
         provider,
         service,
@@ -3725,6 +3804,8 @@ async fn spec_prul_004_project_rules_filters_by_rule_id() {
 
 #[path = "decision_helper.rs"]
 mod decision_helper;
+#[path = "scorecard.rs"]
+mod scorecard;
 
 #[tokio::test]
 async fn spec_sessarea_026_a_question_refused_after_it_was_saved_may_have_been_asked() {

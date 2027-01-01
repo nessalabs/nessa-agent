@@ -38,6 +38,10 @@ pub enum ExecutionError {
     /// The input an agent reported for a tool call is not the JSON text of
     /// one object.
     InvalidToolInput,
+    /// A provider tool name holds whitespace or a control character.
+    InvalidToolName,
+    /// A tool target fingerprint is not 16 lowercase hexadecimal digits.
+    InvalidTargetFingerprint,
     /// An artifact or comment identity is not 32 lowercase hexadecimal
     /// digits, or a version is outside 1 to the most an artifact holds.
     InvalidArtifactReference,

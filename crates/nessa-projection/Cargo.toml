@@ -10,9 +10,11 @@ description = "The one bounded fold of a conversation's committed SDK records in
 [dependencies]
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-types = { path = "../nessa-types" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-projection-core = { path = "../nessa-projection-core" }
+nessa-trace-core = { path = "../nessa-trace-core" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }

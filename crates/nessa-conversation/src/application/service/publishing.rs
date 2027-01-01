@@ -6,7 +6,7 @@ use std::sync::Arc;
 pub(super) struct PublishingState {
     parts: Option<Arc<dyn nessa_chat_ports::ChatParts>>,
     agent_pages: Option<Arc<dyn crate::application::AgentPages>>,
-    folder_files: Option<Arc<dyn crate::application::FolderFiles>>,
+    pub(super) folder_files: Option<Arc<dyn crate::application::FolderFiles>>,
 }
 
 impl PublishingState {

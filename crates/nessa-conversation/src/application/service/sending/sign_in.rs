@@ -23,6 +23,26 @@ pub(in crate::application::service) fn settled_sign_in(
 }
 
 impl ConversationService {
+    pub(super) async fn settled_turn_facts(
+        &self,
+        conversation: &nessa_conversation_core::ConversationId,
+        live: &super::super::LiveConversation,
+        id: &str,
+    ) -> (Option<(Option<u64>, TurnSignIn)>, Option<String>) {
+        self.on_live_turn_settled_for_scorecard(conversation, live, id)
+            .await;
+        live.agent
+            .session()
+            .read_snapshot(|s| {
+                (
+                    settled_sign_in(s, id),
+                    super::submit::completed_reply(s, id),
+                )
+            })
+            .await
+            .unwrap_or((None, None))
+    }
+
     pub(in crate::application::service) fn report_sign_in(
         &self,
         agent: AgentId,

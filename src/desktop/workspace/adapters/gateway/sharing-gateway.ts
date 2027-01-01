@@ -131,6 +131,7 @@ const conversationFailure: Record<SessionErrorCode, SharingFailure> = {
   [SessionErrorCode.RuleLimitReached]: "other",
   [SessionErrorCode.RuleQuestionNotAllowed]: "other",
   [SessionErrorCode.AskNotReturned]: "other",
+  [SessionErrorCode.Moved]: "other",
 }
 
 const sessionFailure = {

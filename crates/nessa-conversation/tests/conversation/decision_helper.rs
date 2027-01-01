@@ -276,6 +276,7 @@ fn harness_with_commands() -> (Harness, Arc<RecordStorage>) {
         Harness {
             _dir: dir,
             store,
+            snapshots: Arc::default(),
             channels,
             provider,
             service,
@@ -323,6 +324,7 @@ fn verdict(ask_id: &str, verdict: ScreeningVerdictKind) -> DecisionScreenInput {
         prediction_option: Some(0),
         prediction_confidence: Some(0.9),
         note: None,
+        cited_rule_ids: None,
     }
 }
 

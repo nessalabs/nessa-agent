@@ -281,6 +281,7 @@ impl TimeLimit {
             | "sessions.startFresh"
             | "sessions.fork"
             | "sessions.resetSandbox"
+            | "scorecard.sendSteers"
             | "artifacts.create" => Self::Always(Duration::from_millis(363000)),
             "sessions.delete"
             | "plugins.update"

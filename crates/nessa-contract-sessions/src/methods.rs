@@ -112,6 +112,16 @@ pub mod names {
     pub const PROJECT_FILES_GET_BRANCH: &str = "projectFiles.getBranch";
     pub const PROJECTS_LIST_BRANCHES: &str = "projects.listBranches";
     pub const SESSIONS_SET_PROFILE: &str = "sessions.setProfile";
+    pub const SCORECARD_GET_OVERVIEW: &str = "scorecard.getOverview";
+    pub const SCORECARD_LIST_TOOLS: &str = "scorecard.listTools";
+    pub const SCORECARD_LIST_MORE_TOOLS: &str = "scorecard.listMoreTools";
+    pub const SCORECARD_LIST_RUNS: &str = "scorecard.listRuns";
+    pub const SCORECARD_LIST_MORE_RUNS: &str = "scorecard.listMoreRuns";
+    pub const SCORECARD_LIST_RULES: &str = "scorecard.listRules";
+    pub const SCORECARD_LIST_STEERS: &str = "scorecard.listSteers";
+    pub const SCORECARD_LIST_MORE_STEERS: &str = "scorecard.listMoreSteers";
+    pub const SCORECARD_SEND_STEERS: &str = "scorecard.sendSteers";
+    pub const PROJECTS_MARK_STEERS_EVALUATED: &str = "projects.markSteersEvaluated";
     pub const ALL: &[&str] = &[
         SESSIONS_CREATE,
         SESSIONS_GET,
@@ -216,6 +226,16 @@ pub mod names {
         PROJECT_FILES_GET_BRANCH,
         PROJECTS_LIST_BRANCHES,
         SESSIONS_SET_PROFILE,
+        SCORECARD_GET_OVERVIEW,
+        SCORECARD_LIST_TOOLS,
+        SCORECARD_LIST_MORE_TOOLS,
+        SCORECARD_LIST_RUNS,
+        SCORECARD_LIST_MORE_RUNS,
+        SCORECARD_LIST_RULES,
+        SCORECARD_LIST_STEERS,
+        SCORECARD_LIST_MORE_STEERS,
+        SCORECARD_SEND_STEERS,
+        PROJECTS_MARK_STEERS_EVALUATED,
     ];
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4425,6 +4445,460 @@ impl ReadBack for SessionsSetProfileError {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScorecardGetOverviewError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+}
+impl ErrorCode for ScorecardGetOverviewError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+        }
+    }
+}
+impl ReadBack for ScorecardGetOverviewError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScorecardListToolsError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+}
+impl ErrorCode for ScorecardListToolsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+        }
+    }
+}
+impl ReadBack for ScorecardListToolsError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScorecardListMoreToolsError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    Moved,
+}
+impl ErrorCode for ScorecardListMoreToolsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::Moved => "moved",
+        }
+    }
+}
+impl ReadBack for ScorecardListMoreToolsError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "moved" => Some(Self::Moved),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScorecardListRunsError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+}
+impl ErrorCode for ScorecardListRunsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+        }
+    }
+}
+impl ReadBack for ScorecardListRunsError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScorecardListMoreRunsError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    Moved,
+}
+impl ErrorCode for ScorecardListMoreRunsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::Moved => "moved",
+        }
+    }
+}
+impl ReadBack for ScorecardListMoreRunsError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "moved" => Some(Self::Moved),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScorecardListRulesError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+}
+impl ErrorCode for ScorecardListRulesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+        }
+    }
+}
+impl ReadBack for ScorecardListRulesError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScorecardListSteersError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    ProjectNotFound,
+}
+impl ErrorCode for ScorecardListSteersError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::ProjectNotFound => "project_not_found",
+        }
+    }
+}
+impl ReadBack for ScorecardListSteersError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "project_not_found" => Some(Self::ProjectNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScorecardListMoreSteersError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    ProjectNotFound,
+    Moved,
+}
+impl ErrorCode for ScorecardListMoreSteersError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::ProjectNotFound => "project_not_found",
+            Self::Moved => "moved",
+        }
+    }
+}
+impl ReadBack for ScorecardListMoreSteersError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "project_not_found" => Some(Self::ProjectNotFound),
+            "moved" => Some(Self::Moved),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScorecardSendSteersError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    SessionLimitReached,
+    SessionClosed,
+    SessionSetupChanged,
+    AuditUnavailable,
+    ContextNotRestored,
+    AgentNotConfigured,
+    AgentUnsupported,
+    AgentUnavailable,
+    AgentSignInRequired,
+    AgentStartupDeadline,
+    AgentExited(Option<nessa_product_values::shapes::SessionAgentExit>),
+    AgentOperationFailed,
+    SandboxUnavailable,
+    EnvironmentNotConfigured,
+    EnvironmentUnavailable,
+    ModelUnavailable,
+    ModelNotOfferedByProvider,
+    ApprovalModeUnavailable,
+    ApprovalModeUncertain,
+    ModelChangeUncertain,
+    SubmissionUnresolved,
+    ProjectNotFound,
+    PluginLimitReached,
+    Revoked,
+    OwnerRequired,
+    ProfileRequired,
+    ProfileNotUsable,
+    ModelAccountMissing,
+    DrivePolicyUnenforceable,
+    ApprovalModeNotApplied,
+    ModelChangeNotApplied,
+    TurnRunning,
+}
+impl ErrorCode for ScorecardSendSteersError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::SessionLimitReached => "session_limit_reached",
+            Self::SessionClosed => "session_closed",
+            Self::SessionSetupChanged => "session_setup_changed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ContextNotRestored => "context_not_restored",
+            Self::AgentNotConfigured => "agent_not_configured",
+            Self::AgentUnsupported => "agent_unsupported",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentStartupDeadline => "agent_startup_deadline",
+            Self::AgentExited(_) => "agent_exited",
+            Self::AgentOperationFailed => "agent_operation_failed",
+            Self::SandboxUnavailable => "sandbox_unavailable",
+            Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::EnvironmentUnavailable => "environment_unavailable",
+            Self::ModelUnavailable => "model_unavailable",
+            Self::ModelNotOfferedByProvider => "model_not_offered_by_provider",
+            Self::ApprovalModeUnavailable => "approval_mode_unavailable",
+            Self::ApprovalModeUncertain => "approval_mode_uncertain",
+            Self::ModelChangeUncertain => "model_change_uncertain",
+            Self::SubmissionUnresolved => "submission_unresolved",
+            Self::ProjectNotFound => "project_not_found",
+            Self::PluginLimitReached => "plugin_limit_reached",
+            Self::Revoked => "revoked",
+            Self::OwnerRequired => "owner_required",
+            Self::ProfileRequired => "profile_required",
+            Self::ProfileNotUsable => "profile_not_usable",
+            Self::ModelAccountMissing => "model_account_missing",
+            Self::DrivePolicyUnenforceable => "drive_policy_unenforceable",
+            Self::ApprovalModeNotApplied => "approval_mode_not_applied",
+            Self::ModelChangeNotApplied => "model_change_not_applied",
+            Self::TurnRunning => "turn_running",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AgentExited(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for ScorecardSendSteersError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "session_limit_reached" => Some(Self::SessionLimitReached),
+            "session_closed" => Some(Self::SessionClosed),
+            "session_setup_changed" => Some(Self::SessionSetupChanged),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "context_not_restored" => Some(Self::ContextNotRestored),
+            "agent_not_configured" => Some(Self::AgentNotConfigured),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "agent_unavailable" => Some(Self::AgentUnavailable),
+            "agent_sign_in_required" => Some(Self::AgentSignInRequired),
+            "agent_startup_deadline" => Some(Self::AgentStartupDeadline),
+            "agent_exited" => Some(Self::AgentExited(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "agent_operation_failed" => Some(Self::AgentOperationFailed),
+            "sandbox_unavailable" => Some(Self::SandboxUnavailable),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "environment_unavailable" => Some(Self::EnvironmentUnavailable),
+            "model_unavailable" => Some(Self::ModelUnavailable),
+            "model_not_offered_by_provider" => Some(Self::ModelNotOfferedByProvider),
+            "approval_mode_unavailable" => Some(Self::ApprovalModeUnavailable),
+            "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
+            "model_change_uncertain" => Some(Self::ModelChangeUncertain),
+            "submission_unresolved" => Some(Self::SubmissionUnresolved),
+            "project_not_found" => Some(Self::ProjectNotFound),
+            "plugin_limit_reached" => Some(Self::PluginLimitReached),
+            "revoked" => Some(Self::Revoked),
+            "owner_required" => Some(Self::OwnerRequired),
+            "profile_required" => Some(Self::ProfileRequired),
+            "profile_not_usable" => Some(Self::ProfileNotUsable),
+            "model_account_missing" => Some(Self::ModelAccountMissing),
+            "drive_policy_unenforceable" => Some(Self::DrivePolicyUnenforceable),
+            "approval_mode_not_applied" => Some(Self::ApprovalModeNotApplied),
+            "model_change_not_applied" => Some(Self::ModelChangeNotApplied),
+            "turn_running" => Some(Self::TurnRunning),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectsMarkSteersEvaluatedError {
+    ProjectNotFound,
+}
+impl ErrorCode for ProjectsMarkSteersEvaluatedError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProjectNotFound => "project_not_found",
+        }
+    }
+}
+impl ReadBack for ProjectsMarkSteersEvaluatedError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "project_not_found" => Some(Self::ProjectNotFound),
+            _ => None,
+        }
+    }
+}
 pub struct SessionsCreate;
 impl Method for SessionsCreate {
     const NAME: &'static str = names::SESSIONS_CREATE;
@@ -5559,4 +6033,114 @@ impl Method for SessionsSetProfile {
     type Params = shapes::SessionsSetProfileParams;
     type Answer = nessa_product_values::shapes::SessionMutationResult;
     type Error = SessionsSetProfileError;
+}
+pub struct ScorecardGetOverview;
+impl Method for ScorecardGetOverview {
+    const NAME: &'static str = names::SCORECARD_GET_OVERVIEW;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ScorecardGetOverviewParams;
+    type Answer = shapes::ScorecardOverview;
+    type Error = ScorecardGetOverviewError;
+}
+pub struct ScorecardListTools;
+impl Method for ScorecardListTools {
+    const NAME: &'static str = names::SCORECARD_LIST_TOOLS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ScorecardListToolsParams;
+    type Answer = shapes::ScorecardListToolsResult;
+    type Error = ScorecardListToolsError;
+}
+pub struct ScorecardListMoreTools;
+impl Method for ScorecardListMoreTools {
+    const NAME: &'static str = names::SCORECARD_LIST_MORE_TOOLS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ScorecardListMoreToolsParams;
+    type Answer = shapes::ScorecardListMoreToolsResult;
+    type Error = ScorecardListMoreToolsError;
+}
+pub struct ScorecardListRuns;
+impl Method for ScorecardListRuns {
+    const NAME: &'static str = names::SCORECARD_LIST_RUNS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ScorecardListRunsParams;
+    type Answer = shapes::ScorecardListRunsResult;
+    type Error = ScorecardListRunsError;
+}
+pub struct ScorecardListMoreRuns;
+impl Method for ScorecardListMoreRuns {
+    const NAME: &'static str = names::SCORECARD_LIST_MORE_RUNS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ScorecardListMoreRunsParams;
+    type Answer = shapes::ScorecardListMoreRunsResult;
+    type Error = ScorecardListMoreRunsError;
+}
+pub struct ScorecardListRules;
+impl Method for ScorecardListRules {
+    const NAME: &'static str = names::SCORECARD_LIST_RULES;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ScorecardListRulesParams;
+    type Answer = shapes::ScorecardListRulesResult;
+    type Error = ScorecardListRulesError;
+}
+pub struct ScorecardListSteers;
+impl Method for ScorecardListSteers {
+    const NAME: &'static str = names::SCORECARD_LIST_STEERS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ScorecardListSteersParams;
+    type Answer = shapes::ScorecardListSteersResult;
+    type Error = ScorecardListSteersError;
+}
+pub struct ScorecardListMoreSteers;
+impl Method for ScorecardListMoreSteers {
+    const NAME: &'static str = names::SCORECARD_LIST_MORE_STEERS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ScorecardListMoreSteersParams;
+    type Answer = shapes::ScorecardListMoreSteersResult;
+    type Error = ScorecardListMoreSteersError;
+}
+pub struct ScorecardSendSteers;
+impl Method for ScorecardSendSteers {
+    const NAME: &'static str = names::SCORECARD_SEND_STEERS;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
+    type Params = shapes::ScorecardSendSteersParams;
+    type Answer = shapes::ScorecardSendSteersResult;
+    type Error = ScorecardSendSteersError;
+}
+pub struct ProjectsMarkSteersEvaluated;
+impl Method for ProjectsMarkSteersEvaluated {
+    const NAME: &'static str = names::PROJECTS_MARK_STEERS_EVALUATED;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProjectsMarkSteersEvaluatedParams;
+    type Answer = shapes::ProjectsMarkSteersEvaluatedResult;
+    type Error = ProjectsMarkSteersEvaluatedError;
 }

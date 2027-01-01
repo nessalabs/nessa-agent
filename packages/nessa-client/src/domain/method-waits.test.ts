@@ -49,6 +49,7 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
     "sessions.setApprovalMode": 363_000 + travelMs,
     "sessions.setModel": 363_000 + travelMs,
     "sessions.setAgent": 363_000 + travelMs,
+    "scorecard.sendSteers": 363_000 + travelMs,
     "projects.create": 90_000 + travelMs,
     "projects.packFolder": 120_000 + travelMs,
     "projects.writeFolderPack": 120_000 + travelMs,

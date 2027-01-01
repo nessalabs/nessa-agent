@@ -29,7 +29,7 @@
 #![deny(missing_docs)]
 
 use nessa_agent_domain::agent_execution::tools::{
-    McpCallArguments, ToolCallId, ToolCallUpdate, ToolContent, ToolStatus,
+    McpCallArguments, ToolCallId, ToolCallUpdate, ToolContent, ToolOutcomeClass, ToolStatus,
 };
 use std::{
     collections::VecDeque,
@@ -60,6 +60,8 @@ pub struct ForwardedResults {
 struct Kept {
     results: VecDeque<Forwarded>,
     arguments: VecDeque<ForwardedArguments>,
+    outcomes: VecDeque<ForwardedOutcome>,
+    unkeyed_outcomes: VecDeque<UnkeyedOutcome>,
 }
 
 /// One forwarded result: the call it answered, the server that answered it,
@@ -78,6 +80,20 @@ struct ForwardedArguments {
     arguments: McpCallArguments,
 }
 
+/// One forwarded call's classified outcome when the harness supplied a call id.
+struct ForwardedOutcome {
+    call: ToolCallId,
+    server: Box<str>,
+    outcome: ToolOutcomeClass,
+}
+
+/// One forwarded call's classified outcome for a harness that omits a call id.
+struct UnkeyedOutcome {
+    server: Box<str>,
+    tool: Box<str>,
+    outcome: ToolOutcomeClass,
+}
+
 impl ForwardedResults {
     /// An empty store, for a new grant.
     #[doc(hidden)]
@@ -86,6 +102,8 @@ impl ForwardedResults {
             kept: Arc::new(Mutex::new(Kept {
                 results: VecDeque::new(),
                 arguments: VecDeque::new(),
+                outcomes: VecDeque::new(),
+                unkeyed_outcomes: VecDeque::new(),
             })),
         }
     }
@@ -124,6 +142,40 @@ impl ForwardedResults {
         });
     }
 
+    /// Record the classified outcome of one MCP `tools/call` forwarded to `server`.
+    /// When the harness supplied `call`, correlation uses `(call, server)`;
+    /// otherwise correlation uses `(server, tool)` in arrival order within the turn.
+    #[doc(hidden)]
+    pub fn record_outcome(
+        &self,
+        call: Option<ToolCallId>,
+        server: &str,
+        tool: &str,
+        outcome: ToolOutcomeClass,
+    ) {
+        let mut kept = self.kept.lock().expect("forwarded results");
+        if let Some(call) = call {
+            kept.outcomes.retain(|kept| kept.call != call);
+            if kept.outcomes.len() == MAX_FORWARDED_RESULTS {
+                kept.outcomes.pop_front();
+            }
+            kept.outcomes.push_back(ForwardedOutcome {
+                call,
+                server: server.into(),
+                outcome,
+            });
+        } else if !tool.is_empty() {
+            if kept.unkeyed_outcomes.len() == MAX_FORWARDED_RESULTS {
+                kept.unkeyed_outcomes.pop_front();
+            }
+            kept.unkeyed_outcomes.push_back(UnkeyedOutcome {
+                server: server.into(),
+                tool: tool.into(),
+                outcome,
+            });
+        }
+    }
+
     /// The result forwarded for the tool call the harness reports as
     /// `tool_call` to `server`, taken: a second take of the same id finds
     /// nothing, and one kept from another server is not this call's and
@@ -151,18 +203,36 @@ impl ForwardedResults {
         kept.arguments.remove(index).map(|item| item.arguments)
     }
 
-    /// Drop arguments no update has taken. The next execution of this grant
-    /// must not be told them: its running update can arrive before its own
-    /// `tools/call`, and `tool-input` is sent at most once, so the previous
-    /// execution's arguments would stick. Results stay; a cancelled call's
-    /// result was already dropped when the call was cancelled.
+    /// Take the classified outcome forwarded for `tool_call` on `server` and `tool`.
+    #[doc(hidden)]
+    pub fn take_outcome(
+        &self,
+        tool_call: &ToolCallId,
+        server: &str,
+        tool: &str,
+    ) -> Option<ToolOutcomeClass> {
+        let mut kept = self.kept.lock().expect("forwarded results");
+        if let Some(index) = kept
+            .outcomes
+            .iter()
+            .position(|item| item.call == *tool_call && *item.server == *server)
+        {
+            return kept.outcomes.remove(index).map(|item| item.outcome);
+        }
+        let index = kept
+            .unkeyed_outcomes
+            .iter()
+            .position(|item| *item.server == *server && *item.tool == *tool)?;
+        kept.unkeyed_outcomes.remove(index).map(|item| item.outcome)
+    }
+
+    /// Drop arguments and unkeyed outcomes no update has taken. The next
+    /// execution of this grant must not inherit them from an ended turn.
     #[doc(hidden)]
     pub fn discard_arguments(&self) {
-        self.kept
-            .lock()
-            .expect("forwarded results")
-            .arguments
-            .clear();
+        let mut kept = self.kept.lock().expect("forwarded results");
+        kept.arguments.clear();
+        kept.unkeyed_outcomes.clear();
     }
 
     /// How many results are kept now.
@@ -244,6 +314,25 @@ pub fn attach_arguments(
         return update;
     };
     update.with_mcp_arguments(arguments)
+}
+
+/// `update`, carrying the classified MCP outcome its stand-in observed when
+/// `update` is a terminal (`Completed` or `Failed`) update for an MCP tool.
+pub fn attach_outcome(
+    update: ToolCallUpdate,
+    forwarded: Option<&ForwardedResults>,
+) -> ToolCallUpdate {
+    let terminal = matches!(
+        update.status(),
+        Some(ToolStatus::Completed | ToolStatus::Failed)
+    );
+    let (Some(forwarded), true, Some(tool)) = (forwarded, terminal, update.mcp_tool()) else {
+        return update;
+    };
+    let Some(outcome) = forwarded.take_outcome(update.id(), tool.server(), tool.tool()) else {
+        return update;
+    };
+    update.with_outcome_class(outcome)
 }
 
 #[cfg(test)]
