@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { sendText, stopTurnOf } from "../../src/client-steps.ts"
+import { gateway, mock, nessaClient, story, waitFor } from "../../src/index.ts"
 import { artifactsNamed } from "../artifacts.ts"
 import { INVESTIGATION, claim, openInvestigation } from "../investigation.ts"
 import { showInvestigation } from "../steps/artifacts.ts"
@@ -14,16 +15,18 @@ export default story(
   async (parts) => {
     const { abort } = parts
     const { client, window, page, chat, shown, asks } = await openInvestigation(parts)
-    await waitFor(
-      () =>
-        page
-          .locator("[data-investigation-now]")
-          .textContent()
-          .catch(() => null),
-      (now) => now === "Now: the log of the last run",
-      abort,
-      "the page to say what the agent looks at now",
-    )
+    const says = (state: string, now: string) =>
+      waitFor(
+        () =>
+          shown
+            .locator("header")
+            .innerText()
+            .catch(() => ""),
+        (words) => words.startsWith(state) && words.trimEnd().endsWith(now),
+        abort,
+        `the page to say "${state}" and "${now}"`,
+      )
+    await says("Not finished", "Last looked at: the log of the last run")
     const first = page.locator('[data-claim="empty"]')
     await first.getByRole("button").first().click()
     await waitFor(
@@ -41,6 +44,23 @@ export default story(
     assert.equal(made.length, 1)
     const artifactId = made[0]?.artifactId
     assert.ok(artifactId)
+    const agent = parts.world.agent("codex")
+    await agent.queueTurn({
+      steps: [
+        showInvestigation({ artifactId, now: "what changed before it" }),
+        { do: "wait-cancel" },
+      ],
+    })
+    await sendText(client, chat, "keep looking")
+    await says("Looking", "Now: what changed before it")
+    const { executionTargets } = await nessaClient()
+    const view = await client.sessions.get({ sessionId: chat })
+    const running = view.messages.find((each) => each.userText === "keep looking")
+    const target = executionTargets(view).find((each) => each.turnId === running?.turnId)
+    assert.ok(target, "the turn can be stopped")
+    await stopTurnOf(client, target)
+    await says("Not finished", "Last looked at: what changed before it")
+
     const said = await asks(
       "what is the cause?",
       [
@@ -87,7 +107,7 @@ export default story(
         .evaluateAll((all) => all.map((each) => each.getAttribute("data-claim"))),
       ["empty", "cause"],
     )
-    assert.equal((await artifactsNamed(client, chat, INVESTIGATION))[0]?.version, 3)
+    assert.equal((await artifactsNamed(client, chat, INVESTIGATION))[0]?.version, 4)
 
     assert.deepEqual(window.errors(), [])
   },

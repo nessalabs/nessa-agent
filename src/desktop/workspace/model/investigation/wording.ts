@@ -10,73 +10,98 @@ import type {
 
 export interface ChainLine {
   readonly claim: Claim
-  readonly link?: string
+  readonly links: readonly string[]
   readonly isGuess: boolean
 }
 
-export interface Chain {
-  readonly lines: readonly ChainLine[]
+export interface Chains {
+  readonly chains: readonly (readonly ChainLine[])[]
   readonly apart: readonly Claim[]
 }
 
-export function chainOf(claims: readonly Claim[]): Chain {
+interface Met {
+  readonly claim: Claim
+  readonly of?: Claim
+}
+
+export function chainsOf(claims: readonly Claim[]): Chains {
   const byId = new Map(claims.map((claim) => [claim.id, claim]))
   const causes = new Set(claims.flatMap((claim) => claim.becauseOf))
-  const first = claims.find(
-    (claim) => !causes.has(claim.id) && claim.becauseOf.length > 0,
-  )
-  if (!first) return { lines: [], apart: claims }
-  const met: { readonly claim: Claim; readonly of?: Claim }[] = []
   const seen = new Set<string>()
-  const waiting: { readonly claim: Claim; readonly of?: Claim }[] = [{ claim: first }]
-  while (waiting.length > 0) {
-    const next = waiting.pop()
-    if (!next || seen.has(next.claim.id)) continue
-    seen.add(next.claim.id)
-    met.push(next)
-    for (const id of [...next.claim.becauseOf].reverse()) {
-      const cause = byId.get(id)
-      if (cause) waiting.push({ claim: cause, of: next.claim })
-    }
-  }
-  return {
-    lines: met.map(({ claim, of }, index) => {
-      const after = met[index + 1]
-      if (!after) return { claim, isGuess: false }
-      if (after.of === claim)
-        return { claim, ...linkWords(claim), isGuess: claim.tie === "guess" }
-      const link =
-        after.of === of
-          ? "Together with:"
-          : `Another reason for “${after.of?.say ?? claim.say}”:`
-      return { claim, link, isGuess: after.of?.tie === "guess" }
-    }),
-    apart: claims.filter((claim) => !seen.has(claim.id)),
-  }
+  const chains = claims
+    .filter((claim) => !causes.has(claim.id) && claim.becauseOf.length > 0)
+    .map((first) => {
+      const met: Met[] = []
+      const waiting: Met[] = [{ claim: first }]
+      for (let next = waiting.pop(); next; next = waiting.pop()) {
+        if (seen.has(next.claim.id)) continue
+        seen.add(next.claim.id)
+        met.push(next)
+        for (const id of [...next.claim.becauseOf].reverse()) {
+          const cause = byId.get(id)
+          if (cause) waiting.push({ claim: cause, of: next.claim })
+        }
+      }
+      return linesOf(met, byId)
+    })
+  return { chains, apart: claims.filter((claim) => !seen.has(claim.id)) }
 }
 
-function linkWords(claim: Claim): { readonly link?: string } {
+function linesOf(met: readonly Met[], byId: ReadonlyMap<string, Claim>): ChainLine[] {
+  const drawnUnder = new Map(met.map(({ claim, of }) => [claim.id, of]))
+  return met.map(({ claim, of }, index) => {
+    const after = met[index + 1]
+    const elsewhere = claim.becauseOf
+      .filter((id) => drawnUnder.get(id) !== claim)
+      .flatMap((id) => byId.get(id) ?? [])
+    const links = [
+      ...(claim.becauseOf.length > 0 ? linkWords(claim) : []),
+      ...(elsewhere.length > 0
+        ? [`It comes from ${elsewhere.map(({ say }) => `“${say}”`).join(" and ")}`]
+        : []),
+      ...(!after || after.of === claim
+        ? []
+        : after.of === of
+          ? ["Together with:"]
+          : [`Another reason for “${after.of?.say ?? claim.say}”:`]),
+    ]
+    return { claim, links, isGuess: after?.of?.tie === "guess" }
+  })
+}
+
+function linkWords(claim: Claim): readonly string[] {
   const before =
     claim.tie === "guess" ? "A guess" : claim.tie === "tested" ? "Tested" : undefined
-  if (claim.tieNote)
-    return { link: before ? `${before}: ${claim.tieNote}` : claim.tieNote }
-  return before ? { link: before } : {}
+  if (claim.tieNote) return [before ? `${before}: ${claim.tieNote}` : claim.tieNote]
+  return before ? [before] : []
 }
 
-export function stateWords({ state, tried, since }: Investigation): string {
-  const tested = tried?.held === true
+export function stateWords(
+  { state, tried, since }: Investigation,
+  isRunning: boolean,
+): string {
+  if (state === "looking") return isRunning ? "Looking" : "Not finished"
+  const test = !tried
+    ? "not tested"
+    : tried.held
+      ? "and the test held"
+      : "but the test did not hold"
   const said = {
-    looking: "Looking",
-    found: tested ? "Found, and tested" : "Found",
-    likely: tested
-      ? "Likely, and the test held"
-      : tried
-        ? "Likely, but the test did not hold"
-        : "Likely, but not tested",
-    several: tested ? "More than one cause, and tested" : "More than one cause",
+    found: tried?.held ? "Found, and tested" : `Found, ${test}`,
+    likely: `Likely, ${test}`,
+    several: `More than one cause, ${test}`,
     not_found: "No cause found yet",
   }[state]
-  return since ? `${said}. Since ${since}` : said
+  return since ? `${said}. Happening since ${since}` : said
+}
+
+export function nowWords({ now }: Investigation, isRunning: boolean): string {
+  if (!now) return ""
+  return isRunning ? `Now: ${now}` : `Last looked at: ${now}`
+}
+
+export function isLookedUp({ evidence }: Claim): boolean {
+  return evidence.some((one) => one.lookedUp !== undefined)
 }
 
 export function headline(investigation: Investigation): string {
@@ -138,12 +163,12 @@ export function secondLookWords({ secondLook }: Investigation): string {
   if (!secondLook) return "No second agent has tried to prove this wrong."
   const { corrections } = secondLook
   return corrections.length === 0
-    ? "A second agent tried to prove this wrong, and could not"
-    : `A second agent tried to prove this wrong, and corrected ${many(corrections.length, "thing")}`
+    ? "The agent says a second agent tried to prove this wrong, and could not"
+    : `The agent says a second agent tried to prove this wrong, and corrected ${many(corrections.length, "thing")}`
 }
 
 export function withAsked(written: string, step: string): string {
   const before = written.trimEnd()
-  if (before.includes(step)) return written
+  if (before.split(/\n{2,}/).includes(step)) return written
   return before === "" ? step : `${before}\n\n${step}`
 }

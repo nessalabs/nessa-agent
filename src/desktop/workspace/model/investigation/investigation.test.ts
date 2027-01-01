@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest"
 import whole from "../../../../../crates/nessa-chat-artifacts/tests/fixtures/investigation.json"
-import { investigationLimits, readInvestigation, type Claim } from "./investigation"
+import shared from "../../../../../crates/nessa-chat-artifacts/tests/fixtures/investigation-limits.json"
 import {
-  chainOf,
+  investigationFormat,
+  investigationLimits,
+  readInvestigation,
+  type Claim,
+} from "./investigation"
+import {
+  chainsOf,
   evidenceWords,
   headline,
+  isLookedUp,
+  nowWords,
   secondLookWords,
   stateWords,
   withAsked,
@@ -48,12 +56,20 @@ describe("reading an investigation", () => {
       evidence({ kind: "other", text: "a" }),
       evidence({ kind: "quote", text: "a", lookedUp: { lines: -1 } }),
       { ...whole, tried: { say: "a", held: "yes" } },
+      { ...whole, answer: "é".repeat(investigationLimits.line + 1) },
+      { ...whole, summary: "a".repeat(investigationLimits.text + 1) },
     ]
     expect(broken.filter((each) => read(each) !== undefined)).toEqual([])
     expect(readInvestigation("{")).toBeUndefined()
     const padded = JSON.stringify(whole) + " ".repeat(investigationLimits.bytes)
     expect(readInvestigation(padded)).toBeUndefined()
   })
+})
+
+it("[INVESTIGATE-005|test|the-window-keeps-the-same-limits] shares them with the gateway", () => {
+  expect({ format: investigationFormat, ...investigationLimits }).toEqual(shared)
+  const longest = "🐈".repeat(investigationLimits.line)
+  expect(read({ ...whole, answer: longest })?.answer).toBe(longest)
 })
 
 const claim = (
@@ -83,20 +99,34 @@ describe("saying what it holds", () => {
         ["likely", undefined],
         ["likely", failed],
         ["several", undefined],
+        ["several", failed],
         ["several", held],
         ["not_found", undefined],
       ] as const
-    ).map(([state, tried]) => stateWords({ ...rest, state, ...(tried ? { tried } : {}) }))
+    ).map(([state, tried]) =>
+      stateWords({ ...rest, state, ...(tried ? { tried } : {}) }, true),
+    )
     expect(said).toEqual([
       "Looking",
-      "Found",
+      "Found, not tested",
       "Found, and tested",
-      "Likely, but not tested",
+      "Likely, not tested",
       "Likely, but the test did not hold",
-      "More than one cause",
-      "More than one cause, and tested",
+      "More than one cause, not tested",
+      "More than one cause, but the test did not hold",
+      "More than one cause, and the test held",
       "No cause found yet",
     ])
+    const looking = { ...rest, state: "looking", now: "the logs" } as const
+    expect(stateWords(looking, false)).toBe("Not finished")
+    expect(nowWords(looking, true)).toBe("Now: the logs")
+    expect(nowWords(looking, false)).toBe("Last looked at: the logs")
+    expect(stateWords({ ...rest, state: "not_found", since: "06:36" }, true)).toBe(
+      "No cause found yet. Happening since 06:36",
+    )
+    expect(base.claims.map(isLookedUp)).toEqual(
+      whole.claims.map(({ evidence }) => evidence.some((one) => "lookedUp" in one)),
+    )
     expect(headline({ ...rest, state: "looking" })).toBe(rest.question)
     expect(headline({ ...rest, state: "not_found" })).toBe("Nobody knows why yet")
     expect(headline({ ...rest, state: "found", answer: "It." })).toBe("It.")
@@ -117,37 +147,78 @@ describe("saying what it holds", () => {
   })
 
   it("[INVESTIGATE-006|test|chain-from-what-was-seen-to-its-causes] orders the claims", () => {
-    const chain = chainOf([
+    const { chains, apart } = chainsOf([
       claim("cause", []),
       claim("seen", ["middle", "other"], { tie: "guess", tieNote: "same minute" }),
       claim("middle", ["cause"], { tie: "tested" }),
-      claim("other", []),
+      claim("other", ["cause"], { tie: "guess" }),
       claim("aside", []),
+      claim("second", ["third"], { tie: "guess" }),
+      claim("third", []),
     ])
     expect(
-      chain.lines.map(({ claim, link, isGuess }) => [claim.id, link, isGuess]),
+      chains.map((lines) =>
+        lines.map(({ claim, links, isGuess }) => [claim.id, links, isGuess]),
+      ),
     ).toEqual([
-      ["seen", "A guess: same minute", true],
-      ["middle", "Tested", false],
-      ["cause", "Another reason for “seen”:", true],
-      ["other", undefined, false],
+      [
+        ["seen", ["A guess: same minute"], true],
+        ["middle", ["Tested"], false],
+        ["cause", ["Another reason for “seen”:"], true],
+        ["other", ["A guess", "It comes from “cause”"], false],
+      ],
+      [
+        ["second", ["A guess"], true],
+        ["third", [], false],
+      ],
     ])
-    expect(chain.apart.map((each) => each.id)).toEqual(["aside"])
-    expect(chainOf([claim("a"), claim("b")])).toMatchObject({
-      lines: [],
+    expect(apart.map((each) => each.id)).toEqual(["aside"])
+    expect(chainsOf([claim("a"), claim("b")])).toMatchObject({
+      chains: [],
       apart: [{ id: "a" }, { id: "b" }],
     })
-    const loop = chainOf([
-      claim("top", ["a"]),
-      claim("a", ["b"]),
-      claim("b", ["a", "gone"]),
-    ])
-    expect(loop.lines.map((each) => each.claim.id)).toEqual(["top", "a", "b"])
+  })
+
+  it("[INVESTIGATE-006|test|every-link-of-every-graph-is-drawn] draws each claim once and each cause", () => {
+    const names = ["a", "b", "c", "d"]
+    const pairs = names.flatMap((of, at) => names.slice(at + 1).map((to) => [of, to]))
+    for (let bits = 0; bits < 2 ** pairs.length; bits += 1) {
+      const linked = pairs.filter((_, at) => bits & (1 << at))
+      const claims = names.map((name) =>
+        claim(
+          name,
+          linked.filter(([of]) => of === name).map(([, to]) => to ?? ""),
+          { tie: "guess" },
+        ),
+      )
+      const { chains, apart } = chainsOf(claims)
+      const drawn = [...chains.flat().map((each) => each.claim), ...apart]
+      expect(drawn.map(({ id }) => id).sort()).toEqual(names)
+      for (const lines of chains)
+        for (const [index, { claim: each, links }] of lines.entries()) {
+          if (each.becauseOf.length === 0) continue
+          expect(links[0]).toBe("A guess")
+          const words = links.join(" ")
+          const below = lines
+            .slice(index + 1)
+            .filter(
+              (_, at) =>
+                at === 0 ||
+                lines[index + at]?.links.some((link) =>
+                  ["Together with:", `Another reason for “${each.id}”:`].includes(link),
+                ),
+            )
+            .map(({ claim }) => claim.id)
+          for (const cause of each.becauseOf)
+            expect(words.includes(`“${cause}”`) || below.includes(cause)).toBe(true)
+        }
+    }
   })
 
   it("keeps what was already written when a step is asked for", () => {
     expect(withAsked("", "Do it")).toBe("Do it")
     expect(withAsked("First this \n", "Do it")).toBe("First this\n\nDo it")
     expect(withAsked("First this\n\nDo it", "Do it")).toBe("First this\n\nDo it")
+    expect(withAsked("Do it twice", "Do it")).toBe("Do it twice\n\nDo it")
   })
 })

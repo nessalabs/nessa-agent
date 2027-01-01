@@ -1,4 +1,4 @@
-import { type Feature, type PlayContext, type State } from "@nessalabs/lightbox"
+import { type Feature, type State } from "@nessalabs/lightbox"
 import { useState } from "react"
 import {
   readInvestigation,
@@ -12,7 +12,7 @@ export default {
   title: "Artifacts/Investigation",
   about:
     "An investigation: what the agent looks at now, its answer, and the chain from what was seen down to its causes, where every line opens to its evidence.",
-  widths: [1100, 640],
+  widths: [1100, 640, 400],
 } satisfies Feature
 
 const found: Investigation = (() => {
@@ -115,20 +115,20 @@ function Frame({ children }: { children: React.ReactNode }) {
 function view(
   investigation: Investigation,
   initial: readonly string[] = [],
-  play?: (context: PlayContext) => Promise<void>,
+  isRunning = false,
 ): State {
   return {
     render: () => (
       <Frame>
         <InvestigationView
           investigation={investigation}
+          isRunning={isRunning}
           initial={initial}
           onOpenLink={nothing}
           onAsk={nothing}
         />
       </Frame>
     ),
-    ...(play ? { play } : {}),
   }
 }
 
@@ -141,15 +141,16 @@ export const EverythingOpen = view(found, [
   "improve",
   "second look",
 ])
-export const Started = view(started)
-export const Looking = view(looking)
+export const Started = view(started, [], true)
+export const Looking = view(looking, [], true)
+export const LeftUnfinished = view(looking)
 export const Likely = view(likely, ["claim refused"])
-export const NotFound = view(notFound, ["idea 0"])
+export const NotFound = view(notFound, ["idea A change made one field required"])
 
 export const Unreadable: State = {
   render: () => (
     <Frame>
-      <InvestigationArtifact text="{}" onOpenLink={nothing} />
+      <InvestigationArtifact text="{}" isRunning={false} onOpenLink={nothing} />
     </Frame>
   ),
 }
@@ -161,7 +162,7 @@ function NextVersion() {
       <button type="button" data-next-version="" onClick={() => setInvestigation(found)}>
         Next version
       </button>
-      <InvestigationView investigation={investigation} onOpenLink={nothing} />
+      <InvestigationView investigation={investigation} isRunning onOpenLink={nothing} />
     </Frame>
   )
 }

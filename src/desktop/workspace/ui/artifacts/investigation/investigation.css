@@ -59,7 +59,7 @@
 
 .investigation h2 {
   margin-top: 32px;
-  font-size: var(--desktop-text-body);
+  font-size: var(--desktop-text-read);
   font-weight: 600;
 }
 
@@ -76,7 +76,7 @@
 
 .investigation-page .investigation-fix {
   margin-top: 16px;
-  padding: 10px 14px;
+  padding: 10px 16px;
   border-radius: 12px;
   background: var(--investigation-fill);
   font-size: var(--desktop-text-body);
@@ -185,8 +185,19 @@
   height: 16px;
   place-items: center;
   border-radius: 50%;
+}
+
+.investigation-dot[data-looked-up] {
   background: var(--foreground);
   color: var(--background);
+}
+
+.investigation-dot:not([data-looked-up])::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--desktop-muted);
+  content: "";
 }
 
 .investigation-dot svg {
@@ -212,6 +223,18 @@
   padding: 0 10px 8px;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
+}
+
+.investigation-tie > span {
+  display: block;
+}
+
+.investigation-line-head:focus-visible,
+.investigation-quiet:focus-visible,
+.investigation-source:focus-visible,
+.investigation-cell:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 1px;
 }
 
 .investigation-line-head {
@@ -251,7 +274,7 @@
   width: 16px;
   height: 16px;
   flex: none;
-  margin-top: 3px;
+  margin-top: calc((1.5em - 16px) / 2);
   color: var(--desktop-muted);
   transition: transform var(--nessa-motion-duration-normal)
     var(--nessa-motion-easing-standard);
@@ -268,10 +291,12 @@
 .investigation-line-body .investigation-fix {
   margin-top: 0;
   margin-bottom: 10px;
+  padding-inline: 12px;
 }
 
 .investigation-evidence {
   margin-top: 12px;
+  color: var(--foreground);
   font-size: var(--desktop-text-body);
 }
 
@@ -397,6 +422,12 @@
   flex: 1;
 }
 
+.investigation-next > button {
+  flex: none;
+  font-size: var(--desktop-text-body);
+  font-weight: 500;
+}
+
 .investigation-page .investigation-next h2 {
   margin: 0 0 2px;
   color: var(--desktop-muted);
@@ -412,7 +443,7 @@
 }
 
 .investigation-more {
-  margin: 24px -10px 0;
+  margin: 24px 0 0 -10px;
 }
 
 .investigation-more .investigation-line-head {
@@ -428,6 +459,12 @@
   padding: 8px 10px;
 }
 
+@container investigation (max-width: 720px) {
+  .investigation-line-note {
+    display: none;
+  }
+}
+
 @container investigation (max-width: 560px) {
   .investigation-page {
     padding: 18px 16px 48px;
@@ -441,18 +478,6 @@
 
   .investigation-cells {
     gap: 2px;
-  }
-
-  .investigation-line-head {
-    flex-wrap: wrap;
-  }
-
-  .investigation-line-say {
-    flex-basis: calc(100% - 28px);
-  }
-
-  .investigation-line-note {
-    order: 1;
   }
 
   .investigation-next {

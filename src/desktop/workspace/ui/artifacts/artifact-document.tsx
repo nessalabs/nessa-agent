@@ -276,6 +276,10 @@ export function ArtifactDocument({
   )
   const askInChat = useAskInChat(sessionId)
   const { sessionId: madeIn } = key
+  const isRunning = useWorkspaceSelector((state) => {
+    const session = madeIn ? selectSession(state, madeIn) : undefined
+    return session !== undefined && session.status !== "idle"
+  })
   const chatTitle = useWorkspaceSelector(
     (state) => (madeIn ? selectSession(state, madeIn) : undefined)?.title,
   )
@@ -883,6 +887,7 @@ export function ArtifactDocument({
           text={shownText}
           onOpenLink={openLink}
           onAsk={isListed ? askInChat : undefined}
+          isRunning={isRunning}
         />
       ) : kind === "page" ? (
         <HtmlPage

@@ -82,6 +82,11 @@ fn spec_investigate_001_every_rule_is_refused_by_name() {
             "claims.a.evidence.0.path",
         ),
         (
+            evidence(json!({"kind": "quote", "text": "a\nb"})),
+            "one_line_only",
+            "claims.a.evidence.0.text",
+        ),
+        (
             evidence(json!({"kind": "said", "text": "a", "path": "b"})),
             "path_only_for_quotes",
             "claims.a.evidence.0.path",
@@ -208,7 +213,7 @@ fn spec_investigate_003_an_update_keeps_the_rest() {
 }
 
 #[test]
-fn spec_investigate_003_evidence_outlives_its_file() {
+fn evidence_given_again_is_looked_up_again() {
     let before = Investigation::read(WHOLE.as_bytes()).unwrap();
     let again = |path: &str, text: &str| {
         let update = json!({"claims": [{
@@ -218,15 +223,74 @@ fn spec_investigate_003_evidence_outlives_its_file() {
         }]});
         let folder = Path::new("/work");
         let after = before.clone().with(given(update), Some(folder)).unwrap();
-        after.claims[0].evidence[0].clone()
+        let mut one = after.claims[0].evidence[0].clone();
+        assert!(one.is_waiting(), "{path}");
+        one.keep_what_was_found().then_some(one.looked_up).flatten()
     };
     for path in ["logs/run.log", "./logs/run.log", "/work/logs/run.log"] {
         let kept = again(path, "missing ownBranches");
-        assert_eq!(kept.looked_up, before.claims[0].evidence[0].looked_up);
-        assert!(!kept.is_waiting(), "{path}");
+        assert_eq!(kept, before.claims[0].evidence[0].looked_up);
     }
-    assert!(again("logs/other.log", "missing ownBranches").is_waiting());
-    assert!(again("logs/run.log", "missing").is_waiting());
+    assert_eq!(again("logs/other.log", "missing ownBranches"), None);
+    assert_eq!(again("logs/run.log", "missing"), None);
+}
+
+#[test]
+fn spec_investigate_003_what_was_tried_goes_with_what_was_said() {
+    let before = Investigation::read(WHOLE.as_bytes()).unwrap();
+    let looked = |after: &Investigation| (after.tried.is_some(), after.second_look.is_some());
+    assert_eq!(looked(&before), (true, true));
+    let after = |update: Value| before.clone().with(given(update), None).unwrap();
+    let changed = after(json!({"claims": [claim("c2", &[])]}));
+    assert_eq!(looked(&changed), (false, false));
+    let given_again = after(json!({
+        "claims": [claim("c2", &[])],
+        "tried": {"say": "It passes now.", "held": true},
+    }));
+    assert_eq!(looked(&given_again), (true, false));
+    let improved = after(json!({"improve": [], "ideas": []}));
+    assert_eq!(looked(&improved), (true, true));
+}
+
+#[test]
+fn what_the_window_reads_as_blank_is_refused() {
+    assert_eq!(
+        refusal(started(), json!({"question": "\u{feff} "})),
+        Some(("empty_text", "question".into()))
+    );
+    let link = json!({"history": {"title": "a", "rows": [{"name": "a", "cells": [
+        {"went": "ok", "label": "a", "url": "https://a\u{feff}b"},
+    ]}]}});
+    assert_eq!(
+        refusal(started(), link),
+        Some(("web_links_only", "history.rows.0.cells.0.url".into()))
+    );
+}
+
+#[test]
+fn spec_investigate_005_the_window_keeps_the_same_limits() {
+    let shared: Value =
+        serde_json::from_str(include_str!("../fixtures/investigation-limits.json")).unwrap();
+    assert_eq!(
+        shared,
+        json!({
+            "format": INVESTIGATION_FORMAT,
+            "bytes": MAX_INVESTIGATION_BYTES,
+            "claims": MAX_CLAIMS,
+            "evidence": MAX_EVIDENCE,
+            "items": MAX_ITEMS,
+            "rows": MAX_ROWS,
+            "cells": MAX_CELLS,
+            "line": MAX_LINE,
+            "text": MAX_TEXT,
+            "quote": MAX_QUOTE,
+            "label": MAX_LABEL,
+            "claimId": MAX_CLAIM_ID,
+            "path": MAX_PATH,
+            "url": MAX_URL,
+            "linesAround": nessa_artifacts::domain::investigation::LINES_AROUND,
+        })
+    );
 }
 
 #[test]
@@ -243,8 +307,10 @@ fn a_new_answer_has_not_been_tried_or_looked_at_again() {
         .with(given(json!({"answer": "Something else"})), None)
         .unwrap();
     assert_eq!((other.tried, other.second_look), (None, None));
+    assert_eq!((other.summary, other.next), (None, None));
     let looking = before
         .with(given(json!({"state": "looking", "now": "the code"})), None)
         .unwrap();
     assert_eq!((looking.answer, looking.tried), (None, None));
+    assert_eq!((looking.summary, looking.next), (None, None));
 }

@@ -13,7 +13,10 @@ use nessa_artifacts::{
     },
     domain::{Refusal, WholeWriter},
 };
-use nessa_chat_ports::{media_type_for, ChatFolder, ChatPortError, FileChunks, FolderFileRefusal};
+use nessa_chat_ports::{
+    artifact_kind, media_type_for, ArtifactKind, ChatFolder, ChatPortError, FileChunks,
+    FolderFileRefusal,
+};
 use nessa_docs::application::{NewText, Save};
 use sha2::{Digest, Sha256};
 use std::time::Duration;
@@ -255,6 +258,26 @@ impl ChatArtifacts {
         .map_err(|_| PublishFileError::Port(ChatPortError::InvalidInput))
     }
 
+    async fn is_no_investigation(
+        &self,
+        source: &ChatAgentSource,
+        name: &ArtifactName,
+    ) -> Result<(), PublishFileError> {
+        let linked = self
+            .linked(&source.conversation)
+            .await
+            .map_err(PublishFileError::of_port)?;
+        let is_one = linked.iter().any(|entry| {
+            let media_type = entry.artifact.newest.file.media_type();
+            &entry.artifact.name == name
+                && artifact_kind(media_type.as_str()) == ArtifactKind::Investigation
+        });
+        match is_one {
+            true => Err(PublishFileError::ReplaceRequired),
+            false => Ok(()),
+        }
+    }
+
     async fn published_before(
         &self,
         written: Written,
@@ -430,6 +453,7 @@ impl ChatArtifacts {
                     None => ArtifactName::new(file.name.clone())
                         .map_err(|_| PublishFileError::InvalidName)?,
                 };
+                self.is_no_investigation(&source, &name).await?;
                 (name, None, VersionAsk::Publish)
             }
             Some(over) => {

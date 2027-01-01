@@ -65,6 +65,7 @@ export const inventory: Inventory = {
     "Everything open",
     "Started",
     "Looking",
+    "Left unfinished",
     "Likely",
     "Not found",
     "Unreadable",

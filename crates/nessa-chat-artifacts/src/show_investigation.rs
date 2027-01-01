@@ -14,11 +14,10 @@ use nessa_artifacts::{
     domain::{investigation::search, WholeWriter},
 };
 use nessa_chat_ports::{
-    artifact_kind, ArtifactKind, ChatFolder, ChatPortError, INVESTIGATION_MEDIA_TYPE,
-    INVESTIGATION_SUFFIX,
+    artifact_kind, ArtifactKind, ChatFolder, ChatPortError, FolderFileRefusal,
+    INVESTIGATION_MEDIA_TYPE, INVESTIGATION_SUFFIX,
 };
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::time::Duration;
 
 pub const MAX_FILES_LOOKED_UP: usize = 16;
@@ -94,6 +93,15 @@ fn broken(code: &'static str, at: &str) -> InvestigationError {
     })
 }
 
+fn is_gone(error: &PublishFileError) -> bool {
+    matches!(
+        error,
+        PublishFileError::Elsewhere
+            | PublishFileError::NoFolder
+            | PublishFileError::Folder(FolderFileRefusal::NotFound)
+    )
+}
+
 fn named(name: &str) -> Result<ArtifactName, InvestigationError> {
     let name = name.trim();
     if name.is_empty() {
@@ -153,7 +161,7 @@ impl ChatArtifacts {
             }
         };
         let mut next = kept.with(given, folder.as_deref())?;
-        self.look_up(&source, folder, &mut next).await?;
+        self.look_up(&source, &mut next).await?;
         let content = serde_json::to_vec(&next).map_err(|_| PublishFileError::Unavailable)?;
         if content.len() > MAX_INVESTIGATION_BYTES {
             return Err(broken("investigation_too_large", "claims"));
@@ -235,7 +243,6 @@ impl ChatArtifacts {
     async fn look_up(
         &self,
         source: &ChatAgentSource,
-        folder: Option<PathBuf>,
         next: &mut Investigation,
     ) -> Result<(), InvestigationError> {
         let mut waiting: BTreeMap<String, Vec<(usize, String)>> = BTreeMap::new();
@@ -250,24 +257,30 @@ impl ChatArtifacts {
         if waiting.len() > MAX_FILES_LOOKED_UP {
             return Err(broken("too_many_files", "claims"));
         }
-        if folder.is_none() {
-            let at = waiting.into_values().flatten().next().map(|(_, at)| at);
-            return Err(InvestigationError::LookUp {
-                error: PublishFileError::NoFolder,
-                at: at.unwrap_or_default(),
-            });
-        }
         let _room = self
             .reading_room()
             .ok_or(InvestigationError::Publish(PublishFileError::Busy))?;
         let mut evidence: Vec<_> = next.evidence_mut().collect();
         let reading = async {
             for (path, places) in waiting {
-                let first = places.first().map(|(_, at)| at.clone()).unwrap_or_default();
-                let bytes = self
-                    .read_folder_file(source, &path, MAX_DOCUMENT_BYTES)
-                    .await
-                    .map_err(|error| InvestigationError::LookUp { error, at: first })?;
+                let read = self.read_folder_file(source, &path, MAX_DOCUMENT_BYTES);
+                let bytes = match read.await {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        let gone = is_gone(&error);
+                        let lost = places
+                            .into_iter()
+                            .find(|(index, _)| !gone || !evidence[*index].keep_what_was_found());
+                        match lost {
+                            Some((_, at)) => return Err(InvestigationError::LookUp { error, at }),
+                            None => continue,
+                        }
+                    }
+                };
+                if bytes.contains(&0) {
+                    let at = places.first().map_or("", |(_, at)| at);
+                    return Err(broken("not_text", at));
+                }
                 let asked: Vec<String> = places
                     .iter()
                     .map(|(index, _)| evidence[*index].text.clone())
@@ -284,14 +297,19 @@ impl ChatArtifacts {
                 for ((index, at), searched) in places.into_iter().zip(searched) {
                     let found = searched.found.map(Found::from);
                     match (evidence[index].kind, &found) {
-                        (EvidenceKind::Quote, None) => return Err(broken("quote_not_found", &at)),
+                        (EvidenceKind::Quote, None) => {
+                            if evidence[index].keep_what_was_found() {
+                                continue;
+                            }
+                            return Err(broken("quote_not_found", &at));
+                        }
                         (EvidenceKind::Absent, Some(found)) => {
                             let at = format!("{at} (line {} of {path})", found.line);
                             return Err(broken("not_absent", &at));
                         }
                         _ => {}
                     }
-                    evidence[index].looked_up = Some(LookedUp {
+                    evidence[index].settle(LookedUp {
                         lines: searched.lines,
                         found,
                     });

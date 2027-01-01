@@ -7,6 +7,14 @@ export const investigationLimits = {
   items: 12,
   rows: 12,
   cells: 60,
+  line: 240,
+  text: 600,
+  quote: 1_000,
+  label: 120,
+  claimId: 40,
+  path: 4_096,
+  url: 2_000,
+  linesAround: 2,
 } as const
 
 const states = ["looking", "found", "likely", "several", "not_found"] as const
@@ -121,10 +129,15 @@ function field(from: Fields, name: string): unknown {
   return Object.hasOwn(from, name) ? from[name] : undefined
 }
 
-function words(value: unknown): string {
-  if (typeof value !== "string" || value.trim() === "") throw new Unreadable()
-  return value
-}
+const most = investigationLimits
+
+const words =
+  (longest: number) =>
+  (value: unknown): string => {
+    if (typeof value !== "string" || value.trim() === "") throw new Unreadable()
+    if (value.length > longest && [...value].length > longest) throw new Unreadable()
+    return value
+  }
 
 function line(value: unknown): string {
   if (typeof value !== "string") throw new Unreadable()
@@ -155,7 +168,7 @@ function several<T>(value: unknown, most: number, read: (item: unknown) => T): T
 }
 
 function webLink(value: unknown): string {
-  const url = words(value)
+  const url = words(most.url)(value)
   if (!/^https?:\/\/\S+$/i.test(url)) throw new Unreadable()
   return url
 }
@@ -174,20 +187,21 @@ function foundOf(value: unknown): FoundWords {
   return {
     line: count(field(from, "line")),
     times: count(field(from, "times")),
-    before: several(field(from, "before"), 2, line),
+    before: several(field(from, "before"), most.linesAround, line),
     hit: line(field(from, "hit")),
-    after: several(field(from, "after"), 2, line),
+    after: several(field(from, "after"), most.linesAround, line),
   }
 }
 
 function evidenceOf(value: unknown): Evidence {
   const from = fields(value)
+  const kind = oneOf(evidenceKinds, field(from, "kind"))
   return {
-    kind: oneOf(evidenceKinds, field(from, "kind")),
-    text: words(field(from, "text")),
-    ...maybe(from, "path", words),
+    kind,
+    text: words(kind === "said" ? most.text : most.quote)(field(from, "text")),
+    ...maybe(from, "path", words(most.path)),
     ...maybe(from, "url", webLink),
-    ...maybe(from, "shows", words),
+    ...maybe(from, "shows", words(most.text)),
     ...maybe(from, "lookedUp", (looked) => {
       const at = fields(looked)
       return { lines: count(field(at, "lines")), ...maybe(at, "found", foundOf) }
@@ -196,16 +210,16 @@ function evidenceOf(value: unknown): Evidence {
 }
 
 const evidenceIn = (from: Fields) =>
-  several(field(from, "evidence"), investigationLimits.evidence, evidenceOf)
+  several(field(from, "evidence"), most.evidence, evidenceOf)
 
 function claimOf(value: unknown): Claim {
   const from = fields(value)
   return {
-    id: words(field(from, "id")),
-    say: words(field(from, "say")),
-    becauseOf: several(field(from, "becauseOf"), investigationLimits.claims, words),
+    id: words(most.claimId)(field(from, "id")),
+    say: words(most.line)(field(from, "say")),
+    becauseOf: several(field(from, "becauseOf"), most.claims, words(most.claimId)),
     ...maybe(from, "tie", (tie) => oneOf(ties, tie)),
-    ...maybe(from, "tieNote", words),
+    ...maybe(from, "tieNote", words(most.text)),
     evidence: evidenceIn(from),
   }
 }
@@ -213,16 +227,16 @@ function claimOf(value: unknown): Claim {
 function historyOf(value: unknown): History {
   const from = fields(value)
   return {
-    title: words(field(from, "title")),
-    rows: several(field(from, "rows"), investigationLimits.rows, (row) => {
+    title: words(most.label)(field(from, "title")),
+    rows: several(field(from, "rows"), most.rows, (row) => {
       const at = fields(row)
       return {
-        name: words(field(at, "name")),
-        cells: several(field(at, "cells"), investigationLimits.cells, (cell) => {
+        name: words(most.label)(field(at, "name")),
+        cells: several(field(at, "cells"), most.cells, (cell) => {
           const of = fields(cell)
           return {
             went: oneOf(wents, field(of, "went")),
-            label: words(field(of, "label")),
+            label: words(most.label)(field(of, "label")),
             ...maybe(of, "url", webLink),
           }
         }),
@@ -234,65 +248,71 @@ function historyOf(value: unknown): History {
 function investigationOf(value: unknown): Investigation {
   const from = fields(value)
   if (field(from, "format") !== investigationFormat) throw new Unreadable()
-  const { items } = investigationLimits
-  const claims = several(field(from, "claims"), investigationLimits.claims, claimOf)
+  const { items } = most
+  const claims = several(field(from, "claims"), most.claims, claimOf)
   if (new Set(claims.map((claim) => claim.id)).size !== claims.length)
     throw new Unreadable()
   return {
-    question: words(field(from, "question")),
+    question: words(most.line)(field(from, "question")),
     state: oneOf(states, field(from, "state")),
-    ...maybe(from, "now", words),
-    ...maybe(from, "answer", words),
-    ...maybe(from, "summary", words),
-    ...maybe(from, "since", words),
+    ...maybe(from, "now", words(most.line)),
+    ...maybe(from, "answer", words(most.line)),
+    ...maybe(from, "summary", words(most.text)),
+    ...maybe(from, "since", words(most.label)),
     ...maybe(from, "history", historyOf),
     claims,
     ruledOut: several(field(from, "ruledOut"), items, (item) => {
       const at = fields(item)
       return {
-        say: words(field(at, "say")),
-        why: words(field(at, "why")),
+        say: words(most.line)(field(at, "say")),
+        why: words(most.text)(field(at, "why")),
         evidence: evidenceIn(at),
       }
     }),
     ideas: several(field(from, "ideas"), items, (item) => {
       const at = fields(item)
       return {
-        say: words(field(at, "say")),
-        ...maybe(at, "wouldSettle", words),
+        say: words(most.line)(field(at, "say")),
+        ...maybe(at, "wouldSettle", words(most.text)),
         evidence: evidenceIn(at),
       }
     }),
     notSeen: several(field(from, "notSeen"), items, (item) => {
       const at = fields(item)
       return {
-        what: words(field(at, "what")),
+        what: words(most.line)(field(at, "what")),
         why: oneOf(unseens, field(at, "why")),
-        ...maybe(at, "matters", words),
+        ...maybe(at, "matters", words(most.text)),
       }
     }),
-    looseEnds: several(field(from, "looseEnds"), items, words),
+    looseEnds: several(field(from, "looseEnds"), items, words(most.text)),
     ...maybe(from, "next", (next) => {
       const at = fields(next)
-      return { do: words(field(at, "do")), touches: oneOf(touches, field(at, "touches")) }
+      return {
+        do: words(most.text)(field(at, "do")),
+        touches: oneOf(touches, field(at, "touches")),
+      }
     }),
     ...maybe(from, "tried", (tried) => {
       const at = fields(tried)
-      return { say: words(field(at, "say")), held: flag(field(at, "held")) }
+      return { say: words(most.text)(field(at, "say")), held: flag(field(at, "held")) }
     }),
     ...maybe(from, "secondLook", (second) => ({
       corrections: several(field(fields(second), "corrections"), items, (item) => {
         const at = fields(item)
         return {
-          before: words(field(at, "before")),
-          why: words(field(at, "why")),
-          ...maybe(at, "claim", words),
+          before: words(most.text)(field(at, "before")),
+          why: words(most.text)(field(at, "why")),
+          ...maybe(at, "claim", words(most.claimId)),
         }
       }),
     })),
     improve: several(field(from, "improve"), items, (item) => {
       const at = fields(item)
-      return { say: words(field(at, "say")), helps: oneOf(helps, field(at, "helps")) }
+      return {
+        say: words(most.text)(field(at, "say")),
+        helps: oneOf(helps, field(at, "helps")),
+      }
     }),
   }
 }

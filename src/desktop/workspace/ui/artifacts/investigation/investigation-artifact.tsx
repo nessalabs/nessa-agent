@@ -1,4 +1,11 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react"
+import {
+  createContext,
+  useContext,
+  useMemo,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react"
 import { ArrowUpRight, Check, ChevronDown } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import { LoadingText } from "@nessa-ui/react/loading-text"
@@ -11,11 +18,13 @@ import {
   type Investigation,
 } from "../../../model/investigation/investigation"
 import {
-  chainOf,
+  chainsOf,
   correctionOf,
   evidenceWords,
   headline,
+  isLookedUp,
   many,
+  nowWords,
   secondLookWords,
   stateWords,
   touchesWords,
@@ -140,19 +149,23 @@ function EvidenceList({ id, evidence }: { id: string; evidence: readonly Evidenc
   const { opened, toggle } = useContext(LinesContext)
   const more = `${id} more`
   const left = evidence.length - evidenceAtFirst
-  const isWhole = left <= 1 || opened.has(more)
+  const isLong = left > 1
+  const isWhole = !isLong || opened.has(more)
   return (
     <>
       {(isWhole ? evidence : evidence.slice(0, evidenceAtFirst)).map((one, index) => (
         <EvidenceItem key={index} evidence={one} />
       ))}
-      {isWhole ? null : (
+      {isLong ? (
         <button
           type="button"
           className="investigation-quiet"
+          aria-expanded={isWhole}
           onClick={() => toggle(more)}
-        >{`Show ${left} more`}</button>
-      )}
+        >
+          {isWhole ? "Show fewer" : `Show ${left} more`}
+        </button>
+      ) : null}
     </>
   )
 }
@@ -194,6 +207,18 @@ function Item({
   )
 }
 
+function moveAlong(event: KeyboardEvent<HTMLElement>) {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+  if (step === undefined || !(event.target instanceof HTMLElement)) return
+  const cells = [...event.currentTarget.children]
+  const next = cells[cells.indexOf(event.target) + step]
+  if (!(next instanceof HTMLElement)) return
+  event.preventDefault()
+  event.target.tabIndex = -1
+  next.tabIndex = 0
+  next.focus()
+}
+
 function HistoryPicture({
   history,
   investigation,
@@ -208,12 +233,18 @@ function HistoryPicture({
       {history.rows.map((row, at) => (
         <div key={at} className="investigation-row">
           <span className="investigation-row-name">{row.name}</span>
-          <div className="investigation-cells">
+          <div
+            className="investigation-cells"
+            role="group"
+            aria-label={row.name}
+            onKeyDown={moveAlong}
+          >
             {row.cells.map(({ went, label, url }, index) => {
               const shared = {
                 className: "investigation-cell",
                 "data-went": went,
-                "aria-label": `${row.name}, ${label}`,
+                "aria-label": `${wentWords[went]}. ${label}`,
+                tabIndex: index === row.cells.length - 1 ? 0 : -1,
                 ...tooltip(label, { side: "above" }),
               }
               return url ? (
@@ -248,19 +279,23 @@ function HistoryPicture({
 function ClaimLine({
   claim,
   investigation,
-  link,
+  links = [],
   isGuess = false,
 }: {
   claim: Claim
   investigation: Investigation
-  link?: string
+  links?: readonly string[]
   isGuess?: boolean
 }) {
   const fix = correctionOf(investigation, claim.id)
   return (
     <li data-claim={claim.id} data-guess={isGuess ? "" : undefined}>
-      <span className="investigation-dot" aria-hidden="true">
-        <Check />
+      <span
+        className="investigation-dot"
+        data-looked-up={isLookedUp(claim) ? "" : undefined}
+        aria-hidden="true"
+      >
+        {isLookedUp(claim) ? <Check /> : null}
       </span>
       <Line
         id={`claim ${claim.id}`}
@@ -280,33 +315,41 @@ function ClaimLine({
           </>
         )}
       </Line>
-      {link ? <p className="investigation-tie">{link}</p> : null}
+      {links.length > 0 ? (
+        <p className="investigation-tie">
+          {links.map((link, index) => (
+            <span key={index}>{link}</span>
+          ))}
+        </p>
+      ) : null}
     </li>
   )
 }
 
 function Claims({ investigation }: { investigation: Investigation }) {
   const { claims, state } = investigation
-  const { lines, apart } = useMemo(() => chainOf(claims), [claims])
+  const { chains, apart } = useMemo(() => chainsOf(claims), [claims])
   if (claims.length === 0) return null
   return (
     <section>
       <h2>
-        {state === "looking" || state === "not_found" ? "What is certain" : "How we know"}
+        {state === "looking" || state === "not_found"
+          ? "What we have so far"
+          : "How we know"}
       </h2>
-      {lines.length > 0 ? (
-        <ol className="investigation-chain" data-investigation-chain="">
-          {lines.map(({ claim, link, isGuess }) => (
+      {chains.map((lines, index) => (
+        <ol key={index} className="investigation-chain" data-investigation-chain="">
+          {lines.map(({ claim, links, isGuess }) => (
             <ClaimLine
               key={claim.id}
               claim={claim}
               investigation={investigation}
-              link={link}
+              links={links}
               isGuess={isGuess}
             />
           ))}
         </ol>
-      ) : null}
+      ))}
       {apart.length > 0 ? (
         <ul className="investigation-apart">
           {apart.map((claim) => (
@@ -325,7 +368,7 @@ function Ideas({ investigation }: { investigation: Investigation }) {
       say={say}
       why={wouldSettle ? `To settle it: ${wouldSettle}` : undefined}
     >
-      <Proof id={`idea ${index}`} evidence={evidence} />
+      <Proof id={`idea ${say}`} evidence={evidence} />
     </Item>
   ))
 }
@@ -349,7 +392,7 @@ function More({ investigation }: { investigation: Investigation }) {
           {() =>
             ruledOut.map(({ say, why, evidence }, index) => (
               <Item key={index} say={say} why={why}>
-                <Proof id={`ruled out ${index}`} evidence={evidence} />
+                <Proof id={`ruled out ${say}`} evidence={evidence} />
               </Item>
             ))
           }
@@ -413,11 +456,13 @@ function More({ investigation }: { investigation: Investigation }) {
 
 export function InvestigationView({
   investigation,
+  isRunning,
   onOpenLink,
   onAsk,
   initial = [],
 }: {
   investigation: Investigation
+  isRunning: boolean
   onOpenLink: (url: string) => void
   onAsk?: (step: string) => void
   initial?: readonly string[]
@@ -436,19 +481,21 @@ export function InvestigationView({
     }),
     [opened, onOpenLink],
   )
-  const { state, now, summary, tried, history, next } = investigation
+  const { state, summary, tried, history, next } = investigation
   const changed = correctionOf(investigation, undefined)
   return (
     <LinesContext value={lines}>
       <div className="investigation" data-investigation={state}>
         <article className="investigation-page">
           <header>
-            {state === "looking" ? (
+            {state === "looking" && isRunning ? (
               <LoadingText className="investigation-state" announce={false}>
-                {stateWords(investigation)}
+                {stateWords(investigation, isRunning)}
               </LoadingText>
             ) : (
-              <p className="investigation-state">{stateWords(investigation)}</p>
+              <p className="investigation-state">
+                {stateWords(investigation, isRunning)}
+              </p>
             )}
             <h1>{headline(investigation)}</h1>
             {summary ? <p className="investigation-summary">{summary}</p> : null}
@@ -458,7 +505,7 @@ export function InvestigationView({
                 data-investigation-now=""
                 aria-live="polite"
               >
-                {now ? `Now: ${now}` : ""}
+                {nowWords(investigation, isRunning)}
               </p>
             ) : null}
           </header>
@@ -510,10 +557,12 @@ export function InvestigationView({
 
 export function InvestigationArtifact({
   text,
+  isRunning,
   onOpenLink,
   onAsk,
 }: {
   text: string
+  isRunning: boolean
   onOpenLink: (url: string) => void
   onAsk?: (step: string) => void
 }) {
@@ -527,6 +576,7 @@ export function InvestigationArtifact({
   return (
     <InvestigationView
       investigation={investigation}
+      isRunning={isRunning}
       onOpenLink={onOpenLink}
       onAsk={onAsk}
     />

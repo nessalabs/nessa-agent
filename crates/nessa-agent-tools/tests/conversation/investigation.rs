@@ -173,6 +173,54 @@ async fn spec_investigate_002_a_file_outside_the_folder_is_refused() {
 }
 
 #[tokio::test]
+async fn a_file_that_is_not_text_is_refused_and_a_tab_is_text() {
+    let mut room = Room::open("Three checks fail").await;
+    let log = room.fixture.folder.path().join("run.log");
+    fs::write(&log, b"\x1f\x8b\x08\x00packed").unwrap();
+    room.refuses(absent("timeout"), "not_text", "ruledOut.0.evidence.0")
+        .await;
+    fs::write(&log, b"FAIL\tpkg/x\n").unwrap();
+    let told = room.update(quote("FAIL\tpkg/x", "run.log")).await;
+    assert_eq!(structured(&told)["version"], 2, "{told}");
+}
+
+#[tokio::test]
+async fn spec_investigate_003_evidence_outlives_its_file() {
+    let mut room = Room::open("Three checks fail").await;
+    let log = room.fixture.folder.path().join("run.log");
+    let said = || quote("missing ownBranches", "run.log");
+    let mut both = said();
+    both["ruledOut"] = absent("timeout")["ruledOut"].clone();
+    room.update(both.clone()).await;
+    let first = room.kept().await;
+
+    fs::write(&log, [b"new\n", LOG].concat()).unwrap();
+    room.update(said()).await;
+    let moved = room.kept().await;
+    assert_eq!(
+        moved["claims"][0]["evidence"][0]["lookedUp"]["found"]["line"],
+        4
+    );
+
+    fs::write(&log, b"timeout\n").unwrap();
+    room.refuses(
+        absent("timeout"),
+        "not_absent",
+        "ruledOut.0.evidence.0 (line 1 of run.log)",
+    )
+    .await;
+    room.update(said()).await;
+    assert_eq!(room.kept().await["claims"], moved["claims"]);
+
+    fs::remove_file(&log).unwrap();
+    let told = room.update(both).await;
+    assert!(structured(&told)["version"].is_u64(), "{told}");
+    let kept = room.kept().await;
+    assert_eq!(kept["claims"], moved["claims"]);
+    assert_eq!(kept["ruledOut"], first["ruledOut"]);
+}
+
+#[tokio::test]
 async fn spec_investigate_003_a_taken_name_is_refused() {
     let mut room = Room::open("Slow start").await;
     let again = json!({"name": "Slow start", "question": "Why again?"});
@@ -282,6 +330,9 @@ async fn spec_investigate_004_a_published_file_is_plain_data() {
     assert_eq!(refused(&told), "not_an_investigation");
 
     let id = start(&mut tools, "Real one").await;
+    let same = json!({"path": name, "name": "Real one.investigation.json"});
+    let told = tools.call("publish_file", same).await;
+    assert_eq!(refused(&told), "replace_required", "{told}");
     let over = json!({"path": name, "artifactId": id, "baseVersion": 1, "replace": true});
     let told = tools.call("publish_file", over).await;
     let kinds: Vec<_> = linked(&fixture)

@@ -98,7 +98,7 @@ pub fn search(text: &str, words: &str) -> Search {
             (Some(found), at) => {
                 found.times += usize::from(at.is_some());
                 if found.after.len() < LINES_AROUND {
-                    found.after.push(clipped(&line, 0));
+                    found.after.push(clipped(&line, 0, 0));
                 }
             }
             (None, Some(at)) => {
@@ -106,7 +106,7 @@ pub fn search(text: &str, words: &str) -> Search {
                     line: lines,
                     times: 1,
                     before: std::mem::take(&mut before),
-                    hit: clipped(&line, line[..at].chars().count()),
+                    hit: clipped(&line, line[..at].chars().count(), words.chars().count()),
                     after: Vec::new(),
                 });
             }
@@ -114,7 +114,7 @@ pub fn search(text: &str, words: &str) -> Search {
                 if before.len() == LINES_AROUND {
                     before.remove(0);
                 }
-                before.push(clipped(&line, 0));
+                before.push(clipped(&line, 0, 0));
             }
         }
     }
@@ -140,21 +140,18 @@ fn plain_line(raw: &str) -> String {
     line
 }
 
-fn clipped(line: &str, words_at: usize) -> String {
+fn clipped(line: &str, words_at: usize, words: usize) -> String {
     let length = line.chars().count();
-    if length <= MAX_LINE_CHARS {
+    let most = MAX_LINE_CHARS.max(words + MAX_LINE_CHARS / 4);
+    if length <= most {
         return line.to_owned();
     }
     let from = words_at
         .saturating_sub(MAX_LINE_CHARS / 8)
-        .min(length - MAX_LINE_CHARS);
-    let kept: String = line.chars().skip(from).take(MAX_LINE_CHARS).collect();
+        .min(length - most);
+    let kept: String = line.chars().skip(from).take(most).collect();
     let start = if from > 0 { "…" } else { "" };
-    let end = if from + MAX_LINE_CHARS < length {
-        "…"
-    } else {
-        ""
-    };
+    let end = if from + most < length { "…" } else { "" };
     format!("{start}{kept}{end}")
 }
 
@@ -254,5 +251,9 @@ mod tests {
         let hit = search(&line, "needle").found.unwrap().hit;
         assert!(hit.contains("needle"), "{hit}");
         assert_eq!(hit.chars().count(), MAX_LINE_CHARS + 2);
+        let words = "n".repeat(900);
+        let line = format!("{}{words}{}", "é".repeat(5_000), "x".repeat(5_000));
+        let hit = search(&line, &words).found.unwrap().hit;
+        assert!(hit.contains(&words), "{hit}");
     }
 }
