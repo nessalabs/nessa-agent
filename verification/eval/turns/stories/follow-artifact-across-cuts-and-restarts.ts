@@ -5,6 +5,7 @@ import { ownerConnection } from "../../issues/client.ts"
 import { sameAsk } from "../../src/client-steps.ts"
 
 const STEPS = 12
+const RECONNECT = { maxAttempts: 60 }
 
 export default story(
   {
@@ -108,6 +109,7 @@ export default story(
         )
         await assert.rejects(following, { code: "artifact_not_found" })
       },
+      RECONNECT,
     )
   },
 )
