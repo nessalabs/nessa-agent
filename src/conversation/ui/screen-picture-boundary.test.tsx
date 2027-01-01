@@ -20,7 +20,7 @@ it("[ONSCREEN-043|test|picture-again] a picture that did not load leaves the wor
   const root = createRoot(chat)
   const answer = "Look.\n```screen\nsay A house.\nline 1,1 9,9\n```"
   const show = (key: string) =>
-    act(async () =>
+    act(() =>
       root.render(
         <WithScreens
           key={key}
@@ -30,7 +30,8 @@ it("[ONSCREEN-043|test|picture-again] a picture that did not load leaves the wor
         />,
       ),
     )
-  await show("one")
+  show("one")
+  expect(chat.textContent).toBe("Look.A house.")
   await settled()
   expect(chat.querySelector("p")?.textContent).toBe("Look.")
   expect(chat.querySelector("[role=alert]")?.textContent).toMatch(/^Couldn’t show/)
@@ -40,10 +41,14 @@ it("[ONSCREEN-043|test|picture-again] a picture that did not load leaves the wor
     expect.anything(),
   )
 
+  expect(chat.textContent).toContain("A house.")
+
   disk.isGone = false
   await act(async () => chat.querySelector("button")?.click())
-  await settled()
-  expect(chat.querySelector("svg")).not.toBeNull()
+  await vi.waitFor(async () => {
+    await settled()
+    expect(chat.querySelector("svg")).not.toBeNull()
+  })
   expect(chat.querySelector("[role=alert]")).toBeNull()
   await show("two")
   expect(chat.querySelector("svg")).not.toBeNull()
