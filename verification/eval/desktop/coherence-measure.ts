@@ -417,9 +417,9 @@ export function collectRows({
     if (!texts.length) return []
     const first = texts[0]
     const label = withDrawnStart(first.node, first.rects[0])
-    const column = texts
-      .flatMap((text) => text.rects)
-      .filter((rect) => Math.abs(rect.left - label.left) <= 2)
+    const column = [label, ...texts.flatMap((text) => text.rects)].filter(
+      (rect) => Math.abs(rect.left - label.left) <= 2,
+    )
     const tops = new Set(column.map((rect) => Math.round(rect.top)))
     const framed = (element: Element): Element => {
       for (
