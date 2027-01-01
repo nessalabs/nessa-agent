@@ -39,7 +39,10 @@ define_class!(
     }
 );
 
-fn link(app: &AppHandle, label: &str, task: FrameTask, marker: MainThreadMarker) -> Option<()> {
+fn link(app: &AppHandle, label: &str, mut task: FrameTask, marker: MainThreadMarker) -> Option<()> {
+    if !task() {
+        return Some(());
+    }
     let handle = app.get_webview_window(label)?.ns_window().ok()?;
     let window = unsafe { handle.cast::<NSWindow>().as_ref() }?;
     let target = FrameTarget::alloc(marker).set_ivars(RefCell::new(task));

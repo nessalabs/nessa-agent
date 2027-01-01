@@ -1,8 +1,8 @@
 use crate::permission_grant::application::{
-    DragFailure, DragListener, FoundWindow, GrantStatus, GuideDrag, PermissionProbe, Pointer,
-    Prompted, SettingsFailure, SystemRecords, SystemSettings,
+    DragFailure, DragListener, GrantStatus, GuideDrag, PermissionProbe, Pointer, Prompted,
+    SettingsFailure, SystemRecords, SystemSettings,
 };
-use nessa_permission_grant_core::{DragPicture, Holder, Permission, Rect};
+use nessa_permission_grant_core::{DragPicture, FoundWindow, Holder, Permission, Rect};
 
 pub(crate) struct NoProbe;
 

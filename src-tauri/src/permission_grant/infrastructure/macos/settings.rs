@@ -6,9 +6,11 @@ use objc2_app_kit::{NSRunningApplication, NSScreen, NSWorkspace, NSWorkspaceOpen
 use objc2_foundation::{NSError, NSRect, NSString, NSURL};
 use tauri::AppHandle;
 
-use crate::permission_grant::application::{FoundWindow, SettingsFailure, SystemSettings};
+use crate::permission_grant::application::{SettingsFailure, SystemSettings};
 use crate::platform::{app_window, app_windows, on_main, primary_height, ListedWindow};
-use nessa_permission_grant_core::{display_holding, Display, Permission, Rect, SettingsWindow};
+use nessa_permission_grant_core::{
+    display_holding, Display, FoundWindow, Permission, Rect, SettingsWindow,
+};
 
 const SETTINGS_BUNDLE: &str = "com.apple.systempreferences";
 const QUIT_LOOK_EVERY: Duration = Duration::from_millis(20);

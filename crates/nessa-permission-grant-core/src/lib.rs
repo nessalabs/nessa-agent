@@ -16,4 +16,4 @@ pub use picture::DragPicture;
 pub use placement::{display_holding, Display};
 pub use placement::{Point, Rect, CARD_HEIGHT, CARD_WIDTH};
 pub use view::{view, GuideView, Stage, Target};
-pub use watch::{Watch, LET_GO_AFTER_LOOKS, LOST_AFTER_MISSES, UNOPENED_AFTER_MISSES};
+pub use watch::{FoundWindow, Watch, LET_GO_AFTER_LOOKS, LOST_AFTER_MISSES, UNOPENED_AFTER_MISSES};

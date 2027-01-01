@@ -3,7 +3,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use nessa_permission_grant_core::{
-    DragPicture, GuideView, Holder, Permission, Point, Rect, SettingsWindow,
+    DragPicture, FoundWindow, GuideView, Holder, Permission, Point, Rect,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -42,12 +42,6 @@ pub(crate) trait PermissionProbe: Send + Sync {
     fn watched(&self, permission: Permission) -> GrantStatus {
         self.status(permission)
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct FoundWindow {
-    pub(crate) id: u32,
-    pub(crate) window: SettingsWindow,
 }
 
 pub(crate) trait SystemSettings: Send + Sync {

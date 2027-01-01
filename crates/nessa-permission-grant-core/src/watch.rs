@@ -1,6 +1,14 @@
+use super::guide::SettingsWindow;
+
 pub const LOST_AFTER_MISSES: u32 = 8;
 pub const UNOPENED_AFTER_MISSES: u32 = 60;
 pub const LET_GO_AFTER_LOOKS: u32 = 12;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FoundWindow {
+    pub id: u32,
+    pub window: SettingsWindow,
+}
 
 pub struct Watch {
     awaits_settings: bool,

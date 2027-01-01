@@ -3,12 +3,12 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::Duration;
 
 use crate::permission_grant::application::ports::{
-    DragFailure, DragListener, FoundWindow, GrantStatus, GuideDrag, GuideSurface, Opened,
-    PermissionProbe, Pointer, Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
+    DragFailure, DragListener, GrantStatus, GuideDrag, GuideSurface, Opened, PermissionProbe,
+    Pointer, Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
 };
 use nessa_permission_grant_core::{
-    view, AllowedBy, Attempt, DragPicture, Effect, Event, GrantGuide, Guide, Guiding, Hand, Holder,
-    Permission, Point, SettingsWindow, TakesEffect, Watch,
+    view, AllowedBy, Attempt, DragPicture, Effect, Event, FoundWindow, GrantGuide, Guide, Guiding,
+    Hand, Holder, Permission, Point, SettingsWindow, TakesEffect, Watch,
 };
 
 pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(50);

@@ -4,12 +4,12 @@ use std::time::Duration;
 
 use super::GrantSession;
 use crate::permission_grant::application::ports::{
-    DragFailure, DragListener, FoundWindow, GrantStatus, GuideDrag, GuideSurface, PermissionProbe,
-    Pointer, Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords, SystemSettings,
+    DragFailure, DragListener, GrantStatus, GuideDrag, GuideSurface, PermissionProbe, Pointer,
+    Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords, SystemSettings,
 };
 use nessa_permission_grant_core::{
-    samples, DragPicture, Guide, GuideView, Holder, Permission, Point, Rect, SettingsWindow, Stage,
-    Target, LET_GO_AFTER_LOOKS, LOST_AFTER_MISSES, UNOPENED_AFTER_MISSES,
+    samples, DragPicture, FoundWindow, Guide, GuideView, Holder, Permission, Point, Rect,
+    SettingsWindow, Stage, Target, LET_GO_AFTER_LOOKS, LOST_AFTER_MISSES, UNOPENED_AFTER_MISSES,
 };
 
 struct FakeProbe(Mutex<GrantStatus>, AtomicUsize);
