@@ -1,0 +1,19 @@
+name: Temporary Mac gateway tests
+on:
+  push:
+    branches: [claude/project-thread-zjfsdm]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      NESSA_STAGE: prod
+      VITE_NESSA_STAGE: prod
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: mkdir -p dist && echo '<html></html>' > dist/index.html
+      - run: cargo test -p nessa-app --no-default-features --lib gateway::
