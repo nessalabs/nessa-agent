@@ -134,8 +134,13 @@ export default story(
     )
 
     const hoverTarget = await quietRow(page, abort)
-    const away = await readRowParts(hoverTarget)
-    assert.equal(away.time, true, "time shows away from the row")
+    await page.mouse.move(0, 0)
+    const away = await waitFor(
+      () => readRowParts(hoverTarget),
+      ({ time }) => time,
+      abort,
+      "the time to show away from the row",
+    )
     assert.equal(away.buttons.length, 0, "buttons hidden away from the row")
     await hoverTarget.hover()
     const under = await readRowParts(hoverTarget)

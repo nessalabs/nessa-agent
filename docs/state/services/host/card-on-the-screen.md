@@ -25,7 +25,9 @@ sources:
   - src/card/ui/marks.tsx
   - src/card/ui/trips.tsx
   - src/conversation/ui/written-screen.tsx
+  - src/conversation/ui/screen-picture.tsx
   - src/sketch/model/ink.ts
+  - src/sketch/model/pieces.ts
   - src/sketch/model/written.ts
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs

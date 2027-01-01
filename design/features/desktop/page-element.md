@@ -114,7 +114,7 @@ O(size) for its HTML.
 
 | Rule | Check |
 | --- | --- |
-| PAGEPOINT-001 | `src/desktop/browser/use-pointing.test.tsx` number-stays; `verification/eval/desktop/stories/page-element-to-chat.ts` pick-comment-send (Chromium and WebKit, the shipped page scripts in a real frame, the exact text the agent received) |
+| PAGEPOINT-001 | `src/desktop/browser/use-pointing.test.tsx` number-stays, component-named; `verification/eval/desktop/stories/page-element-to-chat.ts` pick-comment-send (Chromium and WebKit, the shipped page scripts in a real frame, the exact text the agent received) |
 | PAGEPOINT-002 | `src/desktop/browser/browser-point-script.test.ts` answer-read; `src/desktop/browser/model/page-element.test.ts` answer-read, passage-written; `src-tauri/src/preview_pane/point.rs` |
 | PAGEPOINT-003 | `src/desktop/browser/model/pointing.test.ts` pointing-states (every reachable state); `src/desktop/browser/use-pointing.test.tsx` late-pick, escape |
 | PAGEPOINT-004 | `src/desktop/workspace/adapters/store/session-commands.test.ts` picture-follows-element; `src/desktop/workspace/application/usecases/composer-quotes.test.ts` picture-follows-element; `src/desktop/ui/composer-quotes.test.tsx` chip-and-card, speak-send-discard |

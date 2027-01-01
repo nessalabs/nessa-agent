@@ -528,9 +528,9 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5]
     runs-on: ubuntu-latest
-    # 45 minutes for a slow browser mirror, a cold gateway build, and the 67
+    # 45 minutes for a slow browser mirror, a cold gateway build, and the 72
     # that bound the checks.
-    timeout-minutes: 140
+    timeout-minutes: 145
     services:
       postgres:
         image: postgres:16
@@ -577,7 +577,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           NESSA_EVAL_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
-        timeout-minutes: 67
+        timeout-minutes: 72
       - name: Keep the evidence of a failed run
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -116,6 +116,19 @@ it("[PAGEPOINT-003|test|late-pick] a pick reaches the message once its picture i
   expect(added).toHaveLength(1)
 })
 
+it("[PAGEPOINT-001|test|component-named] a pick keeps its component when the press came between the two answers of the page", async () => {
+  let looks = 0
+  host.pane = (_, action) => {
+    if ((action as Asked).kind === "snapshot")
+      return Promise.resolve({ url, snapshot: null })
+    const component = (looks += 1) > 1 ? { names: ["Form"], source: null } : null
+    return Promise.resolve({ url, pointed: { element, component } })
+  }
+  await open()
+  await flush()
+  expect(added).toEqual([expect.stringContaining("React component: Form")])
+})
+
 it("[PAGEPOINT-003|test|late-pick] a pick from before picking stopped is dropped, also when it started again", async () => {
   await open()
   const late = answer
