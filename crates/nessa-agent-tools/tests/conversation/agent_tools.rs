@@ -2668,6 +2668,34 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
     assert_eq!(waiting.outcome, None);
     settled_send(&service, &source, "typed-after", "Rename").await;
     assert_eq!(by(settled("d").await), (DecisionActor::Chat, Some(0)));
+
+    record_ask(&service, metadata.as_ref(), &source, &ask("e")).await;
+    settled_send(&service, &source, "own-words", "Ask me tomorrow").await;
+    assert_eq!(by(settled("e").await), (DecisionActor::Chat, None));
+    let view = service.read(source.clone(), caller("read")).await.unwrap();
+    let answers = |turn: &str| {
+        view.messages
+            .iter()
+            .find(|message| message.execution_id == turn)
+            .unwrap()
+            .answered
+            .as_ref()
+            .map(|answered| {
+                assert_eq!(answered.question, "Rename the branch?");
+                assert_eq!(answered.options, ["Rename", "Keep"]);
+                (answered.ask_id.clone(), answered.picked)
+            })
+    };
+    assert_eq!(answers("first-turn"), None);
+    for (turn, key, picked) in [
+        ("typed", "a", Some(1)),
+        ("pill", "b", Some(0)),
+        ("spoken", "c", Some(1)),
+        ("typed-after", "d", Some(0)),
+        ("own-words", "e", None),
+    ] {
+        assert_eq!(answers(turn), Some((key.repeat(32), picked)), "{turn}");
+    }
     retire(service, storage, metadata).await;
 }
 
@@ -2773,10 +2801,9 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
             if reason == "the branch name is fixed by CI."
     ));
     let view = service.read(source.clone(), caller("read")).await.unwrap();
-    assert!(view
-        .messages
-        .iter()
-        .any(|each| each.user_text == "Rethink: the branch name is fixed by CI."));
+    assert!(view.messages.iter().any(|each| each.user_text
+        == "Rethink: the branch name is fixed by CI."
+        && each.answered.is_none()));
     retire(service, storage, metadata).await;
 }
 

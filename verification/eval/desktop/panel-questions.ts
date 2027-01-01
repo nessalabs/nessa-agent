@@ -316,13 +316,14 @@ export async function answersQuestionsOnTheMessageBox(
       await card.waitFor({ state: "detached", timeout: STEP_MS })
       await waiting.waitFor({ state: "detached", timeout: STEP_MS })
       const kept = panel.locator("[data-answered-question]")
-      const options = ["Saturday", "Sunday", "The sea", "The hills", "Soup", "Pie"]
-      const picked = new Set(["Sunday", "The hills", "Pie"])
-      const everyOption = options.map((name) =>
-        picked.has(name) ? `${name}, picked` : name,
-      )
+      const picks = ["BSunday, picked", "BThe hills, picked", "BPie, picked"]
       await kept.waitFor({ timeout: STEP_MS })
-      assert.deepEqual(await kept.locator("li").allTextContents(), everyOption)
+      assert.deepEqual(await kept.locator("li").allTextContents(), picks)
+      await kept.getByRole("button").click({ timeout: STEP_MS })
+      assert.deepEqual(
+        await kept.locator("li").allTextContents(),
+        ["ASaturday", "AThe sea", "ASoup"].flatMap((other, at) => [other, picks[at]]),
+      )
 
       await context.world.server.restart()
       const saved = await waitFor(

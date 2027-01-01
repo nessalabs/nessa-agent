@@ -79,7 +79,9 @@ const show = (conversation: Chat, { drawn = true, online = true } = {}) =>
 const settle = () => act(async () => vi.advanceTimersByTimeAsync(SETTLE_MS))
 const button = (label: string) =>
   [...host.querySelectorAll("button")].find(
-    (each) => each.textContent === label || each.getAttribute("aria-label") === label,
+    (each) =>
+      (each.querySelector("b") ?? each).textContent === label ||
+      each.getAttribute("aria-label") === label,
   )
 const found = (label: string) => {
   const drawn = button(label)
@@ -193,6 +195,51 @@ it("[PANELASK-012|test|enter-on-an-option] Enter on an option picks it and goes 
   expect(sent()).toEqual([])
   await key("Apple", { key: "Enter" })
   expect(sent()).toEqual([[{ key: "x", values: ["a"] }]])
+})
+
+it("[PANELASK-017|test|letter-pressed-on-the-card] a letter pressed on an option picks the option it names, once, and never with a shortcut", async () => {
+  await show(chat([ask([field("x", { multiSelect: true })])]))
+  await settle()
+  const pressed = () => found("Banana").getAttribute("aria-pressed")
+  await key("Apple", { key: "b", metaKey: true })
+  expect(pressed()).toBe("false")
+  expect((await key("Apple", { key: "b" })).defaultPrevented).toBe(true)
+  expect(pressed()).toBe("true")
+  await key("Apple", { key: "b", repeat: true })
+  expect(pressed()).toBe("true")
+  expect((await key("Apple", { key: "c" })).defaultPrevented).toBe(false)
+})
+
+it("[PANELASK-017|test|letter-typed-in-the-box] a letter sent alone picks its option, even where own words are not taken, and other words stay words", async () => {
+  await show(chat([ask([field("x", { freeText: false })])]))
+  expect(await say("b")).toBe("held")
+  await settle()
+  expect(await say("b")).toBe("taken")
+  await show(chat([ask([field("x")], "1".repeat(32))]))
+  await settle()
+  expect(await say("c")).toBe("taken")
+  expect(sent()).toEqual([
+    [{ key: "x", values: ["b"] }],
+    [{ key: "x", values: [], ownWords: "c" }],
+  ])
+})
+
+it("[PANELASK-017|test|a-decision-has-no-skip] a card that cannot be skipped offers no Skip, and marks the option a typed letter names", async () => {
+  await show(chat([ask([field("x")])]))
+  expect(button("Skip")).toBeDefined()
+  await act(async () =>
+    root.render(
+      <AskCard
+        asks={{ ...asks, skips: false }}
+        named="b"
+        gatewayAvailable
+        onEnd={ended}
+      />,
+    ),
+  )
+  expect(button("Skip")).toBeUndefined()
+  expect(found("Banana").hasAttribute("data-named")).toBe(true)
+  expect(found("Apple").hasAttribute("data-named")).toBe(false)
 })
 
 it("[PANELASK-012|test|focus-follows] a keyboard press keeps its place until its card leaves", async () => {

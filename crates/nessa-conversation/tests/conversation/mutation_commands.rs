@@ -2773,7 +2773,11 @@ async fn spec_dset_003_a_failed_decision_write_recovers_the_admitted_answer() {
         send("fresh").await,
         Err(MutationFailure::Target(ConversationError::AskChanged))
     ));
-    app.given("original").await;
+    let answered = app.given("original").await.answered().cloned().unwrap();
+    assert_eq!(
+        (answered.ask(), answered.picked()),
+        ("a".repeat(32).as_str(), None)
+    );
     assert_eq!(
         app.provider.executions.lock().unwrap().as_slice(),
         ["send", "original"]

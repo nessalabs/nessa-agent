@@ -1284,6 +1284,7 @@ impl Projection {
             uploads: Vec::new(),
             artifact: None,
             press: None,
+            answered: None,
             person_words: Vec::new(),
             app: None,
             agent: None,
@@ -2041,6 +2042,8 @@ impl Projection {
                 comment_id: ask.comment(),
             });
         self.view.messages[index].press = pressed(record).filter(|_| !internal);
+        self.view.messages[index].answered =
+            records::message_answered(&record.request.user_message).filter(|_| !internal);
         self.view.messages[index].person_words =
             records::person_words(&record.request.user_message);
         self.view.messages[index].turn_facts = record.host_facts.as_ref().and_then(turn_facts);

@@ -22,6 +22,7 @@ import {
   wordsKept,
 } from "../adapters/store/slice"
 import { useConversationDispatch } from "../adapters/store/hooks"
+import { optionNamed } from "../model/option-letter"
 import { useSettling } from "./use-settling"
 
 type Remote = NonNullable<Conversation["remote"]>
@@ -41,6 +42,7 @@ export interface QuestionAsks {
   readonly loading?: { readonly message: string; readonly failed: boolean }
   readonly pending: boolean
   readonly ready: boolean
+  readonly skips: boolean
   readonly turn: (event: DeckEvent) => void
   readonly editWords: () => void
   readonly takesWords: (content: MessageContent) => boolean
@@ -151,6 +153,7 @@ export function useQuestionAsks(
     ...(front === undefined && waiting[0] ? { loading: waiting[0] } : {}),
     pending,
     ready,
+    skips: true,
     turn,
     editWords: () => {
       turn({ kind: "wordsBack" })
@@ -158,6 +161,13 @@ export function useQuestionAsks(
     takesWords,
     say: (content) => {
       const words = contentText(content).trim()
+      const named =
+        drawn && alone(content) ? optionNamed(field?.options ?? [], words) : undefined
+      if (named) {
+        if (!ready) return "held"
+        turn({ kind: "pick", value: named.value })
+        return "taken"
+      }
       if (words ? !takesWords(content) : !field || !drawn || !alone(content))
         return "message"
       if (!ready) return "held"

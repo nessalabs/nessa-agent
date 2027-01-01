@@ -56,8 +56,12 @@ owns the chart and the model.
   Required scenarios: nothing-runs-while-it-waits
 - **PANELASK-015**: From the real panel against a real gateway, a person answers three questions with presses and Enter, and the agent gets all three at once.
   Required scenarios: panel-answers-questions-on-the-message-box, panel-answers-questions-on-the-message-box-webkit
-- **PANELASK-016**: A question that was answered or turned down stays in the chat, on the panel and in the window, where it was answered: what was asked, every option it offered, and what was picked or written. Everyone who may read the chat sees it, as they see the person's messages; a chat that shows only what its agent posts keeps it too. However large the question and the answer were, the card fits one view: every question, every option and every pick stays, and only written words are cut short, ending in an ellipsis. A question that ended without an answer leaves nothing.
-  Required scenarios: an-answered-question-stays-in-the-chat, a-declined-question-says-so-and-a-closed-one-says-nothing, every-option-with-the-picked, own-words-and-skipped, framing-once, card-in-the-chat, card-in-the-window, a-chat-of-posts-keeps-the-answer, the-largest-answer-still-fits-a-view, any-question-id-gets-a-decimal-notice
+- **PANELASK-016**: A question that was answered or turned down stays in the chat, on the panel and in the window, where it was answered: what was asked, every option it offered, and what was picked or written. It is folded to the question and what was picked or written; pressing the question shows every option, under the letters it was asked with, and the agent's framing. Everyone who may read the chat sees it, as they see the person's messages; a chat that shows only what its agent posts keeps it too. However large the question and the answer were, the card fits one view: every question, every option and every pick stays, and only written words are cut short, ending in an ellipsis. A question that ended without an answer leaves nothing.
+  Required scenarios: an-answered-question-stays-in-the-chat, a-declined-question-says-so-and-a-closed-one-says-nothing, every-option-with-the-picked, own-words-and-skipped, framing-once, folded-to-the-pick, card-in-the-chat, card-in-the-window, a-chat-of-posts-keeps-the-answer, the-largest-answer-still-fits-a-view, any-question-id-gets-a-decimal-notice
+- **PANELASK-017**: The options of a question carry the letters A, B, C and on. A letter alone picks its option: pressed on an option, or typed in the message box and sent. Any other words are own words. A decision an agent asks for can be put on the same card: one question, one pick or own words, with everything its options say and no Skip.
+  Required scenarios: a-letter-for-each-option, only-a-letter-alone, letter-pressed-on-the-card, letter-typed-in-the-box, a-decision-on-the-card, a-folder-says-where, a-decision-has-no-skip
+- **PANELASK-018**: A message that answered a decision can be drawn as that one card: the option it names, a note that was added, or its own words, from what the gateway kept with the message ([DSET-012](../agents/decision-settlement.md)). Words too long for a card stay a message.
+  Required scenarios: one-card-for-a-decision, own-words-pick-nothing, stays-a-message, the-answer-comes-with-the-message
 - **PANELASK-009** [model]: In every interleaving of asking, expiring, pressing, listing and sending, nothing is allowed that was not shown or after the person sent other words, words follow the answers they imply, and words are never lost.
   Model rules: desktop-chat-answer-a-permission-question-in-the-panel#AllowedWasShown, desktop-chat-answer-a-permission-question-in-the-panel#NothingAllowedAfterWords, desktop-chat-answer-a-permission-question-in-the-panel#WordsAfterAnswers, desktop-chat-answer-a-permission-question-in-the-panel#WordsKept
 
@@ -70,6 +74,8 @@ owns the chart and the model.
 - [x] `missed` The line for a question nobody answered, and Ask again.
 - [x] `question-card` The agent's own question on the message box (`#3388`).
 - [x] `question-record` What was answered stays in the chat (`#3388`).
+- [x] `folded` The folded card, the letters, and what a message answered (`#3499`).
+- [ ] `decision-card` A decision asked and answered on that card, in the panel and in the window (`#3499`).
 - [x] `eval` The panel against a local gateway in Chromium and WebKit.
 
 What follows in its own change: lasting choices that name a command, a
@@ -118,6 +124,7 @@ folder or a site.
 
 - `src/conversation/model/question-deck.test.ts`: every order of presses on the real reducer, for five shapes of question.
 - `src/conversation/ui/ask-card.test.tsx` and `src/conversation/ui/transcript-activity.test.tsx`
+- `src/conversation/model/option-letter.test.ts`, `src/conversation/model/owner-question.test.ts`, `src/conversation/model/message-answer.test.ts` and `src/conversation/ui/answered-card.test.tsx`
 - `src/conversation/adapters/store/question-targets.test.ts`
 - `verification/eval/desktop/stories/panel-agent-question.ts` and `verification/eval/desktop/stories/panel-agent-question-webkit.ts`
 - `src/conversation/model/panel-asks.test.ts`: every order of three questions on the real reducer.

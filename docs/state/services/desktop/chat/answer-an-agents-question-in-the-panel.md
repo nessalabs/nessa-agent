@@ -10,6 +10,7 @@ parent: desktop-chat
 sources:
   - src/conversation/model/question-deck.ts
   - src/conversation/model/questions.ts
+  - src/conversation/model/option-letter.ts
   - src/conversation/ui/use-question-asks.ts
   - src/conversation/ui/ask-card.tsx
   - src/conversation/application/queries/waits-for-answer.ts
@@ -35,6 +36,7 @@ message box and tucks the rest behind it. It takes the same place as
 | Which card is in front, what each holds, and when the whole is answered | `deckAfter` in `question-deck.ts` | `AskCard` draws it |
 | Which picks a question needs | `questions.ts` | the deck asks it before it calls a card done |
 | Which question set is in front, and that its card was drawn long enough | `QuestionDesk`, held by `useQuestionAsks` | the buttons rest until then |
+| Which letter an option has, and what a letter alone names | `option-letter.ts` | the card draws it, and a letter pressed or typed is a pick |
 | Whether typed words are an answer or a message | `say` in `useQuestionAsks` | the message box asks before it sends |
 | Which answers are on their way or taken | `useQuestionAsks`, by question | a card that was answered takes nothing more while it is still listed |
 | What was answered, once it is over | `ExecutionUpdate::QuestionAnswered` in the chat's record | the projection adds one question notice to the turn, and `AnsweredCard` draws it with every option |
@@ -63,7 +65,7 @@ Every order of presses, words, skips and moves is explored on the real reducer i
 that come back are tested in `ask-card.test.tsx`.
 
 An answer, or a whole ask turned down, stays in the chat as a card with the
-question, every option and the ones picked. It comes from the record, so it is there
+question and what was picked; pressing the question shows every option. It comes from the record, so it is there
 after a restart and on every device. An ask that ended without an answer leaves
 nothing behind.
 
