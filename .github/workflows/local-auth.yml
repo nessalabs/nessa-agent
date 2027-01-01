@@ -197,10 +197,13 @@ jobs:
         with:
           components: clippy, rustfmt
       # Every job in this workflow compiled the same 600-crate dependency graph
-      # from nothing on every push, which was most of a thirty-minute run. The
+      # from nothing on every push, which was most of a thirty-minute run. A
       # cache is only written from `main`, so a pull request reads the tip's
-      # artifacts and never evicts them: one entry per job, not one per branch,
-      # which is what keeps the repository under its ten-gigabyte ceiling.
+      # artifacts and never evicts them. GitHub keeps ten gigabytes for the
+      # repository and deletes what was read longest ago. With a cache for every
+      # job they came to about 17 (2027-01-01), so they were deleted within
+      # hours. Jobs that compile the same dependencies now read one cache;
+      # scripts/ci-cache.test.mjs lists the ones that save.
       #
       # Nothing about what gets checked changes. Cargo decides what to rebuild
       # from its own fingerprints; this only supplies artifacts it would
@@ -208,8 +211,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold' }}
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          cache-on-failure: true
+          shared-key: eval-programs
+          save-if: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
@@ -710,11 +713,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold' }}
         with:
-          # Restore the existing Windows matrix cache. It remains the sole
-          # writer, including on main, so two jobs never race the same key.
-          shared-key: local-auth
+          # `windows-compile` runs on every change and is the one writer.
+          shared-key: windows-compile
           save-if: false
-          cache-on-failure: true
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
@@ -928,7 +929,10 @@ jobs:
         with:
           # Rust's host triple does not distinguish Ubuntu's glibc baseline.
           key: ${{ runner.os == 'Linux' && matrix.os || '' }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Linux has a cache of its own here. The others read the one that
+          # `macos-rust-tests` or `windows-compile` saves.
+          shared-key: ${{ runner.os == 'macOS' && 'macos-rust-tests' || runner.os == 'Windows' && 'windows-compile' || '' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && runner.os == 'Linux' }}
           cache-on-failure: true
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -1493,7 +1497,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ !cancelled() && github.event.inputs.rust-cache != 'cold' }}
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: eval-programs
+          save-if: false
       - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
         if: ${{ !cancelled() }}
         continue-on-error: true

@@ -31,16 +31,3 @@ test("the eval core tests run where the gateway and the fake key service were un
     /cargo build -p nessa-kms-aws --features fake --bin nessa-fake-kms/,
   )
 })
-
-test("only a finished eval-programs build saves the shared Rust cache", () => {
-  const world = read("actions/eval-world/action.yml")
-  assert.equal(world.match(/uses: Swatinem\/rust-cache@/g)?.length, 1)
-  assert.match(world, /^ {8}cache-on-failure: false\r?$/m)
-  assert.match(
-    world.slice(world.indexOf("  save-cache:"), world.indexOf("\nruns:")),
-    /^ {4}default: "false"\r?$/m,
-  )
-  assert.match(read("actions/eval-programs/action.yml"), /^ {8}save-cache: "true"\r?$/m)
-  for (const workflow of ["local-auth.yml", "eval.yml"])
-    assert.doesNotMatch(read(`workflows/${workflow}`), /^ *save-cache:/m)
-})

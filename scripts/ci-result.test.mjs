@@ -373,8 +373,11 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       assert.match(block, /node-version: 24/)
       assert.doesNotMatch(block, /permissions:|continue-on-error:|--test-threads|--skip/)
     }
-    assert.match(local, /save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/)
-    assert.match(server, /shared-key: local-auth\r?\n\s+save-if: false/)
+    assert.match(
+      local,
+      /save-if: \$\{\{ github\.ref == 'refs\/heads\/main' && runner\.os == 'Linux' \}\}/,
+    )
+    assert.match(server, /shared-key: windows-compile\r?\n\s+save-if: false/)
     assert.match(checkout, /permissions:\r?\n  contents: read\r?\n/)
     assert.match(
       checkout,
