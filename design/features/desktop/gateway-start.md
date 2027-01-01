@@ -74,12 +74,17 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: older-store-reset, newer-store-refused
 - **GWSTART-003**: Every chat and every channel a person makes is kept under their organization and owned by them as a person.
   Required scenarios: chats-keyed-by-owner
+- **GWSTART-004**: On a Mac, opening Nessa again keeps a gateway service that is answering as this build from the app, even when a separate copy of the same build is on disk; it is not stopped and started only to change its folder.
+  Checked by the `spec_gwstart_004_*` tests in `src-tauri/tests/gateway/infrastructure/recovery.rs`.
+- **GWSTART-005**: On a Mac, Nessa reports a matched gateway ready before it removes old copies, and quitting does not wait for that removal. When the removal cannot be recorded, a newer failed state replaces ready; the same gateway found again keeps its ready revision. After a failed copy, old copies go before the next try.
+  Checked by the `spec_gwstart_005_*` tests in `src-tauri/tests/gateway/application.rs` and `src-tauri/tests/gateway/infrastructure/recovery.rs`.
 
 ## Plan
 
 - [x] `eval` Stories in `verification/eval/desktop/stories/` on a local world:
   `namespace-*` (GWSTART-001), `store-*` (GWSTART-002, GWSTART-003). They
   replace the stress steps `namespaceLock` and `storeReset`.
+- [x] `test` Rust tests of the desktop host (GWSTART-004, GWSTART-005).
 
 ## Verification
 

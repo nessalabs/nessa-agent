@@ -881,20 +881,21 @@ then. The copy starts after that, on a thread that keeps the per-label lock
 until it finishes, and the attempt then records the copy's real result and
 whether the directory is present, before its outcome. The gateway is already
 reported ready while the copy finishes. A failure after that ready report is published at a
-strictly newer startup revision. This process keeps the bundle path for a fingerprint it launched
-that way while the installed definition still names the bundle, so a later
-reconciliation in the same launch leaves that healthy gateway in place. The
-next launch of the app points the service at the published directory. Until
-that launch, replacing the app can still change files the running process opens
-from the bundle; the running job keeps the bundle path it was given and is not
-retargeted onto the staged copy. Moving
+strictly newer startup revision. A later reconciliation, in the same launch of the app or in another, leaves
+that gateway in place while that service answers as this
+fingerprint under launchd's process and its definition names this bundle: stopping a healthy
+gateway only to start the same version from another directory makes the person
+wait for nothing. The service moves to the published directory when it is next
+registered while that gateway is not serving. Until then, replacing the app can still change
+files the running process opens from the bundle; opening the replaced app
+retires that gateway and starts the new version. Moving
 the bundle, or changing a file in it, while that copy is in progress publishes
 nothing and removes only that attempt's temporary directory. No search path is derived
 from either directory. Corrupt existing versions cause an error; they are never
 repaired in place. Failed attempts remove only their own temporary directory.
 
-Once reconciliation has a gateway up, and while it still holds the per-label
-lock, it collects the versions nothing can be running: everything under the
+Once reconciliation has a gateway up, it reports the gateway ready. Then, while it
+still holds the per-label lock, it collects the versions nothing can be running: everything under the
 label except the version just registered, the version the loaded service reports
 over `/health`, and any version named by an unanswered retirement request or by
 a retirement fence that records cleanup or audit failure rather than a completed
@@ -907,7 +908,12 @@ Nothing else in the directory is touched: only a name this host writes — a
 64-hex fingerprint, or `.staging-` and one — is ever a candidate, and each
 removal is re-checked against the filesystem for a real directory this user
 owns. A reconciliation that failed collects nothing, since its predecessor may
-still be running. One entry never stops the pass: an entry the directory will
+still be running, and one whose own copy is about to be made for the
+first time leaves the collecting to a later registration. Once a copy has failed
+in this process, the next registration collects before it tries again, so old
+versions cannot keep the disk full. A published version is renamed to a
+`.staging-` name before it is deleted, so a stopped removal never leaves half a
+version under a published name. One entry never stops the pass: an entry the directory will
 not yield, and one whose name is not valid text, are each reported and stepped
 over, and the versions beside them are still collected. A removal that fails is logged with its path and changes
 nothing about registration: a gateway that is up matters more than disk that was
