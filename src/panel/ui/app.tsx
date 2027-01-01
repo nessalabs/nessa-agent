@@ -62,6 +62,7 @@ import { PanelAccessAsk } from "./access-ask"
 import { AccessView } from "./access-view"
 import { useAccessFocus } from "./use-access-focus"
 import { usePanelAccess } from "./use-panel-access"
+import { useHiddenPills } from "../adapters/hidden-pills"
 import type { PanelAccessPort } from "../adapters/panel-access"
 import { PANEL_ACCESS } from "../model/access"
 import { PanelOwnerAsk } from "./owner-ask"
@@ -158,6 +159,7 @@ export function App({
   const scheme = useColorScheme()
   const ground = scheme === "dark" ? "ink" : "paper"
   const [surface, toggleSurface] = useSurface()
+  const [hiddenPills, hidePill] = useHiddenPills()
   const edge = useEdgeReveal()
   const chat = useConversation()
   const asks = useOwnerAsks()
@@ -794,6 +796,8 @@ export function App({
               conversation={chat.active}
               gatewayAvailable={chat.gatewayAvailable}
               chat={transcriptRegion}
+              hidden={hiddenPills}
+              onHide={hidePill}
               onOpenNessa={onOpenNessa}
               onReturnFocus={focusComposer}
             />

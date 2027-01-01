@@ -10,6 +10,16 @@ export function waitsForPerson(view: AgentView, nowMs: number): boolean {
   return clock.state === "running" || clock.state === "paused"
 }
 
+export function pillMark({ viewId, version, clock }: AgentView): string {
+  return `${viewId} ${version}${clock?.state === "finished" ? " rang" : ""}`
+}
+
+const MOST_HIDDEN = 200
+
+export function withHidden(marks: readonly string[], mark: string): readonly string[] {
+  return [...marks.filter((each) => each !== mark), mark].slice(-MOST_HIDDEN)
+}
+
 const RUNG = 0
 const ENDS_BY_ITSELF = 1
 const WAITS = 2

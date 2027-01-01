@@ -13,6 +13,7 @@ export {
 } from "./model"
 export { ConversationNotification } from "./ui/conversation-notification"
 export { OpenCards } from "./ui/open-cards"
+export { withHidden } from "./model/open-views"
 export { ConversationList } from "./ui/conversation-list"
 export { commandErrorCleared } from "./adapters/store/history"
 export { Transcript } from "./ui/transcript"
