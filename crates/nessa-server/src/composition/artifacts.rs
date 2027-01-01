@@ -162,16 +162,15 @@ mod tests {
         let store = open(&leader, &directory.path().join("conversations"), None)
             .unwrap()
             .unwrap();
-        tokio::task::yield_now().await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
         files
             .put(BlobName::fresh(), b"orphan created after startup".to_vec())
             .await
             .unwrap();
         assert_eq!(files.list().await.unwrap().len(), 1);
-        tokio::time::advance(SWEEP_EVERY).await;
-        tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::time::timeout(SWEEP_EVERY * 2, async {
             while !files.list().await.unwrap().is_empty() {
-                tokio::task::yield_now().await;
+                tokio::time::sleep(SWEEP_EVERY / 60).await;
             }
         })
         .await

@@ -1,19 +1,9 @@
-export interface Spot {
-  readonly x: number
-  readonly y: number
-}
-
-export interface Mark {
-  readonly kind: "circle" | "box" | "underline" | "arrow" | "bracket"
-  readonly from: Spot
-  readonly to: Spot
-  readonly label?: string
-}
+import type { Spot, Stroke } from "../../sketch"
 
 export interface DrawnPart {
   readonly name: string
   readonly kind: "line" | "arrow" | "box" | "circle" | "shape" | "word"
-  readonly color: "ink" | "gray" | "white" | "blue" | "green" | "yellow" | "red" | "brown"
+  readonly color: NonNullable<Stroke["color"]>
   readonly points: readonly Spot[]
   readonly word?: string
   readonly filled?: boolean

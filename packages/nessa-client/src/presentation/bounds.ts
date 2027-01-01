@@ -1,5 +1,6 @@
 import {
   bounds,
+  definitionLimits,
   maxLibraryPage,
   maxLibraryQueryCharacters,
   ProductMethod,
@@ -50,6 +51,8 @@ export const artifactBounds = {
 } as const
 
 export const simulatorBounds = simulatorLimits
+
+export const definitionBounds = definitionLimits
 
 export const mcpAppDeadlines = Object.freeze({
   callToolMs: longestWait(ProductMethod.McpAppsCallTool, {}) ?? ordinaryWaitMs,

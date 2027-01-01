@@ -331,7 +331,7 @@
         },
         "kinds": {
           "type": "array",
-          "maxItems": 15,
+          "maxItems": 16,
           "uniqueItems": true,
           "x-whole": "crates/nessa-chat-ports/src/folder_files.rs#ArtifactKind",
           "items": {

@@ -52,6 +52,7 @@ fn asked_from(connection: u64) -> SubmittedMessage {
             app: "Mail".into(),
             reach: ScreenReach::All,
             shown: None,
+            missed: Vec::new(),
             connection,
         }),
         ..message("make it six")

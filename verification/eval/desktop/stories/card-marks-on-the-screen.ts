@@ -8,6 +8,7 @@ import {
   cardLeaves,
   openPanelPage,
   showField,
+  strokeShows,
 } from "../pages/hold-to-ask.ts"
 
 const use = (tool: string, args: Record<string, unknown>, save: string) => ({
@@ -94,8 +95,18 @@ export default story(
       await label.waitFor({ timeout: STEP_MS })
       const drawn = card.locator(".screen-card-marks g")
       assert.equal(await drawn.count(), 2)
-      const pointer = card.locator(".screen-card-pointer")
-      assert.equal(await pointer.count(), 1)
+      await strokeShows(card, 0, "rgb(239, 85, 98)")
+      const pointerShows = (opacity: string) =>
+        waitFor(
+          () =>
+            card
+              .locator(".screen-card-pointer")
+              .evaluate((pointer) => getComputedStyle(pointer).opacity),
+          (now) => now === opacity,
+          abort,
+          `the pointer's opacity to be ${opacity}`,
+        )
+      await pointerShows("1")
       const { width, height } = card.viewportSize() ?? { width: 0, height: 0 }
       const circle = await drawn.first().boundingBox()
       assert.ok(circle)
@@ -110,7 +121,7 @@ export default story(
       await anotherAppComes(card)
       await label.waitFor({ state: "detached", timeout: STEP_MS })
       assert.equal(await drawn.count(), 0)
-      assert.equal(await pointer.count(), 0, "the pointer leaves with the marks")
+      await pointerShows("0")
       await view.getByText("These two belong together.").waitFor({ timeout: STEP_MS })
       await view.getByRole("button", { name: "Close" }).click()
       await cardLeaves(card)

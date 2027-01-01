@@ -112,6 +112,14 @@ answers its `viewId` and `revision`, and `show_view` with `end: true` cancels it
 without buttons. It answers `viewId` and `revision`, which change it when passed
 back. In the panel, the card of a turn's finished plan turns into that number.
 
+`show_investigation {name, question}` starts a page that shows why something broke as
+the agent finds out, and the same call with its `artifactId` changes only the parts it
+gives. Nessa looks up every quote that names a file in the chat's folder before it
+writes, so a quote that is not there is refused with its place. The file is an
+artifact, with versions, and `read_artifact` reads it back. The rules are
+[investigations](../../design/features/desktop/investigations.md). Its description is
+long, so it is not loaded from the start: its name is what an agent finds it by.
+
 Claude Code shows an agent the bare names of most tools and lets it look one up
 ([tool search](https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search)).
 So a tool is named for what the person asks for, and `ask_owner`, `show_view`,

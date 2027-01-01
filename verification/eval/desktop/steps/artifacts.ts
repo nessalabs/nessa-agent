@@ -106,6 +106,10 @@ export function replyToComment(
   return tool("reply_to_artifact_comment", { artifactId, commentId, text }, saved)
 }
 
+export function showInvestigation(fields: Record<string, unknown>, saved?: Saved) {
+  return tool("show_investigation", fields, saved)
+}
+
 export function say(text: string) {
   return { do: "text" as const, chunks: [text] }
 }

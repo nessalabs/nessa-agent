@@ -19,7 +19,7 @@ export default {
 } satisfies Feature
 
 function Page({ source }: { source: DatabasesSource }) {
-  const { page, did } = useDatabasePage({ source, sessionId: "chat", isWorking: false })
+  const { page, did } = useDatabasePage({ source, sessionId: "chat", turn: 0 })
   return <DatabaseView page={page} did={did} isWorking={false} />
 }
 

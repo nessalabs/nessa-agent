@@ -1,0 +1,69 @@
+.sketch-colors [data-color] {
+  --ink: #46474c;
+  --fill: #5a5c62;
+}
+
+.sketch-colors [data-color="gray"] {
+  --ink: #777b83;
+  --fill: #c3c7ce;
+}
+
+.sketch-colors [data-color="white"] {
+  --ink: #fff;
+  --fill: #fff;
+}
+
+.sketch-colors [data-color="blue"] {
+  --ink: #2f74ab;
+  --fill: #8fc1e8;
+}
+
+.sketch-colors [data-color="green"] {
+  --ink: #3f7f4a;
+  --fill: #a4cf9f;
+}
+
+.sketch-colors [data-color="yellow"] {
+  --ink: #96700f;
+  --fill: #f2cf6d;
+}
+
+.sketch-colors [data-color="red"] {
+  --ink: #b53a35;
+  --fill: #c94f45;
+}
+
+.sketch-colors [data-color="brown"] {
+  --ink: #7b6b56;
+  --fill: #d8cdbd;
+}
+
+.sketch-paper {
+  background: #f6f4ef;
+  box-shadow: inset 0 0 0 1px #0000001a;
+}
+
+.sketch-paper path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sketch-paper [data-color="mark"] {
+  --ink: #ef5562;
+  --word: #c22c3b;
+}
+
+.sketch-paper [data-color="white"] {
+  --ink: #a3a7af;
+  --word: #46474c;
+}
+
+.sketch-paper text {
+  fill: var(--word, var(--ink));
+  font-size: 24px;
+  font-weight: 600;
+  dominant-baseline: central;
+}

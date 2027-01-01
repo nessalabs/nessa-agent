@@ -395,6 +395,23 @@ fn spec_defs_018_a_change_keeps_the_rest_of_a_long_file() {
 }
 
 #[test]
+fn spec_defs_019_a_text_without_a_header_gets_one() {
+    for name in ["404", "true", "on", "release-notes"] {
+        let says = Says {
+            description: Some("Finds: \"bugs\"".into()),
+            runs: None,
+        };
+        let plain = files(&[(AGENT_FILE, "--- a line\nGo.\n")]).unwrap();
+        let after = saying(Kind::Agent, name, plain, says).unwrap();
+        let agent = Agent::of(&after).unwrap();
+        assert_eq!(agent.description, "Finds: \"bugs\"");
+        assert!(described(&id(Kind::Agent, name), &after).is_ok(), "{name}");
+        let text = after.get(AGENT_FILE).unwrap();
+        assert_eq!(&text[body_at(text)..], "--- a line\nGo.\n");
+    }
+}
+
+#[test]
 fn spec_defs_019_a_header_field_changes_and_the_rest_stays() {
     let text = "---\r\nname: review\r\nlicense: MIT\r\ndescription: >\r\n  Reads\r\n  it\r\n---\r\n\r\nKeep\r\nthis.\r\n";
     let says = |description: &str| Says {
@@ -402,7 +419,13 @@ fn spec_defs_019_a_header_field_changes_and_the_rest_stays() {
         runs: None,
     };
     let skill = files(&[(SKILL_FILE, text), ("more.md", "x")]).unwrap();
-    let after = saying(Kind::Skill, skill.clone(), says("A \"new\" one: yes")).unwrap();
+    let after = saying(
+        Kind::Skill,
+        "review",
+        skill.clone(),
+        says("A \"new\" one: yes"),
+    )
+    .unwrap();
     let read = Skill::of(&after).unwrap();
     assert_eq!(read.description, "A \"new\" one: yes");
     let main = after.get(SKILL_FILE).unwrap();
@@ -415,7 +438,7 @@ fn spec_defs_019_a_header_field_changes_and_the_rest_stays() {
         description: None,
         runs: Some(Runs::default()),
     };
-    assert!(saying(Kind::Skill, skill, runs).is_err());
+    assert!(saying(Kind::Skill, "review", skill, runs).is_err());
 
     let text =
         "---\nname: lead\ndescription: Old\nmodel: a\nx-claude: |\n  tools: Read\n---\n\nGo.\n";
@@ -430,14 +453,14 @@ fn spec_defs_019_a_header_field_changes_and_the_rest_stays() {
         description: Some("New".into()),
         runs: Some(runs.clone()),
     };
-    let after = Agent::of(&saying(Kind::Agent, agent.clone(), changed).unwrap()).unwrap();
+    let after = Agent::of(&saying(Kind::Agent, "lead", agent.clone(), changed).unwrap()).unwrap();
     assert_eq!(
         (after.description.as_str(), after.instructions.as_str()),
         ("New", "Go.\n")
     );
     assert_eq!(after.aside["claude"], "tools: Read\n");
     assert_eq!(after.runs(), runs);
-    let same = saying(Kind::Agent, agent.clone(), Says::default()).unwrap();
+    let same = saying(Kind::Agent, "lead", agent.clone(), Says::default()).unwrap();
     assert_eq!(same, agent);
 }
 
@@ -446,7 +469,7 @@ fn spec_defs_019_comments_stay_and_a_value_said_again_changes_nothing() {
     let text = "---\n# owned by x\nname: lead\ndescription: Old\n# keep me\nmodel: a # why\nskills:\n- b\n\neffort: high\n...\n\nGo.\r\n---\nname: no\n";
     let agent = files(&[(AGENT_FILE, text)]).unwrap();
     let main = |says: Says| {
-        let after = saying(Kind::Agent, agent.clone(), says).unwrap();
+        let after = saying(Kind::Agent, "lead", agent.clone(), says).unwrap();
         after.get(AGENT_FILE).unwrap().to_owned()
     };
     let read = Agent::of(&agent).unwrap();

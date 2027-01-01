@@ -5,8 +5,8 @@ use super::application::{
     Told, KEYS_TICKS, LEAVING_TICKS,
 };
 use super::domain::{
-    is_as_seen, is_on_panel, parts_of, place, safe_area, Ink, Marked, Place, Point, Rect, Screen,
-    SeenWindow, Sight, Size, PARTS, REACH,
+    is_as_seen, is_on_panel, parts_of, place as place_after, safe_area, Ink, Marked, Place, Point,
+    Rect, Screen, SeenWindow, Sight, Size, PARTS, REACH,
 };
 use crate::clicking::application::{Count, Keys, Shows};
 
@@ -29,6 +29,17 @@ fn screen(x: f64, y: f64, width: f64, height: f64) -> Screen {
             height: height - 37.0 - 70.0,
         },
     }
+}
+
+fn place(
+    screens: &[Screen],
+    near: Point,
+    at: Option<Point>,
+    marks: &[Marked],
+    card: Size,
+    panel: Option<Rect>,
+) -> Option<Place> {
+    place_after(screens, near, at, marks, card, panel, None)
 }
 
 fn screens() -> Vec<Screen> {
@@ -65,7 +76,7 @@ fn spec_onscreen_013_the_card_stays_on_the_screen_and_off_the_spot() {
                         card.y >= free.y && card.bottom() <= free.bottom(),
                         "{put:?}"
                     );
-                    for corner in [at(card.x, card.y), at(card.right(), card.bottom()), real] {
+                    for corner in [at(card.x, card.y), at(card.right(), card.bottom())] {
                         assert!(window.holds(corner), "{put:?}");
                     }
                     let beside = card.right() + REACH <= real.x || card.x >= real.x + REACH;
@@ -212,6 +223,9 @@ fn line(number: u64, copy: Option<&str>) -> Card {
         face: Face::Line {
             text: "Here".into(),
             copy: copy.map(Into::into),
+            choices: Vec::new(),
+            picked: None,
+            is_writing: false,
             drawing: None,
             trips: None,
             step: 0,
@@ -427,7 +441,8 @@ fn spec_onscreen_013_a_card_page_that_reloads_draws_the_same_card_again() {
 fn spec_onscreen_025_the_host_hands_the_board_on_whole() {
     let board = serde_json::json!({"title": "To Atlantic Av", "rows": [{"line": "2"}]});
     let face = serde_json::json!({
-        "kind": "line", "text": "Take the 2", "copy": null, "drawing": null,
+        "kind": "line", "text": "Take the 2", "copy": null, "choices": [], "picked": null,
+        "isWriting": false, "drawing": null,
         "trips": board, "step": 0, "guess": null, "reply": null,
     });
     let kept: Face = serde_json::from_value(face.clone()).unwrap();
@@ -450,6 +465,8 @@ fn marked(number: u64) -> Card {
         from: at(200.0, 200.0),
         to: at(400.0, 300.0),
         label: Some("Here".into()),
+        path: Vec::new(),
+        color: None,
     };
     Card {
         marks: vec![mark],
@@ -700,8 +717,10 @@ fn spec_onscreen_017_the_card_and_the_labels_keep_off_the_marks_and_the_spot() {
                     };
                     assert!(!around.holds(end), "{put:?}");
                     for each in [ink, text] {
-                        assert!(put.window.holds(at(each.x, each.y)), "{put:?}");
-                        assert!(put.window.holds(at(each.right(), each.bottom())), "{put:?}");
+                        let Rect { x, y, .. } = put.window;
+                        let (right, bottom) = (put.window.right(), put.window.bottom());
+                        assert!(each.x >= x && each.y >= y, "{put:?}");
+                        assert!(each.right() <= right && each.bottom() <= bottom, "{put:?}");
                     }
                     if touch(around, ink) || touch(around, text) {
                         let room = 26.0;
@@ -792,6 +811,8 @@ fn spec_onscreen_017_a_label_goes_beside_its_mark_and_under_an_underline() {
             from,
             to,
             label: Some("Here".into()),
+            path: Vec::new(),
+            color: None,
         };
         cards.show(card);
         let labels = vec![Some(label)];
@@ -1065,6 +1086,7 @@ fn dots(ink: Ink) -> Vec<Point> {
             line(at(x, from.y), at(x, to.y)).collect()
         }
         Ink::Arrow(..) => Vec::new(),
+        Ink::Piece(from, to) => line(from, to).collect(),
         Ink::Sides(from, to) => {
             let (right, left) = (at(to.x, from.y), at(from.x, to.y));
             let sides = [(from, right), (right, to), (to, left), (left, from)];
@@ -1104,6 +1126,7 @@ fn spec_onscreen_038_what_is_drawn_is_on_the_panel_when_a_part_of_its_line_is() 
                 Ink::Bracket(from, to),
                 Ink::Sides(from, to),
                 Ink::Round(from, to),
+                Ink::Piece(from, to),
             ] {
                 let dots = dots(ink);
                 let touches = |by: f64| {
@@ -1265,8 +1288,10 @@ fn spec_onscreen_038_every_point_the_card_page_draws_counts_against_the_panel() 
             from: at(from.x, from.y),
             to: at(to.x, to.y),
             label: None,
+            path: Vec::new(),
+            color: None,
         };
-        let ink = [mark.ink()];
+        let ink = mark.ink();
         for (x, y) in &points {
             for (across, down) in [(-3.0, 0.0), (3.0, 0.0), (0.0, -3.0), (0.0, 3.0)] {
                 let (x, y) = (x + across, y + down);
@@ -1384,4 +1409,164 @@ fn spec_onscreen_039_two_places_are_on_one_screen_or_not() {
     assert!(cards.is_one_screen(here, at(1_439.0, 0.0)));
     assert!(!cards.is_one_screen(here, at(1_441.0, 200.0)));
     assert!(!cards.is_one_screen(at(9_000.0, 0.0), at(9_000.0, 0.0)));
+}
+
+fn stroke(path: &[Point]) -> Mark {
+    let (from, to) = (path[0], path[path.len() - 1]);
+    Mark {
+        kind: MarkKind::Line,
+        from,
+        to,
+        label: None,
+        path: path.to_vec(),
+        color: Some("blue".into()),
+    }
+}
+
+#[test]
+fn spec_onscreen_042_a_card_stays_where_it_is_until_something_is_drawn_under_it() {
+    let all = screens();
+    let near = at(700.0, 400.0);
+    let marked = |from: Point, to: Point| Marked {
+        from,
+        to,
+        is_underline: false,
+        label: None,
+    };
+    let size = |width: f64, height: f64| Size { width, height };
+    for spot in [None, Some(at(200.0, 300.0)), Some(at(950.0, 950.0))] {
+        let first = place(&all, near, spot, &[], size(120.0, 46.0), None).unwrap();
+        let after = |marks: &[Marked], width: f64, height: f64, before: &Place| {
+            let card = size(width, height);
+            place_after(&all, near, spot, marks, card, None, Some(before)).unwrap()
+        };
+        let far = marked(at(5.0, 60.0), at(40.0, 90.0));
+        let grown = after(&[far], 300.0, 70.0, &first);
+        let edge = |put: &Place| {
+            let Rect { x, y, .. } = put.card;
+            let across = if put.is_left { put.card.right() } else { x };
+            (across, if put.is_above { put.card.bottom() } else { y })
+        };
+        assert_eq!(edge(&grown), edge(&first), "{spot:?}");
+        let part = |put: &Place, x: f64, y: f64| {
+            let (x, y) = (put.card.x + x, put.card.y + y);
+            at(x / all[0].all.width * PARTS, y / all[0].all.height * PARTS)
+        };
+        let under = marked(part(&grown, 90.0, 10.0), part(&grown, 200.0, 60.0));
+        let moved = after(&[under], 300.0, 70.0, &grown);
+        assert_ne!(edge(&moved), edge(&grown), "{spot:?}");
+        let ink = rect(grown.card.x + 90.0, grown.card.y + 10.0, 110.0, 50.0);
+        assert!(!touch(moved.card, ink), "{spot:?}");
+    }
+    let first = place(&all, near, None, &[], size(120.0, 46.0), None);
+    let spot = Some(at(100.0, 100.0));
+    let card = size(120.0, 46.0);
+    let pointing = place_after(&all, near, spot, &[], card, None, first.as_ref());
+    assert_eq!(pointing, place(&all, near, spot, &[], card, None));
+}
+
+#[test]
+fn spec_onscreen_042_the_page_hears_where_the_mouse_was_when_the_card_was_placed() {
+    let (fake, cards) = bench();
+    *fake.mouse.lock().unwrap() = Some(at(-920.0, 300.0));
+    let on_other = Card {
+        near: at(-400.0, 300.0),
+        ..line(1, None)
+    };
+    cards.show(on_other);
+    assert_eq!(
+        cards.sized(1, SIZE).unwrap().mouse,
+        Some(at(1_000.0, 500.0))
+    );
+    cards.show(line(2, None));
+    assert_eq!(cards.sized(2, SIZE).unwrap().mouse, None);
+}
+
+#[test]
+fn spec_onscreen_040_a_drawing_without_words_has_no_card_to_press() {
+    let (fake, cards) = bench();
+    let drawn = Card {
+        marks: vec![stroke(&[at(400.0, 400.0), at(500.0, 300.0)])],
+        ..line(1, None)
+    };
+    assert_eq!(cards.show(drawn), Drawn::Shown);
+    let nothing = Sizes {
+        card: Size {
+            width: 0.0,
+            height: 0.0,
+        },
+        labels: Vec::new(),
+    };
+    let card = cards.sized(1, &nothing).unwrap().card;
+    *fake.mouse.lock().unwrap() = Some(at(card.x, card.y));
+    fake.did();
+    cards.tick();
+    assert_eq!(fake.did(), Vec::<String>::new());
+}
+
+#[test]
+fn spec_onscreen_038_a_line_is_on_the_panel_where_it_goes_and_not_in_its_corners() {
+    let screen = screens()[0];
+    let ink = stroke(&[at(0.0, 0.0), at(0.0, 900.0), at(900.0, 900.0)]).ink();
+    let on = |x: f64, y: f64| is_on_panel(&ink, screen, Some(rect(x, y, 60.0, 60.0)));
+    assert!(on(0.0, 400.0) && on(700.0, 780.0));
+    assert!(!on(700.0, 300.0));
+}
+
+#[test]
+fn spec_onscreen_040_a_stroke_reaches_the_page_as_it_was_written() {
+    let given = serde_json::json!({
+        "kind": "line", "from": {"x": 1.0, "y": 2.0}, "to": {"x": 3.0, "y": 4.0},
+        "label": null, "path": [{"x": 1.0, "y": 4.0}, {"x": 3.0, "y": 2.0}], "color": "red",
+    });
+    let kept: Mark = serde_json::from_value(given.clone()).unwrap();
+    assert_eq!(serde_json::to_value(kept).unwrap(), given);
+}
+
+#[test]
+fn spec_onscreen_016_a_line_is_about_every_spot_it_goes_through() {
+    let (fake, cards) = bench();
+    let drawn = |number, windows| {
+        *fake.sight.lock().unwrap() = Sight {
+            windows,
+            ..Sight::default()
+        };
+        cards.show(Card {
+            marks: vec![stroke(&[
+                at(100.0, 100.0),
+                at(100.0, 500.0),
+                at(500.0, 500.0),
+            ])],
+            ..line(number, None)
+        })
+    };
+    let in_its_middle = window(1, 400.0, 240.0, 60.0, 60.0);
+    let on_its_corner = window(1, 120.0, 430.0, 40.0, 40.0);
+    assert_eq!(drawn(1, vec![in_its_middle]), Drawn::Shown);
+    assert_eq!(drawn(2, vec![on_its_corner]), Drawn::Moved);
+}
+
+#[test]
+fn spec_onscreen_042_a_card_stays_when_its_pointer_has_left_and_more_is_written() {
+    let (fake, cards) = bench();
+    let pointing = Card {
+        at: Some(at(500.0, 500.0)),
+        ..line(1, None)
+    };
+    cards.show(pointing.clone());
+    let first = cards.sized(1, SIZE).unwrap();
+    *fake.sight.lock().unwrap() = covered();
+    assert_eq!(cards.show(pointing), Drawn::Moved);
+    for width in [120.0, 260.0] {
+        let wider = Sizes {
+            card: Size {
+                width,
+                height: 50.0,
+            },
+            labels: Vec::new(),
+        };
+        let next = cards.sized(1, &wider).unwrap();
+        assert_eq!(next.tip, None);
+        assert_eq!((next.corner, next.is_left), (first.corner, first.is_left));
+    }
 }

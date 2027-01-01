@@ -49,7 +49,7 @@ modelCheck:
 ---
 # Managed connection
 
-The client opens a connection, checks that the gateway speaks the expected protocol, and authenticates before it becomes connected. While it opens, it also loads the descriptions of what the gateway answers, which are not part of the first load of a window. An attempt that cannot load them within ten seconds fails and is tried again like any other. A lost connection starts a limited retry process. Closing the client ends that process.
+The client opens a connection, checks that the gateway speaks the expected protocol, and authenticates before it becomes connected. Before it opens, it also loads the descriptions of what the gateway answers, which are not part of the first load of a window. An attempt that cannot load them within ten seconds fails and is tried again like any other. A lost connection starts a limited retry process. Closing the client ends that process.
 
 An old or already-closed connection cannot replace a working one. Reconnecting restores future subscriptions, but it does not recover every missed event. It sends nothing again by itself either. [One call](call.md) decides that for the typed requests, and looks at this connection to do so. Work already accepted by the gateway may continue while the client is disconnected.
 

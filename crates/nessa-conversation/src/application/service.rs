@@ -18,7 +18,6 @@ use self::records::SelectionHeld;
 use super::background_tasks::BackgroundTarget;
 use super::metadata_target::load_conversation;
 use super::session_key::conversation_session;
-use super::AskedOf;
 use super::{
     app_reviews::{AppReviews, ReviewAnswerer, Taken},
     drive_tools::{AdmittedPolicies, DriveTools},
@@ -28,7 +27,7 @@ use super::{
     placement::Environments,
     provider_sessions::ProviderSessionErasers,
     retries::{Claim, DeletionRetries, Waiting},
-    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
+    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject, AskedOf,
     ConversationAccessPolicyEvaluator, ConversationAttachments, ConversationCreationAudit,
     ConversationDeletionAudit, ConversationError, ConversationFileLinkAudit, ConversationListing,
     ConversationModeAudit, ConversationModeRequest, ConversationModeRequestState,
@@ -184,11 +183,12 @@ use std::{
 pub use tools::agent_tools::{
     AccessRequestOutcome, ThreadStart, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, CHANGE_BOOKMARKS_TOOL,
     CLICK_TOOL, EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
-    LIST_THREADS_TOOL, LOAD_SKILL_TOOL, LOOK_TOOL, PLACE_REFUSED, POINT_TOOLS, POST_MESSAGE_TOOL,
+    LIST_THREADS_TOOL, LOAD_SKILL_TOOL, LOOK_TOOL, PLACE_REFUSED, POST_MESSAGE_TOOL,
     PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_FIELD_TOOL,
-    READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_OFFERED_ALL,
-    SCREEN_OFFERED_POINT, SCREEN_SHOWN, SCREEN_TOOLS, SET_CHANGE_GUIDE_TOOL, SET_TIMER_TOOL,
-    SHOW_CARD_TOOL, SHOW_NUMBER_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
+    READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_MISSED,
+    SCREEN_OFFERED_ALL, SCREEN_OFFERED_POINT, SCREEN_SHOWN, SCREEN_TOOLS, SET_CHANGE_GUIDE_TOOL,
+    SET_TIMER_TOOL, SHOW_CARD_TOOL, SHOW_INVESTIGATION_TOOL, SHOW_NUMBER_TOOL, SHOW_VIEW_TOOL,
+    TYPE_TEXT_TOOL,
 };
 pub use tools::directory_tools::{
     DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,

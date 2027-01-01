@@ -1,5 +1,11 @@
 import { css, secretScreens, openStudentApp } from "../shared.mjs"
 
+const DEFINITIONS = [
+  "src/desktop/settings/definitions/fixture/",
+  "src/desktop/settings/definitions/ui/",
+  "src/desktop/settings/fixture/preview.states.tsx",
+]
+
 export const screens = [
   ...secretScreens,
   {
@@ -20,6 +26,70 @@ export const screens = [
       "src/desktop/settings/model/decision-wait",
       "src/desktop/ui/choice-menu.",
     ],
+  },
+  ...[
+    ["list", "saved=some", 1280],
+    ["many", "saved=many", 1280],
+    ["none", "saved=empty", 700],
+  ].map(([name, sample, width]) => ({
+    name: `settings-definitions-${name}`,
+    page: `/settings-preview.html?view=definitions&${sample}`,
+    ready: "[data-definitions='read']",
+    size: { width, height: 900 },
+    sources: DEFINITIONS,
+  })),
+  {
+    name: "settings-definitions-found",
+    page: "/settings-preview.html?view=definitions&saved=some",
+    ready: ".defs-found",
+    size: { width: 1280, height: 900 },
+    open: async (page) => {
+      await page.locator(".defs-found").click()
+      await page.locator("[data-found]").first().waitFor()
+      await page
+        .getByRole("dialog", { name: "On this computer" })
+        .evaluate((dialog) =>
+          Promise.all(dialog.getAnimations().map((each) => each.finished)),
+        )
+    },
+    sources: DEFINITIONS,
+  },
+  {
+    name: "settings-definitions-agent",
+    page: "/settings-preview.html?view=definitions&saved=some",
+    ready: "[data-definition='agent/release-manager']",
+    size: { width: 1280, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-definition='agent/release-manager'] .defs-open").click()
+      await page.locator("[data-runs-on]").waitFor()
+      await page.getByRole("heading", { name: "Every release" }).waitFor()
+    },
+    sources: DEFINITIONS,
+  },
+  {
+    name: "settings-definitions-agent-narrow",
+    page: "/settings-preview.html?view=definitions&saved=some",
+    ready: "[data-definition='agent/release-manager']",
+    size: { width: 700, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-definition='agent/release-manager'] .defs-open").click()
+      await page.locator("[data-runs-on]").waitFor()
+      await page.getByRole("heading", { name: "Every release" }).waitFor()
+    },
+    sources: DEFINITIONS,
+  },
+  {
+    name: "settings-definitions-one",
+    page: "/settings-preview.html?view=definitions&saved=some",
+    ready: "[data-definition='skill/write-release-notes']",
+    size: { width: 1280, height: 900 },
+    open: async (page) => {
+      await page
+        .locator("[data-definition='skill/write-release-notes'] .defs-open")
+        .click()
+      await page.getByRole("tab", { name: "Versions" }).click()
+    },
+    sources: DEFINITIONS,
   },
   {
     name: "settings-terminal-overflow",

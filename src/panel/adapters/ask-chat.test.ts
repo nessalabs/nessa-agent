@@ -62,10 +62,12 @@ function bench(change: (effects: ConversationEffects) => Partial<ConversationEff
       digest: async () => DIGEST,
       isPanelOpen: async () => isPanelOpen(),
       place: {
-        begin: async (ask, turn, { app, near, isPictured }) =>
-          void did.push(
+        begin: async (ask, turn, { app, near, isPictured }) => {
+          did.push(
             `begin ${ask} ${turn} ${app} ${near.x}${isPictured ? " pictured" : ""}`,
-          ),
+          )
+          return { missed: ["dance"] }
+        },
         over: async (turn) => void did.push(`over ${turn}`),
       },
       timers: { setTimeout, clearTimeout: (timer) => clearTimeout(timer as never) },
@@ -373,6 +375,18 @@ it("[ONSCREEN-008|test|offered-with-the-message] keeps the field for the message
   const turn = sent[1]
   expect(sent).toEqual([`begin 1 ${turn} Mail 1`, turn, "Mail"])
   expect(did).toEqual([`begin 1 ${turn} Mail 1`])
+})
+
+it("[ONSCREEN-040|test|missed-with-an-ask] tells with an ask what its chat last wrote for the screen in vain", async () => {
+  const sent: unknown[] = []
+  const { opened } = bench((effects) => ({
+    submit: (prepared) => {
+      sent.push(prepared.screen)
+      return effects.submit(prepared)
+    },
+  }))
+  await opened()("fix this", null, async () => {}, { app: "Mail" })
+  expect(sent).toEqual([{ app: "Mail", reach: "all", missed: ["dance"] }])
 })
 
 it("[ONSCREEN-033|test|a-hold-with-its-picture] tells whether the message had a picture to point in", async () => {

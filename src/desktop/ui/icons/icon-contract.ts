@@ -159,6 +159,7 @@ const desktopRoles = [
   "passed",
   "sort",
   "dashboardKind",
+  "investigationKind",
   "textKind",
   "wordKind",
   "spreadsheetKind",

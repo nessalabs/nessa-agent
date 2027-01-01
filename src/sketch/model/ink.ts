@@ -1,4 +1,4 @@
-import type { PageMark, Point, PutMark } from "../application/card-page"
+import { boxOf, type Spot, type Stroke } from "./stroke"
 
 const LOOSE = 4
 const ROUND = 6
@@ -18,12 +18,13 @@ const CIRCLE = [
 export const GRID = { height: 900, across: 1600 }
 
 export function inkOf(
-  kind: PageMark["kind"],
-  { from, to }: Pick<PutMark, "from" | "to">,
+  { kind, path = [] }: Pick<Stroke, "kind" | "path">,
+  { from, to }: Pick<Stroke, "from" | "to">,
 ): readonly string[] {
-  const [x, right] = from.x < to.x ? [from.x, to.x] : [to.x, from.x]
-  const [y, bottom] = from.y < to.y ? [from.y, to.y] : [to.y, from.y]
+  const { x, y, right, bottom } = boxOf([from, to])
   switch (kind) {
+    case "line":
+      return [`M ${path.map((spot) => `${spot.x} ${spot.y}`).join(" L ")}`]
     case "circle": {
       const [left, top] = [x - LOOSE, y - LOOSE]
       const [width, height] = [right - x + 2 * LOOSE, bottom - y + 2 * LOOSE]
@@ -66,7 +67,7 @@ export function inkOf(
       const side = to.x < from.x ? -1 : 1
       const within = (at: number, low: number, high: number) =>
         Math.min(Math.max(at, low - MOST_OUTSIDE), high + MOST_OUTSIDE)
-      const bend: Point = {
+      const bend: Spot = {
         x: within((from.x + to.x) / 2 + BEND * side * (to.y - from.y), x, right),
         y: within((from.y + to.y) / 2 - BEND * side * (to.x - from.x), y, bottom),
       }
@@ -78,7 +79,7 @@ export function inkOf(
   }
 }
 
-export function headOf(from: Point, to: Point, length: number): string {
+export function headOf(from: Spot, to: Spot, length: number): string {
   const angle = Math.atan2(to.y - from.y, to.x - from.x)
   const leg = (turn: number) =>
     `${to.x - length * Math.cos(angle + turn)} ${to.y - length * Math.sin(angle + turn)}`

@@ -194,6 +194,7 @@ then it looks for databases again.
 | The `.env` file now names another server | "This is another database now", and nothing of the two is mixed |
 | The `.env` file is gone | "Not there any more", and the page looks for databases again |
 | The agent makes the first database during the chat | The button is there when its turn ends |
+| The window only learns of a turn when it is over | The button is there all the same: a later time of the chat's last change counts as an ended turn |
 | "Show more", a filter or SQL is refused, and "Try again" is pressed | The same is asked again |
 | A second change is made before the first one answered | Both hold |
 | Finding answers after a newer finding was asked | Dropped |

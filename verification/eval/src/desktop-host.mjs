@@ -351,6 +351,7 @@ export function gatewayHost({
     const { number } = cardNow
     cardWire.postMessage({ told: { kind: "movedOn", number } })
   }
+  const mouse = { x: 40, y: 40 }
   const placedMarks = ({ at, marks }, { labels }) => {
     const spot = ({ x, y }) => ({
       x: (x * innerWidth) / 1000,
@@ -372,7 +373,7 @@ export function gatewayHost({
       }
     })
     const corner = tip ? { x: tip.x + 20, y: tip.y + 20 } : { x: 44, y: 44 }
-    const turns = { isTipLeft: false, isTipAbove: false }
+    const turns = { isTipLeft: false, isTipAbove: false, mouse }
     return { corner, tip, marks: put, isLeft: false, isAbove: false, ...turns }
   }
   cardWire.addEventListener("message", ({ data }) => {
@@ -443,7 +444,7 @@ export function gatewayHost({
           x: at === null || isLeft ? 44 : 64,
           y: at === null || isAbove ? 44 : 64,
         }
-        const turns = { isTipLeft: isLeft, isTipAbove: isAbove }
+        const turns = { isTipLeft: isLeft, isTipAbove: isAbove, mouse }
         return Promise.resolve({ corner, tip, marks: [], isLeft, isAbove, ...turns })
       }
       case "card_close":

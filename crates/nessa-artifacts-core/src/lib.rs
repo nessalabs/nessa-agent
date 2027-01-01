@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
 mod folders;
+pub mod investigation;
 mod links;
 mod title;
 mod write;

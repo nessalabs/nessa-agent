@@ -1,12 +1,45 @@
-use std::sync::{mpsc, Arc};
+use std::{
+    sync::{mpsc, Arc},
+    time::Duration,
+};
 
 use nessa_artifacts::{
     application::{ArtifactRecords, ArtifactStore},
     infrastructure::{MemoryBytes, SqlArtifactRecords},
 };
-use nessa_data::{params, SqlError, SqlStore};
+use nessa_data::{params, Dialect, SqlError, SqlStore};
 
 use super::support::{by, fresh, postgres, publish, revise, sqlite};
+
+async fn nothing_held_back(sql: &SqlStore) {
+    if sql.dialect() == Dialect::Sqlite {
+        return;
+    }
+    let newest: Option<u64> = sql
+        .read(|tx| {
+            tx.query_opt(
+                "SELECT seq FROM artifact_events ORDER BY xid DESC, seq DESC LIMIT 1",
+                params![],
+            )?
+            .map(|row| row.get(0))
+            .transpose()
+        })
+        .unwrap();
+    let Some(newest) = newest else { return };
+    let records = SqlArtifactRecords::new(sql.clone());
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while records.latest_event_cursor().await.unwrap().seq != newest {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("another transaction stayed open for a minute");
+}
+
+async fn remote_events(pod: &ArtifactStore, sql: &SqlStore) -> usize {
+    nothing_held_back(sql).await;
+    pod.poll_remote_events().await.unwrap()
+}
 
 async fn cross_pod_events_propagate_and_skip_local_and_historical(sql: SqlStore) {
     let bytes = Arc::<MemoryBytes>::default();
@@ -28,8 +61,8 @@ async fn cross_pod_events_propagate_and_skip_local_and_historical(sql: SqlStore)
         .await
         .unwrap();
 
-    assert_eq!(pod_a.poll_remote_events().await.unwrap(), 0);
-    assert_eq!(pod_b.poll_remote_events().await.unwrap(), 2);
+    assert_eq!(remote_events(&pod_a, &sql).await, 0);
+    assert_eq!(remote_events(&pod_b, &sql).await, 2);
     assert!(changes_b.has_changed().unwrap());
     changes_b.borrow_and_update();
     assert!(removals_b.try_recv().is_err());
@@ -39,10 +72,10 @@ async fn cross_pod_events_propagate_and_skip_local_and_historical(sql: SqlStore)
         .await
         .unwrap();
     assert_eq!(removals_a.try_recv().unwrap(), created.id);
-    assert_eq!(pod_a.poll_remote_events().await.unwrap(), 0);
+    assert_eq!(remote_events(&pod_a, &sql).await, 0);
     assert!(removals_a.try_recv().is_err());
 
-    assert_eq!(pod_b.poll_remote_events().await.unwrap(), 1);
+    assert_eq!(remote_events(&pod_b, &sql).await, 1);
     assert!(changes_b.has_changed().unwrap());
     assert_eq!(removals_b.try_recv().unwrap(), created.id);
     assert!(removals_b.try_recv().is_err());
@@ -53,7 +86,7 @@ async fn cross_pod_events_propagate_and_skip_local_and_historical(sql: SqlStore)
     );
     let changes_c = pod_c.changes();
     let mut removals_c = pod_c.removals();
-    assert_eq!(pod_c.poll_remote_events().await.unwrap(), 0);
+    assert_eq!(remote_events(&pod_c, &sql).await, 0);
     assert!(!changes_c.has_changed().unwrap());
     assert!(removals_c.try_recv().is_err());
 
@@ -73,13 +106,14 @@ async fn cross_pod_events_propagate_and_skip_local_and_historical(sql: SqlStore)
         .await
         .unwrap();
 
+    nothing_held_back(&sql).await;
     records_a
         .prune_events(2_500 + 2 * 60 * 60 * 1000)
         .await
         .unwrap();
     assert!(records_a.latest_event_cursor().await.unwrap().seq > 0);
 
-    assert_eq!(pod_lagging.poll_remote_events().await.unwrap(), 0);
+    assert_eq!(remote_events(&pod_lagging, &sql).await, 0);
     assert!(changes_lag.has_changed().unwrap());
     assert!(reconciliations_lag.has_changed().unwrap());
     changes_lag.borrow_and_update();
@@ -89,7 +123,7 @@ async fn cross_pod_events_propagate_and_skip_local_and_historical(sql: SqlStore)
         .write(b"after-prune".to_vec(), publish(3, "fresh.md"))
         .await
         .unwrap();
-    assert_eq!(pod_lagging.poll_remote_events().await.unwrap(), 1);
+    assert_eq!(remote_events(&pod_lagging, &sql).await, 1);
     assert!(changes_lag.has_changed().unwrap());
     assert!(!reconciliations_lag.has_changed().unwrap());
     assert_eq!(after_prune.version, 1);
@@ -182,7 +216,7 @@ async fn postgres_concurrent_out_of_order_xid_seq_never_skips_events() {
 
     let (xid_a, seq_a) = thread_a.join().unwrap();
 
-    assert_eq!(pod_b.poll_remote_events().await.unwrap(), 1);
+    assert_eq!(remote_events(&pod_b, &sql).await, 1);
     assert!(changes_b.has_changed().unwrap());
     changes_b.borrow_and_update();
     assert!(removals_b.try_recv().is_err());
@@ -193,7 +227,7 @@ async fn postgres_concurrent_out_of_order_xid_seq_never_skips_events() {
     assert!(xid_a.parse::<u64>().unwrap() < xid_b.parse::<u64>().unwrap());
     assert!(seq_b < seq_a);
 
-    assert_eq!(pod_b.poll_remote_events().await.unwrap(), 1);
+    assert_eq!(remote_events(&pod_b, &sql).await, 1);
     assert!(changes_b.has_changed().unwrap());
     assert_eq!(removals_b.try_recv().unwrap(), id_b);
     assert!(removals_b.try_recv().is_err());

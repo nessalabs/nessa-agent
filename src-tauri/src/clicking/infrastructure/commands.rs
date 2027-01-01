@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{State, WebviewWindow};
 
 use crate::ask::infrastructure::AskDeps;
-use crate::card::infrastructure::{wire::PointWire, CARD_WINDOW};
+use crate::card::{domain::Point, infrastructure::CARD_WINDOW};
 use crate::clicking::application::{Answer, Ask, By, End, Ending, Found, Said};
 use crate::clicking::domain::Kind;
 use crate::panel::MAIN_WINDOW;
@@ -89,8 +89,8 @@ fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
 
 #[derive(Deserialize)]
 pub(crate) struct AskWire {
-    near: PointWire,
-    at: PointWire,
+    near: Point,
+    at: Point,
     name: String,
     kind: KindWire,
 }
@@ -113,7 +113,7 @@ pub(crate) async fn screen_click(
     } = ask;
     let ask = Ask {
         turn,
-        spot: cards.spot(near.into(), at.into()),
+        spot: cards.spot(near, at),
         name,
         kind: kind.into(),
     };

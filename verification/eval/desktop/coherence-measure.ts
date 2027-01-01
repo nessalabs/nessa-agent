@@ -440,7 +440,7 @@ export function collectRows({
           tile !== undefined &&
           (tile !== markish ||
             (!markish.matches(
-              "svg:not([data-file-kind]), img, canvas, [role=img], [data-slot=avatar]",
+              "svg:not([data-file-kind], [data-tile]), img, canvas, [role=img], [data-slot=avatar]",
             ) &&
               mark !== undefined &&
               mark.width >= 24)),

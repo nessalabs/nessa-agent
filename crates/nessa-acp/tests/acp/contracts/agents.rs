@@ -1124,7 +1124,7 @@ async fn repeated_oversized_prompts_leave_the_same_context_ready_for_valid_input
         assert!(
             matches!(
                 agent.invoke(request, Submitter::owner(close_action())).await,
-                Err(AgentError::MessageTooLarge { max_bytes, .. }) if max_bytes == 8192
+                Err(AgentError::MessageTooLarge { max_bytes, .. }) if max_bytes == TEST_FRAME_BYTES
             ),
             "rejection {index}"
         );
@@ -1156,7 +1156,7 @@ async fn repeated_oversized_prompts_leave_the_same_context_ready_for_valid_input
         assert!(matches!(
             &invocation.result,
             Some(Err(AgentError::MessageTooLarge {
-                max_bytes: 8192,
+                max_bytes: TEST_FRAME_BYTES,
                 ..
             }))
         ));

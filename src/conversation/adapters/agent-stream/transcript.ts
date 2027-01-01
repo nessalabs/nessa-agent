@@ -9,6 +9,7 @@ import {
   answerRuns,
   contentText,
   isPlanCall,
+  isRunningTurn,
   isViewCall,
   joinedByTurn,
   type Turn,
@@ -197,8 +198,7 @@ export function agentTranscript(
       sourceTurnId: turn.id,
       executionId: turn.turnId ?? null,
       executionStatus: turn.status ?? null,
-      activityRunning:
-        turn.status === undefined || ["queued", "running"].includes(turn.status),
+      activityRunning: isRunningTurn(turn),
     }
     const flush = (writing = false) => {
       const { text: words, notes } =

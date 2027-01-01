@@ -6,6 +6,8 @@ export {
   useSettingsOpening,
 } from "./ui/settings-view"
 export { EnvironmentsProvider } from "./ui/environments-provider"
+export { DefinitionsProvider } from "./definitions/ui/definitions-context"
+export type { DefinitionsGateway } from "./definitions/application/ports"
 export { useInAnyTeam, useOffersTeams } from "./ui/belonging-context"
 export { useUsageAccess } from "./ui/teams-context"
 export { useMockedAgents } from "./ui/use-mocked-agents"

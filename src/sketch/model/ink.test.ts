@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 
-import type { PageMark, Point } from "../application/card-page"
 import { inkOf } from "./ink"
+import type { Spot as Point, Stroke } from "./stroke"
 
 const HOST_KEEPS = 6
 const HEAD_KEEPS = 14
@@ -37,7 +37,7 @@ function strokes(paths: readonly string[]): Point[][] {
   return all
 }
 
-const kinds: PageMark["kind"][] = ["circle", "box", "underline", "arrow", "bracket"]
+const kinds: Stroke["kind"][] = ["circle", "box", "underline", "arrow", "bracket"]
 const ends = [0, 3, 40, 400].flatMap((x) => [0, 3, 40, 400].map((y) => ({ x, y })))
 
 it("[ONSCREEN-017|test|ink-in-its-place] a mark is drawn in the room the host keeps for it, whichever corner comes first", () => {
@@ -52,7 +52,7 @@ it("[ONSCREEN-017|test|ink-in-its-place] a mark is drawn in the room the host ke
         ],
       ] as const) {
         if (from.x === to.x && from.y === to.y) continue
-        strokes(inkOf(kind, { from, to })).forEach((stroke, index) => {
+        strokes(inkOf({ kind }, { from, to })).forEach((stroke, index) => {
           const room = kind === "arrow" && index > 0 ? HEAD_KEEPS : HOST_KEEPS
           const curl = kind === "bracket" ? 10 : 0
           for (const { x, y } of stroke) {
@@ -68,15 +68,15 @@ it("[ONSCREEN-017|test|ink-in-its-place] a mark is drawn in the room the host ke
 
 it("[ONSCREEN-017|test|line-under] an underline runs along the bottom, and a bracket along the right", () => {
   const corners = { from: { x: 0, y: 0 }, to: { x: 100, y: 60 } }
-  const [under] = strokes(inkOf("underline", corners))
+  const [under] = strokes(inkOf({ kind: "underline" }, corners))
   expect(Math.min(...(under ?? []).map(({ y }) => y))).toBeGreaterThanOrEqual(60)
-  const [bracket] = strokes(inkOf("bracket", corners))
+  const [bracket] = strokes(inkOf({ kind: "bracket" }, corners))
   expect(Math.min(...(bracket ?? []).map(({ x }) => x))).toBeGreaterThanOrEqual(90)
 })
 
 it("[ONSCREEN-017|test|arrow-points] an arrow ends in its head at the spot it points to", () => {
   const [line, head] = strokes(
-    inkOf("arrow", { from: { x: 0, y: 90 }, to: { x: 80, y: 0 } }),
+    inkOf({ kind: "arrow" }, { from: { x: 0, y: 90 }, to: { x: 80, y: 0 } }),
   )
   expect(line?.at(-1)).toEqual({ x: 80, y: 0 })
   expect(head).toContainEqual({ x: 80, y: 0 })
@@ -99,7 +99,7 @@ it("[ONSCREEN-038|test|ink-the-host-knows] what is drawn is what the host holds 
   ] as const
   const cases = kinds.flatMap((kind) =>
     corners.map(([from, to]) => {
-      const points = strokes(inkOf(kind, { from, to })).flat()
+      const points = strokes(inkOf({ kind }, { from, to })).flat()
       return JSON.stringify({
         kind,
         from,

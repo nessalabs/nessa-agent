@@ -1,9 +1,6 @@
 import type { HostDrawing, HostMark, HostTrips } from "../../host"
 
-export interface Point {
-  readonly x: number
-  readonly y: number
-}
+export type Point = HostMark["from"]
 
 export interface CardChoice {
   readonly label: string
@@ -34,6 +31,9 @@ export type CardFace =
       readonly kind: "line"
       readonly text: string
       readonly copy: string | null
+      readonly choices: readonly CardChoice[]
+      readonly picked: string | null
+      readonly isWriting: boolean
       readonly drawing: HostDrawing | null
       readonly trips: HostTrips | null
       readonly step: number
@@ -48,10 +48,7 @@ export type CardFace =
       readonly isFailed: boolean
     }
 
-export interface PageMark {
-  readonly kind: HostMark["kind"]
-  readonly label: string | null
-}
+export type PageMark = HostMark
 
 export interface Size {
   readonly width: number
@@ -80,6 +77,7 @@ export interface PageCard {
 export interface CardPlace {
   readonly corner: Point
   readonly tip: Point | null
+  readonly mouse: Point | null
   readonly marks: readonly PutMark[]
   readonly isLeft: boolean
   readonly isAbove: boolean

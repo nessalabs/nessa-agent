@@ -12,7 +12,7 @@ use crate::agent_execution::ExecutionError;
 pub struct TurnOffer(Box<str>);
 impl TurnOffer {
     /// Most UTF-8 bytes of one offer.
-    pub const MAX_BYTES: usize = 3_072;
+    pub const MAX_BYTES: usize = 4_096;
 
     /// The offer that says `text`, on one line: a control character becomes a
     /// space.

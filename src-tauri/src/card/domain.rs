@@ -1,5 +1,4 @@
 pub const REACH: f64 = 20.0;
-pub const AROUND: f64 = 44.0;
 const EDGE: f64 = 8.0;
 const CROSS: f64 = 10.0;
 const INK: f64 = 6.0;
@@ -206,6 +205,7 @@ pub enum Ink {
     Arrow(Point, Point),
     Sides(Point, Point),
     Round(Point, Point),
+    Piece(Point, Point),
 }
 
 impl Ink {
@@ -231,6 +231,7 @@ impl Ink {
                     && panel.bottom() < area.bottom();
                 area.meets(panel) && !is_within
             }
+            Self::Piece(from, to) => is_crossed(&[(on(from), on(to))]),
             Self::Round(from, to) => rings(between(on(from), on(to)), panel),
         }
     }
@@ -333,6 +334,7 @@ pub struct Place {
     pub card: Rect,
     pub corner: Point,
     pub tip: Option<Point>,
+    pub mouse: Option<Point>,
     pub marks: Vec<PutMark>,
     pub is_left: bool,
     pub is_above: bool,
@@ -343,7 +345,22 @@ pub struct Place {
 
 impl Place {
     pub fn is_over(&self, mouse: Point) -> bool {
-        self.card.grown(CROSS).holds(mouse)
+        self.card.width > 0.0 && self.card.grown(CROSS).holds(mouse)
+    }
+
+    fn grown_to(&self, size: Size, free: Rect) -> Point {
+        let Rect { x, y, .. } = self.card;
+        let (right, bottom) = (self.card.right(), self.card.bottom());
+        let x = if self.is_left { right - size.width } else { x };
+        let y = if self.is_above {
+            bottom - size.height
+        } else {
+            y
+        };
+        Point {
+            x: inside(x, size.width, free.x, free.right()),
+            y: inside(y, size.height, free.y, free.bottom()),
+        }
     }
 
     pub fn within(&self, mouse: Point) -> Point {
@@ -522,7 +539,14 @@ fn beside(mark: Rect, card: Size, free: Rect) -> [Point; 4] {
     ]
 }
 
-fn put_card(spot: Point, taken: &[Rect], panel: Option<Rect>, size: Size, free: Rect) -> Rect {
+fn put_card(
+    spot: Point,
+    taken: &[Rect],
+    panel: Option<Rect>,
+    size: Size,
+    free: Rect,
+    before: Option<Point>,
+) -> Rect {
     let lefts = sides(spot.x, size.width, free.x, free.right());
     let tops = sides(spot.y, size.height, free.y, free.bottom());
     let by_the_spot = tops
@@ -552,6 +576,11 @@ fn put_card(spot: Point, taken: &[Rect], panel: Option<Rect>, size: Size, free: 
         width: size.width,
         height: size.height,
     };
+    if let Some(kept) = before.map(card) {
+        if covers(kept) == (0.0, 0.0) && kept.shared(at_the_spot) == 0.0 {
+            return kept;
+        }
+    }
     let mut best = card(first);
     let mut least = covers(best);
     for next in by_the_spot.chain(by_what_is_there).map(card) {
@@ -584,6 +613,7 @@ pub fn place(
     marks: &[Marked],
     card: Size,
     panel: Option<Rect>,
+    before: Option<&Place>,
 ) -> Option<Place> {
     let asked_on = screen_of(screens, near);
     let screen = asked_on.or(screens.first().copied())?;
@@ -604,17 +634,13 @@ pub fn place(
         .map(|mark| mark.on(all, free, panel))
         .collect();
     let taken: Vec<Rect> = marks.iter().map(OnScreen::takes).collect();
-    let card = put_card(spot, &taken, panel, card, free);
-    let tip_takes = tip.map(|tip| between(tip, tip).grown(AROUND));
-    let window = taken
-        .iter()
-        .map(|mark| mark.grown(EDGE))
-        .chain(tip_takes)
-        .fold(card.grown(AROUND), Rect::with);
     let within = |at: Point| Point {
-        x: at.x - window.x,
-        y: at.y - window.y,
+        x: at.x - all.x,
+        y: at.y - all.y,
     };
+    let before = before.filter(|before| before.tip == tip.map(within));
+    let before = before.map(|before| before.grown_to(card, free));
+    let card = put_card(spot, &taken, panel, card, free, before);
     let put = |mark: &OnScreen| PutMark {
         from: within(mark.from),
         to: within(mark.to),
@@ -637,13 +663,14 @@ pub fn place(
     let labels = marks.iter().filter_map(|mark| mark.label);
     Some(Place {
         beside_ink: labels.chain(pointer).collect(),
-        window,
+        window: all,
         card,
         corner: within(Point {
             x: card.x,
             y: card.y,
         }),
         tip: tip.map(within),
+        mouse: None,
         marks: marks.iter().map(put).collect(),
         is_left,
         is_above,

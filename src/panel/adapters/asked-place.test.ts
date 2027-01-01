@@ -1,8 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import type { ScreenAsk, ScreenField } from "@nessa/client/internal"
-import type { Drawn, TurnEnd } from "../application/screen-card"
-import type { HeldTurn, OnScreen, Spot } from "../model/card"
-import type { Mark } from "../model/drawing"
+import type { Drawn, ScreenCard } from "../application/screen-card"
+import type { OnScreen, Spot } from "../model/card"
+import { readWritten, type Mark } from "../../sketch"
 import {
   askedPlace,
   type ClickAnswer,
@@ -48,8 +48,8 @@ function fakeClient() {
         turnId,
         action,
       } as never),
-    end: (turnId: string, askId?: string) =>
-      handlers.get("window.screenEnded")?.({ turnId, askId } as never),
+    end: (turnId: string, askId?: string, isTaken?: boolean) =>
+      handlers.get("window.screenEnded")?.({ turnId, askId, isTaken } as never),
   }
 }
 
@@ -99,7 +99,8 @@ const card = () => ({
   shown: vi.fn((): OnScreen | null => null),
   looked: vi.fn(),
   said: vi.fn(async (): Promise<Drawn> => "shown"),
-  ended: vi.fn(async (_from: HeldTurn, _end?: TurnEnd) => {}),
+  wrote: vi.fn(async (..._: Parameters<ScreenCard["wrote"]>): Promise<Drawn> => "shown"),
+  ended: vi.fn(async (..._: Parameters<ScreenCard["ended"]>) => {}),
   lost: vi.fn(),
   clickOver: vi.fn(),
 })
@@ -246,7 +247,11 @@ it("[ONSCREEN-012|test|carries-the-field] moves a turn's field once, and lets it
   gateway.end("turn", "question")
   gateway.end("another", "question")
   const from = { turn: "turn", near: held.near }
-  expect(shown.ended).toHaveBeenCalledExactlyOnceWith(from, { askId: "question" })
+  expect(shown.ended).toHaveBeenCalledExactlyOnceWith(
+    from,
+    { askId: "question" },
+    expect.any(Function),
+  )
   expect(mac.over).not.toHaveBeenCalled()
   expect(await place.carry("turn", "answer")).toEqual({
     screen: { app: "Mail", reach: "all" },
@@ -602,4 +607,163 @@ it("[ONSCREEN-039|test|another-screen] spots on another screen than the message 
   mac.isOneScreen.mockRejectedValueOnce(new Error("gone"))
   expect(await place.open("two", "chat")).toEqual(bare)
   expect(await place.shownBy({ x: 2, y: 2 })).toEqual({ text: "Here", at, marks })
+})
+
+const near = { x: 4, y: 5 }
+const block = (id: string, lines: string, isOver = true) => ({
+  id,
+  written: readWritten(lines, isOver),
+  isOver,
+})
+
+it("[ONSCREEN-041|test|only-its-turns] shows what is written for a turn of its own, in order, and nothing for any other", async () => {
+  current = fakeClient().client
+  const shown = card()
+  const place = askedPlace(session, host(), shown, keep)
+  place.wrote("other", block("other:0", "say No."))
+  await place.begin(3, "turn", held)
+  expect(place.turns()).toEqual(["turn"])
+  place.wrote("turn", block("turn:0", "say Here it", false))
+  place.wrote("turn", block("turn:0", "say Here it is.\npoint 1,2\nbox 1,1 2,2"))
+  place.wrote("turn", block("turn:1", "sign Uptown"))
+  place.wrote("turn", block("turn:2", "sign Uptown\nstop Q #FCCC0A | 96 St"))
+  await vi.waitFor(() => expect(shown.wrote).toHaveBeenCalledTimes(3))
+  const from = { turn: "turn", near }
+  const trips = { title: "Uptown", rows: [expect.objectContaining({ line: "Q" })] }
+  expect(shown.wrote.mock.calls).toEqual([
+    [from, "turn:0", { text: "Here" }, false],
+    [
+      from,
+      "turn:0",
+      { text: "Here it is.", at: { x: 1, y: 2 }, marks: [expect.anything()] },
+      true,
+    ],
+    [
+      from,
+      "turn:2",
+      expect.objectContaining({ trips: expect.objectContaining(trips) }),
+      true,
+    ],
+  ])
+})
+
+it("[ONSCREEN-041|test|draws-only-in-a-picture] draws and points only once the agent has a picture, and says so with the next message", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const shown = card()
+  const place = askedPlace(session, host(), shown, keep)
+  const from = { turn: "turn", near: { x: 8, y: 9 } }
+  await place.open("turn", "chat")
+  place.wrote("turn", block("turn:0", "say Here.\nline 1,1 2,2\npoint 1,1"))
+  place.wrote("turn", block("turn:1", "line 1,1 2,2"))
+  await vi.waitFor(() =>
+    expect(shown.wrote.mock.calls).toEqual([[from, "turn:0", { text: "Here." }, true]]),
+  )
+  gateway.ask("turn", { kind: "look" })
+  await vi.waitFor(() => expect(gateway.answers).toHaveLength(1))
+  place.wrote("turn", block("turn:2", "line 1,1 2,2"))
+  await vi.waitFor(() => expect(shown.wrote).toHaveBeenCalledTimes(2))
+  expect(shown.wrote.mock.lastCall?.[2].marks).toHaveLength(1)
+  await Promise.resolve()
+  const none =
+    "Nothing was drawn or pointed at: there was no picture yet. Call look_at_screen first."
+  expect((await place.open("next", "chat"))?.missed).toEqual([none])
+  expect((await place.open("next", "chat"))?.missed).toEqual([none])
+  expect(await place.open("later", "chat")).not.toHaveProperty("missed")
+})
+
+it("[ONSCREEN-040|test|told-what-it-missed] the chat's next message names the lines that were skipped and why nothing was drawn", async () => {
+  current = fakeClient().client
+  const shown = card()
+  const place = askedPlace(session, host(), shown, keep)
+  await place.begin(3, "first", held)
+  place.wrote("first", block("first:0", "dance"))
+  await place.begin(3, "turn", held)
+  shown.wrote.mockResolvedValueOnce("moved")
+  place.wrote("turn", block("turn:0", "line 1,1 2,2\n", false))
+  place.wrote("turn", block("turn:0", "line 1,1 2,2\nbox 1,1 1,1"))
+  const long = `say ${"a".repeat(500)}`
+  place.wrote("turn", block("turn:1", ["sing", long, "jump", "run", "fly"].join("\n")))
+  await vi.waitFor(() => expect(shown.wrote).toHaveBeenCalledTimes(2))
+  await new Promise((done) => setTimeout(done))
+  expect(await place.open("elsewhere", "other")).not.toHaveProperty("missed")
+  const { missed } = await place.begin(3, "next", held)
+  expect(missed).toEqual([
+    "Nothing was drawn or pointed at: something else is at those spots now.",
+    "box 1,1 1,1",
+    "sing",
+    long.slice(0, 120),
+    "jump",
+  ])
+})
+
+it("[ONSCREEN-041|test|end-waits-for-the-words] the end of a turn waits for the words that are still on their way", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const shown = card()
+  let arrive = () => {}
+  const caughtUp = vi.fn(() => new Promise<void>((done) => (arrive = done)))
+  const place = askedPlace(session, host(), shown, keep, caughtUp)
+  await place.begin(3, "turn", held)
+  gateway.end("turn")
+  const all = vi.fn()
+  void shown.ended.mock.lastCall?.[2]?.().then(all)
+  expect(caughtUp).toHaveBeenCalledWith("turn")
+  place.wrote("turn", block("turn:0", "say Last words."))
+  await new Promise((done) => setTimeout(done))
+  expect(all).not.toHaveBeenCalled()
+  arrive()
+  await vi.waitFor(() => expect(all).toHaveBeenCalledOnce())
+  expect(shown.wrote).toHaveBeenCalledOnce()
+})
+
+it("[ONSCREEN-041|test|taken-shows-nothing] a turn that lost the screen shows nothing more, at once", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const shown = card()
+  const place = askedPlace(session, host(), shown, keep, () => new Promise(() => {}))
+  await place.begin(3, "turn", held)
+  place.wrote("turn", block("turn:0", "say On its way."))
+  gateway.end("turn", undefined, true)
+  expect(shown.ended).toHaveBeenCalledExactlyOnceWith(
+    { turn: "turn", near },
+    { askId: undefined, isTaken: true },
+  )
+  expect(place.turns()).toEqual([])
+  place.wrote("turn", block("turn:1", "say Too late."))
+  await new Promise((done) => setTimeout(done))
+  expect(shown.wrote).not.toHaveBeenCalled()
+})
+
+it("[ONSCREEN-041|test|same-picture] a block that began in a picture goes on in it while the agent takes another", async () => {
+  const gateway = fakeClient()
+  current = gateway.client
+  const shown = card()
+  const mac = host()
+  mac.look.mockReturnValue(new Promise(() => {}))
+  const place = askedPlace(session, mac, shown, keep)
+  await place.begin(3, "turn", held)
+  place.wrote("turn", block("turn:0", "line 1,1 2,2\n", false))
+  await vi.waitFor(() => expect(shown.wrote).toHaveBeenCalledOnce())
+  gateway.ask("turn", { kind: "look" })
+  place.wrote("turn", block("turn:0", "line 1,1 2,2\nbox 1,1 2,2"))
+  await vi.waitFor(() => expect(shown.wrote).toHaveBeenCalledTimes(2))
+  expect(shown.wrote.mock.lastCall?.[2].marks).toHaveLength(2)
+})
+
+it("[ONSCREEN-040|test|told-once] a line that did not show is told once, and again when that message was not taken", async () => {
+  current = fakeClient().client
+  const place = askedPlace(session, host(), card(), keep)
+  await place.begin(3, "turn", held)
+  place.wrote("turn", block("turn:0", "dance\n", false))
+  await new Promise((done) => setTimeout(done))
+  const told = async (from: string, to: string) =>
+    (await place.carry(from, to))?.screen.missed
+  expect(await told("turn", "answer")).toEqual(["dance"])
+  expect(await told("answer", "turn")).toBeUndefined()
+  expect(await told("turn", "again")).toEqual(["dance"])
+  await place.begin(3, "turn", held)
+  place.wrote("turn", block("turn:0", "dance\njump"))
+  await new Promise((done) => setTimeout(done))
+  expect((await place.begin(3, "next", held)).missed).toEqual(["jump"])
 })
