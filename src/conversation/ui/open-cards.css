@@ -10,7 +10,7 @@
   flex: 0 1 auto;
   align-items: center;
   min-width: 0;
-  max-width: 220px;
+  max-width: 240px;
   height: 32px;
   border-radius: 16px;
   background: color-mix(in oklab, var(--foreground) 8%, var(--card));
