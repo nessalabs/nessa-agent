@@ -119,12 +119,19 @@ it("[CHATVIEW-044|test|words-shown] sends nothing for any other button", async (
   expect(host.textContent).toMatch(/Message to Mia.*Not sent$/)
 })
 
-it("[CHATVIEW-044|test|words-shown] can be cancelled while its words can't be sent", async () => {
-  const { onPress } = await shown(vi.fn())
-  await type("  ")
-  await press("Send")
-  expect(onPress).not.toHaveBeenCalled()
-  await press("Cancel")
-  expect(onPress).toHaveBeenCalledTimes(1)
-  expect(onPress.mock.calls[0]?.[2]).toBeUndefined()
-})
+it.each([
+  ["empty", "  "],
+  ["without a letter", "\u001b"],
+  ["too long", "a".repeat(4001)],
+])(
+  "[CHATVIEW-044|test|words-shown] can be cancelled while its words are %s",
+  async (_, typed) => {
+    const { onPress } = await shown(vi.fn())
+    await type(typed)
+    await press("Send")
+    expect(onPress).not.toHaveBeenCalled()
+    await press("Cancel")
+    expect(onPress).toHaveBeenCalledTimes(1)
+    expect(onPress.mock.calls[0]?.[2]).toBeUndefined()
+  },
+)
