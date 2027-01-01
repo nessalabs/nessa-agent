@@ -1,4 +1,6 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread;
+use std::time::Duration;
 
 use super::application::{
     Card, Cards, Choice, Drawn, Face, Mark, MarkKind, Reply, ReplyPhase, Sizes, StepTo, Surface,
@@ -114,6 +116,8 @@ struct Fake {
     sight: Mutex<Sight>,
     pressed: Mutex<bool>,
     keys: Mutex<Option<bool>>,
+    text_size: Mutex<u32>,
+    after_text_size: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Fake {
@@ -152,6 +156,14 @@ fn covered() -> Sight {
 impl Surface for Fake {
     fn screens(&self) -> Vec<Screen> {
         screens()
+    }
+    fn text_size(&self) -> u32 {
+        let size = *self.text_size.lock().unwrap();
+        let after = self.after_text_size.lock().unwrap().take();
+        if let Some(after) = after {
+            after();
+        }
+        size
     }
     fn mouse(&self) -> Option<Point> {
         *self.mouse.lock().unwrap()
@@ -220,6 +232,7 @@ fn line(number: u64, copy: Option<&str>) -> Card {
         at: None,
         turn: "turn".into(),
         marks: Vec::new(),
+        text_size: 0,
         face: Face::Line {
             text: "Here".into(),
             copy: copy.map(Into::into),
@@ -397,6 +410,7 @@ fn spec_onscreen_010_a_press_names_its_card_and_copies_only_what_that_card_holds
     };
     cards.show(Card {
         face: question,
+        text_size: 0,
         ..line(5, None)
     });
     assert!(cards.copy(5).is_err());
@@ -958,6 +972,7 @@ fn spec_onscreen_011_a_card_is_attended_while_the_keys_are_held() {
 
 fn asks_to_click(number: u64, click: u64, counts: bool) -> Card {
     Card {
+        text_size: 0,
         face: Face::Click {
             click,
             app: "Mail".into(),
@@ -1569,4 +1584,85 @@ fn spec_onscreen_042_a_card_stays_when_its_pointer_has_left_and_more_is_written(
         assert_eq!(next.tip, None);
         assert_eq!((next.corner, next.is_left), (first.corner, first.is_left));
     }
+}
+
+#[test]
+fn spec_onscreen_046_a_card_has_the_persons_text_size_and_changes_with_it() {
+    let (fake, cards) = bench();
+    *fake.text_size.lock().unwrap() = 19;
+    cards.show(line(1, None));
+    assert_eq!(cards.shown().unwrap().text_size, 19);
+
+    fake.did();
+    *fake.text_size.lock().unwrap() = 23;
+    cards.text_resized();
+    cards.text_resized();
+    assert_eq!(fake.did(), ["draw 1"]);
+    cards.show(line(1, Some("more")));
+    assert_eq!(cards.shown().unwrap().text_size, 23);
+
+    cards.hide();
+    fake.did();
+    cards.text_resized();
+    assert_eq!(fake.did(), Vec::<String>::new());
+    cards.show(line(2, None));
+    assert_eq!(cards.shown().unwrap().text_size, 23);
+}
+
+#[test]
+fn spec_onscreen_046_two_changes_at_once_end_at_the_saved_size() {
+    let (fake, cards) = bench();
+    let cards = Arc::new(cards);
+    cards.show(line(1, None));
+    *fake.text_size.lock().unwrap() = 16;
+    let (other_fake, other_cards) = (fake.clone(), cards.clone());
+    let (ended, end) = mpsc::channel();
+    *fake.after_text_size.lock().unwrap() = Some(Box::new(move || {
+        let (done, is_done) = mpsc::channel();
+        let _ = ended.send(thread::spawn(move || {
+            *other_fake.text_size.lock().unwrap() = 19;
+            other_cards.text_resized();
+            let _ = done.send(());
+        }));
+        let _ = is_done.recv_timeout(Duration::from_millis(200));
+    }));
+    cards.text_resized();
+    end.recv().unwrap().join().unwrap();
+    assert_eq!(cards.shown().unwrap().text_size, 19);
+}
+
+#[test]
+fn spec_onscreen_047_a_card_that_shrinks_away_from_the_mouse_still_takes_the_next_press() {
+    let (fake, cards) = bench();
+    let sized = |width| Sizes {
+        card: Size {
+            width,
+            height: 60.0,
+        },
+        labels: Vec::new(),
+    };
+    let clicks = |fake: &Fake| -> Vec<String> {
+        let did = fake.did().into_iter();
+        did.filter(|did| did.starts_with("clicks")).collect()
+    };
+    cards.show(line(1, None));
+    cards.sized(1, &sized(600.0));
+    *fake.mouse.lock().unwrap() = Some(at(900.0, 330.0));
+    cards.tick();
+    assert_eq!(clicks(&fake), ["clicks true"]);
+
+    *fake.text_size.lock().unwrap() = 13;
+    cards.text_resized();
+    cards.sized(1, &sized(280.0));
+    *fake.mouse.lock().unwrap() = Some(at(904.0, 332.0));
+    cards.tick();
+    cards.tick();
+    assert_eq!(clicks(&fake), Vec::<String>::new());
+
+    *fake.mouse.lock().unwrap() = Some(at(930.0, 332.0));
+    cards.tick();
+    assert_eq!(clicks(&fake), ["clicks false"]);
+    *fake.mouse.lock().unwrap() = Some(at(900.0, 330.0));
+    cards.tick();
+    assert_eq!(clicks(&fake), Vec::<String>::new());
 }

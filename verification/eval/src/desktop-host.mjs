@@ -330,7 +330,10 @@ export function gatewayHost({
   let isOverCard = false
   window.__fakeHostCard = { copied: null, drawn: [], hasKeys: false }
   const cardDrawn = (card) => {
-    if (card?.number !== cardNow?.number) isOverCard = false
+    if (card?.number !== cardNow?.number) {
+      isOverCard = false
+      staysAt = null
+    }
     if (card?.face.reply?.phase !== "open") window.__fakeHostCard.hasKeys = false
     cardNow = card
     window.__fakeHostCard.drawn.push(card)
@@ -340,7 +343,17 @@ export function gatewayHost({
     cardDrawn(
       face && {
         number: (cardNow?.number ?? 0) + 1,
-        face: { drawing: null, trips: null, step: 0, guess: null, reply: null, ...face },
+        textSize: textSize(),
+        face: {
+          copy: null,
+          choices: [],
+          drawing: null,
+          trips: null,
+          step: 0,
+          guess: null,
+          reply: null,
+          ...face,
+        },
         at,
         marks,
       },
@@ -376,7 +389,25 @@ export function gatewayHost({
     const turns = { isTipLeft: false, isTipAbove: false, mouse }
     return { corner, tip, marks: put, isLeft: false, isAbove: false, ...turns }
   }
+  let staysAt = null
+  let mouseAt = null
+  const TEXT_SIZE = "nessa-fake-host-card-text-size"
+  const textSize = () => Number(localStorage.getItem(TEXT_SIZE) ?? 14)
+  const resizeText = (size) => {
+    if (!isMainPage || !cardNow) return
+    cardNow = { ...cardNow, textSize: size }
+    cardWire.postMessage({ card: cardNow })
+  }
+  const cardText = (command, { size } = {}) => {
+    if (command === "card_text_size") return Promise.resolve(textSize())
+    localStorage.setItem(TEXT_SIZE, `${size}`)
+    resizeText(size)
+    staysAt = isOverCard ? mouseAt : null
+    cardWire.postMessage({ textSize: size })
+    return Promise.resolve(null)
+  }
   cardWire.addEventListener("message", ({ data }) => {
+    if (data.textSize) resizeText(data.textSize)
     if (data.told && isMainPage) window.__fakeHostEmit("nessa://card-told", data.told)
     if (data.clickEnds && isMainPage) window.__fakeHostClickEnds(data.clickEnds)
     if (data.read && isMainPage) cardWire.postMessage({ card: cardNow })
@@ -393,7 +424,9 @@ export function gatewayHost({
         x < box.right + 10 &&
         y > box.top - 10 &&
         y < box.bottom + 10
-      const isOver = isInside || (isOverCard && buttons === 1)
+      mouseAt = { x, y }
+      if (staysAt && Math.hypot(x - staysAt.x, y - staysAt.y) > 16) staysAt = null
+      const isOver = isInside || staysAt !== null || (isOverCard && buttons === 1)
       if (isOver || isOverCard)
         window.__fakeHostEmit("nessa://card-mouse", isOver ? { x, y } : null)
       if (isOver === isOverCard) return
@@ -406,7 +439,10 @@ export function gatewayHost({
   const card = (command, args) => {
     switch (command) {
       case "card_draw": {
-        cardNow = args.card
+        cardNow = args.card && {
+          ...args.card,
+          textSize: args.card.number === cardNow?.number ? cardNow.textSize : textSize(),
+        }
         const isPointing = cardNow && (cardNow.marks.length > 0 || cardNow.at)
         const hidden = isPointing ? window.__fakeHostHidesMarks : undefined
         if (hidden) cardNow = { ...cardNow, marks: [], at: null }
@@ -433,6 +469,23 @@ export function gatewayHost({
         const { at, marks } = cardNow
         const { card } = args.sizes
         if (marks.length > 0) return Promise.resolve(placedMarks(cardNow, args.sizes))
+        if (at && innerWidth >= 900) {
+          const tip = { x: (at.x * innerWidth) / 1000, y: (at.y * innerHeight) / 1000 }
+          const isLeft = tip.x + 20 + card.width > innerWidth - 8
+          const corner = {
+            x: isLeft ? tip.x - 20 - card.width : tip.x + 20,
+            y: Math.max(8, Math.min(tip.y + 20, innerHeight - 8 - card.height)),
+          }
+          const turns = { isTipLeft: isLeft, isTipAbove: false, mouse }
+          return Promise.resolve({
+            corner,
+            tip,
+            marks: [],
+            isLeft,
+            isAbove: false,
+            ...turns,
+          })
+        }
         const isLeft = at !== null && at.x > 700
         const isAbove = at !== null && at.y > 700
         const side = (isFar, length) => (isFar ? length + 64 : 44)
@@ -581,6 +634,7 @@ export function gatewayHost({
     invoke(command, args, options) {
       if (command.startsWith("ask_") || command === "set_ask_keys")
         return ask(command, args)
+      if (command.endsWith("card_text_size")) return cardText(command, args)
       if (command.startsWith("card_")) return card(command, args)
       if (command.startsWith("screen_")) return Promise.resolve(screen(command, args))
       if (command.startsWith("speech_")) return speech(command, args, options)

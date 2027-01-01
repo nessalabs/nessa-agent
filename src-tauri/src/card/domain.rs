@@ -1,6 +1,7 @@
 pub const REACH: f64 = 20.0;
 const EDGE: f64 = 8.0;
-const CROSS: f64 = 10.0;
+const CROSS: f64 = 12.0;
+const STAYS: f64 = 16.0;
 const INK: f64 = 6.0;
 const INK_REACH: f64 = 9.0;
 const BESIDE: f64 = 4.0;
@@ -19,6 +20,12 @@ pub const PARTS: f64 = 1_000.0;
 pub struct Point {
     pub x: f64,
     pub y: f64,
+}
+
+impl Point {
+    pub fn is_near(self, other: Self) -> bool {
+        (self.x - other.x).hypot(self.y - other.y) <= STAYS
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -1,4 +1,5 @@
 import { boxOf, COLORS, MARKS, type Spot, type Stroke } from "./stroke"
+import { textChangeIn, type TextChange } from "./text-size"
 
 export interface Sign {
   readonly title: string
@@ -22,6 +23,7 @@ export interface Written {
   readonly strokes: readonly Stroke[]
   readonly choices: readonly Choice[]
   readonly sign?: Sign
+  readonly textSize?: TextChange
   readonly skipped: readonly string[]
 }
 
@@ -93,6 +95,7 @@ interface Reading {
   strokes: Stroke[]
   choices: Choice[]
   sign?: { title: string; rows: Sign["rows"][number][]; source: string }
+  textSize?: TextChange
 }
 
 function rowIn(rest: string): Sign["rows"][number] | null {
@@ -132,6 +135,12 @@ function took(so: Reading, line: string): boolean {
       )
         return false
       so.choices.push({ label, means })
+      return true
+    }
+    case "text": {
+      const change = textChangeIn(rest)
+      if (so.textSize !== undefined || change === null) return false
+      so.textSize = change
       return true
     }
     case "sign":
