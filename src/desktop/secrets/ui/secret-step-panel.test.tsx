@@ -69,7 +69,8 @@ it("[NAMEDSECRET-013|test|enter-picks] Enter in the message picks before the mes
   const list = {
     at: "picking",
     attempt: 1,
-    text: "@vault",
+    text: "@v",
+    word: { from: 0, to: 2, query: "v" },
     locked: false,
     saved: [],
   } as const
@@ -86,4 +87,31 @@ it("[NAMEDSECRET-013|test|enter-picks] Enter in the message picks before the mes
   })
   expect(heard).toEqual([])
   expect(host.querySelector("[data-secret-key]")).not.toBeNull()
+})
+
+it("[NAMEDSECRET-015|test|nothing-fits] leaves Enter to the message when nothing fits", () => {
+  const heard: string[] = []
+  const press = () =>
+    act(() => {
+      host
+        .querySelector("textarea")
+        ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    })
+  const list = {
+    at: "picking",
+    attempt: 1,
+    text: "@john",
+    word: { from: 0, to: 5, query: "john" },
+    locked: false,
+    saved: [{ name: "GROQ_API_KEY", lastFour: "abcd", keptIn: "vault" }],
+  } as const
+  show(
+    <div onKeyDown={(event) => heard.push(event.key)}>
+      <Step first={list} />
+      <textarea data-composer-field="" />
+    </div>,
+  )
+  expect(host.querySelector("[data-secret-step]")).toBeNull()
+  press()
+  expect(heard).toEqual(["Enter"])
 })

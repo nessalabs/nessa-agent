@@ -2,7 +2,6 @@ import { expect, it } from "vitest"
 import { checkReachable } from "../../model/check-reachable"
 import type { SavedSecrets } from "./named-secrets"
 import { closedStep, stepOn, type StepEvent, type StepTurn } from "./secret-step"
-import { saysVault, withVaultNamed } from "./vault-word"
 
 const KEY = `sk-proj-${"aB3dE6gH9jK2mN5pQ8".repeat(2)}`
 const text = "use @vault here"
@@ -14,18 +13,39 @@ const after = (...events: readonly StepEvent[]) =>
   events.reduce<StepTurn>((turn, event) => stepOn(turn.step, event), {
     step: closedStep,
   })
-const open: StepEvent = { type: "vault", text }
+const typed = (words: string, query: string): StepEvent => ({
+  type: "draft",
+  text: words,
+  word: { from: 4, to: 5 + query.length, query },
+})
+const open = typed(text, "vault")
 
-it("[NAMEDSECRET-013|test|opens-when-typed] is the whole word", () => {
-  for (const yes of ["@vault", "use @vault", "use @Vault now", "a\n@vault"])
-    expect(saysVault(yes), yes).toBe(true)
-  for (const no of ["vault", "me@vault.com", "@vaults", "@vau", "x@vault"])
-    expect(saysVault(no), no).toBe(false)
-  expect(withVaultNamed(text, "ONE")).toBe("use $ONE here")
-  expect(withVaultNamed("use @vault", "ONE")).toBe("use $ONE ")
+it("[NAMEDSECRET-015|test|stays-with-its-word] lists once and follows the word", () => {
   expect(after(open).effect).toEqual({ type: "list", attempt: 0 })
-  expect(after(open, { type: "draft", text: `${text} ` }).step.at).toBe("picking")
-  expect(after(open, { type: "draft", text: `${text} too` }).step.at).toBe("closed")
+  const narrowed = after(open, typed("use @va here", "va"))
+  expect(narrowed.step).toMatchObject({
+    at: "picking",
+    attempt: 0,
+    word: { query: "va" },
+  })
+  expect(narrowed.effect).toBeUndefined()
+  expect(after(open, { type: "draft", text: "use @vault  here" }).step.at).toBe("closed")
+})
+
+it("[NAMEDSECRET-015|test|escape-leaves-the-word] until another word is written", () => {
+  const left = [open, { type: "back" }] as const
+  expect(after(...left, typed("use @va here", "va")).step.at).toBe("closed")
+  const leftTheForm = [open, { type: "new-key" }, { type: "back" }] as const
+  expect(after(...leftTheForm, typed("use @va here", "va")).step.at).toBe("closed")
+  expect(after(...left, { type: "draft", text: "use  here" }, open).step.at).toBe(
+    "picking",
+  )
+  const other: StepEvent = {
+    type: "draft",
+    text: `${text} @`,
+    word: { from: text.length + 1, to: text.length + 2, query: "" },
+  }
+  expect(after(...left, other).step.at).toBe("picking")
 })
 
 it("[NAMEDSECRET-013|test|picked] puts the name where the word stood", () => {

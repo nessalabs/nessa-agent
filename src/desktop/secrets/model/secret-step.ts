@@ -1,3 +1,4 @@
+import { withAtWordAs, type AtWord } from "../../model/at-word"
 import {
   findSecrets,
   isSecretName,
@@ -7,7 +8,6 @@ import {
 } from "./find-secrets"
 import type { Answered, SavedSecret, SavedSecrets } from "./named-secrets"
 import { withKeysNamed } from "./named-text"
-import { withVaultNamed } from "./vault-word"
 
 export type KeepIn = "memory" | "vault"
 
@@ -33,6 +33,7 @@ interface Open {
   readonly attempt: number
   readonly goal: "send" | "insert"
   readonly text: string
+  readonly word?: AtWord
   readonly rows: readonly StepRow[]
   readonly problem?: { readonly why: StepProblem; readonly row: number }
 }
@@ -41,13 +42,14 @@ export interface Picking {
   readonly at: "picking"
   readonly attempt: number
   readonly text: string
+  readonly word: AtWord
   readonly saved?: readonly SavedSecret[]
   readonly locked: boolean
   readonly why?: SecretRefusal
 }
 
 export type SecretStep =
-  | { readonly at: "closed"; readonly attempt: number }
+  | { readonly at: "closed"; readonly attempt: number; readonly passed?: number }
   | Picking
   | (Open & { readonly at: "asking" })
   | (Open & { readonly at: "unlocking" })
@@ -59,7 +61,6 @@ export type StepEvent =
       readonly text: string
       readonly found: readonly FoundSecret[]
     }
-  | { readonly type: "vault"; readonly text: string }
   | {
       readonly type: "listed"
       readonly attempt: number
@@ -73,7 +74,7 @@ export type StepEvent =
   | { readonly type: "not-a-key"; readonly row: number }
   | { readonly type: "keep"; readonly keepIn: KeepIn }
   | { readonly type: "back" }
-  | { readonly type: "draft"; readonly text: string }
+  | { readonly type: "draft"; readonly text: string; readonly word?: AtWord }
   | { readonly type: "unlocked"; readonly attempt: number; readonly open: boolean }
   | { readonly type: "kept"; readonly attempt: number }
   | {
@@ -113,9 +114,17 @@ const close = (step: SecretStep): StepTurn => ({
 })
 
 function ask(open: Open, change: Partial<Open> = {}): StepTurn {
-  const { attempt, goal, text, rows, problem } = { ...open, ...change }
+  const { attempt, goal, text, word, rows, problem } = { ...open, ...change }
   return {
-    step: { at: "asking", attempt, goal, text, rows, ...(problem ? { problem } : {}) },
+    step: {
+      at: "asking",
+      attempt,
+      goal,
+      text,
+      rows,
+      ...(word ? { word } : {}),
+      ...(problem ? { problem } : {}),
+    },
   }
 }
 
@@ -129,7 +138,7 @@ export function pasted(row: StepRow, text: string): StepRow {
 }
 
 function pickOn(step: Picking, event: StepEvent): StepTurn {
-  const { attempt, text } = step
+  const { attempt, text, word } = step
   switch (event.type) {
     case "listed":
       return {
@@ -138,21 +147,27 @@ function pickOn(step: Picking, event: StepEvent): StepTurn {
               at: "picking",
               attempt,
               text,
+              word,
               saved: event.told.value.items,
               locked: event.told.value.vaultLocked,
             }
-          : { at: "picking", attempt, text, locked: false, why: event.told.why },
+          : { at: "picking", attempt, text, word, locked: false, why: event.told.why },
       }
     case "picked":
       return {
         ...close(step),
-        effect: { type: "insert", was: text, text: withVaultNamed(text, event.name) },
+        effect: {
+          type: "insert",
+          was: text,
+          text: withAtWordAs(text, word, `$${event.name}`),
+        },
       }
     case "new-key":
       return ask({
         attempt: attempt + 1,
         goal: "insert",
         text,
+        word,
         rows: [{ value: "", service: undefined, name: "" }],
       })
     case "open-vault":
@@ -176,12 +191,39 @@ function problemIn({ goal, rows }: Open): Open["problem"] {
   return twice >= 0 ? { why: "name_twice", row: twice } : undefined
 }
 
+const openAs = ({ goal, text, word, rows }: Open, attempt: number): Open => ({
+  attempt,
+  goal,
+  text,
+  rows,
+  ...(word ? { word } : {}),
+})
+
 function keep(step: Open, keepIn: KeepIn): StepTurn {
-  const { attempt, goal, text, rows } = step
+  const { attempt, rows } = step
   return {
-    step: { at: "keeping", attempt, goal, text, rows, keepIn },
+    step: { ...openAs(step, attempt), at: "keeping", keepIn },
     effect: { type: "keep", attempt, keepIn, rows },
   }
+}
+
+function draftOn(
+  step: SecretStep,
+  { text, word }: Extract<StepEvent, { type: "draft" }>,
+): StepTurn {
+  if (step.at === "closed") {
+    const { attempt, passed } = step
+    if (!word) return passed === undefined ? stay(step) : stay({ at: "closed", attempt })
+    if (word.from === passed) return stay(step)
+    return {
+      step: { at: "picking", attempt, text, word, locked: false },
+      effect: { type: "list", attempt },
+    }
+  }
+  if (text === step.text) return stay(step)
+  if (step.at === "picking" && word?.from === step.word.from)
+    return stay({ ...step, text, word })
+  return draftOn(close(step).step, { type: "draft", text, word })
 }
 
 export function stepOn(step: SecretStep, event: StepEvent): StepTurn {
@@ -196,21 +238,13 @@ export function stepOn(step: SecretStep, event: StepEvent): StepTurn {
     const rows = event.found.map(({ value, service, name }) => ({ value, service, name }))
     return ask({ attempt: step.attempt, goal: "send", text: event.text, rows })
   }
-  if (event.type === "vault") {
-    if (step.at !== "closed") return stay(step)
-    const { attempt } = step
-    return {
-      step: { at: "picking", attempt, text: event.text, locked: false },
-      effect: { type: "list", attempt },
-    }
-  }
+  if (event.type === "draft") return draftOn(step, event)
   if (step.at === "closed") return stay(step)
-  if (event.type === "draft" && step.at === "picking" && event.text !== step.text)
-    return event.text.trimEnd() === step.text.trimEnd()
-      ? stay({ ...step, text: event.text })
-      : close(step)
-  if (event.type === "draft") return event.text === step.text ? stay(step) : close(step)
-  if (event.type === "back") return step.at === "unlocking" ? stay(step) : close(step)
+  if (event.type === "back") {
+    if (step.at === "unlocking") return stay(step)
+    const closed = { at: "closed", attempt: step.attempt + 1 } as const
+    return stay(step.word ? { ...closed, passed: step.word.from } : closed)
+  }
   if ("attempt" in event && event.attempt !== step.attempt) return stay(step)
   if (step.at === "picking") return pickOn(step, event)
   if (step.at === "asking")
@@ -242,13 +276,13 @@ export function stepOn(step: SecretStep, event: StepEvent): StepTurn {
         const problem = problemIn(step)
         if (problem) return ask(step, { problem })
         const attempt = step.attempt + 1
-        const { goal, text, rows } = step
+        const open = openAs(step, attempt)
         return event.keepIn === "vault"
           ? {
-              step: { at: "unlocking", attempt, goal, text, rows },
+              step: { ...open, at: "unlocking" },
               effect: { type: "unlock", attempt },
             }
-          : keep({ attempt, goal, text, rows }, "memory")
+          : keep(open, "memory")
       }
       default:
         return stay(step)
@@ -267,13 +301,13 @@ export function stepOn(step: SecretStep, event: StepEvent): StepTurn {
         : step.rows
     return ask(step, { rows, problem: { why: event.why, row: event.row } })
   }
-  if (event.type === "kept" && step.goal === "insert")
+  if (event.type === "kept" && step.word)
     return {
       ...close(step),
       effect: {
         type: "insert",
         was: step.text,
-        text: withVaultNamed(step.text, step.rows[0]?.name ?? ""),
+        text: withAtWordAs(step.text, step.word, `$${step.rows[0]?.name ?? ""}`),
       },
     }
   if (event.type === "kept")

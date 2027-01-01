@@ -135,3 +135,24 @@ it("[NAMEDSECRET-013|test|opens-when-typed] opens once for each time it is typed
   run.tell({ type: "picked", name: "GROQ_API_KEY" })
   expect(now).toEqual({ draft: "use $GROQ_API_KEY ", sent: [] })
 })
+
+it("[NAMEDSECRET-015|test|known-keys-at-once] shows the keys it knew while it asks again", async () => {
+  const { now, gateway, run } = chat("")
+  const type = (text: string) => {
+    now.draft = text
+    run.typed(text)
+  }
+  type("")
+  type("@")
+  expect(run.snapshot()).not.toHaveProperty("saved")
+  await settled()
+  type("")
+  type("@")
+  expect(run.snapshot()).toMatchObject({ saved: [{ name: "GROQ_API_KEY" }] })
+  expect(gateway.list).toHaveBeenCalledTimes(2)
+  type("@g")
+  type("@gr")
+  expect(gateway.list).toHaveBeenCalledTimes(2)
+  run.tell({ type: "picked", name: "GROQ_API_KEY" })
+  expect(now).toEqual({ draft: "$GROQ_API_KEY ", sent: [] })
+})

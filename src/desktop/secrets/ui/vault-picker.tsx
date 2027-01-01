@@ -1,24 +1,27 @@
 import { useEffect, useId, useRef, useState } from "react"
+import { choicesFor, type AtChoice } from "../../model/at-word"
 import { composerFieldSelector } from "../../model/composer-field"
 import { savedSecretDetail } from "../model/named-secrets"
 import type { Picking, StepEvent } from "../model/secret-step"
 import { problemWords } from "../model/secret-words"
 import "./secret-step.css"
 
-interface Choice {
+interface Choice extends AtChoice {
   readonly id: string
   readonly name?: string
-  readonly label: string
   readonly detail?: string
   readonly event: StepEvent
 }
 
-function choicesOf({ saved = [], locked }: Picking): readonly Choice[] {
-  return [
+const vault = "Vault"
+
+function choicesOf({ word, saved = [], locked }: Picking): readonly Choice[] {
+  return choicesFor(word.query, [
     ...saved.map((secret) => ({
       id: `key:${secret.name}`,
       name: secret.name,
       label: secret.name,
+      kind: vault,
       detail: savedSecretDetail(secret),
       event: { type: "picked", name: secret.name } as const,
     })),
@@ -27,12 +30,19 @@ function choicesOf({ saved = [], locked }: Picking): readonly Choice[] {
           {
             id: "open",
             label: "Open vault…",
+            kind: vault,
             event: { type: "open-vault" } as const,
           },
         ]
       : []),
-    { id: "new", label: "Save a new key…", event: { type: "new-key" } as const },
-  ]
+    {
+      id: "new",
+      label: "Save a new key…",
+      kind: vault,
+      detail: vault,
+      event: { type: "new-key" } as const,
+    },
+  ])
 }
 
 export function VaultPicker({
@@ -43,16 +53,19 @@ export function VaultPicker({
   tell: (event: StepEvent) => void
 }) {
   const choices = choicesOf(step)
-  const [wanted, setWanted] = useState<string>()
+  const [wanted, setWanted] = useState<{ readonly query: string; readonly id: string }>()
+  const { query } = step.word
+  const want = (id: string) => setWanted({ query, id })
   const at = Math.max(
     0,
-    choices.findIndex(({ id }) => id === wanted),
+    choices.findIndex(({ id }) => wanted?.query === query && id === wanted.id),
   )
   const box = useRef<HTMLDivElement>(null)
   const ids = useId()
   const latest = useRef<(event: KeyboardEvent) => void>(undefined)
   useEffect(() => {
     latest.current = (event) => {
+      if (choices.length === 0) return
       if (
         !(event.target instanceof Element) ||
         !event.target.closest(composerFieldSelector) ||
@@ -66,7 +79,7 @@ export function VaultPicker({
       event.preventDefault()
       event.stopPropagation()
       if (move !== undefined)
-        setWanted(choices[(at + move + choices.length) % choices.length]?.id)
+        want(choices[(at + move + choices.length) % choices.length].id)
       else if (event.key === "Escape") tell({ type: "back" })
       else if (!event.repeat && choices[at]) tell(choices[at].event)
     }
@@ -82,9 +95,10 @@ export function VaultPicker({
       ?.scrollIntoView({ block: "nearest" })
   }, [at])
 
+  if (choices.length === 0) return null
   return (
     <div ref={box} className="secret-step" data-secret-step="picking">
-      <ul className="secret-pick-list" role="listbox" aria-label="Vault">
+      <ul className="secret-pick-list" role="listbox" aria-label="Options">
         {choices.map(({ id, name, label, detail, event }, nth) => (
           <li
             key={id}
@@ -93,7 +107,7 @@ export function VaultPicker({
             aria-selected={nth === at}
             className="secret-pick"
             data-secret-pick={name ?? id}
-            onPointerMove={() => setWanted(id)}
+            onPointerMove={() => want(id)}
             onMouseDown={(press) => press.preventDefault()}
             onClick={() => tell(event)}
           >
