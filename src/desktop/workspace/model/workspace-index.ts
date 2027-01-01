@@ -137,6 +137,7 @@ export interface SessionSummary {
   readonly ask?: OwnerAsk
   readonly questions?: readonly TranscriptQuestion[]
   readonly runningSince?: number
+  readonly runningSinceOnGateway?: number
   readonly running?: true
   readonly plan?: PlanProgress
   readonly revision: number

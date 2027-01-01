@@ -588,7 +588,7 @@ export const screens = [
     }),
     sources: ["src/desktop/cloud-devices/", "src/desktop/toasts/ui/"],
   })),
-  ...["together", "away", "closed"].map((liveDoc) => ({
+  ...["together", "outline", "away", "closed"].map((liveDoc) => ({
     name: `live-document-${liveDoc}`,
     page: `/desktop.html?cloud=doc-live&liveDoc=${liveDoc}`,
     ready: css.workspace,

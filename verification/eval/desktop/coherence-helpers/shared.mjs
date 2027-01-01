@@ -441,6 +441,7 @@ const artifactSources = [
 
 const liveDocumentSources = [
   "src/desktop/live-docs/",
+  "src/desktop/workspace/model/outline-writer.ts",
   `${ARTIFACTS}artifact-document.tsx`,
   `${ARTIFACTS}artifacts.css`,
 ]

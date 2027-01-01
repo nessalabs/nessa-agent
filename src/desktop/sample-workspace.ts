@@ -166,7 +166,9 @@ function sampleParts(
 ): SampleParts {
   learnFixtureAgents()
   answerOutsideApp(sampleBrowserJournal(now))
-  const trips = scene ? sampleTrips(scene.tripVersions) : undefined
+  const trips = scene
+    ? sampleTrips(scene.tripVersions, docs?.outline !== undefined)
+    : undefined
   const artifacts = inMemoryArtifacts({
     seeds: [...(trips?.artifacts ?? []), ...sampleArtifactSeeds],
     now,

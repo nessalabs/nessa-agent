@@ -701,6 +701,19 @@ fn spec_publish_002_agent_told_to_publish() {
 }
 
 #[test]
+fn spec_outline_001_agent_told_to_start_with_headings() {
+    let prompt = super::build::system_prompt(&agents_config()).unwrap();
+    let gateway = prompt.contributions().next().unwrap();
+    assert!(gateway
+        .text()
+        .contains("with only its title and headings before you research or write the rest"));
+    assert!(gateway.text().contains(&format!(
+        "from top to bottom, with {}",
+        crate::conversation::application::EDIT_ARTIFACT_TOOL
+    )));
+}
+
+#[test]
 fn spec_thread_012_agent_told_to_name_threads_by_full_id() {
     let prompt = super::build::system_prompt(&agents_config()).unwrap();
     let gateway = prompt.contributions().next().unwrap();

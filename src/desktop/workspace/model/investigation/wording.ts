@@ -99,12 +99,13 @@ export function stateWords(
 const clockSlackMs = 1_000
 
 export function isStillLooking(
-  session: Pick<SessionSummary, "running" | "runningSince"> | undefined,
+  session: Pick<SessionSummary, "running" | "runningSinceOnGateway"> | undefined,
   recordedAt: number | undefined,
 ): boolean {
   if (!session?.running) return false
-  if (session.runningSince === undefined || recordedAt === undefined) return true
-  return recordedAt >= session.runningSince - clockSlackMs
+  const since = session.runningSinceOnGateway
+  if (since === undefined || recordedAt === undefined) return true
+  return recordedAt >= since - clockSlackMs
 }
 
 export function nowWords({ now }: Investigation, isRunning: boolean): string {

@@ -55,7 +55,7 @@ vars == <<mode, origin, outcome, question, kind, pub, inFlight, pubName,
 \*   "custom" another name.
 \* otherSame: the chain published another file whose artifact name is the
 \*   named file's name.
-\* shown: the file's bytes are the newest version of an artifact the
+\* shown: the file's bytes are a version of an artifact the
 \*   conversation publishes (published by any chain, under any name).
 \* found: how the path became a candidate. "named": the final reply names
 \*   it; "created": a completed write tool of the chain reported it with

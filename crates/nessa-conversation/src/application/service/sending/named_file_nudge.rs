@@ -381,14 +381,13 @@ impl ConversationService {
                 return;
             }
         }
-        let linked = match self.linked_artifacts(conversation).await {
-            Ok(linked) => linked,
+        let shown = match self.digests_shown(conversation).await {
+            Ok(shown) => shown,
             Err(error) => {
                 tracing::warn!(conversation_id = %conversation, %error, "a chat's files could not be read: no named-file nudge");
                 return;
             }
         };
-        let shown: HashSet<&Sha256Digest> = linked.iter().map(|linked| &linked.digest).collect();
         let asked: Vec<&Named> = unshown
             .iter()
             .filter(|each| !each.digest.as_ref().is_some_and(|d| shown.contains(d)))

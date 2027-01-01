@@ -8,7 +8,7 @@ summary: When the settled-turn observer reports a chain the chat's owner
   started, that ended Completed with no question waiting, and its final reply
   names, or its own file tools created as a markdown or HTML file, a regular
   file inside the chat's folder that is not among the resolved paths of the
-  chain's own publish_file calls and whose bytes are not the newest version of
+  chain's own publish_file calls and whose bytes are not a version of
   an artifact in the chat, the gateway queues one Nessa input nudge-{settled
   execution} asking the agent to publish it; the condition is decided under the
   submission lock, the first decision for a chain is audited and stands, a nudge
@@ -108,7 +108,7 @@ The nudge owns no fact of its own. When a chain settled comes from the
 settled-turn observer; who started the chain, how it ended and whether a
 question waits come from the chain's saved records; what the chain published
 comes from its own `publish_file` calls; what the chat already shows comes
-from the artifact store: the newest version of each artifact the chat links to. The nudge only
+from the artifact store: every version of each artifact the chat links to. The nudge only
 reads them. Who sent a turn, and so whether "a person spoke", is the turn
 origins' reading (`turn_origins.rs`), never the sender alone. Its one fact of
 its own is its decision for a chain, written once to the named-file audit
@@ -236,11 +236,13 @@ step:
   (`person_spoke`), drops the nudge, and the drop is audited. This is
   decided under the lock because the person can queue an input at any
   moment before it.
-- **Already shown.** A file whose bytes match the newest version of any
-  artifact in the chat, under any name, is dropped from the names. When none
+- **Already shown.** A file whose bytes match any version of any artifact in
+  the chat, under any name, is dropped from the names. When none
   is left, the decision is `already_shown`. A file the person already sees,
   unchanged, is not asked about again; once its bytes change, a later chain
-  that names it is (this chain's decision stands).
+  that names it is (this chain's decision stands). An earlier version counts
+  too: an agent that went on with `edit_artifact` leaves the file as it was
+  published, and publishing that again would undo its later edits.
 - Otherwise the input is submitted, and the outcome is written. The nudge
   is for the opening whose lease it just checked: like an app's message, it
   opens and reopens no agent, so an agent that ended or moved in the

@@ -13,6 +13,7 @@ pub mod investigation;
 mod kept_pages;
 mod library_places;
 pub mod library_wire;
+mod linked_to_chat;
 mod live_documents;
 mod publish_file;
 mod show_investigation;

@@ -39,9 +39,12 @@ Sources, each quoted where a rule below rests on it:
   no question waits, and only while the same lease is live and nothing from
   the person arrived after the chain began. These are checked under the
   submission lock, so a person's message and the nudge cannot both win.
-- "Already shown" means the file's current bytes match the newest version of
-  an artifact in this chat, under any name, or the chain itself published that
-  path.
+- "Already shown" means the file's current bytes match any version of an
+  artifact in this chat, under any name, or the chain itself published that
+  path. An earlier version counts because an agent goes on from what it
+  published with `edit_artifact`, which leaves the file as it was: asking for
+  that file again would put the old text over the newer document
+  ([the outline](document-outline.md)).
 - "Created" is read from the chat's own saved record, never from clocks or
   file times: a completed edit-kind tool call of the chain reports a diff with
   no old text for the path, and no earlier tool call in the conversation (an
@@ -76,8 +79,8 @@ Sources, each quoted where a rule below rests on it:
 
 - **NUDGE-001**: A completed turn the person started that names a file in the chat's folder without showing it gets exactly one nudge turn, written as Nessa's (`nudge-{execution}`, cause `named_file`), and the window shows "Asked to show report.md" and the file's card, never the ask's own text.
   Required scenarios: named-file-shown-after-nudge
-- **NUDGE-002**: A file the chain published, under any name, or whose current bytes are the newest version of an artifact in the chat, gets no nudge, and the audit records `already_shown`; once its bytes change, naming it gets a nudge.
-  Required scenarios: already-shown-file-not-asked
+- **NUDGE-002**: A file the chain published, under any name, or whose current bytes are any version of an artifact in the chat, gets no nudge, and the audit records `already_shown`; once its bytes change, naming it gets a nudge.
+  Required scenarios: already-shown-file-not-asked, edited-since-not-asked
 - **NUDGE-003**: When the person (the owner or someone the chat is shared with) writes again after the turn began, no nudge is sent and the audit records `person_spoke`; a continuation, auto-pick or event is not the person writing.
   Required scenarios: person-spoke-first
 - **NUDGE-004**: A turn that failed gets no nudge decision at all; the next completed turn is judged on its own.
@@ -92,6 +95,7 @@ Sources, each quoted where a rule below rests on it:
   (NotAlreadyShown, NoNudgeAfterPersonInput, OneNudgePerChain and the rest).
 - [x] `eval` Story `verification/eval/desktop/stories/named-file-nudge-shows-the-file.ts`.
 - [x] `eval` Story `verification/eval/desktop/stories/named-file-nudge-already-shown.ts`.
+- [x] `eval` Story `verification/eval/desktop/stories/named-file-nudge-edited-since.ts`.
 - [x] `eval` Story `verification/eval/desktop/stories/named-file-nudge-person-first.ts`.
 - [x] `eval` Story `verification/eval/desktop/stories/named-file-nudge-failed-turn.ts`.
 - [x] `model` `NamedFileNudge.tla` mode `source` with OnlyCandidates and the
@@ -110,6 +114,7 @@ Sources, each quoted where a rule below rests on it:
 - `docs/state/tla/services/gateway/NamedFileNudge.tla`
 - `verification/eval/desktop/stories/named-file-nudge-shows-the-file.ts`
 - `verification/eval/desktop/stories/named-file-nudge-already-shown.ts`
+- `verification/eval/desktop/stories/named-file-nudge-edited-since.ts`
 - `verification/eval/desktop/stories/named-file-nudge-person-first.ts`
 - `verification/eval/desktop/stories/named-file-nudge-failed-turn.ts`
 - `verification/eval/desktop/stories/named-file-nudge-created-document.ts`
