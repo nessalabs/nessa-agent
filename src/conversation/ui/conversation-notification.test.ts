@@ -236,7 +236,7 @@ it("does not bring back a refused message the person replaced and sent past", as
   expect(tab().draft).toEqual([])
 })
 
-it("[KIROSI-006|test|panel] a refused message's card in the panel is the refused agent's, and a new refusal remounts it", async () => {
+it("[KIROSI-006|test|panel] a refused message's card in the panel is the refused agent's until another model is picked, and a new refusal remounts it", async () => {
   const { store, tab, older } = await refuseTwiceRetryNewer(() => textContent("first"))
   const refusedAs = (id: string): Conversation => {
     const current = tab()
@@ -263,4 +263,9 @@ it("[KIROSI-006|test|panel] a refused message's card in the panel is the refused
   expect(refusedCards.mounted).toBe(1)
   await show(refusedAs(`${older.id}-again`))
   expect(refusedCards.mounted).toBe(2)
+  await show({
+    ...refusedAs(older.id),
+    stagedModel: { agent: "codex", modelId: "gpt-6-astra" },
+  })
+  expect(refusedCards.shown.at(-1)).toEqual({ agent: "codex", recovery: true })
 })

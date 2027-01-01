@@ -244,6 +244,7 @@ export {
 
 export { keepsWorking } from "./application/queries/keeps-working"
 export { takesAccessPick } from "./application/queries/access-pick"
+export { shownModel } from "./model/model-pick"
 export { shownAccess } from "./model/held-access"
 export { waitsForAnswer } from "./application/queries/waits-for-answer"
 export { AskCard } from "./ui/ask-card"

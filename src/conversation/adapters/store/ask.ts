@@ -176,6 +176,7 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
         content: [{ type: "text", text: ask.words }, ...image],
         besideDraft: true,
         leavesAsks: true,
+        neverWaits: true,
         executionId,
         ...(screen
           ? {
@@ -264,6 +265,7 @@ const sendFromCard = createAsyncThunk<
       content: [{ type: "text", text }],
       besideDraft: true,
       ...asks,
+      neverWaits: true,
       executionId,
       ...(screen ? { screen } : {}),
       refused: () => void (sent.isRefused = true),

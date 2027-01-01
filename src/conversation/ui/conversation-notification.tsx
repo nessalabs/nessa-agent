@@ -66,6 +66,7 @@ export function ConversationNotification({
               ? (failed.diagnostic?.message ?? failed.error ?? notice.description)
               : notice.description
           }
+          summary={failed?.from === "user" && failed.model ? failed.error : undefined}
           code={failed?.from === "user" ? failed.diagnostic?.code : undefined}
           pending={
             !gatewayAvailable ||
@@ -78,7 +79,11 @@ export function ConversationNotification({
         {failed?.from === "user" &&
         failed.failure === "agent-not-configured" &&
         failed.diagnostic?.agent ? (
-          <SelectedAgentSetup key={turnId} agent={failed.diagnostic.agent} recovery />
+          <SelectedAgentSetup
+            key={turnId}
+            agent={conversation.stagedModel?.agent ?? failed.diagnostic.agent}
+            recovery
+          />
         ) : null}
       </>
     )
