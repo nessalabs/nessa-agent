@@ -180,6 +180,40 @@ it("[ONSCREEN-039|test|not-there] a card that could not be drawn is not told of,
   expect(card.shown()).toEqual({ near, text: "Newer" })
 })
 
+it("[ONSCREEN-039|test|late-answer] an older drawing that answers late says nothing about the newest card", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  for (const isNewestThere of [true, false]) {
+    const answers: PromiseWithResolvers<"shown">[] = []
+    const card = screenCard({
+      draw: () => {
+        const answer = Promise.withResolvers<"shown">()
+        answers.push(answer)
+        return answer.promise
+      },
+      takesClicks: async () => true,
+      letGo: async () => {},
+      carry: async () => null,
+      answer: async () => "sent",
+      reply: async () => "sent",
+      newTurn: () => "",
+      timers: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} },
+    })
+    const settled = Promise.allSettled([
+      card.said(from, { text: "Old" }),
+      card.said(from, { text: "New" }),
+    ])
+    const settle = (index: number, isThere: boolean) =>
+      isThere
+        ? answers[index]?.resolve("shown")
+        : answers[index]?.reject(new Error("no window"))
+    settle(1, isNewestThere)
+    await vi.advanceTimersByTimeAsync(0)
+    settle(0, !isNewestThere)
+    await settled
+    expect(card.shown()).toEqual(isNewestThere ? { near, text: "New" } : null)
+  }
+})
+
 it("[ONSCREEN-039|test|never-shown] marks the host left out are forgotten, and not told of or drawn again", async () => {
   const { card, drawn } = bench(undefined, true, true, true)
   const at = { x: 8, y: 9 }

@@ -74,6 +74,7 @@ export function screenCard(ports: ScreenCardPorts) {
   let state = noCard
   let drawn = JSON.stringify(null)
   let isThere = true
+  let draws = 0
   let timer: unknown
   let cleared = 0
   const sending = new Map<string, (() => void)[]>()
@@ -144,13 +145,15 @@ export function screenCard(ports: ScreenCardPorts) {
     const wanted = JSON.stringify(card)
     if (wanted === drawn) return Promise.resolve("shown")
     drawn = wanted
+    draws += 1
+    const draw = draws
     const done = ports.draw(card).then((how) => {
-      isThere = true
+      if (draw === draws) isThere = true
       if (card && how !== "shown") void step({ kind: "movedOn", number: card.number })
       return how
     })
     done.catch((error: unknown) => {
-      isThere = false
+      if (draw === draws) isThere = false
       console.warn("Ask: the card was not drawn", error)
     })
     return done
