@@ -43,6 +43,10 @@ function steps(marks: Bookmarks): readonly BookmarkStep[] {
   ])
 }
 
+function holds(met: boolean, rule: string, marks: Bookmarks, change: unknown) {
+  if (!met) expect.fail(`${rule}: ${shape(marks).join()} after ${JSON.stringify(change)}`)
+}
+
 function whole(marks: Bookmarks) {
   expect(new Set(marks.map((each) => each.id)).size).toBe(marks.length)
   marks.forEach((each, at) => {
@@ -60,22 +64,24 @@ describe("what the window expects of a change", () => {
   it("[BOOKMARKPAGE-002|test|every-list-of-up-to-four] keeps every folder before all it holds, in every list of up to four", () => {
     const seen = new Map<string, Bookmarks>([["", []]])
     const waiting: Bookmarks[] = [[]]
-    for (let marks = waiting.pop(); marks; marks = waiting.pop())
+    for (let marks = waiting.pop(); marks; marks = waiting.pop()) {
+      const from = shape(marks).join()
       for (const step of steps(marks)) {
         const next = expected(marks, [step])
         const key = shape(next).join()
         if (step.kind === "move") {
-          expect(next.length).toBe(marks.length)
+          holds(next.length === marks.length, "a move keeps every item", marks, step)
           if (next !== marks && samePlace(marks, step.id, step))
-            expect(shape(next)).toEqual(shape(marks))
+            holds(key === from, "a move to its own place changes nothing", marks, step)
         }
         if (seen.has(key)) continue
         whole(next)
         seen.set(key, next)
         waiting.push(next)
       }
+    }
     expect(seen.size).toBeGreaterThan(1_000)
-    for (const marks of seen.values())
+    for (const [from, marks] of seen)
       for (const { id } of marks) {
         const { up, down } = neighbours(marks, id)
         for (const [there, back] of [
@@ -84,17 +90,20 @@ describe("what the window expects of a change", () => {
         ] as const) {
           if (!there) continue
           const moved = expected(marks, [{ kind: "move", id, ...there }])
-          expect(shape(moved)).not.toEqual(shape(marks))
+          holds(shape(moved).join() !== from, "a move changes the list", marks, there)
           const home = neighbours(moved, id)[back]
-          expect(home).not.toBeNull()
-          if (home)
-            expect(shape(expected(moved, [{ kind: "move", id, ...home }]))).toEqual(
-              shape(marks),
-            )
+          if (!home) expect.fail(`no way back: ${from} after ${JSON.stringify(there)}`)
+          const again = expected(moved, [{ kind: "move", id, ...home }])
+          holds(shape(again).join() === from, "a move back undoes it", marks, there)
         }
         const without = expected(marks, [{ kind: "delete", id }])
-        expect(without.length).toBe(marks.length - itemWithAll(marks, id).length)
-        expect(without.some((each) => isWithin(marks, each.id, id))).toBe(false)
+        holds(
+          without.length === marks.length - itemWithAll(marks, id).length &&
+            !without.some((each) => isWithin(marks, each.id, id)),
+          "a delete takes the item and all it holds",
+          marks,
+          id,
+        )
       }
   })
 
