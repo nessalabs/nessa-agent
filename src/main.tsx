@@ -126,7 +126,7 @@ const panel = (
                   attachmentResources={dependencies.attachments}
                   canChoosePaths={dependencies.canChoosePaths}
                   digest={dependencies.digest}
-                  storage={window.localStorage}
+                  openPillStorage={() => window.localStorage}
                   followConversationChoices={dependencies.followConversationChoices}
                   onOpenNessa={hasNativeHost() ? () => void openNessaApp() : undefined}
                   speechNotices={speech?.notices}

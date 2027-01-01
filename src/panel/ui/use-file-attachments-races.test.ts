@@ -111,7 +111,7 @@ function appElement(targetStore: AppStore, targetResources: typeof resources) {
           attachmentResources: targetResources,
           canChoosePaths: true,
           digest: async () => `sha256:${"ab".repeat(32)}`,
-          storage: window.localStorage,
+          openPillStorage: () => window.localStorage,
           followConversationChoices: (show) => {
             show({
               catalog: {

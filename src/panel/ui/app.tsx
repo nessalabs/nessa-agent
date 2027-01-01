@@ -62,7 +62,7 @@ import { PanelAccessAsk } from "./access-ask"
 import { AccessView } from "./access-view"
 import { useAccessFocus } from "./use-access-focus"
 import { usePanelAccess } from "./use-panel-access"
-import { useHiddenPills, type PillStorage } from "../adapters/hidden-pills"
+import { useHiddenPills, type OpenPillStorage } from "../adapters/hidden-pills"
 import type { PanelAccessPort } from "../adapters/panel-access"
 import { PANEL_ACCESS } from "../model/access"
 import { PanelOwnerAsk } from "./owner-ask"
@@ -143,7 +143,7 @@ export function App({
   onProviderSignIn,
   canSignInToProvider,
   speechNotices,
-  storage,
+  openPillStorage,
 }: {
   access?: PanelAccessPort | undefined
   attachmentResources: AttachmentResources
@@ -156,12 +156,12 @@ export function App({
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
   speechNotices?: SpeechNotices
-  storage: PillStorage
+  openPillStorage: OpenPillStorage
 }) {
   const scheme = useColorScheme()
   const ground = scheme === "dark" ? "ink" : "paper"
   const [surface, toggleSurface] = useSurface()
-  const [hiddenPills, hidePill] = useHiddenPills(storage)
+  const [hiddenPills, hidePill] = useHiddenPills(openPillStorage)
   const edge = useEdgeReveal()
   const chat = useConversation()
   const asks = useOwnerAsks()
