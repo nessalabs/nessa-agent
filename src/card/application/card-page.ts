@@ -140,6 +140,7 @@ export function cardPage(host: CardPageHost) {
   let shown = nothing
   let hasHeard = false
   let asked: { readonly size: number } | null = null
+  let saved = Promise.resolve()
 
   const set = (next: Partial<CardPageShown>) => {
     shown = { ...shown, ...next }
@@ -217,8 +218,8 @@ export function cardPage(host: CardPageHost) {
       const { size } = isAtMost ? TEXT_SIZES[0] : nextTextSize(from)
       const mine = { size }
       asked = mine
-      void host
-        .resizeText(size)
+      saved = saved
+        .then(() => host.resizeText(size))
         .catch(wrong("change the size of its text"))
         .then(() => {
           if (asked === mine) asked = null

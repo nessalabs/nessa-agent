@@ -46,7 +46,7 @@ function bench(now: PageCard | null = null) {
     takeKeys: vi.fn(async () => true),
     reply: vi.fn(async () => {}),
     holdKeys: vi.fn(async (): Promise<string | null> => "control-option"),
-    resizeText: vi.fn(async () => {}),
+    resizeText: vi.fn(async (_: number) => {}),
   }
   return { host, waiting, page: cardPage(host) }
 }
@@ -141,43 +141,44 @@ it("[ONSCREEN-022|test|keys-to-hold] a card that asks says which keys to hold, a
 
 it("[ONSCREEN-047|test|a-press-asks-for-the-next] a press on Aa asks for the next size, and the card shows what it is told", async () => {
   const { host, page } = bench()
-  page.resizeText(false)
-  expect(host.resizeText).not.toHaveBeenCalled()
+  const asks = async (isAtMost = false) => {
+    page.resizeText(isAtMost)
+    await settle()
+    return host.resizeText.mock.lastCall?.[0]
+  }
+  expect(await asks()).toBeUndefined()
   page.draw(line(1))
-  page.resizeText(false)
-  expect(host.resizeText).toHaveBeenLastCalledWith(16)
+  expect(await asks()).toBe(16)
   expect(page.snapshot().card?.textSize).toBe(14)
-  await settle()
   page.draw({ ...line(1), textSize: 28 })
-  page.resizeText(false)
-  expect(host.resizeText).toHaveBeenLastCalledWith(13)
-  await settle()
-  page.draw({ ...line(1), textSize: 14 })
-  page.resizeText(false)
-  page.resizeText(false)
-  expect(host.resizeText).toHaveBeenLastCalledWith(19)
-  page.resizeText(true)
-  expect(host.resizeText).toHaveBeenLastCalledWith(13)
+  expect(await asks()).toBe(13)
+  page.draw({ ...line(1), textSize: 19 })
+  expect(await asks(true)).toBe(13)
   page.draw(null)
-  page.resizeText(false)
-  expect(host.resizeText).toHaveBeenCalledTimes(5)
+  await asks()
+  expect(host.resizeText).toHaveBeenCalledTimes(3)
 })
 
-it("[ONSCREEN-047|test|press-after-press] presses build on each other until they are saved, and one that failed doesn't count", async () => {
+it("[ONSCREEN-047|test|press-after-press] presses build on each other and are saved in order, and one that failed doesn't count", async () => {
   const { host, page } = bench()
+  let save = () => {}
+  host.resizeText.mockReturnValueOnce(new Promise((done) => (save = done)))
   page.draw(line(1))
   page.resizeText(false)
   page.resizeText(false)
   page.draw({ ...line(1), textSize: 16 })
   page.resizeText(false)
-  expect(host.resizeText).toHaveBeenLastCalledWith(23)
   await settle()
+  expect(host.resizeText.mock.calls).toEqual([[16]])
+  save()
+  await settle()
+  expect(host.resizeText.mock.calls).toEqual([[16], [19], [23]])
   page.draw({ ...line(1), textSize: 23 })
 
   host.resizeText.mockRejectedValueOnce(new Error("no room"))
   page.resizeText(false)
-  expect(host.resizeText).toHaveBeenLastCalledWith(28)
   await settle()
   page.resizeText(false)
-  expect(host.resizeText).toHaveBeenLastCalledWith(28)
+  await settle()
+  expect(host.resizeText.mock.calls.slice(3)).toEqual([[28], [28]])
 })

@@ -152,6 +152,15 @@ export default story(
       await card.setViewportSize({ width: 1000, height: 760 })
       await shown(far, 23)
 
+      const quickly = (times: number) =>
+        card.locator(SIZE).evaluate((button: HTMLElement, clicks) => {
+          for (let click = 0; click < clicks; click++) button.click()
+        }, times)
+      await quickly(5)
+      await shown(far, 19)
+      await quickly(1)
+      await shown(far, 23)
+
       const better = "Is this better?"
       await writes("even bigger please", `text larger\nsay ${better}`)
       await shown(better, 28)
