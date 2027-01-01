@@ -46,12 +46,13 @@ interface PanelChat {
   readonly type: (text: string) => Promise<void>
 }
 
-async function inThePanel(
+export async function inThePanel(
   { world, people, abort }: CheckContext,
   browser: "chromium" | "webkit",
   title: string,
   run: (chat: PanelChat) => Promise<void>,
   provider: "claude" | "codex" = "codex",
+  projectId?: string,
 ): Promise<void> {
   const served = world.gateway
   assert.ok(served, "local gateway is running")
@@ -64,6 +65,7 @@ async function inThePanel(
     `seed ${title}`,
     abort,
     "ask",
+    projectId,
   )
   await client.sessions.rename({ sessionId: conversationId, title })
 

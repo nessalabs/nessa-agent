@@ -1,97 +1,74 @@
 import assert from "node:assert/strict"
-import { newChat, sendText } from "../../src/client-steps.ts"
-import { gateway, mock, nessaClient, story, waitFor } from "../../src/index.ts"
-import { replyText } from "../turns.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { openSettings } from "../../src/window-settings.ts"
+import { answerOnCard, asksToRun } from "../command-asks.ts"
+import { openChat } from "../pages/chat.ts"
+import { replyText, seedConversation, sendFromDock, waitForTurn } from "../turns.ts"
 
-const asksToRun = (command: string) => ({
-  do: "permission",
-  title: command,
-  kind: "execute",
-  rawInput: { command },
-  allow: [{ do: "text", chunks: [`Ran ${command}. `] }],
-  deny: [{ do: "text", chunks: [`Skipped ${command}. `] }],
-})
+const COMMANDS = ["npm test", "npm run deploy"]
 
 export default story(
   {
     rule: "LASTING-001",
     scenario: "always-and-never-outlive-a-restart-and-end-when-taken-back",
-    needs: ["world.local", "agent.mock", "fault.kill"],
+    needs: ["world.local", "agent.mock", "world.window.chromium", "fault.kill"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
     let client = await people.owner.app()
-    const { permissionTargets } = await nessaClient()
     const codex = world.agent("codex")
-    const { sessionId } = await newChat(client, {
-      agent: codex.kind,
-      approvalMode: "ask",
-    })
-    const read = () => client.sessions.get({ sessionId })
-    const answers = async (
+    const { conversationId } = await seedConversation(
+      client,
+      (turn) => codex.queueTurn(turn),
+      "codex",
+      "seed lasting answers",
+      abort,
+      "ask",
+    )
+    const { page } = await people.owner.window("chromium")
+    const ask = async (
       prompt: string,
-      commands: readonly string[],
-      given: readonly (readonly [effect: "allow" | "deny", remembers: boolean])[],
+      given: readonly Parameters<typeof answerOnCard>[3][],
     ) => {
-      await codex.queueTurn({ steps: [...commands.map(asksToRun), { do: "end" }] })
-      await sendText(client, sessionId, prompt)
-      const seen = new Set<string>()
-      for (const [effect, remembers] of given) {
-        const open = await waitFor(
-          async () => (await read()).permissions.find((each) => !seen.has(each.reviewId)),
-          (found) => found !== undefined,
-          abort,
-          `a question to answer with ${effect}`,
-        )
-        const reviewId = open!.reviewId
-        seen.add(reviewId)
-        const review = await client.chat.readReview({ sessionId, reviewId })
-        const { turnId, permissionId, options } = review
-        const [target] = permissionTargets({
-          sessionId,
-          permissions: [{ reviewId, turnId, permissionId, options }],
-        })
-        const option = options.find(
-          (each) => each.effect === effect && each.remembers === remembers,
-        )
-        assert.ok(target && option, `${review.title} offers ${effect}`)
-        await client.chat.answerReview(target, option.id)
-      }
-      const turn = await waitFor(
-        async () => (await read()).messages.find((each) => each.userText === prompt),
-        (found) => found?.status === "completed",
+      const dock = await openChat(page, conversationId)
+      await codex.queueTurn({ steps: [...COMMANDS.map(asksToRun), { do: "end" }] })
+      const before = await sendFromDock(client, conversationId, dock, prompt)
+      for (const answer of given)
+        await answerOnCard(client, page, conversationId, answer, abort)
+      const { turn } = await waitForTurn(
+        client,
+        conversationId,
+        before,
+        prompt,
         abort,
         `"${prompt}" to end`,
       )
-      return replyText(turn!)
+      return replyText(turn)
     }
 
-    const commands = ["npm test", "npm run deploy"]
     const said = "Ran npm test. Skipped npm run deploy. "
-    const lasting = [
-      ["allow", true],
-      ["deny", true],
-    ] as const
-    assert.equal(await answers("first", commands, lasting), said)
+    const lasting = ["Always allow this command", { more: "Never allow this command" }]
+    assert.equal(await ask("first", lasting), said)
     await world.faults.kill("gateway", "SIGKILL")
     await world.faults.restart("gateway")
     client = await people.owner.app()
-    assert.equal(await answers("second", commands, []), said, "nobody was asked")
+    await page.reload()
+    assert.equal(await ask("second", []), said, "nobody was asked")
 
-    const { items } = await client.sessions.listPermissionRules({
-      requestId: "lasting-rules",
-    })
-    assert.equal(items.length, 2)
-    for (const { ruleId } of items)
-      await client.sessions.revokePermissionRule({
-        ruleId,
-      })
-    const once = [
-      ["deny", false],
-      ["allow", false],
-    ] as const
+    await openSettings(page, abort, "Privacy and permissions")
+    for (const rule of ["Always allow “npm test”", "Never allow “npm run deploy”"]) {
+      const row = page.locator(".settings-row", { hasText: rule })
+      await row.getByRole("button").click()
+      await waitFor(
+        () => row.count(),
+        (count) => count === 0,
+        abort,
+        `"${rule}" to be taken back`,
+      )
+    }
+    await page.reload()
     assert.equal(
-      await answers("third", commands, once),
+      await ask("third", ["Deny", "Allow once"]),
       "Skipped npm test. Ran npm run deploy. ",
       "both are asked about again",
     )
