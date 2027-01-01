@@ -18,7 +18,7 @@ sources:
   - crates/nessa-definitions-store/src/turns.rs
   - crates/nessa-conversation/src/application/service/creating/saved_starts.rs
   - crates/nessa-chat-definitions/src/turn_numbers.rs
-sourceRevision: "83103685b9443b955279664cfa37e623f9714b33"
+sourceRevision: "800e4d5457f0fdd7059e665bcc287e24045586b4"
 diagramLinks: {}
 ---
 # Versions of a saved agent or skill

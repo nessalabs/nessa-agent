@@ -18,7 +18,7 @@ sources:
   - src/desktop/settings/definitions/ui/definitions-tab.tsx
   - src/desktop/settings/definitions/ui/one-page.tsx
   - src/desktop/settings/definitions/ui/found-page.tsx
-sourceRevision: 83103685b9443b955279664cfa37e623f9714b33
+sourceRevision: 800e4d5457f0fdd7059e665bcc287e24045586b4
 diagramLinks: {}
 ---
 # Change an agent or a skill in Settings
