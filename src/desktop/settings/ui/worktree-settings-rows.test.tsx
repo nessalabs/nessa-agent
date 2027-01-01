@@ -27,8 +27,8 @@ beforeEach(() => {
   document.body.append(container)
   root = createRoot(container)
   kept = inMemoryEnvironmentSettings<WorktreeSettings>({
-    local: { shareDiskSpace: true },
-    box: { shareDiskSpace: true },
+    local: { shareDiskSpace: true, clearOldWorktrees: true },
+    box: { shareDiskSpace: true, clearOldWorktrees: true },
   })
 })
 
@@ -53,7 +53,7 @@ async function draw() {
     ({
       worktreeSettings: {
         read: () => kept.read(id),
-        set: (settings: WorktreeSettings) => kept.change(id, settings),
+        set: (change: Partial<WorktreeSettings>) => kept.change(id, change),
       },
     }) as unknown as WorkspaceSettingsGateways
   const chat = environmentChatSettings(environments, gatewaysOf)
@@ -79,9 +79,10 @@ async function draw() {
   return on
 }
 
-const control = () => container.querySelector<HTMLElement>('[role="switch"]')
-const press = async () => {
-  act(() => control()?.click())
+const control = (id = "share-disk-space") =>
+  container.querySelector<HTMLElement>(`[data-setting="${id}"] [role="switch"]`)
+const press = async (id?: string) => {
+  act(() => control(id)?.click())
   await settle()
 }
 const both = () => [kept.kept("local"), kept.kept("box")].map((of) => of?.shareDiskSpace)
@@ -123,5 +124,17 @@ it("[SHAREDISK-006|unit|the-switch] says when the choice can't be read or saved"
   kept.fault("local", "refused")
   await press()
   expect(container.textContent).toContain("missed this change.")
-  expect(kept.kept("local")).toEqual({ shareDiskSpace: true })
+  expect(kept.kept("local")).toEqual({ shareDiskSpace: true, clearOldWorktrees: true })
+})
+
+it("[WTCLEAR-005|unit|the-switch] turns clearing up on and off and leaves sharing as it is", async () => {
+  const on = await draw()
+  expect(control("clear-old-worktrees")?.getAttribute("aria-checked")).toBe("true")
+  await press("clear-old-worktrees")
+  const off = { shareDiskSpace: true, clearOldWorktrees: false }
+  expect([kept.kept("local"), kept.kept("box")]).toEqual([off, off])
+  await on("box")
+  await press("clear-old-worktrees")
+  expect(kept.kept("local")).toEqual(off)
+  expect(kept.kept("box")).toEqual({ shareDiskSpace: true, clearOldWorktrees: true })
 })

@@ -339,6 +339,7 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
   "workflowRuns.retry": { changes: true, repeat: "once", requestId: true },
   "definitions.list": { changes: false, repeat: "safe", requestId: false },
   "definitions.get": { changes: false, repeat: "safe", requestId: false },
+  "definitions.readFile": { changes: false, repeat: "safe", requestId: false },
   "definitions.listVersions": { changes: false, repeat: "safe", requestId: false },
   "definitions.listNumbers": { changes: false, repeat: "safe", requestId: false },
   "definitions.listTurns": { changes: false, repeat: "safe", requestId: false },
@@ -346,4 +347,7 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
   "definitions.save": { changes: true, repeat: "remembered", requestId: true },
   "definitions.setInUse": { changes: true, repeat: "remembered", requestId: true },
   "definitions.setArchived": { changes: true, repeat: "remembered", requestId: true },
+  "definitions.setLook": { changes: true, repeat: "remembered", requestId: true },
+  "definitions.listFound": { changes: false, repeat: "safe", requestId: false },
+  "definitions.addFound": { changes: true, repeat: "remembered", requestId: true },
 }

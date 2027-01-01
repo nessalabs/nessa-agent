@@ -34,6 +34,7 @@ pub const SCREEN_TOOLS: [&str; 5] = [
 ];
 pub const SCREEN_OFFERED_ALL: &str = "The person held the keys to send this from the app they are in. In this turn you can read the field they were in with read_field, type there with type_text, click for them with click, take a new picture of their screen with look_at_screen, and point at things on it with show_card.";
 pub const SCREEN_OFFERED_POINT: &str = "The person sent this from Nessa's small panel, over the app they are in. In this turn you can take a picture of their screen with look_at_screen, and then point at things on it, or show a card over it, with show_card. Typing and clicking for them works in messages they send by holding the keys.";
+pub const SCREEN_SHOWN: &str = "When they asked, this card was on their screen, put there by you in this chat or by an agent in another one; what they say may be about it. Its spots are counted like those in a picture of the screen, and it may be gone by now: ";
 pub const POST_MESSAGE_TOOL: &str = "post_message";
 pub const LIST_THREADS_TOOL: &str = "list_threads";
 pub const SEND_MESSAGE_TOOL: &str = "send_message";

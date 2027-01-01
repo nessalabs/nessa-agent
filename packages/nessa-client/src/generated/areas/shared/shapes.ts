@@ -43,6 +43,9 @@ export type AreaShapeName =
   | "ProductResource"
   | "RecordScope"
   | "ReferenceKind"
+  | "ScreenMark"
+  | "ScreenMarkKind"
+  | "ScreenSpot"
   | "SessionAgentExit"
   | "SessionArtifact"
   | "SessionMutationResult"
@@ -125,6 +128,12 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   RecordScope:
     '{"type":["object"],"additionalProperties":false,"properties":{"receiver":{"type":["string"],"x-utf8MaxBytes":128},"origin":{"type":["string"],"x-utf8MaxBytes":128},"stream":{"type":["string"],"x-utf8MaxBytes":128},"incarnation":{"type":["string"],"x-utf8MaxBytes":128},"schema":{"type":["string"],"x-utf8MaxBytes":128},"accessEpoch":{"type":["string"],"x-utf8MaxBytes":128}},"required":["receiver","origin","stream","incarnation","schema","accessEpoch"]}',
   ReferenceKind: '{"type":["string"],"enum":["session"]}',
+  ScreenMark:
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenMarkKind"},"from":{"$ref":"ScreenSpot"},"to":{"$ref":"ScreenSpot"},"label":{"type":["string"],"minLength":1,"maxLength":24}},"required":["kind","from","to"]}',
+  ScreenMarkKind:
+    '{"type":["string"],"enum":["circle","box","underline","arrow","bracket"]}',
+  ScreenSpot:
+    '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":0,"maximum":1000},"y":{"type":["integer"],"minimum":0,"maximum":1000}},"required":["x","y"]}',
   SessionAgentExit:
     '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["integer"],"minimum":-2147483648,"maximum":2147483647},"signal":{"type":["integer"],"minimum":1,"maximum":2147483647}},"required":[]}',
   SessionArtifact:

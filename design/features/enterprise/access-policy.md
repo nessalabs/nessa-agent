@@ -113,7 +113,7 @@ Administration, for an active admin only:
 | `account.manage` | Administer model keys and the vault. | 11 |
 | `cloudDevices.change` | Sign a device of the Nessa Cloud account out. | 1 |
 | `cloudDevices.read` | Read the devices of the Nessa Cloud account. | 1 |
-| `agents.manage` | Administer the coding agents and their accounts. | 6 |
+| `agents.manage` | Administer the coding agents and their accounts, and read the agents and skills in their folders. | 9 |
 | `cloud.manage` | Administer the Nessa Cloud connection and its webhooks. | 11 |
 | `compute.manage` | Administer rented machines. | 14 |
 | `copies.change` | Change cloud copies. | 2 |

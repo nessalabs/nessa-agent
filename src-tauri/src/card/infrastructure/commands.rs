@@ -1,9 +1,9 @@
 use tauri::{State, WebviewWindow};
 
-use super::wire::{CardWire, PlaceWire, SizesWire};
+use super::wire::{AreaWire, CardWire, PlaceWire, PointWire, SizesWire};
 use super::CARD_WINDOW;
 use crate::ask::infrastructure::AskDeps;
-use crate::card::application::StepTo;
+use crate::card::application::{Drawn, StepTo};
 use crate::panel::MAIN_WINDOW;
 
 fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
@@ -19,15 +19,37 @@ pub(crate) fn card_draw(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,
     card: Option<CardWire>,
-) -> Result<bool, String> {
+) -> Result<Drawn, String> {
     only(&window, MAIN_WINDOW)?;
     Ok(match card {
         Some(card) => deps.cards.show(card.into()),
         None => {
             deps.cards.hide();
-            true
+            Drawn::Shown
         }
     })
+}
+
+#[tauri::command]
+pub(crate) fn screen_safe(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    turn: String,
+    near: PointWire,
+) -> Result<Option<AreaWire>, String> {
+    only(&window, MAIN_WINDOW)?;
+    Ok(deps.cards.safe(&turn, near.into()).map(Into::into))
+}
+
+#[tauri::command]
+pub(crate) fn screen_is_one(
+    window: WebviewWindow,
+    deps: State<'_, AskDeps>,
+    one: PointWire,
+    other: PointWire,
+) -> Result<bool, String> {
+    only(&window, MAIN_WINDOW)?;
+    Ok(deps.cards.is_one_screen(one.into(), other.into()))
 }
 
 #[tauri::command]

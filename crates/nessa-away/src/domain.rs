@@ -145,6 +145,7 @@ pub struct OwnCopy {
     pub steps: Vec<WorkStep>,
     pub taken_in: Option<TakenIn>,
     pub databases: Option<OwnDatabases>,
+    pub quiet_since_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

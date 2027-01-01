@@ -72,6 +72,7 @@ export interface PutMark {
 
 export interface PageCard {
   readonly number: number
+  readonly at: Point | null
   readonly marks: readonly PageMark[]
   readonly face: CardFace
 }
@@ -82,6 +83,8 @@ export interface CardPlace {
   readonly marks: readonly PutMark[]
   readonly isLeft: boolean
   readonly isAbove: boolean
+  readonly isTipLeft: boolean
+  readonly isTipAbove: boolean
 }
 
 export interface CardPageHost {

@@ -1,10 +1,12 @@
 mod by_itself;
+mod clear_up;
 mod combine;
 mod databases;
 mod removed;
 mod work;
 
 pub use by_itself::{LONGEST_BY_ITSELF, MOST_BYTES_BY_ITSELF, MOST_FILES_BY_ITSELF};
+pub use clear_up::QUIET_FOR_MS;
 pub use combine::{AskedTurn, CombineAsks, Press, StillOpen};
 pub use databases::{NotSetBack, LONGEST_FOR_DATABASES, MOST_DATABASES_COPIED};
 pub use removed::{CopyListed, CopyLook, CopyStands, NotBroughtBack, NotCleared};
@@ -15,7 +17,7 @@ use super::{
     in_time,
     locks::Locks,
     server_copies::ServerCopies,
-    AwayAudit, Cleared, CopyRecords, DiskSharing, DroppedBranch, Filling, HeldWork, Project,
+    AwayAudit, Cleared, CopyRecords, DroppedBranch, Filling, GatewayChoice, HeldWork, Project,
     Setups, ThreadStands, Threads, Worktrees,
 };
 use crate::domain::{own_branch_of, AwayError, AwayEvent, OwnCopy};
@@ -69,11 +71,12 @@ pub struct OwnCopies {
     worktrees: Arc<dyn Worktrees>,
     records: Arc<dyn CopyRecords>,
     audit: Arc<dyn AwayAudit>,
-    sharing: Arc<DiskSharing>,
+    sharing: Arc<GatewayChoice>,
     chats: OnceLock<Arc<dyn Threads>>,
     setups: OnceLock<Arc<Setups>>,
     databases: OnceLock<Arc<dyn ProjectDatabases>>,
     servers: OnceLock<Arc<ServerCopies>>,
+    clears_up: OnceLock<Arc<GatewayChoice>>,
     locks: Locks,
     repositories: Locks,
     told: Mutex<HashMap<String, (String, bool)>>,
@@ -86,7 +89,7 @@ impl OwnCopies {
         worktrees: Arc<dyn Worktrees>,
         records: Arc<dyn CopyRecords>,
         audit: Arc<dyn AwayAudit>,
-        sharing: Arc<DiskSharing>,
+        sharing: Arc<GatewayChoice>,
     ) -> Self {
         Self {
             root,
@@ -98,6 +101,7 @@ impl OwnCopies {
             setups: OnceLock::new(),
             databases: OnceLock::new(),
             servers: OnceLock::new(),
+            clears_up: OnceLock::new(),
             locks: Locks::default(),
             repositories: Locks::default(),
             told: Mutex::default(),
@@ -211,6 +215,7 @@ impl OwnCopies {
             steps: Vec::new(),
             taken_in: None,
             databases: None,
+            quiet_since_ms: None,
             chat,
         })
     }
@@ -395,15 +400,16 @@ impl OwnCopies {
         Ok(is_kept)
     }
 
-    async fn end_if_gone(&self, kept: &OwnCopy) -> Result<(), AwayError> {
+    async fn end_if_gone(&self, kept: &OwnCopy) -> Result<bool, AwayError> {
         if self.worktrees.is_there(&self.place_of(kept).await?).await? {
-            return Ok(());
+            return Ok(false);
         }
         let cause = "its folder was removed";
         let left = Left::ended("folder=none");
         self.let_go(kept, "copy_gone", cause, left, NESSA, |records| {
             records.remove_kept(&kept.chat)
-        })
+        })?;
+        Ok(true)
     }
 
     fn let_go(
@@ -444,9 +450,13 @@ impl OwnCopies {
                 tracing::warn!(%error, chat = copy.chat, "a chat's own copy is looked at again later");
             }
         }
+        let mut is_first = true;
         for copy in readable(self.records.all_kept(), "kept copies") {
-            if let Err(error) = self.look_at_kept(&copy.chat).await {
-                tracing::warn!(%error, chat = copy.chat, "a kept copy is looked at again later");
+            match self.look_at_kept(&copy.chat, is_first).await {
+                Ok(took_long) => is_first &= !took_long,
+                Err(error) => {
+                    tracing::warn!(%error, chat = copy.chat, "a kept copy is looked at again later");
+                }
             }
         }
         let removed = match self.records.all_removed() {
@@ -492,16 +502,19 @@ impl OwnCopies {
         }
     }
 
-    async fn look_at_kept(&self, chat: &str) -> Result<(), AwayError> {
+    async fn look_at_kept(&self, chat: &str, is_first: bool) -> Result<bool, AwayError> {
         let lock = self.locks.of(chat);
         let Ok(_held) = lock.try_lock() else {
-            return Ok(());
+            return Ok(false);
         };
         self.settle_removed(chat).await?;
-        match self.records.read_kept(chat)? {
-            Some(kept) => self.end_if_gone(&kept).await,
-            None => Ok(()),
+        let Some(kept) = self.records.read_kept(chat)? else {
+            return Ok(false);
+        };
+        if self.end_if_gone(&kept).await? {
+            return Ok(false);
         }
+        self.clears_when_old(kept, is_first).await
     }
 
     async fn look_at(&self, chat: &str) -> Result<(), AwayError> {

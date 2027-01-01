@@ -288,8 +288,10 @@ chat's work to its project and takes it back ([its rules](../../design/features/
 with Git in `infrastructure/worktrees/work.rs`. Its rules are
 [a chat that starts from a branch](../../design/features/gateway/chat-base.md).
 `infrastructure/worktrees/shared_files.rs` shares a new worktree's files with the
-project's folder on a disk that can, and `application/disk_sharing.rs` keeps whether it
+project's folder on a disk that can, and `application/gateway_choice.rs` keeps whether it
 does. Its rules are in [share-disk-space.md](../../design/features/gateway/share-disk-space.md).
+`application/own_copies/clear_up.rs` removes a kept copy that nothing changed in for a
+week. Its rules are in [worktree-clear-up.md](../../design/features/gateway/worktree-clear-up.md).
 
 A chat that is handed to another person uses the same record and the same file.
 `domain/chats.rs` names the two kinds, handed off and received, which no order between

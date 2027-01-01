@@ -1,16 +1,17 @@
 use nessa_contract_desk::shapes as wire;
+use nessa_product_values::shapes as shared;
 use nessa_workspace_windows::{
     Drawing, DrawingStep, DrawnColor, DrawnGuess, DrawnKind, DrawnPart, GuessWay, Mark, MarkKind,
     ScreenSpot,
 };
 
-fn mark_kind(kind: MarkKind) -> wire::ScreenMarkKind {
+fn mark_kind(kind: MarkKind) -> shared::ScreenMarkKind {
     match kind {
-        MarkKind::Circle => wire::ScreenMarkKind::Circle,
-        MarkKind::Box => wire::ScreenMarkKind::Box,
-        MarkKind::Underline => wire::ScreenMarkKind::Underline,
-        MarkKind::Arrow => wire::ScreenMarkKind::Arrow,
-        MarkKind::Bracket => wire::ScreenMarkKind::Bracket,
+        MarkKind::Circle => shared::ScreenMarkKind::Circle,
+        MarkKind::Box => shared::ScreenMarkKind::Box,
+        MarkKind::Underline => shared::ScreenMarkKind::Underline,
+        MarkKind::Arrow => shared::ScreenMarkKind::Arrow,
+        MarkKind::Bracket => shared::ScreenMarkKind::Bracket,
     }
 }
 
@@ -38,8 +39,8 @@ fn drawn_color(kind: DrawnColor) -> wire::DrawnColor {
     }
 }
 
-pub(super) fn spot(at: ScreenSpot) -> wire::ScreenSpot {
-    wire::ScreenSpot {
+pub(super) fn spot(at: ScreenSpot) -> shared::ScreenSpot {
+    shared::ScreenSpot {
         x: at.x.into(),
         y: at.y.into(),
     }
@@ -49,8 +50,8 @@ fn some<T, W>(all: Vec<T>, wire: impl Fn(T) -> W) -> Option<Vec<W>> {
     (!all.is_empty()).then(|| all.into_iter().map(wire).collect())
 }
 
-pub(super) fn marks(marks: Vec<Mark>) -> Option<Vec<wire::ScreenMark>> {
-    some(marks, |mark| wire::ScreenMark {
+pub(super) fn marks(marks: Vec<Mark>) -> Option<Vec<shared::ScreenMark>> {
+    some(marks, |mark| shared::ScreenMark {
         kind: mark_kind(mark.kind),
         from: spot(mark.from),
         to: spot(mark.to),

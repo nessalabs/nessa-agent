@@ -129,6 +129,7 @@ pub mod names {
     pub const WORKFLOW_RUNS_RETRY: &str = "workflowRuns.retry";
     pub const DEFINITIONS_LIST: &str = "definitions.list";
     pub const DEFINITIONS_GET: &str = "definitions.get";
+    pub const DEFINITIONS_READ_FILE: &str = "definitions.readFile";
     pub const DEFINITIONS_LIST_VERSIONS: &str = "definitions.listVersions";
     pub const DEFINITIONS_LIST_NUMBERS: &str = "definitions.listNumbers";
     pub const DEFINITIONS_LIST_TURNS: &str = "definitions.listTurns";
@@ -136,6 +137,9 @@ pub mod names {
     pub const DEFINITIONS_SAVE: &str = "definitions.save";
     pub const DEFINITIONS_SET_IN_USE: &str = "definitions.setInUse";
     pub const DEFINITIONS_SET_ARCHIVED: &str = "definitions.setArchived";
+    pub const DEFINITIONS_SET_LOOK: &str = "definitions.setLook";
+    pub const DEFINITIONS_LIST_FOUND: &str = "definitions.listFound";
+    pub const DEFINITIONS_ADD_FOUND: &str = "definitions.addFound";
     pub const ALL: &[&str] = &[
         ISSUE_PROVIDERS_CLOSE_ISSUE,
         ISSUE_PROVIDERS_CHECK,
@@ -259,6 +263,7 @@ pub mod names {
         WORKFLOW_RUNS_RETRY,
         DEFINITIONS_LIST,
         DEFINITIONS_GET,
+        DEFINITIONS_READ_FILE,
         DEFINITIONS_LIST_VERSIONS,
         DEFINITIONS_LIST_NUMBERS,
         DEFINITIONS_LIST_TURNS,
@@ -266,6 +271,9 @@ pub mod names {
         DEFINITIONS_SAVE,
         DEFINITIONS_SET_IN_USE,
         DEFINITIONS_SET_ARCHIVED,
+        DEFINITIONS_SET_LOOK,
+        DEFINITIONS_LIST_FOUND,
+        DEFINITIONS_ADD_FOUND,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2807,6 +2815,22 @@ impl ErrorCode for DefinitionsGetError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefinitionsReadFileError {
+    DefinitionNotFound,
+    DefinitionVersionNotFound,
+    DefinitionFileNotFound,
+}
+impl ErrorCode for DefinitionsReadFileError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DefinitionNotFound => "definition_not_found",
+            Self::DefinitionVersionNotFound => "definition_version_not_found",
+            Self::DefinitionFileNotFound => "definition_file_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DefinitionsListVersionsError {
     DefinitionNotFound,
 }
@@ -2862,6 +2886,7 @@ impl ErrorCode for DefinitionsConvertError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DefinitionsSaveError {
     DefinitionNotFound,
+    DefinitionVersionNotFound,
     DefinitionSkillNotFound,
     DefinitionInvalid(shapes::DefinitionInvalidDetails),
     DefinitionChanged,
@@ -2873,6 +2898,7 @@ impl ErrorCode for DefinitionsSaveError {
     fn code(&self) -> &'static str {
         match self {
             Self::DefinitionNotFound => "definition_not_found",
+            Self::DefinitionVersionNotFound => "definition_version_not_found",
             Self::DefinitionSkillNotFound => "definition_skill_not_found",
             Self::DefinitionInvalid(_) => "definition_invalid",
             Self::DefinitionChanged => "definition_changed",
@@ -2915,6 +2941,58 @@ impl ErrorCode for DefinitionsSetArchivedError {
     fn code(&self) -> &'static str {
         match *self {
             Self::DefinitionNotFound => "definition_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefinitionsSetLookError {
+    DefinitionNotFound,
+    DefinitionArchived,
+}
+impl ErrorCode for DefinitionsSetLookError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DefinitionNotFound => "definition_not_found",
+            Self::DefinitionArchived => "definition_archived",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefinitionsListFoundError {}
+impl ErrorCode for DefinitionsListFoundError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DefinitionsAddFoundError {
+    DefinitionNotFound,
+    DefinitionSkillNotFound,
+    DefinitionInvalid(shapes::DefinitionInvalidDetails),
+    DefinitionChanged,
+    DefinitionArchived,
+    DefinitionsFull,
+    DefinitionVersionsFull,
+}
+impl ErrorCode for DefinitionsAddFoundError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::DefinitionNotFound => "definition_not_found",
+            Self::DefinitionSkillNotFound => "definition_skill_not_found",
+            Self::DefinitionInvalid(_) => "definition_invalid",
+            Self::DefinitionChanged => "definition_changed",
+            Self::DefinitionArchived => "definition_archived",
+            Self::DefinitionsFull => "definitions_full",
+            Self::DefinitionVersionsFull => "definition_versions_full",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::DefinitionInvalid(details) => Some(json!(details)),
+            _ => None,
         }
     }
 }
@@ -4262,6 +4340,17 @@ impl Method for DefinitionsGet {
     type Answer = shapes::DefinitionsGetResult;
     type Error = DefinitionsGetError;
 }
+pub struct DefinitionsReadFile;
+impl Method for DefinitionsReadFile {
+    const NAME: &'static str = names::DEFINITIONS_READ_FILE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsReadFileParams;
+    type Answer = shapes::DefinitionsReadFileResult;
+    type Error = DefinitionsReadFileError;
+}
 pub struct DefinitionsListVersions;
 impl Method for DefinitionsListVersions {
     const NAME: &'static str = names::DEFINITIONS_LIST_VERSIONS;
@@ -4338,4 +4427,37 @@ impl Method for DefinitionsSetArchived {
     type Params = shapes::DefinitionsSetArchivedParams;
     type Answer = shapes::DefinitionChanged;
     type Error = DefinitionsSetArchivedError;
+}
+pub struct DefinitionsSetLook;
+impl Method for DefinitionsSetLook {
+    const NAME: &'static str = names::DEFINITIONS_SET_LOOK;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsSetLookParams;
+    type Answer = shapes::DefinitionChanged;
+    type Error = DefinitionsSetLookError;
+}
+pub struct DefinitionsListFound;
+impl Method for DefinitionsListFound {
+    const NAME: &'static str = names::DEFINITIONS_LIST_FOUND;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsListFoundParams;
+    type Answer = shapes::DefinitionsListFoundResult;
+    type Error = DefinitionsListFoundError;
+}
+pub struct DefinitionsAddFound;
+impl Method for DefinitionsAddFound {
+    const NAME: &'static str = names::DEFINITIONS_ADD_FOUND;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("agents.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DefinitionsAddFoundParams;
+    type Answer = shapes::DefinitionChanged;
+    type Error = DefinitionsAddFoundError;
 }

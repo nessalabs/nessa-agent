@@ -42,10 +42,7 @@ export type AreaShapeName =
   | "ScreenClickKind"
   | "ScreenDrawing"
   | "ScreenEnded"
-  | "ScreenMark"
-  | "ScreenMarkKind"
   | "ScreenReply"
-  | "ScreenSpot"
   | "ScreenTrips"
   | "ServerHealthResult"
   | "TabKind"
@@ -168,14 +165,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"parts":{"type":["array"],"minItems":1,"maxItems":40,"items":{"$ref":"DrawnPart"}},"steps":{"type":["array"],"minItems":1,"maxItems":8,"items":{"$ref":"DrawingStep"}},"guess":{"$ref":"DrawnGuess"}},"required":["parts","steps"]}',
   ScreenEnded:
     '{"type":["object"],"additionalProperties":false,"properties":{"turnId":{"type":["string"],"minLength":1,"maxLength":200},"askId":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"},"isTaken":{"type":["boolean"]}},"required":["turnId"]}',
-  ScreenMark:
-    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ScreenMarkKind"},"from":{"$ref":"ScreenSpot"},"to":{"$ref":"ScreenSpot"},"label":{"type":["string"],"minLength":1,"maxLength":24}},"required":["kind","from","to"]}',
-  ScreenMarkKind:
-    '{"type":["string"],"enum":["circle","box","underline","arrow","bracket"]}',
   ScreenReply:
     '{"type":["object"],"additionalProperties":false,"properties":{"tried":{"type":["boolean"]}},"required":[]}',
-  ScreenSpot:
-    '{"type":["object"],"additionalProperties":false,"properties":{"x":{"type":["integer"],"minimum":0,"maximum":1000},"y":{"type":["integer"],"minimum":0,"maximum":1000}},"required":["x","y"]}',
   ScreenTrips:
     '{"type":["object"],"additionalProperties":false,"properties":{"title":{"type":["string"],"minLength":1,"maxLength":40},"rows":{"type":["array"],"minItems":1,"maxItems":4,"items":{"$ref":"TripRow"}},"source":{"type":["string"],"minLength":1,"maxLength":60}},"required":["title","rows","source"]}',
   ServerHealthResult:

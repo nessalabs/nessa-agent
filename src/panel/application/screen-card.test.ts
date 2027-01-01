@@ -21,11 +21,16 @@ function bench(
 ) {
   const drawn: (CardShown | null)[] = []
   const did: string[] = []
+  const fail = { next: false }
   let turns = 0
   const card = screenCard({
     draw: async (shown) => {
+      if (fail.next) {
+        fail.next = false
+        throw new Error("no window")
+      }
       drawn.push(shown)
-      return !hides
+      return hides ? "moved" : "shown"
     },
     takesClicks: async () => clicks,
     letGo: async (turn) => void did.push(`let go ${turn}`),
@@ -65,7 +70,7 @@ function bench(
     card.pressed({ kind: "replied", number, text: "Water" })
     await vi.advanceTimersByTimeAsync(0)
   }
-  return { card, drawn, did, pick, reply }
+  return { card, drawn, did, pick, reply, fail }
 }
 
 beforeEach(() => {
@@ -158,10 +163,67 @@ it("[ONSCREEN-010|test|not-drawn] tells when a line could not be drawn", async (
     newTurn: () => "",
     timers: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} },
   })
-  await expect(card.said(from, { text: "Here" })).resolves.toBe(true)
+  await expect(card.said(from, { text: "Here" })).resolves.toBe("shown")
   const hiding = bench(undefined, true, true, true).card
-  await expect(hiding.said(from, { text: "Here" })).resolves.toBe(false)
+  await expect(hiding.said(from, { text: "Here" })).resolves.toBe("moved")
   await expect(failing.said(from, { text: "Here" })).rejects.toThrow("no window")
+})
+
+it("[ONSCREEN-039|test|not-there] a card that could not be drawn is not told of, until one is", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  const { card, fail } = bench()
+  await card.said(from, { text: "Old" })
+  fail.next = true
+  await expect(card.said(from, { text: "New" })).rejects.toThrow("no window")
+  expect(card.shown()).toBeNull()
+  await card.said(from, { text: "Newer" })
+  expect(card.shown()).toEqual({ near, text: "Newer" })
+})
+
+it("[ONSCREEN-039|test|late-answer] an older drawing that answers late says nothing about the newest card", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  for (const isNewestThere of [true, false]) {
+    const settles: ((isThere: boolean) => void)[] = []
+    const card = screenCard({
+      draw: () =>
+        new Promise((resolve, reject) => {
+          settles.push((isThere) =>
+            isThere ? resolve("shown") : reject(new Error("no window")),
+          )
+        }),
+      takesClicks: async () => true,
+      letGo: async () => {},
+      carry: async () => null,
+      answer: async () => "sent",
+      reply: async () => "sent",
+      newTurn: () => "",
+      timers: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} },
+    })
+    const settled = Promise.allSettled([
+      card.said(from, { text: "Old" }),
+      card.said(from, { text: "New" }),
+    ])
+    settles[1]?.(isNewestThere)
+    await vi.advanceTimersByTimeAsync(0)
+    settles[0]?.(!isNewestThere)
+    await settled
+    expect(card.shown()).toEqual(isNewestThere ? { near, text: "New" } : null)
+  }
+})
+
+it("[ONSCREEN-039|test|never-shown] marks the host left out are forgotten, and not told of or drawn again", async () => {
+  const { card, drawn } = bench(undefined, true, true, true)
+  const at = { x: 8, y: 9 }
+  await card.said(from, {
+    text: "Here",
+    at,
+    marks: [{ kind: "box", from: at, to: near }],
+  })
+  expect(drawn[0]).toMatchObject({ at, marks: [expect.anything()] })
+  expect(card.shown()).toEqual({ near, text: "Here" })
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(drawn).toHaveLength(2)
+  expect(drawn[1]).toEqual({ ...drawn[0], at: undefined, marks: undefined })
 })
 
 it("[ONSCREEN-022|test|reply-gets-the-field] a reply goes to the chat of its turn, by a turn that has the field", async () => {

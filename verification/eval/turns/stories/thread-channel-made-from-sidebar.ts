@@ -10,7 +10,11 @@ import {
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { fillNewProject, openNewProject } from "../../desktop/pages/new-project.ts"
+import {
+  fillNewProject,
+  openNewProject,
+  pickProjectFolder,
+} from "../../desktop/pages/new-project.ts"
 import { chooseTypedFolder } from "../../desktop/pages/folder-window.ts"
 import { chat, chooseRowAction } from "../pages/chat.ts"
 import { STEP_MS, replyText, waitForTurn } from "../turns.ts"
@@ -71,17 +75,20 @@ export default story(
         )
         const folderChoice = options.refusedFolder ?? options.folder
         if (folderChoice !== undefined) {
-          await flow
-            .getByRole("button", { name: "Choose a folder" })
-            .click({ timeout: STEP_MS })
+          await pickProjectFolder(window.page, flow, "Choose a folder…", STEP_MS)
           await chooseTypedFolder(window.page, folderChoice, STEP_MS)
           await flow
-            .locator(".new-project-where b", { hasText: basename(folderChoice) })
+            .locator(".new-project-where", { hasText: basename(folderChoice) })
             .waitFor({ state: "visible", timeout: STEP_MS })
         }
         if (options.resource !== undefined) {
           await host.queuePicks({ resources: [[options.resource]] })
-          await flow.getByRole("button", { name: "Files" }).click({ timeout: STEP_MS })
+          await flow
+            .getByRole("button", { name: "Add", exact: true })
+            .click({ timeout: STEP_MS })
+          await window.page
+            .getByRole("menuitem", { name: "Files…" })
+            .click({ timeout: STEP_MS })
           await flow
             .locator(".new-project-resource", { hasText: basename(options.resource) })
             .waitFor({ state: "visible", timeout: STEP_MS })
@@ -95,9 +102,7 @@ export default story(
             .locator(".new-project-failure")
             .getByText("Agents can’t work there", { exact: false })
             .waitFor({ state: "visible", timeout: STEP_MS })
-          await flow
-            .getByRole("button", { name: "Use a new folder" })
-            .click({ timeout: STEP_MS })
+          await pickProjectFolder(window.page, flow, "Works in a new folder", STEP_MS)
           await createButton.click({ timeout: STEP_MS })
         }
 

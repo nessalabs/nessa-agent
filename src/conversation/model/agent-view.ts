@@ -81,6 +81,7 @@ export const pressOn = (view: AgentView, action: string, words?: string): ViewPr
   ...(words === undefined ? {} : { words }),
 })
 
+export const CANCEL_MESSAGE = "cancel"
 export const KEY_READY = "ready"
 export const KEY_NOT_NOW = "not_now"
 
@@ -117,6 +118,7 @@ export function endedDetail(view: AgentView, text: string): string {
   const chosen = chosenIn(view)
   if (chosen?.sends) return view.words ?? text
   if (!chosen) return view.words ?? text
+  if (view.kind === "message" && chosen.id === CANCEL_MESSAGE) return "Not sent"
   return view.words === undefined
     ? `You chose ${chosen.label}`
     : `You chose ${chosen.label}: “${view.words}”`

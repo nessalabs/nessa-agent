@@ -775,7 +775,7 @@ fn spec_onscreen_009_the_host_and_the_gateway_know_the_same_refusals() {
     ];
     let schema = include_str!("../../../protocol/product/areas/desk/schema.json");
     let schema: serde_json::Value = serde_json::from_str(schema).unwrap();
-    let said_by_the_page = ["look_first", "not_pictured"];
+    let said_by_the_page = ["look_first", "not_pictured", "on_panel"];
     let codes = all.iter().map(|cannot| cannot.code());
     let codes: Vec<_> = codes.chain(said_by_the_page).collect();
     let defs = &schema["$defs"];

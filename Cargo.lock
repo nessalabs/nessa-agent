@@ -5443,7 +5443,7 @@ dependencies = [
  "async-trait",
  "nessa-agent-domain",
  "nessa-definitions-core",
- "nessa-product-values",
+ "nessa-projection-core",
  "serde_json",
  "sha2 0.10.9",
  "toml 0.8.2",
@@ -5452,6 +5452,20 @@ dependencies = [
 [[package]]
 name = "nessa-definitions-core"
 version = "0.1.0"
+
+[[package]]
+name = "nessa-definitions-folders"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-definitions",
+ "nessa-local-storage",
+ "nessa-telemetry",
+ "nessa-types",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "nessa-definitions-store"
@@ -5897,6 +5911,7 @@ dependencies = [
  "nessa-contract-work",
  "nessa-data",
  "nessa-definitions",
+ "nessa-definitions-folders",
  "nessa-definitions-store",
  "nessa-gateway-frame",
  "nessa-local-storage",
@@ -7351,6 +7366,7 @@ dependencies = [
  "nessa-databases",
  "nessa-databases-talk",
  "nessa-definitions",
+ "nessa-definitions-folders",
  "nessa-definitions-store",
  "nessa-deployment",
  "nessa-device-client",

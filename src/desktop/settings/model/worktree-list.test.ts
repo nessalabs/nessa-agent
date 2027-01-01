@@ -57,6 +57,17 @@ it("[WTLIST-005|unit|sizes-as-they-come] says a size only once it is known", () 
   )
 })
 
+it("[WTCLEAR-005|unit|the-day-it-goes] says when a kept one goes, unless it can't", () => {
+  const goes = Date.UTC(2027, 0, 7, 12)
+  expect(keptWords({ freesBytes: 5 * MB }, goes, "en")).toBe(
+    "Its chat was deleted · 5 MB · goes after Jan 7",
+  )
+  expect(keptWords({ heldBy: "git_at_work" }, goes, "en")).toBe(
+    "Git isn’t finished in it",
+  )
+  expect(keptWords({ freesBytes: 5 * MB }, undefined, "en")).not.toContain("goes")
+})
+
 it("[WTLIST-005|unit|why-it-stays] has words for every answer that is not done", () => {
   const { WorktreeRemoval, WorktreeRestoral } = machines.$defs
   const quiet = ["done", "not_kept", "not_removed"]

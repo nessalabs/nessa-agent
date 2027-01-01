@@ -251,34 +251,32 @@ sequenceDiagram
 
 ## Making one in the desktop window
 
-The sidebar's + opens the "New channel" flow over the session list and the
-panes (`src/desktop/workspace/ui/channel-creation/`). It asks one question at
-a time, the way an agent would, and folds each answer into a line that asks it
-again when clicked: the name, where its agents work, the model new
-conversations start on, notes, and files or folders to attach. Only the name
-must be typed; every other question starts with an answer (a folder made for
-the channel, the window's default model, no notes, nothing attached), so
-Create is ready from the first answer.
+The sidebar's + opens the New project dialog
+(`src/desktop/workspace/ui/channel-creation/`): a name, instructions, and one
+row of menus for what to attach, where its agents work and where its tasks are
+kept. Only the name must be typed. The rest starts with an answer (no
+instructions, nothing attached, a folder made for the project, tasks in Nessa).
+See [New project](../../design/features/desktop/new-project.md).
 
 ```mermaid
 sequenceDiagram
     participant Person
-    participant Flow as New channel flow
+    participant Flow as New project dialog
     participant Host as Desktop host
     participant Gateway
     Person->>Flow: + beside the section
     Flow->>Host: home_folder (once)
-    Person->>Flow: name, then Return
+    Person->>Flow: name, instructions
     Person->>Flow: Choose a folder…
     Flow->>Gateway: machines.listMachineFolders, as the folder window is browsed
     Flow-->>Person: /Users/me/site (or nothing: cancelled)
-    Person->>Flow: model, notes, Add files…
+    Person->>Flow: Add, then Files…
     Flow->>Host: choose_channel_resources {folders}
     Person->>Flow: Create (⌘↩)
     Flow->>Gateway: projects.create {requestId, name, folder?, agent, model, approvalMode, notes?, resources?}
     alt refused
         Gateway-->>Flow: project_folder_refused
-        Flow-->>Person: said at the folder question, asked again
+        Flow-->>Person: said beside Create, and the draft stays
     else made
         Gateway-->>Flow: {channel}
         Flow-->>Person: the channel opens on a new session's home

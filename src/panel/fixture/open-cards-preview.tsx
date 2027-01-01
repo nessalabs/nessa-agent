@@ -36,7 +36,7 @@ const message = (viewId: string, to: string, text: string): AgentView => ({
   message: { to, text },
   actions: [
     { id: "send", label: "Send", answer: "Send it." },
-    { id: "drop", label: "Don’t send", answer: "Don’t send it." },
+    { id: "cancel", label: "Cancel", answer: "Don’t send it." },
   ],
   fallback: text,
 })

@@ -9,7 +9,7 @@ import type { RepositorySetup, RepositorySetups } from "../model/worktree-setups
 
 export interface WorktreeSettingsGateway {
   read(): Promise<WorktreeSettings>
-  set(settings: WorktreeSettings): Promise<WorktreeSettings>
+  set(change: Partial<WorktreeSettings>): Promise<WorktreeSettings>
   setups(): Promise<RepositorySetups>
   setSetup(setup: RepositorySetup): Promise<void>
   worktrees(): Promise<Worktrees>
@@ -23,7 +23,7 @@ export function worktreeSettingsGateway(
 ): WorktreeSettingsGateway {
   return {
     read: async () => (await connected()).machines.getWorktreeSettings(),
-    set: async (settings) => (await connected()).machines.setWorktreeSettings(settings),
+    set: async (change) => (await connected()).machines.setWorktreeSettings(change),
     async setups() {
       const { items, truncated } = await (await connected()).machines.listWorktreeSetups()
       return { setups: items, areMore: truncated }

@@ -2,6 +2,7 @@ import {
   cardNext,
   leaves,
   noCard,
+  onScreen,
   shownCard,
   type CardAsk,
   type CardEffect,
@@ -9,6 +10,7 @@ import {
   type CardLine,
   type CardShown,
   type HeldTurn,
+  type OnScreen,
 } from "../model/card"
 
 export type AnswerSent = "sent" | "gone" | "refused" | "unsure"
@@ -25,6 +27,7 @@ export type CardPress =
 export interface PlaceScreen {
   readonly app: string
   readonly reach: "point" | "all"
+  readonly shown?: Omit<OnScreen, "near">
 }
 
 export interface CarriedPlace {
@@ -32,8 +35,10 @@ export interface CarriedPlace {
   readonly chat: string
 }
 
+export type Drawn = "shown" | "moved" | "on_panel"
+
 export interface ScreenCardPorts {
-  draw(card: CardShown | null): Promise<boolean>
+  draw(card: CardShown | null): Promise<Drawn>
   takesClicks(): Promise<boolean>
   letGo(turn: string): Promise<void>
   carry(from: string, to: string): Promise<CarriedPlace | null>
@@ -68,6 +73,8 @@ export function screenCard(ports: ScreenCardPorts) {
   const { timers } = ports
   let state = noCard
   let drawn = JSON.stringify(null)
+  let isThere = true
+  let draws = 0
   let timer: unknown
   let cleared = 0
   const sending = new Map<string, (() => void)[]>()
@@ -123,7 +130,7 @@ export function screenCard(ports: ScreenCardPorts) {
     return effect.do === "reply" ? reply(effect) : ports.letGo(effect.turn)
   }
 
-  function step(event: CardEvent): Promise<boolean> {
+  function step(event: CardEvent): Promise<Drawn> {
     const next = cardNext(state, event, timers.now())
     state = next.state
     timers.clearTimeout(timer)
@@ -136,10 +143,19 @@ export function screenCard(ports: ScreenCardPorts) {
     for (const effect of next.effects) void act(effect)
     const card = shownCard(state)
     const wanted = JSON.stringify(card)
-    if (wanted === drawn) return Promise.resolve(true)
+    if (wanted === drawn) return Promise.resolve("shown")
     drawn = wanted
-    const done = ports.draw(card)
-    done.catch((error: unknown) => console.warn("Ask: the card was not drawn", error))
+    draws += 1
+    const draw = draws
+    const done = ports.draw(card).then((how) => {
+      if (draw === draws) isThere = true
+      if (card && how !== "shown") void step({ kind: "movedOn", number: card.number })
+      return how
+    })
+    done.catch((error: unknown) => {
+      if (draw === draws) isThere = false
+      console.warn("Ask: the card was not drawn", error)
+    })
     return done
   }
 
@@ -171,6 +187,8 @@ export function screenCard(ports: ScreenCardPorts) {
       const { line } = state
       return line?.reply && line.reply.phase !== "sending" ? line.from.turn : null
     },
+    shown: () => (isThere ? onScreen(state) : null),
+    looked: (turn: string) => void step({ kind: "looked", turn }),
     clickOver: (click: number) => void step({ kind: "click-over", click }),
     spoken: (turn: string) => void step({ kind: "spoken", turn }),
     asks: (asks: readonly CardAsk[]) => void step({ kind: "asks", asks }),
