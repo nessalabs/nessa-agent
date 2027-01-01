@@ -99,9 +99,14 @@ describe("the iMessage page", () => {
     await desk.load()
     expect(desk.state().shown).toEqual({ kind: "missing", access: mac.access })
     expect(missingWords(mac.access)).toMatchObject({ program: "/Nessa Messages.app" })
+    expect(desk.waitsForThePerson()).toBe(true)
+    const asItWas = desk.state()
+    await desk.load()
+    expect(desk.state()).toBe(asItWas)
     mac.access = {}
     await desk.load()
     expect(desk.state().shown).toMatchObject({ kind: "talks" })
+    expect(desk.waitsForThePerson()).toBe(false)
   })
 
   it("[MESSAGES-016|test|refused-or-failed] says why nothing is shown, and keeps nothing it read", async () => {
@@ -111,6 +116,7 @@ describe("the iMessage page", () => {
     mac.refuses = "not_allowed"
     await desk.load()
     expect(desk.state()).toEqual({ shown: { kind: "failed", code: "not_allowed" } })
+    expect(desk.waitsForThePerson()).toBe(true)
   })
 
   it("[MESSAGES-016|test|earlier-messages] puts earlier messages before the ones shown", async () => {

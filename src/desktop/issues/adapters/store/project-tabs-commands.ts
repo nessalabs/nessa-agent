@@ -24,7 +24,12 @@ import { paneByKey, type PaneKey } from "../../../split-panes/model/pane-layout"
 import { channelOfPlace, leadOf, parkedPane, selectHeldPages } from "./project-tabs-root"
 import { stripTabs } from "../../model/page-panes"
 import { generalSpaceOf } from "../../model/general-tabs"
-import { librarySpace, placeOfProject, projectOfPlace } from "../../model/space"
+import {
+  appSpaceOf,
+  librarySpace,
+  placeOfProject,
+  projectOfPlace,
+} from "../../model/space"
 
 export function showProject(project: string): WorkspaceCommand {
   return (dispatch, _getState, { newId }) =>
@@ -46,6 +51,13 @@ export function showLibrary(opening?: LibraryOpening): WorkspaceCommand {
         ? placesActions.leadShown(at)
         : placesActions.projectShown(at),
     )
+  }
+}
+
+export function showApp(appId: string): WorkspaceCommand {
+  return (dispatch) => {
+    dispatch(showContent({ content: "panes" }))
+    dispatch(showProject(appSpaceOf(appId)))
   }
 }
 

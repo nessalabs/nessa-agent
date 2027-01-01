@@ -213,11 +213,9 @@ export function IssuesSidebar({ open }: { open: boolean }) {
                       <OpenAppBeside appId={app.pluginId} />
                     ) : undefined
                   }
-                  onClick={() => {
-                    sidebar.dispatch({ type: "workspaceMoved" })
-                    dispatch(showContent({ content: "panes" }))
-                    dispatch(showProject(appSpaceOf(app.pluginId)))
-                  }}
+                  onClick={() =>
+                    sidebar.dispatch({ type: "showApp", appId: app.pluginId })
+                  }
                 />
               ))
             : null}

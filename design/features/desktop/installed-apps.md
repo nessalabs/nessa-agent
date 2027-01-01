@@ -7,7 +7,9 @@ whether it goes on this computer. Set up keeps exactly the package the
 sheet was opened for; Cancel keeps nothing. The sheet replaced the system's
 own Install dialog (PLUGIN-004). An installed app
 is an app of its own: it gets a launcher, opens in its own window, stops, and
-uninstalls without touching any other app.
+uninstalls without touching any other app. An app with a page for the sidebar
+lives in Nessa instead: its page needs Nessa around it, so Open shows it there
+and it gets no launcher.
 
 Sources, each quoted where a rule below rests on it:
 
@@ -45,9 +47,15 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: cancel-keeps-nothing, install-keeps-reviewed-package
 - **INSTAPP-002**: Open hands the host the package the gateway kept and the app's page says it is running; Stop ends it; Uninstall removes that app and its launcher only, and an app uninstalled from another client loses its launcher the next time Settings reads the list.
   Required scenarios: open-stop-uninstall-one
+- **INSTAPP-003**: An app whose package asks for a place in the sidebar opens in Nessa. Open on its page in Settings › Plugins leaves Settings and shows the app's page in the window, in every layout, and puts the app in the sidebar when it isn't there, since that is its place. Open works while the app's chats run, with Stop beside it. Setting it up or updating it places no launcher, and one an earlier Nessa placed is stopped and removed the next time the window reads the apps. Such an app that also asks for something on this computer (notifications, a tray item) keeps its launcher, which holds those answers.
+  Required scenarios: home-app-opens-in-nessa
 
 ## Verification
 
 - `verification/eval/desktop/stories/app-install-cancel.ts`,
   `app-install-kept.ts` and `app-open-stop-uninstall.ts`, under the faked
   desktop host; they replace the stress step `apps`.
+- INSTAPP-003: `verification/eval/desktop/stories/app-opens-in-nessa.ts` with
+  the iMessage app Nessa ships, in two layouts; `app-settings.test.tsx` for
+  the launcher an earlier Nessa placed, the app that asks for notifications,
+  and Open beside Stop.

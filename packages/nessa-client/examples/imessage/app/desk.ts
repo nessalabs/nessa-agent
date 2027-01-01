@@ -64,7 +64,10 @@ export function openDesk(nessa: {
     const mine = ++look
     const shown = await shownNow()
     if (mine !== look) return
-    if (shown.kind !== "talks") turn += 1
+    if (shown.kind !== "talks") {
+      if (JSON.stringify(shown) === JSON.stringify(state.shown)) return
+      turn += 1
+    }
     const opened = turn
     now(shown.kind === "talks" ? { ...state, shown } : { shown })
     if (opened === turn) await freshen(() => mine === look)
@@ -127,6 +130,9 @@ export function openDesk(nessa: {
 
   return {
     state: () => state,
+    waitsForThePerson: () =>
+      state.shown.kind === "missing" ||
+      (state.shown.kind === "failed" && state.shown.code === "not_allowed"),
     onChange: (hear: () => void) => {
       hearers.add(hear)
       return () => hearers.delete(hear)
