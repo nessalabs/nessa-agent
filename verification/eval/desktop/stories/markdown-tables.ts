@@ -6,6 +6,7 @@ import {
   TABLE_LINES,
   assertCodeBlocksShowCode,
 } from "../pages/rich-reply.ts"
+import { jumpRestsAboveComposer } from "../pages/transcript.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
@@ -288,43 +289,7 @@ export default story(
       (each) => each.scrollHeight - each.clientHeight > each.clientHeight * 0.5 + 40,
     )
     if (canScrollFar) {
-      const box = await transcript.boundingBox()
-      assert.ok(box, "transcript has bounding box")
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-      await page.mouse.wheel(0, -600)
-      const jump = page.locator(`${FOCUSED_PANE} .workspace-jump:not([data-hidden])`)
-      await waitFor(
-        () => jump.count(),
-        (count) => count === 1,
-        abort,
-        "jump-to-latest button to show when scrolled up",
-      )
-      await waitFor(
-        () =>
-          jump.evaluate((button) => {
-            const at = button.getBoundingClientRect()
-            const composer = button
-              .closest(".workspace-pane")
-              ?.querySelector(".workspace-dock .desktop-composer")
-              ?.getBoundingClientRect()
-            const hit = document.elementFromPoint(
-              at.left + at.width / 2,
-              at.top + at.height / 2,
-            )
-            const gap = composer ? Math.round(composer.top - at.bottom) : -1
-            return gap === 12 && Boolean(hit?.closest(".workspace-jump"))
-          }),
-        (clear) => clear,
-        abort,
-        "jump-to-latest button to come to rest 12 px above the composer",
-      )
-      await jump.click()
-      await waitFor(
-        () => jump.count(),
-        (count) => count === 0,
-        abort,
-        "jump-to-latest button to hide after clicking",
-      )
+      await jumpRestsAboveComposer(page.locator(FOCUSED_PANE), abort)
     }
 
     await port.evaluate((each) => each.scrollTo({ left: each.scrollWidth }))

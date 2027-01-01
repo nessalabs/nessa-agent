@@ -39,7 +39,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: grows-for-its-contents, narrow-field, one-prop-places-the-controls
 
 - **COMPOSER-003**: Choosing Full access when it was off raises the shade once, and nothing of it stays once it has faded. Leaving Full access, or opening a chat that already has it, raises nothing.
-  Required scenarios: rises-when-turned-on
+  Required scenarios: rises-when-turned-on, leaves-nothing-red-webkit
 
 ## Plan
 
@@ -53,6 +53,7 @@ Sources, each quoted where a rule below rests on it:
 ## Verification
 
 - `verification/eval/desktop/stories/composer-row.ts`
+- `verification/eval/desktop/stories/full-access-shade-webkit.ts`
 - `src/desktop/model/composer-layout.test.ts`
 - `src/desktop/ui/composer.test.tsx`
 - `src/desktop/ui/composer-access.test.tsx`

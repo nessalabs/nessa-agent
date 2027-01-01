@@ -30,11 +30,13 @@ Sources, each quoted where a rule below rests on it:
 - **LONGCHAT-001**: A long conversation opens on its newest turn, virtualizes mounted messages while sweeping top-to-bottom in exact turn order, lands at the end on Jump to latest, detaches on a fresh wheel, and preserves end-following across height changes.
   Required scenarios: long-chat-virtualized-scroll-jump-to-latest-and-end-following
 
-Jump to latest stands 12 px clear above the composer. It rises from the composer
-as it shows and sinks back as it leaves; with reduced motion it only fades. In
-a chat whose plan is in view it stands at the composer's right edge and takes no
-room from the chat as it comes and goes. The markdown-tables story measures the
-gap.
+- **LONGCHAT-002**: Jump to latest rests 12 px clear above the composer when a person scrolls up, can be pressed there, and hides once pressed, in Chromium and WebKit.
+  Required scenarios: jump-rests-above-composer-webkit
+
+It rises from the composer as it shows and sinks back as it leaves; with reduced
+motion it only fades. In a chat whose plan is in view it stands at the
+composer's right edge and takes no room from the chat as it comes and goes. The
+markdown-tables story measures the gap in Chromium.
 
 ## Plan
 
@@ -45,3 +47,4 @@ gap.
 ## Verification
 
 - `verification/eval/desktop/stories/long-chat-scroll.ts`
+- `verification/eval/desktop/stories/jump-above-composer-webkit.ts`
