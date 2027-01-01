@@ -72,9 +72,9 @@ export const TENANT_GLOBALS = {
     NEXT_VFS: numbers("AtomicU64", "names this process's SQLite file systems apart"),
   },
   "crates/nessa-keychain/src/quiet/macos.rs": {
-    QUIET: fixed(
-      "Mutex<()>",
-      "holds no data; macOS has one switch per process for keychain dialogs, and only the desktop app calls this",
+    DIALOGS: fixed(
+      "RwLock<()>",
+      "holds no data; macOS has one switch per process for keychain dialogs, so a call without them waits for calls that may show one",
     ),
   },
   "crates/nessa-sync-client/src/hosted/kept.rs": {

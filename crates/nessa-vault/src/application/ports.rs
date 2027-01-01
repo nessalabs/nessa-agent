@@ -28,6 +28,9 @@ pub trait Clock: Send + Sync {
 pub trait DeviceKeyStore: Send + Sync {
     fn load(&self) -> Result<Option<DeviceKey>, Failure>;
     fn save(&self, key: &DeviceKey) -> Result<(), Failure>;
+    fn asks_the_person(&self) -> bool {
+        false
+    }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tries {

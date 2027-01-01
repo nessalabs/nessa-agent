@@ -4,13 +4,13 @@ use security_framework::{
     os::macos::keychain::SecKeychain,
     passwords::{delete_generic_password, get_generic_password, set_generic_password},
 };
-use std::sync::{Mutex, PoisonError};
+use std::sync::{PoisonError, RwLock};
 use zeroize::Zeroizing;
 
 const AUTH_FAILED: i32 = -25293;
 const ITEM_NOT_FOUND: i32 = -25300;
 
-static QUIET: Mutex<()> = Mutex::new(());
+static DIALOGS: RwLock<()> = RwLock::new(());
 
 struct Named<'a> {
     service: &'a str,
@@ -45,8 +45,13 @@ impl Item for Named<'_> {
 }
 
 fn quietly<T>(run: impl FnOnce() -> Result<T, Refusal>) -> Result<T, Refusal> {
-    let _turn = QUIET.lock().unwrap_or_else(PoisonError::into_inner);
+    let _turn = DIALOGS.write().unwrap_or_else(PoisonError::into_inner);
     let _silence = SecKeychain::disable_user_interaction().map_err(refusal)?;
+    run()
+}
+
+pub fn with_dialogs<T>(run: impl FnOnce() -> T) -> T {
+    let _turn = DIALOGS.read().unwrap_or_else(PoisonError::into_inner);
     run()
 }
 
@@ -60,4 +65,16 @@ pub fn keep(service: &str, account: &str, secret: &[u8]) -> Result<(), Refusal> 
 
 pub fn forget(service: &str, account: &str) -> Result<(), Refusal> {
     quietly(|| Named { service, account }.delete())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_quiet_read_switches_dialogs_back_on() {
+        let account = format!("absent-{}", std::process::id());
+        assert_eq!(read("so.nessa.quiet-test", &account), Ok(None));
+        assert!(SecKeychain::user_interaction_allowed().unwrap());
+    }
 }

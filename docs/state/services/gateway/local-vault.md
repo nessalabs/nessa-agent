@@ -118,8 +118,9 @@ keys, unreadable data or failed retirement preserve the old ciphertext and refus
 protected use. The recovery code does not wait for that import: it opens the vault
 without reading any OS entry, and the next opening with the password finishes the
 import. After a successful import, the only OS entry
-Nessa reads is this computer's own vault key. A status read asks for it without a
-prompt, to say whether a short password can be used here.
+the vault reads is this computer's own vault key. A status read says whether a
+short password can be used here. It never brings up a macOS dialog: a key that
+macOS would ask the person about counts as there, and is only read to unlock.
 
 In the window, setting up or changing to a short password shows a new recovery code
 and takes it typed back before the password is sent again. The unlock dialog also
@@ -192,13 +193,18 @@ so that this build can read it. Updating it in place would leave it
 unreadable. A locked keychain also refuses, but nothing it holds is replaced or
 dropped for that.
 
+An unlock that was typed with Touch ID unticked also drops an item that this
+build can't read, so no password stays behind that Settings can't show.
+
 A keychain call can still take long. So only a person turning Touch ID off waits
 for the writer: Settings answers once the copy is gone, so a quit right after
 cannot leave one. An unlock never sits on "Unlocking…" behind it.
 
 The gateway's own item, this computer's key for a short password, can't be
-replaced, because the vault doesn't open without it. macOS may ask for that one
-once after a build with another signature. A build on a Mac with an Apple
+replaced, because a short password doesn't open the vault without it. After a
+build with another signature, macOS asks for that one at the first unlock that
+needs it, and "Always Allow" ends it for that build. API keys saved for agents
+are also read by the gateway and can ask the same way. A build on a Mac with an Apple
 Development certificate keeps its signature, so nothing is asked again; see
 [development-identity.mjs](../../../design/module-notes/scripts.md#scriptsdesktopdevelopment-identitymjs).
 

@@ -1,7 +1,7 @@
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub use macos::{forget, keep, read};
+pub use macos::{forget, keep, read, with_dialogs};
 
 use zeroize::Zeroizing;
 
