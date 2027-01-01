@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
+import { cargoTargetDirectory } from "../cargo-target.mjs"
 import { bundleArchitecture, includesBundle } from "./bundle-architecture.mjs"
 
 export function submissionArguments(diskImage, { keyPath, keyId, issuer }) {
@@ -29,15 +30,10 @@ export function diskImageToNotarize({ environment, root, architecture }) {
   if (!includesBundle(environment.NESSA_BUILD_BUNDLES, config.bundle.targets, "dmg"))
     return undefined
   const target = environment.NESSA_BUILD_TARGET
-  const metadata = JSON.parse(
-    execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
-      cwd: root,
-      encoding: "utf8",
-    }),
-  )
+  const targetDirectory = cargoTargetDirectory(root)
   const release = target
-    ? resolve(metadata.target_directory, target, "release")
-    : resolve(metadata.target_directory, "release")
+    ? resolve(targetDirectory, target, "release")
+    : resolve(targetDirectory, "release")
   return resolve(
     release,
     `bundle/dmg/${config.productName}_${config.version}_${bundleArchitecture(target, architecture)}.dmg`,

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict"
-import { execFileSync, spawnSync } from "node:child_process"
+import { spawnSync } from "node:child_process"
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import test from "node:test"
+import { workspaceMetadata } from "../cargo-target.mjs"
 import {
   maskRustNonCode,
   normalizedPath,
@@ -283,12 +284,7 @@ test("Windows separators normalize before boundary classification", () => {
 
 test("scanner discovers every Cargo workspace package and Tauri Rust root", () => {
   const root = resolve(import.meta.dirname, "../..")
-  const metadata = JSON.parse(
-    execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
-      cwd: root,
-      encoding: "utf8",
-    }),
-  )
+  const metadata = workspaceMetadata(root)
   const roots = workspaceRustSourceRoots(root, metadata).map(normalizedPath)
   for (const pkg of metadata.packages.filter((pkg) =>
     metadata.workspace_members.includes(pkg.id),
