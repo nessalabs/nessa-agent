@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { boxOf, inkOf, readWritten, type Spot, type Stroke } from "../../sketch"
+import { boxOf, inkOf, type Spot, type Stroke } from "../../sketch"
 import "../../sketch/ui/colors.css"
 
 const ACROSS = 1.6
@@ -51,73 +51,26 @@ function labelAt({ kind, from, to, label = "" }: Drawn): Spot {
 }
 
 const ScreenPicture = React.memo(function ScreenPicture({
-  lines,
-  isOver,
+  strokes,
 }: {
-  lines: string
-  isOver: boolean
+  strokes: readonly Stroke[]
 }) {
-  const { say, strokes, choices, sign } = React.useMemo(
-    () => readWritten(lines, isOver),
-    [lines, isOver],
-  )
-  if (!say && !strokes.length && !choices.length && !sign) return null
   return (
-    <figure data-written-screen="" className="my-2 flex max-w-68 flex-col gap-2">
-      {strokes.length ? (
-        <svg
-          role="img"
-          aria-label="What Nessa drew on the screen"
-          viewBox={`0 0 ${PICTURE.width} ${PICTURE.height}`}
-          className="sketch-colors sketch-paper w-full rounded-lg"
-        >
-          {inPicture(strokes).map((stroke, at) => (
-            <g key={at} data-color={stroke.color ?? "mark"}>
-              {inkOf(stroke, stroke).map((ink, part) => (
-                <path key={part} d={ink} />
-              ))}
-              {stroke.label ? <text {...labelAt(stroke)}>{stroke.label}</text> : null}
-            </g>
+    <svg
+      role="img"
+      aria-label="What Nessa drew on the screen"
+      viewBox={`0 0 ${PICTURE.width} ${PICTURE.height}`}
+      className="sketch-colors sketch-paper w-full rounded-lg"
+    >
+      {inPicture(strokes).map((stroke, at) => (
+        <g key={at} data-color={stroke.color ?? "mark"}>
+          {inkOf(stroke, stroke).map((ink, part) => (
+            <path key={part} d={ink} />
           ))}
-        </svg>
-      ) : null}
-      {say || sign || choices.length ? (
-        <figcaption className="flex flex-col gap-1">
-          {say ? <p>{say}</p> : null}
-          {sign ? (
-            <>
-              <p className="font-medium">{sign.title}</p>
-              <ul className="grid grid-cols-[auto_1fr_auto] gap-x-2 gap-y-1">
-                {sign.rows.map(({ line, color, text, time }, at) => (
-                  <li key={at} className="col-span-3 grid grid-cols-subgrid items-center">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <span
-                        aria-hidden="true"
-                        className="size-2 rounded-full"
-                        style={{ backgroundColor: color }}
-                      />
-                      {line}
-                    </span>
-                    <span className="min-w-0">{text}</span>
-                    <span className="text-muted-foreground tabular-nums">{time}</span>
-                  </li>
-                ))}
-              </ul>
-              {sign.source ? (
-                <p className="text-muted-foreground">Found by Nessa on {sign.source}</p>
-              ) : null}
-            </>
-          ) : null}
-          {choices.length ? (
-            <ul className="text-muted-foreground">
-              {choices.map(({ label }) => (
-                <li key={label}>{label}</li>
-              ))}
-            </ul>
-          ) : null}
-        </figcaption>
-      ) : null}
-    </figure>
+          {stroke.label ? <text {...labelAt(stroke)}>{stroke.label}</text> : null}
+        </g>
+      ))}
+    </svg>
   )
 })
 

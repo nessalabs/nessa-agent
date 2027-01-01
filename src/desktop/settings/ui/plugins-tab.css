@@ -124,9 +124,26 @@
 
 .settings-plugin-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
   margin: 16px 0 8px;
+}
+
+.settings-plugin-head .settings-plugin-words {
+  flex-basis: 144px;
+}
+
+.settings-plugin-actions {
+  margin-left: auto;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-plugin-actions:empty {
+  display: none;
 }
 
 .settings-plugin-about {

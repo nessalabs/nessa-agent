@@ -6,6 +6,7 @@ import type { ApprovalModeChoice } from "../../conversation"
 import { ClockProvider, monotonicElapsed } from "../../clock"
 import { MessagePreview } from "./message-preview"
 import { ChecksPreview } from "./checks-preview"
+import { DrawingPreview } from "./drawing-preview"
 import { KeptPagePreview } from "./kept-page-preview"
 import { PagePreview } from "./page-preview"
 import { AnsweredPreview } from "./answered-preview"
@@ -48,6 +49,7 @@ const kept = new URLSearchParams(window.location.search).get("kept")
 const quotes = new URLSearchParams(window.location.search).get("quotes")
 const open = new URLSearchParams(window.location.search).get("open")
 const work = new URLSearchParams(window.location.search).has("work")
+const drawing = new URLSearchParams(window.location.search).has("drawing")
 const plan = new URLSearchParams(window.location.search).get("plan")
 if (new URLSearchParams(window.location.search).has("light"))
   document.documentElement.classList.remove("dark")
@@ -108,6 +110,11 @@ createRoot(element).render(
     {work ? (
       <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
         <WorkPreview />
+      </ClockProvider>
+    ) : null}
+    {drawing ? (
+      <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
+        <DrawingPreview />
       </ClockProvider>
     ) : null}
     {plan ? (
