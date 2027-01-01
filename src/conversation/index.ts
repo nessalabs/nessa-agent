@@ -32,7 +32,7 @@ export { AnsweredCard } from "./ui/answered-card"
 export type { AnsweredAsk } from "./model/answered-ask"
 export { messageAnswer, type MessageAnswered } from "./model/message-answer"
 export { letterAt, optionLetter, optionNamed } from "./model/option-letter"
-export { ownerQuestion } from "./model/owner-question"
+export { ownerAnswered, ownerQuestion } from "./model/owner-question"
 export { KeyAskCard } from "./ui/key-ask"
 export { MessageEditsProvider, useArrival, usePressedTurns } from "./ui/message-edits"
 export { OpenNessa } from "./ui/open-nessa"
@@ -56,7 +56,7 @@ export {
   type ViewClock,
   type ViewPress,
 } from "./model"
-export { OwnerAskCard, OwnerAskScreening } from "./ui/owner-ask-card"
+export { OwnerAskScreening } from "./ui/owner-ask-screening"
 export {
   AccessRequestCard,
   AccessRequestHost,
@@ -250,6 +250,8 @@ export { takesAccessPick } from "./application/queries/access-pick"
 export { shownAccess } from "./model/held-access"
 export { waitsForAnswer } from "./application/queries/waits-for-answer"
 export { ANSWER_HINT, AskCard } from "./ui/ask-card"
+export type { QuestionAsks } from "./ui/use-question-asks"
+export { useSettling } from "./ui/use-settling"
 export { useQuestionAsks } from "./ui/use-question-asks"
 
 export { ClipboardProvider, SendFailure, useClipboardWrite } from "./ui/send-failure"

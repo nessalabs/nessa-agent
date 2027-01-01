@@ -79,16 +79,52 @@ function answered(name: keyof typeof questionSamples): Conversation {
   } as unknown as Conversation
 }
 
+function decided(): Conversation {
+  const base = answered("one")
+  const question = "Retry failed payment events in place, or through a queue?"
+  const sent = (id: string, said: string, more: object) => ({
+    id,
+    from: "user",
+    turnId: id,
+    receipt: "delivered",
+    content: textContent(said),
+    answered: {
+      askId: id,
+      question,
+      options: ["Retry in place", "Add a retry queue"],
+      picked: 1,
+    },
+    ...more,
+  })
+  return {
+    ...base,
+    turns: [
+      base.turns[0],
+      sent("delivered", "Add a retry queue", {}),
+      sent("noted", "Add a retry queue. Only for refunds.", {}),
+      sent("sending", "Add a retry queue", { receipt: "sending" }),
+      sent("unsent", "Add a retry queue", {
+        receipt: "sending",
+        notSent: { words: "The gateway was away." },
+      }),
+    ],
+  } as Conversation
+}
+
 export function AnsweredPreview({ name }: { name: string }) {
   return (
     <Provider store={makeStore()}>
       <div className="flex min-h-0 flex-1 flex-col">
         <Transcript
-          conversation={answered(
-            Object.hasOwn(questionSamples, name)
-              ? (name as keyof typeof questionSamples)
-              : "one",
-          )}
+          conversation={
+            name === "decision"
+              ? decided()
+              : answered(
+                  Object.hasOwn(questionSamples, name)
+                    ? (name as keyof typeof questionSamples)
+                    : "one",
+                )
+          }
           ground="ink"
           animateMount={false}
           streamText={false}
