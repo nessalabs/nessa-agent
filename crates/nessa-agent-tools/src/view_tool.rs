@@ -7,7 +7,7 @@ use nessa_conversation::application::{
 use nessa_conversation_core::ConversationId;
 use nessa_github::domain::GithubRepository;
 use nessa_session_view::agent_view::{
-    self, FigureFacts, PageHeight, ViewContent, ViewKind, ViewRefusal, FIGURE_TOOL,
+    self, FigureFacts, PageHeight, ViewContent, ViewKind, ViewRefusal, CANCEL_MESSAGE, FIGURE_TOOL,
     MAX_FIGURE_LINE_CHARS, MAX_FIGURE_VALUE_CHARS, MAX_PAGE_BYTES, MAX_PULL_NUMBER,
     MAX_REPOSITORY_CHARS, MAX_TIMER_LABEL_CHARS, MAX_TIMER_SECONDS, MAX_VIEW_ACTIONS,
     MAX_VIEW_ANSWER_CHARS, MAX_VIEW_FALLBACK_CHARS, MAX_VIEW_LABEL_CHARS, MAX_VIEW_LINE_CHARS,
@@ -273,7 +273,7 @@ fn give_buttons(fields: &mut Map<String, Value>) -> Result<(), String> {
         "actions".to_owned(),
         json!([
             {"id": "send", "label": "Send", "answer": answer, "sends": sends},
-            {"id": "cancel", "label": "Cancel", "answer": "Don't send it."},
+            {"id": CANCEL_MESSAGE, "label": "Cancel", "answer": "Don't send it."},
         ]),
     );
     Ok(())

@@ -115,8 +115,10 @@ it("[CHATVIEW-044|test|words-shown] sends nothing for any other button", async (
   await press("Cancel")
   expect(onPress).toHaveBeenCalledTimes(1)
   expect(send).not.toHaveBeenCalled()
-  await becomes({ ...view, state: "answered", pressed: "cancel" })
-  expect(host.textContent).toMatch(/Message to Mia.*Not sent$/)
+  for (const state of ["answered", "ended"] as const) {
+    await becomes({ ...view, state, pressed: "cancel" })
+    expect(host.textContent).toMatch(/Message to Mia.*Not sent$/)
+  }
 })
 
 it.each([
