@@ -10,6 +10,7 @@ const chipMeta: Readonly<Record<ArtifactKind, string>> = {
   document: "Document · Markdown",
   page: "Page · HTML",
   dashboard: "Dashboard · Data",
+  investigation: "Investigation",
   file: "File",
 }
 

@@ -3,10 +3,7 @@
 
 mod folder_files;
 
-pub use folder_files::{
-    artifact_kind, media_type_for, ArtifactKind, FileChunks, FolderFile, FolderFileRefusal,
-    FolderFiles, FolderPath, PublishFuture, MARKDOWN_MEDIA_TYPE,
-};
+pub use folder_files::*;
 
 use async_trait::async_trait;
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
@@ -297,6 +294,7 @@ fn validate_app_artifact(
 ) -> Result<(ArtifactName, MediaType), ChatPortError> {
     let name = ArtifactName::new(name.to_owned()).map_err(|_| ChatPortError::InvalidInput)?;
     if !APP_ARTIFACT_TYPES.contains(&media_type)
+        || name.as_str().ends_with(INVESTIGATION_SUFFIX)
         || content.is_empty()
         || content.len() > MAX_APP_ARTIFACT_BYTES
     {

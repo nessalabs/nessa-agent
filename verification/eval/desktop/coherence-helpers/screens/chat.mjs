@@ -16,6 +16,7 @@ import {
   ARTIFACTS,
   openArtifactChat,
   openDashboardChat,
+  openInvestigationChat,
   artifactSources,
   liveDocumentSources,
   chatImageSources,
@@ -753,6 +754,35 @@ export const screens = [
       await page.waitForTimeout(600)
     },
     sources: [`${ARTIFACTS}dashboard/`],
+  },
+  {
+    name: "artifact-investigation",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openInvestigationChat(page)
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      `${ARTIFACTS}investigation/`,
+      `${ARTIFACTS}artifact-chip.tsx`,
+      "src/desktop/workspace/model/investigation/",
+    ],
+  },
+  {
+    name: "artifact-investigation-evidence",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openInvestigationChat(page)
+      await page.locator("[data-claim] button").first().click()
+      await page.locator("[data-investigation] [data-looked-up]").first().waitFor()
+      await page.locator("[data-claim]").first().scrollIntoViewIfNeeded()
+      await page.waitForTimeout(600)
+    },
+    sources: [`${ARTIFACTS}investigation/`],
   },
   {
     name: "artifact-outputs",

@@ -287,6 +287,8 @@ pub enum ArtifactKind {
     Page,
     #[serde(rename = "dashboard")]
     Dashboard,
+    #[serde(rename = "investigation")]
+    Investigation,
     #[serde(rename = "text")]
     Text,
     #[serde(rename = "word")]
@@ -318,6 +320,7 @@ impl ArtifactKind {
             Self::Document => "document",
             Self::Page => "page",
             Self::Dashboard => "dashboard",
+            Self::Investigation => "investigation",
             Self::Text => "text",
             Self::Word => "word",
             Self::Spreadsheet => "spreadsheet",

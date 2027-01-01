@@ -6,6 +6,7 @@ export const kindIcons: Readonly<Record<LibraryKind, DesktopIconRole>> = {
   document: "file",
   page: "codeKind",
   dashboard: "dashboardKind",
+  investigation: "investigationKind",
   text: "textKind",
   word: "wordKind",
   spreadsheet: "spreadsheetKind",

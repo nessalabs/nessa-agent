@@ -276,6 +276,7 @@ function kindLabel(file: FilePart): string {
   if (kind === "document") return "Document"
   if (kind === "page") return "Page"
   if (kind === "dashboard") return "Dashboard"
+  if (kind === "investigation") return "Investigation"
   if (isVideoFile(file.mediaType)) return "Video"
   return extensionOf(file.name).toUpperCase() || "File"
 }

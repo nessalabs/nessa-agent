@@ -5,6 +5,7 @@ import {
   type SeededArtifact,
   type SeededListing,
 } from "./in-memory-artifacts"
+import failingChecksJson from "./sample-failing-checks.investigation.json?raw"
 import issuesDashboardJson from "./sample-issues.dashboard.json?raw"
 
 const planMarkdown = `# Nessa secrets without a passphrase
@@ -143,6 +144,13 @@ const issuesDashboard = artifact(
   "nessa-agent-issues.dashboard.json",
   "application/vnd.nessa.dashboard+json",
   issuesDashboardJson,
+)
+
+const failingChecks = artifact(
+  "1a7e57190a1b2c3d4e5f60718293a4b5",
+  "failing-checks.investigation.json",
+  "application/vnd.nessa.investigation+json",
+  failingChecksJson,
 )
 
 const hour = 3_600_000
@@ -313,6 +321,18 @@ export const sampleArtifactSeeds: readonly SeededArtifact[] = [
     comments: [],
   },
   {
+    sessionId: "failing-checks",
+    file: failingChecks,
+    text: failingChecksJson,
+    listed: own(
+      "investigation",
+      "desktop-app",
+      "Why three checks fail on main",
+      20 * 60_000,
+    ),
+    comments: [],
+  },
+  {
     sessionId: "vault-passphrase",
     file: plan,
     text: planMarkdown,
@@ -395,6 +415,42 @@ export const dashboardSample: SampleSession = {
           "Here it is. Every tile, chart and table is worked out from the one issues file, so they can never disagree. Click any number to see its formula, the file it read and the rows it counted:",
         ),
         issuesDashboard,
+      ],
+    ],
+  ],
+}
+
+export const investigationSample: SampleSession = {
+  id: "failing-checks",
+  channelId: "desktop-app",
+  title: "Why three checks fail on main",
+  model: models.opus,
+  status: "idle",
+  updated: 20,
+  started: 45,
+  preview: "The made-up projects lack a field that is now required.",
+  runtime: {
+    workspace: "/Users/sam/code/nessa-agent",
+    modelName: "Claude Opus 5",
+    contextWindowTokens: 1_000_000,
+  },
+  lease: { state: "live", environment: "here" },
+  published: [failingChecks],
+  messages: [
+    [
+      "user",
+      45,
+      [text("Three checks fail on main since this morning. Can you find out why?")],
+    ],
+    [
+      "agent",
+      20,
+      [
+        read("logs/place-a-project.log"),
+        text(
+          "The made-up projects in three checks lack a field that is now required. I tried it in a copy of the code, and with the field added all three pass.",
+        ),
+        failingChecks,
       ],
     ],
   ],

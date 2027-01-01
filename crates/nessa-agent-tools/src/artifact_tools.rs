@@ -76,7 +76,7 @@ pub(super) fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": READ_ARTIFACT_TOOL,
-            "description": "Read a markdown or HTML document published in this chat, by its artifactId: the newest version, or the version you name. Answers its name, media type, the version read, the newest version, and as much of its text from offset as one answer holds; when next is present, call again with the same version and offset next for the rest. Refused: artifact_not_found (no such artifact or version in this chat), not_a_document, not_text (not UTF-8), too_large (over 8 MiB), bad_offset, lease_ended (your turn ended), publish_unavailable (try again).",
+            "description": "Read a markdown or HTML document published in this chat, or an investigation, by its artifactId: the newest version, or the version you name. Answers its name, media type, the version read, the newest version, and as much of its text from offset as one answer holds; when next is present, call again with the same version and offset next for the rest. Refused: artifact_not_found (no such artifact or version in this chat), not_a_document, not_text (not UTF-8), too_large (over 8 MiB), bad_offset, lease_ended (your turn ended), publish_unavailable (try again).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
