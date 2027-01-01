@@ -1606,7 +1606,7 @@ button.defs-tr:hover,
     animation: none;
   }
 }
-@container (max-width: 440px) {
+@container (max-width: 480px) {
   .defs-lent {
     display: none;
   }
