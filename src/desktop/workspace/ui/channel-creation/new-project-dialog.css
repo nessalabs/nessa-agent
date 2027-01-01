@@ -62,7 +62,6 @@
   min-width: 0;
   margin: 0;
   padding-inline: 8px;
-  color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
   font-weight: 400;
 }
@@ -72,9 +71,14 @@
   max-width: 48%;
 }
 
+.choice-menu.new-project-where[data-choice="new"] {
+  flex: none;
+}
+
 .new-project-add {
   flex: none;
   gap: 6px;
+  color: var(--desktop-muted);
 }
 
 .new-project-add:hover,

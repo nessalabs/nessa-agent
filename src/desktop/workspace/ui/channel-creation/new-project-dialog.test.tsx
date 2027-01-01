@@ -194,8 +194,8 @@ describe("where a new project's tasks are kept", () => {
         new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
       ),
     )
-    await click('[role="menuitemradio"]', "GitHub · nessalabs/gateway")
-    expect(tasks()?.textContent).toBe("GitHub · nessalabs/gateway")
+    await click('[role="menuitemradio"]', "nessalabs/gateway")
+    expect(tasks()?.textContent).toBe("nessalabs/gateway")
     expect(store.getState().workspace.channelCreation?.draft.issues).toEqual({
       kind: "github",
       repository: "nessalabs/gateway",
@@ -220,7 +220,7 @@ describe("where a new project's tasks are kept", () => {
         }),
       )
     })
-    expect(tasks()?.textContent).toBe("GitHub · nessalabs/gateway")
+    expect(tasks()?.textContent).toBe("nessalabs/gateway")
   })
 
   it("[NEWPROJ-001|unit|tasks-unread] says in the menu that the repositories could not be read", async () => {

@@ -115,7 +115,7 @@ export function NewProjectIssueSource({
   const options = [
     ...sources.map(({ id, label }) => ({
       id,
-      label: id === nessaChoice ? "Tasks in Nessa" : label,
+      label: id === nessaChoice ? "Tasks in Nessa" : (repositoryOf(id) ?? label),
     })),
     ...(unread
       ? [{ id: "unread", label: "Couldn’t read GitHub repositories", disabled: true }]
