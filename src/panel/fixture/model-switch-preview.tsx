@@ -33,7 +33,15 @@ const running: Turn[] = [
     id: "run:assistant",
     from: "assistant",
     text: "I am looking through the build folder.",
-    parts: [],
+    parts: [
+      {
+        offset: 0,
+        kind: "text",
+        toolId: "",
+        noticeId: "",
+        text: "I am looking through the build folder.",
+      },
+    ],
     status: "completed",
     turnId: "run",
   },

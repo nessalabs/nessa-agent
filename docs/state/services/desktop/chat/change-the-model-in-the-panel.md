@@ -15,7 +15,7 @@ sources:
   - src/conversation/adapters/store/slice.ts
   - src/conversation/ui/use-conversation.ts
 diagramLinks: {}
-sourceRevision: "981ca788683022b965271939015380638a534872"
+sourceRevision: "16d8f2aeae2e84376558cc06e7483759b5a2e6f0"
 ---
 # Change the model in the panel
 
