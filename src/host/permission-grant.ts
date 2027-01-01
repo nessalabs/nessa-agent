@@ -75,57 +75,28 @@ export interface GuideDragPicture {
   readonly grabY: number
 }
 
-export interface GuideRect {
-  readonly x: number
-  readonly y: number
-  readonly width: number
-  readonly height: number
-}
-
 export interface GuideView {
   readonly attempt: number
   readonly permission: Permission
   readonly stage: GuideStage
   readonly target: GuideTarget
-  readonly card: GuideRect | null
-  readonly targetArea: GuideRect | null
+  readonly isPlaced: boolean
 }
 
 function oneOf<T extends string>(values: readonly T[], value: unknown): value is T {
   return typeof value === "string" && (values as readonly string[]).includes(value)
 }
 
-function parseRect(value: unknown): GuideRect | null | undefined {
-  if (value === null) return null
-  if (typeof value !== "object" || Array.isArray(value)) return undefined
-  const { x, y, width, height } = value as Record<string, unknown>
-  if (
-    [x, y, width, height].some(
-      (part) => typeof part !== "number" || !Number.isFinite(part),
-    )
-  )
-    return undefined
-  return {
-    x: x as number,
-    y: y as number,
-    width: width as number,
-    height: height as number,
-  }
-}
-
 export function parseGuideView(value: unknown): GuideView | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null
   const record = value as Record<string, unknown>
-  const card = parseRect(record.card)
-  const targetArea = parseRect(record.targetArea)
   if (
     typeof record.attempt !== "number" ||
     !Number.isSafeInteger(record.attempt) ||
     !oneOf(PERMISSIONS, record.permission) ||
     !oneOf(GUIDE_STAGES, record.stage) ||
     !oneOf(GUIDE_TARGETS, record.target) ||
-    card === undefined ||
-    targetArea === undefined
+    typeof record.isPlaced !== "boolean"
   )
     return null
   return {
@@ -133,8 +104,7 @@ export function parseGuideView(value: unknown): GuideView | null {
     permission: record.permission,
     stage: record.stage,
     target: record.target,
-    card,
-    targetArea,
+    isPlaced: record.isPlaced,
   }
 }
 

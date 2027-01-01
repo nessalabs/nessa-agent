@@ -12,6 +12,8 @@ sources:
   - "crates/nessa-conversation/src/application/service/moving/selection.rs"
   - "crates/nessa-conversation/src/application/service/moving/model_changes.rs"
   - "src/desktop/workspace/adapters/store/model-commands.ts"
+  - "src/chat-core/model/model-change.ts"
+  - "src/chat-core/application/make-model-change.ts"
   - "src/desktop/workspace/adapters/store/session-commands.ts"
   - "crates/nessa-conversation/tests/conversation/model_changes.rs"
   - "src/desktop/workspace/adapters/store/model-commands.test.ts"

@@ -19,7 +19,7 @@ import {
 import { workspaceActions } from "./slice"
 import { modelChanging, modelRequesting, modelUnsettled } from "./model-commands"
 import { selectNextModel, selectConfirmedAsk } from "./selectors"
-import type { ModelReceipt, ModelAttempt, ModelSelection } from "../../model/model-choice"
+import type { ModelReceipt, ModelAttempt, ModelSelection } from "../../../../chat-core"
 import { agentChoice } from "../../../../onboarding/model/onboarding"
 
 const next = { provider: opus.provider, modelId: "claude-sonnet-5" }

@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "no
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
+import { DEVELOPMENT_IDENTITY } from "./development-identity.mjs"
 import { signingArguments, signingIdentity } from "./runtime-signing.mjs"
 
 export const PANEL_BUNDLE = "Nessa Panel.app"
@@ -143,6 +144,7 @@ export function assemblePanelBundle({
     "codesign",
     signingArguments(bundle, {
       identity,
+      development: environment[DEVELOPMENT_IDENTITY],
       entitlements: join(tauri, "Entitlements.plist"),
     }),
     { stdio: "inherit" },

@@ -22,7 +22,7 @@ import {
   type QualifiedEntityId,
 } from "../../model/gateway-id"
 import type { AccessMode } from "../../model/access"
-import type { ModelReceipt, ModelSelection, ModelAttempt } from "../../model/model-choice"
+import type { ModelAttempt, ModelReceipt, ModelSelection } from "../../../../chat-core"
 import type { QuestionChoice, Transcript } from "../../model/transcript"
 import type {
   Channel,

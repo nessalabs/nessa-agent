@@ -109,8 +109,8 @@ export default story(
 
       await openSettings(page, abort, "Devices")
       await waitFor(
-        () => row.innerText(),
-        (text) => /no longer exists/.test(text),
+        () => row.allInnerTexts(),
+        (texts) => texts.some((text) => /no longer exists/.test(text)),
         soon(),
         "the window to say that the box is gone",
       )

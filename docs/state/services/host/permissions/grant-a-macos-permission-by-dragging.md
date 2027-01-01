@@ -10,12 +10,14 @@ sources:
   - crates/nessa-permission-grant-core/src/guide.rs
   - crates/nessa-permission-grant-core/src/view.rs
   - crates/nessa-permission-grant-core/src/placement.rs
+  - crates/nessa-permission-grant-core/src/watch.rs
   - src-tauri/src/permission_grant/application/session.rs
   - src-tauri/src/permission_grant/infrastructure/macos/drag.rs
   - src-tauri/src/permission_grant/infrastructure/macos/settings.rs
   - src-tauri/src/permission_grant/infrastructure/macos/probe.rs
   - src-tauri/src/permission_grant/infrastructure/macos/records.rs
   - src-tauri/src/permission_grant/infrastructure/surface.rs
+  - src-tauri/src/platform/macos/display_link.rs
   - src/desktop/permissions/ui/grant-guide.tsx
   - src/desktop/permissions/ui/permission-grant-rows.tsx
   - src/panel/model/access.ts
@@ -162,16 +164,38 @@ that the drag ended. The watch also reads the mouse button: once it has been up
 for `LET_GO_AFTER_LOOKS` asks (about 0.6 s) during a drag, the card takes the
 badge back. A late answer for that drag still counts. The next drag may be
 refused because the last one is still open; then the session asks System
-Settings to close, waits up to two seconds, and opens the list again. Closing
+Settings to close, waits up to two seconds, and opens the list again. No drag
+starts until its window is seen, or about 3 s have passed. Closing
 ends the open drag. If System Settings stays open, that drag can stay open too,
 and the next try asks again.
 
 ## Where the card and the target go
 
-The watch asks every `WATCH_EVERY` (33 ms) where the System Settings window is (the largest
-window of its owner's process on the main layer) and re-places the card beside
-it, so the card follows a window the person moves. A window missing for fewer
-than `LOST_AFTER_MISSES` asks of the same attempt (about 0.4 s, as when Stage
+**Allow** makes the two guide windows, hidden, before anything else, so their
+pages load while the old entry is cleared and System Settings starts. The card
+shows once System Settings' window is there, at its place beside it. Only when
+none shows within `UNOPENED_AFTER_MISSES` looks (about 3 s) does it show without
+one.
+
+Two things keep the card beside System Settings, because finding a window is
+slow and following it has to keep time with the screen:
+
+- The watch searches every `WATCH_EVERY` (50 ms) for the largest window of System
+  Settings on the main layer, and reads the displays. It says which window to
+  follow, and when none is there.
+- At every refresh of the display the card is on (`each_frame`, a display link of
+  the card's window on macOS) the host reads where that one window is and moves the card beside it. The card
+  takes the same steps as the window, one refresh later. When no refresh came
+  since the last search (the card is not on screen yet, or the display sleeps),
+  the watch moves the card itself. The refreshes end before the card is hidden,
+  because macOS sends none to a hidden window.
+
+The access is asked apart from both, every `ASK_EVERY` (200 ms), because macOS
+can take 10 ms to answer and the card would wait for it. A new place only moves
+the windows: the pages are told a view only when something they draw changed.
+
+A window missing for fewer
+than `LOST_AFTER_MISSES` searches of the same attempt (about 0.4 s, as when Stage
 Manager moves Settings between stages) is not reported, so the card and target stay where they were instead of
 jumping. The host moves a guide window only when its frame changed and puts it
 on screen without bringing Nessa forward or taking the keyboard. The Drop here area is the list pane: the
@@ -179,8 +203,8 @@ window less its 220-point sidebar and 52-point toolbar, inset by 10 points. It
 exists only while dragging and only while the window is located; with Settings
 closed or minimised the card sits at the bottom centre of the screen and
 nothing is highlighted. The card is placed on the display that holds most of
-the located Settings window, read again on every watch, so moving Settings to
-another display brings the card with it. A watch that cannot ask macOS for its
+the located Settings window, read again at every search, so moving Settings to
+another display brings the card with it. A search that cannot read the
 displays keeps the display already known; with Settings never located the card
 uses the screen Nessa opened on.
 

@@ -1,26 +1,61 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::Duration;
 
 use crate::permission_grant::application::ports::{
-    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, Opened,
-    PermissionProbe, Pointer, Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
+    DragFailure, DragListener, GrantStatus, GuideDrag, GuideSurface, Opened, PermissionProbe,
+    Pointer, Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
 };
 use nessa_permission_grant_core::{
-    view, AllowedBy, Attempt, Effect, Event, GrantGuide, Guide, Guiding, Hand, Permission, Point,
-    TakesEffect,
+    view, AllowedBy, Attempt, DragPicture, Effect, Event, FoundWindow, GrantGuide, Guide, Guiding,
+    Hand, Permission, Point, SettingsWindow, TakesEffect, Watch,
 };
 
-pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(33);
-pub(crate) const LOST_AFTER_MISSES: u32 = 12;
-pub(crate) const LET_GO_AFTER_LOOKS: u32 = 18;
+pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(50);
+pub(crate) const ASK_EVERY: Duration = Duration::from_millis(200);
 pub(crate) const SETTLE_AFTER: Duration = Duration::from_millis(1100);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reopening {
+    No,
+    Closing,
+    Opening,
+}
+
+#[derive(Default)]
+pub(crate) struct Followed {
+    window: Mutex<Option<FoundWindow>>,
+    had_a_frame: AtomicBool,
+}
+
+impl Followed {
+    fn set(&self, window: Option<FoundWindow>) {
+        *self.lock() = window;
+    }
+
+    fn get(&self) -> Option<FoundWindow> {
+        *self.lock()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<FoundWindow>> {
+        self.window
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn note_frame(&self) {
+        self.had_a_frame.store(true, Ordering::Relaxed);
+    }
+
+    fn had_a_frame(&self) -> bool {
+        self.had_a_frame.swap(false, Ordering::Relaxed)
+    }
+}
 
 struct Shown {
     guide: GrantGuide,
     view: ShownView,
-    settings_misses: (Attempt, u32),
-    looks_let_go: u32,
-    is_reopening: bool,
+    reopening: Reopening,
     added: Vec<Permission>,
     cleared: Vec<Permission>,
     clearing: Vec<Permission>,
@@ -55,9 +90,7 @@ impl GrantSession {
                     revision: 0,
                     view: None,
                 },
-                settings_misses: (Attempt::default(), 0),
-                looks_let_go: 0,
-                is_reopening: false,
+                reopening: Reopening::No,
                 added: Vec::new(),
                 cleared: Vec::new(),
                 clearing: Vec::new(),
@@ -101,6 +134,9 @@ impl GrantSession {
         if status == GrantStatus::NotApplicable {
             return Opened::unguided(status);
         }
+        if status == GrantStatus::NotGranted && permission.allowed_by() == AllowedBy::Dragging {
+            self.surface.prepare();
+        }
         if status == GrantStatus::NotGranted && self.begins_clearing(permission) {
             tracing::info!(
                 target: "nessa.permission_grant",
@@ -108,6 +144,7 @@ impl GrantSession {
                 "a person asked to allow this again; its unused entry is cleared first"
             );
             if permission.allowed_by() == AllowedBy::Dragging {
+                self.dispatch_for(request, Event::Close);
                 self.settings.quit();
             }
             self.records.forget(permission);
@@ -206,7 +243,7 @@ impl GrantSession {
     }
 
     fn open_settings_afresh(&self, attempt: Attempt) {
-        self.lock().is_reopening = true;
+        self.lock().reopening = Reopening::Closing;
         let me = self.me.clone();
         self.scheduler.after(
             Duration::ZERO,
@@ -215,6 +252,7 @@ impl GrantSession {
                 let guiding = session
                     .guiding(attempt)
                     .filter(|guiding| guiding.hand == Hand::Resting);
+                let mut next = Reopening::No;
                 if let Some(guiding) = guiding {
                     tracing::warn!(
                         target: "nessa.permission_grant",
@@ -224,9 +262,10 @@ impl GrantSession {
                     session.settings.quit();
                     if session.guiding(attempt).is_some() {
                         session.open_settings(guiding.permission);
+                        next = Reopening::Opening;
                     }
                 }
-                session.lock().is_reopening = false;
+                session.lock().reopening = next;
             }),
         );
     }
@@ -242,7 +281,8 @@ impl GrantSession {
         let shown = self.lock();
         let attempt = match shown.guide.guide() {
             Guide::Guiding(guiding)
-                if !shown.is_reopening && !matches!(guiding.hand, Hand::Dragging { .. }) =>
+                if shown.reopening == Reopening::No
+                    && !matches!(guiding.hand, Hand::Dragging { .. }) =>
             {
                 guiding.attempt
             }
@@ -263,11 +303,19 @@ impl GrantSession {
         });
     }
 
-    pub(crate) fn tick(&self, attempt: Attempt) -> bool {
-        let Some(Guiding { permission, .. }) = self.guiding(attempt) else {
+    pub(crate) fn tick(&self, attempt: Attempt, watch: &mut Watch, followed: &Followed) -> bool {
+        let Some(Guiding {
+            permission, hand, ..
+        }) = self.guiding(attempt)
+        else {
             return false;
         };
-        if self.was_let_go() {
+        let reopening = self.lock().reopening;
+        if reopening != Reopening::No {
+            watch.await_settings();
+        }
+        let is_dragging = matches!(hand, Hand::Dragging { .. });
+        if watch.is_let_go(is_dragging && !self.pointer.is_pressed()) {
             tracing::info!(
                 target: "nessa.permission_grant",
                 permission = permission.id(),
@@ -275,10 +323,46 @@ impl GrantSession {
             );
             self.dispatch(Event::LetGo { attempt });
         }
-        let window = self.settings.window();
-        if self.reports_settings(attempt, window.is_none()) {
+        let found = self.settings.window();
+        followed.set(found);
+        if watch.reports(found.is_none()) {
+            if found.is_none() {
+                self.dispatch(Event::SettingsSeen {
+                    attempt,
+                    window: None,
+                });
+            }
+            if reopening == Reopening::Opening {
+                self.lock().reopening = Reopening::No;
+            }
+        }
+        if !followed.had_a_frame() {
+            self.move_beside(attempt, followed);
+        }
+        true
+    }
+
+    pub(crate) fn follow(&self, attempt: Attempt, followed: &Followed) -> bool {
+        followed.note_frame();
+        self.move_beside(attempt, followed);
+        self.guiding(attempt).is_some()
+    }
+
+    fn move_beside(&self, attempt: Attempt, followed: &Followed) {
+        let Some(found) = followed.get() else { return };
+        if let Some(frame) = self.settings.frame(found.id) {
+            let window = Some(SettingsWindow {
+                frame,
+                ..found.window
+            });
             self.dispatch(Event::SettingsSeen { attempt, window });
         }
+    }
+
+    pub(crate) fn ask(&self, attempt: Attempt) -> bool {
+        let Some(Guiding { permission, .. }) = self.guiding(attempt) else {
+            return false;
+        };
         let status = self.probe.watched(permission);
         if status == GrantStatus::NotApplicable {
             tracing::info!(
@@ -299,40 +383,6 @@ impl GrantSession {
         let granted = status == GrantStatus::Granted;
         self.dispatch(Event::Probed { attempt, granted });
         true
-    }
-
-    fn was_let_go(&self) -> bool {
-        let is_pressed = self.pointer.is_pressed();
-        let mut shown = self.lock();
-        let is_dragging = matches!(
-            shown.guide.guide(),
-            Guide::Guiding(Guiding {
-                hand: Hand::Dragging { .. },
-                ..
-            })
-        );
-        shown.looks_let_go = if is_dragging && !is_pressed {
-            shown.looks_let_go + 1
-        } else {
-            0
-        };
-        shown.looks_let_go >= LET_GO_AFTER_LOOKS
-    }
-
-    fn reports_settings(&self, attempt: Attempt, missing: bool) -> bool {
-        let mut shown = self.lock();
-        let current = matches!(
-            shown.guide.guide(),
-            Guide::Guiding(guiding) if guiding.attempt == attempt
-        );
-        if !current {
-            return false;
-        }
-        let (counted, misses) = shown.settings_misses;
-        let before = if counted == attempt { misses } else { 0 };
-        let misses = if missing { before.saturating_add(1) } else { 0 };
-        shown.settings_misses = (attempt, misses);
-        !missing || misses >= LOST_AFTER_MISSES
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Shown> {
@@ -382,9 +432,25 @@ impl GrantSession {
             Effect::OpenSettings { permission, .. } => self.open_settings(permission),
             Effect::Watch { attempt } => {
                 let me = self.me.clone();
+                let mut watch = Watch::default();
+                let followed = Arc::new(Followed::default());
+                let follower = followed.clone();
                 self.scheduler.every(
                     WATCH_EVERY,
-                    Box::new(move || me.upgrade().is_some_and(|session| session.tick(attempt))),
+                    Box::new(move || {
+                        me.upgrade()
+                            .is_some_and(|session| session.tick(attempt, &mut watch, &followed))
+                    }),
+                );
+                let me = self.me.clone();
+                self.surface.each_frame(Box::new(move || {
+                    me.upgrade()
+                        .is_some_and(|session| session.follow(attempt, &follower))
+                }));
+                let me = self.me.clone();
+                self.scheduler.every(
+                    ASK_EVERY,
+                    Box::new(move || me.upgrade().is_some_and(|session| session.ask(attempt))),
                 );
             }
             Effect::SettleLater { attempt } => {

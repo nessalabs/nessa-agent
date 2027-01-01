@@ -470,6 +470,8 @@ in this repository, and physical-device execution remains unverified.
 - `src-tauri/src/doc_keys`: the keychain entry with the key for what this
   computer keeps of live documents, one for each gateway, and the
   trusted-window command `person_key`.
+- `crates/nessa-keychain/src/quiet`: the desktop app's way to a keychain item, without
+  macOS dialogs; it replaces an item that a build with another signature saved.
 - `src/vault`: application dialog controller, gateway/native adapters, and UI.
   `settings.ts` is what Settings draws from it; each window hands `VaultProvider`
   the dialog, so the desktop window can load it when it first opens.

@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process"
 import { resolve, join } from "node:path"
 import { pathToFileURL } from "node:url"
+import { DEVELOPMENT_IDENTITY } from "./development-identity.mjs"
 import { prepareBundledNode } from "./prepare-node.mjs"
 import { assembleDesktopRuntime } from "./prepare-runtime.mjs"
 import { runtimeExecutables } from "./runtime-layout.mjs"
@@ -22,6 +23,7 @@ export function prepareMacosRuntime({
   const identity =
     signingIdentity(process.env.NESSA_RUNTIME_SIGNING_IDENTITY) ??
     signingIdentity(process.env.APPLE_SIGNING_IDENTITY)
+  const development = signingIdentity(process.env[DEVELOPMENT_IDENTITY])
   const executables = runtimeExecutables(platform)
 
   return assembleDesktopRuntime({
@@ -45,6 +47,7 @@ export function prepareMacosRuntime({
           "codesign",
           signingArguments(join(runtime, name), {
             identity,
+            development,
             entitlements: plist ? join(root, "src-tauri", plist) : undefined,
           }),
           { stdio: "inherit" },
@@ -71,7 +74,7 @@ export function prepareMacosRuntime({
       process.stdout.write(
         identity
           ? `→ runtime executables signed with ${identity}, hardened and timestamped\n`
-          : "→ runtime executables signed ad-hoc; this bundle cannot be notarized\n",
+          : `→ runtime executables signed ${development ? "for this Mac only" : "ad-hoc"}; this bundle cannot be notarized\n`,
       )
     },
   })

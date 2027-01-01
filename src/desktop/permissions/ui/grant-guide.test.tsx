@@ -25,8 +25,7 @@ const view = (overrides: Partial<GuideView>): GuideView => ({
   permission: "screen-recording",
   stage: "waiting",
   target: "hidden",
-  card: null,
-  targetArea: null,
+  isPlaced: true,
   ...overrides,
 })
 
@@ -55,6 +54,7 @@ describe("GuideCard", () => {
         <GuideCard
           app="Nessa"
           view={view({})}
+          paint={() => null}
           onDrag={() => drags++}
           onClose={() => {}}
         />,
@@ -73,12 +73,40 @@ describe("GuideCard", () => {
     expect(drags).toBe(1)
   })
 
+  it("[PERMGRANT-015|test|picture-ready-on-press] has the picture painted at the press, before the drag", () => {
+    const steps: string[] = []
+    act(() =>
+      root.render(
+        <GuideCard
+          app="Nessa"
+          view={view({})}
+          paint={(chip) => {
+            steps.push(chip.textContent ?? "")
+            return { png: "painted", width: 120, height: 72 }
+          }}
+          onDrag={(picture) => steps.push(`drag ${picture?.png}`)}
+          onClose={() => {}}
+        />,
+      ),
+    )
+    const badge = badgeOf(host)
+    act(() => {
+      badge.dispatchEvent(pointer("pointerdown", { x: 10, y: 10, buttons: 1 }))
+    })
+    expect(steps).toEqual(["Nessa"])
+    act(() => {
+      badge.dispatchEvent(pointer("pointermove", { x: 20, y: 20, buttons: 1 }))
+    })
+    expect(steps).toEqual(["Nessa", "drag painted"])
+  })
+
   it("[PERMGRANT-014|test|full-disk-access-is-for-nessa] asks for Nessa itself, for the messages too", () => {
     act(() =>
       root.render(
         <GuideCard
           app="Nessa"
           view={view({ permission: "messages" })}
+          paint={() => null}
           onDrag={() => {}}
           onClose={() => {}}
         />,
@@ -93,6 +121,7 @@ describe("GuideCard", () => {
       <GuideCard
         app="Nessa"
         view={view({ stage })}
+        paint={() => null}
         onDrag={() => {}}
         onClose={() => {}}
       />
@@ -115,6 +144,7 @@ describe("GuideCard", () => {
         <GuideCard
           app="Nessa"
           view={view({ stage: "dropped" })}
+          paint={() => null}
           onDrag={() => {}}
           onClose={() => {}}
         />,
@@ -130,6 +160,7 @@ describe("GuideCard", () => {
         <GuideCard
           app="Nessa"
           view={view({ stage: "dragging" })}
+          paint={() => null}
           onDrag={() => drags++}
           onClose={() => {}}
         />,
