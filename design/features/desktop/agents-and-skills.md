@@ -44,7 +44,7 @@ Not here: talking to a saved agent in a chat, and a chat that writes one.
 | The list can't be read | A sentence and "Try again" | Nothing is changed |
 | A change is under way | Its buttons can't be pressed and its text can't be changed | The draft |
 | A change is refused | A notice with the reason | The draft, still open |
-| No answer to a change | A notice; pressing again first sends the same request, so a save that did land is not made twice or taken for someone else's | The draft |
+| No answer to a change | A notice; pressing again first sends the same request, so a save that did land is not made twice or taken for someone else's. A new one that landed keeps its name when someone else changed it since; its page then says which version came between | The draft |
 | Someone else saved first | A notice that it has changed since; the next Save names their version before it is replaced | The draft, and their version |
 | Adding stops halfway | What was added is there; each failure stands on its row | Everything added before |
 | The dialog is closed while adding | The one under way ends, the rest is not added | What was added |

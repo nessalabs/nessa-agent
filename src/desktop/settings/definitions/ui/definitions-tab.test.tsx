@@ -509,6 +509,47 @@ it("spec_defspage_010_a_new_agent_whose_answer_was_lost_stays_one_agent", async 
   expect(document.querySelector("textarea")).toBeNull()
 })
 
+it("spec_defspage_010_a_new_agent_someone_else_changed_stays_the_same_agent", async () => {
+  const real = definitionsFixture("empty")
+  const { gateway } = losesFirst(real)
+  await show(gateway)
+  await press("New agent")
+  await type(field("Name"), "Lead")
+  await press("Create")
+  await type(field("When to use it"), "Leads")
+  await type(field("Text"), "Leed.")
+  await press("Save")
+  const ref = { kind: "agent", name: "lead" } as const
+  const theirs = { files: [{ path: "AGENT.md", text: "Theirs." }], note: "" }
+  await real.save(ref, { ...theirs, ifLatest: 1 }, "draft")
+  await type(field("Text"), "Lead.")
+  await press("Save")
+  expect(field("Text").value).toBe("Lead.")
+  await press("Save")
+  expect(shows("Version 2 was saved while you were editing.")).toBe(true)
+  await press("Save and use")
+  expect(await gateway.list("agent")).toMatchObject([
+    { name: "lead", inUse: 3, latest: 3 },
+  ])
+  expect(await real.text(ref, 3, "AGENT.md")).toContain("Lead.")
+})
+
+it("spec_defspage_010_a_lost_save_can_be_asked_again_after_going_back", async () => {
+  const { gateway, asked } = losesFirst(definitionsFixture("some"))
+  await show(gateway)
+  await press("Write release notes")
+  await press("Edit")
+  const before = field("Text").value
+  await type(field("Text"), "Mine")
+  await press("Save")
+  await press("Save and use")
+  await type(field("Text"), before)
+  await press("Save")
+  await press("Save and use")
+  expect(asked.map(({ ifLatest }) => ifLatest)).toEqual([1, 1, 2])
+  expect(document.querySelector("textarea")).toBeNull()
+})
+
 it("spec_defspage_006_a_save_goes_on_when_the_page_is_left_and_opened_again", async () => {
   const real = definitionsFixture("some")
   let answer = () => {}

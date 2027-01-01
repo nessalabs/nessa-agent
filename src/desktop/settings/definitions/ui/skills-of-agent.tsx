@@ -33,8 +33,10 @@ export function SkillsOfAgent({
   const pressed = useRef<string>(undefined)
   useEffect(() => {
     if (busy || pressed.current === undefined) return
-    const row = `[data-skill="${pressed.current}"] [data-slot="button"]`
-    if (focusIsLost()) list.current?.querySelector<HTMLElement>(row)?.focus()
+    const button = '[data-slot="button"]'
+    const row = `[data-skill="${pressed.current}"] ${button}`
+    const next = (place: string) => list.current?.querySelector<HTMLElement>(place)
+    if (focusIsLost()) (next(row) ?? next(`input, ${button}`) ?? list.current)?.focus()
     pressed.current = undefined
   }, [busy, item.runs])
   const others = item.archived
@@ -77,7 +79,7 @@ export function SkillsOfAgent({
     </ul>
   )
   return (
-    <div ref={list} className="defs-has">
+    <div ref={list} className="defs-has" tabIndex={-1}>
       {skills.length > worthASearch ? (
         <SearchField
           aria-label="Search skills"

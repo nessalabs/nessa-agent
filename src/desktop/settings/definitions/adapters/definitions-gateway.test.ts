@@ -1,7 +1,10 @@
 import { answeringClient, losing, refusing } from "@nessa/client/testing"
-import type { DefinitionFoundReady } from "@nessa/client/internal"
+import {
+  CallFailed,
+  type DefinitionFoundReady,
+} from "@nessa/client/internal"
 import { expect, it } from "vitest"
-import { definitionsGateway } from "./definitions-gateway"
+import { definitionsGateway, type DefinitionsClient } from "./definitions-gateway"
 
 const ref = { kind: "skill", name: "one" } as const
 const done = { version: 2, latest: 2, inUse: 1, archived: false }
@@ -193,6 +196,19 @@ it("spec_defspage_010_a_refusal_shared_by_all_is_not_told_as_no_answer", async (
   expect(await gateway.save(ref, what, "draft")).toEqual({ ok: false, why: "refused" })
   code = "rate_limited"
   expect(await gateway.save(ref, what, "draft")).toEqual({ ok: false, why: "unanswered" })
+})
+
+it("spec_defspage_010_a_save_too_large_to_send_says_it_is_too_long", async () => {
+  const definitions = {
+    save: async () => {
+      throw new CallFailed("definitions.save", "too_large", "no")
+    },
+  } as unknown as DefinitionsClient["definitions"]
+  const gateway = definitionsGateway({
+    connected: async () => ({ definitions }),
+    newId: () => "id",
+  })
+  expect(await gateway.save(ref, what, "draft")).toEqual({ ok: false, why: "too_long" })
 })
 
 it("spec_defspage_010_another_change_leaves_a_lost_save_its_request", async () => {

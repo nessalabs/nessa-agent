@@ -1,5 +1,13 @@
 import { expect, it } from "vitest"
-import { asTyped, bytesOf, changeOf, halvesOf, headingsOf, withEndingsOf } from "./words"
+import {
+  asTyped,
+  bytesOf,
+  changeOf,
+  halvesOf,
+  headingsOf,
+  shownBody,
+  withEndingsOf,
+} from "./words"
 
 const pieces = ["a", "b", "\n", "é", "語", "😀", "😁", "\r\n"]
 
@@ -46,6 +54,20 @@ it("spec_defspage_006_line_endings_of_a_file_are_kept", () => {
   for (const body of ["a\r\nb\n", "a\n\n\r\n"])
     for (const typed of [...texts(3)].map(asTyped))
       expect(asTyped(withEndingsOf(body, body, typed))).toBe(typed)
+  for (const body of ["a\nb\rc", "a\rb\n\nc", "\r\r\n\n"])
+    for (const typed of ["a\nb\n\nc", "a\n\nc", "\n\n\n\n", ...texts(3)].map(asTyped))
+      expect(asTyped(withEndingsOf(body, body, typed))).toBe(typed)
+})
+
+it("spec_defspage_005_a_text_is_shown_with_the_space_before_its_first_line", () => {
+  expect(shownBody("\r\n  \n    code\nrest\n\n")).toBe("    code\nrest")
+})
+
+it("spec_defspage_005_headings_are_found_when_lines_end_with_two_characters", () => {
+  const text = "One\r\n===\r\n\r\n```\r\n# no\r\n```\r\n## Two\r\n"
+  const found = headingsOf(text)
+  expect(found.map(({ text }) => text)).toEqual(["One", "Two"])
+  expect(found.map(({ from }) => text.slice(from, from + 3))).toEqual(["One", "## "])
 })
 
 it("spec_defspage_006_the_header_is_split_off_by_bytes", () => {

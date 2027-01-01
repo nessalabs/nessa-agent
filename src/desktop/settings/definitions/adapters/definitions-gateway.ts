@@ -1,4 +1,5 @@
 import {
+  CallFailed,
   DefinitionErrorCode,
   NessaRequestTooLargeError,
   refusalAmong,
@@ -25,7 +26,10 @@ const comesLater = ["busy", "rate_limited", "unavailable"]
 function whyOf(cause: unknown, isText: boolean): Refusal {
   const own = definitionRefusal(cause)
   if (own !== undefined) return own
-  if (cause instanceof NessaRequestTooLargeError) return "too_long"
+  const isTooLarge =
+    cause instanceof NessaRequestTooLargeError ||
+    (cause instanceof CallFailed && cause.reason === "too_large")
+  if (isTooLarge) return "too_long"
   const shared = refusalCode(cause)
   if (shared === "not_allowed") return "not_allowed"
   if (shared === "invalid_request" && isText) return "too_long"

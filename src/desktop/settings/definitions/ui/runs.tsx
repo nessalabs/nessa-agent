@@ -120,13 +120,14 @@ export function SkillsShort({
   onAdd: (() => void) | undefined
 }) {
   if (skills.length === 0 && !onAdd) return null
+  const shown = onAdd ? skills.slice(0, skillsShown) : skills
   return (
     <div>
       <h3>Skills</h3>
-      {skills.slice(0, skillsShown).map(({ name }) => (
+      {shown.map(({ name }) => (
         <SkillLink key={name} name={name} onOpen={onOpen} />
       ))}
-      {skills.length > skillsShown && onAdd ? (
+      {skills.length > shown.length ? (
         <button type="button" className="defs-link" onClick={onAdd}>
           All {skills.length}
         </button>

@@ -84,7 +84,9 @@ export const screens = [
     ready: "[data-definition='skill/write-release-notes']",
     size: { width: 1280, height: 900 },
     open: async (page) => {
-      await page.locator("[data-definition='skill/write-release-notes']").click()
+      await page
+        .locator("[data-definition='skill/write-release-notes'] .defs-open")
+        .click()
       await page.getByRole("tab", { name: "Versions" }).click()
     },
     sources: DEFINITIONS,

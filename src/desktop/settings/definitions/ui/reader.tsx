@@ -18,7 +18,7 @@ import {
   MenuShortcut,
 } from "../../../ui/menu"
 import { mainFile, refKey, type Ref, type Saved } from "../model/definition"
-import { asTyped, headingsOf } from "../model/words"
+import { headingsOf, shownBody } from "../model/words"
 import { Contents } from "./contents"
 import type { VersionText } from "../application/desk"
 import { useSaved } from "./definitions-context"
@@ -254,7 +254,7 @@ export function Reader({
   )
   const text =
     file === main
-      ? version && asTyped(version.body).trim()
+      ? version && shownBody(version.body)
       : other.kind === "read"
         ? other.value
         : undefined

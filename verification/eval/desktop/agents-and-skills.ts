@@ -30,10 +30,19 @@ async function staysInside(page: Page, where: string, abort: AbortSignal) {
       () =>
         page.evaluate(() => {
           const edge = document.documentElement.clientWidth
-          return [...document.querySelectorAll<HTMLElement>("[data-definitions] *")]
-            .filter((each) => each.getClientRects().length > 0)
-            .map((each) => Math.round(each.getBoundingClientRect().right - edge))
-            .reduce((most, one) => Math.max(most, one), 0)
+          const places = [
+            ...document.querySelectorAll<HTMLElement>("[data-definitions] *"),
+          ]
+            .map((each) => each.getBoundingClientRect())
+            .filter(({ width, height }) => width > 0 && height > 0)
+          return places.length === 0
+            ? undefined
+            : Math.max(
+                0,
+                ...places.map(({ left, right }) =>
+                  Math.round(Math.max(right - edge, -left)),
+                ),
+              )
         }),
       (past) => past === 0,
       abort,

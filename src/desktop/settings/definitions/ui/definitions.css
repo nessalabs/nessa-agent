@@ -373,7 +373,6 @@ html:not(.dark) .defs-skill {
   overflow: visible;
 }
 .defs-eyes {
-  transform: translate(var(--ex, 0), var(--ey, 0));
   transition: transform 120ms ease-out;
 }
 .defs-blink {
@@ -1334,7 +1333,6 @@ button.defs-tr:hover,
   display: grid;
   place-items: center;
   height: 190px;
-  animation: defs-pop 380ms var(--desktop-spring);
 }
 .defs-stage::before {
   content: "";
@@ -1392,9 +1390,11 @@ button.defs-tr:hover,
 .defs-shape:hover {
   background: var(--desktop-hover);
 }
-.defs-shape:active,
-.defs-dot:active {
-  transform: scale(0.94);
+@media (prefers-reduced-motion: no-preference) {
+  .defs-shape:active,
+  .defs-dot:active {
+    transform: scale(0.94);
+  }
 }
 .defs-shape[aria-checked="true"] {
   background: var(--desktop-selected);
@@ -1449,11 +1449,6 @@ button.defs-tr:hover,
   outline-offset: 2px;
 }
 
-@keyframes defs-pop {
-  from {
-    transform: scale(0.94);
-  }
-}
 @keyframes defs-float {
   50% {
     transform: translateY(-5px) rotate(1.5deg);
@@ -1471,6 +1466,11 @@ button.defs-tr:hover,
 }
 
 @media (hover: hover) {
+  .defs-row:hover {
+    background: var(--desktop-hover);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .defs-card:hover {
     transform: translateY(-2px);
   }
@@ -1482,9 +1482,6 @@ button.defs-tr:hover,
   }
   .defs-skill:hover .defs-back {
     transform: translateY(-2px);
-  }
-  .defs-row:hover {
-    background: var(--desktop-hover);
   }
   .defs-lent > button:hover:enabled {
     transform: translateY(-3px);

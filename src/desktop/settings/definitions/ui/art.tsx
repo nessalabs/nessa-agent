@@ -321,14 +321,16 @@ export function Face({
   )
 }
 export function follow(e: PointerEvent<HTMLElement>) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+  if (!matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)").matches)
+    return
   for (const el of e.currentTarget.querySelectorAll<SVGElement>(".defs-someone")) {
     const r = el.getBoundingClientRect(),
       x = e.clientX - r.left - r.width / 2,
       y = e.clientY - r.top - r.height / 2,
       d = Math.hypot(x, y) || 1,
       m = Math.min(1, d / 90)
-    el.style.setProperty("--ex", `${(x / d) * 5 * m}px`)
-    el.style.setProperty("--ey", `${(y / d) * 4 * m}px`)
+    const eyes = el.querySelector<SVGElement>(".defs-eyes")
+    if (eyes)
+      eyes.style.transform = `translate(${(x / d) * 5 * m}px, ${(y / d) * 4 * m}px)`
   }
 }

@@ -9,6 +9,7 @@ import type {
 import type { Changed, DefinitionsGateway, ToSave } from "../application/ports"
 import { mainFile, refKey, type Ref, type Saved } from "../model/definition"
 import { onComputer } from "../model/found"
+import { bytesOf, halvesOf } from "../model/words"
 
 type Files = Readonly<Record<string, string>>
 interface Version {
@@ -357,9 +358,9 @@ export function definitionsFixture(sample: Sample): DefinitionsGateway {
   const textOf = (before: string, part: ToSave["files"][number]) =>
     part.text === undefined
       ? before
-      : before.slice(0, part.keepStart ?? 0) +
+      : halvesOf(before, part.keepStart ?? 0).header +
         part.text +
-        (part.keepEnd ? before.slice(-part.keepEnd) : "")
+        halvesOf(before, bytesOf(before) - (part.keepEnd ?? 0)).body
   const save = (ref: Ref, what: ToSave): Changed => {
     if (held.get(refKey(ref))?.saved.archived)
       return { ok: false, why: "definition_archived" }
@@ -458,8 +459,7 @@ export function definitionsFixture(sample: Sample): DefinitionsGateway {
     draw: async (ref, look) => changed(ref, { look }),
     async add(item) {
       const { name, kind, id, ready } = item
-      onTheComputer = onTheComputer.filter((each) => each.id !== id)
-      return save(
+      const saved = await save(
         { kind, name },
         {
           files: [{ path: mainFile(kind), text: "It came from this computer.\n" }],
@@ -468,6 +468,8 @@ export function definitionsFixture(sample: Sample): DefinitionsGateway {
           description: ready.description,
         },
       )
+      if (saved.ok) onTheComputer = onTheComputer.filter((each) => each.id !== id)
+      return saved
     },
   }
 }

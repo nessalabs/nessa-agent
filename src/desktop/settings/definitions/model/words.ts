@@ -27,6 +27,11 @@ export function asTyped(body: string): string {
   return body.replace(/\r\n?/g, "\n")
 }
 
+export const shownBody = (body: string) =>
+  asTyped(body)
+    .replace(/^(?:[ \t]*\n)+/, "")
+    .trimEnd()
+
 const linesOf = (text: string) => text.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) ?? []
 const endOf = (line: string) => /[\r\n]*$/.exec(line)?.[0] ?? ""
 const wordsOf = (line: string) => line.slice(0, line.length - endOf(line).length)
@@ -45,13 +50,18 @@ export function withEndingsOf(file: string, body: string, typed: string): string
   while (start < most && isSame(old[start], next[start])) start += 1
   let end = 0
   while (end < most - start && isSame(old.at(-1 - end), next.at(-1 - end))) end += 1
-  return [
+  const lines = [
     ...old.slice(0, start),
     ...next
       .slice(start, next.length - end)
       .map((line) => wordsOf(line) + (endOf(line) ? usual : "")),
     ...old.slice(old.length - end),
-  ].join("")
+  ]
+  return lines
+    .map((line, at) =>
+      line.endsWith("\r") && lines[at + 1]?.startsWith("\n") ? `${line}\n` : line,
+    )
+    .join("")
 }
 
 const splitsAPair = (text: string, at: number) =>
@@ -98,9 +108,10 @@ export function headingsOf(text: string): readonly Heading[] {
   let fence: string | undefined
   let above:
     { readonly line: number; readonly from: number; readonly text: string } | undefined
-  text.split("\n").forEach((line, at) => {
+  text.split("\n").forEach((whole, at) => {
     const start = from
-    from += line.length + 1
+    from += whole.length + 1
+    const line = whole.replace(/\r$/, "")
     const [, mark, after = ""] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? []
     if (fence !== undefined) {
       if (mark?.startsWith(fence) && after.trim() === "") fence = undefined

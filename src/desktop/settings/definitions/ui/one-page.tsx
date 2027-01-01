@@ -20,6 +20,7 @@ import { asTyped, changeOf, halvesOf, withEndingsOf } from "../model/words"
 import { usePageFocus } from "../../ui/use-page-focus"
 import type { Asked, Draft, OneTab, Place, VersionText, Work } from "../application/desk"
 import { afterAnswer } from "../application/desk"
+import type { DefinitionsGateway } from "../application/ports"
 import { useOnDesk, useSaved } from "./definitions-context"
 import { Editor } from "./editor"
 import { Hero } from "./hero"
@@ -124,6 +125,16 @@ const asDraft = ({ about, body }: VersionText): Draft => ({
   body: asTyped(body),
 })
 
+async function versionText(
+  gateway: DefinitionsGateway,
+  ref: Ref,
+  version: number,
+): Promise<VersionText> {
+  const about = await gateway.get(ref, version)
+  const file = await gateway.text(ref, version, mainFile(ref.kind))
+  return { about, file, ...halvesOf(file, about.bodyStart) }
+}
+
 const sameDraft = (a: Draft, b: Draft) =>
   a.body === b.body && a.description.trim() === b.description.trim()
 
@@ -141,11 +152,7 @@ export function OnePage({
   const seen = chosen ?? item.inUse
   const main = mainFile(item.kind)
   const [shown] = useTeamRead(
-    useCallback(async () => {
-      const about = await gateway.get(item, seen)
-      const file = await gateway.text(item, seen, main)
-      return { about, file, ...halvesOf(file, about.bodyStart) }
-    }, [gateway, item, seen, main]),
+    useCallback(() => versionText(gateway, item, seen), [gateway, item, seen]),
     `${refKey(item)}:${seen}`,
   )
   const version = shown.kind === "read" ? shown.value : undefined
@@ -265,7 +272,7 @@ export function OnePage({
           busy={busy}
           onCancel={cancel}
           onSave={
-            isChanged && work.draft.description.trim() !== ""
+            (isChanged || work.unanswered) && work.draft.description.trim() !== ""
               ? () =>
                   work.unanswered
                     ? void send(work.unanswered)
@@ -350,7 +357,7 @@ export function NewPage({
 }: Goes & {
   place: Extract<Place, { at: "new" }>
 }) {
-  const { gateway, all, desk, act, saveAndUse, busy } = useSaved()
+  const { gateway, all, desk, act, tell, saveAndUse, busy } = useSaved()
   const { ref: made, look } = place
   const { work = nothing, keep } = useWork()
   const [discarding, setDiscarding] = useState(false)
@@ -368,16 +375,31 @@ export function NewPage({
       { ...made, inUse: at.landed ?? 0 },
       asked.what,
       "draft",
-      {
-        definition_changed: `Another one is called that now. Yours is now called ${titleOf(other.name)}.`,
-      },
+      at.landed === undefined
+        ? {
+            definition_changed: `Another one is called that now. Yours is now called ${titleOf(other.name)}.`,
+          }
+        : undefined,
     )
     const left = afterAnswer(at, asked, answer)
-    if (!answer.ok && answer.why === "definition_changed") {
+    const isOvertaken = !answer.ok && answer.why === "definition_changed"
+    if (isOvertaken && at.landed !== undefined) {
+      keep(left)
+      await goOnWith(at.landed)
+    } else if (isOvertaken) {
       desk.go({ ...place, ref: other })
       keep({ draft })
     } else if (left) keep(left)
     return { ok: answer.ok, left }
+  }
+  const goOnWith = async (landed: number) => {
+    const text = await versionText(gateway, made, landed).catch(() => undefined)
+    if (!text) return
+    const drawn = await gateway.draw(made, lookToKeep(made.kind, look))
+    tell(`The look of ${title} could not be saved`, drawn)
+    await desk.readAgain()
+    keep({ draft, from: { version: landed, latest: landed, text } })
+    desk.go({ at: "one", ref: made, tab: "text" })
   }
   const saveNow = (at: Work) =>
     send(at, {
