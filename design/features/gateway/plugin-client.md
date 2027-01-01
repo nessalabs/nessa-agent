@@ -80,8 +80,8 @@ Sources:
   Required scenarios: there-before-the-page, script-cannot-end-early, page-works-through-the-client
 - **PAGECLIENT-002**: A call through `nessa.client` is one `nessa/call` with the method, the params as JSON would carry them, and the wait the client asks for, which the window's own request keeps. Its answer is checked against the method's declared result, as over a socket.
   Required scenarios: call-is-relayed, params-as-json, wait-reaches-the-session, page-works-through-the-client
-- **PAGECLIENT-003**: A refused call rejects with the code, message and details the gateway gave. A call the window could not send or lost rejects with the window's code. `nessa.refusal` reads that code from whichever error a call rejected with.
-  Required scenarios: refusal-keeps-code-and-details, refusal-reaches-the-page, refused-chat-command-says-why, page-works-through-the-client
+- **PAGECLIENT-003**: A refused call rejects with the code, message and details the gateway gave. A call the window could not send or lost rejects with the window's code. `nessa.refusal` reads that code from whichever error a call rejected with. While every permission of the plugin is off, each call is refused as `not_allowed`, and the next one works once the person turned one on.
+  Required scenarios: refusal-keeps-code-and-details, refusal-reaches-the-page, all-off-is-not-allowed, refused-chat-command-says-why, page-works-through-the-client
 - **PAGECLIENT-004**: The page says it listens once, when something first subscribes to its context or commands, and never before. The latest context is given to each new subscriber. A command that arrives while nothing hears commands is given to the first that does, once.
   Required scenarios: silent-until-asked, context-to-late-subscriber, command-kept-for-first-hearer, page-works-through-the-client
 - **PAGECLIENT-005**: A page that speaks the messages itself works as before: the client's ids are its own, so neither takes the other's answer.

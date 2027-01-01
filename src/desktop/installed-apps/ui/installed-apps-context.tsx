@@ -113,6 +113,7 @@ async function placeHere(
   computer: () => Promise<readonly string[]>,
   live: () => boolean,
 ): Promise<boolean> {
+  if (asksForSidebar(review.views) && review.desktop.length === 0) return live()
   try {
     const accepted = await computer()
     if (!live()) return false
@@ -121,6 +122,28 @@ async function placeHere(
   } catch (cause) {
     throw new AppNotPlacedError(review.pluginId, cause)
   }
+}
+
+async function asksThisComputer(
+  gateway: InstalledAppsGateway,
+  appId: string,
+): Promise<boolean> {
+  if ((await installedAppGrants(appId)).requested.length === 0) return false
+  return (await gateway.read(appId)).review.desktop.length > 0
+}
+
+async function appsOfTheirOwn(
+  gateway: InstalledAppsGateway,
+  apps: readonly InstalledPlugin[],
+): Promise<readonly string[]> {
+  const own = await Promise.all(
+    apps.map(
+      (app) =>
+        !asksForSidebar(app.views) ||
+        asksThisComputer(gateway, app.pluginId).catch(() => true),
+    ),
+  )
+  return apps.filter((_, index) => own[index]).map((app) => app.pluginId)
 }
 
 export function InstalledAppsProvider({
@@ -190,9 +213,12 @@ export function InstalledAppsProvider({
         }
         setRead({ from: gateway, listing: { kind: "ready", apps } })
         if (canInstall) {
-          void keepOnlyInstalledApps(apps.map((app) => app.pluginId)).catch(
-            () => undefined,
-          )
+          void appsOfTheirOwn(gateway, apps)
+            .then((own) => {
+              if (current === revision.current && since === changes.current)
+                return keepOnlyInstalledApps(own)
+            })
+            .catch(() => undefined)
         }
       })
       .catch(() => {

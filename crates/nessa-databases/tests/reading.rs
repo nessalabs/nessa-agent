@@ -303,6 +303,60 @@ fn spec_database_001_link_out_of_the_folder() {
 }
 
 #[test]
+fn spec_database_011_nessas_own_data() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    let kept = at.join("before#2/dot-nessa");
+    for below in ["auth", "conversations", "workspaces/default"] {
+        fs::create_dir_all(kept.join(below)).expect("folder");
+    }
+    sqlite(&kept, "bookmarks.sqlite3", SMALL);
+    sqlite(&kept, "auth/secrets.sqlite3", SMALL);
+    sqlite(&kept, "conversations/issues.sqlite3", SMALL);
+    sqlite(&kept, "workspaces/default/shop.db", SMALL);
+    put(&kept, ".env", "DATABASE_URL=postgres://localhost/kept");
+    for other in ["app/auth", "app/conversations", "only/auth"] {
+        fs::create_dir_all(at.join(other)).expect("folder");
+    }
+    sqlite(at, "app/auth/users.db", SMALL);
+    sqlite(at, "app/conversations/chats.db", SMALL);
+    sqlite(at, "only/auth/secrets.sqlite3", SMALL);
+    assert_eq!(
+        found(at),
+        (
+            vec![
+                "users.db".into(),
+                "chats.db".into(),
+                "secrets.sqlite3".into()
+            ],
+            false
+        )
+    );
+    assert_eq!(found(&kept), (vec![], false));
+    let workspace = kept.join("workspaces/default");
+    assert_eq!(found(&workspace), (vec!["shop.db".into()], false));
+
+    let gone = |folder: &Path, source: &str| {
+        let mut database = find(at).remove(0);
+        database.source = source.into();
+        let told = answer(&Question::Tables {
+            folder: folder.display().to_string(),
+            database,
+        });
+        let refusal = Refusal::Gone;
+        assert_eq!(told, Answer::Refused { refusal }, "{source}");
+    };
+    for source in [
+        "bookmarks.sqlite3",
+        "auth/secrets.sqlite3",
+        ".env#DATABASE_URL",
+    ] {
+        gone(at, &format!("before#2/dot-nessa/{source}"));
+        gone(&kept, source);
+    }
+}
+
+#[test]
 fn spec_database_001_bad_files_left_out() {
     let folder = tempfile::tempdir().expect("folder");
     let at = folder.path();

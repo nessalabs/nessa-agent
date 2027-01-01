@@ -7,6 +7,7 @@ import type { SidebarPlaceId } from "../workspace/model/sidebar-view"
 export interface DesktopEventMap {
   "show-workspace": undefined
   "open-place": SidebarPlaceId
+  "open-app": string
   "open-review": string
   "open-settings": SettingsOpening
   "close-settings": undefined

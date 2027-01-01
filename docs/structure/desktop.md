@@ -87,10 +87,12 @@ writing the full defaults on first launch is buying.
   `src/conversation/adapters/store/ask.ts` sends to it beside the person's draft
   ([rules](../../design/features/desktop/hold-to-ask.md)).
 - What an agent writes for the screen in its answer, and how a stroke is drawn, is one
-  module, `src/sketch/`: `model/written.ts` reads the lines, `model/ink.ts` gives the
-  path of a stroke. `src/panel/adapters/card-writing.ts` hands the lines of a running
-  turn to the card, `src/card/` draws them on the screen, and
-  `src/conversation/ui/written-screen.tsx` shows the small picture in a chat.
+  module, `src/sketch/`: `model/pieces.ts` finds the blocks in an answer,
+  `model/written.ts` reads their lines, `model/ink.ts` gives the path of a stroke.
+  `src/panel/adapters/card-writing.ts` hands the lines of a running turn to the
+  card, `src/card/` draws them on the screen, and
+  `src/conversation/ui/written-screen.tsx` shows the small picture in a chat,
+  `screen-picture.tsx`, which loads with the first answer that has one.
 - What macOS must allow the panel is one list, `src/panel/model/access.ts`. It
   decides when the list stands in for the chat, `src/panel/ui/use-panel-access.ts`
   asks macOS through `src/panel/adapters/panel-access.ts`, and
