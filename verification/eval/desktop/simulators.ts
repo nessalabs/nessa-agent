@@ -1,12 +1,35 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { Page } from "playwright"
 import { repoRoot } from "../src/capabilities.ts"
 
 const STAND_IN = join(repoRoot, "crates/nessa-simulators-apple/tests/stand-in")
 export const PHONE = "4F2E1B6A-0000-4000-8000-000000000001"
 
 const quoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
+
+export const filled = async (
+  page: Page,
+  width: number,
+  height: number,
+  color: string,
+) => {
+  const made = await page.evaluate(
+    ([wide, high, paint]) => {
+      const canvas = document.createElement("canvas")
+      canvas.width = wide
+      canvas.height = high
+      const pen = canvas.getContext("2d")
+      if (!pen) throw new Error("nothing to draw with")
+      pen.fillStyle = paint
+      pen.fillRect(0, 0, wide, high)
+      return canvas.toDataURL("image/jpeg", 1).split(",")[1] ?? ""
+    },
+    [width, height, color] as const,
+  )
+  return Buffer.from(made, "base64")
+}
 
 export function standInPhone(name = "iPhone 17") {
   const folder = mkdtempSync(join(tmpdir(), "nessa-phones-"))

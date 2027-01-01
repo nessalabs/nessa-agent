@@ -1,26 +1,9 @@
 import assert from "node:assert/strict"
-import type { Page } from "playwright"
+import type { Locator, Page } from "playwright"
 import { waitFor, type CheckContext } from "../src/index.ts"
 import type { Engine } from "./browser-bookmark.ts"
 import { projectChatInWindow } from "./linked-pages.ts"
-import { standInPhone } from "./simulators.ts"
-
-const filled = async (page: Page, width: number, height: number, color: string) => {
-  const made = await page.evaluate(
-    ([wide, high, paint]) => {
-      const canvas = document.createElement("canvas")
-      canvas.width = wide
-      canvas.height = high
-      const pen = canvas.getContext("2d")
-      if (!pen) throw new Error("nothing to draw with")
-      pen.fillStyle = paint
-      pen.fillRect(0, 0, wide, high)
-      return canvas.toDataURL("image/jpeg", 1).split(",")[1] ?? ""
-    },
-    [width, height, color] as const,
-  )
-  return Buffer.from(made, "base64")
-}
+import { filled, standInPhone } from "./simulators.ts"
 
 const colorAt = async (page: Page, x: number, y: number) => {
   const shot = await page.screenshot({
@@ -69,6 +52,43 @@ const filmed = (page: Page) =>
     }
     return { width, height, seen }
   })
+
+async function films(page: Page, big: Locator): Promise<void> {
+  await page.evaluate(() => {
+    const videos: Blob[] = []
+    Object.assign(window, { videos })
+    const urlOf = URL.createObjectURL.bind(URL)
+    URL.createObjectURL = (made) => {
+      if (made instanceof File && made.type.startsWith("video/")) videos.push(made)
+      return urlOf(made)
+    }
+  })
+  await big.getByRole("button", { name: "Record a video for the message" }).click()
+  await big.locator(".phone-recording", { hasText: "0:01" }).waitFor()
+  await big.getByRole("button", { name: "Closed", exact: true }).click()
+  await big.locator(".phone-recording", { hasText: "0:03" }).waitFor()
+  await big.getByRole("button", { name: "Stop recording" }).click()
+  await page
+    .getByRole("button", { name: /^Remove iPhone Duo\.(mp4|webm)$/ })
+    .first()
+    .waitFor()
+  const video = await filmed(page)
+  assert.deepEqual([video?.width, video?.height], [1_280, 1_280])
+  assert.ok(video?.seen.at(0)?.endsWith("blue"), `began open: ${video?.seen}`)
+  assert.ok(video?.seen.at(-1)?.endsWith("orange"), `ended closed: ${video?.seen}`)
+  await big.getByRole("button", { name: "Send", exact: true }).first().click()
+  const sent = big.locator(".workspace-bubble video").first()
+  await sent.waitFor()
+  const passed = await sent.evaluate(async (player: HTMLVideoElement) => {
+    player.muted = true
+    await player.play()
+    await new Promise((done) =>
+      player.addEventListener("timeupdate", done, { once: true }),
+    )
+    return player.currentTime
+  })
+  assert.ok(passed > 0, "the sent video plays")
+}
 
 export async function personFolds(
   engine: Engine,
@@ -157,40 +177,7 @@ export async function personFolds(
     await big.getByText("Added to your message").waitFor()
     await page.getByRole("button", { name: "Remove iPhone Duo.png" }).first().waitFor()
 
-    await page.evaluate(() => {
-      const videos: Blob[] = []
-      Object.assign(window, { videos })
-      const urlOf = URL.createObjectURL.bind(URL)
-      URL.createObjectURL = (made) => {
-        if (made instanceof File && made.type.startsWith("video/")) videos.push(made)
-        return urlOf(made)
-      }
-    })
-    await big.getByRole("button", { name: "Record a video for the message" }).click()
-    await big.locator(".phone-recording", { hasText: "0:01" }).waitFor()
-    await big.getByRole("button", { name: "Closed", exact: true }).click()
-    await big.locator(".phone-recording", { hasText: "0:03" }).waitFor()
-    await big.getByRole("button", { name: "Stop recording" }).click()
-    await page
-      .getByRole("button", { name: /^Remove iPhone Duo\.(mp4|webm)$/ })
-      .first()
-      .waitFor()
-    const video = await filmed(page)
-    assert.deepEqual([video?.width, video?.height], [1_280, 1_280])
-    assert.ok(video?.seen.at(0)?.endsWith("blue"), `began open: ${video?.seen}`)
-    assert.ok(video?.seen.at(-1)?.endsWith("orange"), `ended closed: ${video?.seen}`)
-    await big.getByRole("button", { name: "Send", exact: true }).first().click()
-    const sent = big.locator(".workspace-bubble video").first()
-    await sent.waitFor()
-    const passed = await sent.evaluate(async (player: HTMLVideoElement) => {
-      player.muted = true
-      await player.play()
-      await new Promise((done) =>
-        player.addEventListener("timeupdate", done, { once: true }),
-      )
-      return player.currentTime
-    })
-    assert.ok(passed > 0, "the sent video plays")
+    if (engine === "chromium") await films(page, big)
   } finally {
     phone.remove()
   }

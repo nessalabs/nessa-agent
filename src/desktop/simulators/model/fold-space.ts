@@ -15,9 +15,9 @@ import type { PhoneModel } from "./phones"
 
 export const eyeAway = 12.6
 export const thick = 0.062
-export const round = 0.148
+export const round = 0.15
 
-export const spineOut = 0.022
+export const spineOut = 0.028
 const rimOfWidth = 0.035
 const mostTall = 860
 const spineSteps = 6

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { waitFor, type CheckContext } from "../src/index.ts"
 import type { Engine } from "./browser-bookmark.ts"
 import { projectChatInWindow } from "./linked-pages.ts"
-import { standInPhone } from "./simulators.ts"
+import { filled, standInPhone } from "./simulators.ts"
 
 export async function touchComesBack(
   engine: Engine,
@@ -15,6 +15,7 @@ export async function touchComesBack(
     const owner = await people.owner.app()
     const { page } = await people.owner.window(engine, { host: "desktop" })
     await page.setViewportSize({ width: 1280, height: 860 })
+    phone.shows(await filled(page, 402, 874, "#ff8800"))
     await projectChatInWindow(page, owner, world.agent("codex"), "In the app.", abort)
     await page.evaluate(() => {
       const said: string[] = []
@@ -43,10 +44,10 @@ export async function touchComesBack(
     await screen.waitFor()
     assert.ok((await said()).length > 0, "it said that it was starting")
 
-    const begun = () => phone.did().filter(({ type }) => type === "begin").length
+    const taps = () => phone.did().filter(({ type }) => type === "end").length
     await screen.click()
     await waitFor(
-      async () => begun(),
+      async () => taps(),
       (count) => count === 1,
       abort,
       "the first tap to land",
@@ -61,10 +62,10 @@ export async function touchComesBack(
       "the screen to say that touch is coming back",
     )
     await screen.waitFor()
-    assert.equal(begun(), 1, "the refused tap is not sent again")
+    assert.equal(taps(), 1, "the refused tap is not sent again")
     await screen.click()
     await waitFor(
-      async () => begun(),
+      async () => taps(),
       (count) => count === 2,
       abort,
       "a tap to land with nothing pressed in between",

@@ -433,6 +433,10 @@
   outline: none;
 }
 
+.phone-start {
+  pointer-events: auto;
+}
+
 .phone-upon {
   position: absolute;
   top: 50%;
@@ -446,10 +450,6 @@
 
 .phone-upon > :is(.phone-start, .phone-starting) {
   background: none;
-}
-
-.phone-upon > .phone-start {
-  pointer-events: auto;
 }
 
 .phone-start-mark {
