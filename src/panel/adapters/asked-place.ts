@@ -317,16 +317,15 @@ export function askedPlace(
     const kept = [WHY.moved, WHY.on_panel, ...(isResizing ? [] : [WHY.same_size])]
     const whys = (before?.lines ?? []).filter((each) => kept.includes(each))
     missed.set(chat, so)
-    if (isResizing) {
-      const isPictured = before?.isPictured === true
-      const lines = before?.lines ?? []
-      so.blocks.set(id, { isPictured, textSize, lines })
+    const note = (isPictured = before?.isPictured === true) =>
+      so.blocks.set(id, { isPictured, textSize, lines: [...whys, ...written.skipped] })
+    note()
+    if (isResizing)
       await host.resizeText(textSize).catch((error: unknown) => {
         console.warn("Ask: the size of a card's text was not changed", error)
         whys.push(WHY.same_size)
-        so.blocks.set(id, { isPictured, textSize, lines: [...lines, WHY.same_size] })
+        note()
       })
-    }
     const isPointing = written.point !== undefined || written.strokes.length > 0
     const isPictured =
       before?.isPictured === true || (isPointing && (await held.hasPicture))
@@ -340,7 +339,7 @@ export function askedPlace(
       : await card.wrote({ turn, near }, id, line, isOver)
     const why = !hasPicture ? WHY.look_first : how === "shown" ? null : WHY[how]
     if (why && !whys.includes(why)) whys.push(why)
-    so.blocks.set(id, { isPictured, textSize, lines: [...whys, ...written.skipped] })
+    note(isPictured)
   }
 
   function follow(): void {

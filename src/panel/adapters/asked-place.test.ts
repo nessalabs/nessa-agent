@@ -719,12 +719,15 @@ it("[ONSCREEN-048|test|asked-once] a change of the text size is made once, befor
 
   mac.resizeText.mockRejectedValueOnce(new Error("no room"))
   shown.wrote.mockRejectedValueOnce(new Error("no window"))
-  place.wrote("turn", block("turn:1", "text 28\nsay There."))
+  place.wrote("turn", block("turn:1", "text 28\ntext 19\nsay There."))
   await vi.waitFor(() => expect(shown.wrote).toHaveBeenCalledTimes(3))
   expect(mac.resizeText).toHaveBeenLastCalledWith(28)
   await new Promise((done) => setTimeout(done))
   const { missed } = await place.begin(3, "next", held)
-  expect(missed).toEqual(["The size of the words on their cards stayed as it was."])
+  expect(missed).toEqual([
+    "The size of the words on their cards stayed as it was.",
+    "text 19",
+  ])
 })
 
 it("[ONSCREEN-041|test|end-waits-for-the-words] the end of a turn waits for the words that are still on their way", async () => {

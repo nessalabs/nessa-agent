@@ -168,15 +168,18 @@ export default story(
       assert.equal(await panel.getByText("text larger").count(), 0)
 
       const settings = hostWindow.page
+      await settings.bringToFront()
       await openSettings(settings, abort, "Appearance")
       const slider = settings.getByRole("slider", { name: "Text on Nessa’s cards" })
       await slider.waitFor({ timeout: STEP_MS })
       assert.equal(await slider.getAttribute("aria-valuetext"), "Largest")
       await slider.press("Home")
       await settings.getByText("Small", { exact: true }).waitFor({ timeout: STEP_MS })
+      await card.bringToFront()
       await shown(better, 13)
       await card.mouse.move(5, 5)
       const last = "All small again."
+      await panel.bringToFront()
       await writes("and now?", `say ${last}`)
       await shown(last, 13)
       assert.deepEqual(errors, [])

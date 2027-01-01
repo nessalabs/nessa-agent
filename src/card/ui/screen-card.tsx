@@ -94,8 +94,8 @@ function TextSize({
       data-left={isLeft || undefined}
       data-stays={stays !== null || undefined}
       style={stays ? { left: stays.x - corner.x, top: stays.y - corner.y } : {}}
-      onClick={() => {
-        setStays(mouse)
+      onClick={({ detail, clientX, clientY }) => {
+        setStays(detail > 0 ? { x: clientX, y: clientY } : mouse)
         onPress()
       }}
     >
