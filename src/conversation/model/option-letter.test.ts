@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { letterAt, optionLetter, optionNamed } from "./option-letter"
+import { letterAt, optionLetter, optionNamed, shownLetter } from "./option-letter"
 
 it("[PANELASK-017|test|a-letter-for-each-option] gives every option its own letter, and a number past Z", () => {
   const marks = Array.from({ length: 32 }, (_, index) => optionLetter(index))
@@ -27,4 +27,15 @@ it("[PANELASK-017|test|a-label-before-a-letter] a letter that is an option's who
   expect(named([], "a")).toBeUndefined()
   for (const typed of ["C", " c "]) expect(named(["C", "B", "A"], typed)).toBe("C")
   expect(named(["C", "D"], "d")).toBe("D")
+})
+
+it("[PANELASK-017|test|a-letter-only-where-it-picks] an option shows its letter only when that letter picks it", () => {
+  const letters = (...labels: string[]) => {
+    const options = labels.map((label) => ({ label }))
+    return options.map((_, index) => shownLetter(options, index))
+  }
+  expect(letters("Apple", "Banana")).toEqual(["A", "B"])
+  expect(letters("B", "A", "Other")).toEqual([undefined, undefined, "C"])
+  expect(letters("A", "B")).toEqual(["A", "B"])
+  expect(letters(...Array.from({ length: 27 }, () => "x")).at(-1)).toBe("27")
 })

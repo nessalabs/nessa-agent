@@ -16,3 +16,12 @@ export function optionNamed<Option extends { readonly label: string }>(
   const letter = optionLetter(at)
   return options.find(({ label }) => label.trim().toUpperCase() === letter) ?? options[at]
 }
+
+export function shownLetter(
+  options: readonly { readonly label: string }[],
+  index: number,
+): string | undefined {
+  const letter = optionLetter(index)
+  const named = optionNamed(options, letter)
+  return named === undefined || named === options[index] ? letter : undefined
+}
