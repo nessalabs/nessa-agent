@@ -1137,3 +1137,45 @@ it("[SIM-023|test|ready] is not ready any more once the phone refused a step of 
   await expect(key).rejects.toMatchObject({ why: "touchOff" })
   await expect(hands.ready(true)).rejects.toMatchObject({ why: "touchOff" })
 })
+
+it("[SIM-023|test|goes-on] holds no key that was let go or lost, and knows what went with a program", async () => {
+  const key = (type: string, usage: number) => ({ type, usage })
+  const lost = handed()
+  lost.shown.isOff = false
+  await lost.hands.send(keyKind, key("down", 42))
+  const { send } = lost.serveSim
+  lost.serveSim.send = async () => {
+    throw new NotDone("perhapsDone", "the line closed")
+  }
+  await expect(lost.hands.send(keyKind, key("up", 42))).rejects.toThrow()
+  lost.serveSim.send = send
+  lost.shown.isOff = true
+  await lost.hands.send(keyKind, key("down", 4))
+  expect(lost.programs[0]?.said).toEqual(["key down 7 4"])
+
+  const ended = handed()
+  await ended.hands.send(keyKind, key("down", 227))
+  await ended.hands.send(touchKind, touch("begin"))
+  ended.programs[0]?.told.ended()
+  await ended.hands.send(keyKind, key("down", 25))
+  expect(ended.programs[1]?.said).toEqual(["key down 7 227", "key down 7 25"])
+  const lift = ended.hands.send(touchKind, touch("end"))
+  await expect(lift).rejects.toMatchObject({ why: "perhapsDone" })
+  await ended.hands.send(touchKind, touch("end"))
+  expect(ended.programs[1]?.said).toHaveLength(2)
+})
+
+it("[SIM-023|test|goes-on] puts a new finger down though the one before went with serve-sim", async () => {
+  const { hands, shown, programs } = handed()
+  const finger = new Finger({
+    screen: async () => ({ ...shown.screen, orientation: "portrait" }),
+    send: (each) => hands.send(touchKind, each),
+    wait: () => new Promise(() => {}),
+    now: () => 1_000,
+  })
+  shown.isOff = false
+  await finger.step({ touch: "a", step: 0, at: { x: 0.5, y: 0.5 }, lifted: false })
+  shown.isOff = true
+  await finger.step({ touch: "b", step: 0, at: { x: 0.5, y: 0.25 }, lifted: false })
+  expect(programs[0]?.said).toEqual(["down 1 - 0.5 0.25"])
+})

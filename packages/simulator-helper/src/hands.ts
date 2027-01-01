@@ -1,8 +1,9 @@
 import { NotDone } from "./asked"
-import { consumerPage, keyboardPage, type OwnHand } from "./own-hand"
+import { consumerPage, keyboardPage, type OwnHand, type Session } from "./own-hand"
 import { buttonKind, keyKind, touchKind, type Input } from "./wire"
 
 const powerButton = 0x30
+const finger = "finger"
 
 type Sent = { readonly type: string; readonly x: number; readonly y: number } & {
   readonly usage: number
@@ -14,8 +15,7 @@ const isTouchOff = (error: unknown) =>
 
 export class Hands implements Input {
   #isOwn = false
-  #isDown = false
-  readonly #keysDown = new Set<number>()
+  readonly #heldBy = new Map<typeof finger | number, Session | Input>()
 
   constructor(
     private readonly serveSim: Input,
@@ -30,19 +30,30 @@ export class Hands implements Input {
   }
 
   async send(kind: number, message: object): Promise<void> {
-    const { own } = this
+    const { own, serveSim } = this
     const sent = message as Sent
-    if (this.#isOwn && own) return this.#sendOwn(own, kind, sent)
-    try {
-      await this.serveSim.send(kind, message)
-    } catch (error) {
-      if (!own || !isTouchOff(error)) throw error
-      return this.#takeOver(own, kind, sent)
+    const part = kind === touchKind ? finger : kind === keyKind ? sent.usage : undefined
+    const isLift = sent.type === "end" || sent.type === "up"
+    const heldBy = part === undefined ? undefined : this.#heldBy.get(part)
+    if (part !== undefined && isLift) this.#heldBy.delete(part)
+    if (!this.#isOwn || !own) {
+      try {
+        await serveSim.send(kind, message)
+        if (part !== undefined && !isLift) this.#heldBy.set(part, serveSim)
+        return
+      } catch (error) {
+        if (!own || !isTouchOff(error)) throw error
+        await own.ready()
+        this.#isOwn = true
+      }
     }
-    if (kind === touchKind) this.#isDown = sent.type !== "end"
-    if (kind !== keyKind) return
-    if (sent.type === "down") this.#keysDown.add(sent.usage)
-    else this.#keysDown.delete(sent.usage)
+    if (part === undefined) return this.#press(own, kind, sent)
+    if (isLift && heldBy === undefined) return
+    const session = await own.open()
+    if (isLift && heldBy !== session)
+      throw new NotDone("perhapsDone", "The phone let go of this before it was lifted")
+    if (part === finger) return this.#touch(session, sent, heldBy === session)
+    await this.#key(session, sent)
   }
 
   fold(degrees: number): Promise<void> {
@@ -53,25 +64,29 @@ export class Hands implements Input {
     return this.serveSim.tell(kind, message)
   }
 
-  async #takeOver(own: OwnHand, kind: number, sent: Sent): Promise<void> {
-    const isLift =
-      kind === touchKind
-        ? sent.type === "end" && this.#isDown
-        : kind === keyKind && sent.type === "up" && this.#keysDown.has(sent.usage)
-    await own.ready()
-    this.#isOwn = true
-    if (isLift)
-      throw new NotDone("perhapsDone", "Touch was switched off before this was let go")
-    for (const usage of this.#keysDown) await own.key("down", keyboardPage, usage)
-    await this.#sendOwn(own, kind, sent)
+  async #touch(session: Session, sent: Sent, isDown: boolean): Promise<void> {
+    if (sent.type === "end") return session.up(sent)
+    if (isDown && sent.type === "move") return session.move(sent)
+    this.#heldBy.set(finger, session)
+    await session.down(sent)
   }
 
-  async #sendOwn(own: OwnHand, kind: number, sent: Sent): Promise<void> {
-    if (kind === touchKind) return own.touch(sent)
-    if (kind === keyKind) return own.key(sent.type, keyboardPage, sent.usage)
+  async #key(session: Session, { type, usage }: Sent): Promise<void> {
+    if (type === "up") return session.key(type, keyboardPage, usage)
+    for (const [held, by] of this.#heldBy) {
+      if (held === finger || by === session) continue
+      await session.key("down", keyboardPage, held)
+      this.#heldBy.set(held, session)
+    }
+    await session.key(type, keyboardPage, usage)
+    this.#heldBy.set(usage, session)
+  }
+
+  async #press(own: OwnHand, kind: number, sent: Sent): Promise<void> {
     if (kind !== buttonKind || sent.button !== "lock")
       return this.serveSim.send(kind, sent)
-    await own.key("down", consumerPage, powerButton)
-    await own.key("up", consumerPage, powerButton)
+    const session = await own.open()
+    await session.key("down", consumerPage, powerButton)
+    await session.key("up", consumerPage, powerButton)
   }
 }

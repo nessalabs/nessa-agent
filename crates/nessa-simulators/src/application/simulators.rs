@@ -88,6 +88,11 @@ impl Watched {
 }
 
 impl Phone {
+    pub(super) fn is_anew(&self) {
+        self.is_half_repaired.store(false, Ordering::Relaxed);
+        self.has_refused_touch.store(false, Ordering::Relaxed);
+    }
+
     pub(super) async fn turn(&self) -> Result<Taken, SimulatorError> {
         let mut stops = self.stops.subscribe();
         let _turn = unless_stopped(&mut stops, false, self.next()).await?;
@@ -186,7 +191,7 @@ impl Simulators {
                 phone
                     .may_still_start
                     .store(may_still_start, Ordering::Relaxed);
-                phone.is_half_repaired.store(false, Ordering::Relaxed);
+                phone.is_anew();
                 all.ended(change, true, turned).await
             }
             .await;
@@ -210,6 +215,7 @@ impl Simulators {
                 *phone.helper.lock().await = None;
                 let mut before = power_of(&all.apple.read().await?, &id)?;
                 if before == Power::Off {
+                    phone.is_anew();
                     if !phone.may_still_start.load(Ordering::Relaxed) {
                         return Ok(());
                     }
@@ -220,7 +226,7 @@ impl Simulators {
                 let turned = all.apple.turn_off(&id).await;
                 if turned.is_ok() {
                     phone.may_still_start.store(false, Ordering::Relaxed);
-                    phone.is_half_repaired.store(false, Ordering::Relaxed);
+                    phone.is_anew();
                 }
                 all.ended(change, asked_is_kept, turned).await
             }

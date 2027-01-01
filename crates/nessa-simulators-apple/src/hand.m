@@ -116,7 +116,9 @@ static Device *keyboard(void) {
   NSArray *pairs = @[ pair(DesktopPage, Keyboard), pair(ConsumerPage, ConsumerControl) ];
   Device *made = begun(DesktopPage, Keyboard, pairs, @{@"Built-In" : @NO});
   if (made && isSeen(made)) keys = made;
-  else [made.service cancel];
+  if (keys || !made) return keys;
+  made.service.delegate = nil;
+  [made.service cancel];
   return keys;
 }
 

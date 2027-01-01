@@ -20,7 +20,11 @@ impl Simulators {
             let phone = all.phone(&id);
             let mut taken = phone.turn().await?;
             let done = async {
-                all.is_on(&id).await?;
+                let is_on = all.is_on(&id).await;
+                if is_on == Err(SimulatorError::Off) {
+                    phone.is_anew();
+                }
+                is_on?;
                 if !phone.is_half_repaired.load(Ordering::Relaxed) {
                     let is_off = all.apple.touch_is_off(&id).await?;
                     let open = all.answers(&id, &phone, is_off);

@@ -257,6 +257,13 @@ impl World {
         fs::rename(next, path).unwrap();
     }
 
+    fn set_power(&self, state: &str) {
+        self.change(|devices| {
+            devices["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-26-2"][1]["state"] =
+                json!(state);
+        });
+    }
+
     fn done(&self, phone: &str) -> Vec<Value> {
         fs::read_to_string(self.folder.path().join(format!("{phone}.log")))
             .unwrap_or_default()
@@ -1279,6 +1286,22 @@ async fn spec_sim_019_a_stop_cuts_a_repair_and_a_phone_turned_on_anew_needs_none
     world.all.repair(new(), id(ON)).await.unwrap();
     assert_eq!(world.asked(&restarted), 1);
     assert_eq!(world.audit.repairs.lock().unwrap().len(), kept.len());
+}
+
+#[tokio::test]
+async fn spec_sim_019_a_failed_repair_is_forgotten_once_the_phone_was_seen_off() {
+    let world = world();
+    world.shows(json!({ "shadowed": true }));
+    world.change(|devices| devices["kickFails"] = json!(true));
+    world.all.repair(new(), id(ON)).await.unwrap_err();
+    world.shows(json!({}));
+    world.set_power("Shutdown");
+    let off = world.all.repair(new(), id(ON)).await;
+    assert_eq!(off, Err(SimulatorError::Off));
+    world.set_power("Booted");
+    world.all.repair(new(), id(ON)).await.unwrap();
+    let restarted = format!("simctl spawn {ON} launchctl kickstart");
+    assert_eq!(world.asked(&restarted), 1);
 }
 
 #[tokio::test]

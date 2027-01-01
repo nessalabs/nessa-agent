@@ -110,7 +110,7 @@ export class Simulator {
 
   async answer(asked: Asked): Promise<Told | undefined> {
     if (asked.ask === "ready") return this.#ready(asked.isTouchOff)
-    if (asked.ask !== "touch" && asked.ask !== "describe") await this.#finger.lift()
+    if (asked.ask !== "touch" && asked.ask !== "describe") await this.#finger.clear()
     switch (asked.ask) {
       case "describe":
         return this.#describe()
