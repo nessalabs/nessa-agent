@@ -71,6 +71,12 @@ export const TENANT_GLOBALS = {
     METHODS: fixed("ffi::sqlite3_io_methods", "the SQLite file method table"),
     NEXT_VFS: numbers("AtomicU64", "names this process's SQLite file systems apart"),
   },
+  "crates/nessa-keychain/src/quiet/macos.rs": {
+    QUIET: fixed(
+      "Mutex<()>",
+      "holds no data; macOS has one switch per process for keychain dialogs, and only the desktop app calls this",
+    ),
+  },
   "crates/nessa-sync-client/src/hosted/kept.rs": {
     HELD: capacity(
       "Mutex<Option<HashSet<String>>>",

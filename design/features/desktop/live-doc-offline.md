@@ -96,9 +96,11 @@ The numbers themselves are [LIVEDOC-022](../gateway/live-docs.md).
 - **An artifact view of a chat that was never listed stays open.** The chats of a
   gateway that is away aren't listed after a restart. When the view closes is
   [LIBRARY-027](../gateway/artifact-library.md#requirements).
-- **The keychain waits at most two seconds.** A keychain that asks the person
-  something would hold up every document. After that a document opens as if
-  nothing were kept.
+- **The keychain waits at most two seconds, and never asks the person.** A slow
+  keychain would hold up every document. After that a document opens as if
+  nothing were kept. An entry that a build with another signature saved can't be
+  read, so what is kept stays closed until the gateway gives the same key again,
+  which then replaces the entry ([TOUCHID-002](vault-touch-id.md)).
 - **The window asks for the whole text again after a lost connection when it keeps
   a copy.** What the editor lacks is not what the copy lacks.
 - **Only documents that were open here are kept.** The Library's other rows, chats

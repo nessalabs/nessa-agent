@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "no
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
+import { DEVELOPMENT_IDENTITY } from "./development-identity.mjs"
 import { signingArguments, signingIdentity } from "./runtime-signing.mjs"
 
 export const PANEL_BUNDLE = "Nessa Panel.app"
@@ -79,9 +80,12 @@ export function stageApp({
   const identity =
     signingIdentity(environment.APPLE_SIGNING_IDENTITY) ??
     signingIdentity(environment.NESSA_RUNTIME_SIGNING_IDENTITY)
-  run("codesign", signingArguments(bundle, { identity, entitlements, hardened }), {
-    stdio: "inherit",
-  })
+  const development = environment[DEVELOPMENT_IDENTITY]
+  run(
+    "codesign",
+    signingArguments(bundle, { identity, development, entitlements, hardened }),
+    { stdio: "inherit" },
+  )
   process.stdout.write(`→ ${executable} assembled at ${bundle}\n`)
   return bundle
 }
