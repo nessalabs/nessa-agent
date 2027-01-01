@@ -1,0 +1,94 @@
+# Show an investigation as it happens, and prove its answer
+
+## User intent
+
+Saurav, 2026-12-31: an artifact for investigations, where "I know exactly what
+it's doing right now", with an "evidence chain" that goes down to the "actual
+logs", "progressively disclosed". Later the same day, after the page was tried
+on five real failed checks: "Let's build it now".
+
+Sources:
+
+- [#3442](https://github.com/nessalabs/nessa-agent/issues/3442) has the scope and
+  what waits.
+- [Artifact library](../gateway/artifact-library.md) LIBRARY-004 owns the
+  `investigation` kind.
+- [Agent thread tools](../../../docs/design/agent-thread-tools.md) lists the tool.
+
+## What it is made of
+
+An investigation is one JSON file, format `nessa.investigation/1`, kept as an
+artifact with versions like any other. Its parts:
+
+| Part | What it is |
+| --- | --- |
+| Question | What the agent was asked to find out |
+| State | `looking`, `found`, `likely`, `several` or `not_found` |
+| Claim | One sentence, what caused it (other claims), and its evidence |
+| Evidence | `quote` (words copied from somewhere), `absent` (words that are not in a file) or `said` (the agent's own count or working) |
+| Next | One step, and what it touches |
+
+The agent hands in the parts with the tool `show_investigation`. Nessa looks up
+every quote that names a file in the chat's folder, and keeps the line it found
+with the lines around it. The page never says more than the record holds.
+
+## Scope
+
+In: the kind, the tool, the page beside the chat, live updates, "Ask in the
+chat". Out, each with its reason in the issue: a list of subagents (the window
+has no feed of them), many agents on one investigation, running one again,
+sharing by web link, a page on the iPhone, dashboards and tickets as evidence,
+and a second look that Nessa itself checks.
+
+## Who owns what
+
+| Fact or decision | Owner |
+| --- | --- |
+| Whether the claims form a chain, and which state allows what | `nessa-artifacts-core::investigation` |
+| The file's shape, its limits, and joining an update to what was there | `nessa-chat-artifacts::investigation` |
+| Whether a quote is in a file, and on which line | `nessa-artifacts-core::investigation` over the bytes `ChatArtifacts::read_folder_file` reads |
+| Who may write it | Cedar `PublishFile`, as for `publish_file` |
+| Versions, order of writes, repeats | `nessa-artifacts`, as for every artifact |
+| What the window reads and shows | `src/desktop/workspace/model/investigation/` |
+
+## Waits and failures
+
+| What can go wrong | What happens |
+| --- | --- |
+| The turn ended | `lease_ended`, nothing written |
+| A file takes too long to read | `timed_out` after two minutes, nothing written |
+| Four files are being read already | `busy` |
+| A quote is not in its file, or words said to be absent are there | `quote_not_found` or `not_absent`, with the place in the call, nothing written |
+| Two updates of one investigation at once | One after the other in the chat's publish lock; both land |
+| The answer to a call is lost and it is sent again | The first version is answered |
+| 200 versions | `version_cap` |
+| The window cannot read the file | One line that says so; the chat and the rest of the window go on |
+
+## Requirements
+
+- **INVESTIGATE-001**: What an agent hands in is checked whole before anything is written: ids differ, a cause is another claim that exists and no claim causes itself through others, every claim has evidence, `found`, `likely` and `several` have an answer and `looking` and `not_found` have none, a fix that was tried and did not hold is never `found`, links are http or https, and every list and text keeps to its limit. A refusal names the rule and the place, and writes nothing.
+  Required scenarios: every-rule-is-refused-by-name, every-state-with-every-answer-and-try, every-graph-of-three-claims, nothing-is-written
+- **INVESTIGATE-002**: A quote that names a file is looked up by Nessa in the chat's folder and kept with its line number, how many lines have it, and the lines around it; words said to be absent are looked for in the whole file. What is not so is refused. An agent cannot say by itself that Nessa looked something up.
+  Required scenarios: quote-is-kept-with-its-place, quote-that-is-not-there-is-refused, absent-words-that-are-there-are-refused, a-file-outside-the-folder-is-refused, an-agent-cannot-mark-its-own-evidence
+- **INVESTIGATE-003**: An update changes the parts it gives and leaves the rest, with evidence kept as it was found even when the file has gone. Updates sent at once all land, a call sent again answers its first version, a second investigation never lands on the first one's name, and an agent can read back what it wrote.
+  Required scenarios: an-update-keeps-the-rest, evidence-outlives-its-file, updates-at-once-all-land, a-repeat-answers-the-first-version, a-taken-name-is-refused, an-agent-reads-it-back
+- **INVESTIGATE-004**: Only `show_investigation` makes this kind. A file named `*.investigation.json` that is published is plain data, and an app cannot save one.
+  Required scenarios: a-published-file-is-plain-data, an-app-cannot-save-one
+- **INVESTIGATE-005**: The window reads the file as untrusted: one that is not the format, or is past the limits, shows one line instead of a page, and what the gateway writes is what the window reads.
+  Required scenarios: what-the-gateway-writes-is-read, broken-files-are-refused
+- **INVESTIGATE-006**: The page says only what the record holds: whether the answer was tried, which links in the chain are guesses, which words Nessa found itself and which the agent copied or worked out, and that nobody tried to prove it wrong when nobody did.
+  Required scenarios: words-for-every-state, chain-from-what-was-seen-to-its-causes
+- **INVESTIGATE-007**: An investigation opens from its card in the chat, follows new versions without a press and keeps opened lines open, and a line opens to the words in the log.
+  Required scenarios: an-agent-investigates-while-a-person-watches
+- **INVESTIGATE-008**: "Ask in the chat" writes the next step in the composer beside the page and sends nothing. Words already in the composer stay.
+  Required scenarios: the-next-step-joins-the-words-in-the-composer
+- **INVESTIGATE-009**: Pointing at a run in the history says what happened in words that float over the page; nothing on the page moves. Saurav, 2026-12-31, on the prototype, where the words wrapped and pushed the runs away from the pointer: "thers flickering going on".
+  Required scenarios: pointing-at-a-run-moves-nothing
+
+## Plan
+
+- [ ] `core` Chain, states and looking up words, with no I/O.
+- [ ] `tool` The file, its limits, updates, and `show_investigation`.
+- [ ] `kind` The library kind, its name, icon and words.
+- [ ] `view` Reader, page, gallery states and a sample.
+- [ ] `eval` The story of a person watching.

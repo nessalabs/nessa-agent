@@ -2003,3 +2003,7 @@ mod show_view_tests;
 #[cfg(unix)]
 #[path = "show_timer.rs"]
 mod show_timer_tests;
+
+#[cfg(unix)]
+#[path = "investigation.rs"]
+mod investigation_tests;

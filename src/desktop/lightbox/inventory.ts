@@ -59,6 +59,17 @@ export const inventory: Inventory = {
     "Traced a number",
     "Showed it full size",
   ],
+  "Artifacts/Investigation": [
+    "Found",
+    "Opened to the log",
+    "Everything open",
+    "Started",
+    "Looking",
+    "Likely",
+    "Not found",
+    "Unreadable",
+    "Keeps a line open",
+  ],
   "Window/A part stopped working": ["Crashed", "Crashed over window", "Did not load"],
   "Window/Layouts": workspaceLayouts.map((layout) => layout.label),
   "Window/On a failing gateway": [

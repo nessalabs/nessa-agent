@@ -340,6 +340,9 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
             "read_artifact" => {
                 parse::<super::super::artifact_tools::ReadArtifact>(arguments).map(|_| ())
             }
+            "show_investigation" => {
+                super::super::investigation_tool::checked(arguments).map(|_| ())
+            }
             "list_artifacts" => {
                 parse::<super::super::artifact_tools::ListArtifacts>(arguments).map(|_| ())
             }
@@ -390,7 +393,7 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
                 let part = json!({"name": "a", "kind": "box", "color": "ink", "points": points});
                 json!({"parts": [part], "steps": [{}]})
             }
-            "viewId" => json!("0123456789abcdef0123456789abcdef"),
+            "viewId" | "artifactId" => json!("0123456789abcdef0123456789abcdef"),
             "trips" => json!({
                 "title": "a",
                 "rows": [{"line": "2", "color": "#ee352e", "text": "a"}],
@@ -874,6 +877,7 @@ fn tool_schemas_and_parsing_expose_no_source_authority_or_permission_bypass() {
             "edit_artifact",
             "list_artifact_comments",
             "reply_to_artifact_comment",
+            "show_investigation",
             "publish_page",
             "whoami",
             "read_transcript",

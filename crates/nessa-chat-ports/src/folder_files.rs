@@ -62,6 +62,8 @@ pub trait FolderFiles: Send + Sync {
 
 pub const MARKDOWN_MEDIA_TYPE: &str = "text/markdown";
 const DASHBOARD: &str = "application/vnd.nessa.dashboard+json";
+pub const INVESTIGATION_MEDIA_TYPE: &str = "application/vnd.nessa.investigation+json";
+pub const INVESTIGATION_SUFFIX: &str = ".investigation.json";
 const DASHBOARD_SUFFIX: &str = ".dashboard.json";
 const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -72,6 +74,7 @@ pub enum ArtifactKind {
     Document,
     Page,
     Dashboard,
+    Investigation,
     Text,
     Word,
     Spreadsheet,
@@ -87,10 +90,11 @@ pub enum ArtifactKind {
 }
 
 impl ArtifactKind {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Document,
         Self::Page,
         Self::Dashboard,
+        Self::Investigation,
         Self::Text,
         Self::Word,
         Self::Spreadsheet,
@@ -110,6 +114,7 @@ impl ArtifactKind {
             Self::Document => "document",
             Self::Page => "page",
             Self::Dashboard => "dashboard",
+            Self::Investigation => "investigation",
             Self::Text => "text",
             Self::Word => "word",
             Self::Spreadsheet => "spreadsheet",
@@ -126,7 +131,10 @@ impl ArtifactKind {
     }
 
     pub fn shows_in_chat(self) -> bool {
-        matches!(self, Self::Document | Self::Page | Self::Dashboard)
+        matches!(
+            self,
+            Self::Document | Self::Page | Self::Dashboard | Self::Investigation
+        )
     }
 
     pub fn media_types(self) -> &'static [&'static str] {
@@ -134,6 +142,7 @@ impl ArtifactKind {
             Self::Document => &[MARKDOWN_MEDIA_TYPE],
             Self::Page => &["text/html", "application/xhtml+xml"],
             Self::Dashboard => &[DASHBOARD],
+            Self::Investigation => &[INVESTIGATION_MEDIA_TYPE],
             Self::Text => &["text/plain"],
             Self::Word => &[DOCX],
             Self::Spreadsheet => &["text/csv", XLSX],
@@ -207,4 +216,29 @@ pub fn media_type_for(name: &str) -> MediaType {
     MediaType::parse(declared).unwrap_or_else(|_| {
         MediaType::parse("application/octet-stream").expect("a well-formed media type")
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::AppArtifactSave;
+    use nessa_auth_core::PrincipalId;
+    use nessa_types::app_identity::ExtensionAppId;
+
+    #[test]
+    fn spec_investigate_004_an_app_cannot_save_one() {
+        let save = |media_type: &str| {
+            AppArtifactSave {
+                app: ExtensionAppId::new("app").unwrap(),
+                person: PrincipalId::new("person").unwrap(),
+                name: format!("Why{INVESTIGATION_SUFFIX}"),
+                media_type: media_type.to_owned(),
+                content: b"{}".to_vec(),
+            }
+            .checked()
+            .is_ok()
+        };
+        assert!(save("text/plain"));
+        assert!(!save(INVESTIGATION_MEDIA_TYPE));
+    }
 }

@@ -19,6 +19,7 @@ pub fn kind_told(kind: Kind) -> ArtifactKind {
         Kind::Document => ArtifactKind::Document,
         Kind::Page => ArtifactKind::Page,
         Kind::Dashboard => ArtifactKind::Dashboard,
+        Kind::Investigation => ArtifactKind::Investigation,
         Kind::Text => ArtifactKind::Text,
         Kind::Word => ArtifactKind::Word,
         Kind::Spreadsheet => ArtifactKind::Spreadsheet,

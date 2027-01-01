@@ -388,11 +388,7 @@ impl ChatArtifacts {
                 return self.published_before(written).await;
             }
         }
-        let _room = self
-            .inner
-            .publishes
-            .try_acquire()
-            .map_err(|_| PublishFileError::Busy)?;
+        let _room = self.reading_room().ok_or(PublishFileError::Busy)?;
         let file = files
             .open(&folder, path)
             .await

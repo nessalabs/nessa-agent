@@ -54,6 +54,11 @@ export const fileKinds: Readonly<
     lift: 0.04,
     ink: line("M7.2 15.2v-2.4M10 15.2V9.4M12.8 15.2v-4", 1.8),
   },
+  investigation: {
+    hue: 190,
+    chroma: 0.12,
+    ink: line("M9.3 14a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2ZM11.3 13.4l2 2", 1.6),
+  },
   text: { hue: 260, chroma: 0.02, ink: line("M7.2 9.5h5.6M10 9.5v5.7", 1.6) },
   word: {
     hue: 262,

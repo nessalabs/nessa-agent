@@ -105,6 +105,8 @@ import { ArtifactMerge } from "./artifact-merge-view"
 import { appWriterNote } from "../../model/artifact-writer"
 import { HtmlPage } from "./html-page"
 import { DashboardArtifact } from "./dashboard/dashboard-artifact"
+import { InvestigationArtifact } from "./investigation/investigation-artifact"
+import { useAskInChat } from "./investigation/use-ask-in-chat"
 import {
   useArtifact,
   useArtifactDraft,
@@ -272,6 +274,7 @@ export function ArtifactDocument({
   const isListed = useWorkspaceSelector(
     (state) => sessionId !== undefined && selectSession(state, sessionId) !== undefined,
   )
+  const askInChat = useAskInChat(sessionId)
   const { sessionId: madeIn } = key
   const chatTitle = useWorkspaceSelector(
     (state) => (madeIn ? selectSession(state, madeIn) : undefined)?.title,
@@ -875,6 +878,12 @@ export function ArtifactDocument({
           mayOpenTrace={railShown ? releaseRail : undefined}
           editedBy={chatTitle}
         />
+      ) : kind === "investigation" ? (
+        <InvestigationArtifact
+          text={shownText}
+          onOpenLink={openLink}
+          onAsk={isListed ? askInChat : undefined}
+        />
       ) : kind === "page" ? (
         <HtmlPage
           key={heldVersion?.digest}
@@ -936,6 +945,7 @@ const copyLabels: Readonly<Record<ArtifactKind, string>> = {
   document: "Copy as Markdown",
   page: "Copy HTML",
   dashboard: "Copy JSON",
+  investigation: "Copy JSON",
   file: "Copy text",
 }
 

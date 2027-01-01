@@ -1,0 +1,74 @@
+{
+  "format": "nessa.investigation/1",
+  "question": "Why do three checks fail on main?",
+  "state": "found",
+  "answer": "The made-up projects lack a field that is now required",
+  "summary": "A change made the field required. The tests were never given it.",
+  "since": "Dec 31, 06:36",
+  "history": {
+    "title": "On main, newest on the right",
+    "rows": [
+      {
+        "name": "PROJPLACE-001",
+        "cells": [
+          { "went": "none", "label": "Dec 30, 21:27: could not start" },
+          { "went": "ok", "label": "Dec 31, 04:30: passed", "url": "https://example.com/runs/1" },
+          { "went": "bad", "label": "Dec 31, 06:36: failed" }
+        ]
+      }
+    ]
+  },
+  "claims": [
+    {
+      "id": "c1",
+      "say": "All three checks fail since 06:36.",
+      "becauseOf": ["c2"],
+      "tie": "tested",
+      "tieNote": "With the field added they pass.",
+      "evidence": [
+        {
+          "kind": "quote",
+          "text": "missing ownBranches",
+          "path": "logs/run.log",
+          "url": "https://example.com/runs/2",
+          "shows": "The list of projects was refused.",
+          "lookedUp": {
+            "lines": 5,
+            "found": {
+              "line": 3,
+              "times": 1,
+              "before": ["start", "open"],
+              "hit": "items[0]: missing ownBranches",
+              "after": ["close", "end"]
+            }
+          }
+        },
+        { "kind": "said", "text": "9 of 14 runs failed" }
+      ]
+    },
+    {
+      "id": "c2",
+      "say": "The tests never give the field.",
+      "evidence": [
+        {
+          "kind": "absent",
+          "text": "ownBranches",
+          "path": "tests/projects.ts",
+          "lookedUp": { "lines": 40 }
+        }
+      ]
+    }
+  ],
+  "ruledOut": [{ "say": "A slow machine", "why": "They fail on every machine." }],
+  "ideas": [{ "say": "Other checks may lack it too", "wouldSettle": "Search all of them." }],
+  "notSeen": [{ "what": "The saved pictures", "why": "not_kept", "matters": "They could show the page." }],
+  "looseEnds": ["One run failed a minute earlier."],
+  "next": { "do": "Add the field to the made-up projects.", "touches": "tests" },
+  "tried": { "say": "With the field added, all three pass.", "held": true },
+  "secondLook": {
+    "corrections": [
+      { "before": "Two checks fail.", "why": "A third one fails too.", "claim": "c1" }
+    ]
+  },
+  "improve": [{ "say": "Name the missing field in the first line.", "helps": "everywhere" }]
+}

@@ -1,0 +1,250 @@
+use super::*;
+use serde_json::{json, Value};
+
+const WHOLE: &str = include_str!("../fixtures/investigation.json");
+
+fn given(value: Value) -> Given {
+    serde_json::from_value(value).unwrap()
+}
+
+fn started() -> Investigation {
+    Investigation::asked("Why?".into())
+}
+
+fn claim(id: &str, because_of: &[&str]) -> Value {
+    json!({
+        "id": id,
+        "say": "It fails.",
+        "becauseOf": because_of,
+        "evidence": [{"kind": "said", "text": "counted"}],
+    })
+}
+
+fn refusal(before: Investigation, update: Value) -> Option<(&'static str, String)> {
+    before
+        .with(given(update), None)
+        .err()
+        .map(|broken| (broken.code, broken.at))
+}
+
+#[test]
+fn spec_investigate_001_every_rule_is_refused_by_name() {
+    let evidence = |evidence: Value| json!({"claims": [{"id": "a", "say": "It fails.", "evidence": [evidence]}]});
+    let long = |most: usize| "x".repeat(most + 1);
+    let many: Vec<Value> = (0..=MAX_CLAIMS)
+        .map(|at| claim(&format!("c{at}"), &[]))
+        .collect();
+    let cells = vec![json!({"went": "ok", "label": "a"}); MAX_CELLS + 1];
+    let cases = [
+        (json!({"question": " "}), "empty_text", "question"),
+        (json!({"question": "a\nb"}), "one_line_only", "question"),
+        (json!({"now": long(MAX_LINE)}), "text_too_long", "now"),
+        (
+            json!({"summary": long(MAX_TEXT)}),
+            "text_too_long",
+            "summary",
+        ),
+        (json!({"since": long(MAX_LABEL)}), "text_too_long", "since"),
+        (json!({"claims": many}), "too_many", "claims"),
+        (
+            json!({"claims": [claim("a", &[]), claim("a", &[])]}),
+            "claim_twice",
+            "claims.a",
+        ),
+        (
+            json!({"claims": [claim("a", &["b"])]}),
+            "unknown_claim",
+            "claims.a.becauseOf.b",
+        ),
+        (
+            json!({"claims": [claim("a", &["a"])]}),
+            "claim_causes_itself",
+            "claims.a.becauseOf",
+        ),
+        (
+            json!({"claims": [claim("a", &["b"]), claim("b", &["a"])]}),
+            "claim_causes_itself",
+            "claims.a.becauseOf",
+        ),
+        (
+            json!({"claims": [{"id": "a", "say": "It fails.", "evidence": []}]}),
+            "evidence_needed",
+            "claims.a.evidence",
+        ),
+        (
+            json!({"dropClaims": ["a"]}),
+            "unknown_claim",
+            "dropClaims.a",
+        ),
+        (
+            evidence(json!({"kind": "absent", "text": "a"})),
+            "path_needed",
+            "claims.a.evidence.0.path",
+        ),
+        (
+            evidence(json!({"kind": "said", "text": "a", "path": "b"})),
+            "path_only_for_quotes",
+            "claims.a.evidence.0.path",
+        ),
+        (
+            evidence(json!({"kind": "quote", "text": long(MAX_QUOTE)})),
+            "text_too_long",
+            "claims.a.evidence.0.text",
+        ),
+        (
+            evidence(json!({"kind": "said", "text": "a", "url": "javascript:alert(1)"})),
+            "web_links_only",
+            "claims.a.evidence.0.url",
+        ),
+        (
+            evidence(json!({"kind": "said", "text": "a", "url": "https://a b"})),
+            "web_links_only",
+            "claims.a.evidence.0.url",
+        ),
+        (
+            json!({"history": {"title": "a", "rows": []}}),
+            "empty_list",
+            "history.rows",
+        ),
+        (
+            json!({"history": {"title": "a", "rows": [{"name": "a", "cells": cells}]}}),
+            "too_many",
+            "history.rows.0.cells",
+        ),
+        (
+            json!({"ideas": [{"say": "a", "evidence": [{"kind": "said", "text": ""}]}]}),
+            "empty_text",
+            "ideas.0.evidence.0.text",
+        ),
+        (
+            json!({"ruledOut": [{"say": "a", "why": ""}]}),
+            "empty_text",
+            "ruledOut.0.why",
+        ),
+        (
+            json!({"secondLook": {"corrections": [{"before": "a", "why": "b", "claim": "z"}]}}),
+            "unknown_claim",
+            "secondLook.corrections.0.claim",
+        ),
+        (json!({"state": "found"}), "answer_needed", "answer"),
+        (json!({"answer": "It."}), "answer_too_soon", "answer"),
+        (
+            json!({"state": "not_found", "answer": "It."}),
+            "answer_too_soon",
+            "answer",
+        ),
+        (
+            json!({"state": "likely", "answer": "It."}),
+            "claim_needed",
+            "claims",
+        ),
+        (
+            json!({"state": "likely", "now": "a"}),
+            "now_only_while_looking",
+            "now",
+        ),
+        (
+            json!({
+                "state": "found",
+                "answer": "It.",
+                "claims": [claim("a", &[])],
+                "tried": {"say": "It still fails.", "held": false},
+            }),
+            "tried_and_did_not_hold",
+            "state",
+        ),
+    ];
+    let wrong: Vec<String> = cases
+        .into_iter()
+        .filter_map(|(update, code, at)| {
+            let told = refusal(started(), update.clone());
+            (told != Some((code, at.to_owned()))).then(|| format!("{update}: {told:?}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn what_is_kept_is_read_back_as_it_was() {
+    let read = Investigation::read(WHOLE.as_bytes()).unwrap();
+    let whole: Value = serde_json::from_str(WHOLE).unwrap();
+    assert_eq!(serde_json::to_value(&read).unwrap(), whole);
+    assert_eq!(read.clone().with(Given::default(), None), Ok(read));
+    let other = WHOLE.replace("investigation/1", "investigation/2");
+    assert_eq!(Investigation::read(other.as_bytes()), None);
+}
+
+#[test]
+fn spec_investigate_002_an_agent_cannot_mark_its_own_evidence() {
+    let told = serde_json::from_value::<Given>(json!({"claims": [{
+        "id": "a",
+        "say": "It fails.",
+        "evidence": [{"kind": "quote", "text": "a", "path": "b", "lookedUp": {"lines": 1}}],
+    }]}));
+    assert!(told.is_err());
+    assert!(serde_json::from_value::<Given>(json!({"format": INVESTIGATION_FORMAT})).is_err());
+}
+
+#[test]
+fn spec_investigate_003_an_update_keeps_the_rest() {
+    let before = Investigation::read(WHOLE.as_bytes()).unwrap();
+    let after = before
+        .clone()
+        .with(given(json!({"looseEnds": []})), None)
+        .unwrap();
+    assert_eq!(
+        after,
+        Investigation {
+            loose_ends: Vec::new(),
+            ..before.clone()
+        }
+    );
+    let changed = before
+        .clone()
+        .with(given(json!({"claims": [claim("c2", &[])]})), None)
+        .unwrap();
+    assert_eq!(changed.claims[0], before.claims[0]);
+    assert_eq!(changed.claims[1].say, "It fails.");
+}
+
+#[test]
+fn spec_investigate_003_evidence_outlives_its_file() {
+    let before = Investigation::read(WHOLE.as_bytes()).unwrap();
+    let again = |path: &str, text: &str| {
+        let update = json!({"claims": [{
+            "id": "c1",
+            "say": "All of them fail.",
+            "evidence": [{"kind": "quote", "text": text, "path": path}],
+        }]});
+        let folder = Path::new("/work");
+        let after = before.clone().with(given(update), Some(folder)).unwrap();
+        after.claims[0].evidence[0].clone()
+    };
+    for path in ["logs/run.log", "./logs/run.log", "/work/logs/run.log"] {
+        let kept = again(path, "missing ownBranches");
+        assert_eq!(kept.looked_up, before.claims[0].evidence[0].looked_up);
+        assert!(!kept.is_waiting(), "{path}");
+    }
+    assert!(again("logs/other.log", "missing ownBranches").is_waiting());
+    assert!(again("logs/run.log", "missing").is_waiting());
+}
+
+#[test]
+fn a_new_answer_has_not_been_tried_or_looked_at_again() {
+    let before = Investigation::read(WHOLE.as_bytes()).unwrap();
+    let same = before.answer.clone().unwrap();
+    let kept = before
+        .clone()
+        .with(given(json!({"answer": same})), None)
+        .unwrap();
+    assert_eq!(kept, before);
+    let other = before
+        .clone()
+        .with(given(json!({"answer": "Something else"})), None)
+        .unwrap();
+    assert_eq!((other.tried, other.second_look), (None, None));
+    let looking = before
+        .with(given(json!({"state": "looking", "now": "the code"})), None)
+        .unwrap();
+    assert_eq!((looking.answer, looking.tried), (None, None));
+}

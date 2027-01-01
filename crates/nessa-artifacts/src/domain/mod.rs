@@ -13,6 +13,7 @@ pub use comments::{
 };
 pub use file_name::FoldedName;
 pub use first_line::{first_line_shows, shown_title, FirstLine, Opening};
+pub use nessa_artifacts_core::investigation;
 pub(crate) use nessa_artifacts_core::WriteAsk;
 pub use nessa_artifacts_core::{
     Refusal, RoomLeft, WholeWriter, MAX_ARTIFACT_BYTES, MAX_CHAT_BYTES, MAX_CHAT_LINKS,
