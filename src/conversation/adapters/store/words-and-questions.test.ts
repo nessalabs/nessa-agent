@@ -101,7 +101,6 @@ async function fixture(
 ) {
   const calls: string[] = []
   const modes: string[] = []
-  const given: (readonly [string, string | undefined])[] = []
   const settle = async (id: string) => {
     calls.push(id)
     await gates[id]
@@ -114,12 +113,10 @@ async function fixture(
       conversation: {
         ...echo,
         create: async (sessionId: string) => ({ sessionId }),
-        answer: async (target, optionId) => {
-          given.push([target.permissionId, optionId])
+        answer: async (target) => {
           await settle(target.permissionId)
         },
         cancel: async (target) => {
-          given.push([target.permissionId, undefined])
           await settle(target.permissionId)
         },
         submit: vi.fn(async (prepared) => {
@@ -142,7 +139,7 @@ async function fixture(
     if (!more.besideDraft) store.dispatch(setDraft({ draft: textContent(words) }))
     return store.dispatch(sendDraft({ id: "c0", content: textContent(words), ...more }))
   }
-  return { store, calls, modes, given, chat, send }
+  return { store, calls, modes, chat, send }
 }
 
 const answering = { besideDraft: true, answersAsk: "f".repeat(32) } as const
