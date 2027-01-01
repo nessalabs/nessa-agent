@@ -62,7 +62,7 @@ Sources, each quoted where a rule below rests on it:
   on the same world, in a project with one new chat.
 - [x] `eval` Stories `verification/eval/desktop/stories/smallest-window-holds-*.ts`
   open the coherence screens in `screens/small-window.mjs` and press-test them.
-- [x] `test` `src/desktop/styles.test.ts` refuses a class two features both style,
+- [x] `test` `src/desktop/styles.test.ts` refuses a bare class two features both style,
   since a view's sheet stays once it has loaded.
 
 ## Verification

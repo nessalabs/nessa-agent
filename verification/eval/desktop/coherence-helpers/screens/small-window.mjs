@@ -26,39 +26,68 @@ function shrunk(name, { then, sources = [], check }) {
   }
 }
 
-const reachable = (page, scope) =>
-  page.evaluate((within) => {
-    const buttons = [...document.querySelectorAll(within)]
-      .flatMap((part) => [...part.querySelectorAll("button, input")])
-      .filter((each) =>
-        each.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
-      )
-      .filter((each) => !each.closest(":disabled, [inert], [aria-hidden=true]"))
-    if (buttons.length === 0) return [`${within} has nothing to press`]
-    return buttons.flatMap((button) => {
-      const { left, right, top, bottom } = button.getBoundingClientRect()
-      const label = button.ariaLabel ?? button.textContent.trim()
-      const control = button.closest("label") ?? button
-      return [left + 6, right - 6].some(
-        (x) => !control.contains(document.elementFromPoint(x, (top + bottom) / 2)),
-      )
-        ? [`"${label}" is cut off or covered at ${Math.round(left)}–${Math.round(right)}`]
-        : []
-    })
-  }, scope)
+const reachable = (page, ...parts) =>
+  page.evaluate(
+    (selectors) =>
+      selectors.flatMap((selector) => {
+        const controls = [...document.querySelectorAll(selector)]
+          .flatMap((part) => [...part.querySelectorAll("button, input")])
+          .filter(
+            (each) =>
+              each.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+              !each.closest(":disabled, [inert], [aria-hidden=true]"),
+          )
+        if (controls.length === 0) return [`${selector} has nothing to press`]
+        return controls.flatMap((each) => {
+          const { left, right, top, bottom } = each.getBoundingClientRect()
+          const control = each.closest("label") ?? each
+          return [left + 6, right - 6].some(
+            (x) => !control.contains(document.elementFromPoint(x, (top + bottom) / 2)),
+          )
+            ? [
+                `"${each.ariaLabel ?? each.textContent.trim()}" is cut off or covered ` +
+                  `at ${Math.round(left)}–${Math.round(right)}`,
+              ]
+            : []
+        })
+      }),
+    parts,
+  )
 
 const apart = (page, one, other) =>
   page.evaluate(
     ([first, second]) => {
+      const shown = (box, from) => {
+        let { left, right } = box
+        for (let each = from; each; each = each.parentElement) {
+          if (getComputedStyle(each).overflowX === "visible") continue
+          const edge = each.getBoundingClientRect()
+          left = Math.max(left, edge.left)
+          right = Math.min(right, edge.right)
+        }
+        return { left, right, top: box.top, bottom: box.bottom }
+      }
       const drawn = (selector) =>
         [...document.querySelectorAll(selector)]
           .filter((each) => each.checkVisibility())
           .flatMap((each) => {
-            const range = document.createRange()
-            range.selectNodeContents(each)
-            return [...range.getClientRects()]
+            const parts = []
+            const nodes = document.createTreeWalker(each, NodeFilter.SHOW_ALL)
+            while (nodes.nextNode()) {
+              const node = nodes.currentNode
+              const isText = node.nodeType === Node.TEXT_NODE
+              if (!isText && !["svg", "IMG"].includes(node.nodeName)) continue
+              const range = document.createRange()
+              range.selectNode(node)
+              parts.push(
+                ...[...range.getClientRects()].map((box) =>
+                  shown(box, node.parentElement),
+                ),
+              )
+            }
+            return parts
           })
-          .filter((box) => box.width > 0 && box.height > 0)
+          .filter((box) => box.right > box.left && box.bottom > box.top)
       const [firsts, seconds] = [drawn(first), drawn(second)]
       if (firsts.length === 0 || seconds.length === 0)
         return [`${first} or ${second} is not drawn`]
@@ -103,13 +132,15 @@ export const screens = [
       apart(page, ".decisions-detail-meta", '[data-slot="focus-view-actions"] button'),
   }),
   shrunk("decisions-preview-held", {
-    check: (page) => reachable(page, ".decision-pill-dock, .decisions-view-bar"),
+    check: (page) => reachable(page, ".decision-pill-dock", ".decisions-view-bar"),
   }),
   shrunk("decisions-preview-transcript", {
     check: async (page) => [
       ...(await reachable(
         page,
-        ".decision-pill-dock, .decisions-view-bar, .decisions-transcript",
+        ".decision-pill-dock",
+        ".decisions-view-bar",
+        ".decisions-transcript",
       )),
       ...(await apart(page, ".decisions-view-crumb", ".decisions-view-step")),
     ],
@@ -121,7 +152,8 @@ export const screens = [
     check: (page) =>
       reachable(
         page,
-        '[data-slot="changes-view-toolbar"], [data-slot="focus-view-actions"]',
+        '[data-slot="changes-view-toolbar"]',
+        '[data-slot="focus-view-actions"]',
       ),
   }),
   {

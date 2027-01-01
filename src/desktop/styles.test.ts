@@ -829,7 +829,7 @@ it("draws every cover opaque from its first frame: nothing on the cover itself f
   expect(broken).toEqual([])
 })
 
-it("keeps every class styled by one feature, since a lazy sheet stays once it has loaded", () => {
+it("lets no two features style the same bare class, since a lazy sheet stays once it has loaded", () => {
   const root = fileURLToPath(new URL("..", import.meta.url))
   const sheets = (dir: string): string[] =>
     readdirSync(dir).flatMap((name) => {
