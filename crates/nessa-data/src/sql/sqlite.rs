@@ -3,7 +3,7 @@ use super::{
     Access, Body, Dialect, Engine, Epoch, Row, SqlError, SqlSchema, ToSql, Tx,
 };
 use crate::local::rusqlite::{self, types::Value as SqliteValue, Connection, TransactionBehavior};
-use crate::local::OpenError;
+use crate::local::{start_sqlite, OpenError};
 use nessa_deployment::Fenced;
 use std::{
     io,
@@ -68,6 +68,7 @@ impl SqliteReader {
             }
             Err(error) => return Err(SqlError::Unavailable(error.to_string())),
         };
+        start_sqlite();
         let connection = Connection::open_with_flags(
             &path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
@@ -162,6 +163,7 @@ pub(crate) fn stored_fence(path: &Path) -> Result<u64, SqlError> {
         return Ok(0);
     }
     let read = || -> rusqlite::Result<Option<u64>> {
+        start_sqlite();
         let connection =
             Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         fence_in(&connection)

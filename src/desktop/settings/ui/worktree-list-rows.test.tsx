@@ -17,6 +17,7 @@ import { WorktreeListRows } from "./worktree-list-rows"
 const one = (chat: string, project: string, stands: Worktree["stands"]): Worktree => ({
   sessionId: chat,
   project,
+  branch: `nessa/${chat}`,
   folder: `/own/${chat}`,
   stands,
   ...(stands === "removed" ? { removedAtMs: Date.UTC(2026, 11, 30, 12) } : {}),

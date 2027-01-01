@@ -16,6 +16,7 @@ import {
 import { setupNames } from "../model/worktree-setups"
 import type { EnvironmentGateways } from "./environments-provider"
 import { ItemRow, RowAction, SettingGroup } from "./settings-controls"
+import type { WorktreeSettingsGateway } from "../adapters/worktree-settings-gateway"
 import { useEnvironmentLists, type ListHere } from "./use-environment-lists"
 
 const readWorktrees = (gateways: EnvironmentGateways) =>
@@ -42,18 +43,23 @@ export function WorktreeListRows({ asOf }: { asOf?: number }) {
   )
 }
 
-function useContents(here: ListHere<Worktrees>, list: Worktrees) {
+export interface WorktreesSource {
+  readonly gateway: WorktreeSettingsGateway
+  readAgain(): Promise<void>
+}
+
+export function useContents(from: WorktreeSettingsGateway, list: Worktrees): Contents {
   const [contents, setContents] = useState<Contents>(new Map())
-  const gateway = useRef(here.gateways)
+  const gateway = useRef(from)
   useEffect(() => {
-    gateway.current = here.gateways
+    gateway.current = from
   })
   useEffect(() => {
     let isOver = false
     const readAll = async () => {
       for (const { sessionId, stands } of list.all) {
         if (stands === "removed") continue
-        const next = await gateway.current.worktreeSettings
+        const next = await gateway.current
           .contents(sessionId)
           .catch(() => "unread" as const)
         if (isOver) return
@@ -109,7 +115,11 @@ function ReadyRows({
   list: Worktrees
   place: string | undefined
 }) {
-  const contents = useContents(here, list)
+  const source = {
+    gateway: here.gateways.worktreeSettings,
+    readAgain: here.readAgain,
+  }
+  const contents = useContents(source.gateway, list)
   const [areAllShown, setAllShown] = useState(false)
   const [movedChat, setMovedChat] = useState<string>()
   const { used, kept, removed, areMoreRemoved } = useMemo(
@@ -133,7 +143,7 @@ function ReadyRows({
       {kept.map((one) => (
         <KeptRow
           key={one.sessionId}
-          here={here}
+          source={source}
           list={list}
           isMoved={movedChat === one.sessionId}
           onMove={() => setMovedChat(one.sessionId)}
@@ -146,7 +156,7 @@ function ReadyRows({
       {removed.map((one) => (
         <RemovedRow
           key={one.sessionId}
-          here={here}
+          source={source}
           list={list}
           isMoved={movedChat === one.sessionId}
           onMove={() => setMovedChat(one.sessionId)}
@@ -167,7 +177,7 @@ function ReadyRows({
   )
 }
 
-function useAct(here: ListHere<Worktrees>, list: Worktrees) {
+function useAct(source: WorktreesSource, list: Worktrees) {
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<{ words: string; isNew: boolean }>()
   const [seen, setSeen] = useState(list)
@@ -180,7 +190,7 @@ function useAct(here: ListHere<Worktrees>, list: Worktrees) {
     setSaid(undefined)
     const words = await does().catch(() => "Couldn’t confirm that. Look again soon.")
     setSaid(words === undefined ? undefined : { words, isNew: true })
-    await here.readAgain()
+    await source.readAgain()
     setBusy(false)
   }
   return { busy, said: said?.words, act }
@@ -190,15 +200,15 @@ function useFocusOnceMoved(isMoved: boolean) {
   const controls = useRef<HTMLSpanElement>(null)
   const comes = useRef(isMoved)
   useEffect(() => {
-    const isFree = document.activeElement === document.body
+    const isFree = document.activeElement?.contains(controls.current)
     const button = controls.current?.querySelector<HTMLElement>("button:last-of-type")
     if (comes.current && isFree) button?.focus()
   }, [])
   return controls
 }
 
-function KeptRow({
-  here,
+export function KeptRow({
+  source,
   list,
   isMoved,
   onMove,
@@ -207,23 +217,23 @@ function KeptRow({
   place,
   contents,
 }: {
-  here: ListHere<Worktrees>
+  source: WorktreesSource
   list: Worktrees
   isMoved: boolean
   onMove: () => void
   worktree: Worktree
   name: string
-  place: string | undefined
+  place?: string
   contents: WorktreeContents | "unread" | undefined
 }) {
-  const { busy, said, act } = useAct(here, list)
+  const { busy, said, act } = useAct(source, list)
   const copy = useCopy(worktree.folder)
   const isHeld = contents !== undefined && contents !== "unread" && contents.heldBy
   const controls = useFocusOnceMoved(isMoved)
   const remove = () => {
     onMove()
     return act(async () => {
-      const outcome = await here.gateways.worktreeSettings.remove(worktree.sessionId)
+      const outcome = await source.gateway.remove(worktree.sessionId)
       return removalWords(outcome)
     })
   }
@@ -272,8 +282,8 @@ function KeptRow({
   )
 }
 
-function RemovedRow({
-  here,
+export function RemovedRow({
+  source,
   list,
   isMoved,
   onMove,
@@ -281,20 +291,20 @@ function RemovedRow({
   name,
   place,
 }: {
-  here: ListHere<Worktrees>
+  source: WorktreesSource
   list: Worktrees
   isMoved: boolean
   onMove: () => void
   worktree: Worktree
   name: string
-  place: string | undefined
+  place?: string
 }) {
-  const { busy, said, act } = useAct(here, list)
+  const { busy, said, act } = useAct(source, list)
   const controls = useFocusOnceMoved(isMoved)
   const restore = () => {
     onMove()
     return act(async () => {
-      const outcome = await here.gateways.worktreeSettings.restore(worktree.sessionId)
+      const outcome = await source.gateway.restore(worktree.sessionId)
       return restoralWords(outcome)
     })
   }

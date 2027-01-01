@@ -1,7 +1,8 @@
 import type { ReactNode } from "react"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { Switch } from "@nessa-ui/react/switch"
-import { CRITICAL_WORDS, type AskLine, type AskName } from "../model/setup-sheet"
+import { CRITICAL_WORDS, type AskLine } from "../model/ask-words"
+import { type AskName } from "../model/setup-sheet"
 import "./ask-cards.css"
 
 export function AskRow({

@@ -10,7 +10,7 @@ import type { pretendBoxCloud } from "./pretend-box-cloud.ts"
 
 const WAIT_MS = 90_000
 
-async function defaultModel(client: PersonClient): Promise<string> {
+export async function defaultModel(client: PersonClient): Promise<string> {
   const { items } = await client.agents.list()
   const claude = items.find((each) => each.agent === "claude")
   const model = claude?.defaultModel ?? claude?.models[0]?.modelId

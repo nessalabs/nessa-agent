@@ -920,6 +920,7 @@ html
 }
 
 :is(.settings, .settings-surface) .settings-switch:focus-visible,
+:is(.settings, .settings-surface) .settings-button:focus-visible,
 :is(.settings, .settings-surface) .settings-segmented button:focus-visible {
   outline: var(--settings-focus-outline);
   outline-offset: var(--settings-focus-offset);

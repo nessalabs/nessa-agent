@@ -8,18 +8,15 @@ import {
 } from "@nessa/client/internal"
 import { describe, expect, expectTypeOf, it } from "vitest"
 import { checkReachable, reachableStates } from "../../model/check-reachable"
+import { FOLD_AFTER, askFacts, groupWords, namedAsk, sheetLayout } from "./ask-words"
 import {
   closedSheet,
-  FOLD_AFTER,
   GIVEN,
-  askFacts,
-  groupWords,
-  namedAsk,
   offBeforeUpdate,
   trustWords,
+  startsOff,
   setupIsLive,
   setupAnswer,
-  sheetLayout,
   sheetReducer,
   type ComputerAsk,
   type GatewayAsk,
@@ -473,7 +470,7 @@ describe("rights by group", () => {
     for (const name of Object.keys(appRightsIncluded) as PluginRight[]) {
       const everywhere = appRightsStartOff.includes(name)
       const facts = askFacts(name)
-      expect([name, facts.critical, facts.startsOff === true]).toEqual([
+      expect([name, facts.critical, startsOff(name)]).toEqual([
         name,
         everywhere,
         everywhere,

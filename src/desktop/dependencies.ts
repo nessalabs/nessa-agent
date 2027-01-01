@@ -83,6 +83,7 @@ import type {
   SettingsEnvironments,
   WorkspaceSettingsGateways,
   EnvironmentGateways,
+  WorktreesOf,
 } from "./settings/ui/environments-provider"
 import type { AwayKeysGateway } from "./settings/adapters/away-keys-gateway"
 import type { RentedMachinesGateway } from "./settings/adapters/rented-machines-gateway"
@@ -293,6 +294,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly nativeHooks: NativeHooksGateway | undefined
   readonly cookieHelpers: CookieHelpersSource | undefined
   readonly settingsEnvironments: SettingsEnvironments | undefined
+  readonly worktreesOf: WorktreesOf | undefined
   readonly agentDescriptionsOf: AgentDescriptionsOf | undefined
   readonly launchSources: LaunchSourcesGateway | undefined
   readonly agentRuntimes: AgentRuntimesGateway | undefined
@@ -1090,6 +1092,9 @@ export function createDesktopDependencies(
     definitionsOf: source ? definitionsOf : undefined,
     ownCloud: source ? settingsGatewaysOf(LOCAL_GATEWAY_ID).cloud : samples?.cloud,
     settingsEnvironments,
+    worktreesOf: environments
+      ? (id) => settingsGatewaysOf(id).worktreeSettings
+      : samples && (() => samples.worktrees),
     agentDescriptionsOf,
     ...(source
       ? { artifactChanges: artifactChangesHere }

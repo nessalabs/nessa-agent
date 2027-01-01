@@ -50,6 +50,7 @@ const channels: Channel[] = [
       "The Tauri desktop window: shell, home, composer",
     ),
     ownBranches: true,
+    folder: "/Users/sam/code/desktop-app",
   },
   channel("release", "starred", "Cutting, signing and shipping builds", true),
   channel("gateway", "labs", "nessa-gateway and the ACP harness"),

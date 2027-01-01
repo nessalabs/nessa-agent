@@ -1,9 +1,8 @@
 mod checks;
+mod update;
 
 use nessa_artifacts::domain::investigation::{FoundWords, Standing};
 use serde::{de::Error as DeError, Deserialize, Deserializer, Serialize, Serializer};
-use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 pub const INVESTIGATION_FORMAT: &str = "nessa.investigation/1";
 pub const MAX_INVESTIGATION_BYTES: usize = 512 * 1024;
@@ -107,6 +106,16 @@ words_of!(Went {
     Ok = "ok",
     Bad = "bad",
     None = "none",
+});
+
+words_of!(Part {
+    Now = "now",
+    Summary = "summary",
+    Since = "since",
+    History = "history",
+    Next = "next",
+    Tried = "tried",
+    SecondLook = "secondLook",
 });
 
 impl State {
@@ -336,10 +345,11 @@ pub struct Improvement {
 }
 
 macro_rules! given {
-    ($($field:ident: $kind:ty),* $(,)?) => {
+    ($name:ident { $($kept:ident: $whole:ty,)* ; $($field:ident: $kind:ty),* $(,)? }) => {
         #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
         #[serde(rename_all = "camelCase", deny_unknown_fields)]
-        pub struct Given {
+        pub struct $name {
+            $(pub $kept: $whole,)*
             $(
                 #[serde(default, deserialize_with = "supplied")]
                 pub $field: Option<$kind>,
@@ -348,7 +358,18 @@ macro_rules! given {
     };
 }
 
-given! {
+given!(GivenClaim {
+    id: String,
+    ;
+    say: String,
+    because_of: Vec<String>,
+    tie: Tie,
+    tie_note: String,
+    evidence: Vec<GivenEvidence>,
+});
+
+given!(Given {
+    ;
     question: String,
     state: State,
     now: String,
@@ -356,8 +377,9 @@ given! {
     summary: String,
     since: String,
     history: History,
-    claims: Vec<Claim<GivenEvidence>>,
+    claims: Vec<GivenClaim>,
     drop_claims: Vec<String>,
+    clear: Vec<Part>,
     ruled_out: Vec<RuledOut<GivenEvidence>>,
     ideas: Vec<Idea<GivenEvidence>>,
     not_seen: Vec<NotSeen>,
@@ -366,7 +388,7 @@ given! {
     tried: Tried,
     second_look: SecondLook,
     improve: Vec<Improvement>,
-}
+});
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -404,19 +426,6 @@ pub struct Investigation {
     pub improve: Vec<Improvement>,
 }
 
-type Known = HashMap<(EvidenceKind, String, String), Evidence>;
-
-fn inside(path: &str, folder: Option<&Path>) -> String {
-    let path = Path::new(path.trim());
-    let path = folder
-        .and_then(|folder| path.strip_prefix(folder).ok())
-        .unwrap_or(path);
-    path.strip_prefix(".")
-        .unwrap_or(path)
-        .to_string_lossy()
-        .into_owned()
-}
-
 impl Investigation {
     pub fn asked(question: String) -> Self {
         Self {
@@ -444,45 +453,6 @@ impl Investigation {
         serde_json::from_slice::<Self>(bytes)
             .ok()
             .filter(|read| read.format == INVESTIGATION_FORMAT)
-    }
-
-    fn said(&self) -> Vec<(String, String, Vec<String>, Option<Tie>)> {
-        self.claims
-            .iter()
-            .map(|claim| {
-                (
-                    claim.id.clone(),
-                    claim.say.clone(),
-                    claim.because_of.clone(),
-                    claim.tie,
-                )
-            })
-            .collect()
-    }
-
-    fn rests_on(&self) -> HashSet<(String, EvidenceKind, String, String)> {
-        self.claims
-            .iter()
-            .flat_map(|claim| {
-                claim.evidence.iter().filter_map(|one| {
-                    let path = one.path.clone()?;
-                    Some((claim.id.clone(), one.kind, one.text.clone(), path))
-                })
-            })
-            .collect()
-    }
-
-    fn known(&self) -> Known {
-        self.evidence()
-            .filter_map(|(_, evidence)| {
-                let path = evidence.path.clone()?;
-                evidence.looked_up.as_ref()?;
-                Some((
-                    (evidence.kind, evidence.text.clone(), path),
-                    evidence.clone(),
-                ))
-            })
-            .collect()
     }
 
     pub fn evidence(&self) -> impl Iterator<Item = (String, &Evidence)> {
@@ -520,116 +490,6 @@ impl Investigation {
             .flat_map(|ruled| &mut ruled.evidence);
         let ideas = self.ideas.iter_mut().flat_map(|idea| &mut idea.evidence);
         claims.chain(ruled_out).chain(ideas)
-    }
-
-    pub fn with(mut self, given: Given, folder: Option<&Path>) -> Result<Self, Broken> {
-        let known = self.known();
-        let keep = |given: Vec<GivenEvidence>| -> Vec<Evidence> {
-            given
-                .into_iter()
-                .map(|given| {
-                    let path = given.path.map(|path| inside(&path, folder));
-                    let before = path.as_ref().and_then(|path| {
-                        let same = (given.kind, given.text.clone(), path.clone());
-                        known.get(&same)?.looked_up.clone()
-                    });
-                    Evidence {
-                        kind: given.kind,
-                        text: given.text,
-                        path,
-                        url: given.url,
-                        shows: given.shows,
-                        looked_up: None,
-                        before,
-                    }
-                })
-                .collect()
-        };
-        let new_answer = given.answer.is_some() && given.answer != self.answer;
-        if let Some(state) = given.state {
-            self.state = state;
-            if state != State::Looking {
-                self.now = None;
-            }
-        }
-        let answers = self.state.standing().answers();
-        let answer_changed = new_answer || (!answers && self.answer.is_some());
-        if answer_changed {
-            self.answer = None;
-            self.summary = None;
-            self.next = None;
-        }
-        if given.now.is_some() && self.state != State::Looking {
-            return Err(broken("now_only_while_looking", "now"));
-        }
-        if let Some(question) = given.question {
-            self.question = question;
-        }
-        self.now = given.now.or(self.now);
-        self.answer = given.answer.or(self.answer);
-        self.summary = given.summary.or(self.summary);
-        self.since = given.since.or(self.since);
-        self.history = given.history.or(self.history);
-        self.next = given.next.or(self.next);
-        let said = self.said();
-        let rested_on = self.rests_on();
-        for id in given.drop_claims.unwrap_or_default() {
-            let before = self.claims.len();
-            self.claims.retain(|claim| claim.id != id);
-            if self.claims.len() == before {
-                return Err(broken("unknown_claim", format!("dropClaims.{id}")));
-            }
-        }
-        let mut told = HashSet::new();
-        for claim in given.claims.unwrap_or_default() {
-            if !told.insert(claim.id.clone()) {
-                return Err(broken("claim_twice", format!("claims.{}", claim.id)));
-            }
-            let claim = Claim {
-                id: claim.id,
-                say: claim.say,
-                because_of: claim.because_of,
-                tie: claim.tie,
-                tie_note: claim.tie_note,
-                evidence: keep(claim.evidence),
-            };
-            match self.claims.iter_mut().find(|kept| kept.id == claim.id) {
-                Some(kept) => *kept = claim,
-                None => self.claims.push(claim),
-            }
-        }
-        let claims_changed = said != self.said() || !rested_on.is_subset(&self.rests_on());
-        if answer_changed || claims_changed {
-            self.tried = None;
-            self.second_look = None;
-        }
-        self.tried = given.tried.or(self.tried);
-        self.second_look = given.second_look.or(self.second_look);
-        if let Some(ruled_out) = given.ruled_out {
-            self.ruled_out = ruled_out
-                .into_iter()
-                .map(|ruled| RuledOut {
-                    say: ruled.say,
-                    why: ruled.why,
-                    evidence: keep(ruled.evidence),
-                })
-                .collect();
-        }
-        if let Some(ideas) = given.ideas {
-            self.ideas = ideas
-                .into_iter()
-                .map(|idea| Idea {
-                    say: idea.say,
-                    would_settle: idea.would_settle,
-                    evidence: keep(idea.evidence),
-                })
-                .collect();
-        }
-        self.not_seen = given.not_seen.unwrap_or(self.not_seen);
-        self.loose_ends = given.loose_ends.unwrap_or(self.loose_ends);
-        self.improve = given.improve.unwrap_or(self.improve);
-        self.holds()?;
-        Ok(self)
     }
 }
 

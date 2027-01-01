@@ -52,6 +52,7 @@ export async function inThePanel(
   title: string,
   run: (chat: PanelChat) => Promise<void>,
   provider: "claude" | "codex" = "codex",
+  projectId?: string,
 ): Promise<void> {
   const served = world.gateway
   assert.ok(served, "local gateway is running")
@@ -64,6 +65,7 @@ export async function inThePanel(
     `seed ${title}`,
     abort,
     "ask",
+    projectId,
   )
   await client.sessions.rename({ sessionId: conversationId, title })
 
