@@ -228,6 +228,18 @@ fn spec_folderlink_001_nothing_opens_before_the_link_or_after_it_is_taken_back()
 }
 
 #[test]
+fn spec_wtclear_001_a_folder_is_lent_until_it_is_taken_back() {
+    let computer = computer();
+    let lent = || computer.access.folders_lent().unwrap();
+    let ours = project("aaaaaaaaaa");
+    assert!(lent().is_empty());
+    computer.link(&ours, "design");
+    assert_eq!(lent(), [computer.base.join("design")]);
+    computer.unlink(&ours, "design");
+    assert!(lent().is_empty());
+}
+
+#[test]
 fn spec_folderlink_005_a_path_never_leaves_the_folder() {
     let computer = computer();
     let ours = project("aaaaaaaaaa");

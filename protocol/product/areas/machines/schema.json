@@ -8100,10 +8100,14 @@
         "shareDiskSpace": {
           "type": "boolean",
           "description": "Whether the worktrees made from now on share the files they have in common with the project's folder, on a disk that can."
+        },
+        "clearOldWorktrees": {
+          "type": "boolean",
+          "description": "Whether a worktree whose chat was deleted is removed by itself, once nothing in it changed for a week."
         }
       },
-      "required": ["requestId", "shareDiskSpace"],
-      "description": "The change to make to how the gateway makes worktrees for chats."
+      "required": ["requestId"],
+      "description": "The change to make to how the gateway makes worktrees for chats and clears them up. What is left out stays as it is."
     },
     "WorktreeSettings": {
       "type": "object",
@@ -8112,10 +8116,14 @@
         "shareDiskSpace": {
           "type": "boolean",
           "description": "Whether a new worktree shares the files it has in common with the project's folder, on a disk that can. It is on until it is turned off."
+        },
+        "clearOldWorktrees": {
+          "type": "boolean",
+          "description": "Whether a worktree whose chat was deleted is removed by itself, once nothing in it changed for a week. What is in it is saved first, except files Git ignores. It is on until it is turned off."
         }
       },
-      "required": ["shareDiskSpace"],
-      "description": "How the gateway makes worktrees for chats. A change holds for the worktrees made after it."
+      "required": ["shareDiskSpace", "clearOldWorktrees"],
+      "description": "How the gateway makes worktrees for chats and clears them up. Sharing disk space holds for the worktrees made after a change."
     },
     "WorktreeSetup": {
       "type": "object",
@@ -8243,6 +8251,12 @@
           "minimum": 0,
           "maximum": 9007199254740991,
           "description": "Unix epoch timestamp in milliseconds when it was removed. Only for a removed one."
+        },
+        "goesAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix epoch timestamp in milliseconds when it is removed by itself, if nothing in it changes until then and it can be saved. Only for a kept one, while clearing up is on."
         }
       },
       "required": ["sessionId", "project", "branch", "folder", "stands"]

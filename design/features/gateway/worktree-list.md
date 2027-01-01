@@ -52,8 +52,8 @@ the moving place is cleared.
 A program that still has a file open in the folder can write to it after it moved. No chat
 works there, so only a program a person started could.
 
-Removed copies stay until they are brought back. They cost only what changed. Nothing is
-removed by itself.
+Removed copies stay until they are brought back. They cost only what changed. A kept one is
+also [removed by itself](worktree-clear-up.md) after a week without a change.
 
 Listing reads one record for each copy, O(copies). Removing one needs the space of its files a second
 time for a moment. Measuring one reads its whole folder, O(files), and is asked for one at a

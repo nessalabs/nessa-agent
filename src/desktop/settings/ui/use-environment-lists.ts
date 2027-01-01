@@ -18,6 +18,7 @@ export interface ListHere<T> {
 
 export function useEnvironmentLists<T>(
   read: (gateways: EnvironmentGateways) => Promise<T>,
+  asOf = 0,
 ): { readonly lists: readonly ListHere<T>[]; readonly areSeveral: boolean } {
   const source = useContext(EnvironmentsContext)?.source
   const target = useContext(EnvironmentTarget)
@@ -53,7 +54,7 @@ export function useEnvironmentLists<T>(
       window.removeEventListener("focus", readAll)
       for (const [id, turn] of turns) turns.set(id, turn + 1)
     }
-  }, [reachable, readOne])
+  }, [reachable, readOne, asOf])
   if (!source) return { lists: [], areSeveral: false }
   return {
     areSeveral: target === undefined && own.length > 1,

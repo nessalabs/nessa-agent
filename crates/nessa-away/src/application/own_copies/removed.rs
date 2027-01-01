@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CopyStands {
     Used,
-    Kept,
+    Kept { goes_at_ms: Option<u64> },
     Removed { at_ms: u64 },
 }
 
@@ -51,6 +51,12 @@ impl From<AwayError> for NotBroughtBack {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Asked<'a> {
+    pub(super) cause: &'a str,
+    pub(super) who: &'a str,
+}
+
 const STOPPED: &str = "Nessa did not get to the end of it";
 
 fn gone(removed: &RemovedCopy) -> String {
@@ -90,7 +96,13 @@ impl OwnCopies {
         let used = used.into_iter().filter(|copy| copy.is_made);
         let used: Vec<_> = used.filter(|copy| !is_kept(&copy.chat)).collect();
         let mut all: Vec<_> = used.into_iter().map(listed(CopyStands::Used)).collect();
-        all.extend(kept.into_iter().map(listed(CopyStands::Kept)));
+        let goes_at = self.when_kept_go();
+        all.extend(kept.into_iter().map(|copy| CopyListed {
+            stands: CopyStands::Kept {
+                goes_at_ms: goes_at(&copy),
+            },
+            copy,
+        }));
         all.sort_by(|one, other| {
             (&one.copy.project, &one.copy.chat).cmp(&(&other.copy.project, &other.copy.chat))
         });
@@ -143,7 +155,7 @@ impl OwnCopies {
         chat: &str,
         action: &'static str,
         why: String,
-        who: &str,
+        Asked { cause, who }: Asked<'_>,
     ) -> Result<(), AwayError> {
         let (copy, stands) = if let Some(kept) = self.records.read_kept(chat)? {
             let stands = format!("{}; kept", super::standing(&kept));
@@ -158,25 +170,38 @@ impl OwnCopies {
             return Ok(());
         };
         let moved = (stands.as_str(), stands.as_str());
-        self.note(&copy, action, moved, "asked", Some(why), who)
+        self.note(&copy, action, moved, cause, Some(why), who)
     }
 
     pub async fn clear_kept(&self, chat: &str, who: &str) -> Result<(), NotCleared> {
         let lock = self.locks.of(chat);
         let _held = lock.lock().await;
-        let cleared = self.clears_kept(chat, who).await;
+        let asked = Asked {
+            cause: "asked",
+            who,
+        };
+        let cleared = self.clears_kept(chat, asked).await;
         if let Err(why) = &cleared {
-            let why = match why {
-                NotCleared::Held(work) => work.why().to_owned(),
-                NotCleared::Failed(error) => error.to_string(),
-                NotCleared::NotKept => "it is not a kept one".to_owned(),
-            };
-            self.note_refusal(chat, "copy_removed", why, who)?;
+            self.note_not_cleared(chat, why, asked)?;
         }
         cleared
     }
 
-    async fn clears_kept(&self, chat: &str, who: &str) -> Result<(), NotCleared> {
+    pub(super) fn note_not_cleared(
+        &self,
+        chat: &str,
+        why: &NotCleared,
+        asked: Asked<'_>,
+    ) -> Result<(), AwayError> {
+        let why = match why {
+            NotCleared::Held(work) => work.why().to_owned(),
+            NotCleared::Failed(error) => error.to_string(),
+            NotCleared::NotKept => "it is not a kept one".to_owned(),
+        };
+        self.note_refusal(chat, "copy_removed", why, asked)
+    }
+
+    async fn clears_kept(&self, chat: &str, asked: Asked<'_>) -> Result<(), NotCleared> {
         self.settle_removed(chat).await?;
         let Some(copy) = self.records.read_kept(chat)? else {
             return Err(NotCleared::NotKept);
@@ -189,10 +214,15 @@ impl OwnCopies {
             self.end_if_gone(&copy).await?;
             return Err(NotCleared::NotKept);
         }
-        self.clears_away(&copy, who).await
+        self.clears_away(&copy, asked, None).await
     }
 
-    async fn clears_away(&self, copy: &OwnCopy, who: &str) -> Result<(), NotCleared> {
+    pub(super) async fn clears_away(
+        &self,
+        copy: &OwnCopy,
+        Asked { cause, who }: Asked<'_>,
+        last_change: Option<u64>,
+    ) -> Result<(), NotCleared> {
         let (trees, chat) = (&self.worktrees, copy.chat.as_str());
         let (place, aside) = (self.place_of(copy).await?, self.aside(chat));
         if let Some(work) = trees.cannot_be_saved(&place).await? {
@@ -201,7 +231,14 @@ impl OwnCopies {
         if place != aside {
             trees.move_folder(&place, &aside).await?;
         }
-        let mut removed = match self.saves(copy, &aside).await {
+        let saved = match self.saves(copy, &aside).await {
+            Ok(removed) => {
+                let still = self.is_still_old(copy, &aside, last_change).await;
+                still.map(|()| removed)
+            }
+            Err(why) => Err(why),
+        };
+        let mut removed = match saved {
             Ok(removed) => removed,
             Err(why) => {
                 self.settle_removed(chat).await?;
@@ -211,7 +248,7 @@ impl OwnCopies {
         let let_go = self
             .records
             .save_removed(&removed)
-            .and_then(|()| self.note_removal(&removed, "copy_removed", false, "asked", who))
+            .and_then(|()| self.note_removal(&removed, "copy_removed", false, cause, who))
             .and_then(|()| self.records.remove_kept(chat));
         if let Err(error) = let_go {
             self.settle_removed(chat).await?;
@@ -245,6 +282,7 @@ impl OwnCopies {
         Ok(RemovedCopy {
             copy: OwnCopy {
                 databases: None,
+                quiet_since_ms: None,
                 ..copy.clone()
             },
             saved: saved.ok_or(NotCleared::Held(HeldWork::NotWhole))?,
@@ -264,7 +302,11 @@ impl OwnCopies {
                 NotBroughtBack::Failed(error) => error.to_string(),
                 NotBroughtBack::NotRemoved => "it is not a removed one".to_owned(),
             };
-            self.note_refusal(chat, "copy_brought_back", why, who)?;
+            let asked = Asked {
+                cause: "asked",
+                who,
+            };
+            self.note_refusal(chat, "copy_brought_back", why, asked)?;
         }
         back
     }

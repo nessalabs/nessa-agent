@@ -3,6 +3,7 @@ use crate::domain::{
     DirectorySubject, DirectorySubjectKind, MAX_DIRECTORY_ARGV_ITEMS, MAX_DIRECTORY_PATH_BYTES,
 };
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock, RwLockReadGuard};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -457,6 +458,15 @@ impl DirectoryAccess {
         &self,
     ) -> Result<Vec<(DirectorySubject, DirectoryConstraint)>, DirectoryStoreError> {
         self.store.list()
+    }
+
+    pub fn folders_lent(&self) -> Result<Vec<PathBuf>, DirectoryStoreError> {
+        let lent = self.list()?.into_iter();
+        let lent = lent.filter_map(|(_, held)| match held {
+            DirectoryConstraint::Live { resource, .. } => Some(resource.canonical_path().into()),
+            DirectoryConstraint::Revoked { .. } => None,
+        });
+        Ok(lent.collect())
     }
 }
 

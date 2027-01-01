@@ -1,6 +1,10 @@
 use super::{
-    git_failed, ignored_files::without, is_folder, put_secret, same_files::are_same,
-    sizes::bytes_that_go_with, unless_absent, words, worktree, GitWorktrees,
+    git_failed,
+    ignored_files::without,
+    is_folder, put_secret,
+    same_files::are_same,
+    sizes::{bytes_that_go_with, has_one_of, last_change_ms},
+    unless_absent, words, worktree, GitWorktrees,
 };
 use crate::{
     application::{CarriesWork, HeldWork, KeepsRemoved, Worktrees},
@@ -10,7 +14,7 @@ use async_trait::async_trait;
 use std::{
     ffi::OsStr,
     os::unix::{ffi::OsStrExt, fs::PermissionsExt},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 fn saved_as(name: &str) -> String {
@@ -133,6 +137,21 @@ impl KeepsRemoved for GitWorktrees {
     async fn frees(&self, folder: &Path) -> Result<u64, AwayError> {
         let folder = folder.to_owned();
         tokio::task::spawn_blocking(move || bytes_that_go_with(&folder))
+            .await
+            .map_err(git_failed)?
+            .map_err(|error| AwayError::Files(error.to_string()))
+    }
+
+    async fn has_one_of(&self, folder: &Path, others: Vec<PathBuf>) -> Result<bool, AwayError> {
+        let folder = folder.to_owned();
+        tokio::task::spawn_blocking(move || has_one_of(&folder, &others))
+            .await
+            .map_err(|error| AwayError::Files(error.to_string()))
+    }
+
+    async fn last_change_ms(&self, folder: &Path) -> Result<u64, AwayError> {
+        let folder = folder.to_owned();
+        tokio::task::spawn_blocking(move || last_change_ms(&folder))
             .await
             .map_err(git_failed)?
             .map_err(|error| AwayError::Files(error.to_string()))

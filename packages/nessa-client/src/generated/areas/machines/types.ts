@@ -3266,17 +3266,21 @@ export interface PhoneAlertsRemoveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
-/** The change to make to how the gateway makes worktrees for chats. */
+/** The change to make to how the gateway makes worktrees for chats and clears them up. What is left out stays as it is. */
 export interface WorktreeSettingsChange {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Whether the worktrees made from now on share the files they have in common with the project's folder, on a disk that can. */
-  shareDiskSpace: boolean
+  shareDiskSpace?: boolean
+  /** Whether a worktree whose chat was deleted is removed by itself, once nothing in it changed for a week. */
+  clearOldWorktrees?: boolean
 }
-/** How the gateway makes worktrees for chats. A change holds for the worktrees made after it. */
+/** How the gateway makes worktrees for chats and clears them up. Sharing disk space holds for the worktrees made after a change. */
 export interface WorktreeSettings {
   /** Whether a new worktree shares the files it has in common with the project's folder, on a disk that can. It is on until it is turned off. */
   shareDiskSpace: boolean
+  /** Whether a worktree whose chat was deleted is removed by itself, once nothing in it changed for a week. What is in it is saved first, except files Git ignores. It is on until it is turned off. */
+  clearOldWorktrees: boolean
 }
 /** What gets a repository's worktrees ready. */
 export interface WorktreeSetup {
@@ -3318,6 +3322,8 @@ export interface Worktree {
   stands: WorktreeStands
   /** Unix epoch timestamp in milliseconds when it was removed. Only for a removed one. */
   removedAtMs?: number
+  /** Unix epoch timestamp in milliseconds when it is removed by itself, if nothing in it changes until then and it can be saved. Only for a kept one, while clearing up is on. */
+  goesAtMs?: number
 }
 /** The worktrees Nessa made on this computer. */
 export interface WorktreesListResult {

@@ -6,14 +6,13 @@ use nessa_agent_domain::agent_execution::{
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away::{
     application::{
-        Ask, AskForSignIn, AwayAudit, AwayRecords, AwaySettings, Aways, CallsAs, DiskSharing,
-        FarMachine, Files, Machines, MoveFailure, Opened, Place, Setups, SignIn, SignIns,
-        ThreadStands, Threads, Told, Turn, Worktrees,
+        Ask, AskForSignIn, AwayAudit, AwayRecords, AwaySettings, Aways, CallsAs, FarMachine, Files,
+        GatewayChoice, Machines, MoveFailure, Opened, Place, Setups, SignIn, SignIns, ThreadStands,
+        Threads, Told, Turn, Worktrees,
     },
     domain::{AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey},
     infrastructure::{
-        Carrier, FileAwayRecords, FileSetupRecords, FileSharingChoice, GitWorktrees,
-        LocalSetupFiles,
+        Carrier, FileAwayRecords, FileChoice, FileSetupRecords, GitWorktrees, LocalSetupFiles,
     },
 };
 use nessa_away_core::{Stands, Work};
@@ -533,10 +532,27 @@ impl SignIns for Keys {
 
 pub struct Standing(pub Mutex<ThreadStands>);
 
+pub struct Lent<F>(pub ThreadStands, pub F);
+
+#[async_trait]
+impl<F: Fn() -> Vec<PathBuf> + Send + Sync> Threads for Lent<F> {
+    async fn stands(&self, _: &str) -> Result<ThreadStands, AwayError> {
+        Ok(self.0)
+    }
+
+    async fn folders_lent(&self) -> Result<Vec<PathBuf>, AwayError> {
+        Ok(self.1())
+    }
+}
+
 #[async_trait]
 impl Threads for Standing {
     async fn stands(&self, _: &str) -> Result<ThreadStands, AwayError> {
         Ok(*self.0.lock().unwrap())
+    }
+
+    async fn folders_lent(&self) -> Result<Vec<PathBuf>, AwayError> {
+        Ok(Vec::new())
     }
 }
 
@@ -797,9 +813,17 @@ pub fn git_that(dir: &Path, when: &str, does: &str) -> nessa_away::infrastructur
     nessa_away::infrastructure::GitWorktrees::running(program)
 }
 
-pub fn sharing_in(root: &Path) -> Arc<DiskSharing> {
-    let choice = FileSharingChoice::new(root.to_owned());
-    Arc::new(DiskSharing::new(
+pub fn sharing_in(root: &Path) -> Arc<GatewayChoice> {
+    let choice = FileChoice::shares_disk_space(root);
+    Arc::new(GatewayChoice::shares_disk_space(
+        Arc::new(choice),
+        Arc::new(Notes::default()),
+    ))
+}
+
+pub fn clearing_in(root: &Path) -> Arc<GatewayChoice> {
+    let choice = FileChoice::clears_up(root);
+    Arc::new(GatewayChoice::clears_up(
         Arc::new(choice),
         Arc::new(Notes::default()),
     ))

@@ -16,7 +16,7 @@ use crate::domain::{
 };
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_conversation_core::ConversationId;
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 use tokio::sync::watch;
 
 pub const MAX_DIRECTORY_LIST_ENTRIES: usize = 1000;
@@ -256,6 +256,16 @@ impl ConversationService {
         })
         .await
         .map_err(|_| FolderGrantError::Unavailable)?
+    }
+
+    pub async fn folders_lent(&self) -> Result<Vec<PathBuf>, FolderGrantError> {
+        let Some(directory) = self.inner.directory.clone() else {
+            return Ok(Vec::new());
+        };
+        nessa_telemetry::blocking(move || directory.folders_lent())
+            .await
+            .map_err(|_| FolderGrantError::Unavailable)?
+            .map_err(FolderGrantError::from)
     }
 
     pub async fn folder_grants(

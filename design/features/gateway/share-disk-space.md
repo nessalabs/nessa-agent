@@ -35,8 +35,8 @@ turns it off.
 
 `GitWorktrees` makes the worktree without files, clones what the project's folder has in
 common with it and Git does not change on the way, lets Git hash each cloned file as it is, and
-lets Git write what is missing or different. So Git, and not Nessa, decides that the worktree is right. `DiskSharing` owns the
-choice. Copying a chat's own unfinished work, and threads that come home from another machine,
+lets Git write what is missing or different. So Git, and not Nessa, decides that the worktree is right. `GatewayChoice` owns
+the choice. Copying a chat's own unfinished work, and threads that come home from another machine,
 still write every file.
 
 The states are in [A worktree that shares disk space](../../../docs/state/services/gateway/shared-files.md).

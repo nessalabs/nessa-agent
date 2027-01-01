@@ -50,6 +50,12 @@ export const chatPage = {
           keywords: "copy on write clone size storage git worktree",
         },
         {
+          id: "clear-old-worktrees",
+          label: "Clear up old worktrees",
+          detail: "A week after their chat is deleted, if nothing changed.",
+          keywords: "remove delete automatic old worktree disk space clean up",
+        },
+        {
           id: "worktree-setup",
           label: "Get projects ready",
           detail: "These run once in each new worktree.",
@@ -58,7 +64,8 @@ export const chatPage = {
         {
           id: "worktree-list",
           label: "Worktrees on disk",
-          detail: "Removing one saves its work first, but not files Git ignores.",
+          detail:
+            "Removing one saves its work first, but not files Git ignores or its database copies.",
           keywords: "worktree list size space clean up remove restore bring back deleted",
         },
       ],
