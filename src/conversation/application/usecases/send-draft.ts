@@ -58,6 +58,7 @@ export function beginSend(
   const taken = retry ? { id: retry.id, tabs } : takeTurnId(tabs)
   const answered =
     input.asked &&
+    !input.model &&
     expectedAnswer(
       input.asked,
       input.content,
@@ -71,7 +72,8 @@ export function beginSend(
     turnId: input.executionId,
     actionId: input.actionId,
     ...(input.answersAsk === undefined ? {} : { answersAsk: input.answersAsk }),
-    ...(answered === undefined ? {} : { answered }),
+    ...(input.asked === undefined ? {} : { sentWhileAsked: input.asked.askId }),
+    ...(answered ? { answered } : {}),
     ...(input.press === undefined ? {} : { press: input.press }),
     ...(input.model === undefined ? {} : { model: input.model }),
     observedInput: conv.remote?.latestInputId ?? null,

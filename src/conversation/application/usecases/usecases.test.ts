@@ -60,6 +60,27 @@ describe("local submission evidence", () => {
     })
     expect(plain.conversations[0]!.turns[0]).not.toHaveProperty("answered")
   })
+  it("[PANELASK-019|test|one-answer-for-a-decision] words that may be the answer, or wait for another model, keep the next message from being drawn as the answer", () => {
+    const asked = { askId: "0".repeat(32), question: "Ship?", options: ["Ship"] }
+    const unsure = { ...identity, content: textContent("ship"), asked }
+    const held = {
+      ...unsure,
+      content: textContent("Ship"),
+      model: { selection: { agent: "claude", modelId: "next" } },
+    }
+    for (const first of [unsure, held]) {
+      const both = beginSend(beginSend(emptyLocalTabs(), first), {
+        ...identity,
+        executionId: "second",
+        actionId: "second-action",
+        content: textContent("After lunch"),
+        asked,
+      })
+      expect(both.conversations[0]!.turns).toHaveLength(2)
+      for (const turn of both.conversations[0]!.turns)
+        expect(turn).not.toHaveProperty("answered")
+    }
+  })
   it("preserves exact content and permits a second queued draft", () => {
     const content = textContent("  code\n ")
     const pending = beginSend(emptyLocalTabs(), { ...identity, content })

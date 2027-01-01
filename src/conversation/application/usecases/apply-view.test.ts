@@ -148,6 +148,7 @@ it("[PANELASK-019|test|waiting-answer-stays-a-card] an answer that waits in the 
         turnId: "next",
         receipt: "sending" as const,
         content: textContent("A"),
+        sentWhileAsked: answered.askId,
         answered,
       },
     ],
@@ -157,7 +158,9 @@ it("[PANELASK-019|test|waiting-answer-stays-a-card] an answer that waits in the 
     messages: [],
     pending: [{ turnId: "next", text: "A", attachments: [], files: [], mode: "queued" }],
   })
-  expect(waiting.turns).toMatchObject([{ turnId: "next", answered }])
+  expect(waiting.turns).toMatchObject([
+    { turnId: "next", sentWhileAsked: answered.askId, answered },
+  ])
 })
 
 it("keeps the plan with the turn that set it, also before the answer has words (CHATVIEW-012)", () => {

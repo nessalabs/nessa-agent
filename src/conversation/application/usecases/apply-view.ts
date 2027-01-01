@@ -86,6 +86,7 @@ function sameUserTurn(a: UserTurn, b: UserTurn): boolean {
     a.restored === b.restored &&
     sameAgentSource(a.agent, b.agent) &&
     a.plugin === b.plugin &&
+    a.sentWhileAsked === b.sentWhileAsked &&
     sameMessageAnswered(a.answered, b.answered)
   )
 }
@@ -213,6 +214,9 @@ export function applyView(current: Conversation, view: ConversationView): Conver
         actionId: local?.actionId,
         observedInput: local?.observedInput,
         mode: local?.mode,
+        ...(local?.sentWhileAsked === undefined
+          ? {}
+          : { sentWhileAsked: local.sentWhileAsked }),
         ...(local?.answered === undefined ? {} : { answered: local.answered }),
       }
       projected.push(local && sameUserTurn(local, nextPending) ? local : nextPending)

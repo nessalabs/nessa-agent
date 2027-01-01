@@ -172,6 +172,7 @@ export type UserTurn = {
   answersAsk?: string
   press?: ViewPress
   model?: TurnModel
+  sentWhileAsked?: string
   answered?: MessageAnswered
   observedInput?: string | null
   mode?: "queued" | "steering"
