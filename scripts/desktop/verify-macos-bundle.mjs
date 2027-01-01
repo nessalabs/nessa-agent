@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
+import { cargoTargetDirectory } from "../cargo-target.mjs"
 import { bundleArchitecture, includesBundle } from "./bundle-architecture.mjs"
 import { verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
 import { runtimeExecutables, verifyRuntimeLayout } from "./runtime-layout.mjs"
@@ -103,16 +104,11 @@ export function verifyPanelHelper(app, read = (path) => readFileSync(path, "utf8
 
 function main() {
   const root = resolve(import.meta.dirname, "../..")
-  const metadata = JSON.parse(
-    execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
-      cwd: root,
-      encoding: "utf8",
-    }),
-  )
+  const targetDirectory = cargoTargetDirectory(root)
   const target = process.env.NESSA_BUILD_TARGET
   const release = target
-    ? resolve(metadata.target_directory, target, "release")
-    : resolve(metadata.target_directory, "release")
+    ? resolve(targetDirectory, target, "release")
+    : resolve(targetDirectory, "release")
   const app = resolve(release, "bundle/macos/Nessa.app")
   const config = JSON.parse(readFileSync(resolve(root, "src-tauri/tauri.conf.json")))
   verifyMacosBundle({ app, release, config })

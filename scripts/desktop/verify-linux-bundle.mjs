@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
+import { cargoTargetDirectory } from "../cargo-target.mjs"
 import { linuxBundleArchitecture, linuxBundles } from "./bundle-architecture.mjs"
 import { verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
 import { verifyRuntimeLayout } from "./runtime-layout.mjs"
@@ -113,16 +114,11 @@ export function verifyDeb(path, { productName, run = execFileSync }) {
 function main() {
   const { started } = buildSelection(process.env)
   const root = resolve(import.meta.dirname, "../..")
-  const metadata = JSON.parse(
-    execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
-      cwd: root,
-      encoding: "utf8",
-    }),
-  )
+  const targetDirectory = cargoTargetDirectory(root)
   const target = process.env.NESSA_BUILD_TARGET
   const bundle = target
-    ? resolve(metadata.target_directory, target, "release/bundle")
-    : resolve(metadata.target_directory, "release/bundle")
+    ? resolve(targetDirectory, target, "release/bundle")
+    : resolve(targetDirectory, "release/bundle")
   const config = JSON.parse(readFileSync(resolve(root, "src-tauri/tauri.conf.json")))
   const patterns = linuxBundles(
     config.productName,
