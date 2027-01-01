@@ -7,6 +7,7 @@ import { STOP_GRACE_MS } from "./gateway-env.ts"
 import { WorldStopping } from "./people.ts"
 import { nameResizeLoops } from "./resize-trace.ts"
 import type { Timer } from "./time.ts"
+import { windowErrors } from "./window-errors.ts"
 
 export const WINDOW_ENGINES: readonly WindowEngine[] = ["chromium", "webkit"]
 
@@ -73,14 +74,6 @@ export type Windows = {
   close(): Promise<void>
 }
 
-function isFaviconUrl(url: string): boolean {
-  try {
-    return new URL(url).pathname === "/favicon.ico"
-  } catch {
-    return false
-  }
-}
-
 async function load() {
   return import("playwright")
 }
@@ -104,26 +97,15 @@ export async function openWindowOn(
     ...(openOptions?.userAgent ? { userAgent: openOptions.userAgent } : {}),
   })
   openOptions?.onContextOpen?.(context)
-  const errors: string[] = []
   try {
     if (engine === "webkit") await nameResizeLoops(context)
     const page = await context.newPage()
-    page.on("pageerror", (error) => errors.push(error.message))
-    page.on("console", (message) => {
-      if (message.type() !== "error") return
-      const url = message.location().url
-      if (url && isFaviconUrl(url)) return
-      errors.push(
-        url && message.text().startsWith("Failed to load resource:")
-          ? `${message.text()} (${url})`
-          : message.text(),
-      )
-    })
+    const errors = windowErrors(page)
     await signIn(page)
     return {
       engine,
       page,
-      errors: () => [...errors],
+      errors,
       close: async () => {
         openOptions?.onContextClose?.(context)
         await context.close()
