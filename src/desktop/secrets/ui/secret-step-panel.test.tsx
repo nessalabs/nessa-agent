@@ -89,13 +89,14 @@ it("[NAMEDSECRET-013|test|enter-picks] Enter in the message picks before the mes
   expect(host.querySelector("[data-secret-key]")).not.toBeNull()
 })
 
-it("[NAMEDSECRET-015|test|nothing-fits] leaves Enter to the message when nothing fits", () => {
+it("[NAMEDSECRET-015|test|nothing-fits] leaves the keys to the message when nothing fits, and hears Escape", () => {
   const heard: string[] = []
-  const press = () =>
+  const told: StepEvent[] = []
+  const press = (key: string) =>
     act(() => {
       host
         .querySelector("textarea")
-        ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+        ?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }))
     })
   const list = {
     at: "picking",
@@ -107,11 +108,14 @@ it("[NAMEDSECRET-015|test|nothing-fits] leaves Enter to the message when nothing
   } as const
   show(
     <div onKeyDown={(event) => heard.push(event.key)}>
-      <Step first={list} />
+      <VaultPicker step={list} tell={(event) => told.push(event)} />
       <textarea data-composer-field="" />
     </div>,
   )
   expect(host.querySelector("[data-secret-step]")).toBeNull()
-  press()
-  expect(heard).toEqual(["Enter"])
+  press("Enter")
+  expect(told).toEqual([])
+  press("Escape")
+  expect(told).toEqual([{ type: "back" }])
+  expect(heard).toEqual(["Enter", "Escape"])
 })

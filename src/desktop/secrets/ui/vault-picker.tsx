@@ -66,7 +66,6 @@ export function VaultPicker({
   const latest = useRef<(event: KeyboardEvent) => void>(undefined)
   useEffect(() => {
     latest.current = (event) => {
-      if (choices.length === 0) return
       if (
         !(event.target instanceof Element) ||
         !event.target.closest(composerFieldSelector) ||
@@ -77,6 +76,10 @@ export function VaultPicker({
       const move = { ArrowDown: 1, ArrowUp: -1 }[event.key]
       if (move === undefined && !["Enter", "Tab", "Escape"].includes(event.key)) return
       if (event.shiftKey) return
+      if (choices.length === 0) {
+        if (event.key === "Escape") tell({ type: "back" })
+        return
+      }
       event.preventDefault()
       event.stopPropagation()
       if (move !== undefined)
@@ -96,7 +99,7 @@ export function VaultPicker({
       ?.scrollIntoView({ block: "nearest" })
   }, [at])
 
-  if (choices.length === 0) return null
+  if (choices.length === 0) return <div ref={box} hidden />
   return (
     <div ref={box} className="secret-step" data-secret-step="picking">
       <ul className="secret-pick-list" role="listbox" aria-label="Options">
