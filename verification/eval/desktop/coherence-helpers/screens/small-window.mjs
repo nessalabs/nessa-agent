@@ -19,7 +19,6 @@ function shrunk(name, { then, sources = [], check }) {
       await screen.open?.(page)
       await then?.(page)
       await page.setViewportSize(smallest)
-      await page.waitForTimeout(600)
     },
     sources: [...screen.sources, ...sources],
     check,

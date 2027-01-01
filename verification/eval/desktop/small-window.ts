@@ -3,6 +3,7 @@ import { startPreviewServer } from "../enterprise/preview-server.ts"
 import type { CheckContext } from "../src/index.ts"
 import { waitFor } from "../src/index.ts"
 import { screens } from "./coherence-helpers/screens/small-window.mjs"
+import { motionSettled } from "./pages/motion.ts"
 import type { Engine } from "./sample-window.ts"
 
 const STEP_MS = 30_000
@@ -28,6 +29,7 @@ export async function smallestWindowHolds(
           await page.goto(`${preview.url}${screen.page}`)
           await page.locator(screen.ready).first().waitFor()
           await screen.open(page)
+          await motionSettled(page, abort, `${screen.name} to settle`)
           await waitFor(
             () => screen.check(page),
             (findings: readonly string[]) => findings.length === 0,
