@@ -239,5 +239,6 @@ describe("saying what it holds", () => {
     const quoted = notRightWords(claim("It fails."))
     expect(quoted).toBe("“It fails.” is not right: ")
     expect(withAsked("Hello", quoted)).toBe(`Hello\n\n${quoted}`)
+    expect(withAsked(quoted, quoted)).toBe(quoted)
   })
 })

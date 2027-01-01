@@ -82,7 +82,7 @@ fn properties() -> Map<String, Value> {
             "tie": {"type": "string", "enum": Tie::ALL, "description": "How you know that those cause this."},
             "tieNote": text(MAX_TEXT, "What ties them, in one short sentence."),
             "evidence": evidence(),
-        }), &["id"]), "From what people see down to its causes. A new one needs say and evidence. To correct one that is there already, give its id and only what was wrong: the rest of it and the other claims stay. Evidence you give takes the place of all the evidence it had. Another becauseOf clears tie and tieNote, and another tie clears tieNote."),
+        }), &["id"]), "From what people see down to its causes. A new one needs say and evidence. To correct one that is there already, give its id and only what was wrong: the rest of it and the other claims stay. Evidence you give takes the place of all the evidence it had. When you change say, check that the evidence it keeps still bears it out. When say or becauseOf changes on a claim with a tie, say again how you know it (tie_needed); a tie you give takes the old tieNote with it."),
         "dropClaims": list(MAX_CLAIMS, text(MAX_CLAIM_ID, "A claim's id."), "Claims that turned out not to be so. A claim that named one as its cause needs another becauseOf in the same call."),
         "clear": list(Part::ALL.len(), json!({"type": "string", "enum": Part::ALL}), "Parts that were wrong and that nothing takes the place of. To empty a list, give it as []."),
         "ruledOut": list(MAX_ITEMS, object(json!({

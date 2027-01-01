@@ -192,6 +192,6 @@ export function notRightWords({ say }: Claim): string {
 
 export function withAsked(written: string, step: string): string {
   const before = written.trimEnd()
-  if (before.split(/\n{2,}/).includes(step)) return written
+  if (before.split(/\n{2,}/).includes(step.trimEnd())) return written
   return before === "" ? step : `${before}\n\n${step}`
 }

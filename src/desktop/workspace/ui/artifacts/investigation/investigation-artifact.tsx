@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useId,
   useMemo,
   useState,
   type KeyboardEvent,
@@ -55,10 +56,12 @@ function Line({
   say,
   note,
   under = [],
+  sayId,
   children,
 }: {
   id: string
   say: string
+  sayId?: string
   note?: string
   under?: readonly string[]
   children: () => ReactNode
@@ -74,7 +77,7 @@ function Line({
         onClick={() => toggle(id)}
       >
         <span className="investigation-line-say">
-          {say}
+          <span id={sayId}>{say}</span>
           {under.map((words, index) => (
             <span key={index} className="investigation-line-under">
               {words}
@@ -308,6 +311,7 @@ function ClaimLine({
   isGuess?: boolean
 }) {
   const { onAsk } = useContext(LinesContext)
+  const sayId = useId()
   const fix = correctionOf(investigation, claim.id)
   return (
     <li data-claim={claim.id} data-guess={isGuess ? "" : undefined}>
@@ -321,6 +325,7 @@ function ClaimLine({
       <Line
         id={`claim ${claim.id}`}
         say={claim.say}
+        sayId={sayId}
         note={fix ? "Corrected by a second agent" : undefined}
         under={links}
       >
@@ -338,6 +343,7 @@ function ClaimLine({
               <button
                 type="button"
                 className="investigation-quiet investigation-correct"
+                aria-describedby={sayId}
                 onClick={() => onAsk(notRightWords(claim))}
               >
                 Not right? Tell the agent

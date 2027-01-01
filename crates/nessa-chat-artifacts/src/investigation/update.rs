@@ -2,7 +2,7 @@ use super::{
     broken, Broken, Claim, Evidence, EvidenceKind, Given, GivenClaim, GivenEvidence, Idea,
     Investigation, Part, RuledOut, State, Tie,
 };
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 type Known = HashMap<(EvidenceKind, String, String), Evidence>;
@@ -36,25 +36,33 @@ impl Claim<Evidence> {
         })
     }
 
-    fn correct(&mut self, given: GivenClaim, keep: impl Fn(Vec<GivenEvidence>) -> Vec<Evidence>) {
-        if let Some(say) = given.say {
-            self.say = say;
-        }
+    fn correct(
+        &mut self,
+        given: GivenClaim,
+        keep: impl Fn(Vec<GivenEvidence>) -> Vec<Evidence>,
+    ) -> Result<(), Broken> {
+        let before = (self.say.clone(), self.causes());
+        self.say = given.say.unwrap_or_else(|| before.0.clone());
         if let Some(because_of) = given.because_of {
-            if because_of != self.because_of {
-                self.tie = None;
-                self.tie_note = None;
-            }
             self.because_of = because_of;
         }
-        if given.tie.is_some() && given.tie != self.tie {
+        let was_tied = self.tie.is_some();
+        if given.tie.is_some() || before != (self.say.clone(), self.causes()) {
             self.tie = given.tie;
             self.tie_note = None;
+        }
+        if was_tied && self.tie.is_none() && !self.because_of.is_empty() {
+            return Err(broken("tie_needed", format!("claims.{}.tie", self.id)));
         }
         self.tie_note = given.tie_note.or(self.tie_note.take());
         if let Some(evidence) = given.evidence {
             self.evidence = keep(evidence);
         }
+        Ok(())
+    }
+
+    fn causes(&self) -> BTreeSet<String> {
+        self.because_of.iter().cloned().collect()
     }
 }
 
@@ -173,7 +181,7 @@ impl Investigation {
                 return Err(broken("claim_twice", format!("claims.{}", claim.id)));
             }
             match self.claims.iter_mut().find(|kept| kept.id == claim.id) {
-                Some(kept) => kept.correct(claim, keep),
+                Some(kept) => kept.correct(claim, keep)?,
                 None => self.claims.push(Claim::new(claim, keep)?),
             }
         }

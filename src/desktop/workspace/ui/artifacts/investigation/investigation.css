@@ -396,9 +396,10 @@
 }
 
 .investigation-quiet {
-  margin-top: 6px;
-  padding: 2px 0;
+  margin: 6px -6px 0;
+  padding: 2px 6px;
   border: 0;
+  border-radius: 5px;
   background: none;
   color: var(--desktop-muted);
   font: inherit;
