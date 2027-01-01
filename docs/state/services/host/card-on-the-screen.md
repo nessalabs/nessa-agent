@@ -29,7 +29,7 @@ sources:
   - src/sketch/model/written.ts
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
-sourceRevision: "16078ca2de99c901de259d4528426ff4423bc4cc"
+sourceRevision: "d386e10fe12da0cd58b45e5c16fd8e7bd13296a5"
 diagramLinks: {}
 ---
 # Show a card beside the spot it is about
