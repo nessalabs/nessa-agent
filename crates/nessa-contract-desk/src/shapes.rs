@@ -1,5 +1,7 @@
 #![allow(clippy::enum_variant_names)]
-use nessa_product_values::shapes::{ArtifactId, FollowId, FollowPlace, ReferenceKind};
+use nessa_product_values::shapes::{
+    ArtifactId, FollowId, FollowPlace, ReferenceKind, ScreenMark, ScreenSpot,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -675,45 +677,6 @@ pub struct ScreenReply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tried: Option<bool>,
 }
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ScreenSpot {
-    pub x: u64,
-    pub y: u64,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum ScreenMarkKind {
-    #[serde(rename = "circle")]
-    Circle,
-    #[serde(rename = "box")]
-    Box,
-    #[serde(rename = "underline")]
-    Underline,
-    #[serde(rename = "arrow")]
-    Arrow,
-    #[serde(rename = "bracket")]
-    Bracket,
-}
-impl ScreenMarkKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Circle => "circle",
-            Self::Box => "box",
-            Self::Underline => "underline",
-            Self::Arrow => "arrow",
-            Self::Bracket => "bracket",
-        }
-    }
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ScreenMark {
-    pub kind: ScreenMarkKind,
-    pub from: ScreenSpot,
-    pub to: ScreenSpot,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum DrawnKind {
     #[serde(rename = "line")]
@@ -886,10 +849,18 @@ impl ScreenLines {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenArea {
+    pub from: ScreenSpot,
+    pub to: ScreenSpot,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ScreenPicture {
     pub digest: String,
     pub media_type: String,
     pub size: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safe: Option<ScreenArea>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -996,6 +967,8 @@ pub enum ScreenRefusal {
     LookFirst,
     #[serde(rename = "not_pictured")]
     NotPictured,
+    #[serde(rename = "on_panel")]
+    OnPanel,
 }
 impl ScreenRefusal {
     pub fn as_str(self) -> &'static str {
@@ -1031,6 +1004,7 @@ impl ScreenRefusal {
             Self::NotShown => "not_shown",
             Self::LookFirst => "look_first",
             Self::NotPictured => "not_pictured",
+            Self::OnPanel => "on_panel",
         }
     }
 }

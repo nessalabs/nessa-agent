@@ -27,6 +27,7 @@ use nessa_product_values::{Applied, SharedRefusal};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::ConversationAgentExit;
 use nessa_types::app_identity::ExtensionAppId;
+use nessa_workspace_windows::{CardBody, Mark, MarkKind, ScreenShown, ScreenSpot};
 use serde_json::{json, Value};
 
 const CHAT: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
@@ -300,6 +301,59 @@ async fn spec_sessarea_082_a_turn_keeps_the_button_it_pressed() {
     assert_eq!(press.view().to_string(), view);
     assert_eq!(press.version().to_string(), "2.1");
     assert_eq!(press.action(), "send");
+}
+
+#[tokio::test]
+async fn spec_onscreen_039_a_turn_keeps_what_is_on_the_screen() {
+    let setup = an_owner();
+    call(&setup.area, "sessions.create", CHAT).await.unwrap();
+    let on_screen = |shown: Value| json!({ "app": "Notes", "reach": "point", "shown": shown });
+    let mark = json!({
+        "kind": "arrow",
+        "from": { "x": 0, "y": 20 },
+        "to": { "x": 1000, "y": 40 },
+        "label": "Here",
+    });
+    let all = json!({
+        "text": "This one.",
+        "body": "question",
+        "at": { "x": 8, "y": 9 },
+        "marks": [mark],
+        "step": 2,
+        "guess": 3,
+    });
+    for (wrong, value) in [
+        ("at", json!({ "x": 1001, "y": 9 })),
+        ("step", json!(u64::MAX)),
+        ("step", json!(0)),
+        ("step", json!(9)),
+        ("guess", json!(1601)),
+    ] {
+        let mut shown = all.clone();
+        shown[wrong] = value;
+        let mut params = says("And now?");
+        params["screen"] = on_screen(shown);
+        let sent = ask::<SessionsSend>(&setup.area, &me(), with(CHAT, params)).await;
+        assert!(sent.is_err(), "{wrong}");
+    }
+    said_in(&setup.area, &me(), json!({ "screen": on_screen(all) })).await;
+    let spot = |x, y| ScreenSpot { x, y };
+    assert_eq!(
+        message(&setup).screen.unwrap().shown,
+        Some(ScreenShown {
+            text: "This one.".to_owned(),
+            body: Some(CardBody::Question),
+            at: Some(spot(8, 9)),
+            marks: vec![Mark {
+                kind: MarkKind::Arrow,
+                from: spot(0, 20),
+                to: spot(1000, 40),
+                label: Some("Here".to_owned()),
+            }],
+            step: Some(2),
+            guess: Some(3),
+        })
+    );
 }
 
 #[tokio::test]

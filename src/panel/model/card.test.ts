@@ -4,6 +4,7 @@ import {
   GUESS_MS,
   leaves,
   noCard,
+  onScreen,
   LONGEST_REPLY,
   TRIPS_MS,
   QUESTION_MS,
@@ -257,8 +258,66 @@ describe("the card on the screen", { timeout: 30_000 }, () => {
       if (step.kind === "move-on" && !step.old && was) {
         expect(is).toMatchObject({ number: was.number, text: was.text, step: was.step })
         expect(is?.marks).toBeUndefined()
+        expect(is?.at).toBeUndefined()
       }
+      const [asked, still] = [shownCard(before), shownCard(state)]
+      if (step.kind === "move-on" && !step.old && asked?.kind === "question")
+        expect(still).toEqual({ ...asked, at: undefined })
     })
+  })
+
+  it("[ONSCREEN-038|test] a pointer that left, or that an older picture placed, does not come back with a question", () => {
+    const turn = from("one")
+    const questioned = (events: readonly ((number: number) => CardEvent)[]) => {
+      const said: CardEvent = { kind: "said", from: turn, line }
+      const asked: CardEvent[] = [
+        { kind: "asks", asks: [ask("ask-one")] },
+        { kind: "ended", from: turn, askId: "ask-one" },
+      ]
+      let { state } = cardNext(noCard, said, 0)
+      for (const event of events) ({ state } = cardNext(state, event(state.number), 0))
+      for (const event of asked) ({ state } = cardNext(state, event, 0))
+      ;({ state } = cardNext(state, { kind: "closed", number: state.number }, 0))
+      return shownCard(state)
+    }
+    const question = { kind: "question" }
+    expect(questioned([])).toMatchObject({ ...question, at: line.at })
+    const other: CardEvent = { kind: "looked", turn: "two" }
+    expect(questioned([() => other])).toMatchObject({ ...question, at: line.at })
+    const left = (number: number): CardEvent => ({ kind: "movedOn", number })
+    const looked: CardEvent = { kind: "looked", turn: "one" }
+    for (const gone of [left, () => looked])
+      expect(questioned([gone])).toMatchObject({ ...question, at: undefined })
+  })
+
+  it("[ONSCREEN-039|test] what is told of the screen is what the card shows, and nothing without one", () => {
+    const bodies = new Set<string | undefined>()
+    walk((_, __, { state }) => {
+      const card = shownCard(state)
+      const told = onScreen(state)
+      expect(told === null).toBe(card === null)
+      if (!card || !told) return
+      bodies.add(told.body)
+      expect(told.at).toEqual(card.at)
+      if (card.kind === "question")
+        return expect(told).toMatchObject({ body: "question", text: card.ask.question })
+      if (card.kind === "click")
+        return expect(told).toMatchObject({ body: "click", text: card.reason })
+      expect(told).toMatchObject({ text: card.text })
+      expect(told.marks).toEqual(card.marks)
+      expect(told.guess).toBe(card.guess)
+      expect(told.step).toBe(card.drawing ? card.step + 1 : undefined)
+    })
+    expect(bodies).toEqual(new Set([undefined, "drawing", "question", "click"]))
+    const saying = (line: CardLine) =>
+      onScreen(cardNext(noCard, { kind: "said", from: from("one"), line }, 0).state)
+    expect(saying(sign)).toEqual({
+      near: { x: 5, y: 6 },
+      text: "Take the 2",
+      body: "trips",
+    })
+    const long = saying({ text: "\u{1f600}".repeat(400) })
+    expect([...(long?.text ?? "")]).toHaveLength(280)
   })
 
   it("[ONSCREEN-019|test] a step shows the same however it was reached, on its own card", () => {

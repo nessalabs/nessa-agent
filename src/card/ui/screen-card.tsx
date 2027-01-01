@@ -39,7 +39,7 @@ const sizeOf = ({ offsetWidth, offsetHeight }: HTMLElement) => ({
 })
 
 function Shown({
-  card: { number, marks, face },
+  card: { number, at, marks, face },
   shown: { place, mouse, isLeaving, copied, holdKeys },
   page,
 }: {
@@ -67,7 +67,7 @@ function Shown({
   return (
     <div data-in={(place !== null && !isLeaving) || undefined} className="screen-card-in">
       <Marks marks={marks} put={place?.marks ?? []} labels={labels} />
-      {place ? <Pointer place={place} /> : null}
+      {place && at ? <Pointer place={place} /> : null}
       <MiniView
         ref={view}
         label="Nessa"

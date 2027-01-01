@@ -99,11 +99,18 @@ pub struct ScreenField {
     pub lines: &'static str,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScreenArea {
+    pub from: ScreenSpot,
+    pub to: ScreenSpot,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScreenPicture {
     pub digest: String,
     pub media_type: String,
     pub size: u64,
+    pub safe: Option<ScreenArea>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -116,6 +123,7 @@ pub enum ScreenAnswer {
     Pictured {
         media_type: String,
         bytes: Vec<u8>,
+        safe: Option<ScreenArea>,
     },
     Refused {
         code: &'static str,

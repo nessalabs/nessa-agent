@@ -3,6 +3,7 @@ import { cardPage, type CardPlace, type PageCard } from "./card-page"
 
 const line = (number: number, copy: string | null = null): PageCard => ({
   number,
+  at: null,
   marks: [],
   face: {
     kind: "line",
@@ -20,6 +21,8 @@ const place = (x: number): CardPlace => ({
   tip: null,
   marks: [],
   isLeft: false,
+  isTipLeft: false,
+  isTipAbove: false,
   isAbove: false,
 })
 const size = { card: { width: 10, height: 10 }, labels: [] }

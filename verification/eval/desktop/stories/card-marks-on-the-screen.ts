@@ -94,6 +94,8 @@ export default story(
       await label.waitFor({ timeout: STEP_MS })
       const drawn = card.locator(".screen-card-marks g")
       assert.equal(await drawn.count(), 2)
+      const pointer = card.locator(".screen-card-pointer")
+      assert.equal(await pointer.count(), 1)
       const { width, height } = card.viewportSize() ?? { width: 0, height: 0 }
       const circle = await drawn.first().boundingBox()
       assert.ok(circle)
@@ -108,6 +110,7 @@ export default story(
       await anotherAppComes(card)
       await label.waitFor({ state: "detached", timeout: STEP_MS })
       assert.equal(await drawn.count(), 0)
+      assert.equal(await pointer.count(), 0, "the pointer leaves with the marks")
       await view.getByText("These two belong together.").waitFor({ timeout: STEP_MS })
       await view.getByRole("button", { name: "Close" }).click()
       await cardLeaves(card)

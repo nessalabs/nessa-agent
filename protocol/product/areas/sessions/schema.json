@@ -5800,6 +5800,53 @@
       "enum": ["point", "all"],
       "description": "Look at the screen and point on it, as a message written in the panel allows; or also read the field, type and click, as one sent by holding the keys does."
     },
+    "SessionScreenBody": {
+      "type": "string",
+      "enum": ["drawing", "trips", "question", "click"],
+      "description": "What the card holds besides its line: a drawing with steps, departures, choices to pick from, or a click the person is asked about."
+    },
+    "SessionScreenShown": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The card an agent has on the person's screen, with what it draws and points at. Spots are counted like those in a picture of the screen.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280,
+          "description": "Its line as it shows now, cut to fit."
+        },
+        "body": {
+          "$ref": "#/$defs/SessionScreenBody",
+          "description": "What else it holds. Absent for a line alone."
+        },
+        "at": {
+          "$ref": "#/$defs/ScreenSpot",
+          "description": "Where Nessa's pointer is, if it shows."
+        },
+        "marks": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/ScreenMark"
+          },
+          "description": "The marks on the screen. Absent when there are none."
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "Which step of the drawing shows, from 1."
+        },
+        "guess": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1600,
+          "description": "Where the person put their guess in the drawing, in its own measure."
+        }
+      },
+      "required": ["text"]
+    },
     "SessionScreen": {
       "type": "object",
       "additionalProperties": false,
@@ -5814,6 +5861,10 @@
         "reach": {
           "$ref": "#/$defs/SessionScreenReach",
           "description": "How much of the screen the message lets the agent use."
+        },
+        "shown": {
+          "$ref": "#/$defs/SessionScreenShown",
+          "description": "What an agent had on the screen when the person asked. Absent when there was nothing."
         }
       },
       "required": ["app", "reach"]

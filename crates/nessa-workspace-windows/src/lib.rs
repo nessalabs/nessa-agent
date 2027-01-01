@@ -9,6 +9,7 @@ mod drawing;
 mod exchange;
 pub mod limits;
 mod screen;
+mod shown;
 mod trips;
 mod window;
 mod words;
@@ -21,9 +22,10 @@ pub use drawing::{
 };
 pub use exchange::{PublishedWindow, WindowAnswer, WindowCannot, WindowCommand, WindowPublished};
 pub use screen::{
-    CardReply, ScreenAction, ScreenAnswer, ScreenEnd, ScreenField, ScreenPicture, ScreenSpot,
-    ScreenTold,
+    CardReply, ScreenAction, ScreenAnswer, ScreenArea, ScreenEnd, ScreenField, ScreenPicture,
+    ScreenSpot, ScreenTold,
 };
+pub use shown::{CardBody, ScreenShown};
 pub use trips::{LineLetters, RowRefused, TripRow, Trips, TripsRefused};
 pub use window::{
     AppViewRef, PaneContent, PanePlace, WidgetRef, WindowArrangement, WindowColumn, WindowPane,
