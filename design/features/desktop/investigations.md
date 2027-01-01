@@ -35,7 +35,8 @@ with the lines around it. The page never says more than the record holds.
 ## Scope
 
 In: the kind, the tool, the page beside the chat, live updates, "Ask in the
-chat". Out, each with its reason in the issue: a list of subagents (the window
+chat", corrections. People correct through the agent, so that a sentence never
+parts from its evidence. Out, each with its reason in the issue: a list of subagents (the window
 has no feed of them), many agents on one investigation, running one again,
 sharing by web link, a page on the iPhone, dashboards and tickets as evidence,
 and a second look that Nessa itself checks.
@@ -84,6 +85,10 @@ and a second look that Nessa itself checks.
   Required scenarios: the-next-step-joins-the-words-in-the-composer
 - **INVESTIGATE-009**: Pointing at a run in the history says what happened in words that float over the page; nothing on the page moves. Saurav, 2026-12-31, on the prototype, where the words wrapped and pushed the runs away from the pointer: "thers flickering going on".
   Required scenarios: pointing-at-a-run-moves-nothing
+- **INVESTIGATE-010**: An agent can correct anything on the page, in the same turn or a later one, by giving only what was wrong. A claim that is there keeps every part the call leaves out, its evidence as it was found included. A claim that was tied to its causes needs its tie again when its sentence, its causes or a cause's sentence change, so that the page never calls a new link tested, or a guess firm; a tie that is given takes the old note with it. The now line, the summary, the time, the history, the next step, what was tried and the second look can each be taken back. A new claim still needs its sentence and its evidence. Every version before the correction is kept. Saurav, 2027-01-01: "in case agent finds any mistakes and corrects it or has the ability to alter things it should be able to".
+  Required scenarios: a-correction-changes-only-what-it-names, a-changed-link-says-again-how-it-is-known, a-new-claim-says-something-and-has-evidence, what-was-wrong-can-be-taken-back
+- **INVESTIGATE-011**: An opened step has "Not right? Tell the agent", which quotes the step in the composer beside the page, ready for the person to say what is wrong, and sends nothing. The agent's correction shows in the open page by itself. Pressing or pointing at a step covers all its words, the line under it included.
+  Required scenarios: a-step-is-quoted-for-the-person-to-finish, a-person-says-a-step-is-not-right
 
 ## Plan
 
@@ -95,7 +100,7 @@ and a second look that Nessa itself checks.
 
 ## Verification
 
-- Rust: `cargo test -p nessa-artifacts-core -p nessa-chat-artifacts -p nessa-chat-ports -p nessa-agent-tools` holds 001 to 005.
-- Window model: `pnpm vitest run src/desktop/workspace/model/investigation` holds 005 and 006.
-- `pnpm eval --only INVESTIGATE-007` (and 008, 009) in Chromium. The stories were not run in WebKit.
+- Rust: `cargo test -p nessa-artifacts-core -p nessa-chat-artifacts -p nessa-chat-ports -p nessa-agent-tools` holds 001 to 005 and 010.
+- Window model: `pnpm vitest run src/desktop/workspace/model/investigation` holds 005, 006 and the words of 011.
+- `pnpm eval --only INVESTIGATE-007` (and 008, 009, 011) in Chromium. The stories were not run in WebKit.
 - The gallery "Artifacts/Investigation" has every state at 1100, 640 and 400 px in light and dark.

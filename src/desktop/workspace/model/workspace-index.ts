@@ -66,6 +66,7 @@ export interface ChannelPlace {
 export interface ProjectPlaces {
   readonly home: string
   readonly on: Readonly<Record<string, string>>
+  readonly folders?: Readonly<Record<string, string>>
 }
 
 export type SessionStatus = "running" | "needs-you" | "idle"

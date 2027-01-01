@@ -12,6 +12,7 @@ import type { SessionSummary } from "../workspace-index"
 export interface ChainLine {
   readonly claim: Claim
   readonly links: readonly string[]
+  readonly leads?: string
   readonly isGuess: boolean
 }
 
@@ -60,13 +61,19 @@ function linesOf(met: readonly Met[], byId: ReadonlyMap<string, Claim>): ChainLi
       ...(elsewhere.length > 0
         ? [`It comes from ${elsewhere.map(({ say }) => `“${say}”`).join(" and ")}`]
         : []),
-      ...(!after || after.of === claim
-        ? []
-        : after.of === of
-          ? ["Together with:"]
-          : [`Another reason for “${after.of?.say ?? claim.say}”:`]),
     ]
-    return { claim, links, isGuess: after?.of?.tie === "guess" }
+    const leads =
+      !after || after.of === claim
+        ? undefined
+        : after.of === of
+          ? "Together with:"
+          : `Another reason for “${after.of?.say ?? claim.say}”:`
+    return {
+      claim,
+      links,
+      isGuess: after?.of?.tie === "guess",
+      ...(leads ? { leads } : {}),
+    }
   })
 }
 
@@ -180,8 +187,12 @@ export function secondLookWords({ secondLook }: Investigation): string {
     : `The agent says a second agent tried to prove this wrong, and corrected ${many(corrections.length, "thing")}`
 }
 
+export function notRightWords({ say }: Claim): string {
+  return `“${say}” is not right: `
+}
+
 export function withAsked(written: string, step: string): string {
   const before = written.trimEnd()
-  if (before.split(/\n{2,}/).includes(step)) return written
+  if (before.split(/\n{2,}/).includes(step.trimEnd())) return written
   return before === "" ? step : `${before}\n\n${step}`
 }

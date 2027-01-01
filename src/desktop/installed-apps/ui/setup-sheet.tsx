@@ -4,12 +4,10 @@ import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { Switch } from "@nessa-ui/react/switch"
 import { DialogAlert } from "../../ui/dialog-alert"
 import { appName } from "../model/app-name"
+import { groupWords, sheetLayout, type AskLine } from "../model/ask-words"
 import {
   canSetUp,
-  groupWords,
-  sheetLayout,
   trustWords,
-  type AskLine,
   type SheetEvent,
   type SheetState,
 } from "../model/setup-sheet"

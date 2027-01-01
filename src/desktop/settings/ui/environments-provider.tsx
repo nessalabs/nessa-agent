@@ -66,8 +66,13 @@ export const EnvironmentsContext = createContext<EnvironmentsWiring | undefined>
   undefined,
 )
 
+export type WorktreesOf = (gatewayId: string) => WorktreeSettingsGateway
+
+export const WorktreesOfContext = createContext<WorktreesOf | undefined>(undefined)
+
 export function EnvironmentsProvider({
   source,
+  worktreesOf,
   decisions,
   host,
   pickFile,
@@ -75,6 +80,7 @@ export function EnvironmentsProvider({
   children,
 }: EnvironmentsWiring["runtimes"] & {
   readonly source: SettingsEnvironments | undefined
+  readonly worktreesOf?: WorktreesOf | undefined
   readonly decisions: DecisionSettingsGateway | undefined
   readonly children: ReactNode
 }) {
@@ -84,7 +90,11 @@ export function EnvironmentsProvider({
   )
   return (
     <EnvironmentsContext.Provider value={wiring}>
-      <DecisionSettingsProvider gateway={decisions}>{children}</DecisionSettingsProvider>
+      <WorktreesOfContext.Provider value={worktreesOf}>
+        <DecisionSettingsProvider gateway={decisions}>
+          {children}
+        </DecisionSettingsProvider>
+      </WorktreesOfContext.Provider>
     </EnvironmentsContext.Provider>
   )
 }
