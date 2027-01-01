@@ -6,8 +6,8 @@ const NotLoaded = () => (
   <p className="text-muted-foreground">This drawing did not load.</p>
 )
 
-const ScreenPicture = React.lazy(() =>
-  import("./screen-picture").catch(() => ({ default: NotLoaded })),
+const ScreenPicture = React.lazy<React.ComponentType<{ lines: string; isOver: boolean }>>(
+  () => import("./screen-picture").catch(() => ({ default: NotLoaded })),
 )
 
 export function WithScreens({
