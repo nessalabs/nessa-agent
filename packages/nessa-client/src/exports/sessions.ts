@@ -125,6 +125,7 @@ export {
   type SessionLifecycle,
   type SessionLifecyclePhase,
   type SessionMessage,
+  type SessionMessageAnswered,
   type SessionMessageMcpApp,
   type SessionMessageReceipt,
   type SessionMessageStatus,

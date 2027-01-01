@@ -8,7 +8,7 @@ use crate::agent_execution::{
 };
 use nessa_agent_domain::agent_execution::{
     executions::{Initiation, InvocationKind, Resumption},
-    prompts::{PersonWords, PromptText, UserMessage, ViewId, ViewPress, ViewVersion},
+    prompts::{AnsweredAsk, PersonWords, PromptText, UserMessage, ViewId, ViewPress, ViewVersion},
     sessions::{ExecutionSessionId, SessionId, ViewBody, ViewRecord, ViewStanding},
 };
 
@@ -247,6 +247,25 @@ fn spec_chatview_017_the_words_a_press_sent_count_towards_what_a_chat_keeps() {
     assert_eq!(
         saved(vec![changed]).retained_bytes() - saved(vec![plain]).retained_bytes(),
         words.len()
+    );
+}
+
+#[test]
+fn spec_dset_012_a_turn_run_again_keeps_what_it_answered_and_it_counts() {
+    let cause = SchedulingCause::Suspended;
+    let plain = cancelled(0, SubmissionMode::Queued, cause);
+    let mut first = plain.clone();
+    let options = ["Saturday", "Sunday"];
+    let asked = AnsweredAsk::new(&"a".repeat(32), "Which day?", options, Some(1)).unwrap();
+    first.request.user_message = first.request.user_message.answering(Some(asked.clone()));
+    let next = Resumption::of(&first.request.execution_id)
+        .successor()
+        .unwrap();
+    let again = successor_request(&first, cause, next).unwrap();
+    assert_eq!(again.user_message.answered(), Some(&asked));
+    assert_eq!(
+        saved(vec![first]).retained_bytes() - saved(vec![plain]).retained_bytes(),
+        size_of_val(&asked) + asked.payload_bytes()
     );
 }
 

@@ -1,0 +1,18 @@
+.option-letter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+  color: var(--foreground);
+  font: 500 12px/1 var(--font-sans, inherit);
+}
+.question-dock .ask-card-option[data-named] {
+  background: color-mix(
+    in oklab,
+    var(--foreground) calc(var(--ask-fill) + 7%),
+    var(--card)
+  );
+}

@@ -237,6 +237,8 @@ pub struct ConversationMessage {
     pub artifact: Option<ConversationArtifactAsk>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub press: Option<super::agent_view::ConversationViewPress>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered: Option<ConversationMessageAnswered>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub person_words: Vec<ConversationPersonWords>,
     #[serde(rename = "mcpApp", skip_serializing_if = "Option::is_none")]
@@ -260,6 +262,16 @@ pub struct ConversationMessage {
     pub plan: Option<super::plan::ConversationAgentPlan>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub views: Vec<super::agent_view::ConversationAgentView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationMessageAnswered {
+    pub ask_id: String,
+    pub question: String,
+    pub options: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picked: Option<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

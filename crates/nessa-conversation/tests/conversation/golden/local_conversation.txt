@@ -46,6 +46,7 @@ invocations: [
                 artifact_shown: None,
                 offer: None,
                 press: None,
+                answered: None,
                 person_words: [],
             },
             estimated_input_tokens: 95904,

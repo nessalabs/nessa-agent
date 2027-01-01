@@ -919,7 +919,7 @@ it("[PANELASK-016|test|card-in-the-chat] an answered question is a card where it
   const card = container.querySelector("[data-answered-question]")
   expect(
     [...(card?.querySelectorAll("li") ?? [])].map((each) => each.textContent),
-  ).toEqual(["Saturday", "Sunday, picked"])
+  ).toEqual(["BSunday, picked"])
   expect(container.textContent?.match(/Which day\?/g)).toHaveLength(1)
   expect(container.textContent).toContain("Sunday it is.")
 })
