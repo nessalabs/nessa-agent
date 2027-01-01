@@ -81,7 +81,7 @@ stateDiagram-v2
     Drawn --> Drawn: words sent / the question stays
     Answering --> Drawn: answered, another waits
     Answering --> None: answered, none waits
-    Answering --> Drawn: words sent / no further question is allowed, the rest stay
+    Answering --> Answering: words sent / no further question is allowed, the rest stay
     Answering --> Ready: refused / the reason is shown
 ```
 
