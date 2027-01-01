@@ -257,6 +257,7 @@ export function Plate({ look, size = 46 }: { look: Look; size?: number }) {
       width={size}
       height={size}
       className="defs-plate"
+      data-tile=""
       style={tint(look.hue)}
       aria-hidden="true"
     >

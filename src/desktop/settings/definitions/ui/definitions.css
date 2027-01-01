@@ -486,7 +486,7 @@ html:not(.dark) .defs-face {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
-  min-height: 52px;
+  padding-block: 8px;
 }
 .defs-bring > li > span:nth-child(2) {
   flex: 1 1 150px;
@@ -505,6 +505,7 @@ html:not(.dark) .defs-face {
   gap: 6px;
   color: var(--desktop-muted);
   font-size: 12px;
+  line-height: 18px;
 }
 .defs-bring small > span {
   overflow: hidden;
@@ -525,6 +526,8 @@ html:not(.dark) .defs-face {
   place-items: center;
   width: 36px;
   height: 36px;
+  border-radius: 34%;
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
   color: var(--desktop-muted);
 }
 .defs-trouble {
@@ -534,15 +537,15 @@ html:not(.dark) .defs-face {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.defs-bring .defs-trouble {
-  flex-basis: 100%;
-  padding: 0 0 8px 48px;
+.defs-bring small.defs-trouble {
+  display: block;
+  color: var(--destructive);
 }
 .defs-fates {
   display: grid;
   flex-basis: 100%;
   margin: 0;
-  padding: 0 0 8px 48px;
+  padding: 0 0 0 48px;
   font-size: 12px;
 }
 .defs-fates > div {

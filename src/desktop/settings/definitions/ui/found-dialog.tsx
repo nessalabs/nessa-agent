@@ -82,12 +82,18 @@ function FoundRow({
       <Face kind={item.kind} look={lookOf(item)} size={36} />
       <span>
         <b>{title}</b>
-        <small title={folderOf(item.source)}>
-          {item.source === "shared" ? null : (
-            <AgentMark id={item.source} name={toolOf(item.source)} />
-          )}
-          <span>{item.ready.description}</span>
-        </small>
+        {trouble ? (
+          <small className="defs-trouble" role={failure ? "alert" : undefined}>
+            {trouble}
+          </small>
+        ) : (
+          <small title={folderOf(item.source)}>
+            {item.source === "shared" ? null : (
+              <AgentMark id={item.source} name={toolOf(item.source)} />
+            )}
+            <span>{item.ready.description}</span>
+          </small>
+        )}
       </span>
       {tells ? (
         <Button
@@ -108,11 +114,6 @@ function FoundRow({
       >
         {standing === "changed" ? "Update" : "Add"}
       </Button>
-      {trouble ? (
-        <p className="defs-trouble" role={failure ? "alert" : undefined}>
-          {trouble}
-        </p>
-      ) : null}
       {isWide ? (
         <dl className="defs-fates">
           {fields.map(({ field, fate }) => (

@@ -705,7 +705,12 @@ const pluginsAppsFixture = pluginsPreview
   : undefined
 if (pluginsAppsFixture && params.get("apps") === "unread")
   pluginsAppsFixture.permissions = async () => Promise.reject(new Error("unread"))
-if (pluginsPreview || view === "people" || view?.startsWith("accounts"))
+if (
+  pluginsPreview ||
+  view === "people" ||
+  view === "definitions" ||
+  view?.startsWith("accounts")
+)
   learnAgents(describedAgents as AgentsListDetailsResult)
 const pluginsMcpFixture: McpServersGateway = {
   ...mcpLoadedFixture,
