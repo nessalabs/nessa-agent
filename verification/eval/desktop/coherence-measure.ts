@@ -411,7 +411,11 @@ export function collectRows({
       if ((node.textContent ?? "").trim().length < 2 || !shown(parent, row)) continue
       const range = document.createRange()
       range.selectNodeContents(node)
-      const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0)
+      const isClipped = getComputedStyle(parent).overflowY !== "visible"
+      const floor = isClipped ? parent.getBoundingClientRect().bottom : Infinity
+      const rects = Array.from(range.getClientRects()).filter(
+        (rect) => rect.width > 0 && rect.top < floor - 1,
+      )
       if (rects.length) texts.push({ node, rects })
     }
     if (!texts.length) return []

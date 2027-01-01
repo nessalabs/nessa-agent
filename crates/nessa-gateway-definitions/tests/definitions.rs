@@ -12,7 +12,7 @@ use nessa_definitions::application::{
     Used, MAX_NOTE_CHARACTERS,
 };
 use nessa_definitions::domain::{
-    Exact, Name, Owner, Source, MAX_FILES, MAX_FILE_BYTES, MAX_NAME_BYTES,
+    Exact, Name, Owner, Source, MAX_FILES, MAX_FILE_BYTES, MAX_NAME_BYTES, MAX_ORIGIN_BYTES,
 };
 use nessa_definitions_folders::AgentFolders;
 use nessa_definitions_store::{CedarDefinitionPolicy, SqlDefinitions};
@@ -512,6 +512,7 @@ async fn spec_defs_022_a_long_skill_and_its_agent_come_in_from_the_computer() {
     assert_eq!(items[0]["problem"]["problem"], "unreadable");
     assert_eq!(items[1]["ready"]["needs"], json!([{ "name": "review" }]));
     assert_eq!(items[2]["ready"]["standing"], "new");
+    assert_eq!(items[2].get("origin"), None);
     let add = |id: &str, name: &str| json!({ "requestId": id, "id": id, "name": name, "note": "From Claude", "ifLatest": 0 });
     let lead = add("claude/agent/lead.md", "lead");
     let early = desk.ask::<DefinitionsAddFound>(lead).await.unwrap_err();
@@ -535,6 +536,17 @@ async fn spec_defs_022_a_long_skill_and_its_agent_come_in_from_the_computer() {
         .ask::<DefinitionsListFound>(json!({ "after": "x" }))
         .await;
     assert_eq!(wrong.unwrap_err().1, "invalid_request");
+}
+
+#[tokio::test]
+async fn spec_defs_025_where_a_skill_was_installed_from_comes_with_it() {
+    let desk = desk();
+    let text = "---\nname: workers\ndescription: d\n---\nb\n";
+    lay(&desk, "shared/skills/workers/SKILL.md", text);
+    let record = json!({ "skills": { "workers": { "source": "cloudflare/skills", "sourceType": "github" } } });
+    lay(&desk, "shared/.skill-lock.json", &record.to_string());
+    let found = desk.ask::<DefinitionsListFound>(json!({})).await.unwrap();
+    assert_eq!(found["items"][0]["origin"], "cloudflare/skills");
 }
 
 #[tokio::test]
@@ -643,4 +655,6 @@ fn spec_defs_018_the_contract_names_the_limits_that_are_kept() {
     let save = &schema["$defs"]["DefinitionsSaveParams"]["properties"];
     assert_eq!(save["name"]["maxLength"], MAX_NAME_BYTES);
     assert_eq!(save["note"]["maxLength"], MAX_NOTE_CHARACTERS);
+    let found = &schema["$defs"]["DefinitionFound"]["properties"];
+    assert_eq!(found["origin"]["x-utf8MaxBytes"], MAX_ORIGIN_BYTES);
 }

@@ -19,7 +19,7 @@ Not here: talking to a saved agent in a chat, and a chat that writes one.
 | Which environment is shown | [Settings for all environments or one](settings-environments.md), reach "one" |
 | Which models an agent can run | The gateway's agent list, through `ui/use-models.ts` |
 | The open place, the draft, and the change under way | `settings/definitions/application/desk.ts`, one desk for each gateway, kept until Nessa is closed |
-| Order, search, folding, changed lines, which skills go with an agent | `settings/definitions/model/`, plain functions |
+| Order, search, groups, folding, changed lines, which skills go with an agent | `settings/definitions/model/`, plain functions |
 
 ## Rules
 
@@ -35,6 +35,8 @@ Not here: talking to a saved agent in a chat, and a chat that writes one.
 - **DEFSPAGE-010**: The same ask sent again after no answer carries the same request id, so it is done once, also when something else about the same one was changed in between or the active workspace was switched. A refusal is told in the words for its own code.
 - **DEFSPAGE-011**: Against a real gateway, in Chromium and in WebKit, a person adds everything found on the computer, changes a skill and puts it in use, writes a new agent and gives it that skill. The gateway then holds exactly that. Nothing reaches past the page's edge at a wide and at a narrow width. When the text is short and the window narrow, its details follow right under it.
   Required scenarios: found-changed-and-written, the-same-in-webkit
+- **DEFSPAGE-012**: Found ones are in a group for each publisher they were installed from, in the order of the alphabet, each with its count and its own "Add all". What has no recorded origin comes last. Nothing is guessed from a name, and when no origin is recorded there are no groups.
+- **DEFSPAGE-013**: The title, "Add all" and the search of a page of found ones stay at the top while the list scrolls, and nothing shows through them. Typing in the search goes back to the first match, and a button reached with the keyboard is never behind them. Checked in the story of DEFSPAGE-011.
 
 ## Waiting and failing
 
@@ -54,7 +56,7 @@ Reading the list is O(saved) and one screen of it is O(shown). Finding changed l
 ## Verification
 
 - `src/desktop/settings/definitions/adapters/definitions-gateway.test.ts`: DEFSPAGE-001, 005, 007 and 010.
-- `src/desktop/settings/definitions/model/*.test.ts`: DEFSPAGE-002 to 009.
-- `src/desktop/settings/definitions/ui/definitions-tab.test.tsx`: DEFSPAGE-001, 003, 006, 007, 008 and 010 on the drawn page.
+- `src/desktop/settings/definitions/model/*.test.ts`: DEFSPAGE-002 to 009 and 012.
+- `src/desktop/settings/definitions/ui/definitions-tab.test.tsx`: DEFSPAGE-001, 003, 006, 007, 008, 010 and 012 on the drawn page.
 - `src/desktop/dependencies.test.ts`: DEFSPAGE-010 after a switch of the active workspace.
-- `verification/eval/desktop/stories/agents-and-skills.ts` and `agents-and-skills-webkit.ts`: DEFSPAGE-011.
+- `verification/eval/desktop/stories/agents-and-skills.ts` and `agents-and-skills-webkit.ts`: DEFSPAGE-011 and 013.
