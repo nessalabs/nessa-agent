@@ -6,7 +6,6 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow};
 
-use self::wire::{CardWire, PointWire};
 use super::application::{Card, Cards, Surface, Told};
 use super::domain::{Point, Rect, Screen, Sight};
 
@@ -95,7 +94,7 @@ impl Surface for NativeCard {
     }
 
     fn draw(&self, card: Option<&Card>) {
-        self.tell(CARD_WINDOW, host::CARD, card.cloned().map(CardWire::from));
+        self.tell(CARD_WINDOW, host::CARD, card.cloned());
     }
 
     fn put(&self, window: Rect) {
@@ -140,7 +139,7 @@ impl Surface for NativeCard {
     }
 
     fn mouse_at(&self, at: Option<Point>) {
-        self.tell(CARD_WINDOW, host::CARD_MOUSE, at.map(PointWire::from));
+        self.tell(CARD_WINDOW, host::CARD_MOUSE, at);
     }
 
     fn tell_panel(&self, told: Told) {

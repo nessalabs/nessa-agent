@@ -5865,6 +5865,16 @@
         "shown": {
           "$ref": "#/$defs/SessionScreenShown",
           "description": "What an agent had on the screen when the person asked. Absent when there was nothing."
+        },
+        "missed": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": "What the agent of this chat last wrote for the screen and did not show, such as a line that could not be read. Absent when all of it did."
         }
       },
       "required": ["app", "reach"]

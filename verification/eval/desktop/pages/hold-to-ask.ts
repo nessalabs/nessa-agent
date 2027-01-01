@@ -59,6 +59,21 @@ export const cardPlace = (card: Page) =>
     return drawn?.at ?? null
   })
 
+export async function strokeShows(card: Page, at: number, color: string): Promise<void> {
+  const shows = await card.waitForFunction(
+    (nth) => {
+      const mark = document.querySelectorAll(".screen-card-marks g")[nth]
+      const ink = mark?.querySelector("path:not([data-edge])")
+      if (!mark || !ink || getComputedStyle(mark).opacity !== "1") return null
+      const { stroke, strokeDashoffset } = getComputedStyle(ink)
+      return parseFloat(strokeDashoffset) === 0 ? stroke : null
+    },
+    at,
+    { timeout: STEP_MS },
+  )
+  assert.equal(await shows.jsonValue(), color)
+}
+
 export const anotherAppComes = (card: Page) =>
   card.evaluate(() => (window as unknown as AskWindow).__fakeHostOtherApp())
 

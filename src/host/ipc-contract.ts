@@ -447,10 +447,12 @@ export interface HostSize {
 }
 
 export interface HostMark {
-  readonly kind: ScreenMarkKind
+  readonly kind: ScreenMarkKind | "line"
   readonly from: HostPoint
   readonly to: HostPoint
   readonly label: string | null
+  readonly path: readonly HostPoint[]
+  readonly color: string | null
 }
 
 type Fixed<T> = T extends object ? { readonly [K in keyof T]: Fixed<T[K]> } : T
@@ -489,6 +491,9 @@ interface CardWith<Click> {
         readonly kind: "line"
         readonly text: string
         readonly copy: string | null
+        readonly choices: readonly { readonly label: string; readonly means: string }[]
+        readonly picked: string | null
+        readonly isWriting: boolean
         readonly drawing: HostDrawing | null
         readonly trips: HostTrips | null
         readonly step: number
@@ -512,6 +517,7 @@ interface CardWith<Click> {
 export interface HostCardPlace {
   readonly corner: HostPoint
   readonly tip: HostPoint | null
+  readonly mouse: HostPoint | null
   readonly marks: readonly {
     readonly from: HostPoint
     readonly to: HostPoint

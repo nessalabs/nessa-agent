@@ -9,6 +9,9 @@ const line = (number: number, copy: string | null = null): PageCard => ({
     kind: "line",
     text: "Here",
     copy,
+    choices: [],
+    picked: null,
+    isWriting: false,
     drawing: null,
     trips: null,
     step: 0,
@@ -19,6 +22,7 @@ const line = (number: number, copy: string | null = null): PageCard => ({
 const place = (x: number): CardPlace => ({
   corner: { x, y: 0 },
   tip: null,
+  mouse: null,
   marks: [],
   isLeft: false,
   isTipLeft: false,

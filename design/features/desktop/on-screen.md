@@ -37,6 +37,13 @@ typing and clicking still only with the keys held, and the agent told with each
 message what it can use. Tools are to be ones an agent picks "out of its own
 will", so nothing tells it what not to use.
 
+On 2027-01-01 he tried it and asked for more: to see the drawing while the model
+makes it, in a language that shows line by line and not in JSON that is only
+there once it is complete; no list of steps for something this small; the pointer
+to go where the drawing is; and drawings right on the screen, not in a card at the side.
+He said "Sure" to the [mock](https://claude.ai/artifact/L2bFiATW5bPcYqUujaUs4C)
+with its picks. What still comes from it is the size of the words on a card.
+
 The goal is help in place, with nothing to copy and nothing to set up. The two
 keys, the pointer and the cards are the ways he picked for it.
 
@@ -154,6 +161,47 @@ agent, so a turn that waited is told what is true then, and it is not saved.
 - If the message can't be sent, or there is no app to look at, it goes without the
   screen, and the person notices nothing.
 
+## Written in the answer
+
+An agent hands over what a tool is called with only once all of it is written. Its
+answer arrives word by word. So what shows while it is written is part of the
+answer: a fenced block named `screen`, in which one line is one thing.
+
+```text
+say A small house.
+line blue 300,500 400,400 500,500
+box brown 320,500 480,600 | Home
+point 400,620
+```
+
+- `say` puts words on the card, up to 400 characters. More is cut, and the agent hears so. It shows word by word; every other
+  line shows once it is complete.
+- `point` moves the pointer, and the card follows.
+- `line` goes through 2 to 40 spots. `box`, `circle`, `underline`, `arrow` and `bracket`
+  have two. Each may name one of the eight colors, and have a label after a `|`.
+- `choice` is one of up to five answers, with what it means after a `|`. Pressed
+  once the turn is over, its words are the person's next message.
+- `sign`, `stop` and `from` make a station sign of up to four rows.
+- Spots are those of the newest picture, 0 to 1000 each way. The block has no number
+  of its own for the picture: a line shows by the one that is there as it arrives.
+- A line that can't be read, or is one too many, is skipped, and so is a spot
+  without a picture. The rest shows. With the next message the agent hears
+  which lines did not show, five at most.
+- At most 120 strokes. Nothing else is different from marks: they are left out on Nessa's panel,
+  and leave when what is under them changes.
+- The agent hears of this way with every message that offers the screen. `show_card`
+  stays for what has steps, a guess, words to copy or an own answer. What types,
+  clicks or decides who may do what stays a tool.
+- The chat keeps the block as the agent wrote it, and shows a small picture of it
+  in its place, in the panel and in the main window. Nessa on the phone still shows the lines.
+
+The pointer on the card's page is Nessa's own. It comes from where the person's mouse is,
+goes along a slight arc to where a line begins, and the line appears behind it, one
+after the other. With more lines waiting it is quicker. Once nothing is left to draw it goes to
+the spot of `point`, or leaves. The person's own mouse is never moved. With reduced motion
+everything is there at once. The card stays where it is while lines arrive, and moves only when
+one would lie under it or the spot is another one.
+
 ## One card for everything
 
 The agent fills in a card and never lays one out. The card is one component
@@ -185,7 +233,7 @@ its own. A card with either stays for twenty
 
 **Marks** are drawn over the app the ask was about.
 
-- At most five: a circle, a box, an underline, an arrow or a bracket. Each goes
+- From `show_card` at most five: a circle, a box, an underline, an arrow or a bracket. Each goes
   `from` one corner `to` another in the picture, 0 to 1000 each way, like the
   spot. An arrow points at `to`, and its
   two ends differ. An underline runs along the bottom. A bracket
@@ -194,7 +242,7 @@ its own. A card with either stays for twenty
 - A mark may have a label of up to 24 characters. It goes under an underline and
   to the right of the others, and to the other side at an edge of the screen.
   The card's page measures the labels with the card, and the host places both.
-- The agent gives no color and no width of line.
+- From `show_card` a mark has no color of its own. The agent never gives the width of a line.
 - The mouse goes through marks. Only the card takes clicks.
 - Nothing is drawn on Nessa's own panel. If the line of a mark, or the tip of the
   pointer, would lie on it, only the line of text shows, and the agent hears
@@ -214,7 +262,7 @@ its own. A card with either stays for twenty
   the marks. The spot is never covered.
 - A mark belongs to what is under it: the topmost window there, floating ones
   included, the menu bar with its app, or the desktop. Open menus, notices and whatever else macOS
-  keeps above the Dock are not looked at. An arrow is about its tip, any other mark about its middle.
+  keeps above the Dock are not looked at. An arrow is about its tip, a drawn line about every spot it goes through, any other mark about its middle.
   Marks show only while each of them has the same thing under it as in the picture,
   a window in the same place and size. An app that comes to the front and covers
   no mark changes nothing. If one of them has something else under it when they arrive, only the line
@@ -435,6 +483,9 @@ gives its reason.
 | The words being written | The card's page, until they are sent |
 | Whether the card has the keyboard | The host. The model only hears that the card is being used |
 | Which chat a reply goes to | The panel, kept with the turn when its ask is sent, and carried with the field |
+| What a written line means, and how much fits | One reader of the language, used for the card and for the chat's picture |
+| Whether an answer with lines belongs to a turn that may point | The panel's page, by the turn's id, as for `show_card` |
+| How far the pen is | The card's page. What was drawn stays drawn when more arrives |
 | What is at a spot and what it is called | The other app, read by the host twice: when asked and right before the click |
 | What kind of click it is | The host, never less than what the agent said for this ask |
 | Whether a click was decided, by whom, and the countdown | The host. The card only shows it |
@@ -450,7 +501,7 @@ gives its reason.
 ## Contract
 
 - A message may carry `screen: {app, reach, shown?}`: the name of the app it was asked from,
-  `all` or `point`, and the card that showed: `{text, body?, at?, marks?, step?, guess?}`. It is about this moment and is not saved.
+  `all` or `point`, the card that showed: `{text, body?, at?, marks?, step?, guess?}`, and the written lines that did not (`missed`). It is about this moment and is not saved.
 - `window.screenAsked {commandId, turnId, action}` goes to that connection
   only. The action is `read`, `look`, `type {text, reading, replace?}`,
   `click {at, name, reason, clickKind}`, or `show {text, at?, copy?, marks?, drawing?, trips?, reply?}`. `at` is a spot in the picture, 0 to 1000 each way.
@@ -529,6 +580,16 @@ so that the owner can see later why something was clicked.
 | The panel opens or is dragged | marks or the pointer show | They stay unless it comes onto one. Then the same |
 | The agent points at something under the panel | | Only the line shows, and the agent hears `on_panel` |
 | The card leaves | the message that tells of it waits its turn | The agent hears of it all the same, and that it may be gone |
+| A line arrives | the person closed this card | Nothing. Another block may show again |
+| A line arrives | a newer card, or a newer block, has taken its place | Nothing |
+| The turn goes on without the screen, since somebody else wrote into it | the agent writes a block | The card leaves if it was half written, and nothing more shows |
+| A line arrives | the agent takes another picture | The block goes on in the picture it began in |
+| A line arrives | the agent is still taking its first picture | It waits for the picture, as `show_card` does |
+| The turn ends | the last lines are still on their way from the answer | They are waited for, two seconds at most |
+| The turn is stopped, or the connection drops | a block is half written | Its card leaves |
+| What is under the drawing changes | it is being written | The strokes leave and don't come back. The words still show |
+| A choice is pressed | the turn is not over | It can't be pressed yet |
+| The card's page reloads | lines are being drawn | They are drawn once more |
 | The card's page reloads | a drawing shows a later step | The same step shows again |
 | Another line is shown | the card holds marks or a drawing | They leave with the card they came with |
 | Another line is shown | the card holds a station sign | It leaves with the card it came with |
@@ -610,8 +671,15 @@ so that the owner can see later why something was clicked.
 - **ONSCREEN-036**: Asked from the open panel where something is, the agent looks and marks it on the screen.
   Required scenarios: marks-from-the-panel, the-agent-gets-the-picture
 - **ONSCREEN-037** [test]: The agent is told that its marks show only if they do. When the line shows without them it hears so, and that it can look and point again.
-- **ONSCREEN-038** [test]: Neither a mark nor the pointer is ever drawn on Nessa's own panel, and the card and the labels keep off it. With every picture the agent hears the largest part that is free of it, and when something would lie on it, that it does not show. The pointer leaves for the same reasons as a mark.
+- **ONSCREEN-038** [test]: Neither a mark nor the pointer is ever drawn on Nessa's own panel, and the card and the labels keep off it. With every picture the agent hears the largest part that is free of it, and when something would lie on it, that it does not show. The pointer leaves for the same reasons as a mark. On its way it may pass over the panel.
 - **ONSCREEN-039** [test]: With a message that offers the screen the agent hears what its card showed as the person asked: the line, the pointer and the marks that are still there, the step and the guess. A retry says the same, and nothing is told when no card shows.
+- **ONSCREEN-040** [test]: What the agent writes for the screen shows line by line while it writes. A line that can't be read or shown takes nothing else with it, and the agent hears of it with the next message.
+- **ONSCREEN-041** [test]: Written lines show only for a turn this panel offered its screen to, and draw or point only in a picture. A card the person closed doesn't come back with the next line, and one that was cut off leaves.
+- **ONSCREEN-042** [test]: While lines arrive the card stays where it is unless one would lie under it or the spot is another one. The pointer comes from the mouse, draws each stroke once and in order, and leaves. The person's own mouse is not moved.
+- **ONSCREEN-043** [test]: The chat shows a small picture of what was written for the screen, with its words, and never the lines.
+- **ONSCREEN-044**: Asked for a drawing, the agent draws it on the screen while it writes.
+  Required scenarios: drawn-while-written
+- **ONSCREEN-045** [test]: A written choice counts once, only after its turn is over, and is the person's next message with the field of that turn.
 
 ## Plan
 
@@ -650,6 +718,10 @@ that step's pull request, so that no rule is on main without its check.
   the panel, a mark stays when another app comes to the front without covering it,
   also a floating window's, a mark leaves when the panel is dragged onto it, the
   next message knows what is still on the screen, and a turn without Screen Recording says what to allow.
+- [ ] `writing` ONSCREEN-040 to 045: lines in the answer that show while they are
+  written. Before it counts as done, it is tried on a Mac with Codex and with Claude: the
+  first line shows before the answer is finished, the pen starts at the mouse, a
+  drawing lands where the picture had it, and a small request brings no list of steps.
 
 ## Adversarial review
 

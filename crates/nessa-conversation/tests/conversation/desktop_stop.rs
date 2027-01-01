@@ -1173,6 +1173,7 @@ async fn spec_onscreen_007_a_message_sent_again_inside_the_gateway_keeps_its_fie
                     app: "Mail".into(),
                     reach: crate::application::ScreenReach::All,
                     shown: None,
+                    missed: Vec::new(),
                     connection: 4,
                 }),
                 ..SubmittedMessage::default()

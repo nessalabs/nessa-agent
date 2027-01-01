@@ -34,6 +34,7 @@ import { AnsweredCard } from "./answered-card"
 import { SkippedQuestion } from "./skipped-question"
 import { UnreadableOverflowLine, UnreadableParts } from "./unreadable-part"
 import { AgentMarkdown } from "./agent-markdown"
+import { WithScreens } from "./written-screen"
 import { ProviderSignInCard } from "../../provider-authentication/ui/provider-sign-in"
 import { UsageLimitCard } from "./usage-limit-card"
 import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
@@ -409,6 +410,10 @@ export const Transcript = React.memo(function Transcript({
   )
 }, transcriptPropsEqual)
 
+const agentWords = (text: string, isWriting: boolean) => (
+  <AgentMarkdown streaming={isWriting}>{text}</AgentMarkdown>
+)
+
 const AssistantPartRow = React.memo(function AssistantPartRow({
   text,
   streaming,
@@ -421,7 +426,7 @@ const AssistantPartRow = React.memo(function AssistantPartRow({
   return (
     <ChatMessage tone="received" animateIn={animateMount}>
       <ChatBubble>
-        <AgentMarkdown streaming={streaming}>{text}</AgentMarkdown>
+        <WithScreens text={text} isWriting={streaming} words={agentWords} />
       </ChatBubble>
     </ChatMessage>
   )
@@ -469,7 +474,7 @@ const TurnRow = React.memo(function TurnRow({
             />
           </>
         ) : (
-          <AgentMarkdown streaming={streaming}>{turn.text}</AgentMarkdown>
+          <WithScreens text={turn.text} isWriting={streaming} words={agentWords} />
         )}
       </ChatBubble>
       {turn.from !== "user" ? null : turn.notSent ? (

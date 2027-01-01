@@ -28,7 +28,11 @@ export interface AskPicture {
 export interface AskScreen {
   readonly app: string
   readonly shown?: SessionScreen["shown"]
-  begin(turn: string, serverId: string, isPictured: boolean): Promise<void>
+  begin(
+    turn: string,
+    serverId: string,
+    isPictured: boolean,
+  ): Promise<Pick<SessionScreen, "missed">>
   over(turn: string): Promise<void>
 }
 
@@ -164,7 +168,7 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
     const executionId = crypto.randomUUID()
     const sent = { isRefused: false }
     const { screen } = ask
-    if (screen) await screen.begin(executionId, serverId, image.length > 0)
+    const missed = await screen?.begin(executionId, serverId, image.length > 0)
     await ask.handedOver()
     const finished = await dispatch(
       sendDraft({
@@ -179,6 +183,7 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
                 app: screen.app,
                 reach: "all",
                 ...(screen.shown ? { shown: screen.shown } : {}),
+                ...missed,
               },
             }
           : {}),

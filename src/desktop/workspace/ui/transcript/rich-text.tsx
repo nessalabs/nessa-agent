@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { reducedMotion } from "../../../adapters/motion-preference"
 import { useMessageStreamText } from "@nessa-ui/react/message"
 import type { ReplyFence, ReplyLink } from "@nessa-ui/react/reply-markdown"
-import { AgentMarkdown } from "../../../../conversation"
+import { AgentMarkdown, WithScreens } from "../../../../conversation"
 import { chatIdsIn } from "../../model/chat-id"
 import { inlineRuns } from "../../model/transcript"
 import { runnableFence, runRequestBase } from "../../model/run-block"
@@ -92,30 +92,26 @@ export function RichText({
   )
 }
 
-export function AgentProse({
+interface Runs {
+  conversationId: string
+  messageId: string
+  part: number
+}
+
+function ProsePiece({
   text,
-  streaming = false,
-  fresh = false,
+  streaming,
+  piece,
   runs,
 }: {
   text: string
-  streaming?: boolean
-  fresh?: boolean
-  runs?: { conversationId: string; messageId: string; part: number }
+  streaming: boolean
+  piece: number
+  runs: Runs | undefined
 }) {
-  const [begun, setBegun] = useState(!(streaming && fresh))
-  useEffect(() => setBegun(true), [])
-  const streamed = useRef(streaming)
-  if (streaming) streamed.current = true
-  const prefersReduced = reducedMotion()
-  const paceActive = !prefersReduced && (streaming || streamed.current)
-  const paced = useMessageStreamText(paceActive && begun ? text : "")
-  const revealing =
-    paceActive && (streaming || (streamed.current && paced.staticLength < text.length))
   const source = useTerminalSource()
   const keys = useKeyNames()
-  const shownText = revealing ? paced.text : text
-  const content = useMemo(() => withNamesOutOfMaths(shownText, keys), [shownText, keys])
+  const content = useMemo(() => withNamesOutOfMaths(text, keys), [text, keys])
   const conversationId = runs?.conversationId
   const messageId = runs?.messageId
   const part = runs?.part
@@ -128,15 +124,19 @@ export function AgentProse({
         <RunBlock
           fence={fence}
           conversationId={conversationId}
-          base={runRequestBase(messageId, part, fence.at)}
+          base={runRequestBase(
+            messageId,
+            part,
+            piece === 0 ? fence.at : `${piece}/${fence.at}`,
+          )}
         />
       ),
-    [conversationId, messageId, part],
+    [conversationId, messageId, part, piece],
   )
   return (
     <AgentMarkdown
       className="workspace-prose text-inherit text-[length:inherit] leading-[inherit] tracking-[inherit]"
-      streaming={revealing}
+      streaming={streaming}
       components={proseComponents}
       renderText={prose}
       renderLink={ownLink}
@@ -144,5 +144,36 @@ export function AgentProse({
     >
       {content}
     </AgentMarkdown>
+  )
+}
+
+export function AgentProse({
+  text,
+  streaming = false,
+  fresh = false,
+  runs,
+}: {
+  text: string
+  streaming?: boolean
+  fresh?: boolean
+  runs?: Runs
+}) {
+  const [begun, setBegun] = useState(!(streaming && fresh))
+  useEffect(() => setBegun(true), [])
+  const streamed = useRef(streaming)
+  if (streaming) streamed.current = true
+  const prefersReduced = reducedMotion()
+  const paceActive = !prefersReduced && (streaming || streamed.current)
+  const paced = useMessageStreamText(paceActive && begun ? text : "")
+  const revealing =
+    paceActive && (streaming || (streamed.current && paced.staticLength < text.length))
+  return (
+    <WithScreens
+      text={revealing ? paced.text : text}
+      isWriting={revealing}
+      words={(words, isWriting, piece) => (
+        <ProsePiece text={words} streaming={isWriting} piece={piece} runs={runs} />
+      )}
+    />
   )
 }

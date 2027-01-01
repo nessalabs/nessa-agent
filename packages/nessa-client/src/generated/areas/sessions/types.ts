@@ -2038,6 +2038,8 @@ export interface SessionScreen {
   reach: SessionScreenReach
   /** What an agent had on the screen when the person asked. Absent when there was nothing. */
   shown?: SessionScreenShown
+  /** What the agent of this chat last wrote for the screen and did not show, such as a line that could not be read. Absent when all of it did. */
+  missed?: string[]
 }
 /** Submit one input; execution and request IDs stay fixed across retries. */
 export interface SessionSendParams {

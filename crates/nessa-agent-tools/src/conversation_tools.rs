@@ -157,7 +157,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## Explaining a change\n\
 - Call `read_changes` for what changed in this conversation's repository and its version, then `set_change_guide` with that version to write the guide a reviewer reads. On `revision_moved`, read the changes again.\n\n\
 ## Keeping your plan\n\
-- Call `update_plan` with every step and its status (pending, in_progress, done, failed, skipped) when work takes more than a couple of steps, and again whenever a step starts, finishes, fails or is dropped. It shows above the chat's composer. Keep dropped steps as skipped with a note, and use it instead of your own todo tool.\n\n\
+- Call `update_plan` with every step and its status (pending, in_progress, done, failed, skipped) when work is long enough for the person to follow along, such as a change to a project or a piece of research, and again whenever a step starts, finishes, fails or is dropped. It shows above the chat's composer. Keep dropped steps as skipped with a note, and use it instead of your own todo tool.\n\n\
 ## Showing a card the person can press\n\
 - Call `show_view` for something the person will look at again or answer with one press, such as a message you wrote for somebody. Its buttons send you the answers you gave them. Change it with the viewId and revision you were given, and end it once it is settled. Say everything else in words.\n\
 - When what the person asked comes down to one number, show it with `show_number`: the number, what it is, when it holds and who says so. The card of a finished plan turns into it.\n\n\
