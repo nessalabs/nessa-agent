@@ -169,13 +169,11 @@ fn render(app: &AppHandle, name: &str, shown: ShownView, placed: &Mutex<Placed>)
 }
 
 impl GuideSurface for WindowSurface {
-    #[cfg(target_os = "macos")]
+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
     fn each_frame(&self, task: Box<dyn FnMut() -> bool + Send>) {
+        #[cfg(target_os = "macos")]
         crate::platform::each_frame(&self.app, GUIDE_LABEL, task);
     }
-
-    #[cfg(not(target_os = "macos"))]
-    fn each_frame(&self, _: Box<dyn FnMut() -> bool + Send>) {}
 
     fn prepare(&self) {
         let (app, name) = (self.app.clone(), self.name.clone());
