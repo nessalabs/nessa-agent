@@ -1,6 +1,6 @@
 use super::*;
 use nessa_gateway_endpoint::{
-    application::EndpointDiscovery,
+    application::{unanswered, EndpointDiscovery},
     domain::{EndpointIdentity, GatewayEndpoint},
 };
 use std::{io, sync::Arc};
@@ -53,4 +53,33 @@ fn malformed_or_mismatched_publication_failure_is_not_absence() {
     assert!(access
         .permits_credential_for("prod", "ws://127.0.0.1:7420")
         .is_err());
+}
+
+struct Unanswering;
+
+impl EndpointDiscovery for Unanswering {
+    fn discover(&self) -> io::Result<Option<GatewayEndpoint>> {
+        Err(unanswered(io::ErrorKind::ConnectionRefused.into()))
+    }
+}
+
+#[test]
+fn spec_gwstart_006_a_gateway_that_does_not_answer_is_not_a_bad_record() {
+    let gone = GatewayEndpointAccess::new("prod".into(), Arc::new(Unanswering));
+    assert!(matches!(
+        gone.resolve("prod"),
+        Err(EndpointError::Unanswered(_))
+    ));
+    assert!(matches!(
+        gone.permits_credential_for("prod", "ws://127.0.0.1:7420"),
+        Err(EndpointError::Unanswered(_))
+    ));
+    let malformed = GatewayEndpointAccess::new(
+        "prod".into(),
+        Arc::new(Fixed(Err(io::ErrorKind::ConnectionRefused.into()))),
+    );
+    assert!(matches!(
+        malformed.resolve("prod"),
+        Err(EndpointError::Unavailable(_))
+    ));
 }

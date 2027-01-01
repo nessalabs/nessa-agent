@@ -35,6 +35,9 @@ describe("startup refusals", () => {
     expect(starting).toBeInstanceOf(HostRefusalError)
     expect(starting?.reason).toBe("still-starting")
     expect(hostRefusalFromInvoke({ reason: "not-ready" })?.reason).toBe("not-ready")
+    expect(hostRefusalFromInvoke({ reason: "not-listening" })?.reason).toBe(
+      "not-listening",
+    )
   })
 
   it("does not treat an untyped payload as a refusal", () => {

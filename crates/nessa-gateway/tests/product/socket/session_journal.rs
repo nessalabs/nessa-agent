@@ -324,3 +324,70 @@ async fn spec_gwcall_011_a_call_an_area_answers_is_journaled_when_denied() {
         .collect();
     assert_eq!(denials, [(Some("groups.list"), Some("principal"))]);
 }
+
+struct HeldJournal {
+    held: Duration,
+    answer: Result<(), AccessError>,
+}
+
+impl SessionJournal for HeldJournal {
+    fn record(&self, _: SessionRecord) -> nessa_auth::application::ports::PortFuture<'_, ()> {
+        Box::pin(async move {
+            crate::timer::clock::sleep(self.held).await;
+            self.answer
+        })
+    }
+}
+
+async fn slow_sign_in_lines(
+    client: Duration,
+    held: Duration,
+    answer: Result<(), AccessError>,
+) -> Vec<String> {
+    let (captured, _guard) = limit_log();
+    let (state, _) = fixture(MembershipRole::Member);
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(handle_socket(
+        socket,
+        state.with_session_journal(Arc::new(HeldJournal { held, answer })),
+    ));
+    crate::timer::clock::sleep(client).await;
+    let answered = sign_in_answer(&mut peer, "secret").await;
+    assert_eq!(matches!(answered, Message::Text(_)), answer.is_ok());
+    drop(peer);
+    task.await.unwrap();
+    limit_text(&captured)
+        .lines()
+        .filter(|line| line.contains("signing in was slow"))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_gwstart_007_a_slow_sign_in_says_which_step_took_the_time() {
+    let held = Duration::from_secs(5);
+    for (answer, signed_in) in [
+        (Ok(()), "signed_in=true"),
+        (Err(AccessError::Unavailable), "signed_in=false"),
+    ] {
+        let slow = slow_sign_in_lines(Duration::ZERO, held, answer).await;
+        assert_eq!(slow.len(), 1, "{slow:?}");
+        for field in [signed_in, "credential_ms=0", "record_ms=500", "standing_ms=0"] {
+            assert!(slow[0].contains(field), "{field}: {}", slow[0]);
+        }
+        assert!(!slow[0].contains("secret") && !slow[0].contains("principal"));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_gwstart_007_a_slow_client_or_a_quick_sign_in_leaves_no_line() {
+    for (client, held) in [(5_000, 0), (0, 900)] {
+        let slow = slow_sign_in_lines(
+            Duration::from_millis(client),
+            Duration::from_millis(held),
+            Ok(()),
+        )
+        .await;
+        assert!(slow.is_empty(), "{slow:?}");
+    }
+}
