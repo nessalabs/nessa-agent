@@ -299,24 +299,24 @@ export default story(
         abort,
         "jump-to-latest button to show when scrolled up",
       )
-      const placed = await jump.evaluate((button) => {
-        const at = button.getBoundingClientRect()
-        const composer = button
-          .closest(".workspace-pane")
-          ?.querySelector(".workspace-dock .desktop-composer")
-          ?.getBoundingClientRect()
-        const hit = document.elementFromPoint(
-          at.left + at.width / 2,
-          at.top + at.height / 2,
-        )
-        return {
-          gap: composer ? Math.round(composer.top - at.bottom) : null,
-          onTop: Boolean(hit?.closest(".workspace-jump")),
-        }
-      })
-      assert.ok(
-        placed.gap !== null && placed.gap >= 8 && placed.gap <= 20 && placed.onTop,
-        `the button stands clear of the composer: ${placed.gap}px`,
+      await waitFor(
+        () =>
+          jump.evaluate((button) => {
+            const at = button.getBoundingClientRect()
+            const composer = button
+              .closest(".workspace-pane")
+              ?.querySelector(".workspace-dock .desktop-composer")
+              ?.getBoundingClientRect()
+            const hit = document.elementFromPoint(
+              at.left + at.width / 2,
+              at.top + at.height / 2,
+            )
+            const gap = composer ? Math.round(composer.top - at.bottom) : -1
+            return gap === 12 && Boolean(hit?.closest(".workspace-jump"))
+          }),
+        (clear) => clear,
+        abort,
+        "jump-to-latest button to come to rest 12 px above the composer",
       )
       await jump.click()
       await waitFor(

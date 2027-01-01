@@ -31,8 +31,10 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: long-chat-virtualized-scroll-jump-to-latest-and-end-following
 
 Jump to latest stands 12 px clear above the composer. It rises from the composer
-as it shows and sinks back as it leaves; with reduced motion it only fades. The
-markdown-tables story measures the gap.
+as it shows and sinks back as it leaves; with reduced motion it only fades. In
+a chat whose plan is in view it stands at the composer's right edge and takes no
+room from the chat as it comes and goes. The markdown-tables story measures the
+gap.
 
 ## Plan
 
