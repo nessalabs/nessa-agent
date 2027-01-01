@@ -3,7 +3,8 @@ use nessa_agent_domain::agent_execution::prompts::ViewPress;
 use nessa_agent_domain::agent_execution::sessions::ViewStanding;
 use nessa_agent_ports::agent_execution::sessions::{InvocationRecord, SessionSnapshot};
 use nessa_session_view::agent_view::{
-    self, ConversationAgentView, ConversationViewPress, ViewContent, ViewState,
+    self, ConversationAgentView, ConversationViewPress, ViewContent, ViewKind, ViewState,
+    CANCEL_MESSAGE,
 };
 use nessa_session_view::view::ConversationMessage;
 use std::collections::{HashMap, HashSet};
@@ -28,6 +29,11 @@ pub fn sent_by<'a>(content: &ViewContent, last: Option<&'a ViewPress>) -> Option
         .filter(|action| content.action(action).is_some_and(|action| action.sends))
 }
 
+fn cancelled_by<'a>(content: &ViewContent, last: Option<&'a ViewPress>) -> Option<&'a str> {
+    last.map(ViewPress::action)
+        .filter(|action| content.kind == ViewKind::Message && *action == CANCEL_MESSAGE)
+}
+
 pub(crate) fn turn_views(
     snapshot: &SessionSnapshot,
 ) -> HashMap<String, Vec<ConversationAgentView>> {
@@ -47,7 +53,10 @@ pub(crate) fn turn_views(
         let (state, pressed) = match standing {
             ViewStanding::Open(_) if sent.is_some() => (ViewState::Answered, sent),
             ViewStanding::Open(_) => (ViewState::Open, None),
-            ViewStanding::Ended(_) => (ViewState::Ended, sent),
+            ViewStanding::Ended(_) => (
+                ViewState::Ended,
+                sent.or_else(|| cancelled_by(&content, press).map(str::to_owned)),
+            ),
             ViewStanding::Answered(_, turn) => (
                 ViewState::Answered,
                 snapshot

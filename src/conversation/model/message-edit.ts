@@ -13,6 +13,7 @@ export type EditedMessage = {
   readonly changedUnder: boolean
   readonly words?: string
   readonly tooLong: boolean
+  readonly unfit: boolean
   readonly sendable: boolean
 }
 
@@ -74,6 +75,7 @@ export function messageOn(
   const text = live?.text ?? standing(view)
   const words = wordsOf(text)
   const tooLong = [...words].length > mostCharacters
+  const unfit = words === "" || tooLong
   return {
     text,
     edited: live !== undefined && live.sentFrom === undefined,
@@ -81,6 +83,7 @@ export function messageOn(
       live !== undefined && live.sentFrom === undefined && live.over !== standing(view),
     ...(words === written(view) ? {} : { words }),
     tooLong,
-    sendable: live?.sentFrom === undefined && words !== "" && !tooLong,
+    unfit,
+    sendable: live?.sentFrom === undefined && !unfit,
   }
 }

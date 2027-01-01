@@ -37,8 +37,7 @@ const sampleMessageCards = [
     },
     actions: [
       { id: "send", label: "Send", answer: "Send it." },
-      { id: "shorter", label: "Shorter", answer: "Make it shorter." },
-      { id: "drop", label: "Don’t send", answer: "Don’t send it." },
+      { id: "cancel", label: "Cancel", answer: "Don’t send it." },
     ],
     fallback: "A message to the vendor is ready.",
   },

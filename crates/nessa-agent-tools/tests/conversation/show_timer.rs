@@ -222,7 +222,6 @@ async fn spec_chatview_014_an_agent_ends_its_timer_and_never_changes_it() {
     let message = naming(json!({
         "kind": "message",
         "message": {"to": "Mia", "text": "Tea is ready."},
-        "actions": [{"id": "send", "label": "Send", "answer": "Send it."}],
         "fallback": "A message to Mia.",
     }));
     let refused = called_as("show_view", &mut tools, message, true).await;

@@ -88,7 +88,7 @@
 
 .message-card-words {
   display: grid;
-  margin-block-start: -8px;
+  margin-block-start: -2px;
   margin-inline-end: -6px;
   border-radius: 10px;
   font-size: 14px;
@@ -141,7 +141,7 @@
 }
 
 .message-card-ended {
-  margin-block-start: 4px;
+  margin-block-start: 10px;
   font-variant-numeric: normal;
   display: -webkit-box;
   overflow: hidden;

@@ -9,14 +9,9 @@ import {
   waitForTurn,
 } from "../turns.ts"
 
-const ACTIONS = [
-  { id: "send", label: "Send", answer: "Send it." },
-  { id: "shorter", label: "Shorter", answer: "Make it shorter." },
-]
 const draft = (text: string) => ({
   kind: "message",
   message: { to: "Mia", text },
-  actions: ACTIONS,
   fallback: "A message to Mia is ready.",
 })
 const call = (args: Record<string, unknown>) => ({
@@ -94,29 +89,29 @@ export default story(
           { do: "end" },
         ],
       })
-      const beforeShorter = await turnsNow()
-      await button("Shorter").click({ timeout: STEP_MS })
-      const shorter = await waitForTurn(
+      const beforeCancel = await turnsNow()
+      await button("Cancel").click({ timeout: STEP_MS })
+      const cancelled = await waitForTurn(
         client,
         conversationId,
-        beforeShorter,
-        "Make it shorter.",
+        beforeCancel,
+        "Don't send it.",
         abort,
-        "the turn that Shorter starts",
+        "the turn that Cancel starts",
       )
-      assert.deepEqual(shorter.turn.press, {
+      assert.deepEqual(cancelled.turn.press, {
         viewId: shown.viewId,
         version: "1.0",
-        action: "shorter",
+        action: "cancel",
       })
-      const heard = replyText(shorter.turn)
-      assert.ok(heard.includes("Make it shorter."), heard)
+      const heard = replyText(cancelled.turn)
+      assert.ok(heard.includes("Don't send it."), heard)
       assert.ok(heard.includes(shown.viewId), heard)
       await waitFor(
         () => card.getByRole("textbox").inputValue({ timeout: STEP_MS }),
         (text) => text === "Ten late, sorry!",
         abort,
-        "the card to show the shorter message",
+        "the card to show the changed message",
       )
 
       await kiro.queueTurn({
@@ -161,7 +156,7 @@ export default story(
       assert.equal(await card.getByRole("button").count(), 0)
       assert.deepEqual(
         sent.view.messages.flatMap((each) => (each.press ? [each.press.action] : [])),
-        ["shorter", "send"],
+        ["cancel", "send"],
       )
       assert.deepEqual(
         window.errors().filter((error) => !error.includes("ERR_CONNECTION_REFUSED")),

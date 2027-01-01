@@ -121,7 +121,8 @@ stores whether a view was answered: `view_standings` reads it from the turns.
 The version is written `revision.opening`. The agent's changes move the first
 number, and each press that has run its course moves the second. The window sees a sent
 card as answered: `sent_by` reads from the last press and the card's own button
-whether its text went out. How that text stands before then is
+whether its text went out. A message card that was cancelled keeps that press once
+its agent ends it, so it still says that nothing was sent. How that text stands before then is
 [a chart of its own](card-text.md).
 
 The model has one view, two presses on any version so far, one of which sends, one change by the agent, and any
