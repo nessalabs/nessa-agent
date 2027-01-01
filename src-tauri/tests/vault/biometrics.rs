@@ -257,6 +257,42 @@ fn only_an_accepted_unlock_that_asked_to_remember_saves_the_passphrase() {
     assert_eq!(unavailable.saved_copy(), None, "no reader to guard it");
 }
 
+struct AnotherBuilds(Mutex<bool>);
+impl BiometricStore for AnotherBuilds {
+    fn available(&self) -> bool {
+        true
+    }
+    fn saved(&self) -> bool {
+        false
+    }
+    fn save(&self, _: &str) -> Result<(), BiometricFailure> {
+        Ok(())
+    }
+    fn release(&self) -> Result<Zeroizing<String>, BiometricFailure> {
+        Err(BiometricFailure::Missing)
+    }
+    fn forget(&self) {
+        *self.0.lock().unwrap() = false;
+    }
+}
+
+#[test]
+fn spec_touchid_002_saying_no_to_touch_id_drops_a_copy_this_build_cannot_read() {
+    let unlocked = json!({"ok": true, "status": {"state": "unlocked"}});
+    let words = || Some(Zeroizing::new(WORDS.to_string()));
+    let store = Arc::new(AnotherBuilds(Mutex::new(true)));
+    let kept = KeptPassphrase::new(store.clone());
+    settle_biometric(&kept, &Operation::Unlock, false, words(), &unlocked);
+    kept.flush();
+    assert!(!*store.0.lock().unwrap());
+
+    for (available, saved) in [(true, WORDS), (false, WORDS)] {
+        let held = Store::new(available, Ok(()), Some(saved));
+        settled(&held, &Operation::Unlock, false, words(), &unlocked);
+        assert_eq!(held.saved_copy().as_deref(), Some(WORDS));
+    }
+}
+
 #[test]
 fn a_change_replaces_a_saved_copy_and_never_creates_one() {
     let changed = json!({"ok": true, "status": {"state": "locked"}});

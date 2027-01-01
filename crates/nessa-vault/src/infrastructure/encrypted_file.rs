@@ -621,7 +621,8 @@ impl Repository for EncryptedFileVault {
         Ok(parse(&bytes)?.header.recovery())
     }
     fn keeps_device_keys(&self) -> bool {
-        self.clock.is_some() && self.device_keys.load().is_ok()
+        self.clock.is_some()
+            && (self.device_keys.asks_the_person() || self.device_keys.load().is_ok())
     }
     fn tries(&self) -> Result<Tries, Failure> {
         match self.saved_tries()? {
