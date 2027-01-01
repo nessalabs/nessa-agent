@@ -121,7 +121,7 @@ What was found stays on screen while the page looks again. The gateway's side is
 - **FOUNDSERVER-001**: A look gives every program of the person that listens on a TCP port of this computer and works in the folder or below it, with its name, the folder below and its address. One in a folder that only begins with the same letters is no part of it. A program that can't be read or ends meanwhile is left out, and the rest is not lost for it.
   Required scenarios: in-the-folder, below-it, next-to-it-left-out, through-a-link, nothing-listens, as-macos-tells-it, odd-names
 - **FOUNDSERVER-002**: What Nessa runs is left out: the gateway, its children, the groups they lead, and the services it keeps. A server that an agent's own shell left behind is shown.
-  Required scenarios: gateway-left-out, agent-left-out, kept-left-out, left-behind-shown
+  Required scenarios: gateway-left-out, agent-left-out, kept-left-out, kept-while-it-looked, left-behind-shown
 - **FOUNDSERVER-003**: Each port is told once, in order, with whether `localhost` reaches it, at most 32, and it says when there are more.
   Required scenarios: one-port-two-addresses, several-programs-on-a-port, other-address, too-many
 - **FOUNDSERVER-004**: A looker that is late, crashes, floods or prints nonsense is ended, that one look is refused, and the next one works. One more than five waits. The chat's own services are listed all the same.
