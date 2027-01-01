@@ -61,9 +61,12 @@ async function establishPreparedAttempt(
   signal?: AbortSignal,
 ): Promise<PreparedAttempt> {
   signal?.throwIfAborted()
+  const shapes = loadProductShapes(systemClock, signal)
+  shapes.catch(() => {})
   const located = await locateEndpoint(options)
   signal?.throwIfAborted()
   const resolved = resolveConnectOptions(await loadCredential(located), defaultUrl)
+  await shapes
   return { session: await establishAttempt(resolved, signal, options.dial), resolved }
 }
 
@@ -96,7 +99,6 @@ async function establishAttempt(
     const [, challenge] = await Promise.all([
       socket.opened(opening.signal),
       challengePromise,
-      loadProductShapes(systemClock, opening.signal),
     ])
     const ready = await runProductHandshake(wire, resolved, challenge)
     signal?.throwIfAborted()

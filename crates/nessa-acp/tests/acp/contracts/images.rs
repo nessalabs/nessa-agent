@@ -488,7 +488,7 @@ async fn an_image_outside_the_models_limits_or_the_frame_is_refused_without_a_re
             ImageMediaType::Webp
         )))
     );
-    let large = reference(&[7; 6000], ImageMediaType::Png);
+    let large = reference(&[7; 13_000], ImageMediaType::Png);
     for steering in [false, true] {
         let sent = message("large", Some("look"), vec![large]);
         let result = if steering {
@@ -513,8 +513,8 @@ async fn an_image_outside_the_models_limits_or_the_frame_is_refused_without_a_re
         assert!(
             matches!(
                 result,
-                Err(AgentError::MessageTooLarge { encoded_bytes, max_bytes: 8192 })
-                    if encoded_bytes > 8000
+                Err(AgentError::MessageTooLarge { encoded_bytes, max_bytes: TEST_FRAME_BYTES })
+                    if encoded_bytes > TEST_FRAME_BYTES
             ),
             "{result:?}"
         );
@@ -960,12 +960,12 @@ async fn reading_a_steerings_images_spends_the_steering_deadline_rather_than_add
 #[tokio::test]
 async fn a_session_bounds_the_encoded_image_bytes_waiting_to_be_dispatched() {
     let _slot = process_test_slot().await;
-    let bytes = vec![7_u8; 6600];
+    let bytes = vec![7_u8; 24_000];
     let image = reference(&bytes, ImageMediaType::Png);
     let (source, mut begins) = gated(bytes);
     let (root, mut config, _) = test_acp_configuration("image-input", 32);
     config.execution_timeout = None;
-    config.max_frame_bytes = 12 * 1024;
+    config.max_frame_bytes = 44 * 1024;
     let (root, provider) = image_provider_from(root, config, Some(source.clone()), true);
     let opened = provider
         .open(ProviderOpenRequest::without_startup_control(None))

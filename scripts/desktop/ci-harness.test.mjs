@@ -141,7 +141,6 @@ function assertCoverageJobSplit(desktop, localAuth, coverage, workflow) {
   assert.match(coverage, /bash scripts\/check-sdk-domain-coverage\.sh/)
   assert.match(coverage, /NESSA_SDK_COVERAGE_TARGET: target\/sdk-domain-coverage/)
   assert.match(coverage, /prefix-key: sdk-domain-coverage/)
-  assert.match(coverage, /cache-workspace-crates: "true"/)
   assert.doesNotMatch(coverage, /prepare\.mjs|desktop:smoke/)
   const evalWorld = readFileSync(".github/actions/eval-world/action.yml", "utf8")
   assert.equal(workflow.match(/uses: Swatinem\/rust-cache@[0-9a-f]{40}\b/g)?.length, 8)

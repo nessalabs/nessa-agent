@@ -9,7 +9,7 @@ import {
 import { useFeature } from "../../app-mode"
 import { portsThatAnswer } from "../../services/application/answering-ports"
 import { ServicesContext } from "../../services/ui/services-context"
-import { useChatLook } from "../../ui/use-chat-look"
+import { useChatLook, type Turn } from "../../ui/use-chat-look"
 import { foundRequests, type FoundRequests } from "../application/found-requests"
 import type { RequestsSource } from "../application/ports"
 
@@ -35,7 +35,7 @@ export function RequestsProvider({
 
 export function useHasRequests(
   sessionId: string | undefined,
-  { isWorking, servicesAt }: { isWorking: boolean; servicesAt: string | undefined },
+  { turn, servicesAt }: { turn: Turn; servicesAt: string | undefined },
 ): boolean {
   const found = useContext(RequestsContext)
   const chat = useMemo(
@@ -48,5 +48,5 @@ export function useHasRequests(
     seenAt.current = servicesAt
     void chat?.look()
   }, [chat, servicesAt])
-  return useChatLook(chat, isWorking)
+  return useChatLook(chat, turn)
 }

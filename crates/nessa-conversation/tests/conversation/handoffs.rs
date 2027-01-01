@@ -1802,11 +1802,11 @@ async fn an_agent_switch_invalidates_the_original_limit_before_applying() {
                 .reconcile_usage_limit_schedule(&id)
                 .await
                 .unwrap();
+            assert_eq!(
+                schedule.open(&id.to_string()).await.unwrap().is_some(),
+                enabled
+            );
         }
-        assert_eq!(
-            schedule.open(&id.to_string()).await.unwrap().is_some(),
-            enabled && schedule_before_limit
-        );
         assert!(fixture.switch(&id, "agent-switch").await.unwrap());
         assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CODEX));
         schedule

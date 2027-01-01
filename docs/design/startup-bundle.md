@@ -168,9 +168,10 @@ The product schema the client checks every answer against
 definition's JSON text and parsed the first time that definition is read
 (`protocol/product-shape.ts`), not all at once when the window starts. The
 file itself, which also lists the codes a method may be refused with, is not
-part of the startup: each connection attempt loads it beside opening the
-socket (`entrances/load-product-shapes.ts`), and no answer is read before both
-are there. Reading one earlier throws. What a window asks before it has
+part of the startup: each connection attempt loads it while it looks up where
+and as whom to connect, and opens its socket once the file is there
+(`entrances/load-product-shapes.ts`), so an attempt whose load fails has no
+socket to close. Reading one earlier throws. What a window asks before it has
 connected, such as the longest page name, is in
 `generated/early-shapes.ts`, from `shapesReadEarly` in
 `scripts/product-protocol/answer-shapes.mjs`; a page an agent makes and

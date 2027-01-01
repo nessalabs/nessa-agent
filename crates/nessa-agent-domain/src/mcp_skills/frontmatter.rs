@@ -334,8 +334,9 @@ fn numbered(kind: char, rest: &str) -> Option<(char, &str)> {
         _ => return None,
     };
     let (number, rest) = rest.split_at_checked(digits)?;
-    let whole = number.bytes().all(|digit| digit.is_ascii_hexdigit());
-    let number = whole.then(|| u32::from_str_radix(number, 16).ok())??;
+    let number = number
+        .chars()
+        .try_fold(0, |sum, digit| Some(sum * 16 + digit.to_digit(16)?))?;
     Some((char::from_u32(number)?, rest))
 }
 
