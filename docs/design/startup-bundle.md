@@ -168,7 +168,9 @@ The product schema the client checks every answer against
 definition's JSON text and parsed the first time that definition is read
 (`protocol/product-shape.ts`), not all at once when the window starts. The
 file itself, which also lists the codes a method may be refused with, is not
-part of the startup: each connection attempt loads it while it looks up where
+part of the startup, and neither are the rules each method's answer is held to
+(`protocol/answer-rules.ts`), which load with it as `entrances/answers.ts`:
+each connection attempt loads both while it looks up where
 and as whom to connect, and opens its socket once the file is there
 (`entrances/load-product-shapes.ts`), so an attempt whose load fails has no
 socket to close. Reading one earlier throws. What a window asks before it has

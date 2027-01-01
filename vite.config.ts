@@ -186,6 +186,7 @@ export default defineConfig({
               id,
             ) ||
             id.endsWith("/components/empty-state.tsx") ||
+            id.endsWith("/components/kbd.tsx") ||
             id.endsWith("/components/loading-text.tsx")
           )
             return "shared-ui"

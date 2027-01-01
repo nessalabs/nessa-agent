@@ -18,7 +18,6 @@ import { productMethodRules } from "../generated/product-method-rules.js"
 import type { Requester } from "../ports/requester.js"
 import { longestWait } from "../domain/method-waits.js"
 import type { ProductMethods } from "../generated/product-methods.js"
-import { checkedAnswer } from "../protocol/answer-rules.js"
 import { productListsCode } from "../protocol/product-shape.js"
 import { Calls } from "../application/calls.js"
 import { gatewayFollows } from "../application/gateway-follows.js"
@@ -33,7 +32,7 @@ import { openLiveFeed } from "../transport/live-feed.js"
 import { mcpResourceUrl } from "../application/mcp-resource-fetch.js"
 import type { McpResourceRequest } from "../ports/mcp-resource-fetch.js"
 import { fetchMcpResource } from "../transport/mcp-resource-fetch.js"
-import { loadProductShapes } from "./load-product-shapes.js"
+import { loadProductShapes, type ReadAnswer } from "./load-product-shapes.js"
 import { WireSession } from "../transport/wire-session.js"
 import { systemClock } from "../transport/system-clock.js"
 import { systemIds } from "../transport/system-ids.js"
@@ -54,6 +53,7 @@ type EstablishedSession = {
 type PreparedAttempt = {
   session: EstablishedSession
   resolved: ResolvedConnectOptions
+  readAnswer: ReadAnswer
 }
 
 async function establishPreparedAttempt(
@@ -66,8 +66,9 @@ async function establishPreparedAttempt(
   const located = await locateEndpoint(options)
   signal?.throwIfAborted()
   const resolved = resolveConnectOptions(await loadCredential(located), defaultUrl)
-  await shapes
-  return { session: await establishAttempt(resolved, signal, options.dial), resolved }
+  const readAnswer = await shapes
+  const session = await establishAttempt(resolved, signal, options.dial)
+  return { session, resolved, readAnswer }
 }
 
 async function establishAttempt(
@@ -145,7 +146,7 @@ export async function establishManagedSession(
     listsCode: productListsCode,
     timeoutMs: config.requestTimeoutMs,
     longestWait,
-    readAnswer: checkedAnswer,
+    readAnswer: initial.readAnswer,
   })
   const follower = gatewayFollows({
     connection: managed,
@@ -155,6 +156,7 @@ export async function establishManagedSession(
   })
   return {
     managed,
+    readAnswer: initial.readAnswer,
     follower,
     profile: initial.session.profile,
     newRequestId: systemIds.requestId,

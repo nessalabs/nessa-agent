@@ -23,7 +23,13 @@ it("reads no answer before what answers look like is loaded", async () => {
   expect(() => productListsCode("projects.list", "busy")).toThrow(
     "before the client loaded",
   )
-  await loadProductShapes(new ManualClock(), new AbortController().signal)
+  const readAnswer = await loadProductShapes(
+    new ManualClock(),
+    new AbortController().signal,
+  )
+  expect(() => readAnswer("projects.list", {}, {})).toThrow(
+    "Invalid projects.list answer",
+  )
   expect(() => fittingAnswer("projects.list", {})).toThrow("Invalid projects.list answer")
   expect(productListsCode("projects.list", "busy")).toBe(true)
   expect(productListsCode("artifacts.read", "no_such_code")).toBe(false)
