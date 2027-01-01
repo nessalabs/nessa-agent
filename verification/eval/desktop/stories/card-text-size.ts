@@ -80,6 +80,11 @@ export default story(
       const writes = async (asked: string, lines: string) => {
         await codex.queueTurn({
           steps: [
+            {
+              do: "tool",
+              title: "look_at_screen",
+              call: { server: "nessa-agents", tool: "look_at_screen", arguments: {} },
+            },
             { do: "text", chunks: [`\`\`\`screen\n${lines}\n\`\`\`\n\nDone.`] },
             { do: "end" },
           ],
@@ -87,28 +92,61 @@ export default story(
         await say(asked)
         await answered(asked)
       }
+      const presses = async (words: string, sizes: readonly number[]) => {
+        await card.getByText(words).hover({ timeout: STEP_MS })
+        const button = await card.locator(SIZE).boundingBox()
+        assert.ok(button)
+        const at = { x: button.x + button.width / 2, y: button.y + button.height / 2 }
+        await card.mouse.move(at.x, at.y)
+        for (const [turn, size] of sizes.entries()) {
+          await card.mouse.down()
+          await card.mouse.up()
+          await shown(words, size)
+          const there = { x: at.x + (turn % 2 ? 0 : 1), y: at.y }
+          await card.mouse.move(there.x, there.y)
+          await card.evaluate(
+            () =>
+              new Promise((done) => requestAnimationFrame(() => setTimeout(done, 50))),
+          )
+          const under = await card.evaluate(({ x, y }) => {
+            const found = document.elementFromPoint(x, y)
+            return {
+              is: found?.getAttribute("aria-label"),
+              isOver: found?.closest("[data-over]") !== null,
+            }
+          }, there)
+          assert.match(
+            under.is ?? "",
+            /^Text size/,
+            `at ${size} the button is under the mouse`,
+          )
+          assert.ok(under.isOver, `at ${size} the card takes the next press`)
+        }
+        await card.mouse.move(5, 5)
+      }
 
       const long = "Plugins is in the list on the left, under Settings."
-      await writes("where are my plugins?", `say ${long}`)
+      await writes("where are my plugins?", `say ${long}\npoint 100,100`)
       await shown(long, 14)
-      const before = await card.locator(".screen-card").boundingBox()
-      await card.getByText(long).hover({ timeout: STEP_MS })
-      const button = await card.locator(SIZE).boundingBox()
-      assert.ok(button && before)
-      const at = { x: button.x + button.width / 2, y: button.y + button.height / 2 }
-      await card.mouse.move(at.x, at.y)
-      for (const size of [16, 19, 23]) {
-        await card.mouse.down()
-        await card.mouse.up()
-        await shown(long, size)
-        const under = await card.evaluate(
-          ({ x, y }) => document.elementFromPoint(x, y)?.getAttribute("aria-label"),
-          at,
-        )
-        assert.match(under ?? "", /^Text size/, "the button stays under the mouse")
-      }
-      const after = await card.locator(".screen-card").boundingBox()
-      assert.ok(after && after.width > before.width && after.height > before.height)
+      const box = () => card.locator(".screen-card").boundingBox()
+      const before = await box()
+      await presses(long, [16, 19, 23, 28])
+      const after = await box()
+      assert.ok(before && after)
+      assert.ok(after.width > before.width && after.height > before.height)
+      await presses(long, [13, 14, 16])
+
+      const far = "And this is where you turn one of them off again."
+      await writes("and how do I turn one off?", `say ${far}\npoint 950,900`)
+      await shown(far, 16)
+      await presses(far, [19, 23, 28, 13, 14, 16, 19, 23])
+
+      await card.setViewportSize({ width: 1000, height: 190 })
+      await shown(far, 19)
+      const fitted = await box()
+      assert.ok(fitted && fitted.height <= 190 - 96, "a card too tall is made to fit")
+      await card.setViewportSize({ width: 1000, height: 760 })
+      await shown(far, 23)
 
       const better = "Is this better?"
       await writes("even bigger please", `text larger\nsay ${better}`)

@@ -20,7 +20,6 @@ export function AppearanceTab() {
     <>
       <Section id="light-or-dark">
         <ColorSchemeSection />
-        <CardTextSize />
       </Section>
       <Section id="header">
         <HeaderSection />
@@ -54,6 +53,7 @@ function ColorSchemeSection() {
           art={(id) => <DesktopIcon name={colorSchemeIcons[id]} />}
         />
       </Row>
+      <CardTextSize />
     </Group>
   )
 }

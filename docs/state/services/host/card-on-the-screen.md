@@ -217,8 +217,13 @@ sequenceDiagram
 The sizes themselves are one list in `src/sketch/model/text-size.ts`. The card's page
 turns the size into the size of its root, from which everything on the card is counted. A
 card that would be taller than the screen gets the largest size that fits. That is not
-kept, and the next card tries the person's size again. While "Aa" is pressed the button
-stays where it is beside the corner that doesn't move, until the mouse leaves it.
+kept, and the next card tries the person's size again.
+
+A change gives the card another width, and the host may then put it somewhere else. So the page
+leaves a pressed "Aa" where the mouse is, on the screen and not on the card. The host counts
+the mouse as on the card while it is that close to the press, even when the card has shrunk away from
+it. Both let go once the mouse moves on. After any change the host reads the size
+from the file as it redraws, so the last of two changes at once shows.
 
 ## What the next message says of the card
 

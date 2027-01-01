@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-} from "react"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import { MiniView, MiniViewAction } from "@nessa-ui/react/mini-view"
 import { Check, X } from "lucide-react"
 
@@ -13,7 +6,9 @@ import type {
   CardFace,
   CardPage,
   CardPageShown,
+  CardPlace,
   PageCard,
+  Point,
 } from "../application/card-page"
 import { textSizeAt, textStepOf } from "../../sketch"
 import { CardChoices } from "./choices"
@@ -44,7 +39,7 @@ function valueUnder(at: CardPageShown["mouse"]): string | null {
 const FAR = 40
 const GLIDE_MS = 320
 const ROOM = 96
-const HOLDS = 32
+const STAYS = 16
 const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
 const isEmpty = (face: Extract<CardFace, { kind: "line" }>): boolean =>
@@ -55,64 +50,47 @@ const sizeOf = ({ offsetWidth, offsetHeight }: HTMLElement) => ({
   height: offsetHeight,
 })
 
-function setTextSize(points: number, card: HTMLElement | null): void {
+function fitText(points: number, card: HTMLElement | null, height: number): boolean {
   const root = document.documentElement
-  let step = textStepOf(points)
+  const wanted = textStepOf(points)
+  let step = wanted
   root.style.fontSize = `${textSizeAt(step).size}px`
-  while (card && step > 0 && card.offsetHeight > screen.availHeight - ROOM) {
+  while (card && step > 0 && card.offsetHeight > height - ROOM) {
     step -= 1
     root.style.fontSize = `${textSizeAt(step).size}px`
   }
+  return step < wanted
 }
 
 function TextSize({
   textSize,
   mouse,
+  corner,
   isLeft,
-  isAbove,
   onPress,
 }: {
   textSize: number
   mouse: CardPageShown["mouse"]
+  corner: Point
   isLeft: boolean
-  isAbove: boolean
   onPress: () => void
 }) {
-  const button = useRef<HTMLButtonElement>(null)
-  const [held, setHeld] = useState<CSSProperties | null>(null)
+  const [stays, setStays] = useState<Point | null>(null)
   useEffect(() => {
-    const box = button.current?.getBoundingClientRect()
-    const isNear =
-      mouse &&
-      box &&
-      Math.hypot(
-        mouse.x - (box.left + box.right) / 2,
-        mouse.y - (box.top + box.bottom) / 2,
-      ) < HOLDS
-    if (!isNear) setHeld(null)
+    setStays((at) =>
+      at && mouse && Math.hypot(mouse.x - at.x, mouse.y - at.y) <= STAYS ? at : null,
+    )
   }, [mouse])
-  const hold = ({ offsetLeft, offsetTop, offsetWidth, offsetHeight }: HTMLElement) => {
-    const card = button.current?.parentElement
-    if (!card || !mouse) return
-    setHeld({
-      ...(isLeft
-        ? { left: "auto", right: card.offsetWidth - offsetLeft - offsetWidth }
-        : { left: offsetLeft, right: "auto" }),
-      ...(isAbove
-        ? { top: "auto", bottom: card.offsetHeight - offsetTop - offsetHeight }
-        : { top: offsetTop }),
-    })
-  }
   return (
     <button
-      ref={button}
       type="button"
       aria-label={`Text size, ${textSizeAt(textStepOf(textSize)).name}`}
       className="screen-card-tool screen-card-text-size"
       data-left={isLeft || undefined}
-      style={held ?? {}}
-      onClick={({ currentTarget }) => {
-        hold(currentTarget)
+      data-stays={stays !== null || undefined}
+      style={stays ? { left: stays.x - corner.x, top: stays.y - corner.y } : {}}
+      onClick={() => {
+        setStays(mouse)
         onPress()
       }}
     >
@@ -132,11 +110,14 @@ function Shown({
 }) {
   const view = useRef<HTMLElement>(null)
   const labels = useRef<(HTMLElement | null)[]>([])
+  const isAtMost = useRef(false)
+  const isPlaced = place !== null
   const isBare = face.kind === "line" && isEmpty(face)
   useLayoutEffect(() => {
     const element = view.current
     const measure = () => {
-      setTextSize(textSize, element)
+      const height = isPlaced ? window.innerHeight : screen.availHeight
+      isAtMost.current = fitText(textSize, element, height)
       page.measured(number, {
         card: element ? sizeOf(element) : { width: 0, height: 0 },
         labels: labels.current.map((label) => label && sizeOf(label)),
@@ -146,18 +127,22 @@ function Shown({
     if (!element) return
     const sizes = new ResizeObserver(measure)
     sizes.observe(element)
-    return () => sizes.disconnect()
-  }, [page, number, marks, at, textSize, isBare])
+    window.addEventListener("resize", measure)
+    return () => {
+      sizes.disconnect()
+      window.removeEventListener("resize", measure)
+    }
+  }, [page, number, marks, at, textSize, isBare, isPlaced])
 
   const { corner = { x: 0, y: 0 }, isLeft = false, isAbove = false } = place ?? {}
-  const stood = useRef<{ corner: typeof corner; textSize: number } | null>(null)
+  const stood = useRef<{ place: CardPlace; textSize: number } | null>(null)
   useLayoutEffect(() => {
-    if (!place || isBare) return
+    if (!place || isBare || stood.current?.place === place) return
     const from = stood.current
-    stood.current = { corner: place.corner, textSize }
+    stood.current = { place, textSize }
     if (from?.textSize !== textSize) return
     const { x, y } = place.corner
-    const by = { x: from.corner.x - x, y: from.corner.y - y }
+    const by = { x: from.place.corner.x - x, y: from.place.corner.y - y }
     if (Math.hypot(by.x, by.y) < FAR) return
     const glide = view.current?.animate(
       [{ translate: `${by.x}px ${by.y}px` }, { translate: "0 0" }],
@@ -203,9 +188,9 @@ function Shown({
           <TextSize
             textSize={textSize}
             mouse={mouse}
+            corner={corner}
             isLeft={isLeft}
-            isAbove={isAbove}
-            onPress={page.resizeText}
+            onPress={() => page.resizeText(isAtMost.current)}
           />
           <button
             type="button"

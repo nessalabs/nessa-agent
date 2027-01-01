@@ -228,6 +228,7 @@ struct Desk {
     beside: Option<Point>,
     place: Option<Place>,
     is_over: bool,
+    stays_at: Option<Point>,
     is_pressed: bool,
     is_held: bool,
     is_asking: bool,
@@ -335,9 +336,11 @@ impl Cards {
         drawn
     }
 
-    pub fn resize_text(&self, size: u32) {
-        if let Some(card) = &mut self.desk().card {
-            card.text_size = size;
+    pub fn text_resized(&self) {
+        let mut desk = self.desk();
+        desk.stays_at = self.surface.mouse().filter(|_| desk.is_over);
+        if let Some(card) = &mut desk.card {
+            card.text_size = self.surface.text_size();
             self.surface.draw(Some(card));
         }
     }
@@ -526,6 +529,7 @@ impl Cards {
         self.give_back_keys(desk);
         desk.is_held = false;
         desk.is_attended = false;
+        desk.stays_at = None;
         if std::mem::take(&mut desk.is_over) {
             self.surface.take_clicks(false);
             self.surface.mouse_at(None);
@@ -575,13 +579,16 @@ impl Cards {
         let is_pressed = self.surface.is_pressed();
         let began_here = desk.is_over && !desk.is_pressed;
         let is_held = is_pressed && (desk.is_held || began_here);
-        let over = mouse.filter(|mouse| is_held || place.is_over(*mouse));
+        let stays_at = desk
+            .stays_at
+            .filter(|at| mouse.is_some_and(|mouse| at.is_near(mouse)));
+        let over = mouse.filter(|mouse| is_held || stays_at.is_some() || place.is_over(*mouse));
         let at = over.map(|mouse| place.within(mouse));
         let is_over = at.is_some();
         if is_over || desk.is_over {
             self.surface.mouse_at(at);
         }
-        (desk.is_pressed, desk.is_held) = (is_pressed, is_held);
+        (desk.is_pressed, desk.is_held, desk.stays_at) = (is_pressed, is_held, stays_at);
         let is_attended = is_over || desk.is_asking || desk.keys_for.is_some();
         if is_attended != desk.is_attended {
             desk.is_attended = is_attended;

@@ -711,10 +711,21 @@ it("[ONSCREEN-048|test|asked-once] a change of the text size is made once, befor
   expect(mac.resizeText).toHaveBeenCalledExactlyOnceWith("larger")
   expect(mac.resizeText).toHaveBeenCalledBefore(shown.wrote)
 
+  shown.wrote.mockRejectedValueOnce(new Error("no window"))
+  place.wrote("turn", block("turn:3", "text smaller\nsay A", false))
+  place.wrote("turn", block("turn:3", "text smaller\nsay A b c", false))
+  await vi.waitFor(() => expect(shown.wrote).toHaveBeenCalledTimes(2))
+  expect(mac.resizeText).toHaveBeenCalledTimes(2)
+
+  mac.resizeText.mockRejectedValueOnce(new Error("no room"))
+  place.wrote("turn", block("turn:4", "text 16\n", false))
+  place.wrote("turn", block("turn:4", "text 16\ntext 19"))
+
+  await vi.waitFor(() => expect(mac.resizeText).toHaveBeenCalledTimes(4))
   mac.resizeText.mockRejectedValueOnce(new Error("no room"))
   place.wrote("turn", block("turn:1", "text 28\n", false))
   place.wrote("turn", block("turn:1", "text 28\nsay There."))
-  await vi.waitFor(() => expect(shown.wrote).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => expect(shown.wrote).toHaveBeenCalledTimes(3))
   expect(mac.resizeText).toHaveBeenLastCalledWith(28)
   await new Promise((done) => setTimeout(done))
   const { missed } = await place.begin(3, "next", held)

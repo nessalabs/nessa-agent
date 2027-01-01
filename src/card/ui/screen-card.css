@@ -20,7 +20,7 @@ html:has(.screen-card-page) body {
   width: max-content;
   max-width: 21.25rem;
   gap: 0.6875rem;
-  padding: 0.8125rem 1rem;
+  padding: 0.8125rem max(1rem, 16px);
   border-radius: 1.375rem;
   box-shadow:
     inset 0 0 0 1px var(--hairline),
@@ -339,6 +339,11 @@ html:has(.screen-card-page) body {
   font-size: max(11.5px, 0.6rem);
   font-weight: 600;
   letter-spacing: -0.02em;
+}
+
+.screen-card-text-size[data-stays] {
+  right: auto;
+  translate: -50% -50%;
 }
 
 .screen-card[data-over] .screen-card-tool,

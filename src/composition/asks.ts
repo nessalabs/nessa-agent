@@ -152,8 +152,8 @@ export function startAsks(
       click: screenClick,
       clickEnded: screenClickEnded,
       resizeText: async (change) => {
-        const size = (await readCardTextSize()) ?? 0
-        await setCardTextSize(changedTextSize(size, change).size)
+        const size = await readCardTextSize()
+        if (size !== null) await setCardTextSize(changedTextSize(size, change).size)
       },
     },
     card,

@@ -1,4 +1,4 @@
-import { nextTextSize } from "../../sketch"
+import { nextTextSize, TEXT_SIZES } from "../../sketch"
 import type { HostDrawing, HostMark, HostTrips } from "../../host"
 
 export type Point = HostMark["from"]
@@ -139,6 +139,7 @@ export function cardPage(host: CardPageHost) {
   const listeners = new Set<() => void>()
   let shown = nothing
   let hasHeard = false
+  let asked: number | null = null
 
   const set = (next: Partial<CardPageShown>) => {
     shown = { ...shown, ...next }
@@ -149,6 +150,7 @@ export function cardPage(host: CardPageHost) {
   const isStill = (number: number) => shown.card?.number === number && !shown.isLeaving
 
   function draw(card: PageCard | null): void {
+    asked = null
     if (!card) {
       if (shown.card) set({ isLeaving: true, mouse: null })
       return
@@ -209,9 +211,11 @@ export function cardPage(host: CardPageHost) {
       }),
     reply: (number: number, words: string) =>
       void host.reply(number, words).catch(wrong("take the reply")),
-    resizeText(): void {
+    resizeText(isAtMost: boolean): void {
       if (!shown.card || shown.isLeaving) return
-      const { size } = nextTextSize(shown.card.textSize)
+      const from = asked ?? shown.card.textSize
+      const { size } = isAtMost ? TEXT_SIZES[0] : nextTextSize(from)
+      asked = size
       void host.resizeText(size).catch(wrong("change the size of its text"))
     },
     copy(number: number): void {

@@ -216,7 +216,11 @@ buttons, closing and leaving are done once.
   which shows under the cross while the mouse is on the card, with the slider in
   Settings under Appearance, or by asking. It is one setting for all cards. Everything
   on a card grows with its words, and so do the labels of marks; Nessa's pointer and the lines stay
-  as they are. A card too tall for the screen takes the largest size that fits, for that card only.
+  as they are. A card too tall for the screen takes the largest size that fits, for that card only,
+  and the next press of "Aa" on it starts over at the smallest.
+- A pressed "Aa" stays where it was pressed, also when the card grows, shrinks or moves, and
+  over the words if it must. It goes back to its place once the mouse is 16 points away. Until then
+  the mouse counts as on the card, so that no press lands in the app under it.
 - A card that shows in Nessa Panel takes a change from Settings with the next card,
   since Settings is in the other app.
 - A line is up to 280 characters. It may point at a spot, and it may carry

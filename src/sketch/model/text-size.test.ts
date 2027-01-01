@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { expect, it } from "vitest"
 import { readWritten } from "./written"
 import { changedTextSize, nextTextSize, TEXT_SIZES, textStepOf } from "./text-size"
@@ -27,4 +28,12 @@ it("[ONSCREEN-048|test|asked-line] a change is read from one line, and nothing e
   expect(readWritten("text 1", false).skipped).toEqual([])
   for (const line of ["text", "text 12", "text 29", "text big", "text 1e1"])
     expect(readWritten(line, true)).toMatchObject({ skipped: [line] })
+})
+
+it("[ONSCREEN-048|test|told-sizes] the agent is told the sizes that count", () => {
+  const told = readFileSync(
+    "crates/nessa-conversation/src/application/service/tools/tool_names.rs",
+    "utf8",
+  )
+  expect(told).toContain(`a size from ${sizes.at(0)} to ${sizes.at(-1)}`)
 })

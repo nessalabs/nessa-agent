@@ -276,13 +276,9 @@ mod tests {
 
     #[test]
     fn spec_holdask_006_settings_that_cannot_be_read_do_not_choose_keys() {
-        let store = FakeStorage::default();
-        store.put(Path::new("settings.json"), b"{ broken");
-        let file = SettingsFile {
-            path: Some(PathBuf::from("settings.json")),
-            storage: Arc::new(store),
-        };
-        assert!(file.load_panel().is_err());
+        let settings = testing::in_memory();
+        settings.storage.put(&settings.path, b"{ broken");
+        assert!(settings.store.load_panel().is_err());
     }
 
     #[test]
@@ -361,20 +357,12 @@ mod tests {
 
     #[test]
     fn service_identity_defaults_only_when_settings_are_absent() {
-        let path = PathBuf::from("settings.json");
-        let store = FakeStorage::default();
-        let settings = SettingsFile {
-            path: Some(path.clone()),
-            storage: Arc::new(store),
-        };
+        let settings = testing::in_memory();
+        assert_eq!(settings.store.load_service().unwrap().port, None);
 
-        assert_eq!(settings.load_service().unwrap().port, None);
-
-        settings
-            .storage
-            .write(&path, br#"{"service":{"instance":"one","port":7443}}"#)
-            .unwrap();
-        let service = settings.load_service().unwrap();
+        let written = br#"{"service":{"instance":"one","port":7443}}"#;
+        settings.storage.put(&settings.path, written);
+        let service = settings.store.load_service().unwrap();
         assert_eq!(service.instance.as_deref(), Some("one"));
         assert_eq!(service.port, Some(7443));
     }
