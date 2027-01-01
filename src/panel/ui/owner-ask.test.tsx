@@ -190,7 +190,7 @@ it("[REVIEW-010|unit|path-typed-without-a-window] a choice that picks a folder s
 it("[CHATVIEW-013|test|recommended-says-why] the recommended option is marked and says why", () => {
   const { draw } = asking()
   draw(ask)
-  expect(option("Ship").textContent).toContain("Recommended")
+  expect(option("Ship").textContent).toContain("Ship Recommended")
   expect(option("Ship").textContent).toContain(ask.reason)
   expect(option("Wait").textContent).not.toContain("Recommended")
 })

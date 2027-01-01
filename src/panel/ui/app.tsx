@@ -453,7 +453,7 @@ export function App({
   )
 
   const sayRef = React.useRef(chat.sayBesideDraft)
-  sayRef.current = chat.sayBesideDraft
+  sayRef.current = (content) => chat.sayBesideDraft(content, asked)
   const handleSendAgain = React.useCallback(
     (words: string) => sayRef.current(writtenContent(words)),
     [],

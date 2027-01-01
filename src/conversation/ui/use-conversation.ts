@@ -136,9 +136,15 @@ export function useConversation() {
       dispatch(
         sendAside({ id: active.id, content, connected: gatewayAvailable, selection }),
       ),
-    sayBesideDraft: (content: MessageContent): boolean =>
+    sayBesideDraft: (content: MessageContent, asked?: AskedDecision): boolean =>
       dispatch(
-        sayBesideDraft({ id: active.id, content, connected: gatewayAvailable, steering }),
+        sayBesideDraft({
+          id: active.id,
+          content,
+          connected: gatewayAvailable,
+          steering,
+          asked,
+        }),
       ),
     answer: async (
       askId: string,
