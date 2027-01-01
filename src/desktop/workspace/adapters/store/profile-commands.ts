@@ -13,7 +13,7 @@ import {
   shownProfile,
   type ChatProfile,
 } from "../../model/team-chat-profile"
-import type { ModelSelection } from "../../model/model-choice"
+import type { ModelSelection } from "../../../../chat-core"
 import type { ModelRef } from "../../model/workspace-index"
 import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"

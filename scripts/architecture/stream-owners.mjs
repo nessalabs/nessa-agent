@@ -25,6 +25,15 @@ export const streamOwners = [
     ],
   },
   {
+    stream: "a change of a chat's model",
+    owners: { "src/": "src/chat-core/adapters/ask-for-model.ts" },
+    fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
+    patterns: [
+      /\bchat\s*(?:\(\s*\))?\s*\??\.\s*(?:setModel|setAgent)\s*\(/,
+      ...groupedCalls(["sessions.setModel", "sessions.setAgent"]),
+    ],
+  },
+  {
     stream: "a conversation's messages and notes",
     owners: {
       "src/desktop/": "src/desktop/workspace/adapters/gateway/gateway-source.ts",
