@@ -8,6 +8,7 @@ interface AppFeatureShape {
   detail?: string
   simple: boolean
   advanced: boolean
+  ownChoice?: true
 }
 
 export const appFeatures = [
@@ -16,6 +17,7 @@ export const appFeatures = [
     label: "Start chats in Auto approval",
     simple: true,
     advanced: false,
+    ownChoice: true,
   },
   {
     id: "terminal-settings",
@@ -46,8 +48,9 @@ export const appFeatures = [
   },
   {
     id: "own-worktree",
-    label: "Where a chat works",
-    detail: "Give a new chat its own Git worktree, away from your files.",
+    label: "Worktrees",
+    detail:
+      "Give a new chat its own Git worktree, and list them in a project’s settings.",
     simple: false,
     advanced: true,
   },
@@ -60,7 +63,8 @@ export const appFeatures = [
   },
 ] as const satisfies readonly AppFeatureShape[]
 
-export type AppFeature = (typeof appFeatures)[number] & Pick<AppFeatureShape, "detail">
+export type AppFeature = (typeof appFeatures)[number] &
+  Pick<AppFeatureShape, "detail" | "ownChoice">
 export type AppFeatureId = AppFeature["id"]
 
 interface AppPresetShape {
@@ -77,6 +81,17 @@ export const appPresets = [
       "terminal-settings",
       "ssh-hosts",
       "teams",
+      "step-agents",
+      "own-worktree",
+      "branch-names",
+    ],
+  },
+  {
+    id: "coding",
+    label: "Coding",
+    features: [
+      "terminal-settings",
+      "ssh-hosts",
       "step-agents",
       "own-worktree",
       "branch-names",
@@ -108,6 +123,10 @@ export type FeatureChange =
   | { readonly kind: "feature"; readonly id: AppFeatureId; readonly on: boolean }
   | { readonly kind: "preset"; readonly id: AppPresetId }
 
+export const presetFeatures: readonly AppFeature[] = appFeatures.filter(
+  (each: AppFeature) => each.ownChoice !== true,
+)
+
 function feature(id: AppFeatureId): AppFeature {
   const found = appFeatures.find((each) => each.id === id)
   if (!found) throw new Error(`no app feature ${id}`)
@@ -138,7 +157,7 @@ export function applyFeatureChange(
       }
     }
     case "preset":
-      return appFeatures.reduce<FeatureSettings>(
+      return presetFeatures.reduce<FeatureSettings>(
         (next, { id }) =>
           applyFeatureChange(next, { kind: "feature", id, on: shows(change.id, id) }),
         settings,
@@ -156,7 +175,7 @@ function shows(preset: AppPresetId, id: AppFeatureId): boolean {
 export function presetShown(settings: FeatureSettings): AppPresetId | undefined {
   const advanced: FeatureSettings = { ...settings, mode: "advanced" }
   return appPresets.find((preset) =>
-    appFeatures.every(({ id }) => featureOn(advanced, id) === shows(preset.id, id)),
+    presetFeatures.every(({ id }) => featureOn(advanced, id) === shows(preset.id, id)),
   )?.id
 }
 

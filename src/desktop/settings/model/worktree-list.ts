@@ -8,6 +8,7 @@ export type Restoral = "done" | "not_removed" | "no_project" | "folder_taken"
 export interface Worktree {
   readonly sessionId: string
   readonly project: string
+  readonly branch: string
   readonly folder: string
   readonly stands: "used" | "kept" | "removed"
   readonly removedAtMs?: number
@@ -22,6 +23,35 @@ export interface WorktreeContents {
 export interface Worktrees {
   readonly all: readonly Worktree[]
   readonly areMore: boolean
+}
+
+export interface ProjectPlace {
+  readonly id: string
+  readonly folder?: string
+  projectOf(sessionId: string): string | undefined
+}
+
+const holds = (root: string, folder: string): boolean => {
+  const inner = folder.slice(root.length)
+  return folder.startsWith(root) && (inner === "" || inner.startsWith("/"))
+}
+
+const plain = (path: string): string =>
+  (/^([A-Za-z]:|\\\\)/.test(path) ? path.replaceAll("\\", "/") : path).replace(
+    /(?<=.)\/$/,
+    "",
+  )
+
+export function ofProject(
+  { all, areMore }: Worktrees,
+  { id, folder, projectOf }: ProjectPlace,
+): Worktrees {
+  const isIts = ({ sessionId, project }: Worktree) => {
+    const known = projectOf(sessionId)
+    if (known !== undefined) return known === id
+    return folder !== undefined && holds(plain(project), plain(folder))
+  }
+  return { all: all.filter(isIts), areMore }
 }
 
 export const MOST_REMOVED_SHOWN = 10
@@ -71,6 +101,17 @@ export function keptWords(
   const isGoing = goesAtMs !== undefined && !contents.heldBy
   const when = isGoing ? `goes after ${dayWords(goesAtMs, language)}` : undefined
   return [why, size, when].filter(Boolean).join(" · ")
+}
+
+export function usedRowWords(
+  branch: string | undefined,
+  contents: WorktreeContents | "unread" | undefined,
+): string {
+  const size =
+    contents === undefined || contents === "unread" ? undefined : contents.freesBytes
+  return [branch, size === undefined ? undefined : bytes(size)]
+    .filter(Boolean)
+    .join(" · ")
 }
 
 export function usedWords(

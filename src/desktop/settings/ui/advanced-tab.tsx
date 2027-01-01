@@ -9,6 +9,7 @@ import {
   appPresets,
   changeFeatures,
   featureOn,
+  presetFeatures,
   presetShown,
   useFeatureSettings,
   type AppFeature,
@@ -56,6 +57,11 @@ function ModeSection() {
       </Group>
       {advanced ? (
         <Group title="Features">
+          {appFeatures
+            .filter((feature) => !presetFeatures.includes(feature))
+            .map((feature) => (
+              <FeatureRow key={feature.id} feature={feature} settings={settings} />
+            ))}
           <ItemRow
             label="Preset"
             detail="Turns the features below on or off together."
@@ -70,25 +76,34 @@ function ModeSection() {
               />
             }
           />
-          {appFeatures.map((feature: AppFeature) => (
-            <ItemRow
-              key={feature.id}
-              label={feature.label}
-              detail={feature.detail}
-              data-feature={feature.id}
-              control={
-                <Toggle
-                  checked={featureOn(settings, feature.id)}
-                  onChange={(on) =>
-                    changeFeatures({ kind: "feature", id: feature.id, on })
-                  }
-                />
-              }
-            />
+          {presetFeatures.map((feature) => (
+            <FeatureRow key={feature.id} feature={feature} settings={settings} />
           ))}
         </Group>
       ) : null}
     </>
+  )
+}
+
+function FeatureRow({
+  feature,
+  settings,
+}: {
+  feature: AppFeature
+  settings: ReturnType<typeof useFeatureSettings>
+}) {
+  return (
+    <ItemRow
+      label={feature.label}
+      detail={feature.detail}
+      data-feature={feature.id}
+      control={
+        <Toggle
+          checked={featureOn(settings, feature.id)}
+          onChange={(on) => changeFeatures({ kind: "feature", id: feature.id, on })}
+        />
+      }
+    />
   )
 }
 

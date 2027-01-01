@@ -230,6 +230,24 @@ export const screens = [
     ],
   },
   {
+    name: "project-settings-worktrees",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await advancedMode(page)
+      await projectSettings(page, "desktop-app")
+      await page.locator('[data-channel-settings-tab="worktrees"]').click()
+      await page.locator("[data-worktree-removed]").waitFor()
+      await page.waitForTimeout(300)
+    },
+    sources: [
+      "src/desktop/workspace/ui/channel-settings/",
+      "src/desktop/settings/ui/worktree-list-rows.tsx",
+      "src/desktop/settings/adapters/sample-worktrees.ts",
+    ],
+  },
+  {
     name: "project-settings-who-does-what",
     page: "/desktop.html",
     ready: css.workspace,

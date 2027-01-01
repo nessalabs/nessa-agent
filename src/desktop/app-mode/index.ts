@@ -2,6 +2,7 @@ export {
   appFeatures,
   appPresets,
   featureOn,
+  presetFeatures,
   presetShown,
   type AppFeature,
   type AppFeatureId,
