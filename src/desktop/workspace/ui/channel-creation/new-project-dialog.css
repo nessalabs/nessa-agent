@@ -1,40 +1,28 @@
 .new-project-body {
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  padding: 8px 0 10px;
-}
-
-.new-project-field {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.new-project-label {
-  color: var(--desktop-ink-2, var(--foreground));
-  font-size: var(--desktop-text-footnote);
-  font-weight: 500;
-}
-
-.new-project-optional {
-  margin-left: 4px;
-  color: var(--desktop-muted);
-  font-weight: 400;
+  gap: 12px;
+  padding: 4px 0;
 }
 
 .new-project-name {
   height: 36px;
+  font-size: var(--desktop-text-body);
 }
 
-.new-project-field-box,
-.new-project-issues select {
+.new-project-hint {
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.new-project-notes {
   box-sizing: border-box;
   width: 100%;
+  min-height: 104px;
   padding: 8px 12px;
-  border: 1px solid var(--input);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: transparent;
   color: var(--foreground);
   font: inherit;
   font-size: var(--desktop-text-body);
@@ -43,68 +31,83 @@
   transition: border-color var(--desktop-fast) var(--desktop-ease);
 }
 
-.new-project-field-box::placeholder,
-.new-project-link::placeholder {
+.new-project-notes::placeholder {
   color: var(--desktop-muted);
 }
 
-.new-project-field-box:focus-visible,
-.new-project-issues select:focus-visible {
+.new-project-notes:focus-visible {
   border-color: var(--ring);
   box-shadow: 0 0 0 1px var(--ring);
 }
 
-.new-project-issues select:focus-visible {
-  outline: var(--desktop-focus-outline);
-  outline-offset: 1px;
-}
-
-.new-project-hint {
-  margin: 6px 0 0;
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
-}
-
-.new-project-notes {
-  min-height: 128px;
-}
-
-.new-project-drop {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 0 14px;
-  border: 1px dashed color-mix(in oklab, var(--foreground) 16%, transparent);
-  border-radius: 10px;
-  color: var(--desktop-muted);
-  transition:
-    border-color var(--desktop-fast) ease,
-    background-color var(--desktop-fast) ease;
-}
-
-.new-project-drop[data-over] {
-  border-style: solid;
+.new-project-notes[data-over] {
   border-color: var(--nessa-chat-accent-ink);
   background: color-mix(in srgb, var(--nessa-chat-accent-ink) 8%, transparent);
 }
 
-.new-project-link {
-  flex: 1;
+.new-project-options {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
-  border: 0;
-  background: none;
+  margin-inline: -8px;
+}
+
+.new-project-options:empty {
+  display: none;
+}
+
+.new-project-add,
+.choice-menu.new-project-option[data-tone="quiet"] {
+  min-width: 0;
+  margin: 0;
+  padding-inline: 8px;
+  font-size: var(--desktop-text-footnote);
+  font-weight: 400;
+}
+
+.choice-menu.new-project-option {
+  flex: 0 1 auto;
+  max-width: 48%;
+}
+
+.choice-menu.new-project-where[data-choice="new"] {
+  flex: none;
+}
+
+.new-project-add {
+  flex: none;
+  gap: 6px;
+  color: var(--desktop-muted);
+}
+
+.new-project-add:hover,
+.new-project-add[data-state="open"] {
   color: var(--foreground);
-  font: inherit;
-  font-size: var(--desktop-text-body);
-  outline: none;
+}
+
+.new-project-face {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.new-project-face > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-project-face .issues-place-glyph {
+  color: inherit;
 }
 
 .new-project-resources {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 2px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -142,33 +145,6 @@
 .new-project-resource button:hover {
   color: var(--foreground);
   background: color-mix(in oklab, var(--foreground) 8%, transparent);
-}
-
-.new-project-where {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
-}
-
-.new-project-where b {
-  color: var(--foreground);
-  font-weight: 500;
-}
-
-.new-project-text-button {
-  margin-left: auto;
-  color: var(--desktop-ink-2, var(--foreground));
-  font-size: var(--desktop-text-footnote);
-}
-
-.new-project-where .new-project-text-button + .new-project-text-button {
-  margin-left: 4px;
-}
-
-.new-project-text-button:hover {
-  text-decoration: underline;
 }
 
 .new-project-foot {
