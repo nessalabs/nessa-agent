@@ -10,6 +10,7 @@ sources:
   - src/desktop/workspace/application/usecases/channel-creation.ts
   - src/desktop/workspace/model/channel-draft.ts
   - src/desktop/workspace/adapters/store/channel-commands.ts
+sourceRevision: "d8570f6f4f59d53c5cf2e858605a973d6baf9e94"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/create-a-channel.tla
@@ -28,7 +29,7 @@ modelCheck:
 ---
 # Create a channel
 
-New channel asks the supported steps over the content region. The window must advertise channel creation. A valid name is required; resource selection deduplicates paths and reports those beyond the published limits. Drops belong to the opening and resource question where they landed.
+The New project dialog asks for a name, with instructions, files, a folder and a task source as options. The window must advertise channel creation. A valid name is required; resource selection deduplicates paths and reports those beyond the published limits. Drops belong to the opening where they landed.
 
 Create freezes the draft while it is pending. Refusal keeps the request ID so retry of that same draft targets the same channel; editing retires the ID. Closing the flow does not cancel source creation. A late successful channel is still added to the index but cannot navigate a newer opening. This is presentation ownership, not backend authorization or durable idempotency proof.
 

@@ -24,6 +24,7 @@ pub const MAX_PAGE_BYTES: u64 = 256 * 1024;
 pub const PAGE_MEDIA_TYPE: &str = "text/html";
 pub const MAX_REPOSITORY_CHARS: usize = 140;
 pub const MAX_PULL_NUMBER: u64 = 9_007_199_254_740_991;
+pub const CANCEL_MESSAGE: &str = "cancel";
 pub const KEY_READY: &str = "ready";
 pub const KEY_NOT_NOW: &str = "not_now";
 

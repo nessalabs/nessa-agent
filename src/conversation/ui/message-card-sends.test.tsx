@@ -20,7 +20,7 @@ const view: AgentView = {
   message: { to: "Mia", text: "Running late!", address: "+16045550142" },
   actions: [
     { id: "send", label: "Send", answer: "Sent.", sends: true },
-    { id: "drop", label: "Don’t send", answer: "Don’t send it." },
+    { id: "cancel", label: "Cancel", answer: "Don’t send it." },
   ],
   fallback: "A message to Mia.",
 }
@@ -96,7 +96,7 @@ it("[CHATVIEW-044|test|words-shown] sends the words and the number shown, and te
   expect(onPress.mock.calls[0]?.[2]).toBe("Ten minutes!")
   expect(words().readOnly).toBe(true)
   expect(host.textContent).toContain("Sent. It won’t go out again.")
-  await press("Don’t send")
+  await press("Cancel")
   expect(onPress).toHaveBeenCalledTimes(1)
   await becomes({ ...view, state: "answered", pressed: "send", words: "Ten minutes!" })
   expect(host.querySelector(".message-card-app")).not.toBeNull()
@@ -111,8 +111,29 @@ it("[CHATVIEW-044|test|one-record] tells the agent the words that went out befor
 
 it("[CHATVIEW-044|test|words-shown] sends nothing for any other button", async () => {
   const send = vi.fn()
-  const { onPress } = await shown(send)
-  await press("Don’t send")
+  const { onPress, becomes } = await shown(send)
+  await press("Cancel")
   expect(onPress).toHaveBeenCalledTimes(1)
   expect(send).not.toHaveBeenCalled()
+  for (const state of ["answered", "ended"] as const) {
+    await becomes({ ...view, state, pressed: "cancel" })
+    expect(host.textContent).toMatch(/Message to Mia.*Not sent$/)
+  }
 })
+
+it.each([
+  ["empty", "  "],
+  ["without a letter", "\u001b"],
+  ["too long", "a".repeat(4001)],
+])(
+  "[CHATVIEW-044|test|words-shown] can be cancelled while its words are %s",
+  async (_, typed) => {
+    const { onPress } = await shown(vi.fn())
+    await type(typed)
+    await press("Send")
+    expect(onPress).not.toHaveBeenCalled()
+    await press("Cancel")
+    expect(onPress).toHaveBeenCalledTimes(1)
+    expect(onPress.mock.calls[0]?.[2]).toBeUndefined()
+  },
+)

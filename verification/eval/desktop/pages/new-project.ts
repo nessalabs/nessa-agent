@@ -48,3 +48,13 @@ export async function createNewProject(
   await dialog.getByRole("button", { name: /^Create project/ }).click({ timeout })
   await dialog.waitFor({ state: "detached", timeout })
 }
+
+export async function pickProjectFolder(
+  page: Page,
+  dialog: Locator,
+  choice: string,
+  timeout: number,
+): Promise<void> {
+  await dialog.locator(".new-project-where").click({ timeout })
+  await page.getByRole("menuitemradio", { name: choice, exact: true }).click({ timeout })
+}

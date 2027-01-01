@@ -17,11 +17,7 @@ const card = {
     tool: "show_view",
     arguments: {
       kind: "message",
-      message: { to: "Mia", address: MIA.number, text: "Running late!" },
-      actions: [
-        { id: "send", label: "Send", answer: "Sent.", sends: true },
-        { id: "drop", label: "Don’t send", answer: "Don’t send it." },
-      ],
+      message: { to: "Mia", address: MIA.number, text: "Running late!", sends: true },
       fallback: "A message to Mia is ready.",
     },
   },

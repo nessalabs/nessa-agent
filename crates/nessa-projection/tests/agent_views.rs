@@ -182,6 +182,34 @@ fn spec_chatview_044_a_card_whose_text_went_out_stays_closed_until_its_agent_cha
     }
 }
 
+#[test]
+fn spec_chatview_044_a_cancelled_card_says_so_once_its_agent_ended_it() {
+    let mut snapshot = chat(&[("turn-0", Turn::Over), ("turn-1", Turn::Over)]);
+    snapshot.views.push(shown("turn-0", 1, "Hi"));
+    for (action, pressed) in [("cancel", Some("cancel")), ("send", None)] {
+        let press = ViewPress::new(view_id(), ViewVersion::read("1.0").unwrap(), action).unwrap();
+        snapshot.invocations[1].request.user_message =
+            UserMessage::text_only(PromptText::new("Said.").unwrap()).pressing(Some(press));
+        for (revision, ended, state, said) in [
+            (1, false, ViewState::Open, None),
+            (2, true, ViewState::Ended, pressed),
+            (3, true, ViewState::Ended, None),
+        ] {
+            snapshot.views[0] = ViewRecord {
+                ended,
+                ..shown("turn-0", revision, "Hi")
+            };
+            let view = view_of(&snapshot, &[]);
+            assert_eq!(only(&view).state, state);
+            assert_eq!(
+                only(&view).pressed.as_deref(),
+                said,
+                "{action} at {revision}"
+            );
+        }
+    }
+}
+
 fn press_showing(snapshot: &mut SessionSnapshot, turn: usize, version: &str, words: Option<&str>) {
     let press = ViewPress::new(view_id(), ViewVersion::read(version).unwrap(), "send")
         .and_then(|press| press.showing(words))
