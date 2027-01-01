@@ -9,9 +9,11 @@ use nessa_contract_work::methods::{
 use nessa_data::local::rusqlite::Connection;
 use nessa_definitions::application::{
     Admission, Decision, DefinitionPolicyEvaluator, Definitions, Outcome, PolicyUnavailable, Turn,
-    Used,
+    Used, MAX_NOTE_CHARACTERS,
 };
-use nessa_definitions::domain::{Exact, Name, Owner, Source, MAX_FILES, MAX_FILE_BYTES};
+use nessa_definitions::domain::{
+    Exact, Name, Owner, Source, MAX_FILES, MAX_FILE_BYTES, MAX_NAME_BYTES,
+};
 use nessa_definitions_folders::AgentFolders;
 use nessa_definitions_store::{CedarDefinitionPolicy, SqlDefinitions};
 use nessa_gateway_definitions::DefinitionsArea;
@@ -638,4 +640,7 @@ fn spec_defs_018_the_contract_names_the_limits_that_are_kept() {
         }
     }
     assert!(met >= 8, "{met}");
+    let save = &schema["$defs"]["DefinitionsSaveParams"]["properties"];
+    assert_eq!(save["name"]["maxLength"], MAX_NAME_BYTES);
+    assert_eq!(save["note"]["maxLength"], MAX_NOTE_CHARACTERS);
 }

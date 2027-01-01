@@ -3,6 +3,7 @@ import type { DefinitionKind } from "../model/definition"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
+import { definitionBounds } from "../application/limits"
 import { nameFrom, titleOf, type Ref, type Saved } from "../model/definition"
 import { hueNames, icons, lookOf, lookToKeep, shapes, type Look } from "../model/look"
 import { follow, Plate, Someone, tint } from "./art"
@@ -117,7 +118,7 @@ export function MakeDialog({
   const { all } = useSaved()
   const [typed, setTyped] = useState("")
   const [look, setLook] = useState(firstLook)
-  const name = nameFrom(typed)
+  const name = nameFrom(typed, definitionBounds.nameCharacters)
   const problem =
     typed.trim() === ""
       ? undefined

@@ -5,6 +5,7 @@ import { Input } from "@nessa-ui/react/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import { ReadFailure } from "../../../teams/ui/read-failure"
 import { useTeamRead } from "../../../teams/ui/use-team-read"
+import { definitionBounds } from "../application/limits"
 import { changedLines } from "../model/compare"
 import {
   freeName,
@@ -33,8 +34,6 @@ export interface Goes {
   readonly onList: () => void
   readonly onOpen: (ref: Ref) => void
 }
-
-const mostNote = 500
 
 function useWork() {
   const { desk } = useSaved()
@@ -89,7 +88,7 @@ function SaveDialog({
           What changed
           <Input
             value={note}
-            maxLength={mostNote}
+            maxLength={definitionBounds.noteCharacters}
             onChange={(event) => setNote(event.target.value)}
           />
         </label>
@@ -360,7 +359,10 @@ export function NewPage({
   const description = draft.description.trim()
   const send = async (at: Work, asked: Asked) => {
     const taken = all.filter(({ kind }) => kind === made.kind).map(({ name }) => name)
-    const other = { ...made, name: freeName(made.name, taken) }
+    const other = {
+      ...made,
+      name: freeName(made.name, taken, definitionBounds.nameCharacters),
+    }
     const answer = await saveAndUse(
       `${title} could not be saved`,
       { ...made, inUse: at.landed ?? 0 },

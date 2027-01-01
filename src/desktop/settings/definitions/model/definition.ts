@@ -61,22 +61,24 @@ export function titleOf(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-const longestName = 64
-
-export function nameFrom(typed: string): string {
+export function nameFrom(typed: string, longest: number): string {
   return typed
     .normalize("NFKD")
     .replace(/\p{M}+/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .slice(0, longestName)
+    .slice(0, longest)
     .replace(/^-+|-+$/g, "")
 }
 
-export function freeName(name: string, taken: readonly string[]): string {
+export function freeName(
+  name: string,
+  taken: readonly string[],
+  longest: number,
+): string {
   for (let count = 2; ; count += 1) {
     const end = `-${count}`
-    const next = `${name.slice(0, longestName - end.length).replace(/-+$/, "")}${end}`
+    const next = `${name.slice(0, longest - end.length).replace(/-+$/, "")}${end}`
     if (!taken.includes(next)) return next
   }
 }

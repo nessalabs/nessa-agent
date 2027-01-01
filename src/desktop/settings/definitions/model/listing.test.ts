@@ -44,9 +44,9 @@ it("spec_defspage_002_many_of_a_kind_are_folded_and_then_told_in_rows", () => {
 })
 
 it("spec_defspage_003_a_typed_name_becomes_one_the_server_takes", () => {
-  expect(nameFrom("  Résumé Writer! ")).toBe("resume-writer")
-  expect(nameFrom("語")).toBe("")
-  expect(nameFrom(`${"a".repeat(63)} b`)).toBe("a".repeat(63))
+  expect(nameFrom("  Résumé Writer! ", 64)).toBe("resume-writer")
+  expect(nameFrom("語", 64)).toBe("")
+  expect(nameFrom(`${"a".repeat(63)} b`, 64)).toBe("a".repeat(63))
   expect(titleOf("write-release_notes")).toBe("Write release notes")
 })
 
