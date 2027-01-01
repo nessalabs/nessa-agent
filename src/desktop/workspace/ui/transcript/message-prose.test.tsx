@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { act } from "react"
-import { createRoot } from "react-dom/client"
 import { beforeAll, beforeEach, expect, it } from "vitest"
 import { preloadCodeHighlighter } from "@nessa-ui/react/code-block"
 import { preloadReplyMarkdown } from "@nessa-ui/react/reply-markdown"
@@ -11,6 +10,7 @@ import {
   SecretsProvider,
   withNamesOutOfMaths,
 } from "../../../secrets"
+import { clockedRoot } from "./testing/clocked-root"
 import { Message } from "./message"
 import { AgentProse } from "./rich-text"
 
@@ -61,7 +61,7 @@ async function drawn(parts: readonly string[]) {
   if (!agent) throw new Error("no agent message")
   const host = document.createElement("div")
   document.body.append(host)
-  const root = createRoot(host)
+  const root = clockedRoot(host)
   await act(async () =>
     root.render(<Message sessionId="c" message={agent} isNew={false} />),
   )
@@ -142,7 +142,7 @@ it("draws nothing for a reply that is only whitespace so far", async () => {
 function streamed() {
   const host = document.createElement("div")
   document.body.append(host)
-  const root = createRoot(host)
+  const root = clockedRoot(host)
   const prose = () => host.querySelector(".workspace-prose")?.textContent ?? ""
   const draw = (text: string, working: boolean, isNew: boolean) =>
     act(async () =>
@@ -242,7 +242,7 @@ it("draws one prose block across an invisible tool part in both Detailed and Com
   for (const mode of ["detailed", "compact"] as const) {
     const host = document.createElement("div")
     document.body.append(host)
-    const root = createRoot(host)
+    const root = clockedRoot(host)
     try {
       await act(async () =>
         root.render(<Message sessionId="c" message={agent} isNew={false} view={mode} />),
@@ -279,7 +279,7 @@ it("merges same-messageId text in Compact view when steps are hidden, and keeps 
   }
   const host = document.createElement("div")
   document.body.append(host)
-  const root = createRoot(host)
+  const root = clockedRoot(host)
   try {
     await act(async () =>
       root.render(
@@ -305,7 +305,7 @@ it("[NAMEDSECRET-014|test|names-are-not-maths] draws every kept name in a reply 
   const saved = (name: string) => ({ name, lastFour: "7Key", keptIn: "vault" as const })
   const gateway = sampleSecretsGateway([saved("ONE_KEY"), saved("TWO_KEY")])
   const host = document.createElement("div")
-  const root = createRoot(host)
+  const root = clockedRoot(host)
   const show = async (text: string) => {
     await act(async () =>
       root.render(

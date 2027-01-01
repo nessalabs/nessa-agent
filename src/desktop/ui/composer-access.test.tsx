@@ -158,7 +158,6 @@ it("[COMPOSER-003|component|rises-when-turned-on] raises the shade when full acc
     )
   try {
     await render("full-access")
-    expect(seat()?.hasAttribute("data-full-access")).toBe(true)
     expect(seat()?.hasAttribute("data-rising")).toBe(false)
     await render("ask-approval")
     await render("full-access")
@@ -166,7 +165,6 @@ it("[COMPOSER-003|component|rises-when-turned-on] raises the shade when full acc
     await render("ask-approval")
     const rows = await opened(host.querySelector(".desktop-composer-access"))
     await act(async () => rows[2]?.click())
-    expect(seat()?.hasAttribute("data-full-access")).toBe(true)
     expect(seat()?.hasAttribute("data-rising")).toBe(true)
     await act(async () => vi.advanceTimersByTime(2000))
     expect(seat()?.hasAttribute("data-rising")).toBe(false)

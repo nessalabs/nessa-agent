@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act } from "react"
-import { createRoot, type Root } from "react-dom/client"
+import type { Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import type { Message as MessageValue, StepStatus } from "../../model/transcript"
 import { testStore } from "../../testing"
+import { clockedRoot } from "./testing/clocked-root"
 import { Message } from "./message"
 
 let root: Root
@@ -20,7 +21,7 @@ beforeEach(() => {
   })) as unknown as typeof window.matchMedia
   host = document.createElement("div")
   document.body.append(host)
-  root = createRoot(host)
+  root = clockedRoot(host)
 })
 
 afterEach(async () => {

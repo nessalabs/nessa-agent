@@ -7,10 +7,18 @@
   display: none;
 }
 
-.workspace-tray:not(:has([data-slot="tray-item"])):not(
-    :has(.workspace-jump:not([data-hidden]))
-  ) {
-  display: none;
+.workspace-tray [data-slot="composer-tray-trailing"] {
+  position: var(--workspace-tray-trailing, static);
+  right: 0;
+  bottom: 10px;
+}
+
+.workspace-tray:not(:has([data-slot="tray-item"])) {
+  --workspace-tray-trailing: absolute;
+  position: relative;
+  z-index: 2;
+  height: 0;
+  margin-bottom: 0;
 }
 
 .desktop-icon-button.workspace-jump[data-placement="inline"] {
@@ -22,5 +30,10 @@
 }
 
 .desktop-icon-button.workspace-jump[data-placement="inline"][data-hidden] {
-  translate: 0 4px;
+  translate: 0 12px;
+}
+
+:root[data-motion="reduced"]
+  .desktop-icon-button.workspace-jump[data-placement="inline"][data-hidden] {
+  translate: none;
 }

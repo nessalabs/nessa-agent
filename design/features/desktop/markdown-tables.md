@@ -29,7 +29,7 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **TABLE-001**: Streaming narrow and wide Markdown tables, code blocks, Mermaid diagram, and KaTeX math preserves finished table DOM nodes, omits tables/code from list preview, renders directional scroll fades and copy buttons, places jump-to-latest on the composer edge, and keeps code and Mermaid diagrams dark under light OS media emulation.
+- **TABLE-001**: Streaming narrow and wide Markdown tables, code blocks, Mermaid diagram, and KaTeX math preserves finished table DOM nodes, omits tables/code from list preview, renders directional scroll fades and copy buttons, rests jump-to-latest clear above the composer, and keeps code and Mermaid diagrams dark under light OS media emulation.
   Required scenarios: streaming-tables-code-math-and-scroll
 
 ## Plan
