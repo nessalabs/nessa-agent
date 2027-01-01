@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import {
   AskCard,
   deckDone,
   deckField,
   deckWords,
-  deskHolding,
   emptyQuestionDesk,
   freshDeck,
   letterAt,
@@ -14,6 +13,7 @@ import {
   type QuestionAsks,
   type QuestionDesk,
 } from "../../../../conversation"
+import { composerFieldSelector } from "../../../model/composer-field"
 import type { ComposerAsk } from "../../../ui/composer"
 import { retryReview } from "../../adapters/store/commands"
 import {
@@ -41,6 +41,7 @@ import { AutoPickLine } from "../chrome/auto-pick"
 import { AnswerStatus } from "../decisions/answer-status"
 import {
   useDecisionAnswersIfAny,
+  useWaitingAnswer,
   type DecisionAnswers,
 } from "../decisions/decision-answers"
 import { openDecisions } from "../decisions/decisions-opening"
@@ -68,7 +69,13 @@ export function useChatAsk(
   const dispatch = useWorkspaceDispatch()
   const answers = useDecisionAnswersIfAny()
   const session = useWorkspaceSelector((state) => selectSession(state, sessionId))
-  const listed = useMemo(() => (session ? waitingDecisions([session]) : []), [session])
+  const isAnswerable = useWorkspaceSelector((state) =>
+    selectAnswerableDecisions(state).some((each) => each.sessionId === sessionId),
+  )
+  const listed = useMemo(
+    () => (session && isAnswerable ? waitingDecisions([session]) : []),
+    [session, isAnswerable],
+  )
   const loading = useWorkspaceSelector((state) =>
     selectTranscript(state, sessionId)?.questions?.find((each) => each.loading),
   )
@@ -92,49 +99,42 @@ export function useChatAsk(
     () => setHeld((now) => (now.settled ? { ...now, settled: false } : now)),
   )
 
+  const pressedFor = useRef<string>(undefined)
+  const composer = useRef<Element>(null)
+  const inComposer = (node: HTMLDivElement | null) => {
+    if (node) composer.current = node.closest(".desktop-composer")
+  }
+  const focusField = () =>
+    composer.current?.querySelector<HTMLElement>(composerFieldSelector)?.focus()
+  const first = ask?.parts[0]
+  const isQueued = useWaitingAnswer(first)
   const giveBack = (words: string) => {
     const now = selectComposerDraft(store.getState(), sessionId)?.text ?? ""
     onTextChange(now.trim() ? `${now}\n\n${words}` : words)
   }
-  const waiting = useRef(new Map<string, readonly string[]>())
-  useEffect(() => {
-    if (!viewer) return
-    const kept = waiting.current
-    for (const each of asks)
-      kept.set(each.item, deckWords(deckOf(viewer, each, firstPlace(viewer, each))))
-    for (const [item, words] of kept) {
-      if (items.includes(item) || entryOf(viewer.going, item)) continue
-      kept.delete(item)
-      const isSent =
-        entryOf(viewer.messages, item) !== undefined ||
-        viewer.answered.some((each) => each.item === item)
-      if (!isSent && words.length > 0) giveBack(words.join("\n\n"))
-    }
-  })
-
   if (!answers || !viewer) return undefined
   if (!ask)
     return loading
       ? {
           card: (
-            <div className="chat-ask">
+            <div ref={inComposer} className="chat-ask">
               <AskCard
                 asks={loadingAsks(loading.message, loading.loading === "failed", () => {
                   if (loading.key)
                     void dispatch(retryReview({ sessionId, approvalId: loading.key }))
                 })}
                 gatewayAvailable
-                onEnd={nothing}
+                onEnd={focusField}
               />
             </div>
           ),
           placeholder: "Reply…",
           onEnter: nothing,
+          onPress: nothing,
           say: () => "message",
         }
       : undefined
 
-  const [first] = ask.parts
   if (!first) return undefined
   const deck = deckOf(viewer, ask, place)
   const fields = ask.question.questions
@@ -191,9 +191,15 @@ export function useChatAsk(
       event,
     )
     for (const each of next.events) answers.change(each)
-    setHeld((now) =>
-      deskHolding(now, ask.item, { ...freshDeck, at: next.at, step: next.step }),
-    )
+    setHeld((now) => ({
+      ...now,
+      decks: new Map(now.decks).set(ask.item, {
+        ...freshDeck,
+        at: next.at,
+        step: next.step,
+      }),
+      settled: now.settled && next.at === place.at,
+    }))
     if (next.displaced !== undefined) giveBack(next.displaced)
     if (next.answer) act(next.answer, deckWords(deck))
   }
@@ -201,6 +207,7 @@ export function useChatAsk(
   return {
     card: (
       <div
+        ref={inComposer}
         className="chat-ask"
         data-chat-ask={ask.item}
         {...(first.page
@@ -237,7 +244,7 @@ export function useChatAsk(
             </button>
           }
           gatewayAvailable
-          onEnd={nothing}
+          onEnd={focusField}
         />
         <div className="chat-ask-foot">
           <AnswerStatus decision={first} />
@@ -256,8 +263,13 @@ export function useChatAsk(
           : field.freeText
             ? "Type a letter or your own answer"
             : "Type a letter, or a message",
+    onPress: () => {
+      pressedFor.current = shown
+    },
     onEnter: () => turn({ kind: "enter" }),
     say: (words, isAlone) => {
+      if (pressedFor.current !== undefined && pressedFor.current !== shown) return "held"
+      if (isPending && !isQueued) return "held"
       const at = field ? letterAt(words.trim(), field.options.length) : -1
       const value = field?.options[at]?.value
       if (!canAnswer || !field || !isAlone || (value === undefined && !field.freeText))

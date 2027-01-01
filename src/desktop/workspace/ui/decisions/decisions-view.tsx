@@ -32,6 +32,7 @@ import {
   blankDraft,
   notedChoice,
   ownDraft,
+  pagePick,
   picksOf,
   pickWords,
   typedInto,
@@ -784,13 +785,7 @@ function DecisionPage({
   const picked = picksOf(draft)
   const pick = (index: number) => {
     if (answering || held || lock) return
-    if (multiple)
-      setDraft({
-        picks: picked.includes(index)
-          ? picked.filter((at) => at !== index)
-          : [...picked, index].sort((a, b) => a - b),
-      })
-    else if (page) setDraft({ choice: index })
+    if (page) setDraft(pagePick(page.field, draft, index))
     else if (ask.choices[index]?.picks && onAskFolder)
       onAskFolder({
         askId,
@@ -968,7 +963,10 @@ function DecisionPage({
         decision={decision}
         picked={picked}
         note={
-          draft && "choice" in draft && !draft.noting && !held && !answering
+          draft &&
+          ("picks" in draft || ("choice" in draft && !draft.noting)) &&
+          !held &&
+          !answering
             ? draft.note
             : undefined
         }

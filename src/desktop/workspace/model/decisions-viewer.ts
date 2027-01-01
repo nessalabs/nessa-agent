@@ -28,7 +28,34 @@ export function notedChoice(draft: ViewerDraft | undefined, index: number): View
   return { choice: index, noting: true, ...(note ? { note } : {}) }
 }
 
+export function pagePick(
+  field: QuestionPage["field"],
+  draft: ViewerDraft | undefined,
+  index: number,
+): ViewerDraft {
+  const words = writtenIn(draft)
+  const note = words && (field.multiSelect || field.required) ? { note: words } : {}
+  if (!field.multiSelect) return { choice: index, ...note }
+  const before = picksOf(draft)
+  const picks = before.includes(index)
+    ? before.filter((at) => at !== index)
+    : [...before, index].sort((a, b) => a - b)
+  return picks.length === 0 && words ? { own: words } : { picks, ...note }
+}
+
+export function writtenIn(draft: ViewerDraft | undefined): string {
+  if (!draft || "none" in draft || ("fromCall" in draft && draft.fromCall)) return ""
+  if ("own" in draft) return draft.rethink ? "" : draft.own.trim()
+  return draft.note?.trim() ?? ""
+}
+
+export function writtenOn(state: ViewerState, decision: WaitingDecision): string {
+  const { askId } = decision.ask
+  return writtenIn(entryOf(state.locks, askId)?.draft ?? entryOf(state.drafts, askId))
+}
+
 export function ownDraft(draft: ViewerDraft | undefined): ViewerDraft {
+  if (draft && "picks" in draft) return { own: draft.note ?? "" }
   return { own: draft && "own" in draft && !draft.rethink ? draft.own : "" }
 }
 

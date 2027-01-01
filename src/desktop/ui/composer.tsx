@@ -67,6 +67,7 @@ export interface ComposerVoice {
 export interface ComposerAsk {
   readonly card: ReactNode
   readonly onEnter: () => void
+  readonly onPress: () => void
 }
 
 export function Composer({
@@ -171,6 +172,7 @@ export function Composer({
   const send = () => {
     if (empty && ask) return ask.onEnter()
     if (!onSend || empty) return
+    ask?.onPress()
     if (profile && !profile.shown && !profile.sendsUnshown) {
       profile.onAsk(() => {
         const now = latest.current
@@ -243,9 +245,10 @@ export function Composer({
           ref={formRef}
           className="desktop-composer"
           data-shape={shape}
-          data-running={onStop ? "" : undefined}
+          data-running={onStop && !ask ? "" : undefined}
+          data-asks={ask ? "" : undefined}
           data-empty={
-            !live && draft === "" && images.length === 0 && quoteCount === 0
+            !ask && !live && draft === "" && images.length === 0 && quoteCount === 0
               ? ""
               : undefined
           }

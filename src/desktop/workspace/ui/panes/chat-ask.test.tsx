@@ -99,25 +99,41 @@ async function shown(extra: Partial<SessionSummary>, source: FakeSource = fakeSo
     await store.dispatch(loadWorkspace())
     store.dispatch(followWorkspace())
   })
-  await act(async () =>
-    root.render(
-      <Provider store={store}>
-        <ClockProvider now={() => 1000} elapsed={() => 1000}>
-          <DecisionsProvider source={undefined}>
-            <DecisionAnswersProvider>
-              <Conversation sessionId="c" onHeadingVisible={() => {}} />
-            </DecisionAnswersProvider>
-          </DecisionsProvider>
-        </ClockProvider>
-      </Provider>,
-    ),
-  )
+  const draw = (...keys: string[]) =>
+    act(async () =>
+      root.render(
+        <Provider store={store}>
+          <ClockProvider now={() => 1000} elapsed={() => 1000}>
+            <DecisionsProvider source={undefined}>
+              <DecisionAnswersProvider>
+                {keys.map((key) => (
+                  <Conversation key={key} sessionId="c" onHeadingVisible={() => {}} />
+                ))}
+              </DecisionAnswersProvider>
+            </DecisionsProvider>
+          </ClockProvider>
+        </Provider>,
+      ),
+    )
+  await draw("one")
   await wait()
   const type = (text: string) =>
     act(async () => void store.dispatch(setComposerText({ sessionId: "c", text })))
   const text = () => selectComposerDraft(store.getState(), "c")?.text ?? ""
   const sends = () => source.calls.filter((call) => call[0] === "send")
-  return { store, source, type, text, sends }
+  const ends = async () => {
+    const session = store.getState().workspace.sessions.c
+    if (!session) throw new Error("no session")
+    const { questions: _, ...rest } = session
+    await act(async () =>
+      source.emit({
+        kind: "session",
+        session: { ...rest, revision: session.revision + 1 },
+      }),
+    )
+    await wait()
+  }
+  return { store, source, type, text, sends, draw, ends }
 }
 
 const card = () => host.querySelector<HTMLElement>("[data-chat-ask]")
@@ -220,21 +236,58 @@ it("[WINASK-002|test|answered-whole] several questions go out together, without 
 })
 
 it("[WINASK-003|test|words-come-back] words on a card come back when the question ends", async () => {
-  const { store, source, type, text } = await shown({ questions: [question] })
+  const { type, text, ends } = await shown({ questions: [question] })
   await wait(SETTLE_MS)
   await type("my words")
   await enter()
   expect(text()).toBe("")
-  const session = store.getState().workspace.sessions.c
-  if (!session) throw new Error("no session")
-  const { questions: _, ...rest } = session
-  await act(async () =>
-    source.emit({
-      kind: "session",
-      session: { ...rest, revision: session.revision + 1 },
-    }),
-  )
-  await wait()
+  await ends()
   expect(card()).toBeNull()
   expect(text()).toBe("my words")
+})
+
+it("[WINASK-003|test|words-come-back-once] words come back once, also when the chat is closed or shown twice", async () => {
+  const { type, text, draw, ends } = await shown({ questions: [question] })
+  await wait(SETTLE_MS)
+  await type("my words")
+  await enter()
+  await draw("one", "two")
+  await draw()
+  await ends()
+  await draw("one", "two")
+  await wait()
+  expect(text()).toBe("my words")
+})
+
+it("[WINASK-002|test|goes-on-after-a-break] a half-answered question still answers after leaving the chat", async () => {
+  const { source, draw } = await shown({ questions: [question] })
+  await wait(SETTLE_MS)
+  await press(options()[1])
+  await draw()
+  await draw("again")
+  await wait(SETTLE_MS)
+  expect(card()?.textContent).toContain("2 of 2")
+  await press(options()[0])
+  await enter()
+  expect(source.calls.filter((call) => call[0] === "answerQuestion")).toHaveLength(1)
+})
+
+it("[WINASK-003|test|one-answer-on-its-way] a letter typed while an answer is on its way stays in the box", async () => {
+  const { source, sends, type, text } = await shown({ ask })
+  source.hold("send")
+  await wait(SETTLE_MS)
+  await press(options()[1])
+  await type("a")
+  await enter()
+  expect(sends()).toHaveLength(1)
+  expect(text()).toBe("a")
+  await act(async () => source.release("send"))
+})
+
+it("[WINASK-002|test|focus-goes-on] the message box has focus after an option was picked", async () => {
+  await shown({ questions: [question] })
+  await wait(SETTLE_MS)
+  options()[0]?.focus()
+  await press(options()[0])
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Message")
 })

@@ -12,6 +12,7 @@ import {
 import {
   openViewer,
   questionAnswer,
+  pagePick,
   viewerReducer,
   type ViewerState,
 } from "./decisions-viewer"
@@ -306,5 +307,16 @@ describe("an agent's own questions on the message box", () => {
       }
       expect(seen.size).toBeGreaterThan(10)
     }
+  })
+})
+
+it("[WINASK-004|test|words-stay-beside-picks] a pick in the Decisions view keeps the words", () => {
+  const many = field("a", { multiSelect: true })
+  const both = pagePick(many, { picks: [1], note: "w" }, 0)
+  expect(both).toEqual({ picks: [0, 1], note: "w" })
+  expect(pagePick(many, { picks: [1], note: "w" }, 1)).toEqual({ own: "w" })
+  expect(pagePick(field("a", { required: true }), { own: "w" }, 0)).toEqual({
+    choice: 0,
+    note: "w",
   })
 })

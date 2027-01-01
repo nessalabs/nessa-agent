@@ -14,6 +14,7 @@ import {
   watchUnconfirmedAnswers,
   resendMessage,
   sendMessage,
+  setComposerText,
   type AnswerDelivery,
   type QuestionOutcome,
 } from "../../adapters/store/commands"
@@ -24,19 +25,25 @@ import {
 } from "../../adapters/store/hooks"
 import { decisionWordsKept } from "@nessa/client/internal"
 import { messageText } from "../../model/transcript"
-import { selectOutbox, selectAnswerableDecisions } from "../../adapters/store/selectors"
+import {
+  selectAnswerableDecisions,
+  selectComposerDraft,
+  selectOutbox,
+  selectSession,
+} from "../../adapters/store/selectors"
 import {
   entryOf,
   openViewer,
   pendingAnswer,
   questionAnswer,
   viewerReducer,
+  writtenOn,
   type SendOutcomeWord,
   type SentMessage,
   type ViewerEvent,
   type ViewerState,
 } from "../../model/decisions-viewer"
-import type { WaitingDecision } from "../../model/waiting-decisions"
+import { waitingDecisions, type WaitingDecision } from "../../model/waiting-decisions"
 import { resendable } from "../failure-copy"
 import { useReadDecisionsNow } from "../chrome/decisions-source"
 
@@ -106,10 +113,11 @@ function questionWord(outcome: QuestionOutcome): SendOutcomeWord {
 }
 
 export function useWaitingAnswer(decision: WaitingDecision | undefined) {
-  const { viewer } = useDecisionAnswers()
-  const message = decision && entryOf(viewer.messages, decision.item)
+  const viewer = useDecisionAnswersIfAny()?.viewer
+  const message = viewer && decision && entryOf(viewer.messages, decision.item)
   return useWorkspaceSelector(
     (state) =>
+      !!viewer &&
       !!decision &&
       entryOf(viewer.flights, decision.sessionId) === decision.item &&
       !!message &&
@@ -120,6 +128,49 @@ export function useWaitingAnswer(decision: WaitingDecision | undefined) {
 }
 
 const AnswersContext = createContext<DecisionAnswers | null>(null)
+
+function useWordsKept(
+  viewer: ViewerState,
+  listed: readonly WaitingDecision[],
+  change: ViewerChange,
+) {
+  const store = useWorkspaceStore()
+  const written = useRef(
+    new Map<string, { sessionId: string; words: Map<string, string> }>(),
+  )
+  useEffect(() => {
+    const kept = written.current
+    const items = new Set(listed.map((each) => each.item))
+    for (const item of items) kept.delete(item)
+    for (const each of listed) {
+      const words = writtenOn(viewer, each)
+      if (!words) continue
+      const entry = kept.get(each.item) ?? { sessionId: each.sessionId, words: new Map() }
+      entry.words.set(each.ask.askId, words)
+      kept.set(each.item, entry)
+    }
+    for (const [item, { sessionId, words }] of kept) {
+      if (items.has(item) || entryOf(viewer.going, item)) continue
+      const state = store.getState()
+      const session = selectSession(state, sessionId)
+      if (session && waitingDecisions([session]).some((each) => each.item === item))
+        continue
+      kept.delete(item)
+      const sentId = entryOf(viewer.messages, item)?.id
+      const failure = entryOf(viewer.failures, item)
+      const isSent =
+        viewer.answered.some((each) => each.item === item) ||
+        failure === "unconfirmed" ||
+        failure === "unknown" ||
+        selectOutbox(state, sessionId).some((row) => row.id === sentId)
+      if (!session || isSent) continue
+      for (const askId of words.keys()) change({ type: "undraft", askId })
+      const now = selectComposerDraft(state, sessionId)?.text ?? ""
+      const text = [...(now.trim() ? [now] : []), ...words.values()].join("\n\n")
+      store.dispatch(setComposerText({ sessionId, text }))
+    }
+  }, [change, listed, store, viewer])
+}
 
 export function DecisionAnswersProvider({
   children,
@@ -147,6 +198,7 @@ export function DecisionAnswersProvider({
   useEffect(() => {
     change({ type: "listed", listed })
   }, [change, listed])
+  useWordsKept(viewer, listed, change)
 
   const confirm = useCallback(
     async (sessionId: string, askId: string, message: SentMessage) => {
