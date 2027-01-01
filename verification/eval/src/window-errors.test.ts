@@ -29,7 +29,10 @@ test("an import cut off by leaving the page is no error of the window", () => {
   })
   events.emit("pageerror", new Error("something else"))
   events.emit("framenavigated", main)
-  assert.deepEqual(errors(), ["something else"])
+  assert.deepEqual(errors(), [
+    "Live documents did not load Error: Live documents did not load",
+    "something else",
+  ])
 })
 
 test("an import that fails on a page that stays is an error", () => {
@@ -44,4 +47,13 @@ test("an import that fails on a page that stays is an error", () => {
   events.emit("requestfailed", navigation(main))
   events.emit("pageerror", new Error(CUT))
   assert.equal(errors().length, 4)
+})
+
+test("an import that fails before a navigation that fails is an error", () => {
+  const { events, main, errors, navigation } = fakePage()
+  events.emit("request", navigation(main))
+  events.emit("pageerror", new Error(CUT))
+  events.emit("requestfailed", navigation(main))
+  events.emit("framenavigated", main)
+  assert.deepEqual(errors(), [CUT])
 })

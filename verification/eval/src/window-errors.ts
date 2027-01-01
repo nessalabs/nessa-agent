@@ -1,6 +1,6 @@
-import type { Page } from "playwright"
+import type { Page, Request } from "playwright"
 
-const CUT_IMPORT = /Importing a module script failed| did not load Error: /
+const CUT_IMPORT = "Importing a module script failed"
 
 function isFaviconUrl(url: string): boolean {
   try {
@@ -13,22 +13,22 @@ function isFaviconUrl(url: string): boolean {
 export function windowErrors(
   page: Pick<Page, "on" | "mainFrame">,
 ): () => readonly string[] {
-  const errors: string[] = []
-  let leaving = false
-  const add = (text: string) => {
-    if (leaving && CUT_IMPORT.test(text)) return
-    errors.push(text)
-  }
+  let errors: string[] = []
+  let leavingFrom: number | null = null
+  const add = (text: string) => errors.push(text)
+  const leavesPage = (request: Request) =>
+    request.isNavigationRequest() && request.frame() === page.mainFrame()
   page.on("request", (request) => {
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame())
-      leaving = true
+    if (leavesPage(request)) leavingFrom ??= errors.length
   })
   page.on("requestfailed", (request) => {
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame())
-      leaving = false
+    if (leavesPage(request)) leavingFrom = null
   })
   page.on("framenavigated", (frame) => {
-    if (frame === page.mainFrame()) leaving = false
+    if (frame !== page.mainFrame() || leavingFrom === null) return
+    const from = leavingFrom
+    errors = errors.filter((text, at) => at < from || !text.includes(CUT_IMPORT))
+    leavingFrom = null
   })
   page.on("pageerror", (error) => add(error.message))
   page.on("console", (message) => {
