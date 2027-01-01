@@ -3,24 +3,30 @@
 pub mod agent_tools;
 mod beside_chats;
 mod conversation_service;
+mod found;
+pub mod infrastructure;
 
 pub use beside_chats::{keep_told, BesideChats};
 pub use conversation_service::ServiceTools;
+pub use found::FoundServers;
 
 use std::{sync::Arc, time::UNIX_EPOCH};
 
 use async_trait::async_trait;
 use nessa_contract_services::methods::{
-    ServicesGetLog, ServicesGetLogError, ServicesList, ServicesListError, ServicesRemove,
-    ServicesRemoveError, ServicesStart, ServicesStartError, ServicesStop, ServicesStopError,
+    ServicesGetLog, ServicesGetLogError, ServicesList, ServicesListError, ServicesListFound,
+    ServicesListFoundError, ServicesRemove, ServicesRemoveError, ServicesStart, ServicesStartError,
+    ServicesStop, ServicesStopError,
 };
 use nessa_contract_services::shapes::{
-    Service as Shown, ServiceState, ServicesGetLogParams, ServicesGetLogResult, ServicesListParams,
-    ServicesListResult, ServicesRemoveParams, ServicesStartParams, ServicesStartResult,
-    ServicesStopParams, ServicesStopResult,
+    Service as Shown, ServiceState, ServicesGetLogParams, ServicesGetLogResult,
+    ServicesListFoundParams, ServicesListFoundResult, ServicesListParams, ServicesListResult,
+    ServicesRemoveParams, ServicesStartParams, ServicesStartResult, ServicesStopParams,
+    ServicesStopResult,
 };
 use nessa_conversation_core::ConversationId;
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_gateway_readers::{FoldersOfChats, NoFolder};
 use nessa_product_values::{shapes::EmptyResult, SharedRefusal, MAX_REQUEST_ID_BYTES};
 use nessa_services::application::{NotDone, Services, Started};
 use nessa_services::domain::{Actor, Service, ServiceId, State};
@@ -44,6 +50,8 @@ pub trait MayOpenTerminals: Send + Sync {
 pub struct ServicesArea {
     services: Option<Services>,
     chats: Arc<dyn MayOpenTerminals>,
+    found: Option<Arc<FoundServers>>,
+    folders: Arc<dyn FoldersOfChats>,
 }
 
 enum NotReached {
@@ -53,8 +61,18 @@ enum NotReached {
 }
 
 impl ServicesArea {
-    pub fn new(services: Option<Services>, chats: Arc<dyn MayOpenTerminals>) -> Arc<Self> {
-        Arc::new(Self { services, chats })
+    pub fn new(
+        services: Option<Services>,
+        chats: Arc<dyn MayOpenTerminals>,
+        found: Option<Arc<FoundServers>>,
+        folders: Arc<dyn FoldersOfChats>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            services,
+            chats,
+            found,
+            folders,
+        })
     }
 
     pub fn routes(self: &Arc<Self>) -> Routes {
@@ -64,6 +82,7 @@ impl ServicesArea {
             .on::<ServicesStop, _>(self)
             .on::<ServicesRemove, _>(self)
             .on::<ServicesGetLog, _>(self)
+            .on::<ServicesListFound, _>(self)
     }
 
     async fn of_chat(
@@ -287,5 +306,38 @@ impl Handle<ServicesGetLog> for ServicesArea {
             }
             Err(_) => Err(Refused::Shared(SharedRefusal::Unavailable)),
         }
+    }
+}
+
+#[async_trait]
+impl Handle<ServicesListFound> for ServicesArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        asked: ServicesListFoundParams,
+    ) -> Result<ServicesListFoundResult, Refused<ServicesListFoundError>> {
+        let servers = self.found.as_ref();
+        let servers = servers.ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
+        let chat = ConversationId::new(asked.session_id.as_str());
+        let chat = chat.map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
+        let folder = self
+            .folders
+            .folder_for_terminals(caller, caller.frame(), &chat)
+            .await
+            .map_err(|why| match why {
+                NoFolder::NoSuchChat => Refused::Because(ServicesListFoundError::SessionNotFound),
+                NoFolder::ChatIsElsewhere => {
+                    Refused::Because(ServicesListFoundError::SessionWorksElsewhere)
+                }
+                NoFolder::Unavailable => Refused::Shared(SharedRefusal::Unavailable),
+            })?;
+        let kept = || {
+            let services = self.services.as_ref();
+            services.map(Services::sessions).unwrap_or_default()
+        };
+        let found = servers.in_folder(&folder, kept).await;
+        found.ok_or(Refused::Because(
+            ServicesListFoundError::ServicesNotLookedFor,
+        ))
     }
 }

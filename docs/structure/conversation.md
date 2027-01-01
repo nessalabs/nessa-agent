@@ -691,6 +691,14 @@ programs through Shepherd, the rows and the record in `services.sqlite3`, and th
 `nessa-conversation` knows only its port `ChatServices`: what to show beside a chat,
 whether its services stay still while it moves, and that a chat left or goes.
 
+Servers that something else started in a chat's folder
+([found servers](../../design/features/gateway/found-servers.md)) are looked for by a program
+that looks once, started through `nessa-gateway-readers`. `crates/nessa-found-servers-talk/`
+is what the two say to each other. `crates/nessa-found-servers/` is the program: `mine.rs`
+decides which listeners count, with no I/O, and `linux.rs` and `macos.rs` ask the system.
+`found.rs` in `nessa-gateway-services` answers `services.listFound`, with the list of
+[nessa-ports](https://github.com/nessalabs/nessa-ports) for the order of looks that overlap.
+
 The timers an agent shows in a chat ([views](../../design/features/agents/chat-views.md),
 [a timer's states](../state/services/gateway/view-timer.md)) are records of their own.
 `crates/nessa-view-timers/` decides what a press or the time does to one and keeps

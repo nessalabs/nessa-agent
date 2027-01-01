@@ -28,6 +28,7 @@ import {
 import { useDatabaseBeside } from "./use-database-beside"
 import { useRequestsBeside } from "./use-requests-beside"
 import { useKeysBeside } from "./use-keys-beside"
+import { useServicesBeside } from "./use-services-beside"
 import { sharedHere } from "../share-people"
 
 function CompanionFace({ companion }: { companion: Companion }) {
@@ -47,6 +48,7 @@ export function ComposerCompanions({ sessionId }: { sessionId: string }) {
   const all = useWorkspaceSelector(
     (state) => selectTranscript(state, sessionId)?.companions,
   )
+  const found = useServicesBeside(sessionId)
   const keys = useKeysBeside(sessionId)
   const database = useDatabaseBeside(sessionId)
   const requests = useRequestsBeside(sessionId)
@@ -55,6 +57,7 @@ export function ComposerCompanions({ sessionId }: { sessionId: string }) {
       services,
       isHere: sharedHere(sessionId) !== undefined,
     }),
+    ...(found ? [found] : []),
     ...(keys ? [keys] : []),
     ...(database ? [database] : []),
     ...(requests ? [requests] : []),

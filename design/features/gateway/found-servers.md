@@ -155,11 +155,11 @@ What was found stays on screen while the page looks again. The gateway's side is
 
 ## Plan
 
-- [ ] `model` The state page and its model, with controls that break it.
-- [ ] `looker` The program, on Linux and macOS.
-- [ ] `call` The gateway's call, with the list of `nessa-ports`, its rights and limits.
-- [ ] `page` The servers on the Services page, and the button.
-- [ ] `story` The evaluation story.
+- [x] `model` The state page and its model, with controls that break it.
+- [x] `looker` The program, on Linux and macOS.
+- [x] `call` The gateway's call, with the list of `nessa-ports`, its rights and limits.
+- [x] `page` The servers on the Services page, and the button.
+- [x] `story` The evaluation story.
 
 Later steps:
 

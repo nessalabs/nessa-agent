@@ -9,6 +9,7 @@ use crate::domain::{Actor, Entry, Service, What};
 pub(super) struct Slot {
     service: watch::Sender<Service>,
     unwritten: Mutex<Vec<Entry>>,
+    session: watch::Sender<Option<u32>>,
 }
 
 pub(super) fn entry(service: &Service, by: Actor, what: What) -> Entry {
@@ -28,7 +29,16 @@ impl Slot {
         Self {
             service: watch::Sender::new(service),
             unwritten: Mutex::default(),
+            session: watch::Sender::default(),
         }
+    }
+
+    pub(super) fn session(&self) -> Option<u32> {
+        *self.session.borrow()
+    }
+
+    pub(super) fn runs_in(&self, session: Option<u32>) {
+        self.session.send_replace(session);
     }
 
     pub(super) fn now(&self) -> Service {

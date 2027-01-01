@@ -46,11 +46,16 @@ struct World {
 struct OneProgram {
     world: Arc<World>,
     id: ServiceId,
+    session: u32,
     state: watch::Receiver<Program>,
 }
 
 #[async_trait]
 impl Kept for OneProgram {
+    fn session(&self) -> Option<u32> {
+        Some(self.session)
+    }
+
     async fn exited(&mut self) -> bool {
         let gone = self
             .state
@@ -94,6 +99,7 @@ impl World {
             Box::new(OneProgram {
                 world: self.clone(),
                 id: id.clone(),
+                session: *self.launches.lock().unwrap(),
                 state,
             }) as Box<dyn Kept>
         })
@@ -891,4 +897,18 @@ async fn spec_services_006_an_entry_says_when_it_happened() {
     let mut found = entries.iter();
     let end = found.find(|entry| matches!(entry.what, What::Came { to, .. } if to.is_over()));
     assert!(end.unwrap().at <= ended_by);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_foundserver_002_the_sessions_of_what_is_kept() {
+    let world = Arc::new(World::default());
+    let services = gateway(&world).await;
+    let web = started(&services, web()).await;
+    comes_to(&services, &web.id, State::Running).await;
+    assert_eq!(services.sessions(), HashSet::from([1]));
+    let services = gateway(&world).await;
+    comes_to(&services, &web.id, State::Running).await;
+    assert_eq!(services.sessions(), HashSet::from([1]));
+    services.stop(&web.id, person()).await.unwrap();
+    assert_eq!(services.sessions(), HashSet::new());
 }

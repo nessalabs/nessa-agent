@@ -10,9 +10,11 @@
         "service_runs_already",
         "service_still_runs",
         "services_too_many",
-        "service_cannot_run_here"
+        "service_cannot_run_here",
+        "session_works_elsewhere",
+        "services_not_looked_for"
       ],
-      "description": "Why nothing was done with a service. session_not_found: the caller has no such session. service_not_found: this session has no such service. service_port_taken: something answers on its port already. service_is_stopping: it is being stopped. service_runs_already: it runs with another command. service_still_runs: it did not end in time, or it can't be removed while it runs. services_too_many: 8 of this session run already. service_cannot_run_here: this computer can't keep a program running."
+      "description": "Why nothing was done with a service. session_not_found: the caller has no such session. service_not_found: this session has no such service. service_port_taken: something answers on its port already. service_is_stopping: it is being stopped. service_runs_already: it runs with another command. service_still_runs: it did not end in time, or it can't be removed while it runs. services_too_many: 8 of this session run already. service_cannot_run_here: this computer can't keep a program running. session_works_elsewhere: it has no folder on this computer. services_not_looked_for: the look for servers that something else started gave no answer."
     },
     "ServiceState": {
       "type": "string",
@@ -80,7 +82,15 @@
           "description": "When its last run was asked for. 0 when nothing says so."
         }
       },
-      "required": ["serviceId", "name", "command", "run", "state", "leftOver", "startedAtMs"]
+      "required": [
+        "serviceId",
+        "name",
+        "command",
+        "run",
+        "state",
+        "leftOver",
+        "startedAtMs"
+      ]
     },
     "ServicesListParams": {
       "type": "object",
@@ -270,6 +280,72 @@
         }
       },
       "required": ["run", "text", "cut"]
+    },
+    "FoundServer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A program that listens on a port and works in the session's folder, which Nessa did not start. Nothing was asked of it.",
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "The port it listens on. Each is listed once."
+        },
+        "program": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The name of the program, such as node, at most 64 characters."
+        },
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "Where below the session's folder it works, at most 200 characters, cut at the front. Left out when it works in the folder itself."
+        },
+        "onLocalhost": {
+          "type": "boolean",
+          "description": "Whether localhost reaches it. Otherwise it listens only on another address of this computer."
+        }
+      },
+      "required": ["port", "program", "onLocalhost"]
+    },
+    "ServicesListFoundParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Look once for servers in a session's folder that Nessa did not start (services.listFound). Admitted as opening a terminal in its project is.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session whose folder is looked in."
+        }
+      },
+      "required": ["sessionId"]
+    },
+    "ServicesListFoundResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The servers that were found, by port. None is told for what Nessa runs itself.",
+      "properties": {
+        "items": {
+          "x-whole": "crates/nessa-found-servers-talk/src/lib.rs#MOST_PORTS",
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/FoundServer"
+          },
+          "description": "The servers."
+        },
+        "hasMore": {
+          "type": "boolean",
+          "description": "There are more than these."
+        }
+      },
+      "required": ["items", "hasMore"]
     }
   }
 }

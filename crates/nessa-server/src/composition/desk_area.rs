@@ -89,6 +89,8 @@ pub(super) fn desk(
     let pages = Arc::new(LoopbackPages::new(Arc::new(ThisProcess)));
     let local_pages = LocalPagesArea::new(pages, work.clone());
     let terminals = TerminalsArea::new(hub.clone(), host, work.clone());
+    let found = project_tools.found_servers;
+    let services = ServicesArea::new(project_tools.services, work.clone(), found, work.clone());
     Desk {
         routes: terminals
             .routes()
@@ -98,7 +100,7 @@ pub(super) fn desk(
             .join(ReferencesArea::new(readable.clone()).routes())
             .join(local_pages.routes())
             .join(browser_pages.routes())
-            .join(ServicesArea::new(project_tools.services, work.clone()).routes())
+            .join(services.routes())
             .join(DatabasesArea::new(project_tools.databases, work.clone(), copies).routes())
             .join(ApisArea::new(project_tools.apis, work.clone()).routes())
             .join(BookmarksArea::new(bookmarks).routes())

@@ -2,14 +2,15 @@ import type { Feature, PlayContext, State } from "@nessalabs/lightbox"
 import { ClockProvider } from "../../../clock"
 import { ClipboardProvider } from "../../../conversation"
 import type { ServicesSource } from "../application/ports"
+import type { FoundServer } from "../model/found-server"
 import type { Service } from "../model/service"
-import { sampleServices, sampleServicesList } from "../testing"
+import { sampleFoundServers, sampleServices, sampleServicesList } from "../testing"
 import { ServicesView } from "./services-view"
 
 export default {
   title: "Shared/Services",
   about:
-    "The servers a chat's agent started: running, stopped, failed, their logs, and a list that can't be read.",
+    "The servers a chat's agent started: running, stopped, failed, their logs, a list that can't be read, and the servers something else started in its folder.",
   widths: [1280, 700, 420],
 } satisfies Feature
 
@@ -19,6 +20,7 @@ function showing(
   services?: readonly Service[],
   changed: Partial<ServicesSource> = {},
   log?: string,
+  looks = false,
 ): State {
   const source = { ...sampleServices(services, log), ...changed }
   return {
@@ -29,7 +31,13 @@ function showing(
             <div className="artifact-toolbar" style={{ height: 56, flex: "none" }}>
               <span className="artifact-toolbar-title">Services</span>
             </div>
-            <ServicesView source={source} sessionId="chat" at="1" onQuote={() => {}} />
+            <ServicesView
+              source={source}
+              sessionId="chat"
+              at="1"
+              looks={looks}
+              onQuote={() => {}}
+            />
           </div>
         </ClipboardProvider>
       </ClockProvider>
@@ -117,3 +125,35 @@ export const NotRead = showing(undefined, {
 export const NotAllowed = showing(undefined, {
   list: async () => ({ ok: false, why: "denied" }),
 })
+
+const finding = (
+  find: ServicesSource["find"],
+  own: readonly Service[] = sampleServicesList,
+) => showing(own, { find }, undefined, true)
+const finds =
+  (items: readonly FoundServer[], hasMore = false) =>
+  async () =>
+    ({ ok: true, value: { items, hasMore } }) as const
+
+export const Others = finding(finds(sampleFoundServers.items))
+export const OnlyOthers = finding(finds(sampleFoundServers.items), [])
+export const LongestOthers = finding(
+  finds(
+    [
+      {
+        port: 65535,
+        program: "a-very-long-program-name-that-somebody-gave-to-their-preview-srv",
+        folder: `…${"packages/storefront-preview/".repeat(7)}web`,
+        onLocalhost: true,
+      },
+      { port: 80, program: "nginx", onLocalhost: false },
+    ],
+    true,
+  ),
+)
+export const CouldNotLook = finding(async () => ({ ok: false, why: "unanswered" }))
+export const NoneAndCouldNotLook = finding(
+  async () => ({ ok: false, why: "unanswered" }),
+  [],
+)
+export const NoneFound = finding(finds([]), [])

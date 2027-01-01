@@ -16,7 +16,7 @@
   padding: 8px 14px 16px;
 }
 
-.services-list > ul {
+.services-list ul {
   margin: 4px 0 0;
   padding: 0;
   list-style: none;
@@ -33,6 +33,14 @@
   font-size: var(--desktop-text-callout);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+}
+
+ul + .services-found {
+  margin-block-start: 20px;
+}
+
+h3.services-summary {
+  margin: 0;
 }
 
 .services-looking {
@@ -102,6 +110,21 @@
   text-align: start;
 }
 
+.service-found {
+  gap: 12px;
+  padding-inline-start: 2px;
+}
+
+.service-found .service-words {
+  flex: 1;
+}
+
+.service-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .service-open:focus-visible,
 .service-log pre:focus-visible,
 .services-stale > button:focus-visible {
@@ -169,6 +192,11 @@
   font-size: var(--desktop-text-body);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+}
+
+.service-port-only {
+  padding-inline: 10px;
+  color: var(--desktop-muted);
 }
 
 .service-log {

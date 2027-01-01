@@ -19,6 +19,8 @@ pub enum KeptFailure {
 
 #[async_trait]
 pub trait Kept: Send {
+    fn session(&self) -> Option<u32>;
+
     async fn exited(&mut self) -> bool;
 
     async fn end(&mut self) -> Ending;

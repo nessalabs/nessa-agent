@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use nessa_gateway_apis::Looking;
 use nessa_gateway_databases::reading::Reading;
+use nessa_gateway_services::FoundServers;
 use nessa_services::application::Services;
 
 #[derive(Clone, Default)]
@@ -9,6 +10,7 @@ pub(crate) struct ProjectTools {
     pub(crate) services: Option<Services>,
     pub(crate) databases: Option<Arc<Reading>>,
     pub(crate) apis: Option<Arc<Looking>>,
+    pub(crate) found_servers: Option<Arc<FoundServers>>,
 }
 
 #[cfg(unix)]
@@ -46,6 +48,7 @@ mod for_agents {
                 services,
                 databases: by_this_program(record, Arc::new(SystemClock)),
                 apis: nessa_gateway_apis::infrastructure::by_this_program(),
+                found_servers: nessa_gateway_services::infrastructure::by_this_program(),
             }
         }
 

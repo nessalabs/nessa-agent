@@ -5675,6 +5675,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-found-servers"
+version = "0.1.0"
+dependencies = [
+ "nessa-folder-reader",
+ "nessa-found-servers-talk",
+ "nessa-types",
+ "nix 0.29.0",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "nessa-found-servers-talk"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "nessa-gateway"
 version = "0.1.0"
 dependencies = [
@@ -6283,9 +6302,13 @@ dependencies = [
  "nessa-contract-services",
  "nessa-conversation",
  "nessa-conversation-core",
+ "nessa-found-servers",
+ "nessa-found-servers-talk",
  "nessa-gateway-frame",
+ "nessa-gateway-readers",
  "nessa-local-storage",
  "nessa-mcp-servers",
+ "nessa-ports",
  "nessa-product-values",
  "nessa-services",
  "nessa-services-host",
@@ -6980,6 +7003,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-ports"
+version = "0.1.0"
+source = "git+https://github.com/nessalabs/nessa-ports?rev=a5e3addcbf08cd05854f35770b73bbba70d5463f#a5e3addcbf08cd05854f35770b73bbba70d5463f"
+
+[[package]]
 name = "nessa-postgres"
 version = "0.1.0"
 dependencies = [
@@ -7375,6 +7403,8 @@ dependencies = [
  "nessa-docs-core",
  "nessa-enterprise",
  "nessa-eval-control",
+ "nessa-found-servers",
+ "nessa-found-servers-talk",
  "nessa-gateway",
  "nessa-gateway-apis",
  "nessa-gateway-chat-work",
