@@ -117,6 +117,7 @@ function panel(choices?: ConversationChoices) {
           attachmentResources,
           canChoosePaths: false,
           digest: async () => "digest",
+          openPillStorage: () => window.localStorage,
           followConversationChoices: (show) => {
             show({
               catalog: choices?.catalog ?? {

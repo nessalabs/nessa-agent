@@ -6,6 +6,7 @@ import { replyText, STEP_MS, seedConversation, waitForTurn } from "../../turns/t
 import { openPanel } from "../panel.ts"
 
 const PILL = "[data-pill]"
+const OPEN_IN_CHAT = ".nessa-transcript-region [data-view-state='open']"
 const ROOM = ".open-cards-room[data-open]"
 
 export default story(
@@ -44,7 +45,8 @@ export default story(
         ),
       )
 
-    try {
+    const openInChat = (to: string) => panel.locator(OPEN_IN_CHAT).filter({ hasText: to })
+    const showMessage = async (to: string, text: string) => {
       await kiro.queueTurn({
         steps: [
           {
@@ -55,8 +57,8 @@ export default story(
               tool: "show_view",
               arguments: {
                 kind: "message",
-                message: { to: "Mia", text: "Running ten minutes late" },
-                fallback: "A message to Mia is ready.",
+                message: { to, text },
+                fallback: `A message to ${to} is ready.`,
               },
             },
           },
@@ -64,24 +66,29 @@ export default story(
           { do: "end" },
         ],
       })
-      await sendText(client, conversationId, "tell Mia I am late")
-      const inChat = panel.locator(".nessa-transcript-region [data-view-state='open']")
-      await inChat.waitFor({ timeout: STEP_MS })
-      await pills(0)
-
+      await sendText(client, conversationId, `write to ${to}`)
+      await openInChat(to).waitFor({ timeout: STEP_MS })
+    }
+    const scrollAway = async (about: string) => {
       await kiro.queueTurn({
         steps: [
-          { do: "text", chunks: ["A long story about trains.\n\n".repeat(60)] },
+          { do: "text", chunks: [`A long story about ${about}.\n\n`.repeat(60)] },
           { do: "end" },
         ],
       })
-      await sendText(client, conversationId, "tell me about trains")
-      await panel.getByText("A long story about trains.").last().waitFor({
+      await sendText(client, conversationId, `tell me about ${about}`)
+      await panel.getByText(`A long story about ${about}.`).last().waitFor({
         timeout: STEP_MS,
       })
       await panel
         .locator("[data-slot='message-scroller-viewport']")
         .evaluate((chat) => chat.scrollTo({ top: chat.scrollHeight }))
+    }
+
+    try {
+      await showMessage("Mia", "Running ten minutes late")
+      await pills(0)
+      await scrollAway("trains")
       await pills(1)
 
       await kiro.queueTurn({
@@ -119,6 +126,13 @@ export default story(
         "the sent card to leave",
       )
       assert.equal(await panel.locator(PILL).count(), 0)
+
+      await showMessage("Sam", "See you at six")
+      await scrollAway("boats")
+      await pills(1)
+      await panel.getByRole("button", { name: "Hide Sam" }).click({ timeout: STEP_MS })
+      await pills(0)
+      assert.equal(await openInChat("Sam").count(), 1)
       assert.deepEqual(errors, [])
     } finally {
       await hostWindow.close()
