@@ -169,7 +169,7 @@ pub fn asks(app: &AppHandle, settings: Arc<dyn SettingsStore>) -> AskDeps {
         finder(fields.clone()),
         AskKeys::Off,
     );
-    let cards = Arc::new(cards(app, fields.clone()));
+    let cards = Arc::new(cards(app, fields.clone(), settings.clone()));
     let clicks = clicking::clicks(app, fields.clone(), cards.clone());
     AskDeps {
         settings,
@@ -180,11 +180,14 @@ pub fn asks(app: &AppHandle, settings: Arc<dyn SettingsStore>) -> AskDeps {
     }
 }
 
-pub fn keys_may_have_changed(app: &AppHandle) {
+pub fn settings_may_have_changed(app: &AppHandle) {
     if let Some(deps) = app.try_state::<AskDeps>() {
         match deps.settings.load_panel() {
-            Ok(panel) => deps.asks.use_keys(panel.asks_with()),
-            Err(error) => host_log::warn(format!("the keys held to ask stay as they are: {error}")),
+            Ok(panel) => {
+                deps.asks.use_keys(panel.asks_with());
+                deps.cards.text_resized();
+            }
+            Err(error) => host_log::warn(format!("the panel's settings stay as they are: {error}")),
         }
     }
 }
@@ -259,7 +262,7 @@ pub fn watch(app: &AppHandle, deps: AskDeps) {
         }
     }
     make_quiet(app, &deps.cards);
-    keys_may_have_changed(app);
+    settings_may_have_changed(app);
     if let Err(error) = watch_keys(app.clone(), deps) {
         host_log::warn(format!("holding keys to ask is off: {error}"));
     }

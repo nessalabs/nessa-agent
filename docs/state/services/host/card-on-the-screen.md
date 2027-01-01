@@ -17,6 +17,7 @@ sources:
   - src/panel/adapters/card-replies.ts
   - src/card/application/card-page.ts
   - src/card/application/pen.ts
+  - src/card/ui/screen-card.tsx
   - src/card/ui/click.tsx
   - src/card/ui/drawing.tsx
   - src/card/ui/guess-line.tsx
@@ -26,10 +27,11 @@ sources:
   - src/card/ui/trips.tsx
   - src/conversation/ui/written-screen.tsx
   - src/sketch/model/ink.ts
+  - src/sketch/model/text-size.ts
   - src/sketch/model/written.ts
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
-sourceRevision: "d386e10fe12da0cd58b45e5c16fd8e7bd13296a5"
+sourceRevision: "8fbd830d326be7ca2d0af602a3b0f2c1a8a7f040"
 diagramLinks: {}
 ---
 # Show a card beside the spot it is about
@@ -186,6 +188,43 @@ new one is added and none is drawn twice. It begins where the host says the mous
 is, and only the picture of a pointer moves.
 
 The chat uses the same reader of the lines, and draws a small picture where the block is.
+
+## How large the words are
+
+One number in the host's settings file says it, for Nessa and Nessa Panel. The host
+puts it on the card as the card is shown, so the card's page never shows one size and
+then another.
+
+```mermaid
+sequenceDiagram
+    participant Card as Card's page
+    participant Panel as Panel's page
+    participant Settings as Nessa's Settings
+    participant Host as Nessa Panel's host
+    participant File as settings.json
+    alt "Aa" is pressed
+        Card->>Host: the next size up, or the smallest after the largest
+    else the agent wrote "text larger"
+        Panel->>Host: read the size, then set the one beside it
+    end
+    Host->>File: keep it
+    Host->>Card: the card that shows, with the new size
+    Settings->>File: through its own host, when the slider moves
+    Settings->>Host: the settings may have changed
+    Host->>File: read it again, and draw the card that shows if the size is another
+    Host->>Card: that card, with its size
+```
+
+The sizes themselves are one list in `src/sketch/model/text-size.ts`. The card's page
+turns the size into the size of its root, from which everything on the card is counted. A
+card that would be taller or wider than the screen gets the largest size that fits. That is not
+kept, and the next card tries the person's size again.
+
+A change gives the card another width, and the host may then put it somewhere else. So the page
+leaves a pressed "Aa" where the mouse is, on the screen and not on the card. The host counts
+the mouse as on the card while it is that close to the press, even when the card has shrunk away from
+it. Both let go once the mouse moves on. After any change the host reads the size
+from the file as it redraws, so the last of two changes at once shows.
 
 ## What the next message says of the card
 

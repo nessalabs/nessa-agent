@@ -16,6 +16,12 @@ export const appearancePage = {
           label: "Light or dark",
           keywords: "theme colour color mode night day system",
         },
+        {
+          id: "card-text-size",
+          label: "Text on Nessa’s cards",
+          detail: "The small cards Nessa shows beside your work.",
+          keywords: "font size bigger larger smaller read see accessibility screen",
+        },
       ],
     },
     {

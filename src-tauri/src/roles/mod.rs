@@ -50,7 +50,7 @@ struct TauriPanel(AppHandle);
 
 impl PanelHost for TauriPanel {
     fn applied(&self, applied: Applied) {
-        crate::ask::infrastructure::keys_may_have_changed(&self.0);
+        crate::ask::infrastructure::settings_may_have_changed(&self.0);
         apply(&self.0, applied);
     }
 

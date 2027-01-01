@@ -9,7 +9,7 @@ use crate::ask::domain::{AskKeys, NoPicture};
 use crate::card::domain::Point;
 use crate::card::infrastructure::CARD_WINDOW;
 use crate::composition::ShellDeps;
-use crate::desktop_window::only_desktop;
+use crate::desktop_window::{only, only_desktop};
 use crate::panel::{self, MAIN_WINDOW};
 use crate::roles::PanelLink;
 use crate::screen_limits::MAX_PICTURE_BYTES;
@@ -27,14 +27,6 @@ pub struct AskedWire {
 #[derive(Serialize)]
 pub struct ScreenWire {
     app: String,
-}
-
-fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
-    if window.label() == label {
-        Ok(())
-    } else {
-        Err(format!("only the {label} window may call this"))
-    }
 }
 
 #[tauri::command]
