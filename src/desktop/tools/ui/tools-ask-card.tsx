@@ -21,10 +21,10 @@ export interface ToolsAskCardProps {
   readonly view: AgentView & { tools: ToolsAsk }
   readonly at: ToolsAt | undefined
   readonly disabled: boolean
-  readonly onAdded: (first: ProjectTool) => void
+  readonly onAdding: () => (first: ProjectTool) => void
 }
 
-export function ToolsAskCard({ view, at, disabled, onAdded }: ToolsAskCardProps) {
+export function ToolsAskCard({ view, at, disabled, onAdding }: ToolsAskCardProps) {
   const { viewId, tools: ask } = view
   useEffect(() => {
     at?.read().catch(() => undefined)
@@ -61,6 +61,7 @@ export function ToolsAskCard({ view, at, disabled, onAdded }: ToolsAskCardProps)
   const isBusy = disabled || answering !== undefined
   const answer = async (tools: readonly ProjectTool[]) => {
     if (isBusy) return
+    const onAdded = onAdding()
     setAnswering(tools.length > 0 ? "add" : "not_now")
     setIsUnkept(false)
     try {

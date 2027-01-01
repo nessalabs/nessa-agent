@@ -52,7 +52,7 @@ async function card(source: ToolsSource, viewId = "one") {
         view={{ ...view, viewId }}
         at={inShop(source)}
         disabled={false}
-        onAdded={added}
+        onAdding={() => added}
       />,
     ),
   )
