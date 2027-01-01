@@ -112,6 +112,8 @@ export {
   askNotSent,
   askPanelOpen,
   readAskKeys,
+  readCardTextSize,
+  setCardTextSize,
   setAskKeys,
   hearsSpeech,
   readSpeechModel,

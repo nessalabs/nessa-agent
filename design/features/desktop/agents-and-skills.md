@@ -29,11 +29,11 @@ Not here: talking to a saved agent in a chat, and a chat that writes one.
 - **DEFSPAGE-004**: The same name gives the same look everywhere until a look is chosen.
 - **DEFSPAGE-005**: A long file is read part by part and shown whole when asked. Its headings are listed, without the ones that stand in code.
 - **DEFSPAGE-006**: A save sends only what changed, against the version it began from, with the file's own line endings. "Save" keeps the version in use as it was, "Save and use" changes it, and when only the second half fails, the saved version is offered for use. A version someone else saved meanwhile is not replaced before the person is told. Cancelling with changes asks first. Leaving the page keeps the draft until Nessa is closed, for its own gateway only, and a save under way goes on. A skill or agent put away meanwhile can be brought back without losing the draft.
-- **DEFSPAGE-007**: What is on the computer and can be added is offered once. An agent brings the skills it names, and skills are added before agents. One that fails says why and the others go on. What can't be added is listed with its reason, and a folder not read in full is named.
+- **DEFSPAGE-007**: What is on the computer and can be added is offered once, skills and agents each on their own page with their own "Add all", which adds what a search leaves. Long descriptions take two lines and push nothing aside. An agent brings the skills it names, and skills are added before agents. One that fails says why and the others go on. What can't be added is listed with its reason, and a folder not read in full is named.
 - **DEFSPAGE-008**: Giving an agent a skill, taking it away, or choosing its model makes a version that is in use at once. A skill that is put away or gone can still be taken from an agent.
 - **DEFSPAGE-009**: Two versions are called better or worse only when the difference is unlikely to be luck. The changed lines, and the files that came, went or changed, are exactly those that differ, and no more lines than needed. Above 2,000 changed lines, everything between the first and the last change is shown.
 - **DEFSPAGE-010**: The same ask sent again after no answer carries the same request id, so it is done once, also when something else about the same one was changed in between or the active workspace was switched. A refusal is told in the words for its own code.
-- **DEFSPAGE-011**: Against a real gateway, in Chromium and in WebKit, a person adds everything found on the computer, changes a skill and puts it in use, writes a new agent and gives it that skill. The gateway then holds exactly that. Nothing reaches past the page's edge at a wide and at a narrow width.
+- **DEFSPAGE-011**: Against a real gateway, in Chromium and in WebKit, a person adds everything found on the computer, changes a skill and puts it in use, writes a new agent and gives it that skill. The gateway then holds exactly that. Nothing reaches past the page's edge at a wide and at a narrow width. When the text is short and the window narrow, its details follow right under it.
   Required scenarios: found-changed-and-written, the-same-in-webkit
 
 ## Waiting and failing
@@ -47,7 +47,7 @@ Not here: talking to a saved agent in a chat, and a chat that writes one.
 | No answer to a change | A notice; pressing again first sends the same request, so a save that did land is not made twice or taken for someone else's. A new one that landed keeps its name when someone else changed it since; its page then says which version came between | The draft |
 | Someone else saved first | A notice that it has changed since; the next Save names their version before it is replaced | The draft, and their version |
 | Adding stops halfway | What was added is there; each failure stands on its row | Everything added before |
-| The dialog is closed while adding | The one under way ends, the rest is not added | What was added |
+| The page is left while adding | The one under way ends, the rest is not added | What was added |
 
 Reading the list is O(saved) and one screen of it is O(shown). Finding changed lines is O((lines of both) × (changed lines)), at most 2,000 steps.
 
