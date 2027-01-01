@@ -334,7 +334,8 @@ const world = await World.start({
   stopped before the gateway, launching the browser the capability check
   found. The eval-world action builds the web window and installs both
   browsers, and the desktop area's tiers require the engines they run. A window gives
-  `page`, `errors()` (page errors and console errors) and `close()`. Picking a
+  `page`, `errors()` (page errors and console errors, without the imports
+  WebKit cuts off when the page is left or reloaded) and `close()`. Picking a
   layout or a place is app state, so an area does it through the page or the
   client. Behaviour that only the native host has (the vault, the tray, the
   window's own controls) is outside the served window, except what the
