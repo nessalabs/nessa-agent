@@ -1,9 +1,10 @@
 use tauri::{State, WebviewWindow};
 
-use super::wire::{AreaWire, CardWire, PlaceWire, PointWire, SizesWire};
+use super::wire::{AreaWire, PlaceWire};
 use super::CARD_WINDOW;
 use crate::ask::infrastructure::AskDeps;
-use crate::card::application::{Drawn, StepTo};
+use crate::card::application::{Card, Drawn, Sizes, StepTo};
+use crate::card::domain::Point;
 use crate::panel::MAIN_WINDOW;
 
 fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
@@ -18,11 +19,11 @@ fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
 pub(crate) fn card_draw(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,
-    card: Option<CardWire>,
+    card: Option<Card>,
 ) -> Result<Drawn, String> {
     only(&window, MAIN_WINDOW)?;
     Ok(match card {
-        Some(card) => deps.cards.show(card.into()),
+        Some(card) => deps.cards.show(card),
         None => {
             deps.cards.hide();
             Drawn::Shown
@@ -35,21 +36,21 @@ pub(crate) fn screen_safe(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,
     turn: String,
-    near: PointWire,
+    near: Point,
 ) -> Result<Option<AreaWire>, String> {
     only(&window, MAIN_WINDOW)?;
-    Ok(deps.cards.safe(&turn, near.into()).map(Into::into))
+    Ok(deps.cards.safe(&turn, near).map(Into::into))
 }
 
 #[tauri::command]
 pub(crate) fn screen_is_one(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,
-    one: PointWire,
-    other: PointWire,
+    one: Point,
+    other: Point,
 ) -> Result<bool, String> {
     only(&window, MAIN_WINDOW)?;
-    Ok(deps.cards.is_one_screen(one.into(), other.into()))
+    Ok(deps.cards.is_one_screen(one, other))
 }
 
 #[tauri::command]
@@ -65,9 +66,9 @@ pub(crate) fn card_takes_clicks(
 pub(crate) fn card_now(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,
-) -> Result<Option<CardWire>, String> {
+) -> Result<Option<Card>, String> {
     only(&window, CARD_WINDOW)?;
-    Ok(deps.cards.shown().map(Into::into))
+    Ok(deps.cards.shown())
 }
 
 #[tauri::command]
@@ -75,10 +76,10 @@ pub(crate) fn card_sized(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,
     number: u64,
-    sizes: SizesWire,
+    sizes: Sizes,
 ) -> Result<Option<PlaceWire>, String> {
     only(&window, CARD_WINDOW)?;
-    Ok(deps.cards.sized(number, &sizes.into()).map(Into::into))
+    Ok(deps.cards.sized(number, &sizes).map(Into::into))
 }
 
 #[tauri::command]

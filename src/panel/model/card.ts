@@ -1,6 +1,7 @@
-import { toldAbout, type Drawing, type Mark, type Spot } from "./drawing"
+import { MARKS, type Mark, type Spot, type Stroke } from "../../sketch"
+import { toldAbout, type Drawing } from "./drawing"
 
-export type { Spot } from "./drawing"
+export type { Spot } from "../../sketch"
 
 export interface Trips {
   readonly title: string
@@ -26,7 +27,8 @@ export interface CardLine {
   readonly text: string
   readonly at?: Spot
   readonly copy?: string
-  readonly marks?: readonly Mark[]
+  readonly marks?: readonly Stroke[]
+  readonly choices?: readonly CardChoice[]
   readonly drawing?: Drawing
   readonly trips?: Trips
   readonly reply?: { readonly tried?: boolean }
@@ -65,6 +67,12 @@ interface Kept extends HeldTurn {
 
 interface Said extends Omit<CardLine, "reply"> {
   readonly reply?: CardReply
+  readonly picked?: string
+  readonly written?: {
+    readonly id: string
+    readonly isOver: boolean
+    readonly isMoved: boolean
+  }
   readonly from: HeldTurn
   readonly step: number
   readonly guess?: number
@@ -75,6 +83,7 @@ export interface CardState {
   readonly number: number
   readonly line: Said | null
   readonly kept: Kept | null
+  readonly begun: readonly string[]
   readonly asks: readonly CardAsk[]
   readonly gone: readonly string[]
   readonly pointed: { readonly turn: string; readonly at: Spot } | null
@@ -83,6 +92,13 @@ export interface CardState {
 
 export type CardEvent =
   | { readonly kind: "said"; readonly from: HeldTurn; readonly line: CardLine }
+  | {
+      readonly kind: "wrote"
+      readonly from: HeldTurn
+      readonly id: string
+      readonly line: CardLine
+      readonly isOver: boolean
+    }
   | {
       readonly kind: "ended"
       readonly from: HeldTurn
@@ -130,6 +146,8 @@ export type CardShown =
       Omit<CardLine, "at" | "reply" | "click"> & {
         readonly kind: "line"
         readonly reply?: CardReply
+        readonly picked?: string
+        readonly isWriting: boolean
         readonly step: number
         readonly guess?: number
       })
@@ -145,6 +163,7 @@ export const noCard: CardState = {
   number: 0,
   line: null,
   kept: null,
+  begun: [],
   asks: [],
   gone: [],
   pointed: null,
@@ -180,14 +199,15 @@ const isAsking = ({ drawing, guess }: Said): boolean =>
 const REPLY_STAYS = { waiting: REPLY_WAITS_MS, open: REPLY_MS, sending: Infinity }
 
 function stays(line: Said): number {
-  if (line.click) return Infinity
+  if (line.click || line.written?.isOver === false) return Infinity
   if (line.reply) return REPLY_STAYS[line.reply.phase]
   return isAsking(line) ? GUESS_MS : staysFor(line)
 }
 
 export function shownCard({ number, line, kept, asks }: CardState): CardShown | null {
   if (line) {
-    const { copy, at, from, marks, drawing, trips, step, guess, reply } = line
+    const { copy, at, from, marks, choices, picked, drawing, trips } = line
+    const { step, guess, reply, written } = line
     if (line.click)
       return { ...line.click, kind: "click", number, ...from, at, reason: line.text }
     const text = drawing?.steps[step]?.text ?? line.text
@@ -199,6 +219,9 @@ export function shownCard({ number, line, kept, asks }: CardState): CardShown | 
       copy,
       at,
       marks,
+      choices,
+      picked,
+      isWriting: written?.isOver === false,
       drawing,
       trips,
       step,
@@ -223,7 +246,18 @@ export interface OnScreen {
 }
 
 const LONGEST_SHOWN = 280
+const MOST_SHOWN = 5
+const NO_WORDS = "A drawing without words."
 const cut = (text: string) => [...text].slice(0, LONGEST_SHOWN).join("")
+
+const isMark = (stroke: Stroke): stroke is Mark =>
+  (MARKS as readonly string[]).includes(stroke.kind)
+
+const marksOf = (strokes: readonly Stroke[] = []): Mark[] =>
+  strokes
+    .filter(isMark)
+    .slice(0, MOST_SHOWN)
+    .map(({ kind, from, to, label }) => ({ kind, from, to, ...(label ? { label } : {}) }))
 
 export function onScreen(state: CardState): OnScreen | null {
   const card = shownCard(state)
@@ -232,12 +266,13 @@ export function onScreen(state: CardState): OnScreen | null {
   if (card.kind === "question")
     return { text: cut(card.ask.question), body: "question", ...at }
   if (card.kind === "click") return { text: cut(card.reason), body: "click", ...at }
-  const { text, marks, drawing, trips, step, guess } = card
+  const { text, drawing, trips, step, guess } = card
+  const marks = marksOf(card.marks)
   return {
-    text: cut(text),
+    text: cut(text) || NO_WORDS,
     ...(trips ? { body: "trips" } : {}),
     ...at,
-    ...(marks?.length ? { marks: [...marks] } : {}),
+    ...(marks.length ? { marks } : {}),
     ...(drawing ? { body: "drawing", step: step + 1 } : {}),
     ...(guess === undefined ? {} : { guess }),
   }
@@ -264,7 +299,10 @@ export interface CardStep {
 
 export function cardNext(before: CardState, event: CardEvent, now: number): CardStep {
   const { state, effects } = changed(before, event, now)
-  const isNew = event.kind === "said" || cardKey(state) !== cardKey(before)
+  const isNew =
+    event.kind === "said" ||
+    state.begun !== before.begun ||
+    cardKey(state) !== cardKey(before)
   if (!isNew) return { state, effects }
   const { kept, line } = state
   const isShown = kept && !line && kept.picked === undefined
@@ -289,6 +327,12 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
   const until = (ms: number) => (state.isAttended ? null : after(ms))
   const replying = (turn: string) =>
     line?.reply && line.from.turn === turn ? line : null
+  const replied = (said: Said, reply: CardReply, text: string): CardStep => {
+    const sending: CardReply = { ...reply, phase: "sending", isFailed: false }
+    return only({ line: { ...said, reply: sending, leavesAt: null } }, [
+      { do: "reply", text, from: said.from },
+    ])
+  }
   switch (event.kind) {
     case "said": {
       const { reply, ...given } = event.line
@@ -320,22 +364,53 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
         dropped(line),
       )
     }
+    case "wrote": {
+      const { id, from, isOver } = event
+      const isFirst = !state.begun.includes(id)
+      const now = line?.written?.id === id ? line : null
+      if (!isFirst && !now) return only({})
+      const isMoved = now?.written?.isMoved === true
+      const { at, marks, ...rest } = event.line
+      const { choices } = rest
+      const pointing = isMoved ? {} : { at, marks }
+      const asking: CardReply = { isTried: false, phase: "waiting", isFailed: false }
+      const said: Said = {
+        ...rest,
+        ...pointing,
+        reply: choices?.length ? (now?.reply ?? asking) : undefined,
+        picked: now?.picked,
+        written: { id, isOver, isMoved },
+        from,
+        step: 0,
+        leavesAt: null,
+      }
+      return only(
+        {
+          ...(isFirst ? { begun: [...state.begun, id].slice(-REMEMBERED) } : {}),
+          line: { ...said, leavesAt: (isFirst ? after : until)(stays(said)) },
+          pointed: pointing.at ? { turn: from.turn, at: pointing.at } : state.pointed,
+        },
+        isFirst ? dropped(line) : [],
+      )
+    }
     case "ended": {
       const { from, askId, isTaken = false } = event
       const asked = replying(from.turn)
       const isClick = line?.click && line.from.turn === from.turn
       if (asked?.reply && asked.reply.phase !== "waiting") return only({})
       const isAsked = askId !== undefined && !state.gone.includes(askId)
-      if (asked?.reply && !isAsked && !isTaken) {
+      const isCut = line?.written?.isOver === false && line.from.turn === from.turn
+      if (asked?.reply && !isCut && !isAsked && !isTaken) {
         const reply: CardReply = { ...asked.reply, phase: "open" }
         return only({ line: { ...asked, reply, leavesAt: until(REPLY_MS) } })
       }
-      const plain: Said | null = asked && { ...asked, reply: undefined }
-      const left = plain
-        ? { line: { ...plain, leavesAt: until(staysFor(plain)) } }
-        : isClick
+      const plain = asked && { ...asked, reply: undefined, choices: undefined }
+      const left =
+        isCut || isClick
           ? { line: null }
-          : {}
+          : plain
+            ? { line: { ...plain, leavesAt: until(staysFor(plain)) } }
+            : {}
       if (!isAsked) return only(left, [{ do: "let-go", turn: from.turn }])
       const at = state.pointed?.turn === from.turn ? state.pointed.at : undefined
       const leavesAt = now + QUESTION_MS
@@ -360,6 +435,12 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
         : only({ kept: null }, letGo(kept))
     case "picked": {
       const shown = shownCard(state)
+      if (line?.choices) {
+        const isThere = line.choices.some(({ label }) => label === event.label)
+        if (event.number !== state.number || !isThere || line.reply?.phase !== "open")
+          return only({})
+        return replied({ ...line, picked: event.label }, line.reply, event.label)
+      }
       if (
         shown?.kind !== "question" ||
         !kept ||
@@ -401,7 +482,12 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
       if (event.number !== state.number || line?.click) return only({})
       if (line)
         return only({
-          line: { ...line, marks: undefined, at: undefined },
+          line: {
+            ...line,
+            marks: undefined,
+            at: undefined,
+            written: line.written && { ...line.written, isMoved: true },
+          },
           pointed: state.pointed?.turn === line.from.turn ? null : state.pointed,
         })
       return only({ kept: kept && { ...kept, at: undefined } })
@@ -416,11 +502,7 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
         [...text].length > LONGEST_REPLY
       )
         return only({})
-      const { from, reply } = line
-      const sending: CardReply = { ...reply, phase: "sending", isFailed: false }
-      return only({ line: { ...line, reply: sending, leavesAt: null } }, [
-        { do: "reply", text, from },
-      ])
+      return replied(line, line.reply, text)
     }
     case "reply-over":
       return replying(event.turn) ? only({ line: null }) : only({})
@@ -430,7 +512,9 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
       const asked = replying(event.turn)
       if (!asked?.reply) return only({}, [{ do: "let-go", turn: event.turn }])
       const reply: CardReply = { ...asked.reply, phase: "open", isFailed: true }
-      return only({ line: { ...asked, reply, leavesAt: until(REPLY_MS) } })
+      return only({
+        line: { ...asked, picked: undefined, reply, leavesAt: until(REPLY_MS) },
+      })
     }
     case "spoken": {
       const asked = replying(event.turn)
@@ -472,6 +556,11 @@ function changed(state: CardState, event: CardEvent, now: number): CardStep {
     case "new-ask":
       return only({ line: null, kept: null }, [...dropped(line), ...letGo(kept)])
     case "lost":
-      return only({ kept: null, ...(line?.reply || line?.click ? { line: null } : {}) })
+      return only({
+        kept: null,
+        ...(line?.reply || line?.click || line?.written?.isOver === false
+          ? { line: null }
+          : {}),
+      })
   }
 }

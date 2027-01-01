@@ -28,6 +28,7 @@ export interface PlaceScreen {
   readonly app: string
   readonly reach: "point" | "all"
   readonly shown?: Omit<OnScreen, "near">
+  readonly missed?: string[]
 }
 
 export interface CarriedPlace {
@@ -163,8 +164,9 @@ export function screenCard(ports: ScreenCardPorts) {
     from: HeldTurn,
     { askId, isTaken = false }: TurnEnd,
     before: number,
+    all: () => Promise<void>,
   ): Promise<void> {
-    const takesClicks = await ports.takesClicks()
+    const [takesClicks] = await Promise.all([ports.takesClicks(), all()])
     const isAsked = askId !== undefined && takesClicks && cleared === before
     void step({
       kind: "ended",
@@ -176,11 +178,21 @@ export function screenCard(ports: ScreenCardPorts) {
 
   return {
     said: (from: HeldTurn, line: CardLine) => step({ kind: "said", from, line }),
-    ended(from: HeldTurn, end: TurnEnd = {}): Promise<void> {
+    wrote: (from: HeldTurn, id: string, line: CardLine, isOver: boolean) =>
+      step({ kind: "wrote", from, id, line, isOver }).then((how): Drawn => {
+        const written = state.line?.written
+        const isLost = written?.id === id && written.isMoved
+        return how === "shown" && isLost && (line.at || line.marks) ? "moved" : how
+      }),
+    ended(
+      from: HeldTurn,
+      end: TurnEnd = {},
+      all: () => Promise<void> = () => Promise.resolve(),
+    ): Promise<void> {
       const before = cleared
       const early = sending.get(from.turn)
-      if (!early) return finished(from, end, before)
-      early.push(() => void finished(from, end, before))
+      if (!early) return finished(from, end, before, all)
+      early.push(() => void finished(from, end, before, all))
       return Promise.resolve()
     },
     replying(): string | null {

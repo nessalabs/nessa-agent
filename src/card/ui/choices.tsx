@@ -8,19 +8,21 @@ export function CardChoices({
   question,
   choices,
   picked,
+  isOpen = true,
   under,
   onPick,
 }: {
   question: string
   choices: readonly CardChoice[]
   picked: string | null
+  isOpen?: boolean
   under: string | null
   onPick: (label: string) => void
 }) {
   const [isTrack, setIsTrack] = useState(true)
   const group = useRef<HTMLDivElement>(null)
   const [lit, setLit] = useState<{ box: [number, number, number, number] } | null>(null)
-  const wanted = picked ?? under
+  const wanted = picked ?? (isOpen ? under : null)
 
   useLayoutEffect(() => {
     if (wanted === null) return
@@ -53,7 +55,7 @@ export function CardChoices({
     const sizes = new ResizeObserver(check)
     for (const label of labels) sizes.observe(label)
     return () => sizes.disconnect()
-  }, [isTrack])
+  }, [isTrack, choices.length])
 
   const [x, y, width, height] = lit?.box ?? [0, 0, 0, 0]
   return (
@@ -79,13 +81,13 @@ export function CardChoices({
           key={label}
           type="button"
           value={label}
-          disabled={picked !== null}
+          disabled={picked !== null || !isOpen}
           data-picked={picked === label || undefined}
           title={isTrack ? means : undefined}
           onClick={() => onPick(label)}
         >
           <span>{label}</span>
-          {isTrack ? null : (
+          {isTrack || !means ? null : (
             <span className="screen-card-quiet nessa-text-4">{means}</span>
           )}
         </button>

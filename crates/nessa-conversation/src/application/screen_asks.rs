@@ -1,4 +1,4 @@
-use super::{SCREEN_OFFERED_ALL, SCREEN_OFFERED_POINT, SCREEN_SHOWN};
+use super::{SCREEN_MISSED, SCREEN_OFFERED_ALL, SCREEN_OFFERED_POINT, SCREEN_SHOWN};
 use nessa_agent_domain::agent_execution::{executions::ExecutionId, prompts::TurnOffer};
 use nessa_agent_ports::agent_execution::sessions::TurnOffers;
 use nessa_conversation_core::ConversationId;
@@ -42,6 +42,7 @@ pub struct SubmittedScreen {
     pub app: String,
     pub reach: ScreenReach,
     pub shown: Option<ScreenShown>,
+    pub missed: Vec<String>,
     pub connection: u64,
 }
 
@@ -272,9 +273,16 @@ impl TurnOffers for ChatScreenOffers {
             ScreenReach::All => SCREEN_OFFERED_ALL,
         };
         let shown = offered.shown.as_ref().map(told_of);
-        let with_shown = shown.map(|shown| format!("{can_use} {SCREEN_SHOWN}{shown}"));
-        let with_shown = with_shown.and_then(|text| TurnOffer::new(&text).ok());
-        with_shown.or_else(|| TurnOffer::new(can_use).ok())
+        let missed = (!offered.missed.is_empty()).then(|| json!(offered.missed));
+        let more = [(SCREEN_SHOWN, shown), (SCREEN_MISSED, missed)];
+        let mut told = TurnOffer::new(can_use).ok()?;
+        for (about, what) in more {
+            let with = what.map(|what| format!("{} {about}{what}", told.text()));
+            if let Some(with) = with.and_then(|text| TurnOffer::new(&text).ok()) {
+                told = with;
+            }
+        }
+        Some(told)
     }
 }
 

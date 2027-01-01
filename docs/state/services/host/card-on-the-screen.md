@@ -13,15 +13,20 @@ sources:
   - src/panel/application/screen-card.ts
   - src/panel/adapters/asked-place.ts
   - src/panel/adapters/card-asks.ts
+  - src/panel/adapters/card-writing.ts
   - src/panel/adapters/card-replies.ts
   - src/card/application/card-page.ts
+  - src/card/application/pen.ts
   - src/card/ui/click.tsx
   - src/card/ui/drawing.tsx
   - src/card/ui/guess-line.tsx
-  - src/card/ui/ink.ts
   - src/card/ui/reply.tsx
   - src/card/ui/sign.ts
+  - src/card/ui/marks.tsx
   - src/card/ui/trips.tsx
+  - src/conversation/ui/written-screen.tsx
+  - src/sketch/model/ink.ts
+  - src/sketch/model/written.ts
   - src-tauri/src/card/application.rs
   - src-tauri/src/card/domain.rs
 sourceRevision: "16078ca2de99c901de259d4528426ff4423bc4cc"
@@ -124,6 +129,64 @@ loop, and `src-tauri/tests/card/ink.jsonl` ties what the card's page draws to wh
 the host counts, with the width of the stroke. Once the sizes are known, the labels and the pointer itself count
 too, on every tick.
 
+## Lines written in the answer
+
+An agent can also write for the screen, in a block of its answer. The panel reads
+it from the same stream that draws the chat, so a line shows as soon as it is
+complete. The block becomes one card, which changes while it is written.
+
+```mermaid
+sequenceDiagram
+    participant Agent
+    participant Gateway
+    participant Panel as Panel's page
+    participant Host
+    participant Card as Card's page
+    Agent->>Gateway: answer, a few words at a time
+    Gateway->>Panel: turn event with the text so far
+    Panel->>Panel: read the whole lines of the block
+    alt the turn is this panel's and its card is not closed
+        Panel->>Host: show the card, with one more stroke
+        Host->>Card: the card
+        Card->>Host: sizes of the card and the labels
+        Host->>Card: places, and where the mouse is
+        Card->>Card: the pen goes there and draws the stroke
+        Host-->>Panel: shown, moved or on_panel
+    end
+    Panel->>Panel: keep the lines that did not show
+    Gateway->>Panel: the turn is over
+    Panel->>Host: choices can be pressed, and the time starts
+    Note over Panel,Gateway: with the next message: what shows, and what did not
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> Writing: the first line of a block that shows something
+    Writing --> Writing: one more line / the same card, the strokes before it stay drawn
+    Writing --> Written: the block is closed / its time starts
+    Writing --> [*]: closed, replaced, or the turn stopped or lost / the lines that follow show nothing
+    Written --> Open: it has choices, and its turn is over
+    Open --> Sending: a choice is pressed / carry the field on, as for a reply
+    Sending --> Open: it was not taken
+    Sending --> [*]: it was taken, or nobody can tell
+    Written --> [*]: its time is up, closed or replaced
+```
+
+A block is known by its turn and its place in the answer, and one that was shown
+once doesn't start again. The end of a turn can come before the last of its
+text has been read, so the card hears of the end only after that, or after two
+seconds. Strokes are marks in every other way: the same host rule takes them away,
+and then the card shows only its words for as long as it stays.
+
+The card keeps its place while lines arrive. The host tries the place it has first, and
+looks for another only when something would lie under the card or the spot is another one.
+
+The pen belongs to the card's page. It remembers how many strokes are drawn, so a
+new one is added and none is drawn twice. It begins where the host says the mouse
+is, and only the picture of a pointer moves.
+
+The chat uses the same reader of the lines, and draws a small picture where the block is.
+
 ## What the next message says of the card
 
 As a message is sent, the panel's page reads the card as it shows and sends it
@@ -134,6 +197,7 @@ and leaves them out when it isn't, or when the host can't say. An ask with the k
 reads it before it waits for its picture and takes the card away. The turn keeps what was read, so a
 message sent again says the same. The gateway hands it to the agent with what
 the turn can use, and saves neither.
+Lines that did not show go along in the same way, and are told once.
 
 While a drawing asks for a guess it has no Next, so nothing after the question
 can show. The line is dragged in the card's own page, and only Check my guess
@@ -231,6 +295,8 @@ is being used, as it does for the mouse, and its time stands still.
 | A line with a station sign shows | nothing is done | It leaves after a minute, or a minute after the mouse left. It has no states of its own |
 | A reply is sent | it is sent already, or its turn still runs | Nothing |
 | The connection drops | a reply shows | The card leaves |
+| A line of a block arrives | its card was closed, or a newer one shows | Nothing |
+| The turn is stopped | a block is half written | Its card leaves |
 | An older turn shows a line | a newer ask was said | It shows. It is the newest thing the agent said |
 
 ## Evidence
@@ -242,8 +308,9 @@ mouse, when an answer can be picked twice, and when a field is kept or let go
 twice. The place of the card and its marks, and that marks leave with what is under them, are
 checked in the host's own tests (`src-tauri/tests/card/card.rs`).
 The host's tests also walk who has the keyboard, for ONSCREEN-023.
-`src/card/ui/ink.test.ts` checks that a mark is drawn within the room the host
-keeps for it, and `src/card/ui/sign.test.ts` that a line on a station sign can be
+`src/sketch/model/ink.test.ts` checks that a mark is drawn within the room the host
+keeps for it, `src/sketch/model/written.test.ts` that any cut of a block shows only whole
+lines, `src/card/application/pen.test.ts` that the pen draws each stroke once, and `src/card/ui/sign.test.ts` that a line on a station sign can be
 read. Two things are checked by hand on a Mac: that marks land where they should on a Retina and an outside
 screen, and that the card
 takes the keyboard for a reply alone and gives it back to the field it was in.

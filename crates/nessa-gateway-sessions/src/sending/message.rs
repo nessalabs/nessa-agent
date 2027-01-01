@@ -112,6 +112,7 @@ pub(super) fn sent(
                         SessionScreenReach::All => ScreenReach::All,
                     },
                     shown: screen.shown.map(shown).transpose()?,
+                    missed: screen.missed.unwrap_or_default(),
                     connection,
                 })
             })

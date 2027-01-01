@@ -83,7 +83,7 @@ it("[ONSCREEN-011|test|leaves-by-itself] a line leaves after its time, and waits
   await card.said(from, { text: "Here" })
   const number = drawn[0]?.number ?? 0
   expect(drawn).toEqual([
-    { kind: "line", number, turn: "turn", near, text: "Here", step: 0 },
+    { kind: "line", number, turn: "turn", near, text: "Here", isWriting: false, step: 0 },
   ])
   await vi.advanceTimersByTimeAsync(4_000)
   card.pressed({ kind: "attended", number, isAttended: true })
@@ -313,4 +313,33 @@ it("[ONSCREEN-012|test|ended-early-then-late] an end that waited for its answer 
     expect(drawn.at(-1)).toBeNull()
     expect(did.at(-1)).toBe("let go answer-1")
   }
+})
+
+it("[ONSCREEN-041|test|asked-while-it-caught-up] a question of a turn whose words were waited for doesn't come over a newer ask", async () => {
+  const { card, drawn, did } = bench()
+  card.asks([ask])
+  let arrive = () => {}
+  const ended = card.ended(
+    from,
+    { askId: "size" },
+    () => new Promise((done) => (arrive = done)),
+  )
+  card.newAsk()
+  arrive()
+  await ended
+  expect(drawn).toEqual([])
+  expect(did).toEqual(["let go turn"])
+})
+
+it("[ONSCREEN-040|test|lost-strokes] says that strokes don't show once the ones before them left", async () => {
+  const { card, drawn } = bench()
+  const spot = { x: 1, y: 1 }
+  const marks = [{ kind: "line", from: spot, to: spot, path: [spot, spot] }] as const
+  const line = { text: "Here", marks }
+  expect(await card.wrote(from, "a", line, false)).toBe("shown")
+  card.pressed({ kind: "movedOn", number: drawn.at(-1)?.number ?? 0 })
+  expect(await card.wrote(from, "a", { ...line, text: "Here it is" }, false)).toBe(
+    "moved",
+  )
+  expect(await card.wrote(from, "a", { text: "Here it is now" }, true)).toBe("shown")
 })

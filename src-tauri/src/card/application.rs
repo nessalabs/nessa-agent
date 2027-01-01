@@ -27,6 +27,9 @@ pub enum Face {
     Line {
         text: String,
         copy: Option<String>,
+        choices: Vec<Choice>,
+        picked: Option<String>,
+        is_writing: bool,
         drawing: Option<serde_json::Value>,
         trips: Option<serde_json::Value>,
         step: u32,
@@ -74,12 +77,12 @@ impl Card {
     }
 
     fn is_about(&self) -> Vec<Point> {
-        let marks = self.marks.iter().map(Mark::is_about);
+        let marks = self.marks.iter().flat_map(Mark::is_about);
         marks.chain(self.pointer()).collect()
     }
 
     fn ink(&self) -> Vec<Ink> {
-        let marks = self.marks.iter().map(Mark::ink);
+        let marks = self.marks.iter().flat_map(Mark::ink);
         marks.chain(self.pointer().map(Ink::Spot)).collect()
     }
 
@@ -105,41 +108,50 @@ pub enum MarkKind {
     Underline,
     Arrow,
     Bracket,
+    Line,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Mark {
     pub kind: MarkKind,
     pub from: Point,
     pub to: Point,
     pub label: Option<String>,
+    pub path: Vec<Point>,
+    pub color: Option<String>,
 }
 
 impl Mark {
-    pub fn ink(&self) -> Ink {
+    pub fn ink(&self) -> Vec<Ink> {
         let Self { kind, from, to, .. } = *self;
-        match kind {
+        let ink = match kind {
             MarkKind::Circle => Ink::Round(from, to),
             MarkKind::Box => Ink::Sides(from, to),
             MarkKind::Arrow => Ink::Arrow(from, to),
             MarkKind::Underline => Ink::Underline(from, to),
             MarkKind::Bracket => Ink::Bracket(from, to),
-        }
+            MarkKind::Line => {
+                let pieces = self.path.windows(2);
+                return pieces.map(|piece| Ink::Piece(piece[0], piece[1])).collect();
+            }
+        };
+        vec![ink]
     }
 
-    fn is_about(&self) -> Point {
+    fn is_about(&self) -> Vec<Point> {
         let Self { kind, from, to, .. } = self;
         match kind {
-            MarkKind::Arrow => *to,
-            _ => Point {
+            MarkKind::Line => self.path.clone(),
+            MarkKind::Arrow => vec![*to],
+            _ => vec![Point {
                 x: (from.x + to.x) / 2.0,
                 y: (from.y + to.y) / 2.0,
-            },
+            }],
         }
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Card {
     pub number: u64,
     pub turn: String,
@@ -180,6 +192,7 @@ pub enum StepTo {
     Back,
 }
 
+#[derive(Deserialize)]
 pub struct Sizes {
     pub card: Size,
     pub labels: Vec<Option<Size>>,
@@ -271,8 +284,9 @@ impl Cards {
             self.off(&mut desk);
             desk.place = None;
             desk.pictured = self.surface.pictured(&card.turn);
-            desk.beside = card.at;
+            desk.beside = None;
         }
+        desk.beside = card.at.or(desk.beside);
         desk.screen = screen;
         if !card.takes_words() {
             self.give_back_keys(&mut desk);
@@ -338,11 +352,24 @@ impl Cards {
             .collect();
         let panel = self.surface.sight().panel();
         let beside = card.at.or(desk.beside);
-        let mut place = place(&screens, card.near, beside, &marks, sizes.card, panel)?;
-        if card.at.is_none() && place.tip.take().is_some() {
+        let mut place = place(
+            &screens,
+            card.near,
+            beside,
+            &marks,
+            sizes.card,
+            panel,
+            desk.place.as_ref(),
+        )?;
+        let has_left = card.at.is_none() && place.tip.is_some();
+        if has_left {
             place.beside_ink.pop();
         }
+        let mouse = self.surface.mouse();
+        let mouse = mouse.filter(|mouse| place.window.holds(*mouse));
+        place.mouse = mouse.map(|mouse| place.within(mouse));
         desk.place = Some(place.clone());
+        place.tip = place.tip.filter(|_| !has_left);
         self.surface.put(place.window);
         if !std::mem::replace(&mut desk.is_up, true) {
             self.surface.show();

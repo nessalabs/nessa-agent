@@ -336,7 +336,10 @@ async fn spec_onscreen_039_a_turn_keeps_what_is_on_the_screen() {
         let sent = ask::<SessionsSend>(&setup.area, &me(), with(CHAT, params)).await;
         assert!(sent.is_err(), "{wrong}");
     }
-    said_in(&setup.area, &me(), json!({ "screen": on_screen(all) })).await;
+    let mut screen = on_screen(all);
+    screen["missed"] = json!(["dance"]);
+    said_in(&setup.area, &me(), json!({ "screen": screen })).await;
+    assert_eq!(message(&setup).screen.unwrap().missed, ["dance"]);
     let spot = |x, y| ScreenSpot { x, y };
     assert_eq!(
         message(&setup).screen.unwrap().shown,

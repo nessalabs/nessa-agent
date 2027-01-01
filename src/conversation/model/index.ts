@@ -164,3 +164,4 @@ export {
 } from "./usage-limit"
 export type { AgentSource } from "./authorship"
 export { personName, UNNAMED_PERSON } from "./person-name"
+export { isRunningTurn } from "./running"

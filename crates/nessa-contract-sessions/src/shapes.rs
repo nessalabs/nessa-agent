@@ -2031,6 +2031,8 @@ pub struct SessionScreen {
     pub reach: SessionScreenReach,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown: Option<SessionScreenShown>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missed: Option<Vec<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

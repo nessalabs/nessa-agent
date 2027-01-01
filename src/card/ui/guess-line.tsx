@@ -1,7 +1,7 @@
 import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react"
 import { ChevronsLeftRight, ChevronsUpDown } from "lucide-react"
 
-import { GRID } from "./ink"
+import { GRID } from "../../sketch"
 
 const KEY_STEP = 20
 const KEYS: Readonly<Record<string, number>> = {

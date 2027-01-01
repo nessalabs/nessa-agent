@@ -6,6 +6,7 @@ fn screen(connection: u64) -> SubmittedScreen {
         app: "Mail".into(),
         reach: ScreenReach::All,
         shown: None,
+        missed: Vec::new(),
         connection,
     }
 }
@@ -212,8 +213,10 @@ fn spec_onscreen_034_the_agent_is_told_what_this_turn_may_use_and_nothing_once_i
         ..screen(1)
     };
     assert!(asks.offer(&turn("panel"), point));
-    assert_eq!(told("held").as_deref(), Some(SCREEN_OFFERED_ALL));
-    assert_eq!(told("panel").as_deref(), Some(SCREEN_OFFERED_POINT));
+    let all = SCREEN_OFFERED_ALL.to_owned();
+    let only_points = SCREEN_OFFERED_POINT.to_owned();
+    assert_eq!(told("held").as_deref(), Some(all.as_str()));
+    assert_eq!(told("panel").as_deref(), Some(only_points.as_str()));
     assert_eq!(told("elsewhere"), None);
     let mark = Mark {
         kind: MarkKind::Box,
@@ -238,7 +241,7 @@ fn spec_onscreen_034_the_agent_is_told_what_this_turn_may_use_and_nothing_once_i
         told(execution).unwrap()
     };
     let text = offered("marked", shown.clone());
-    let card = text.strip_prefix(&format!("{SCREEN_OFFERED_ALL} {SCREEN_SHOWN}"));
+    let card = text.strip_prefix(&format!("{all} {SCREEN_SHOWN}"));
     let card: serde_json::Value = serde_json::from_str(card.unwrap()).unwrap();
     let (from, to) = (json!({"x": 780, "y": 110}), json!({"x": 860, "y": 170}));
     let boxed = json!({"kind": "box", "from": from, "to": to, "label": "Send"});
@@ -285,7 +288,20 @@ fn spec_onscreen_034_the_agent_is_told_what_this_turn_may_use_and_nothing_once_i
     let text = offered("too long", fullest("four"));
     assert!(text.contains(SCREEN_SHOWN));
     let text = offered("far too long", fullest(&"long".repeat(4)));
-    assert_eq!(text, SCREEN_OFFERED_ALL);
+    assert_eq!(text, all);
+    let missed: Vec<String> = ["line pink 1,1", "dance"].map(Into::into).into();
+    let unread = SubmittedScreen {
+        missed: missed.clone(),
+        ..with(shown)
+    };
+    assert!(asks.offer(&turn("unread"), unread));
+    let text = told("unread").unwrap();
+    let (before, told_missed) = text.split_once(SCREEN_MISSED).unwrap();
+    assert!(before.contains(SCREEN_SHOWN));
+    assert_eq!(
+        serde_json::from_str::<Vec<String>>(told_missed).unwrap(),
+        missed
+    );
     asks.over(&turn("panel"));
     assert_eq!(told("panel"), None);
 }

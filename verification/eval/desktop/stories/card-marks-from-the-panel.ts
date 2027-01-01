@@ -140,7 +140,7 @@ export default story(
       assert.match(next, /this card was on their screen.*Here it is\..*circle.*Total/)
       const last = asked("and under here?")
       assert.match(last, /this card was on their screen.*Look here\./)
-      assert.doesNotMatch(last, /circle/, "marks that left are not told of")
+      assert.doesNotMatch(last, /Total/, "marks that left are not told of")
 
       await showField(panel, null)
       const plain = "and what is it for?"
