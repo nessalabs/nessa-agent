@@ -292,22 +292,28 @@ describe("the card on the screen", { timeout: 30_000 }, () => {
 
   it("[ONSCREEN-039|test] what is told of the screen is what the card shows, and nothing without one", () => {
     const bodies = new Set<string | undefined>()
-    walk((_, __, { state }) => {
+    const states = new Map<string, CardState>()
+    walk((_, __, { state }) => states.set(JSON.stringify(state), state))
+    for (const state of states.values()) {
       const card = shownCard(state)
       const told = onScreen(state)
       expect(told === null).toBe(card === null)
-      if (!card || !told) return
+      if (!card || !told) continue
       bodies.add(told.body)
       expect(told.at).toEqual(card.at)
-      if (card.kind === "question")
-        return expect(told).toMatchObject({ body: "question", text: card.ask.question })
-      if (card.kind === "click")
-        return expect(told).toMatchObject({ body: "click", text: card.reason })
+      if (card.kind === "question") {
+        expect(told).toMatchObject({ body: "question", text: card.ask.question })
+        continue
+      }
+      if (card.kind === "click") {
+        expect(told).toMatchObject({ body: "click", text: card.reason })
+        continue
+      }
       expect(told).toMatchObject({ text: card.text })
       expect(told.marks).toEqual(card.marks)
       expect(told.guess).toBe(card.guess)
       expect(told.step).toBe(card.drawing ? card.step + 1 : undefined)
-    })
+    }
     expect(bodies).toEqual(new Set([undefined, "drawing", "question", "click"]))
     const saying = (line: CardLine) =>
       onScreen(cardNext(noCard, { kind: "said", from: from("one"), line }, 0).state)
