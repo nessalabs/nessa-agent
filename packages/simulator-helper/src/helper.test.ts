@@ -482,6 +482,7 @@ it("[SIM-007|test|no-accessibility] still touches the phone when what is on its 
 
 it("[SIM-006|test|settled] waits until a phone that was just opened says its real screen, and not for ever", async () => {
   const closed = { width: 1_398, height: 2_034 }
+  const half = { ...closed, hingeDegrees: 130 }
   const open = { width: 2_007, height: 2_853, hingeDegrees: 130 }
   const told = async (folds: boolean, says: readonly object[]) => {
     let time = 0
@@ -508,8 +509,8 @@ it("[SIM-006|test|settled] waits until a phone that was just opened says its rea
     return { first, last: asked.at(-1), time }
   }
   const unknown = { width: 0, height: 0 }
-  expect(await told(true, [unknown, closed, open])).toMatchObject({
-    first: 3,
+  expect(await told(true, [unknown, closed, half, open])).toMatchObject({
+    first: 5,
     last: open,
   })
   expect(await told(false, [unknown, closed])).toMatchObject({ first: 2, last: closed })

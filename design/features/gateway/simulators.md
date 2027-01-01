@@ -128,7 +128,7 @@ sequenceDiagram
   Required scenarios: stops-a-start, earlier-refused, later-runs, still-looks-off
 - **SIM-005** [test]: `simulators.getScreen` answers what is on the screen, each element with a name, role, words, place and whether it can be used. Places are parts of the screen as it is seen, whichever way the phone is turned or folded, also when an app stays upright, sits small in the middle, or the system is in front. What is off the screen is left out. An answer too large for one call is cut at the end and says so.
   Required scenarios: elements, turned, cut-when-large
-- **SIM-006** [test]: `simulators.tap` touches an element by name or a place. An element is looked up again right before the touch, and one that is gone or off the screen is refused with `simulator_element_gone` and nothing is touched. A tap at a place doesn't read the screen first. A name is good only for the helper that gave it: after another took over, it is gone. While what is on the screen can't be read, nothing is touched by name. The answer says where the finger touched, which is the middle of what is seen of an element, to about a point and as large as it was just before the touch, in the same parts of the screen as a place that is asked for. Right after a phone is opened it may not say its screen's size yet, or, when it folds, how far it is open. The first touch waits for both, up to 2 seconds.
+- **SIM-006** [test]: `simulators.tap` touches an element by name or a place. An element is looked up again right before the touch, and one that is gone or off the screen is refused with `simulator_element_gone` and nothing is touched. A tap at a place doesn't read the screen first. A name is good only for the helper that gave it: after another took over, it is gone. While what is on the screen can't be read, nothing is touched by name. The answer says where the finger touched, which is the middle of what is seen of an element, to about a point and as large as it was just before the touch, in the same parts of the screen as a place that is asked for. Right after a phone is opened it may not say its screen's size yet, or, when it folds, how far it is open. The first touch waits until it says both, and, when it folds, the same twice, up to 2 seconds.
   Required scenarios: by-name, by-place, gone-refused, helper-replaced, unread-refused, says-where, turned, settled
 - **SIM-007** [test]: `simulators.drag`, `simulators.type` and `simulators.press` move a finger from one place to another, put text in the field that is in use by pasting it or by pressing its keys, and press the home or side button, or the delete or return key. A drag that begins at the bottom edge is told to iOS as one, so it goes home. A place means the same spot whichever way the phone is turned. When an app is drawn sideways and nobody told the helper which way, an element is not touched by name and the answer says to turn it upright. A finger that was put down is lifted, also when a step fails.
   Required scenarios: does-not-read-first, turned-phone, turned-elsewhere, no-accessibility, any-letter, by-keys, by-keys-broken, keys, finger-lifted, slow-phone, from-the-edge
@@ -199,8 +199,10 @@ Nessa's own hand was tried on a Mac with an iPhone on iOS 26.5, 27.0 and 27.3, u
 sideways, and with an iPhone Duo on iOS 27.3, closed, at 90 and 130 degrees and flat. Two
 things iOS does there are not changed by Nessa:
 
-- After iOS restarts its touch service, a swipe up no longer goes home on a closed Duo until it
-  was opened once. Taps work. A repair restarts that service too.
+- After iOS restarts its touch service, as a repair does too, a Duo no longer knows how far it
+  is open. Closed, a swipe up no longer goes home. Open, apps are shown on the outer screen and
+  taps are lost. A new helper that folds it shut and open again, or open and shut, mends both.
+  Nessa doesn't do that by itself, and repairs only a phone that doesn't take its hand.
 - The on-screen keyboard goes away at the first key or paste, as with any keyboard that is
   connected, and comes back when the hand ends.
 

@@ -1156,7 +1156,7 @@ async fn spec_sim_021_each_simulator_says_which_model_it_is_and_the_shape_of_its
 
 #[tokio::test]
 async fn spec_sim_006_a_phone_that_folds_is_touched_once_it_says_how_far_it_is_open() {
-    for (model, looks) in [("iPhone-Duo", 3), ("iPhone-17", 1)] {
+    for (model, looks) in [("iPhone-Duo", 4), ("iPhone-17", 1)] {
         let mut phone = of_model(ON, model);
         phone["state"] = json!("Booted");
         let world = world_with(

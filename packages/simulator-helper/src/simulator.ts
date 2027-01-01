@@ -169,11 +169,13 @@ export class Simulator {
     const { get, wait, now, folds } = this.parts
     const read = async () => wanted<Screen>(await get("/config"))
     const began = now()
+    let last: Screen | undefined
     let screen = await read()
     while (!this.#isSettled) {
-      this.#isSettled = isWhole(screen, folds) || now() - began > settleMs
+      this.#isSettled = isSure(screen, last, folds) || now() - began > settleMs
       if (this.#isSettled) break
       await wait(lookMs)
+      last = screen
       screen = await read()
     }
     return screen
@@ -278,8 +280,11 @@ export class Simulator {
   }
 }
 
-const isWhole = ({ width, hingeDegrees }: Screen, folds: boolean) =>
-  width > 0 && (!folds || hingeDegrees !== undefined)
+const isSure = (screen: Screen, last: Screen | undefined, folds: boolean) =>
+  screen.width > 0 &&
+  (!folds ||
+    (screen.hingeDegrees !== undefined &&
+      JSON.stringify(screen) === JSON.stringify(last)))
 
 async function begun<Done>(step: () => Promise<Done>): Promise<Done> {
   try {
