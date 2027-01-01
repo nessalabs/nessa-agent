@@ -15,21 +15,20 @@ async fn nothing_held_back(sql: &SqlStore) {
     if sql.dialect() == Dialect::Sqlite {
         return;
     }
-    let held_back = || {
-        sql.read(|tx| {
-            let held: i64 = tx
-                .query_one(
-                    "SELECT COUNT(*) FROM artifact_events \
-                     WHERE xid >= pg_snapshot_xmin(pg_current_snapshot())",
-                    params![],
-                )?
-                .get(0)?;
-            Ok::<_, SqlError>(held > 0)
+    let newest: Option<u64> = sql
+        .read(|tx| {
+            tx.query_opt(
+                "SELECT seq FROM artifact_events ORDER BY xid DESC, seq DESC LIMIT 1",
+                params![],
+            )?
+            .map(|row| row.get(0))
+            .transpose()
         })
-        .unwrap()
-    };
+        .unwrap();
+    let Some(newest) = newest else { return };
+    let records = SqlArtifactRecords::new(sql.clone());
     tokio::time::timeout(Duration::from_secs(60), async {
-        while held_back() {
+        while records.latest_event_cursor().await.unwrap().seq != newest {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })
