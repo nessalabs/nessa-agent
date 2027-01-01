@@ -657,6 +657,9 @@ function startWindow(
                                                                       source={
                                                                         dependencies.settingsEnvironments
                                                                       }
+                                                                      worktreesOf={
+                                                                        dependencies.worktreesOf
+                                                                      }
                                                                       decisions={
                                                                         dependencies.decisionSettings
                                                                       }

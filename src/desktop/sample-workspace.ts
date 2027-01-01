@@ -66,6 +66,8 @@ import {
   sampleServices,
 } from "./services/adapters/in-memory/sample-services"
 import type { ServicesSource } from "./services/application/ports"
+import type { WorktreeSettingsGateway } from "./settings/adapters/worktree-settings-gateway"
+import { sampleWorktrees } from "./settings/adapters/sample-worktrees"
 import type { SimulatorsSource } from "./simulators/application/ports"
 import {
   sampleMacFor,
@@ -117,6 +119,7 @@ export interface SampleParts {
   readonly machineFolders: MachineFoldersSource
   readonly simulators: SimulatorsSource
   readonly services: ServicesSource
+  readonly worktrees: WorktreeSettingsGateway
   readonly databases: DatabasesSource
   readonly requests: RequestsSource
   readonly cloud?: CloudSources
@@ -240,6 +243,7 @@ function sampleParts(
     machineFolders: sampleMachineFolders({ now: now() }),
     simulators: sampleSimulators({ after, mac }),
     services: sampleServices(),
+    worktrees: sampleWorktrees(),
     databases: sampleDatabases([]),
     requests: sampleRequests([]),
     installedApps: sampleInstalledApps({
