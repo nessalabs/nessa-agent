@@ -320,6 +320,8 @@ impl Handle<ServicesListFound> for ServicesArea {
         let servers = servers.ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
         let chat = ConversationId::new(asked.session_id.as_str());
         let chat = chat.map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
+        let not_looked = || Refused::Because(ServicesListFoundError::ServicesNotLookedFor);
+        let place = servers.place().await.ok_or_else(not_looked)?;
         let folder = self
             .folders
             .folder_for_terminals(caller, caller.frame(), &chat)
@@ -335,9 +337,7 @@ impl Handle<ServicesListFound> for ServicesArea {
             let services = self.services.as_ref();
             services.map(Services::sessions).unwrap_or_default()
         };
-        let found = servers.in_folder(&folder, kept).await;
-        found.ok_or(Refused::Because(
-            ServicesListFoundError::ServicesNotLookedFor,
-        ))
+        let found = servers.in_folder(place, &folder, kept).await;
+        found.ok_or_else(not_looked)
     }
 }

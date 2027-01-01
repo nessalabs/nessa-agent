@@ -16,6 +16,7 @@ import {
   loadWorkspace,
   openSession,
 } from "../../adapters/store/commands"
+import type { Companion } from "../../model/companion"
 import { emptyTranscript, type TranscriptLease } from "../../model/transcript"
 import { fakeSource, settle, summary, testStore } from "../../testing"
 import { ComposerCompanions } from "./composer-companions"
@@ -45,7 +46,12 @@ const sampleHas = (has: Has) =>
     has === "found" ? { a: sampleFoundServers } : undefined,
   )
 
-async function shown(has: Has, lease?: TranscriptLease, services = sampleHas(has)) {
+async function shown(
+  has: Has,
+  lease?: TranscriptLease,
+  services = sampleHas(has),
+  companions: readonly Companion[] = [],
+) {
   const source = fakeSource()
   const store = testStore(source)
   await store.dispatch(loadWorkspace())
@@ -54,7 +60,12 @@ async function shown(has: Has, lease?: TranscriptLease, services = sampleHas(has
   await store.dispatch(openSession({ sessionId: "a" }))
   source.emit({
     kind: "transcript",
-    transcript: { ...emptyTranscript("a"), revision: 100, ...(lease ? { lease } : {}) },
+    transcript: {
+      ...emptyTranscript("a"),
+      companions,
+      revision: 100,
+      ...(lease ? { lease } : {}),
+    },
   })
   await settle()
   const databases = sampleDatabases(has === "database" ? undefined : [])
@@ -144,4 +155,13 @@ it("[FOUNDSERVER-010|test|made-during-the-chat] has Services when a turn ends an
   await vi.waitFor(() =>
     expect(button()?.getAttribute("data-companion")).toBe("/services"),
   )
+})
+
+it("has one Services button for a chat with its own and with others in its folder", async () => {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  const own = { appId: null, view: "services", title: "Services", status: "1 running" }
+  const { hasAsked } = await shown("found", undefined, undefined, [own])
+  expect(button()?.getAttribute("aria-label")).toBe("Open Services, 1 running")
+  expect(hasAsked()).toBe(true)
+  expect(place.querySelector("[data-companions]")).toBeNull()
 })

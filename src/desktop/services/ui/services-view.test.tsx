@@ -216,7 +216,7 @@ it("[FOUNDSERVER-009|test|not-on-localhost] has no link to one that localhost do
   await showFound(async () => ({ ok: true, value: { items: [server], hasMore: true } }))
   expect(foundRow(9000)?.textContent).toBe("nodeIn api, not on localhost9000")
   expect(foundRow(9000)?.querySelector("a")).toBeNull()
-  expect(place.textContent).toContain("There are more than these.")
+  expect(place.textContent).toContain("Only the first 1 are shown.")
 })
 
 it("[FOUNDSERVER-009|test|each-state] looks, says that there are none, and that it couldn't look", async () => {
@@ -304,4 +304,20 @@ it("looks at once for the next chat that the page is shown for", async () => {
     ),
   )
   expect(find.mock.calls).toEqual([["chat"], ["next"]])
+})
+
+it("[FOUNDSERVER-009|test|own-services-go-on] shows what was found when the chat's own can't be read", async () => {
+  await show(
+    {
+      ...sampleServices(),
+      find: answers,
+      list: async () => ({ ok: false, why: "not_offered" }),
+    },
+    "1",
+    vi.fn(),
+    true,
+  )
+  expect(foundRow(5173)).not.toBeNull()
+  expect(place.textContent).toContain("Services are off on this computer.")
+  expect(button("Try again")).toBeDefined()
 })

@@ -103,16 +103,29 @@ fn written(shown: &[u8]) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(shown.len());
     let mut rest = shown;
     while let Some((first, after)) = rest.split_first() {
-        let hidden = after
-            .strip_prefix(b"x")
-            .filter(|_| *first == b'\\')
-            .and_then(|digits| digits.get(..2))
-            .and_then(|digits| std::str::from_utf8(digits).ok())
-            .and_then(|digits| u8::from_str_radix(digits, 16).ok());
-        bytes.push(hidden.unwrap_or(*first));
-        rest = hidden.map_or(after, |_| &after[3..]);
+        let hidden = (*first == b'\\').then(|| hidden(after)).flatten();
+        let (byte, length) = hidden.unwrap_or((*first, 0));
+        bytes.push(byte);
+        rest = &after[length..];
     }
     bytes
+}
+
+fn hidden(after: &[u8]) -> Option<(u8, usize)> {
+    let byte = match after.first()? {
+        b'\\' => b'\\',
+        b'b' => 0x08,
+        b'f' => 0x0c,
+        b'n' => b'\n',
+        b'r' => b'\r',
+        b't' => b'\t',
+        b'x' => {
+            let digits = std::str::from_utf8(after.get(1..3)?).ok()?;
+            return Some((u8::from_str_radix(digits, 16).ok()?, 3));
+        }
+        _ => return None,
+    };
+    Some((byte, 1))
 }
 
 #[cfg(test)]
@@ -165,5 +178,10 @@ mod tests {
             places(&PLACES[..end]);
         }
         assert_eq!(written(br"a\xzz\x2"), br"a\xzz\x2");
+    }
+
+    #[test]
+    fn spec_foundserver_001_odd_names_from_macos() {
+        assert_eq!(written(br"a\\x41\tb\x41"), b"a\\x41\tbA");
     }
 }

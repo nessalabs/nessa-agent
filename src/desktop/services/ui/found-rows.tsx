@@ -75,7 +75,9 @@ export function FoundRows({
           ))}
         </ul>
       ) : null}
-      {hasMore ? <p className="services-stale">There are more than these.</p> : null}
+      {hasMore ? (
+        <p className="services-stale">Only the first {items.length} are shown.</p>
+      ) : null}
     </section>
   )
 }

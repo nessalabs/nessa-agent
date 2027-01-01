@@ -1,4 +1,5 @@
 import type { Answered } from "./answered"
+import { localPage } from "./service"
 
 export interface FoundServer {
   readonly port: number
@@ -33,4 +34,4 @@ export function whereOf({ folder, onLocalhost }: FoundServer): string {
 }
 
 export const foundPageOf = ({ port, onLocalhost }: FoundServer): string | undefined =>
-  onLocalhost ? `http://localhost:${port}/` : undefined
+  onLocalhost ? localPage(port) : undefined

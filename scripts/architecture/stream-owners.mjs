@@ -41,7 +41,8 @@ export const streamOwners = [
     ],
   },
   {
-    stream: "a chat's services, their logs, starting, stopping and removing one, and the servers found in its folder",
+    stream:
+      "a chat's services, their logs, starting, stopping and removing one, and the servers found in its folder",
     owners: {
       "src/desktop/": "src/desktop/services/adapters/gateway/services.ts",
       "src/": null,

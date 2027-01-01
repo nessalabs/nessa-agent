@@ -36,7 +36,8 @@ impl Looks {
     fn ask(&self, folder: &str) -> Answered {
         let (servers, folder) = (self.servers.clone(), PathBuf::from(folder));
         tokio::spawn(async move {
-            let found = servers.in_folder(&folder, HashSet::new).await?;
+            let place = servers.place().await?;
+            let found = servers.in_folder(place, &folder, HashSet::new).await?;
             Some(found.items.iter().map(|one| one.port).collect())
         })
     }
@@ -138,4 +139,24 @@ async fn spec_foundserver_004_a_sixth_waits() {
         .send(saw(&[3001]))
         .unwrap();
     assert_eq!(answer(sixth).await, Some(vec![3001]));
+}
+
+#[tokio::test]
+async fn spec_foundserver_002_kept_while_it_looked() {
+    for (before, after) in [(None, Some(7)), (Some(7), None), (None, None)] {
+        let mut looks = Looks::new();
+        let sessions = Arc::new(Mutex::new(HashSet::from_iter(before)));
+        let (servers, kept) = (looks.servers.clone(), sessions.clone());
+        let asked = tokio::spawn(async move {
+            let place = servers.place().await?;
+            let kept = || kept.lock().unwrap().clone();
+            servers.in_folder(place, Path::new("/shop"), kept).await
+        });
+        let tells = looks.begun.recv().await.unwrap();
+        *sessions.lock().unwrap() = HashSet::from_iter(after);
+        tells.send(saw(&[3000])).unwrap();
+        let found = asked.await.unwrap().unwrap();
+        let is_kept = before.or(after).is_some();
+        assert_eq!(found.items.is_empty(), is_kept, "{before:?} {after:?}");
+    }
 }

@@ -107,11 +107,12 @@ What was found stays on screen while the page looks again. The gateway's side is
 | Two windows look at once, and the older look ends last | Both get what the newer one saw |
 | The newer look fails | The older one's answer counts |
 | A look fails while another goes on | Only the one that failed is refused |
-| Six looks at once | Five run, and the next one waits for a place |
+| Six looks at once | Five run, and the next one waits for a place, and only then its right and folder are asked |
 | The window closes, or the chat is left | The look ends within its time and changes nothing |
 | The program ends while it is looked at | It is left out |
 | A kept service starts while a look runs | It is left out: what Nessa keeps is asked after the look |
 | The gateway just came back and has not taken a kept service back yet | It can be among them until the next look |
+| Nessa could not open its services in this run | The page says so and still shows what was found. One kept from an earlier run can be among them |
 | The gateway stops while a look runs | Shepherd ends it |
 | The gateway is killed while a look runs | The looker ends itself |
 

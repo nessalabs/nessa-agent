@@ -7,7 +7,7 @@ use nessa_contract_services::shapes::{FoundServer, ServicesListFoundResult};
 use nessa_found_servers_talk::{Answer, Listening, Question, MOST_PORTS};
 use nessa_gateway_readers::{Reader, MOST_READERS};
 use nessa_ports::{Identity, Inventory, Listener, SnapshotError};
-use tokio::sync::{watch, Semaphore};
+use tokio::sync::{watch, Semaphore, SemaphorePermit};
 
 const ONLY_GENERATION: u64 = 1;
 
@@ -47,12 +47,16 @@ impl FoundServers {
         self.folders.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub(crate) async fn place(&self) -> Option<SemaphorePermit<'_>> {
+        self.room.acquire().await.ok()
+    }
+
     pub(crate) async fn in_folder(
         &self,
+        _place: SemaphorePermit<'_>,
         folder: &Path,
         kept: impl Fn() -> HashSet<u32> + Send,
     ) -> Option<ServicesListFoundResult> {
-        let _place = self.room.acquire().await.ok()?;
         let folder = folder.to_str()?;
         let look = self.begin(folder)?;
         let mut left_out = kept();

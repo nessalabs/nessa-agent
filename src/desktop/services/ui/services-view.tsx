@@ -2,12 +2,19 @@ import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import type { ServicesSource } from "../application/ports"
-import { isOver, mayStop, summaryOf } from "../model/service"
+import { isOver, mayStop, summaryOf, type ServiceRefusal } from "../model/service"
 import { FoundRows } from "./found-rows"
 import { ServiceRow } from "./service-row"
 import { useFoundServers } from "./use-found-servers"
 import { useServices } from "./use-services"
 import "./services-view.css"
+
+const unreadWords = (why: ServiceRefusal | undefined) =>
+  why === "denied"
+    ? "You need permission to use terminals in this project."
+    : why === "not_offered"
+      ? "Services are off on this computer. Restarting Nessa may bring them back."
+      : "Nessa didn’t get an answer."
 
 interface ServicesViewProps {
   readonly source: ServicesSource
@@ -32,10 +39,26 @@ function ServicesOfChat({
   const { found, look } = useFoundServers(source, sessionId, looks)
   const [open, setOpen] = useState<string>()
   const { services, unread, acts, refused } = list
+  const others = found ? <FoundRows found={found} onLook={() => void look()} /> : null
+  const hasOthers = found !== undefined && found.items.length > 0
   const isLooking =
     services === undefined
       ? unread === undefined
       : services.length === 0 && looks && found === undefined
+  if (services === undefined && !isLooking && hasOthers)
+    return (
+      <div className="services-page">
+        <div className="services-list">
+          <p className="services-stale services-unread" role="alert">
+            Can’t show the chat’s own services. {unreadWords(unread)}{" "}
+            <button type="button" onClick={() => void read()}>
+              Try again
+            </button>
+          </p>
+          {others}
+        </div>
+      </div>
+    )
   if (services === undefined || isLooking)
     return isLooking ? (
       <div className="services-page services-none" aria-busy="true">
@@ -47,13 +70,7 @@ function ServicesOfChat({
       <div className="services-page services-none" role="alert">
         <EmptyState
           title="Can’t show the services"
-          description={
-            unread === "denied"
-              ? "You need permission to use terminals in this project."
-              : unread === "not_offered"
-                ? "Services are off on this computer. Restarting Nessa may bring them back."
-                : "Nessa didn’t get an answer."
-          }
+          description={unreadWords(unread)}
           action={
             unread === "denied" ? undefined : (
               <Button
@@ -69,8 +86,7 @@ function ServicesOfChat({
         />
       </div>
     )
-  const others = found ? <FoundRows found={found} onLook={() => void look()} /> : null
-  if (services.length === 0 && found && found.items.length > 0)
+  if (services.length === 0 && hasOthers)
     return (
       <div className="services-page">
         <div className="services-list">{others}</div>

@@ -157,3 +157,27 @@ export const NoneAndCouldNotLook = finding(
   [],
 )
 export const NoneFound = finding(finds([]), [])
+export const OthersWithoutOwn = showing(
+  undefined,
+  {
+    list: async () => ({ ok: false, why: "not_offered" }),
+    find: finds(sampleFoundServers.items),
+  },
+  undefined,
+  true,
+)
+export const OthersOutOfDate: State = (() => {
+  let looked = 0
+  return {
+    ...finding(async () =>
+      (looked += 1) === 1
+        ? { ok: true, value: sampleFoundServers }
+        : { ok: false, why: "unanswered" },
+    ),
+    play: async ({ find }: PlayContext) => {
+      await find("[data-found]")
+      document.dispatchEvent(new Event("visibilitychange"))
+      await find(".services-found .services-stale")
+    },
+  }
+})()

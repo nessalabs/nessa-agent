@@ -75,6 +75,10 @@ h3.services-summary {
   font-size: var(--desktop-text-footnote);
 }
 
+.services-unread {
+  margin-block: 8px 12px;
+}
+
 .services-stale > button {
   padding: 0;
   border: 0;
@@ -112,17 +116,19 @@ h3.services-summary {
 
 .service-found {
   gap: 12px;
+  padding-block: 6px;
   padding-inline-start: 2px;
+  box-sizing: border-box;
 }
 
 .service-found .service-words {
   flex: 1;
 }
 
-.service-where {
+.service-line.service-where {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  text-wrap: nowrap;
 }
 
 .service-open:focus-visible,
@@ -199,7 +205,7 @@ ul + .services-found .service-port.service-port {
 }
 
 .service-port-only {
-  padding-inline: 10px;
+  padding-inline: 12px;
   color: var(--desktop-muted);
 }
 
