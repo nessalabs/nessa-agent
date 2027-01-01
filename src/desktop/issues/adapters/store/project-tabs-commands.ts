@@ -57,7 +57,7 @@ export function showLibrary(opening?: LibraryOpening): WorkspaceCommand {
 export function showApp(appId: string): WorkspaceCommand {
   return (dispatch) => {
     dispatch(showContent({ content: "panes" }))
-    dispatch(showProject(appSpaceOf(appId)))
+    dispatch(showLead(appSpaceOf(appId)))
   }
 }
 
