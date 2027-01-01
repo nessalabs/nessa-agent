@@ -106,6 +106,10 @@ export async function answersOnTheMessageBox(
       "the decision to be settled",
     )
     assert.equal(outcome?.state === "decided" ? outcome.choice : undefined, 1)
+    await page.reload()
+    await openChat(page, conversationId)
+    await picked.waitFor({ state: "visible", timeout: STEP_MS })
+    assert.equal(await answer.count(), 1)
     assert.deepEqual(window.errors(), [])
   } finally {
     await window.close()

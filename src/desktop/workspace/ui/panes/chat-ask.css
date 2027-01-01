@@ -35,3 +35,11 @@
 .chat-ask-foot:empty {
   display: none;
 }
+.chat-ask .ask-card {
+  --ask-fill: 9%;
+  --ask-picked: 17%;
+}
+.dark .chat-ask .ask-card {
+  --ask-fill: 8%;
+  --ask-picked: 20%;
+}

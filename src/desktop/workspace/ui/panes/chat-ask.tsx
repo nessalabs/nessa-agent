@@ -4,7 +4,6 @@ import {
   AskCard,
   deckDone,
   deckField,
-  deckWords,
   emptyQuestionDesk,
   freshDeck,
   optionNamed,
@@ -25,6 +24,7 @@ import {
 import {
   selectAnswerableDecisions,
   selectComposerDraft,
+  selectOutbox,
   selectSession,
   selectTranscript,
 } from "../../adapters/store/selectors"
@@ -49,8 +49,9 @@ import { openDecisions } from "../decisions/decisions-opening"
 import { useFolderAnswer } from "../decisions/folder-answer"
 import "./chat-ask.css"
 
-export interface ChatAskBox extends ComposerAsk {
-  readonly placeholder: string
+export interface ChatAskBox {
+  readonly ask?: ComposerAsk & { readonly placeholder: string }
+  readonly onPress: () => void
   readonly say: (words: string, isAlone: boolean) => "taken" | "held" | "message"
 }
 
@@ -65,7 +66,7 @@ export function useChatAsk(
   sessionId: string,
   text: string,
   onTextChange: (text: string) => void,
-): ChatAskBox | undefined {
+): ChatAskBox {
   const store = useWorkspaceStore()
   const dispatch = useWorkspaceDispatch()
   const answers = useDecisionAnswersIfAny()
@@ -109,34 +110,47 @@ export function useChatAsk(
     composer.current?.querySelector<HTMLElement>(composerFieldSelector)?.focus()
   const first = ask?.parts[0]
   const isQueued = useWaitingAnswer(first)
+  const isInChat = useWorkspaceSelector(
+    (state) =>
+      first !== undefined &&
+      selectOutbox(state, sessionId).some((row) => row.expectedAskId === first.ask.askId),
+  )
   const giveBack = (words: string) => {
     const now = selectComposerDraft(store.getState(), sessionId)?.text ?? ""
     onTextChange(now.trim() ? `${now}\n\n${words}` : words)
   }
-  if (!answers || !viewer) return undefined
-  if (!ask)
-    return loading
-      ? {
-          card: (
-            <div ref={inComposer} className="chat-ask">
-              <AskCard
-                asks={loadingAsks(loading.message, loading.loading === "failed", () => {
-                  if (loading.key)
-                    void dispatch(retryReview({ sessionId, approvalId: loading.key }))
-                })}
-                gatewayAvailable
-                onEnd={focusField}
-              />
-            </div>
-          ),
-          placeholder: "Reply…",
-          onEnter: nothing,
-          onPress: nothing,
-          say: () => "message",
-        }
-      : undefined
+  const onPress = () => {
+    pressedFor.current = shown
+  }
+  const isPressedFor = () => pressedFor.current === shown
+  const aside = (loadingCard?: ChatAskBox["ask"]): ChatAskBox => ({
+    ...(loadingCard ? { ask: loadingCard } : {}),
+    onPress,
+    say: () => (isPressedFor() ? "message" : "held"),
+  })
+  if (!answers || !viewer) return aside()
+  if (!ask || !first)
+    return aside(
+      !ask && loading
+        ? {
+            card: (
+              <div ref={inComposer} className="chat-ask">
+                <AskCard
+                  asks={loadingAsks(loading.message, loading.loading === "failed", () => {
+                    if (loading.key)
+                      void dispatch(retryReview({ sessionId, approvalId: loading.key }))
+                  })}
+                  gatewayAvailable
+                  onEnd={focusField}
+                />
+              </div>
+            ),
+            placeholder: "Reply…",
+            onEnter: nothing,
+          }
+        : undefined,
+    )
 
-  if (!first) return undefined
   const deck = deckOf(viewer, ask, place)
   const fields = ask.question.questions
   const field = deckField(deck, fields)
@@ -152,7 +166,7 @@ export function useChatAsk(
       ...(first.page ? {} : { from: "chat" as const }),
     })
 
-  const act = (answer: ChatAnswer, words: readonly string[]) => {
+  const act = (answer: ChatAnswer) => {
     switch (answer.kind) {
       case "message":
         return void answers.send(
@@ -163,9 +177,7 @@ export function useChatAsk(
       case "choices":
         return void answers.answer(first)
       case "declined":
-        return void answers.answer(first, true).then((isSent) => {
-          if (isSent && words.length > 0) giveBack(words.join("\n\n"))
-        })
+        return void answers.answer(first, true)
       case "folder": {
         const { choice } = answer
         if (!folder.ask) return details()
@@ -201,78 +213,78 @@ export function useChatAsk(
       settled: now.settled && next.at === place.at,
     }))
     if (next.displaced !== undefined) giveBack(next.displaced)
-    if (next.answer) act(next.answer, deckWords(deck))
+    if (next.answer) act(next.answer)
   }
 
   return {
-    card: (
-      <div
-        ref={inComposer}
-        className="chat-ask"
-        data-chat-ask={ask.item}
-        {...(first.page
-          ? { "data-question": first.page.questionId }
-          : { "data-owner-ask": first.ask.askId })}
-      >
-        <AskCard
-          asks={{
-            front: ask.question,
-            ...(field ? { field } : {}),
-            deck,
-            done: deckDone(deck, fields),
-            pending: isPending,
-            ready: isReady,
-            turn,
-            editWords: () => turn({ kind: "wordsBack" }),
-            takesWords: () => field?.freeText === true,
-            skips: first.page !== undefined,
-            ...(first.page
-              ? {}
-              : { recommended: first.ask.choices[first.ask.recommended]?.label }),
-            named: () => optionIn(text),
-            say: () => "held",
-            tryAgain: nothing,
-          }}
-          named={optionIn(text)}
-          corner={
-            <button
-              type="button"
-              className="ask-card-skip"
-              data-chat-ask-details=""
-              {...(first.page
-                ? { "data-question-answer": "" }
-                : { "data-owner-ask-decide": "" })}
-              onClick={details}
-            >
-              Details
-            </button>
-          }
-          gatewayAvailable
-          onEnd={focusField}
-        />
-        <div className="chat-ask-foot">
-          <AnswerStatus decision={first} />
-          {first.page ? null : (
-            <AutoPickLine sessionId={sessionId} askId={first.ask.askId} />
-          )}
+    ask: {
+      card: (
+        <div
+          ref={inComposer}
+          className="chat-ask"
+          data-chat-ask={ask.item}
+          {...(first.page
+            ? { "data-question": first.page.questionId }
+            : { "data-owner-ask": first.ask.askId })}
+        >
+          <AskCard
+            asks={{
+              front: ask.question,
+              ...(field ? { field } : {}),
+              deck,
+              done: deckDone(deck, fields),
+              pending: isPending,
+              ready: isReady,
+              turn,
+              editWords: () => turn({ kind: "wordsBack" }),
+              takesWords: () => field?.freeText === true,
+              skips: first.page !== undefined,
+              ...(first.page
+                ? {}
+                : { recommended: first.ask.choices[first.ask.recommended]?.label }),
+              named: () => optionIn(text),
+              say: () => "held",
+              tryAgain: nothing,
+            }}
+            named={optionIn(text)}
+            corner={
+              <button
+                type="button"
+                className="ask-card-skip"
+                data-chat-ask-details=""
+                {...(first.page
+                  ? { "data-question-answer": "" }
+                  : { "data-owner-ask-decide": "" })}
+                onClick={details}
+              >
+                Details
+              </button>
+            }
+            gatewayAvailable
+            onEnd={focusField}
+          />
+          <div className="chat-ask-foot">
+            {isInChat ? null : <AnswerStatus decision={first} />}
+            {first.page ? null : (
+              <AutoPickLine sessionId={sessionId} askId={first.ask.askId} />
+            )}
+          </div>
+          {folder.surface}
         </div>
-        {folder.surface}
-      </div>
-    ),
-    placeholder:
-      !canAnswer || !field
-        ? "Reply…"
-        : field.options.length === 0
-          ? "Type your answer"
-          : field.freeText
-            ? ANSWER_HINT
-            : "Type a letter, or a message",
-    onPress: () => {
-      pressedFor.current = shown
+      ),
+      placeholder:
+        !canAnswer || !field
+          ? "Reply…"
+          : field.options.length === 0
+            ? "Type your answer"
+            : field.freeText
+              ? ANSWER_HINT
+              : "Type a letter, or a message",
+      onEnter: () => turn({ kind: "enter" }),
     },
-    onEnter: () => turn({ kind: "enter" }),
+    onPress,
     say: (words, isAlone) => {
-      if (pressedFor.current !== undefined && pressedFor.current !== shown) return "held"
+      if (!isPressedFor()) return "held"
       if (isPending && !isQueued) return "held"
       const value = optionIn(words)
       if (!canAnswer || !field || !isAlone || (value === undefined && !field.freeText))

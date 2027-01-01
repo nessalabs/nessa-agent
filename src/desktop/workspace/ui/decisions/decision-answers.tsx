@@ -84,7 +84,7 @@ export const answerHoldMs = 4000
 export const failureWords: Record<Exclude<SendOutcomeWord, "sent">, string> = {
   "not-asked": "Not sent: this chat no longer asks it.",
   unconfirmed: "Message sent. Check the chat to see whether the decision was recorded.",
-  failed: "Not sent. Send again, or answer in the chat.",
+  failed: "Not sent. Send it again, or answer another way.",
   unknown: "Not known if it was sent. Check the chat before answering again.",
 }
 
@@ -141,7 +141,7 @@ function useWordsKept(
   useEffect(() => {
     const kept = written.current
     const items = new Set(listed.map((each) => each.item))
-    for (const item of items) kept.delete(item)
+    for (const item of items) if (!viewer.skips.includes(item)) kept.delete(item)
     for (const each of listed) {
       const words = writtenOn(viewer, each)
       if (!words) continue
@@ -159,10 +159,11 @@ function useWordsKept(
       const sentId = entryOf(viewer.messages, item)?.id
       const failure = entryOf(viewer.failures, item)
       const isSent =
-        viewer.answered.some((each) => each.item === item) ||
-        failure === "unconfirmed" ||
-        failure === "unknown" ||
-        selectOutbox(state, sessionId).some((row) => row.id === sentId)
+        !viewer.skips.includes(item) &&
+        (viewer.answered.some((each) => each.item === item) ||
+          failure === "unconfirmed" ||
+          failure === "unknown" ||
+          selectOutbox(state, sessionId).some((row) => row.id === sentId))
       if (!session || isSent) continue
       for (const askId of words.keys()) change({ type: "undraft", askId })
       const now = selectComposerDraft(state, sessionId)?.text ?? ""

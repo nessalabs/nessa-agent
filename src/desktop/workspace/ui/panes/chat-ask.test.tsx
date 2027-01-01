@@ -5,8 +5,10 @@ import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { desktopEventBus } from "../../../adapters/desktop-event-bus"
 import {
+  addComposerQuote,
   followWorkspace,
   loadWorkspace,
+  sendMessage,
   setComposerText,
 } from "../../adapters/store/commands"
 import { WorkspaceSourceError } from "../../application/ports"
@@ -15,8 +17,11 @@ import type { TranscriptQuestion } from "../../model/transcript"
 import type { OwnerAsk, SessionSummary } from "../../model/workspace-index"
 import { fakeSource, summary, testIndex, testStore, type FakeSource } from "../../testing"
 import { ClockProvider } from "../../../../clock"
+import { sampleMachineFolders } from "../../../folder-picker/testing"
+import { MachineFoldersContext } from "../../../folder-picker/ui/machine-folders-context"
 import { DecisionsProvider } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "../decisions/decision-answers"
+import { useChatAsk, type ChatAskBox } from "./chat-ask"
 import { Conversation } from "./conversation"
 
 class Observer {
@@ -26,6 +31,7 @@ class Observer {
 }
 
 const SETTLE_MS = 500
+const folders = sampleMachineFolders()
 
 let root: Root
 let host: HTMLDivElement
@@ -35,6 +41,7 @@ beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   Object.assign(globalThis, { ResizeObserver: Observer, IntersectionObserver: Observer })
   Element.prototype.scrollTo ??= () => {}
+  Element.prototype.scrollIntoView ??= () => {}
   Element.prototype.animate ??= (() => ({ cancel() {} })) as never
   window.matchMedia ??= ((query: string) => ({
     matches: false,
@@ -105,13 +112,15 @@ async function shown(extra: Partial<SessionSummary>, source: FakeSource = fakeSo
       root.render(
         <Provider store={store}>
           <ClockProvider now={() => 1000} elapsed={() => 1000}>
-            <DecisionsProvider source={undefined}>
-              <DecisionAnswersProvider>
-                {keys.map((key) => (
-                  <Conversation key={key} sessionId="c" onHeadingVisible={() => {}} />
-                ))}
-              </DecisionAnswersProvider>
-            </DecisionsProvider>
+            <MachineFoldersContext.Provider value={folders}>
+              <DecisionsProvider source={undefined}>
+                <DecisionAnswersProvider>
+                  {keys.map((key) => (
+                    <Conversation key={key} sessionId="c" onHeadingVisible={() => {}} />
+                  ))}
+                </DecisionAnswersProvider>
+              </DecisionsProvider>
+            </MachineFoldersContext.Provider>
           </ClockProvider>
         </Provider>,
       ),
@@ -319,4 +328,141 @@ it("[WINASK-007|test|unsent-answer-says-so] an answer that was not sent says so 
   expect(answerRow()?.hasAttribute("data-unsent")).toBe(true)
   expect(answerRow()?.textContent).toContain("Hold")
   expect(answerRow()?.querySelector(".workspace-answer + *")?.textContent).toBeTruthy()
+})
+
+it("[WINASK-003|test|ordinary-message] words with a quote, or for a question that takes none, are a message", async () => {
+  const quoted = await shown({ ask })
+  await wait(SETTLE_MS)
+  await act(async () =>
+    quoted.store.dispatch(
+      addComposerQuote({ sessionId: "c", quote: "A line", comment: "" }),
+    ),
+  )
+  await quoted.type("b")
+  await enter()
+  expect(quoted.sends()).toHaveLength(1)
+  expect(quoted.sends()[0]?.[1]).not.toHaveProperty("expectedAskId")
+  expect(answerRow()).toBeNull()
+
+  await act(async () => root.render(null))
+  const closed = {
+    ...question,
+    questions: question.questions.map((each) => ({ ...each, freeText: false })),
+  }
+  const closedCard = await shown({ questions: [closed] })
+  await wait(SETTLE_MS)
+  await closedCard.type("Something else")
+  await enter()
+  expect(closedCard.sends()[0]?.[1]).toMatchObject({ text: "Something else" })
+})
+
+it("[WINASK-003|test|sent-before-it-was-asked] a message sent before the question came does not answer it", async () => {
+  let asking: ChatAskBox | undefined
+  const Probe = () => {
+    asking = useChatAsk("c", "", () => {})
+    return null
+  }
+  const { store, source } = await shown({})
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <DecisionsProvider source={undefined}>
+          <DecisionAnswersProvider>
+            <Probe />
+          </DecisionAnswersProvider>
+        </DecisionsProvider>
+      </Provider>,
+    ),
+  )
+  asking?.onPress()
+  expect(asking?.say("b", true)).toBe("message")
+  const session = store.getState().workspace.sessions.c
+  if (!session) throw new Error("no session")
+  await act(async () =>
+    source.emit({
+      kind: "session",
+      session: { ...session, ask, revision: session.revision + 1 },
+    }),
+  )
+  await wait(SETTLE_MS)
+  expect(asking?.ask).toBeDefined()
+  expect(asking?.say("b", true)).toBe("held")
+  asking?.onPress()
+  let said: string | undefined
+  await act(async () => void (said = asking?.say("b", true)))
+  expect(said).toBe("taken")
+})
+
+it("[WINASK-003|test|words-survive-a-skip] words come back when the question was skipped, known or not", async () => {
+  const required = {
+    ...question,
+    questions: question.questions.map((each) => ({ ...each, required: true })),
+  }
+  const { source, type, text, ends } = await shown({ questions: [required] })
+  source.answerQuestion = async () => {
+    throw new WorkspaceSourceError("unavailable")
+  }
+  await wait(SETTLE_MS)
+  await type("my long words")
+  await enter()
+  await wait(SETTLE_MS)
+  await press(
+    host.querySelector<HTMLButtonElement>(
+      ".ask-card-skip:not([data-chat-ask-details])",
+    ) ?? undefined,
+  )
+  await wait()
+  await ends()
+  expect(text()).toBe("my long words")
+})
+
+const folderAsk: OwnerAsk = {
+  ...ask,
+  choices: [
+    { label: "Choose a folder", consequence: "I start there.", picks: "folder" },
+    { label: "Hold", consequence: "It waits." },
+  ],
+}
+
+it.each(["Choose", "Cancel"])(
+  "[WINASK-006|test|folder-first] sends nothing before the folder window says %s",
+  async (ending) => {
+    const { sends } = await shown({ ask: folderAsk })
+    await wait(SETTLE_MS)
+    await press(options()[0])
+    await wait(50)
+    const folder = () => document.querySelector<HTMLElement>("[data-folder-window]")
+    expect(folder()).not.toBeNull()
+    expect(sends()).toHaveLength(0)
+    const inWindow = async (selector: string, text: string) => {
+      const found = [...(folder()?.querySelectorAll<HTMLElement>(selector) ?? [])].find(
+        (each) => each.textContent === text,
+      )
+      await act(async () => {
+        found?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }))
+        found?.click()
+      })
+      await wait(50)
+    }
+    if (ending === "Choose") await inWindow('[role="option"]', "code")
+    await inWindow("button", ending)
+    expect(folder()).toBeNull()
+    expect(sends().map((call) => (call[1] as { text: string }).text)).toEqual(
+      ending === "Choose" ? ["Choose a folder. /Users/saurav/code on my computer"] : [],
+    )
+  },
+)
+
+it("[WINASK-007|test|one-card-for-the-answer] any message that answers is the card, and a second one is none", async () => {
+  const { store } = await shown({ ask })
+  for (const text of ["Hold", "And tell me when"])
+    await act(async () => {
+      await store.dispatch(sendMessage({ sessionId: "c", text, initiator: "person" }))
+    })
+  await wait()
+  expect(host.querySelectorAll("[data-answer]")).toHaveLength(1)
+  expect(answerRow()?.textContent).toContain("Hold")
+  expect(host.querySelector(".workspace-bubble")?.textContent).toContain(
+    "And tell me when",
+  )
 })

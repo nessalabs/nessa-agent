@@ -394,9 +394,19 @@ export function sendMessage({
       !previous?.some(
         (row) => row.delivery?.state === "waiting" && row.delivery.model === model,
       )
+    const asked = returnsAsk || followUpOf !== undefined ? undefined : session?.ask
+    const isAnswered = [
+      ...(previous ?? []),
+      ...(entry(state.transcripts, sessionId)?.messages ?? []),
+    ].some(
+      (row) =>
+        row.role === "user" &&
+        row.answered?.askId === asked?.askId &&
+        row.delivery?.state !== "failed",
+    )
     const answered =
-      expectedAskId !== undefined && !returnsAsk && session?.ask?.askId === expectedAskId
-        ? expectedAnswer(askedDecision(session.ask), textContent(content), [])
+      asked && !isAnswered && (expectedAskId ?? asked.askId) === asked.askId
+        ? expectedAnswer(askedDecision(asked), textContent(content), [])
         : undefined
     const message: TurnMessage = {
       ...(expectedAskId === undefined ? {} : { expectedAskId }),

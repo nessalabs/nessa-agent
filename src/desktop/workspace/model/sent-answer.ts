@@ -1,4 +1,5 @@
 import { messageAnswer, quotedMessageOf, type AnsweredAsk } from "../../../conversation"
+import { withoutTheTellingLine } from "../../secrets/model/named-text"
 import type { TurnMessage } from "./transcript"
 
 export function sentAnswer(message: TurnMessage): AnsweredAsk | undefined {
@@ -15,5 +16,5 @@ export function sentAnswer(message: TurnMessage): AnsweredAsk | undefined {
     quotedMessageOf(words.text)
   )
     return undefined
-  return messageAnswer(message.answered, words.text)
+  return messageAnswer(message.answered, withoutTheTellingLine(words.text).text)
 }

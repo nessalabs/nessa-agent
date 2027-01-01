@@ -67,7 +67,6 @@ export interface ComposerVoice {
 export interface ComposerAsk {
   readonly card: ReactNode
   readonly onEnter: () => void
-  readonly onPress: () => void
 }
 
 export function Composer({
@@ -96,6 +95,7 @@ export function Composer({
   profile,
   companions,
   ask,
+  onPress,
 }: {
   page: boolean
   onPageChange?: (page: boolean) => void
@@ -122,6 +122,7 @@ export function Composer({
   profile?: ComposerProfile
   companions?: ReactNode
   ask?: ComposerAsk
+  onPress?: () => void
 }) {
   const draft = text
   const onSend = unsendable ? undefined : offeredSend
@@ -172,7 +173,7 @@ export function Composer({
   const send = () => {
     if (empty && ask) return ask.onEnter()
     if (!onSend || empty) return
-    ask?.onPress()
+    onPress?.()
     if (profile && !profile.shown && !profile.sendsUnshown) {
       profile.onAsk(() => {
         const now = latest.current

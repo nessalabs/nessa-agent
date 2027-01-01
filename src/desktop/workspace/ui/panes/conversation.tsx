@@ -299,7 +299,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   const modelNote = modelPickerNote(modelChoice, modelControl, modelBusy, models)
   const sendHeld = useSendWaits(sessionId)
   const unsendable = useUnsendable(draft, quotes.quotes, sessionId, images.images)
-  const ask = useChatAsk(sessionId, draft?.text ?? "", onTextChange)
+  const asking = useChatAsk(sessionId, draft?.text ?? "", onTextChange)
   const secrets = useSecretStep({
     sessionId,
     draft,
@@ -308,7 +308,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
       ? undefined
       : (going) => {
           const isAlone = images.images.length + quotes.quotes.length === 0
-          if (ask && ask.say(going?.text ?? "", isAlone) !== "message") return
+          if (asking.say(going?.text ?? "", isAlone) !== "message") return
           send({
             draft: going,
             imageIds: images.images.map((image) => image.id),
@@ -341,8 +341,11 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         images={images}
         quotes={quotes}
         companions={<ComposerCompanions sessionId={sessionId} />}
-        {...(ask ? { ask } : {})}
-        placeholder={ask?.placeholder ?? (nothingSaid ? "Ask something…" : "Reply…")}
+        onPress={asking.onPress}
+        {...(asking.ask ? { ask: asking.ask } : {})}
+        placeholder={
+          asking.ask?.placeholder ?? (nothingSaid ? "Ask something…" : "Reply…")
+        }
       />
     </>
   )
