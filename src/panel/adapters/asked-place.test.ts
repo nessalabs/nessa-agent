@@ -718,12 +718,7 @@ it("[ONSCREEN-048|test|asked-once] a change of the text size is made once, befor
   expect(mac.resizeText).toHaveBeenCalledTimes(2)
 
   mac.resizeText.mockRejectedValueOnce(new Error("no room"))
-  place.wrote("turn", block("turn:4", "text 16\n", false))
-  place.wrote("turn", block("turn:4", "text 16\ntext 19"))
-
-  await vi.waitFor(() => expect(mac.resizeText).toHaveBeenCalledTimes(4))
-  mac.resizeText.mockRejectedValueOnce(new Error("no room"))
-  place.wrote("turn", block("turn:1", "text 28\n", false))
+  shown.wrote.mockRejectedValueOnce(new Error("no window"))
   place.wrote("turn", block("turn:1", "text 28\nsay There."))
   await vi.waitFor(() => expect(shown.wrote).toHaveBeenCalledTimes(3))
   expect(mac.resizeText).toHaveBeenLastCalledWith(28)

@@ -695,7 +695,7 @@ so that the owner can see later why something was clicked.
 - **ONSCREEN-045** [test]: A written choice counts once, only after its turn is over, and is the person's next message with the field of that turn.
 - **ONSCREEN-046** [test]: The words on a card have the one size the person chose, 14 points until then, and a card that shows takes a new size at once. It is kept where Nessa and Nessa Panel both read it.
 - **ONSCREEN-047** [test]: Each press on "Aa" is one size up, and after the largest it starts over. The button stays under the mouse while it is pressed again.
-- **ONSCREEN-048** [test]: Asked for larger or smaller words, the agent changes them with one written line. It counts once, and the agent hears if it failed.
+- **ONSCREEN-048** [test]: Asked for larger or smaller words, the agent changes them with one written line, one in each block. It counts once, and the agent hears if it failed.
 - **ONSCREEN-049**: The person changes how large the words on a card are on the card, in Settings, or by asking.
   Required scenarios: text-size
 

@@ -4,13 +4,15 @@ import { TEXT_SIZES, textSizeAt, textStepOf } from "../../../sketch"
 import { setting } from "../model/settings-catalogue"
 import { Row } from "./settings-controls"
 
+const saves = { last: Promise.resolve() }
+
 export function CardTextSize() {
   const [step, setStep] = useState<number | null>(null)
-  const saving = useRef<Promise<void>>(Promise.resolve())
+  const latest = useRef<object>({})
   const saved = useRef(0)
   useEffect(() => {
     let shown = true
-    readCardTextSize().then(
+    saves.last.then(readCardTextSize).then(
       (size) => {
         if (!shown || size === null) return
         saved.current = textStepOf(size)
@@ -25,13 +27,15 @@ export function CardTextSize() {
   }, [])
   if (step === null) return null
   const choose = (next: number) => {
+    const mine = {}
+    latest.current = mine
     setStep(next)
-    saving.current = saving.current
+    saves.last = saves.last
       .then(() => setCardTextSize(textSizeAt(next).size))
       .then(() => void (saved.current = next))
       .catch((error: unknown) => {
         console.warn("Settings: the size of text on cards was not saved", error)
-        setStep((now) => (now === next ? saved.current : now))
+        if (latest.current === mine) setStep(saved.current)
       })
   }
   const { name } = textSizeAt(step)

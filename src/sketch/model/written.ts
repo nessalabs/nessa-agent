@@ -144,7 +144,7 @@ function took(so: Reading, line: string): boolean {
     }
     case "text": {
       const change = textChangeIn(rest)
-      if (change === null) return false
+      if (so.textSize !== undefined || change === null) return false
       so.textSize = change
       return true
     }

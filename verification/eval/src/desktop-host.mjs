@@ -330,7 +330,10 @@ export function gatewayHost({
   let isOverCard = false
   window.__fakeHostCard = { copied: null, drawn: [], hasKeys: false }
   const cardDrawn = (card) => {
-    if (card?.number !== cardNow?.number) isOverCard = false
+    if (card?.number !== cardNow?.number) {
+      isOverCard = false
+      staysAt = null
+    }
     if (card?.face.reply?.phase !== "open") window.__fakeHostCard.hasKeys = false
     cardNow = card
     window.__fakeHostCard.drawn.push(card)

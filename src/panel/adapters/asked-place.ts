@@ -319,10 +319,12 @@ export function askedPlace(
     missed.set(chat, so)
     if (isResizing) {
       const isPictured = before?.isPictured === true
-      so.blocks.set(id, { isPictured, textSize, lines: before?.lines ?? [] })
+      const lines = before?.lines ?? []
+      so.blocks.set(id, { isPictured, textSize, lines })
       await host.resizeText(textSize).catch((error: unknown) => {
         console.warn("Ask: the size of a card's text was not changed", error)
         whys.push(WHY.same_size)
+        so.blocks.set(id, { isPictured, textSize, lines: [...lines, WHY.same_size] })
       })
     }
     const isPointing = written.point !== undefined || written.strokes.length > 0

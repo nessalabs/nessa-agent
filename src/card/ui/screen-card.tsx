@@ -125,7 +125,10 @@ function Shown({
         textSize,
         element,
         isPlaced
-          ? { width: window.innerWidth, height: window.innerHeight }
+          ? {
+              width: Math.min(window.innerWidth, screen.availWidth),
+              height: Math.min(window.innerHeight, screen.availHeight),
+            }
           : { width: screen.availWidth, height: screen.availHeight },
       )
       page.measured(number, {

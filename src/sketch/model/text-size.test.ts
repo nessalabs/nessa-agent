@@ -28,6 +28,10 @@ it("[ONSCREEN-048|test|asked-line] a change is read from one line, and nothing e
   expect(readWritten("text 1", false).skipped).toEqual([])
   for (const line of ["text", "text 12", "text 29", "text big", "text 1e1"])
     expect(readWritten(line, true)).toMatchObject({ skipped: [line] })
+  expect(readWritten("text larger\ntext 23", true)).toMatchObject({
+    textSize: "larger",
+    skipped: ["text 23"],
+  })
 })
 
 it("[ONSCREEN-048|test|told-sizes] the agent is told the sizes that count", () => {

@@ -913,7 +913,8 @@ export async function readCardTextSize(): Promise<number | null> {
   return invokeHost("card_text_size")
 }
 
-export function setCardTextSize(size: number): Promise<void> {
+export async function setCardTextSize(size: number): Promise<void> {
+  if (!inTauri) return
   return invokeHost("set_card_text_size", { size })
 }
 

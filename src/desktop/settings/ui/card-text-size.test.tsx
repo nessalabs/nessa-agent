@@ -60,3 +60,27 @@ it("[ONSCREEN-046|test|slider] shows the size by name, saves another one, and go
   expect(setCardTextSize).toHaveBeenLastCalledWith(28)
   expect(slider()?.getAttribute("aria-valuetext")).toBe("Larger")
 })
+
+it("[ONSCREEN-046|test|last-choice-stays] a choice that failed doesn't take a later one back, and a page opened again waits for it", async () => {
+  let fail = () => {}
+  let size = 14
+  readCardTextSize.mockImplementation(async () => size)
+  setCardTextSize.mockReturnValueOnce(
+    new Promise((_, reject) => (fail = () => reject(new Error("no room")))),
+  )
+  setCardTextSize.mockImplementation(async (next) => void (size = next))
+  await show()
+  for (const step of [2, 3, 2]) await move(step)
+  act(() => unmount())
+  await show()
+  expect(slider()).toBeNull()
+  await act(async () => fail())
+  expect(slider()?.getAttribute("aria-valuetext")).toBe("Large")
+
+  setCardTextSize.mockReturnValueOnce(
+    new Promise((_, reject) => (fail = () => reject(new Error("no room")))),
+  )
+  for (const step of [3, 4, 3]) await move(step)
+  await act(async () => fail())
+  expect(slider()?.getAttribute("aria-valuetext")).toBe("Larger")
+})

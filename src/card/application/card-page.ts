@@ -139,7 +139,7 @@ export function cardPage(host: CardPageHost) {
   const listeners = new Set<() => void>()
   let shown = nothing
   let hasHeard = false
-  let asked: number | null = null
+  let asked: { readonly size: number } | null = null
 
   const set = (next: Partial<CardPageShown>) => {
     shown = { ...shown, ...next }
@@ -150,7 +150,7 @@ export function cardPage(host: CardPageHost) {
   const isStill = (number: number) => shown.card?.number === number && !shown.isLeaving
 
   function draw(card: PageCard | null): void {
-    asked = null
+    if (!card || !isStill(card.number)) asked = null
     if (!card) {
       if (shown.card) set({ isLeaving: true, mouse: null })
       return
@@ -213,10 +213,16 @@ export function cardPage(host: CardPageHost) {
       void host.reply(number, words).catch(wrong("take the reply")),
     resizeText(isAtMost: boolean): void {
       if (!shown.card || shown.isLeaving) return
-      const from = asked ?? shown.card.textSize
+      const from = asked?.size ?? shown.card.textSize
       const { size } = isAtMost ? TEXT_SIZES[0] : nextTextSize(from)
-      asked = size
-      void host.resizeText(size).catch(wrong("change the size of its text"))
+      const mine = { size }
+      asked = mine
+      void host
+        .resizeText(size)
+        .catch(wrong("change the size of its text"))
+        .then(() => {
+          if (asked === mine) asked = null
+        })
     },
     copy(number: number): void {
       void host
