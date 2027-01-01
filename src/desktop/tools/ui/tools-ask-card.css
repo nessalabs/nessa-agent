@@ -1,0 +1,26 @@
+.tools-ask-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tools-ask-list > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.tools-ask-list > li > svg {
+  flex: none;
+  margin-inline: 6px;
+  color: var(--muted-foreground);
+}
+
+.tools-ask-list > li > span {
+  flex: 1;
+  min-width: 0;
+}

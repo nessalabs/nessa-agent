@@ -1,9 +1,13 @@
 import type {
   ReplyStyleChoice,
   ReplyStyles,
+  ToolWay,
+  ToolWaysInUse,
   WorktreeSettings,
 } from "@nessa/client/internal"
 import type { GatewayRegistryPort } from "../../workspace"
+import type { ToolChoices } from "../../tools/application/tool-choices"
+import { toolIds } from "../../tools/model/tools"
 import { readsFrom } from "../../workspace/model/gateway-id"
 import {
   createEnvironmentValues,
@@ -80,6 +84,26 @@ export function worktreeEnvironments(
   }
 }
 
+export type ToolValues = ToolWaysInUse & { readonly suggestions: boolean }
+
+export function toolEnvironments(choices: ToolChoices): EnvironmentSettings<ToolValues> {
+  const read = async (id: string): Promise<ToolValues> => {
+    const { effective, suggestions } = await choices.at(id).read()
+    return { ...effective, suggestions }
+  }
+  return {
+    read,
+    async change(id, { suggestions, ...ways }) {
+      for (const tool of toolIds) {
+        const way: ToolWay | undefined = ways[tool]
+        if (way !== undefined) await choices.at(id).choose(tool, way)
+      }
+      if (suggestions !== undefined) await choices.letSuggest(id, suggestions)
+      return read(id)
+    },
+  }
+}
+
 export function ownEnvironments(environments: EnvironmentList): EnvironmentList {
   return {
     list: () => environments.list().filter((each) => !each.isOrganization),
@@ -91,6 +115,7 @@ export interface EnvironmentChatSettings {
   decisions(): EnvironmentValues<EasyChoiceSettings>
   replies(): EnvironmentValues<NessaReplyStyles>
   worktrees(): EnvironmentValues<WorktreeSettings>
+  tools?(): EnvironmentValues<ToolValues>
 }
 
 export function environmentChatSettings(
@@ -100,8 +125,14 @@ export function environmentChatSettings(
     readonly replyStyle: ReplyStyleGateway
     readonly worktreeSettings: WorktreeSettingsGateway
   },
+  tools?: ToolChoices,
 ): EnvironmentChatSettings {
   return {
+    ...(tools && {
+      tools: keptOnce(() =>
+        createEnvironmentValues({ settings: toolEnvironments(tools), environments }),
+      ),
+    }),
     decisions: keptOnce(() =>
       createEnvironmentValues({
         settings: decisionEnvironments((id) => gatewaysOf(id).decisionSettings),

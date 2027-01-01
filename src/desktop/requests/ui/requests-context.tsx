@@ -6,7 +6,6 @@ import {
   useRef,
   type ReactNode,
 } from "react"
-import { useFeature } from "../../app-mode"
 import { portsThatAnswer } from "../../services/application/answering-ports"
 import { ServicesContext } from "../../services/ui/services-context"
 import { useChatLook, type Turn } from "../../ui/use-chat-look"
@@ -22,8 +21,7 @@ export function RequestsProvider({
   value: RequestsSource | undefined
   children: ReactNode
 }) {
-  const kept = useContext(ServicesContext)
-  const services = useFeature("services") ? kept : undefined
+  const services = useContext(ServicesContext)
   const requests = useMemo(
     () =>
       value &&

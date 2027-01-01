@@ -61,8 +61,8 @@ describe("the generated shape table", () => {
 
 describe("the shape checker", () => {
   it("reads types, constants and members", () => {
-    expect(fits(1, { type: ["integer"] })).toBe(true)
-    expect(fits(1.5, { type: ["integer"] })).toBe(false)
+    expect(fits(1, { type: "integer" })).toBe(true)
+    expect(fits(1.5, { type: "integer" })).toBe(false)
     expect(fits(null, { type: ["string", "null"] })).toBe(true)
     expect(fits({ a: [1] }, { const: { a: [1] } })).toBe(true)
     expect(fits("b", { enum: ["a"] })).toBe(false)
@@ -70,8 +70,8 @@ describe("the shape checker", () => {
 
   it("holds an object to its required and declared keys", () => {
     const node: ProductShapeNode = {
-      type: ["object"],
-      properties: { a: { type: ["string"] }, b: { type: ["integer"] } },
+      type: "object",
+      properties: { a: { type: "string" }, b: { type: "integer" } },
       required: ["a"],
       additionalProperties: false,
     }
@@ -84,7 +84,7 @@ describe("the shape checker", () => {
 
   it("bounds lists, strings and numbers", () => {
     const list: ProductShapeNode = {
-      items: { type: ["integer"] },
+      items: { type: "integer" },
       minItems: 1,
       maxItems: 2,
       uniqueItems: true,
@@ -101,7 +101,7 @@ describe("the shape checker", () => {
   })
 
   it("refuses text the gateway could not have written", () => {
-    expect(fits("a\ud800", { type: ["string"] })).toBe(false)
+    expect(fits("a\ud800", { type: "string" })).toBe(false)
   })
 
   it("holds a decimal pattern to the u64 range", () => {
@@ -111,8 +111,8 @@ describe("the shape checker", () => {
   })
 
   it("reads the combinators", () => {
-    const text: ProductShapeNode = { type: ["string"] }
-    const whole: ProductShapeNode = { type: ["integer"] }
+    const text: ProductShapeNode = { type: "string" }
+    const whole: ProductShapeNode = { type: "integer" }
     expect(fits(1, { anyOf: [text, whole] })).toBe(true)
     expect(fits(true, { anyOf: [text, whole] })).toBe(false)
     expect(fits(1, { oneOf: [whole, { minimum: 0 }] })).toBe(false)

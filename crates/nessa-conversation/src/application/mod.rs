@@ -319,7 +319,7 @@ pub use service::{
     REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_LOOK_TIMEOUT, SCREEN_MISSED,
     SCREEN_OFFERED_ALL, SCREEN_OFFERED_POINT, SCREEN_SHOWN, SCREEN_TOOLS, SET_CHANGE_GUIDE_TOOL,
     SET_TIMER_TOOL, SHOW_CARD_TOOL, SHOW_INVESTIGATION_TOOL, SHOW_NUMBER_TOOL, SHOW_VIEW_TOOL,
-    TYPE_TEXT_TOOL, WAITS_FOR_PERSON, WORKFLOW_SURFACE_PREFIX,
+    SUGGEST_TOOLS_TOOL, TYPE_TEXT_TOOL, WAITS_FOR_PERSON, WORKFLOW_SURFACE_PREFIX,
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, BackgroundTasksWiring, BrowserActsWiring,
@@ -338,10 +338,11 @@ pub use service::{
     ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation, ScheduleActor,
     ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
     ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest, SetupChange,
-    SharedUseWiring, StartableAgents, StepAgentStore, SubmissionMode, ThreadReport,
-    ThreadReportStore, ThreadTurn, TransferredWork, TurnStanding, UnfinishedTurnsWiring,
-    UnsettledEnable, UsageLimitSnapshot, WaitingNotice, APP_ARTIFACT_READS, MAX_APP_CALLS,
-    MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ, SHARE_READ,
+    SharedUseWiring, StartableAgents, StepAgentStore, SubmissionMode, SuggestError, ThreadReport,
+    ThreadReportStore, ThreadTurn, ToolStore, ToolsTold, TransferredWork, TurnStanding,
+    UnfinishedTurnsWiring, UnsettledEnable, UsageLimitSnapshot, WaitingNotice, APP_ARTIFACT_READS,
+    MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ,
+    SHARE_READ,
 };
 pub use service::{
     AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, TimerPressError, ViewWrite,

@@ -1,7 +1,7 @@
 import type { RequestDeadline, RpcRequester } from "../ports/session-port.js"
 import type { Connection } from "../ports/connection.js"
 import { ProductEvent } from "../generated/product.js"
-import { checkedRequests } from "./checked-requests.js"
+import { checkedRequests, type ReadAnswer } from "./checked-requests.js"
 
 export interface AppFollowTold {
   readonly ended: boolean
@@ -18,8 +18,9 @@ const isTold = (payload: unknown): payload is AppFollowTold["payload"] =>
 
 export function createAppRelayApi(
   port: RpcRequester & Pick<Connection, "onEvent">,
+  readAnswer: ReadAnswer,
 ): AppRelayApi {
-  const session = checkedRequests(port)
+  const session = checkedRequests(port, readAnswer)
   return {
     call: (method, params, deadline) => session.request(method, params, deadline),
     onFollowTold: (handler) => {

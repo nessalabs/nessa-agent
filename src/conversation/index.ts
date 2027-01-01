@@ -39,6 +39,7 @@ export {
   KEY_READY,
   waitsForKey,
   type KeyAsk,
+  type ToolsAsk,
   isPlanCall,
   NESSA_AGENT_TOOLS,
   pressOn,

@@ -96,6 +96,7 @@ import { probes as awayPlace } from "./probes/away-place.mjs"
 import { probes as ownCopies } from "./probes/own-copies.mjs"
 import { probes as placeByItself } from "./probes/place-by-itself.mjs"
 import { probes as threadPlaces } from "./probes/thread-places.mjs"
+import { probes as projectTools } from "./probes/project-tools.mjs"
 import { probes as removedCopies } from "./probes/removed-copies.mjs"
 import { probes as oldWorktrees } from "./probes/old-worktrees.mjs"
 import { probes as sharedFiles } from "./probes/shared-files.mjs"
@@ -334,6 +335,7 @@ const probes = [
   ...ownCopies,
   ...placeByItself,
   ...threadPlaces,
+  ...projectTools,
   ...removedCopies,
   ...oldWorktrees,
   ...sharedFiles,

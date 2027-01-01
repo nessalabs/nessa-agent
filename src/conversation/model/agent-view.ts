@@ -17,7 +17,11 @@ export type MessageDraft = {
   text: string
 }
 
+export type ToolName = "services" | "keys" | "database" | "api"
+
 export type KeyAsk = { name: string; service: string; why: string }
+
+export type ToolsAsk = { names: ToolName[]; why: string }
 
 export type PageFile = { name: string; version: number; digest: string; size: number }
 
@@ -41,7 +45,16 @@ export type AgentView = {
   state: "open" | "answered" | "ended"
   pressed?: string
   words?: string
-  kind: "message" | "timer" | "key" | "page" | "checks" | "figure" | "weather" | "flight"
+  kind:
+    | "message"
+    | "timer"
+    | "key"
+    | "page"
+    | "checks"
+    | "figure"
+    | "weather"
+    | "flight"
+    | "tools"
   message?: MessageDraft
   timer?: TimerFacts
   clock?: ViewClock
@@ -49,6 +62,7 @@ export type AgentView = {
   page?: PageAsk
   checks?: PullAsk
   figure?: FigureFacts
+  tools?: ToolsAsk
   weather?: Weather
   flight?: Flight
   actions?: AgentViewAction[]
@@ -147,6 +161,7 @@ const viewCalls: ReadonlySet<string> = new Set([
   "nessa-agents/show_view",
   "nessa-agents/set_timer",
   "nessa-agents/show_number",
+  "nessa-agents/suggest_tools",
   "nessa-secrets/ask_for_secret",
 ])
 

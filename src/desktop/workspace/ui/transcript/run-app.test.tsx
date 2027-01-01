@@ -9,6 +9,9 @@ import { noServers } from "../../../services/model/found-server"
 import { notRunning, troubleWords } from "../../../services/model/run-app"
 import type { Service, ServiceRefusal } from "../../../services/model/service"
 import { ServicesContext } from "../../../services/ui/services-context"
+import { sampleTools } from "../../../tools/adapters/sample-tools"
+import { toolChoices } from "../../../tools/application/tool-choices"
+import { ToolsContext } from "../../../tools/ui/tools-context"
 import {
   followWorkspace,
   loadWorkspace,
@@ -104,21 +107,26 @@ async function shown(services: readonly Service[] | null, withView = false) {
   await loading
   stopFollowing = store.dispatch(followWorkspace())
   store.dispatch(openSession({ sessionId }))
+  const tools = toolChoices(sampleTools(), () => () => {})
   const again = async () => {
     await act(async () => {
       root.render(
         <Provider store={store}>
-          <ServicesContext.Provider value={source}>
-            <Card />
-            {withView ? (
-              <ServicesView
-                source={source}
-                sessionId={sessionId}
-                at={servicesAt(selectTranscript(store.getState(), sessionId)?.companions)}
-                onQuote={() => {}}
-              />
-            ) : null}
-          </ServicesContext.Provider>
+          <ToolsContext.Provider value={tools}>
+            <ServicesContext.Provider value={source}>
+              <Card />
+              {withView ? (
+                <ServicesView
+                  source={source}
+                  sessionId={sessionId}
+                  at={servicesAt(
+                    selectTranscript(store.getState(), sessionId)?.companions,
+                  )}
+                  onQuote={() => {}}
+                />
+              ) : null}
+            </ServicesContext.Provider>
+          </ToolsContext.Provider>
         </Provider>,
       )
     })

@@ -1,6 +1,5 @@
 import { useState } from "react"
 import { FocusView } from "@nessa-ui/react/focus-view"
-import { useFeature } from "../../../app-mode"
 import type { ServicesSource } from "../../../services/application/ports"
 import { ServicesView } from "../../../services/ui/services-view"
 import { addComposerQuote } from "../../adapters/store/commands"
@@ -9,6 +8,7 @@ import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { companionNamed, type CompanionRef } from "../../model/companion"
 import { quotableEnd } from "../../../../conversation"
 import { useOwnFolderHere } from "../use-keys-here"
+import { useToolWay } from "../use-tools-here"
 import type { ViewFrame } from "./view-frame"
 
 export function ChatServices({
@@ -28,7 +28,7 @@ export function ChatServices({
     (state) =>
       companionNamed(selectTranscript(state, sessionId)?.companions, companion)?.at,
   )
-  const isOn = useFeature("services")
+  const isOn = useToolWay(sessionId, "services") !== "off"
   const isHere = useOwnFolderHere(sessionId)
   const [isFull, setIsFull] = useState(false)
   return (

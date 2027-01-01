@@ -455,6 +455,14 @@ export const nessaIcons: DesktopIconFamily = {
     </>,
   ),
 
+  tools: drawn(
+    <>
+      <rect x="4" y="4" width="5" height="5" rx="1.5" />
+      <rect x="11" y="4" width="5" height="5" rx="1.5" />
+      <rect x="4" y="11" width="5" height="5" rx="1.5" />
+      <path d="M13.5 11v5M11 13.5h5" />
+    </>,
+  ),
   preferences: drawn(
     <>
       <path d="M4 7h5.5M13.5 7H16M4 13h2.5M10.5 13H16" />

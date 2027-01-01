@@ -3077,8 +3077,17 @@ export interface SessionAgentView {
   pressed?: string
   /** For kind message: the text to show in place of the agent's, from the last press on this version of the message. Absent when none changed it. */
   words?: string
-  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure; weather carries weather; flight carries flight. */
-  kind: "message" | "timer" | "key" | "page" | "checks" | "figure" | "weather" | "flight"
+  /** What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure; weather carries weather; flight carries flight; tools carries tools. */
+  kind:
+    | "message"
+    | "timer"
+    | "key"
+    | "page"
+    | "checks"
+    | "figure"
+    | "weather"
+    | "flight"
+    | "tools"
   /** For kind message. */
   message?: SessionMessageDraft
   /** For kind timer. */
@@ -3097,6 +3106,8 @@ export interface SessionAgentView {
   weather?: SessionWeather
   /** For kind flight. */
   flight?: SessionFlight
+  /** For kind tools. */
+  tools?: SessionToolsAsk
   /** Its buttons, the main one first. Absent when it has none. */
   actions?: SessionViewAction[]
   /** What the card shows in one sentence, for a place that cannot draw it. */
@@ -4174,6 +4185,120 @@ export interface ReplyStyleEffective {
   coordinator: ReplyStyleChoice
   /** What a new thread here is told. */
   session: ReplyStyleChoice
+}
+/** A page Nessa can put beside a session. */
+export const ProjectTool = {
+  Services: "services",
+  Keys: "keys",
+  Database: "database",
+  Api: "api",
+} as const
+export type ProjectTool = (typeof ProjectTool)[keyof typeof ProjectTool]
+/** When a tool shows. helps: when Nessa finds something for it. always: also when there is nothing to show yet. off: never, and agents are not told about it. */
+export const ToolWay = { Helps: "helps", Always: "always", Off: "off" } as const
+export type ToolWay = (typeof ToolWay)[keyof typeof ToolWay]
+/** default: remove this level's choice, so the tool follows the level above. helps, always, off: keep that choice. */
+export const ToolWaySelection = {
+  Default: "default",
+  Helps: "helps",
+  Always: "always",
+  Off: "off",
+} as const
+export type ToolWaySelection = (typeof ToolWaySelection)[keyof typeof ToolWaySelection]
+/** One level's own choices, one per tool. */
+export interface ToolWayChoices {
+  /** The servers of a session, with their logs. Omitted follows the level above. */
+  services?: ToolWay
+  /** The keys a session may use. Omitted follows the level above. */
+  keys?: ToolWay
+  /** The tables of the project's databases. Omitted follows the level above. */
+  database?: ToolWay
+  /** The project's requests, to try. Omitted follows the level above. */
+  api?: ToolWay
+}
+/** The way each tool shows here. */
+export interface ToolWaysInUse {
+  /** The servers of a session, with their logs. */
+  services: ToolWay
+  /** The keys a session may use. */
+  keys: ToolWay
+  /** The tables of the project's databases. */
+  database: ToolWay
+  /** The project's requests, to try. */
+  api: ToolWay
+}
+/** open: the person can answer its card. added: they added the tools it lists. not_now: they wanted none. */
+export const ToolSuggestionState = {
+  Open: "open",
+  Added: "added",
+  NotNow: "not_now",
+} as const
+export type ToolSuggestionState =
+  (typeof ToolSuggestionState)[keyof typeof ToolSuggestionState]
+/** The one suggestion of tools an agent made for a project. */
+export interface ToolSuggestion {
+  /** The card, by the view that shows it. */
+  viewId: string
+  /** Where it stands. */
+  state: ToolSuggestionState
+  /** The tools it suggests, or the ones the person added. */
+  tools: ProjectTool[]
+}
+/** Read how the tools beside a session show: the caller's usual choices and, for a project, its own. */
+export interface ProjectToolsGetParams {
+  /** Stored project identity; omitted reads the usual way, for every project. */
+  projectId?: string
+}
+/** Save when one tool shows, for every project or for one. Recorded in the settings audit. */
+export interface ProjectToolsSetParams {
+  /** Stable action identifier the settings audit keeps. */
+  requestId: string
+  /** Stored project identity; omitted saves the usual way, for every project. */
+  projectId?: string
+  /** Which tool changes. */
+  tool: ProjectTool
+  /** The choice. */
+  way: ToolWaySelection
+}
+/** Let agents suggest tools to the caller, or not. Recorded in the settings audit. */
+export interface ProjectToolsSetSuggestionsParams {
+  /** Stable action identifier the settings audit keeps. */
+  requestId: string
+  /** Whether agents may suggest tools, once for each project. */
+  on: boolean
+}
+/** Answer the suggestion of tools that is open in a project. view_changed: it is not open any more. The agent gets no turn. Recorded in the settings audit. */
+export interface ProjectToolsAnswerSuggestionParams {
+  /** Stable action identifier the settings audit keeps. */
+  requestId: string
+  /** The project the suggestion is for. */
+  projectId: string
+  /** The card, by the view that shows it. */
+  viewId: string
+  /** The suggested tools to always show in this project; none means not now. */
+  tools: ProjectTool[]
+}
+/** How the tools beside a session show, as one read. */
+export interface ProjectTools {
+  /** The stored project read or saved; omitted for the usual way. */
+  projectId?: string
+  /** The caller's choices for every project. */
+  usual: ToolWayChoices
+  /** The project's own choices; omitted for the usual way. */
+  project?: ToolWayChoices
+  /** The way each tool shows here. */
+  effective: ToolWaysInUse
+  /** Whether agents may suggest tools to the caller. */
+  suggestions: boolean
+  /** What an agent suggested for this project; omitted when none did. */
+  suggestion?: ToolSuggestion
+}
+/** Tools an agent suggests for the project. */
+export interface SessionToolsAsk {
+  /** The suggested tools. */
+  names: ProjectTool[]
+  /** Why the agent suggests them. */
+  why: string
 }
 /** One step of a piece of work. planning: works out the steps first. plan_review: looks for gaps in the plan. work: does the task. work_review: checks the result before it's done. docs: writes down what was done. */
 export const WorkStep = {

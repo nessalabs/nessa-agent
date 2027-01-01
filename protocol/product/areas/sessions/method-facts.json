@@ -628,6 +628,26 @@
       "changes": true,
       "repeat": "once"
     },
+    "projectTools.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["project_not_found"]
+    },
+    "projectTools.set": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["project_not_found"]
+    },
+    "projectTools.setSuggestions": {
+      "changes": true,
+      "repeat": "once",
+      "errors": []
+    },
+    "projectTools.answerSuggestion": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["project_not_found", "view_changed"]
+    },
     "stepAgents.get": {
       "changes": false,
       "repeat": "safe",

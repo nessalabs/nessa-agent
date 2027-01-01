@@ -28,6 +28,8 @@ tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 nessa-databases = { path = "../nessa-databases" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }

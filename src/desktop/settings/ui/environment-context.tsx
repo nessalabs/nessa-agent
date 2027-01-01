@@ -15,7 +15,10 @@ import {
   useActiveWorkspaceController,
 } from "../../workspace"
 import { CloudSourcesOf } from "../../cloud"
-import { type NessaReplyStyles } from "../adapters/environment-settings-gateway"
+import {
+  type NessaReplyStyles,
+  type ToolValues,
+} from "../adapters/environment-settings-gateway"
 import { workspaceSeenAs } from "../application/environment-workspace"
 import {
   type EnvironmentList,
@@ -227,6 +230,10 @@ export function useDecisionValues():
 
 export function useReplyValues(): EnvironmentValuesHere<NessaReplyStyles> | undefined {
   return useEnvironmentValues(useContext(EnvironmentsContext)?.source?.chat.replies())
+}
+
+export function useToolValues(): EnvironmentValuesHere<ToolValues> | undefined {
+  return useEnvironmentValues(useContext(EnvironmentsContext)?.source?.chat.tools?.())
 }
 
 export function useWorktreeValues(): EnvironmentValuesHere<WorktreeSettings> | undefined {

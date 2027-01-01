@@ -1,4 +1,5 @@
 import {
+  Blocks,
   CircleDashed,
   CircleDollarSign,
   CornerUpRight,
@@ -255,6 +256,7 @@ export const lucideIcons: DesktopIconFamily = {
   preferences: lucide(Settings2),
   appearance: lucide(Palette),
   workspace: lucide(LayoutPanelLeft),
+  tools: lucide(Blocks),
   model: lucide(Cpu),
   connections: lucide(Plug),
   chatSettings: lucide(MessageSquareText),

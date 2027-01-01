@@ -1,5 +1,6 @@
 use super::creating::reply_styles::ReplyStyleStore;
 use super::creating::step_agents::{StartableAgents, StepAgentStore};
+use super::creating::tools::ToolStore;
 use super::moving::channels::{ChannelFolders, ChannelStore, HomeBoxes};
 use super::moving::group_owners::ChannelWorkStores;
 use super::reviewing::project_rules::DecisionHelperHook;
@@ -191,6 +192,7 @@ pub struct ConversationWiring {
     pub saved_starts: Option<Arc<dyn crate::application::SavedStarts>>,
     pub step_agents: Option<Arc<dyn StepAgentStore>>,
     pub startable_agents: Option<Arc<dyn StartableAgents>>,
+    pub tools: Option<Arc<dyn ToolStore>>,
     pub thread_reports: Option<Arc<dyn ThreadReportStore>>,
     pub project_notices: Option<Arc<dyn ProjectNoticeStore>>,
     pub background_tasks: Option<BackgroundTasksWiring>,

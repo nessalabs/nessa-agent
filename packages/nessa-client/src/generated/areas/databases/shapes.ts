@@ -16,30 +16,30 @@ export type AreaShapeName =
   | "DatabasesSetBackResult"
 export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   Database:
-    '{"type":["object"],"additionalProperties":false,"properties":{"source":{"type":["string"],"minLength":1,"maxLength":4400},"engine":{"$ref":"DatabaseEngine"},"name":{"type":["string"],"maxLength":1024},"host":{"type":["string"],"maxLength":1024},"port":{"type":["integer"],"minimum":0,"maximum":65535},"isHere":{"type":["boolean"]}},"required":["source","engine","name","isHere"]}',
+    '{"type":"object","additionalProperties":false,"properties":{"source":{"type":"string","minLength":1,"maxLength":4400},"engine":{"$ref":"DatabaseEngine"},"name":{"type":"string","maxLength":1024},"host":{"type":"string","maxLength":1024},"port":{"type":"integer","minimum":0,"maximum":65535},"isHere":{"type":"boolean"}},"required":["source","engine","name","isHere"]}',
   DatabaseCell:
-    '{"type":["object"],"additionalProperties":false,"properties":{"text":{"type":["string"],"maxLength":2000},"isCut":{"type":["boolean"]}},"required":[]}',
+    '{"type":"object","additionalProperties":false,"properties":{"text":{"type":"string","maxLength":2000},"isCut":{"type":"boolean"}},"required":[]}',
   DatabaseColumn:
-    '{"type":["object"],"additionalProperties":false,"properties":{"name":{"type":["string"],"maxLength":1024},"kind":{"type":["string"],"maxLength":1024},"isKey":{"type":["boolean"]},"pointsTo":{"$ref":"DatabaseColumnTarget"}},"required":["name","isKey"]}',
+    '{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","maxLength":1024},"kind":{"type":"string","maxLength":1024},"isKey":{"type":"boolean"},"pointsTo":{"$ref":"DatabaseColumnTarget"}},"required":["name","isKey"]}',
   DatabaseColumnTarget:
-    '{"type":["object"],"additionalProperties":false,"properties":{"schema":{"type":["string"],"maxLength":1024},"table":{"type":["string"],"maxLength":1024},"column":{"type":["string"],"maxLength":1024}},"required":["table","column"]}',
+    '{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"string","maxLength":1024},"table":{"type":"string","maxLength":1024},"column":{"type":"string","maxLength":1024}},"required":["table","column"]}',
   DatabaseCopies:
-    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":50,"items":{"$ref":"DatabaseCopy"}},"hasMore":{"type":["boolean"]}},"required":["items","hasMore"]}',
+    '{"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","maxItems":50,"items":{"$ref":"DatabaseCopy"}},"hasMore":{"type":"boolean"}},"required":["items","hasMore"]}',
   DatabaseCopy:
-    '{"type":["object"],"additionalProperties":false,"properties":{"path":{"type":["string"],"minLength":1,"maxLength":4400},"source":{"type":["string"],"minLength":1,"maxLength":4400},"name":{"type":["string"],"minLength":1,"maxLength":63},"missing":{"$ref":"DatabaseCopyMissing"},"canSetBack":{"type":["boolean"]}},"required":["path","canSetBack"]}',
+    '{"type":"object","additionalProperties":false,"properties":{"path":{"type":"string","minLength":1,"maxLength":4400},"source":{"type":"string","minLength":1,"maxLength":4400},"name":{"type":"string","minLength":1,"maxLength":63},"missing":{"$ref":"DatabaseCopyMissing"},"canSetBack":{"type":"boolean"}},"required":["path","canSetBack"]}',
   DatabaseCopyMissing:
-    '{"type":["string"],"enum":["in_use","too_large","too_slow","no_room","not_ignored","not_looked_for","address","failed","server_off","not_allowed","no_program","shared"]}',
-  DatabaseEngine: '{"type":["string"],"enum":["postgres","sqlite"]}',
+    '{"type":"string","enum":["in_use","too_large","too_slow","no_room","not_ignored","not_looked_for","address","failed","server_off","not_allowed","no_program","shared"]}',
+  DatabaseEngine: '{"type":"string","enum":["postgres","sqlite"]}',
   DatabaseTable:
-    '{"type":["object"],"additionalProperties":false,"properties":{"schema":{"type":["string"],"maxLength":1024},"name":{"type":["string"],"minLength":1,"maxLength":1024}},"required":["name"]}',
+    '{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"string","maxLength":1024},"name":{"type":"string","minLength":1,"maxLength":1024}},"required":["name"]}',
   DatabasesListResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":50,"items":{"$ref":"Database"}},"hasMore":{"type":["boolean"]},"copies":{"$ref":"DatabaseCopies"}},"required":["items","hasMore"]}',
+    '{"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","maxItems":50,"items":{"$ref":"Database"}},"hasMore":{"type":"boolean"},"copies":{"$ref":"DatabaseCopies"}},"required":["items","hasMore"]}',
   DatabasesListRowsResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"columns":{"type":["array"],"maxItems":250,"items":{"$ref":"DatabaseColumn"}},"items":{"type":["array"],"maxItems":200,"items":{"type":["array"],"maxItems":250,"items":{"$ref":"DatabaseCell"}}},"hasMore":{"type":["boolean"]},"canGoOn":{"type":["boolean"]},"sql":{"type":["string"],"maxLength":16384}},"required":["columns","items","hasMore","canGoOn","sql"]}',
+    '{"type":"object","additionalProperties":false,"properties":{"columns":{"type":"array","maxItems":250,"items":{"$ref":"DatabaseColumn"}},"items":{"type":"array","maxItems":200,"items":{"type":"array","maxItems":250,"items":{"$ref":"DatabaseCell"}}},"hasMore":{"type":"boolean"},"canGoOn":{"type":"boolean"},"sql":{"type":"string","maxLength":16384}},"required":["columns","items","hasMore","canGoOn","sql"]}',
   DatabasesListTablesResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"items":{"type":["array"],"maxItems":1000,"items":{"$ref":"DatabaseTable"}},"hasMore":{"type":["boolean"]}},"required":["items","hasMore"]}',
+    '{"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","maxItems":1000,"items":{"$ref":"DatabaseTable"}},"hasMore":{"type":"boolean"}},"required":["items","hasMore"]}',
   DatabasesSetBackResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{},"required":[]}',
+    '{"type":"object","additionalProperties":false,"properties":{},"required":[]}',
 }
 export const areaEventPayloads: Readonly<Record<string, readonly string[] | null>> = {}
 export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {

@@ -34,6 +34,7 @@ export {
   KEY_READY,
   waitsForKey,
   type KeyAsk,
+  type ToolsAsk,
   pressOn,
   newestPage,
   pressOnItsWay,

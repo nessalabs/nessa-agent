@@ -7,6 +7,7 @@ import type { AgentDescription, AgentsListDetailsResult } from "@nessa/client/in
 import compiled from "../../../../protocol/defaults/agents-described.json"
 import { learnAgents } from "../../../onboarding/model/onboarding"
 import { ClockProvider } from "../../../clock"
+import { changeFeatures } from "../../app-mode"
 import { ActiveWorkspaceProvider } from "../../workspace"
 import { testStore } from "../../workspace/testing"
 import {
@@ -342,5 +343,46 @@ describe("the environment picker", () => {
     )
     await act(async () => close()?.click())
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("the Tools page", () => {
+  const way = (tool: string) =>
+    document.querySelector(`[data-tool="${tool}"] [data-choice-trigger]`)?.textContent
+
+  it("[PROJTOOLS-008|test|simple-mode-has-none] is not there in Simple mode", async () => {
+    await open(environmentsFixture(), "agents")
+    const pages = [...document.querySelectorAll(".settings-nav-item")]
+    expect(pages.length).toBeGreaterThan(0)
+    expect(pages.some((each) => each.textContent === "Tools")).toBe(false)
+  })
+
+  it("[PROJTOOLS-008|test|the-page] has each tool's usual way in every environment, and the switch", async () => {
+    changeFeatures({ kind: "mode", mode: "advanced" })
+    try {
+      const fixture = environmentsFixture(undefined, "none")
+      await open(fixture, "tools")
+      await flush()
+      expect([way("services"), way("keys"), way("database"), way("api")]).toEqual([
+        "When it helps",
+        "When it helps",
+        "Mixed",
+        "When it helps",
+      ])
+      const suggests = () =>
+        document.querySelector<HTMLButtonElement>(
+          '[data-setting="suggest-tools"] [role="switch"]',
+        )
+      expect(suggests()?.getAttribute("aria-checked")).toBe("true")
+      await act(async () => suggests()?.click())
+      await flush()
+      expect(suggests()?.getAttribute("aria-checked")).toBe("false")
+      for (const id of ["local", "box"])
+        expect(await fixture.toolsOf[id]?.read({ gatewayId: id })).toMatchObject({
+          suggestions: false,
+        })
+    } finally {
+      changeFeatures({ kind: "mode", mode: "simple" })
+    }
   })
 })

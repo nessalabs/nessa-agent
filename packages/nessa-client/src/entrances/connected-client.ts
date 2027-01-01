@@ -90,7 +90,7 @@ export async function connectWindow(
   return Object.freeze({
     ...shared,
     docs: docEvents(managed),
-    appRelay: createAppRelayApi(managed),
+    appRelay: createAppRelayApi(managed, established.readAnswer),
     on: <K extends keyof NessaClientEvents>(event: K, handler: EventHandler<K>) =>
       managed.onEvent(event, handler as (payload: unknown) => void),
     get connectionState() {

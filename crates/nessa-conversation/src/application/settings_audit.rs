@@ -1,8 +1,9 @@
 use super::{ConversationCaller, ConversationFuture};
 use crate::domain::{
-    ChannelDefaults, ChannelId, ChannelPath, ChannelTwin, ReplyStyle, StepPick, StepPicks,
-    StyleRole,
+    ChannelDefaults, ChannelId, ChannelPath, ChannelTwin, ProjectTool, ReplyStyle, StepPick,
+    StepPicks, StyleRole, ToolWay, ToolWays,
 };
+use nessa_agent_domain::agent_execution::prompts::ViewId;
 use nessa_conversation_core::{step_agents::Step, ConversationId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,6 +33,22 @@ pub enum SettingsChange {
         steps: Vec<Step>,
         before: Box<StepPicks>,
         requested: Option<StepPick>,
+    },
+    ToolWay {
+        channel: Option<ChannelId>,
+        tool: ProjectTool,
+        before: Option<ToolWay>,
+        requested: Option<ToolWay>,
+    },
+    ToolSuggestions {
+        before: bool,
+        after: bool,
+    },
+    ToolSuggestionAnswer {
+        channel: ChannelId,
+        view: ViewId,
+        before: ToolWays,
+        added: Vec<ProjectTool>,
     },
     ChannelDefaults {
         channel: ChannelId,

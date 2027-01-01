@@ -18,6 +18,7 @@ pub const REPLY_TO_ARTIFACT_COMMENT_TOOL: &str = "reply_to_artifact_comment";
 pub const UPDATE_PLAN_TOOL: &str = nessa_session_view::plan::PLAN_TOOL;
 pub const SHOW_VIEW_TOOL: &str = nessa_session_view::agent_view::VIEW_TOOL;
 pub const SHOW_NUMBER_TOOL: &str = nessa_session_view::agent_view::FIGURE_TOOL;
+pub const SUGGEST_TOOLS_TOOL: &str = "suggest_tools";
 pub const SET_TIMER_TOOL: &str = nessa_session_view::agent_view::TIMER_TOOL;
 pub const READ_FIELD_TOOL: &str = "read_field";
 pub const TYPE_TEXT_TOOL: &str = "type_text";

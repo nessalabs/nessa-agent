@@ -729,6 +729,42 @@ const keysScreens = [
   ],
 }))
 
+async function toolsAsked(page) {
+  await advancedMode(page)
+  await appChatsTab(page)
+  await page
+    .getByText("Plan the week before the biology exam", { exact: true })
+    .first()
+    .click()
+  await page.locator(".tools-ask-list").waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function toolsAdded(page) {
+  await toolsAsked(page)
+  await page.getByRole("button", { name: "Add 2", exact: true }).click()
+  await page.locator('[data-companion-view="services"]').waitFor()
+  await page.keyboard.press("Escape")
+  await page.getByText("Services and Database added", { exact: true }).waitFor()
+  await page.waitForTimeout(400)
+}
+
+const toolsScreens = [
+  appChats("tools-asked", "few&beside=tools", toolsAsked),
+  appChats("tools-added", "few&beside=tools", toolsAdded),
+  {
+    ...appChats("tools-asked-narrow", "few&beside=tools", toolsAsked),
+    size: { width: 700, height: 760 },
+  },
+].map((screen) => ({
+  ...screen,
+  sources: [
+    "src/desktop/tools/",
+    "src/desktop/workspace/ui/transcript/tools-ask.tsx",
+    "src/desktop/workspace/adapters/in-memory/sample-app-project.ts",
+  ],
+}))
+
 async function databaseBig(page) {
   await advancedMode(page)
   await chatWithCompanions(page)
@@ -1404,6 +1440,7 @@ export {
   companionScreens,
   servicesScreens,
   keysScreens,
+  toolsScreens,
   databaseScreens,
   requestsScreens,
   simulatorScreens,

@@ -1,16 +1,16 @@
 import { useMemo } from "react"
-import { useFeature } from "../../../app-mode"
 import { keysOfChat, keysStatus, useChatKeys } from "../../../secrets"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectTranscript } from "../../adapters/store/selectors"
 import { keysView, type Companion } from "../../model/companion"
 import { viewsShown } from "../../model/transcript"
 import { useKeysHere } from "../use-keys-here"
+import { useToolWay } from "../use-tools-here"
 
 export function useKeysBeside(sessionId: string): Companion | undefined {
-  const isOn = useFeature("keys")
+  const way = useToolWay(sessionId, "keys")
   const isHere = useKeysHere(sessionId)
-  const shows = isOn && isHere
+  const shows = way !== "off" && isHere
   const { saved } = useChatKeys(shows ? sessionId : undefined)
   const messages = useWorkspaceSelector(
     (state) => selectTranscript(state, sessionId)?.messages,
@@ -18,7 +18,7 @@ export function useKeysBeside(sessionId: string): Companion | undefined {
   return useMemo(() => {
     if (!shows) return undefined
     const keys = keysOfChat(saved, viewsShown(messages ?? []))
-    if (keys.asked.length + keys.has.length === 0) return undefined
+    if (way !== "always" && keys.asked.length + keys.has.length === 0) return undefined
     const status = keysStatus(keys)
     return {
       appId: null,
@@ -26,5 +26,5 @@ export function useKeysBeside(sessionId: string): Companion | undefined {
       title: "Keys",
       ...(status ? { status } : {}),
     }
-  }, [shows, saved, messages])
+  }, [shows, way, saved, messages])
 }

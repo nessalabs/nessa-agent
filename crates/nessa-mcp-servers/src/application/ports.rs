@@ -302,6 +302,8 @@ pub trait ServerInspector: Send + Sync {
 
 pub type BuiltInFuture = Pin<Box<dyn Future<Output = BuiltInAnswer> + Send + 'static>>;
 
+pub type OfferedFuture = Pin<Box<dyn Future<Output = Vec<serde_json::Value>> + Send + 'static>>;
+
 pub struct BuiltInAnswer {
     pub result: serde_json::Value,
     pub delivered: Option<Box<dyn FnOnce() + Send>>,
@@ -320,6 +322,12 @@ pub trait BuiltInServer: Send + Sync {
     fn name(&self) -> &str;
     fn configuration(&self) -> Vec<String>;
     fn tools(&self) -> Vec<serde_json::Value>;
+    fn offered(
+        &self,
+        _session: &nessa_agent_domain::agent_execution::sessions::SessionId,
+    ) -> OfferedFuture {
+        Box::pin(std::future::ready(self.tools()))
+    }
     fn skills(&self) -> Option<&nessa_agent_domain::mcp_skills::SkillCatalog> {
         None
     }

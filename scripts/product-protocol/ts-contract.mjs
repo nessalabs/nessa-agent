@@ -307,9 +307,11 @@ ${places.map((place) => `  ...${place}ShapeSources,`).join("\n")}
 }
 
 /** One schema node of a definition in productShapeSources. */
+export type ProductShapeType = "object" | "array" | "string" | "integer" | "boolean" | "null"
+
 export type ProductShapeNode = {
   readonly $ref?: string
-  readonly type?: readonly ("object" | "array" | "string" | "integer" | "boolean" | "null")[]
+  readonly type?: ProductShapeType | readonly ProductShapeType[]
   readonly const?: unknown
   readonly enum?: readonly unknown[]
   readonly properties?: Readonly<Record<string, ProductShapeNode>>

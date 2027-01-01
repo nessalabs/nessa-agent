@@ -1,7 +1,8 @@
 use super::super::{
-    lifecycle_view, provider_approval_mode, report_opening_failure, AttachmentOwner,
-    ConversationService, LiveConversation, ModelBudget, OpeningFailure, Slot,
+    lifecycle_view, provider_approval_mode, AttachmentOwner, ConversationService, LiveConversation,
+    ModelBudget, OpeningFailure, Slot,
 };
+use super::opening_failures::report_opening_failure;
 use crate::application::background_tasks::BackgroundTarget;
 use crate::application::drive_tools::{checked_source, AdmittedPolicies, DriveToolHook};
 use crate::application::environment::{

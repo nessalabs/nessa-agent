@@ -1,6 +1,7 @@
 use super::*;
 use crate::application::ConversationCaller;
-use crate::domain::ChannelId;
+use crate::domain::{ChannelId, ToolWays};
+use nessa_agent_domain::agent_execution::prompts::ViewId;
 use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 
@@ -141,6 +142,71 @@ async fn spec_whodoes_004_recorded() {
             "requested": shown(json!("high")),
         })
     );
+}
+
+#[tokio::test]
+async fn spec_projtools_002_what_became_of_the_tools_is_told() {
+    let directory = tempfile::tempdir().unwrap();
+    let directory = directory.path().join("settings");
+    let audit = DurableSettingsAudit::new(directory.clone(), Arc::new(At(1))).unwrap();
+    let channel = ChannelId::from_random([1; 10]);
+    let view = ViewId::from_bytes([7; 16]);
+    let (services, keys) = (ProjectTool::Services, ProjectTool::Keys);
+    let changes = [
+        (
+            SettingsChange::ToolWay {
+                channel: Some(channel.clone()),
+                tool: services,
+                before: None,
+                requested: Some(ToolWay::Off),
+            },
+            json!({
+                "kind": "tool_way",
+                "target": { "channelId": channel.as_str(), "tool": "services" },
+                "transition": { "before": null, "requested": "off" },
+            }),
+        ),
+        (
+            SettingsChange::ToolSuggestions {
+                before: true,
+                after: false,
+            },
+            json!({
+                "kind": "tool_suggestions",
+                "target": null,
+                "transition": { "before": { "on": true }, "requested": { "on": false } },
+            }),
+        ),
+        (
+            SettingsChange::ToolSuggestionAnswer {
+                channel: channel.clone(),
+                view,
+                before: ToolWays::default().with(keys, Some(ToolWay::Helps)),
+                added: vec![services, keys],
+            },
+            json!({
+                "kind": "tool_suggestion_answer",
+                "target": { "channelId": channel.as_str(), "viewId": view.to_string() },
+                "transition": {
+                    "before": { "services": null, "keys": "helps" },
+                    "requested": { "always": ["services", "keys"] },
+                },
+            }),
+        ),
+    ];
+    for (number, (change, told)) in changes.into_iter().enumerate() {
+        let record = SettingsAuditRecord {
+            operation_id: format!("tools-{number}"),
+            caller: caller(),
+            change,
+            outcome: SettingsOutcome::Requested,
+        };
+        audit.record(record).await.unwrap();
+        let kept = read(&directory, &format!("settings-tools-{number}-requested"));
+        for part in ["kind", "target", "transition"] {
+            assert_eq!(kept[part], told[part], "{part}");
+        }
+    }
 }
 
 #[tokio::test]

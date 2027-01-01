@@ -8657,9 +8657,10 @@
             "checks",
             "figure",
             "weather",
-            "flight"
+            "flight",
+            "tools"
           ],
-          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure; weather carries weather; flight carries flight."
+          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure; weather carries weather; flight carries flight; tools carries tools."
         },
         "message": {
           "$ref": "#/$defs/SessionMessageDraft",
@@ -8696,6 +8697,10 @@
         "flight": {
           "$ref": "#/$defs/SessionFlight",
           "description": "For kind flight."
+        },
+        "tools": {
+          "$ref": "#/$defs/SessionToolsAsk",
+          "description": "For kind tools."
         },
         "actions": {
           "type": "array",
@@ -11782,6 +11787,264 @@
         }
       },
       "description": "The style each role's new sessions start with."
+    },
+    "ProjectTool": {
+      "type": "string",
+      "enum": ["services", "keys", "database", "api"],
+      "description": "A page Nessa can put beside a session."
+    },
+    "ToolWay": {
+      "type": "string",
+      "enum": ["helps", "always", "off"],
+      "description": "When a tool shows. helps: when Nessa finds something for it. always: also when there is nothing to show yet. off: never, and agents are not told about it."
+    },
+    "ToolWaySelection": {
+      "type": "string",
+      "enum": ["default", "helps", "always", "off"],
+      "description": "default: remove this level's choice, so the tool follows the level above. helps, always, off: keep that choice."
+    },
+    "ToolWayChoices": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "services": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The servers of a session, with their logs. Omitted follows the level above."
+        },
+        "keys": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The keys a session may use. Omitted follows the level above."
+        },
+        "database": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The tables of the project's databases. Omitted follows the level above."
+        },
+        "api": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The project's requests, to try. Omitted follows the level above."
+        }
+      },
+      "description": "One level's own choices, one per tool."
+    },
+    "ToolWaysInUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["services", "keys", "database", "api"],
+      "properties": {
+        "services": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The servers of a session, with their logs."
+        },
+        "keys": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The keys a session may use."
+        },
+        "database": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The tables of the project's databases."
+        },
+        "api": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The project's requests, to try."
+        }
+      },
+      "description": "The way each tool shows here."
+    },
+    "ToolSuggestionState": {
+      "type": "string",
+      "enum": ["open", "added", "not_now"],
+      "description": "open: the person can answer its card. added: they added the tools it lists. not_now: they wanted none."
+    },
+    "ToolSuggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["viewId", "state", "tools"],
+      "properties": {
+        "viewId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The card, by the view that shows it."
+        },
+        "state": {
+          "$ref": "#/$defs/ToolSuggestionState",
+          "description": "Where it stands."
+        },
+        "tools": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/ProjectTool"
+          },
+          "description": "The tools it suggests, or the ones the person added."
+        }
+      },
+      "description": "The one suggestion of tools an agent made for a project."
+    },
+    "ProjectToolsGetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "x-refuses-null": true,
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stored project identity; omitted reads the usual way, for every project."
+        }
+      },
+      "description": "Read how the tools beside a session show: the caller's usual choices and, for a project, its own."
+    },
+    "ProjectToolsSetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "tool", "way"],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier the settings audit keeps."
+        },
+        "projectId": {
+          "type": "string",
+          "x-refuses-null": true,
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stored project identity; omitted saves the usual way, for every project."
+        },
+        "tool": {
+          "$ref": "#/$defs/ProjectTool",
+          "description": "Which tool changes."
+        },
+        "way": {
+          "$ref": "#/$defs/ToolWaySelection",
+          "description": "The choice."
+        }
+      },
+      "description": "Save when one tool shows, for every project or for one. Recorded in the settings audit."
+    },
+    "ProjectToolsSetSuggestionsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "on"],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier the settings audit keeps."
+        },
+        "on": {
+          "type": "boolean",
+          "description": "Whether agents may suggest tools, once for each project."
+        }
+      },
+      "description": "Let agents suggest tools to the caller, or not. Recorded in the settings audit."
+    },
+    "ProjectToolsAnswerSuggestionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "projectId", "viewId", "tools"],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier the settings audit keeps."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The project the suggestion is for."
+        },
+        "viewId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The card, by the view that shows it."
+        },
+        "tools": {
+          "type": "array",
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/ProjectTool"
+          },
+          "description": "The suggested tools to always show in this project; none means not now."
+        }
+      },
+      "description": "Answer the suggestion of tools that is open in a project. view_changed: it is not open any more. The agent gets no turn. Recorded in the settings audit."
+    },
+    "ProjectTools": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["usual", "effective", "suggestions"],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The stored project read or saved; omitted for the usual way."
+        },
+        "usual": {
+          "$ref": "#/$defs/ToolWayChoices",
+          "description": "The caller's choices for every project."
+        },
+        "project": {
+          "$ref": "#/$defs/ToolWayChoices",
+          "description": "The project's own choices; omitted for the usual way."
+        },
+        "effective": {
+          "$ref": "#/$defs/ToolWaysInUse",
+          "description": "The way each tool shows here."
+        },
+        "suggestions": {
+          "type": "boolean",
+          "description": "Whether agents may suggest tools to the caller."
+        },
+        "suggestion": {
+          "$ref": "#/$defs/ToolSuggestion",
+          "description": "What an agent suggested for this project; omitted when none did."
+        }
+      },
+      "description": "How the tools beside a session show, as one read."
+    },
+    "SessionToolsAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["names", "why"],
+      "properties": {
+        "names": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/ProjectTool"
+          },
+          "description": "The suggested tools."
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "Why the agent suggests them."
+        }
+      },
+      "description": "Tools an agent suggests for the project."
     },
     "WorkStep": {
       "type": "string",

@@ -195,7 +195,7 @@ export function answerShapes(
         const list = Array.isArray(value) ? value : [value]
         if (list.length === 0 || list.some((type) => !types.has(type)))
           refuse(where, `unsupported type ${JSON.stringify(value)}`)
-        kept[key] = list
+        kept[key] = list.length === 1 ? list[0] : list
       } else if (key === "additionalProperties") {
         if (value !== false) refuse(where, "additionalProperties must be false")
         kept[key] = value

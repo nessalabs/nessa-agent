@@ -3,7 +3,7 @@ use crate::application::{
     ConversationError, ConversationFuture, HomeAt, SettingsAudit, SettingsAuditRecord,
     SettingsChange, SettingsOutcome,
 };
-use crate::domain::{ReplyStyle, StepPick};
+use crate::domain::{ProjectTool, ReplyStyle, StepPick, ToolWay};
 use nessa_auth_ports::application::ports::Clock;
 use nessa_local_storage::create_directory;
 use nessa_telemetry::Fact;
@@ -109,6 +109,46 @@ pub fn stored(record: &SettingsAuditRecord) -> Value {
                 "requested": pick(requested.as_ref()),
             }),
         ),
+        SettingsChange::ToolWay {
+            channel,
+            tool,
+            before,
+            requested,
+        } => (
+            "tool_way",
+            json!({
+                "channelId": channel.as_ref().map(|channel| channel.as_str()),
+                "tool": tool.as_str(),
+            }),
+            json!({
+                "before": before.map(ToolWay::as_str),
+                "requested": requested.map(ToolWay::as_str),
+            }),
+        ),
+        SettingsChange::ToolSuggestions { before, after } => (
+            "tool_suggestions",
+            Value::Null,
+            json!({ "before": { "on": before }, "requested": { "on": after } }),
+        ),
+        SettingsChange::ToolSuggestionAnswer {
+            channel,
+            view,
+            before,
+            added,
+        } => {
+            let now = |tool: &ProjectTool| before.get(*tool).map(ToolWay::as_str);
+            (
+                "tool_suggestion_answer",
+                json!({ "channelId": channel.as_str(), "viewId": view.to_string() }),
+                json!({
+                    "before": added
+                        .iter()
+                        .map(|tool| (tool.as_str().to_owned(), json!(now(tool))))
+                        .collect::<serde_json::Map<_, _>>(),
+                    "requested": { "always": added.iter().map(|tool| tool.as_str()).collect::<Vec<_>>() },
+                }),
+            )
+        }
         SettingsChange::ReplyStyle {
             channel,
             role,
@@ -195,6 +235,11 @@ fn fact(record: &SettingsAuditRecord) -> Fact {
         SettingsChange::ChannelDefaults { channel, .. } => ("channel_defaults", Some(channel)),
         SettingsChange::StepAgents { channel, .. } => ("step_agents", Some(channel)),
         SettingsChange::ReplyStyle { channel, .. } => ("reply_style", channel.as_ref()),
+        SettingsChange::ToolWay { channel, .. } => ("tool_way", channel.as_ref()),
+        SettingsChange::ToolSuggestions { .. } => ("tool_suggestions", None),
+        SettingsChange::ToolSuggestionAnswer { channel, .. } => {
+            ("tool_suggestion_answer", Some(channel))
+        }
         SettingsChange::ChannelMade { channel, .. } => ("channel_made", Some(channel)),
         SettingsChange::ChannelFolderCopied { channel } => ("channel_folder_copied", Some(channel)),
         SettingsChange::ChannelHome { channel, .. } => ("channel_home", Some(channel)),

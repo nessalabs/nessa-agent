@@ -843,7 +843,8 @@ const teamsPreview = alonePreview
 if (
   showPeoplePreview ||
   view === "terminal-overflow" ||
-  view === "environments-worktrees"
+  view === "environments-worktrees" ||
+  view === "environments-tools"
 ) {
   changeFeatures({ kind: "mode", mode: "advanced" })
 }
@@ -859,6 +860,10 @@ const workspacesFixture =
       )
     : undefined
 if (view === "people") workspacesFixture?.workspace.switchWorkspace("org:acme")
+const environmentsTab: ReadonlyMap<string, "accounts" | "tools"> = new Map([
+  ["environments-accounts", "accounts"],
+  ["environments-tools", "tools"],
+])
 const environments = view?.startsWith("environments")
   ? environmentsFixture(() => ({ nessaCloud: nessaCloudFixture }))
   : undefined
@@ -1058,10 +1063,9 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                                           definitionsPreview
                                                             ? "definitions"
                                                             : environments
-                                                              ? view ===
-                                                                "environments-accounts"
-                                                                ? "accounts"
-                                                                : "decisions"
+                                                              ? (environmentsTab.get(
+                                                                  view ?? "",
+                                                                ) ?? "decisions")
                                                               : decisionsPreview
                                                                 ? "decisions"
                                                                 : alonePreview
