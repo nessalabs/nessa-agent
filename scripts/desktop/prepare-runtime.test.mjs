@@ -359,7 +359,7 @@ test("invalid cargo metadata leaves no stale published manifest", (t) => {
           assert.fail("finalization ran with invalid cargo metadata")
         },
       }),
-    /did not report its target directory/,
+    /did not report a target directory/,
   )
   assert.throws(() => readFileSync(join(out, "manifest.json")), /ENOENT/)
 })

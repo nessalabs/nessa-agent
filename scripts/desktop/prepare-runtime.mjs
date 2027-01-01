@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { dirname, join } from "node:path"
+import { cargoTargetDirectory } from "../cargo-target.mjs"
 
 import { materializeBinLinks } from "./materialize-bin-links.mjs"
 import { precompressAssetsSync } from "./precompress-web.mjs"
@@ -146,22 +147,14 @@ export function assembleDesktopRuntime({
     ],
     { cwd: root, env: environment, stdio: "inherit" },
   )
-  const metadata = JSON.parse(
-    run("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
-      cwd: root,
-      encoding: "utf8",
-      env: environment,
-    }),
-  )
-  if (typeof metadata.target_directory !== "string")
-    throw new Error("cargo metadata did not report its target directory")
+  const targetDirectory = cargoTargetDirectory(root, { environment, run })
   const produced = [
     executables.gateway,
     executables.mcp,
     ...(terminalHelper ? [terminalHelper] : []),
   ]
   for (const name of produced) {
-    if (!existsSync(join(metadata.target_directory, profile.directory, name)))
+    if (!existsSync(join(targetDirectory, profile.directory, name)))
       throw new Error(`cargo did not produce the desktop runtime executable: ${name}`)
   }
 
@@ -169,7 +162,7 @@ export function assembleDesktopRuntime({
   const stage = mkdtempSync(join(dirname(out), ".runtime-prepare-"))
   try {
     for (const name of produced)
-      cpSync(join(metadata.target_directory, profile.directory, name), join(stage, name))
+      cpSync(join(targetDirectory, profile.directory, name), join(stage, name))
 
     const nodeVersion = prepareNode({ executable: executables.node, out: stage })
     if (typeof nodeVersion !== "string" || nodeVersion.length === 0)
