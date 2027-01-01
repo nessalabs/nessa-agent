@@ -1,0 +1,78 @@
+import assert from "node:assert/strict"
+import { startPreviewServer } from "../enterprise/preview-server.ts"
+import type { CheckContext } from "../src/index.ts"
+import { waitFor } from "../src/index.ts"
+import { screens } from "./coherence-helpers/coherence-screens.mjs"
+import { keys } from "./coherence-helpers/shared.mjs"
+import { motionSettled } from "./pages/motion.ts"
+import type { Engine } from "./sample-window.ts"
+
+const STEP_MS = 30_000
+
+export async function settingsWorkOverPopup(
+  engine: Engine,
+  { people, abort }: Pick<CheckContext, "people" | "abort">,
+) {
+  const screen = screens.find(({ name }) => name === "app-with-chats-companion-button")
+  assert.ok(screen?.open, "the chat pop-up screen is listed")
+  const preview = await startPreviewServer(abort)
+  try {
+    const window = await people.owner.window(engine)
+    const browser = window.page.context().browser()
+    assert.ok(browser, "browser handle available")
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 600 },
+      reducedMotion: "reduce",
+    })
+    try {
+      const page = await context.newPage()
+      page.setDefaultTimeout(STEP_MS)
+      await page.goto(`${preview.url}${screen.page}`)
+      await page.locator(screen.ready).first().waitFor()
+      await screen.open(page)
+      const popup = page.locator(".project-peek")
+      const settings = page.locator(".settings")
+      await popup.waitFor()
+
+      await page.keyboard.press(keys.settings)
+      await settings.waitFor()
+      await motionSettled(page, abort, "Settings to arrive")
+      const scroller = page.locator(".settings-scroll")
+      const over = await scroller.boundingBox()
+      assert.ok(over, "the Settings page is drawn")
+      await page.mouse.move(over.x + over.width / 2, over.y + over.height / 2)
+      await page.mouse.wheel(0, 150)
+      await waitFor(
+        () => scroller.evaluate((element) => element.scrollTop),
+        (top) => top > 0,
+        AbortSignal.any([abort, AbortSignal.timeout(STEP_MS)]),
+        "Settings to scroll before anything in it is pressed",
+      )
+
+      const category = page.locator(".settings-nav-item", { hasText: "Workspace" })
+      const at = await category.boundingBox()
+      assert.ok(at, "the Workspace category is drawn")
+      await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
+      await page.locator(".settings h1", { hasText: "Workspace" }).waitFor()
+      assert.equal(await popup.count(), 1, "pressing in Settings leaves the pop-up open")
+
+      await page.keyboard.press("Escape")
+      await page.keyboard.press(keys.settings)
+      await settings.waitFor({ state: "detached" })
+      assert.equal(await popup.count(), 1, "the pop-up is still there after Settings")
+      await waitFor(
+        () => popup.evaluate((element) => element.contains(document.activeElement)),
+        (within) => within,
+        AbortSignal.any([abort, AbortSignal.timeout(STEP_MS)]),
+        "the keyboard to be back in the pop-up",
+      )
+
+      await page.keyboard.press("Escape")
+      await popup.waitFor({ state: "detached" })
+    } finally {
+      await context.close()
+    }
+  } finally {
+    await preview.close()
+  }
+}

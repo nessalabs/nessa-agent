@@ -40,6 +40,7 @@ import {
   SettingsPageChosen,
   settingsHeadingId,
 } from "./settings-controls"
+import { OverOpenDialog } from "./over-open-dialog"
 import { EnvironmentScope, EnvironmentTarget } from "./environment-context"
 import { EnvironmentPicker } from "./environment-picker"
 import { SettingsMasthead } from "./settings-masthead"
@@ -169,7 +170,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
         .map((match) => ({ match, index: displayedIndex++ })),
     }))
     .filter((group) => group.items.length > 0)
-  return (
+  const page = (
     <PortalContainerProvider container={layers}>
       <div
         ref={rootRef}
@@ -428,6 +429,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
       </div>
     </PortalContainerProvider>
   )
+  return <OverOpenDialog focus={rootRef}>{page}</OverOpenDialog>
 }
 
 const tabButtonId = (tab: SettingsTabId) => `settings-tab-${tab}`
