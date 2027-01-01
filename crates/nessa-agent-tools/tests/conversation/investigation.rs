@@ -212,6 +212,10 @@ async fn spec_investigate_003_evidence_outlives_its_file() {
     room.update(said()).await;
     assert_eq!(room.kept().await["claims"], moved["claims"]);
 
+    fs::write(&log, b"").unwrap();
+    room.update(said()).await;
+    assert_eq!(room.kept().await["claims"], moved["claims"]);
+
     fs::remove_file(&log).unwrap();
     let told = room.update(both).await;
     assert!(structured(&told)["version"].is_u64(), "{told}");
@@ -332,7 +336,7 @@ async fn spec_investigate_004_a_published_file_is_plain_data() {
     let id = start(&mut tools, "Real one").await;
     let same = json!({"path": name, "name": "Real one.investigation.json"});
     let told = tools.call("publish_file", same).await;
-    assert_eq!(refused(&told), "replace_required", "{told}");
+    assert_eq!(refused(&told), "name_of_investigation", "{told}");
     let over = json!({"path": name, "artifactId": id, "baseVersion": 1, "replace": true});
     let told = tools.call("publish_file", over).await;
     let kinds: Vec<_> = linked(&fixture)

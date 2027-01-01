@@ -57,6 +57,11 @@ fn spec_investigate_001_every_rule_is_refused_by_name() {
             "claims.a.becauseOf.b",
         ),
         (
+            json!({"claims": [claim("a", &["b", "b"]), claim("b", &[])]}),
+            "claim_twice",
+            "claims.a.becauseOf.b",
+        ),
+        (
             json!({"claims": [claim("a", &["a"])]}),
             "claim_causes_itself",
             "claims.a.becauseOf",
@@ -248,6 +253,17 @@ fn spec_investigate_003_what_was_tried_goes_with_what_was_said() {
         "tried": {"say": "It passes now.", "held": true},
     }));
     assert_eq!(looked(&given_again), (true, false));
+    let mut same: Value = serde_json::to_value(&before.claims[0]).unwrap();
+    same["evidence"] = json!([{"kind": "said", "text": "I think so"}]);
+    assert_eq!(looked(&after(json!({"claims": [same]}))), (false, false));
+    let trying = started()
+        .with(
+            given(json!({"tried": {"say": "It still fails.", "held": false}})),
+            None,
+        )
+        .and_then(|trying| trying.with(given(json!({"now": "the code"})), None))
+        .unwrap();
+    assert_eq!(looked(&trying), (true, false));
     let improved = after(json!({"improve": [], "ideas": []}));
     assert_eq!(looked(&improved), (true, true));
 }

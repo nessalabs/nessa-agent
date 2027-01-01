@@ -106,6 +106,7 @@ import { appWriterNote } from "../../model/artifact-writer"
 import { HtmlPage } from "./html-page"
 import { DashboardArtifact } from "./dashboard/dashboard-artifact"
 import { InvestigationArtifact } from "./investigation/investigation-artifact"
+import { isStillLooking } from "../../model/investigation/wording"
 import { useAskInChat } from "./investigation/use-ask-in-chat"
 import {
   useArtifact,
@@ -276,10 +277,12 @@ export function ArtifactDocument({
   )
   const askInChat = useAskInChat(sessionId)
   const { sessionId: madeIn } = key
-  const isRunning = useWorkspaceSelector((state) => {
-    const session = madeIn ? selectSession(state, madeIn) : undefined
-    return session !== undefined && session.status !== "idle"
-  })
+  const isRunning = useWorkspaceSelector((state) =>
+    isStillLooking(
+      madeIn ? selectSession(state, madeIn) : undefined,
+      heldVersion?.recordedAt,
+    ),
+  )
   const chatTitle = useWorkspaceSelector(
     (state) => (madeIn ? selectSession(state, madeIn) : undefined)?.title,
   )

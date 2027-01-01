@@ -266,6 +266,7 @@ impl ChatArtifacts {
                 let read = self.read_folder_file(source, &path, MAX_DOCUMENT_BYTES);
                 let bytes = match read.await {
                     Ok(bytes) => bytes,
+                    Err(PublishFileError::Folder(FolderFileRefusal::Empty)) => Vec::new(),
                     Err(error) => {
                         let gone = is_gone(&error);
                         let lost = places

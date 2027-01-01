@@ -460,6 +460,18 @@ impl Investigation {
             .collect()
     }
 
+    fn rests_on(&self) -> HashSet<(String, EvidenceKind, String, String)> {
+        self.claims
+            .iter()
+            .flat_map(|claim| {
+                claim.evidence.iter().filter_map(|one| {
+                    let path = one.path.clone()?;
+                    Some((claim.id.clone(), one.kind, one.text.clone(), path))
+                })
+            })
+            .collect()
+    }
+
     fn known(&self) -> Known {
         self.evidence()
             .filter_map(|(_, evidence)| {
@@ -541,7 +553,8 @@ impl Investigation {
             }
         }
         let answers = self.state.standing().answers();
-        if new_answer || (!answers && self.answer.is_some()) {
+        let answer_changed = new_answer || (!answers && self.answer.is_some());
+        if answer_changed {
             self.answer = None;
             self.summary = None;
             self.next = None;
@@ -559,6 +572,7 @@ impl Investigation {
         self.history = given.history.or(self.history);
         self.next = given.next.or(self.next);
         let said = self.said();
+        let rested_on = self.rests_on();
         for id in given.drop_claims.unwrap_or_default() {
             let before = self.claims.len();
             self.claims.retain(|claim| claim.id != id);
@@ -584,7 +598,8 @@ impl Investigation {
                 None => self.claims.push(claim),
             }
         }
-        if new_answer || !answers || said != self.said() {
+        let claims_changed = said != self.said() || !rested_on.is_subset(&self.rests_on());
+        if answer_changed || claims_changed {
             self.tried = None;
             self.second_look = None;
         }

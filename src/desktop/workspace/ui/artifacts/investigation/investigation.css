@@ -175,6 +175,11 @@
   padding-inline-start: 26px;
 }
 
+.investigation-chain + .investigation-chain,
+.investigation-chain + .investigation-apart {
+  margin-top: 24px;
+}
+
 .investigation-dot {
   position: absolute;
   z-index: 1;

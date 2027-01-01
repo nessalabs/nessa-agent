@@ -214,9 +214,48 @@ function moveAlong(event: KeyboardEvent<HTMLElement>) {
   const next = cells[cells.indexOf(event.target) + step]
   if (!(next instanceof HTMLElement)) return
   event.preventDefault()
-  event.target.tabIndex = -1
-  next.tabIndex = 0
   next.focus()
+}
+
+function HistoryRow({ name, cells }: History["rows"][number]) {
+  const { onOpenLink } = useContext(LinesContext)
+  const [reached, setReached] = useState<number>()
+  const stop = Math.min(reached ?? cells.length - 1, cells.length - 1)
+  return (
+    <div className="investigation-row">
+      <span className="investigation-row-name">{name}</span>
+      <div
+        className="investigation-cells"
+        role="group"
+        aria-label={name}
+        onKeyDown={moveAlong}
+      >
+        {cells.map(({ went, label, url }, index) => {
+          const shared = {
+            className: "investigation-cell",
+            "data-went": went,
+            "aria-label": `${wentWords[went]}. ${label}`,
+            tabIndex: index === stop ? 0 : -1,
+            onFocus: () => setReached(index),
+            ...tooltip(label, { side: "above" }),
+          }
+          return url ? (
+            <a
+              key={index}
+              {...shared}
+              href={url}
+              onClick={(event) => {
+                event.preventDefault()
+                onOpenLink(url)
+              }}
+            />
+          ) : (
+            <span key={index} {...shared} role="img" />
+          )
+        })}
+      </div>
+    </div>
+  )
 }
 
 function HistoryPicture({
@@ -226,43 +265,11 @@ function HistoryPicture({
   history: History
   investigation: Investigation
 }) {
-  const { onOpenLink } = useContext(LinesContext)
   return (
     <figure className="investigation-history" data-investigation-history="">
       <figcaption>{history.title}</figcaption>
       {history.rows.map((row, at) => (
-        <div key={at} className="investigation-row">
-          <span className="investigation-row-name">{row.name}</span>
-          <div
-            className="investigation-cells"
-            role="group"
-            aria-label={row.name}
-            onKeyDown={moveAlong}
-          >
-            {row.cells.map(({ went, label, url }, index) => {
-              const shared = {
-                className: "investigation-cell",
-                "data-went": went,
-                "aria-label": `${wentWords[went]}. ${label}`,
-                tabIndex: index === row.cells.length - 1 ? 0 : -1,
-                ...tooltip(label, { side: "above" }),
-              }
-              return url ? (
-                <a
-                  key={index}
-                  {...shared}
-                  href={url}
-                  onClick={(event) => {
-                    event.preventDefault()
-                    onOpenLink(url)
-                  }}
-                />
-              ) : (
-                <span key={index} {...shared} role="img" />
-              )
-            })}
-          </div>
-        </div>
+        <HistoryRow key={at} {...row} />
       ))}
       <div className="investigation-key">
         {wentIn(investigation).map((went) => (

@@ -227,18 +227,19 @@ mod tests {
 
     #[test]
     fn spec_investigate_004_an_app_cannot_save_one() {
-        let save = |media_type: &str| {
+        let save = |name: &str, media_type: &str| {
             AppArtifactSave {
                 app: ExtensionAppId::new("app").unwrap(),
                 person: PrincipalId::new("person").unwrap(),
-                name: format!("Why{INVESTIGATION_SUFFIX}"),
+                name: name.to_owned(),
                 media_type: media_type.to_owned(),
                 content: b"{}".to_vec(),
             }
             .checked()
             .is_ok()
         };
-        assert!(save("text/plain"));
-        assert!(!save(INVESTIGATION_MEDIA_TYPE));
+        assert!(save("Why.txt", "text/plain"));
+        assert!(!save("Why.txt", INVESTIGATION_MEDIA_TYPE));
+        assert!(!save(&format!("Why{INVESTIGATION_SUFFIX}"), "text/plain"));
     }
 }

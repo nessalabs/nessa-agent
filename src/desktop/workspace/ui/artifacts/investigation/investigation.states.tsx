@@ -85,6 +85,27 @@ const likely: Investigation = {
   ),
 }
 
+const several: Investigation = {
+  ...likely,
+  state: "several",
+  claims: [
+    ...likely.claims,
+    {
+      id: "slow",
+      say: "The checks also take twice as long.",
+      becauseOf: ["retries", "never-given"],
+      tie: "guess",
+      evidence: [{ kind: "said", text: "12 minutes before, 25 after." }],
+    },
+    {
+      id: "retries",
+      say: "Each check is tried twice.",
+      becauseOf: [],
+      evidence: [{ kind: "said", text: "Read in the settings of the checks." }],
+    },
+  ],
+}
+
 const notFound: Investigation = {
   ...looking,
   state: "not_found",
@@ -145,6 +166,7 @@ export const Started = view(started, [], true)
 export const Looking = view(looking, [], true)
 export const LeftUnfinished = view(looking)
 export const Likely = view(likely, ["claim refused"])
+export const SeveralCauses = view(several, ["claim refused", "claim refused more"])
 export const NotFound = view(notFound, ["idea A change made one field required"])
 
 export const Unreadable: State = {

@@ -7,6 +7,7 @@ import type {
   Unseen,
   Went,
 } from "./investigation"
+import type { SessionSummary } from "../workspace-index"
 
 export interface ChainLine {
   readonly claim: Claim
@@ -95,6 +96,17 @@ export function stateWords(
   return since ? `${said}. Happening since ${since}` : said
 }
 
+const clockSlackMs = 1_000
+
+export function isStillLooking(
+  session: Pick<SessionSummary, "running" | "runningSince"> | undefined,
+  recordedAt: number | undefined,
+): boolean {
+  if (!session?.running) return false
+  if (session.runningSince === undefined || recordedAt === undefined) return true
+  return recordedAt >= session.runningSince - clockSlackMs
+}
+
 export function nowWords({ now }: Investigation, isRunning: boolean): string {
   if (!now) return ""
   return isRunning ? `Now: ${now}` : `Last looked at: ${now}`
@@ -160,7 +172,7 @@ export function correctionOf(
 }
 
 export function secondLookWords({ secondLook }: Investigation): string {
-  if (!secondLook) return "No second agent has tried to prove this wrong."
+  if (!secondLook) return "No second agent has checked what it says now."
   const { corrections } = secondLook
   return corrections.length === 0
     ? "The agent says a second agent tried to prove this wrong, and could not"

@@ -135,6 +135,9 @@ impl Investigation {
                 let place = places
                     .get(cause.as_str())
                     .ok_or_else(|| broken("unknown_claim", format!("{at}.becauseOf.{cause}")))?;
+                if because.contains(place) {
+                    return Err(broken("claim_twice", format!("{at}.becauseOf.{cause}")));
+                }
                 because.push(*place);
             }
             causes.push(because);

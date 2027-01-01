@@ -59,6 +59,7 @@ pub enum PublishFileError {
     NotFound,
     Stale,
     ReplaceRequired,
+    NameOfInvestigation,
     NotADocument,
     Quota,
     Unavailable,
@@ -83,6 +84,7 @@ impl PublishFileError {
             Self::NotFound => "artifact_not_found",
             Self::Stale => "stale_version",
             Self::ReplaceRequired => "replace_required",
+            Self::NameOfInvestigation => "name_of_investigation",
             Self::NotADocument => "not_a_document",
             Self::Quota => "quota",
             Self::CommentTargetGone => "comment_target_gone",
@@ -258,7 +260,7 @@ impl ChatArtifacts {
         .map_err(|_| PublishFileError::Port(ChatPortError::InvalidInput))
     }
 
-    async fn is_no_investigation(
+    async fn refuse_over_investigation(
         &self,
         source: &ChatAgentSource,
         name: &ArtifactName,
@@ -273,7 +275,7 @@ impl ChatArtifacts {
                 && artifact_kind(media_type.as_str()) == ArtifactKind::Investigation
         });
         match is_one {
-            true => Err(PublishFileError::ReplaceRequired),
+            true => Err(PublishFileError::NameOfInvestigation),
             false => Ok(()),
         }
     }
@@ -453,7 +455,7 @@ impl ChatArtifacts {
                     None => ArtifactName::new(file.name.clone())
                         .map_err(|_| PublishFileError::InvalidName)?,
                 };
-                self.is_no_investigation(&source, &name).await?;
+                self.refuse_over_investigation(&source, &name).await?;
                 (name, None, VersionAsk::Publish)
             }
             Some(over) => {

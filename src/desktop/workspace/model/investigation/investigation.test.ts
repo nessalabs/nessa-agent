@@ -12,6 +12,7 @@ import {
   evidenceWords,
   headline,
   isLookedUp,
+  isStillLooking,
   nowWords,
   secondLookWords,
   stateWords,
@@ -130,7 +131,7 @@ describe("saying what it holds", () => {
     expect(headline({ ...rest, state: "looking" })).toBe(rest.question)
     expect(headline({ ...rest, state: "not_found" })).toBe("Nobody knows why yet")
     expect(headline({ ...rest, state: "found", answer: "It." })).toBe("It.")
-    expect(secondLookWords(rest)).toBe("No second agent has tried to prove this wrong.")
+    expect(secondLookWords(rest)).toBe("No second agent has checked what it says now.")
     expect(secondLookWords({ ...rest, secondLook: { corrections: [] } })).toMatch(
       /could not$/,
     )
@@ -213,6 +214,14 @@ describe("saying what it holds", () => {
             expect(words.includes(`“${cause}”`) || below.includes(cause)).toBe(true)
         }
     }
+  })
+
+  it("[INVESTIGATE-006|test|only-the-turn-that-wrote-it-is-looking] tells an old turn from this one", () => {
+    const running = { running: true, runningSince: 50_000 } as const
+    expect(isStillLooking(running, 51_000)).toBe(true)
+    expect(isStillLooking(running, 40_000)).toBe(false)
+    expect(isStillLooking({}, 51_000)).toBe(false)
+    expect(isStillLooking(undefined, 51_000)).toBe(false)
   })
 
   it("keeps what was already written when a step is asked for", () => {
