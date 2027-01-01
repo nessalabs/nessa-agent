@@ -429,6 +429,7 @@ export const sayBesideDraft =
     content: MessageContent
     connected: boolean
     steering?: boolean
+    asked?: AskedDecision
   }) =>
   (
     dispatch: ThunkDispatch<ThunkConfig["state"], ThunkConfig["extra"], UnknownAction>,
