@@ -1,5 +1,6 @@
 use super::*;
 use serde_json::{json, Value};
+use std::path::Path;
 
 const WHOLE: &str = include_str!("../fixtures/investigation.json");
 
@@ -303,4 +304,84 @@ fn a_new_answer_has_not_been_tried_or_looked_at_again() {
         .unwrap();
     assert_eq!((looking.answer, looking.tried), (None, None));
     assert_eq!((looking.summary, looking.next), (None, None));
+}
+
+#[test]
+fn spec_investigate_010_a_correction_changes_only_what_it_names() {
+    let before = Investigation::read(WHOLE.as_bytes()).unwrap();
+    let at = before
+        .claims
+        .iter()
+        .position(|claim| claim.tie_note.is_some() && !claim.evidence.is_empty())
+        .unwrap();
+    let id = before.claims[at].id.clone();
+    let after = |mut update: Value| {
+        update["id"] = json!(id);
+        let update = given(json!({"claims": [update]}));
+        before.clone().with(update, None).unwrap()
+    };
+    let reworded = after(json!({"say": "It was 05:10."}));
+    let mut expected = before.clone();
+    expected.claims[at].say = "It was 05:10.".into();
+    (expected.tried, expected.second_look) = (None, None);
+    assert_eq!(reworded, expected);
+    assert!(reworded.evidence().all(|(_, one)| !one.is_waiting()));
+    assert_eq!(after(json!({})), before);
+
+    let apart = &after(json!({"becauseOf": []})).claims[at];
+    assert_eq!((apart.tie, &apart.tie_note), (None, &None));
+    assert_eq!(apart.evidence, before.claims[at].evidence);
+    let other = if before.claims[at].tie == Some(Tie::Guess) {
+        "read"
+    } else {
+        "guess"
+    };
+    let tied = &after(json!({"tie": other})).claims[at];
+    assert_eq!(tied.because_of, before.claims[at].because_of);
+    assert_eq!(tied.tie_note, None);
+    let noted = &after(json!({"tieNote": "the same minute"})).claims[at];
+    assert_eq!(noted.tie, before.claims[at].tie);
+    let proved = after(json!({"evidence": [{"kind": "said", "text": "counted"}]}));
+    assert_eq!(proved.claims[at].evidence.len(), 1);
+}
+
+#[test]
+fn spec_investigate_010_a_new_claim_says_something_and_has_evidence() {
+    assert_eq!(
+        refusal(started(), json!({"claims": [{"id": "a"}]})),
+        Some(("say_needed", "claims.a.say".into()))
+    );
+    assert_eq!(
+        refusal(
+            started(),
+            json!({"claims": [{"id": "a", "say": "It fails."}]})
+        ),
+        Some(("evidence_needed", "claims.a.evidence".into()))
+    );
+}
+
+#[test]
+fn spec_investigate_010_what_was_wrong_can_be_taken_back() {
+    let before = Investigation::read(WHOLE.as_bytes()).unwrap();
+    let after = before
+        .clone()
+        .with(given(json!({"clear": Part::ALL})), None)
+        .unwrap();
+    assert_eq!(
+        after,
+        Investigation {
+            now: None,
+            summary: None,
+            since: None,
+            history: None,
+            next: None,
+            tried: None,
+            second_look: None,
+            ..before.clone()
+        }
+    );
+    let replaced = before
+        .with(given(json!({"clear": ["since"], "since": "05:10"})), None)
+        .unwrap();
+    assert_eq!(replaced.since.as_deref(), Some("05:10"));
 }

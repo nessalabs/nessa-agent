@@ -175,6 +175,11 @@
   padding-inline-start: 26px;
 }
 
+.investigation-chain > li + li,
+.investigation-apart > li + li {
+  margin-top: 6px;
+}
+
 .investigation-chain + .investigation-chain,
 .investigation-chain + .investigation-apart {
   margin-top: 24px;
@@ -183,7 +188,7 @@
 .investigation-dot {
   position: absolute;
   z-index: 1;
-  top: 11px;
+  top: 13px;
   left: 0;
   display: grid;
   width: 16px;
@@ -213,8 +218,8 @@
 
 .investigation-chain > li:not(:last-child)::before {
   position: absolute;
-  top: 30px;
-  bottom: -8px;
+  top: 32px;
+  bottom: -16px;
   left: 7px;
   border-inline-start: 2px solid var(--investigation-hair);
   content: "";
@@ -224,14 +229,10 @@
   border-inline-start-style: dashed;
 }
 
-.investigation-page .investigation-tie {
-  padding: 0 10px 8px;
+.investigation-page .investigation-leads {
+  padding: 8px 12px 2px;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
-}
-
-.investigation-tie > span {
-  display: block;
 }
 
 .investigation-line-head:focus-visible,
@@ -247,9 +248,9 @@
   width: 100%;
   align-items: flex-start;
   gap: 12px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   background: none;
   color: inherit;
   font: inherit;
@@ -265,6 +266,14 @@
   min-width: 0;
   flex: 1;
   overflow-wrap: anywhere;
+}
+
+.investigation-line-under {
+  display: block;
+  margin-top: 3px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  font-weight: 400;
 }
 
 .investigation-line-note {
@@ -290,7 +299,7 @@
 }
 
 .investigation-line-body {
-  padding: 2px 10px 12px;
+  padding: 4px 12px 14px;
 }
 
 .investigation-line-body .investigation-fix {
@@ -400,6 +409,11 @@
   color: var(--foreground);
 }
 
+.investigation-correct {
+  display: block;
+  margin-top: 12px;
+}
+
 .investigation-item {
   max-width: 68ch;
   padding: 6px 0;
@@ -448,7 +462,7 @@
 }
 
 .investigation-more {
-  margin: 24px 0 0 -10px;
+  margin: 24px 0 0 -12px;
 }
 
 .investigation-more .investigation-line-head {
@@ -461,7 +475,7 @@
 }
 
 .investigation-page .investigation-alone {
-  padding: 8px 10px;
+  padding: 10px 12px;
 }
 
 @container investigation (max-width: 720px) {

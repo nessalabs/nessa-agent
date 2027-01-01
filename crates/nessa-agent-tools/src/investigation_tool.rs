@@ -1,7 +1,7 @@
 use crate::owner_ask::{parse, supplied};
 use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName};
 use nessa_chat_artifacts::investigation::{
-    EvidenceKind, Given, Helps, State, Tie, Touches, Unseen, Went, MAX_CELLS, MAX_CLAIMS,
+    EvidenceKind, Given, Helps, Part, State, Tie, Touches, Unseen, Went, MAX_CELLS, MAX_CLAIMS,
     MAX_CLAIM_ID, MAX_EVIDENCE, MAX_ITEMS, MAX_LABEL, MAX_LINE, MAX_PATH, MAX_QUOTE, MAX_ROWS,
     MAX_TEXT, MAX_URL,
 };
@@ -82,8 +82,9 @@ fn properties() -> Map<String, Value> {
             "tie": {"type": "string", "enum": Tie::ALL, "description": "How you know that those cause this."},
             "tieNote": text(MAX_TEXT, "What ties them, in one short sentence."),
             "evidence": evidence(),
-        }), &["id", "say", "evidence"]), "From what people see down to its causes. A claim with an id that is there already replaces it; the others stay."),
-        "dropClaims": list(MAX_CLAIMS, text(MAX_CLAIM_ID, "A claim's id."), "Claims that turned out not to be so."),
+        }), &["id"]), "From what people see down to its causes. A new one needs say and evidence. To correct one that is there already, give its id and only what was wrong: the rest of it and the other claims stay. Evidence you give takes the place of all the evidence it had. Another becauseOf clears tie and tieNote, and another tie clears tieNote."),
+        "dropClaims": list(MAX_CLAIMS, text(MAX_CLAIM_ID, "A claim's id."), "Claims that turned out not to be so. A claim that named one as its cause needs another becauseOf in the same call."),
+        "clear": list(Part::ALL.len(), json!({"type": "string", "enum": Part::ALL}), "Parts that were wrong and that nothing takes the place of. To empty a list, give it as []."),
         "ruledOut": list(MAX_ITEMS, object(json!({
             "say": line("What a careful reader would otherwise believe."),
             "why": text(MAX_TEXT, "Why it is not that."),
@@ -129,7 +130,7 @@ fn properties() -> Map<String, Value> {
 pub(super) fn definition() -> Value {
     json!({
         "name": SHOW_INVESTIGATION_TOOL,
-        "description": format!("Show the person an investigation as you do it: why something broke, is slow or is wrong. A page opens beside the chat with what you look at now, the answer, and the chain from what people see down to its causes, where every line opens to its evidence. Start it with a name and the question as soon as you begin, then call it again with its artifactId whenever you learn something; a handful of well chosen updates is enough. Each call changes only the fields it gives. Nessa looks up every quote that has a path in this conversation's folder and refuses one that is not there (quote_not_found), or words said to be absent that are there (not_absent), or a file that is not text (not_text), so copy exactly; at most {MAX_FILES_LOOKED_UP} files a call. Write every sentence for someone who has not seen the problem. When an answer matters, have a second agent try to prove it wrong and give what it corrected as secondLook; a new answer clears summary and next, and a new answer or other claims clear tried and secondLook, so give them again when they still hold. Answers artifactId and version. A refusal writes nothing and names the place in at, such as claims.c1.evidence.0. Also refused: name_taken (artifactId has it), version_cap, lease_ended (your turn ended)."),
+        "description": format!("Show the person an investigation as you do it: why something broke, is slow or is wrong. A page opens beside the chat with what you look at now, the answer, and the chain from what people see down to its causes, where every line opens to its evidence. Start it with a name and the question as soon as you begin, then call it again with its artifactId whenever you learn something; a handful of well chosen updates is enough. Each call changes only the fields it gives, so you can correct anything on the page at any time, also in a later turn: when you find a mistake, or the person says something is not right, check it, read the page with read_artifact (list_artifacts has its artifactId) and change just that, never start a second one. Nessa looks up every quote that has a path in this conversation's folder and refuses one that is not there (quote_not_found), or words said to be absent that are there (not_absent), or a file that is not text (not_text), so copy exactly; at most {MAX_FILES_LOOKED_UP} files a call. Write every sentence for someone who has not seen the problem. When an answer matters, have a second agent try to prove it wrong and give what it corrected as secondLook; a new answer clears summary and next, and a new answer or other claims clear tried and secondLook, so give them again when they still hold. Answers artifactId and version. A refusal writes nothing and names the place in at, such as claims.c1.evidence.0. Also refused: name_taken (artifactId has it), version_cap, lease_ended (your turn ended)."),
         "inputSchema": {
             "type": "object",
             "properties": properties(),
