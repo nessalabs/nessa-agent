@@ -79,7 +79,7 @@ Read in the code:
 - **The reader runs as the one for databases does**, through Shepherd, with nothing but the
   question in its environment. What the two share gets a crate of its own: `nessa-gateway-readers` runs a program for
   a question about a chat's folder, and `nessa-folder-reader` is what such a program needs: it ends itself, and looks through a folder within a limit, without
-  following links, past the folders of packages and builds, and opens a file with
+  following links, past the folders of packages and builds and past [Nessa's own data](project-databases.md#decisions), and opens a file with
   `open_in_folder`. The databases move onto both, and keep their record, their numbers and their 15
   seconds. Each kind has five places of its own and its own time. This one has 5 seconds, and ends itself after them too.
 - **It looks four folders deep**, because these files often stand in `services/api/http`.

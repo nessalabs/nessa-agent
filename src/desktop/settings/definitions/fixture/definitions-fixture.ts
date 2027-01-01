@@ -241,7 +241,8 @@ const found: readonly DefinitionFound[] = [
     source: "claude",
     ready: {
       name: "design-critic",
-      description: "Looks at a screen and says what feels off.",
+      description:
+        "Looks at a screen and says what feels off. Use it before a design is handed over, after a big change to a page, or when something looks wrong and nobody can say why. Give it a picture or an address.",
       standing: "new",
       latest: 0,
       archived: false,
@@ -260,7 +261,8 @@ const found: readonly DefinitionFound[] = [
     source: "claude",
     ready: {
       name: "check-contrast",
-      description: "Use when text may be hard to read.",
+      description:
+        "Use when text may be hard to read: on pictures, on glass, in dark mode, in disabled buttons and in charts. Measures each pair of colors and names the closest one that passes.",
       standing: "new",
       latest: 0,
       archived: false,
@@ -307,6 +309,22 @@ const found: readonly DefinitionFound[] = [
   },
 ]
 
+const manyFound: readonly DefinitionFound[] = Array.from({ length: 36 }, (_, at) => ({
+  id: `claude/skill/found-${at + 1}`,
+  kind: "skill",
+  source: "claude",
+  ready: {
+    name: at === 0 ? "a".repeat(64) : `found-${at + 1}`,
+    description: `Use when part ${at + 1} of the work needs a second look. ${"It goes through every step and says what is missing. ".repeat(6)}`,
+    standing: "new",
+    latest: 0,
+    archived: false,
+    fields: [],
+    needs: [],
+    leftOut: 0,
+  },
+}))
+
 const manyOf = (kind: Ref["kind"], count: number) =>
   Array.from({ length: count }, (_, at) => {
     const ref: Ref = {
@@ -342,7 +360,8 @@ export function definitionsFixture(sample: Sample): DefinitionsGateway {
   }
   if (sample === "some" || sample === "many") own.forEach(hold)
   if (sample === "many") [...manyOf("agent", 14), ...manyOf("skill", 130)].forEach(hold)
-  let onTheComputer = sample === "empty" ? [] : [...found]
+  let onTheComputer =
+    sample === "empty" ? [] : sample === "many" ? [...found, ...manyFound] : [...found]
 
   const one = (ref: Ref): Held => {
     const item = held.get(refKey(ref))

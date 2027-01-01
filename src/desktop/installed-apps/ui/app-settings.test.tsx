@@ -27,6 +27,7 @@ import { AppPermissions } from "./app-permissions"
 import { MountedAppMenu } from "./mounted-app-menu"
 import { useInstallPage } from "./use-install-page"
 import { wholeAppView } from "../model/app-views"
+import { desktopEventBus } from "../../adapters/desktop-event-bus"
 
 const DIGEST = "a".repeat(64)
 
@@ -128,7 +129,7 @@ function keeping() {
     install: vi.fn(async (pkg: CheckedAppPackage["package"], digest: string) => {
       void pkg
       expect(digest).toBe("a".repeat(64))
-      const app = {
+      const app: InstalledPlugin = {
         pluginId: "notes",
         packageVersion: "1.0.0",
         digest: DIGEST,
@@ -331,6 +332,74 @@ it("installs the reviewed digest on Yes, then opens, stops and uninstalls it", a
     host.removeInstalledApp.mock.invocationCallOrder[0] ?? 0,
   )
   expect(container.querySelector('[data-installed-app="notes"]')).toBeNull()
+})
+
+const homeView = { ...wholeAppView, places: ["sidebar" as const, "pane" as const] }
+
+it("[INSTAPP-003|test|home-app-opens-in-nessa] sets up an app with a sidebar page without a launcher, and opens it in the window", async () => {
+  const gateway = keeping()
+  const read = checked("notes", "1.0.0")
+  gateway.catalogueRead.mockResolvedValue({
+    ...read,
+    review: { ...read.review, views: [homeView] },
+  })
+  gateway.install.mockImplementation(async () => {
+    const app: InstalledPlugin = {
+      pluginId: "notes",
+      packageVersion: "1.0.0",
+      digest: DIGEST,
+      views: [homeView],
+      commands: [],
+      running: 1,
+    }
+    gateway.installed_.set(app.pluginId, app)
+    return app
+  })
+  const shown: string[] = []
+  const stops = [
+    desktopEventBus.on("show-workspace", () => shown.push("workspace")),
+    desktopEventBus.on("open-app", (appId) => shown.push(appId)),
+  ]
+  setUpAnswer = true
+  draw(gateway)
+  await settle()
+  await addNotes(gateway)
+  expect(container.querySelector('[data-installed-app="notes"]')).not.toBeNull()
+  expect(host.acceptAppSetup).not.toHaveBeenCalled()
+  expect(container.querySelector('[data-installed-app-stop="notes"]')).not.toBeNull()
+  await press('[data-installed-app-open="notes"]')
+  stops.forEach((stop) => stop())
+  expect(gateway.setMounted).toHaveBeenCalledWith("notes", true, "req")
+  expect(shown).toEqual(["workspace", "notes"])
+  expect(host.placeInstalledApp).not.toHaveBeenCalled()
+  expect(host.openInstalledApp).not.toHaveBeenCalled()
+})
+
+it("[INSTAPP-003|test|home-app-opens-in-nessa] takes away the launcher of an app that opens in Nessa, unless it asks for something on the computer", async () => {
+  const gateway = keeping()
+  for (const pluginId of ["notes", "home", "bell", "quiet", "unread"])
+    gateway.installed_.set(pluginId, {
+      pluginId,
+      packageVersion: "1.0.0",
+      digest: DIGEST,
+      views: [pluginId === "notes" ? wholeAppView : homeView],
+      commands: [],
+    })
+  host.installedAppGrants.mockImplementation(async (appId) => ({
+    requested: appId === "home" ? [] : ["notifications"],
+    granted: [],
+  }))
+  gateway.read.mockImplementation(async (appId) => {
+    if (appId === "unread") throw new Error("not now")
+    const read = checked(appId, "2.0.0")
+    return {
+      ...read,
+      review: { ...read.review, desktop: appId === "bell" ? ["notifications"] : [] },
+    }
+  })
+  draw(gateway)
+  await settle()
+  expect(host.keepOnlyInstalledApps).toHaveBeenLastCalledWith(["notes", "bell", "unread"])
 })
 
 it("keeps only the launchers of apps the gateway lists after each read", async () => {

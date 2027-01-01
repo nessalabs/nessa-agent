@@ -106,7 +106,13 @@ const drags = (x, y) => async (page) => {
   await page.mouse.up()
 }
 const spot = (x, y) => ({ x, y })
-const mark = (kind, from, to, label = null) => ({ kind, from, to, label })
+const mark = (kind, from, to, label = null) => ({
+  kind,
+  from,
+  to,
+  label,
+  path: [],
+})
 const MARKS = [
   mark("circle", spot(70, 90), spot(190, 190), "Total"),
   mark("box", spot(400, 90), spot(560, 190), "Due"),

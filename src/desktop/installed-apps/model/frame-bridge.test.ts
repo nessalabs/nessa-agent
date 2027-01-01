@@ -91,6 +91,7 @@ function events(world: World): readonly BridgeEvent[] {
     { type: "sessionDropped" },
     { type: "sessionRefused", ended: false },
     { type: "sessionRefused", ended: true },
+    { type: "sessionRefused", ended: false, allowsNothing: true },
     { type: "sessionClosed", ended: false },
     { type: "sessionClosed", ended: true },
     ...bridge.sent.map((call) => ({

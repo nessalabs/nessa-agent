@@ -1,4 +1,5 @@
 import { boxOf, COLORS, MARKS, type Spot, type Stroke } from "./stroke"
+import { textChangeIn, type TextChange } from "./text-size"
 
 export interface Sign {
   readonly title: string
@@ -22,12 +23,9 @@ export interface Written {
   readonly strokes: readonly Stroke[]
   readonly choices: readonly Choice[]
   readonly sign?: Sign
+  readonly textSize?: TextChange
   readonly skipped: readonly string[]
 }
-
-export type Piece =
-  | { readonly kind: "words"; readonly text: string }
-  | { readonly kind: "screen"; readonly lines: string; readonly isOver: boolean }
 
 const PARTS = 1_000
 const MOST_STROKES = 120
@@ -46,7 +44,6 @@ const LONGEST = {
   time: 8,
 }
 
-const OPENS = /^ {0,3}(`{3,}|~{3,})(.*)$/
 const SPOT = /^(\d{1,4})(?:\.\d+)?,(\d{1,4})(?:\.\d+)?$/
 const COLOR = /^#[0-9a-f]{6}$/i
 
@@ -98,6 +95,7 @@ interface Reading {
   strokes: Stroke[]
   choices: Choice[]
   sign?: { title: string; rows: Sign["rows"][number][]; source: string }
+  textSize?: TextChange
 }
 
 function rowIn(rest: string): Sign["rows"][number] | null {
@@ -139,6 +137,12 @@ function took(so: Reading, line: string): boolean {
       so.choices.push({ label, means })
       return true
     }
+    case "text": {
+      const change = textChangeIn(rest)
+      if (so.textSize !== undefined || change === null) return false
+      so.textSize = change
+      return true
+    }
     case "sign":
       if (so.sign || !fits(rest, LONGEST.title)) return false
       so.sign = { title: rest, rows: [], source: "" }
@@ -174,46 +178,4 @@ export function readWritten(lines: string, isOver: boolean): Written {
     if (!took(so, line) && !isHalf) skipped.push(line)
   })
   return { ...so, skipped }
-}
-
-export function piecesOf(text: string, isWriting: boolean): readonly Piece[] {
-  const pieces: Piece[] = []
-  const lines = text.split("\n")
-  let words: string[] = []
-  let screen: string[] = []
-  let open: { readonly mark: string; readonly isScreen: boolean } | null = null
-  const end = () => {
-    if (words.some((line) => line.trim()))
-      pieces.push({ kind: "words", text: words.join("\n") })
-    words = []
-  }
-  lines.forEach((ended, at) => {
-    const line = ended.endsWith("\r") ? ended.slice(0, -1) : ended
-    const isLast = at === lines.length - 1
-    const [, mark = "", after = ""] = OPENS.exec(line) ?? []
-    if (open) {
-      const closes = mark.startsWith(open.mark) && !after.trim()
-      if (!open.isScreen) words.push(ended)
-      else if (closes) {
-        pieces.push({ kind: "screen", lines: screen.join("\n"), isOver: true })
-        screen = []
-      } else if (!(isWriting && isLast && /^ {0,3}[`~]+$/.test(line))) screen.push(line)
-      else screen.push("")
-      if (closes) open = null
-      return
-    }
-    const name = after.trim()
-    const isMark = mark !== "" && !(mark.startsWith("`") && after.includes("`"))
-    const isScreen = isMark && name === "screen"
-    const isMaybe = isWriting && isLast && isMark && "screen".startsWith(name)
-    if (isMark && !isMaybe) open = { mark, isScreen }
-    if (isScreen) {
-      open = { mark, isScreen }
-      end()
-    } else if (!isMaybe) words.push(ended)
-  })
-  end()
-  if (screen.length || (open as { isScreen: boolean } | null)?.isScreen)
-    pieces.push({ kind: "screen", lines: screen.join("\n"), isOver: !isWriting })
-  return pieces
 }

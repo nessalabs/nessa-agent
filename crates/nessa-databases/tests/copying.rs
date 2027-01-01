@@ -284,6 +284,30 @@ fn spec_owndata_006_never_the_projects_file() {
 
 #[cfg(unix)]
 #[test]
+fn spec_database_011_nothing_put_into_nessas_own_data() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    for below in ["kept/auth", "kept/conversations"] {
+        fs::create_dir_all(at.join(below)).expect("folder");
+    }
+    let secrets = "kept/auth/secrets.sqlite3";
+    drop(made(
+        at,
+        secrets,
+        "CREATE TABLE t(n); INSERT INTO t VALUES (1)",
+    ));
+    drop(made(
+        at,
+        "from.db",
+        "CREATE TABLE t(n); INSERT INTO t VALUES (2)",
+    ));
+    let answered = put_back(at, secrets, &at.join("from.db"));
+    assert_eq!(answered, refused(Refusal::Gone));
+    assert_eq!(number(&at.join(secrets), "SELECT n FROM t"), 1);
+}
+
+#[cfg(unix)]
+#[test]
 fn spec_owndata_006_with_pages_of_another_size() {
     let folder = tempfile::tempdir().expect("folder");
     let at = folder.path();

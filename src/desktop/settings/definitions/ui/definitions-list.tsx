@@ -34,7 +34,7 @@ import { lookOf, type Look } from "../model/look"
 import { Face, follow, Plate, Someone, tint } from "./art"
 import { useSaved } from "./definitions-context"
 import { ReadFailure } from "../../../teams/ui/read-failure"
-import { FoundDialog, FoundStrip } from "./found-dialog"
+import { FoundStrips } from "./found-page"
 import { ItemMenu } from "./item-menu"
 import { MakeDialog } from "./look-dialog"
 import { useModelName } from "./use-models"
@@ -213,6 +213,7 @@ export function DefinitionsList({
   onLookAgain,
   onOpen,
   onMake,
+  onFound,
 }: Opens & {
   asked: Asked
   onAsk: (asked: Asked) => void
@@ -220,10 +221,10 @@ export function DefinitionsList({
   unread: boolean
   onLookAgain: () => Promise<void>
   onMake: (ref: Ref, look: Look) => void
+  onFound: (kind: DefinitionKind) => void
 }) {
   const { all } = useSaved()
   const [making, setMaking] = useState<DefinitionKind>()
-  const [isLooking, setLooking] = useState(false)
   const rows = listed(all, asked)
   const isPlain = !asked.putAway && asked.words.trim() === ""
   return (
@@ -276,9 +277,7 @@ export function DefinitionsList({
           retry={() => void onLookAgain()}
         />
       ) : null}
-      {isPlain && onComputer ? (
-        <FoundStrip found={onComputer} onOpen={() => setLooking(true)} />
-      ) : null}
+      {isPlain && onComputer ? <FoundStrips found={onComputer} onOpen={onFound} /> : null}
       {(["agent", "skill"] as const).map((kind) => {
         const part = partOf(rows, kind, asked)
         return part ? (
@@ -315,13 +314,6 @@ export function DefinitionsList({
       ) : null}
       {making ? (
         <MakeDialog kind={making} onClose={() => setMaking(undefined)} onMake={onMake} />
-      ) : null}
-      {isLooking && onComputer ? (
-        <FoundDialog
-          found={onComputer}
-          onLookAgain={onLookAgain}
-          onClose={() => setLooking(false)}
-        />
       ) : null}
     </div>
   )

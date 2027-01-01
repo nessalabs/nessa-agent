@@ -419,9 +419,10 @@ function DecisionDetail({
       <p className="decisions-detail-meta">
         <span data-state={state} className="decisions-dialog-state">
           {stateLabel(decision)}
-        </span>
-        <span>
-          · Asked{asker ? ` by ${asker}` : ""} · {dayAndTime(decision.askedAtMs, now)}
+        </span>{" "}
+        · Asked{asker ? ` by ${asker}` : ""} ·{" "}
+        <span className="decisions-detail-time">
+          {dayAndTime(decision.askedAtMs, now)}
         </span>
       </p>
       <header className="decisions-detail-head">

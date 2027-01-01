@@ -7,6 +7,7 @@ import {
   setInstalledAppGrant,
   type DesktopGrant,
 } from "../../../host"
+import { openAppInNessa } from "../../workspace/adapters/open-app"
 import type { AppChangeGateway } from "../adapters/installed-apps-gateway"
 import {
   appSignsIn,
@@ -23,6 +24,7 @@ export interface AppChangesHeld {
   readonly isRunning: (app: InstalledPlugin) => boolean
   readonly dismiss: () => void
   readonly open: (appId: string) => void
+  readonly show: (app: InstalledPlugin) => void
   readonly stop: (appId: string) => void
   readonly pin: (appId: string, sidebar: boolean) => void
   readonly turnGrant: (appId: string, request: DesktopGrant, on: boolean) => void
@@ -97,6 +99,12 @@ export function useAppChanges(): AppChangesHeld {
         void run({ appId, change: "open" }, (from) =>
           openStandaloneApp(from, appId, requestId),
         ),
+      show: ({ pluginId: appId, mountedSidebar }) => {
+        if (mountedSidebar) return openAppInNessa(appId)
+        void run({ appId, change: "open" }, async () => {
+          if (await setMounted(appId, true)) openAppInNessa(appId)
+        })
+      },
       stop: (appId) =>
         void run({ appId, change: "stop" }, async (from) => {
           await stopStandaloneApp(appId)

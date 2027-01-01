@@ -71,6 +71,26 @@ export function onComputer(
   return { addable, unusable, unread }
 }
 
+const ofKind = (found: OnComputer, kind: DefinitionKind): OnComputer => ({
+  addable: found.addable.filter((item) => item.kind === kind),
+  unusable: found.unusable.filter((item) => item.kind === kind),
+  unread: found.unread,
+})
+
+export const foundOf = (found: OnComputer, kind: DefinitionKind) => {
+  const own = ofKind(found, kind)
+  return own.addable.length + own.unusable.length + own.unread.length > 0
+    ? own
+    : undefined
+}
+
+export function allWithSkills(
+  items: readonly Addable[],
+  among: readonly Addable[],
+): readonly Addable[] {
+  return skillsFirst([...new Set(items.flatMap((item) => withItsSkills(item, among)))])
+}
+
 export function skillsFirst(items: readonly Addable[]): readonly Addable[] {
   return [
     ...items.filter(({ kind }) => kind === "skill"),
