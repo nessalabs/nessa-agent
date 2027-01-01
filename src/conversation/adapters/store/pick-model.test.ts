@@ -109,6 +109,7 @@ it("[CHATCORE-004|test|same-chat] a pick stays in its chat and the next message 
   await say("go")
   expect(gateway.log).toEqual(["model gpt-6-astra", "go on gpt-6-astra"])
   expect(chat().stagedModel).toBeUndefined()
+  expect(chat().modelAsked).toBeUndefined()
   expect(shownModel(chat())).toEqual(ASTRA)
   await say("more")
   expect(gateway.log.at(-1)).toBe("more")
@@ -220,6 +221,37 @@ it("[CHATCORE-005|test|taken-back] taking the picking message back leaves the ch
   await works(false)
   await drain()
   expect(gateway.log).toEqual(["model gpt-6-astra", "two on gpt-6-astra"])
+})
+
+it("[CHATCORE-006|test|refused] a message written while the change is asked for comes back with it", async () => {
+  const { gateway, chat, say, pick, said } = await startedChat()
+  let answer = () => {}
+  gateway.answers.push(async () => {
+    await new Promise<void>((done) => (answer = done))
+    await refuse("model_unavailable")()
+  })
+  pick(ASTRA)
+  const first = say("one")
+  await new Promise((done) => setTimeout(done))
+  expect(chat().modelAsked?.state).toBe("asking")
+  await say("two")
+  answer()
+  await first
+  expect(said()).toEqual(["delivered", "failed", "failed"])
+  expect(chat().error).toBe("This model isn’t available. Choose another model.")
+  expect(gateway.log).toEqual([])
+})
+
+it("[CHATCORE-005|test|taken-back] a message taken back before its change is asked for asks for nothing", async () => {
+  const { store, gateway, chat, say, pick } = await startedChat()
+  pick(ASTRA)
+  const sending = say("one")
+  store.dispatch(waitingTakenBack({ id: "c0", turnId: chat().turns.at(-1)!.id }))
+  await sending
+  expect(gateway.requests).toEqual([])
+  expect(chat().draft).toEqual(textContent("one"))
+  expect(chat().stagedModel).toEqual(ASTRA)
+  expect(chat().controlPending).toBe(false)
 })
 
 it("[CHATCORE-005|test|never-waits] a spoken message takes the pick at rest and never waits for it", async () => {

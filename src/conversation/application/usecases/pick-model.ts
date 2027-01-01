@@ -45,7 +45,6 @@ export function settleModel(
     ...chat,
     stagedModel:
       stagedModel && sameSelection(stagedModel, selection) ? undefined : stagedModel,
-    modelAsked: undefined,
     selection: {
       agent: selection.agent,
       model: selection.modelId,

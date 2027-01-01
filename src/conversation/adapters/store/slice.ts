@@ -353,7 +353,15 @@ async function changeModelFirst(
   const chat = () => getState().conversation.conversations.find((item) => item.id === id)
   const before = chat()
   const serverId = before?.serverConversationId
-  if (!before || !serverId) return "gone"
+  const held = () => {
+    const now = chat()
+    return (
+      now !== undefined &&
+      now.serverConversationId === serverId &&
+      waitingTogether(now)[0]?.turnId === turn.turnId
+    )
+  }
+  if (!before || !serverId || !held()) return "gone"
   const { selection, isPick } = turn.model
   const plan = planModelChange(
     {
@@ -376,14 +384,16 @@ async function changeModelFirst(
           "This conversation could not be refreshed, so your message was not sent.",
         )
   if (plan.step === "send") {
-    if (plan.settlesPick)
+    if (plan.settlesPick) {
       dispatch(modelSettled({ id, selection, approvalMode: before.remote?.approvalMode }))
+      dispatch(modelAsked({ id }))
+    }
     return "ready"
   }
   const request = { selection, attempt: plan.attempt }
   dispatch(modelAsked({ id, asked: { request, state: "asking" } }))
   const result = await makeModelChange<ModelStop>(request, {
-    held: () => chat()?.serverConversationId === serverId,
+    held,
     ask: () => extra.conversation.changeModel(serverId, request),
     confirmed: ({ approvalMode }) =>
       void dispatch(modelSettled({ id, selection, approvalMode })),
@@ -396,14 +406,17 @@ async function changeModelFirst(
   })
   switch (result.state) {
     case "confirmed":
+      dispatch(modelAsked({ id }))
       return "ready"
     case "let-go":
+      dispatch(modelAsked({ id }))
       return "gone"
     case "waiting":
       dispatch(modelAsked({ id, busyAt: before.revision }))
       await dispatch(refollowConversation(id))
       return "waits"
     case "refresh-required":
+      dispatch(modelAsked({ id }))
       return stoppedBecause(
         undefined,
         "The model changed, but this conversation could not be refreshed. Your message was not sent.",
@@ -426,8 +439,11 @@ export const sendWaiting = createAsyncThunk<
   const conv = getState().conversation.conversations.find((item) => item.id === id)
   const serverId = conv?.serverConversationId
   if (!conv || !serverId || !waitingMessageDue(conv)) return
-  const together = waitingTogether(conv)
-  const turn = together[0]
+  const together = () =>
+    getState().conversation.conversations.flatMap((item) =>
+      item.id === id ? waitingTogether(item) : [],
+    )
+  const turn = together()[0]
   const model = turn?.model
   if (!turn?.turnId || !model) return
   const control = extra.controlTurns.take(id)
@@ -461,7 +477,10 @@ export const sendWaiting = createAsyncThunk<
             ? stoppedBecause("turn-running", "The agent was still working.")
             : change,
         )
-    } else dispatch(modelSettled({ id, selection: model.selection }))
+    } else {
+      if (together()[0]?.turnId !== executionId) return
+      dispatch(modelSettled({ id, selection: model.selection }))
+    }
     isOnModel = true
     const prepared = prepareTurn(turn, serverId, screen)
     if (!prepared) return
@@ -478,7 +497,7 @@ export const sendWaiting = createAsyncThunk<
       refused?.()
     }
     fail(
-      isOnModel ? [turn] : together,
+      isOnModel ? [turn] : together(),
       error instanceof ModelStopped
         ? error.stop
         : {

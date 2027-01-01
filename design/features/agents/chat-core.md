@@ -35,6 +35,7 @@ Tracking issue: `#3497`.
 | The model a chat runs on | The gateway |
 | What a message needs before it goes: nothing, a change, to wait, or to stop | `planModelChange` and `mayChangeModel` in `src/chat-core/model/model-change.ts` |
 | The order of a change, and when it is let go | `makeModelChange` in `src/chat-core/application/make-model-change.ts` |
+| What a refused change says | `modelRefusalText` in `src/chat-core/model/model-refusal.ts` |
 | Which call changes the model, and what its answer means | `askForModel` in `src/chat-core/adapters/ask-for-model.ts` |
 | The staged pick, the change on its way and the messages that wait | Each app's store |
 
@@ -55,10 +56,17 @@ Tracking issue: `#3497`.
 - **CHATCORE-003**: The core imports neither app, no screen and no store, so either app can use it alone.
   Required scenarios: imports-neither-app
 
+- **CHATCORE-004**: A model picked in the panel is for the chat it is picked in. It opens no tab and asks the gateway for nothing. The picker shows it, and the next message makes the change. Picking the model the chat runs on leaves nothing to change, unless a change is still unknown or a message waits. A chat the gateway never made starts on the pick.
+  Required scenarios: same-chat, picked-back, not-made-yet
+- **CHATCORE-005**: In the panel, a message that needs a change while the agent works waits in the chat, marked "Waiting", and so does every ordinary message after it. They go in order once the chat is at rest and has been read: the change first, then each message, and only on the model it was written for. A person can take a waiting message back into the message box until its change is asked for; the change then falls to the next one that waits. What waits is kept when the panel opens again. A spoken message and an answer from a card never wait: they take the pick when the chat is at rest, and go at once on the model it runs on otherwise. An open permission question stays as it is.
+  Required scenarios: waits-in-order, busy-after-all, taken-back, never-waits, kept-over-a-restart, panel-picks-a-model, panel-picks-a-model-webkit
+- **CHATCORE-006**: A change that is refused drops the pick, sends nothing, gives the words back and says why in the window's words. A change whose answer is lost keeps the pick, and the next message asks with the same request. When the chat cannot be read after the change, nothing is sent.
+  Required scenarios: refused, unknown, not-read-again
+
 ## Plan
 
 - [x] `window` The window's model change runs on the core and its own copy is gone.
-- [ ] `panel` The panel's model change runs on the core, and a pick changes the chat it is made in.
+- [x] `panel` The panel's model change runs on the core, and a pick changes the chat it is made in.
 
 ## Evidence
 
@@ -67,3 +75,6 @@ Tracking issue: `#3497`.
   `src/chat-core/adapters/ask-for-model.test.ts`
 - CHATCORE-003: `scripts/architecture/chat-core-boundary.test.mjs`, run on the
   whole source tree by `scripts/check-architecture.mjs`
+- CHATCORE-004 to 006: `src/conversation/adapters/store/pick-model.test.ts`, and the
+  running panel in `verification/eval/desktop/stories/panel-picks-a-model.ts`. The
+  orders are drawn in [Change the model in the panel](../../../docs/state/services/desktop/chat/change-the-model-in-the-panel.md)
