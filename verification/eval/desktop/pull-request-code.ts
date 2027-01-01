@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import type { Locator, Page } from "playwright"
-import { startPreviewServer } from "../enterprise/preview-server.ts"
+import { FIRST_PAGE_MS, startPreviewServer } from "../enterprise/preview-server.ts"
 import type { CheckContext, WindowEngine } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
 
@@ -62,7 +62,7 @@ async function withLargePull(
       try {
         const page = await context.newPage()
         page.setDefaultTimeout(STEP_MS)
-        await page.goto(new URL(PAGE, preview.url).href, { timeout: 45_000 })
+        await page.goto(new URL(PAGE, preview.url).href, { timeout: FIRST_PAGE_MS })
         await page.getByLabel("Show places").first().click()
         await page
           .getByRole("button", { name: /^Issues/ })

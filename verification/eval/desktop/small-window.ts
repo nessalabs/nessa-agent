@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { startPreviewServer } from "../enterprise/preview-server.ts"
+import { FIRST_PAGE_MS, startPreviewServer } from "../enterprise/preview-server.ts"
 import type { CheckContext } from "../src/index.ts"
 import { waitFor } from "../src/index.ts"
 import { screens } from "./coherence-helpers/screens/small-window.mjs"
@@ -25,7 +25,7 @@ export async function smallestWindowHolds(
       try {
         const page = await context.newPage()
         page.setDefaultTimeout(STEP_MS)
-        await page.goto(`${preview.url}${screen.page}`)
+        await page.goto(`${preview.url}${screen.page}`, { timeout: FIRST_PAGE_MS })
         await page.locator(screen.ready).first().waitFor()
         await screen.open(page)
         await motionSettled(page, abort, `${screen.name} to settle`)
