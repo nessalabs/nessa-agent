@@ -27,7 +27,7 @@ import {
   type WorkspaceDependencies,
 } from "../../application/ports"
 import type { WorkspaceFailureReason } from "../../model/failure"
-import { sameSelection } from "../../model/model-choice"
+import { sameSelection } from "../../../../chat-core"
 import type { ModelRef } from "../../model/workspace-index"
 import type { TranscriptQuestion } from "../../model/transcript"
 import type { ArtifactAsk } from "../../model/artifacts"

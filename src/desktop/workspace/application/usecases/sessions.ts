@@ -1,9 +1,6 @@
 import type { FailureDiagnostic } from "../../model/failure"
-import {
-  sameSelection,
-  type ModelChoice,
-  type ModelSettlement,
-} from "../../model/model-choice"
+import { sameSelection } from "../../../../chat-core"
+import type { ModelChoice, ModelSettlement } from "../../model/model-choice"
 import type { Initiator } from "../ports"
 import type { WorkspaceFailureReason } from "../../model/failure"
 import { knownToSource } from "../../model/revision"
