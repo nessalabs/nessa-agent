@@ -3,7 +3,7 @@ id: gateway-found-servers
 title: Servers that something else started
 kind: statechart
 status: implemented
-sourceRevision: "d3686b801cbeea15da5cffe40f00bbbe37d68ea4"
+sourceRevision: "243787ab5e3552c9dd476fd1970d1d428bb9b1a1"
 summary: Looks at a folder's servers can overlap, and no answer goes back to an
   older one.
 parent: gateway
@@ -15,9 +15,9 @@ model:
   spec: tla/services/gateway/FoundServers.tla
   config: tla/services/gateway/FoundServers.cfg
 modelCheck:
-  sourceRevision: "d3686b801cbeea15da5cffe40f00bbbe37d68ea4"
+  sourceRevision: "243787ab5e3552c9dd476fd1970d1d428bb9b1a1"
   checker: tlc-1.7.4
-  date: 2027-01-01T07:30:11.668Z
+  date: 2027-01-01T07:51:32.852Z
   config: tla/services/gateway/FoundServers.cfg
   modelDigest: 3caaa5a97bacd902e324da9f03d98f49168cb72fc73a0fecbadb5bb8d038401e
   states: 1741
