@@ -124,10 +124,18 @@ Read in the code and in documents:
   ends the reader of the one before, and Postgres then ends its query by itself. It also waits at
   most 2 seconds for a lock, so looking doesn't hold up a migration.
 - **Finding is done when a chat is opened, and again when a turn of its agent ends,** one
-  at a time for each folder. It looks at the `.env` files and SQLite files in the folder and in
-  folders directly below it, at most 20,000 names, without following links,
+  at a time for each folder. It looks at the `.env` files and SQLite files in the folder and up to three
+  folders below it, at most 20,000 names, without following links,
   and says so when it stopped there. The page looks through the same owner as the button, so both know the same. If it is late or fails, the button stays as it was and
   nothing is said. The page looks again when it is opened, and there a failure is said.
+- **Nessa's own data is no project's database.** A folder with `auth/secrets.sqlite3` and a
+  `conversations` folder is where Nessa keeps its data, or a copy of that, such as a backup made before
+  an update. Finding passes over it, and nothing in it is opened when it is asked for by name. It is known by what
+  is in it and not by its path, as a copy can have any name. A chat whose folder is inside it, as the one
+  for chats in no project is, finds its own databases as ever. Looking for requests goes the
+  same way through a folder and passes over it too. This is about what belongs to a project, not a
+  guard: an agent that may run commands can still open such a file with one.
+  Rejected: looking less deep, which loses databases such as `apps/api/data/dev.db`.
 - **The button is worked out in the window**, as the one for keys is and with the same
   question of whose chat it is and where it works. It is not there in Simple mode.
 - **An agent's reading goes by the rule that lets it run a command**, which it could use
@@ -226,12 +234,15 @@ then it looks for databases again.
   Required scenarios: each-state, by-keyboard, made-during-the-chat, not-in-simple, only-own-chats-here
 - **DATABASE-010** [eval]: An agent makes a table and fills it, and reads it back with its tool. The person opens Database beside the chat, sees those rows, filters them, and is refused when their SQL would delete them.
   Required scenarios: made-seen-filtered-refused
+- **DATABASE-011**: A folder that holds Nessa's own data, or a copy of it, gives no databases, at whatever depth and under whatever name, and none in it is read when it is asked for by name. A folder that only has an `auth` or a `conversations` folder is not taken for one, and a chat that works in a folder inside Nessa's data still finds its own.
+  Required scenarios: nessas-own-data
 
 ## Who owns what
 
 | Fact | Owner |
 |---|---|
 | Where a project's databases are | the project's own files. Nobody keeps a copy |
+| Which folder holds Nessa's own data | `is_among_nessas_own` in `nessa-folder-reader`. A test in `nessa-server` holds it to where a fresh gateway puts its files |
 | What may be asked, and how it is written as SQL | `nessa-databases-core`, without I/O |
 | The address, and whether it is on this computer | the reader, at the moment it is used |
 | That nothing is written | the transaction in Postgres, the file's mode and the authorizer in SQLite |

@@ -233,3 +233,23 @@ pub(super) fn prepare_access_grants_path(namespace: &Path) -> Result<PathBuf, Ru
 pub(crate) fn conversation_root(namespace: &Path) -> PathBuf {
     namespace.join("conversations")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::conversation_root;
+    use crate::composition::leader::lead_locally;
+    use nessa_folder_reader::is_among_nessas_own;
+
+    #[tokio::test]
+    async fn spec_database_011_where_nessa_keeps_its_data_is_nessas_own() {
+        let directory = tempfile::tempdir().unwrap();
+        let namespace = directory.path().join("namespace");
+        nessa_local_storage::create_directory(&namespace).unwrap();
+        std::fs::create_dir(conversation_root(&namespace)).unwrap();
+        let auth = namespace.join("auth");
+        let _leader = lead_locally(Some(&namespace), Some(&auth), std::time::Duration::MAX)
+            .await
+            .unwrap();
+        assert!(is_among_nessas_own(&namespace, "any.db"));
+    }
+}

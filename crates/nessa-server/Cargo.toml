@@ -208,6 +208,7 @@ nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-account-sign-in = { path = "../nessa-account-sign-in", features = ["stand-in"] }
 nessa-cloud-client = { path = "../nessa-cloud-client", features = ["http", "stand-in"] }
 nessa-docs-core = { path = "../nessa-docs-core" }
+nessa-folder-reader = { path = "../nessa-folder-reader" }
 nessa-gateway = { path = "../nessa-gateway", features = ["test-support"] }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }

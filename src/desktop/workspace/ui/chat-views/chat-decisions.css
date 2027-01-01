@@ -143,10 +143,6 @@
   color: var(--foreground);
 }
 
-.decisions-detail-meta > span:first-child {
-  flex: none;
-}
-
 .decisions-dialog-state {
   margin: 0;
 }
@@ -177,12 +173,14 @@
 }
 
 .decisions-detail-meta {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--spacing) * 1.5);
   margin: 0 0 calc(var(--spacing) * -3);
+  padding-inline-end: calc(var(--spacing) * 10);
   color: var(--muted-foreground);
   font-size: var(--text-xs);
+}
+
+.decisions-detail-time {
+  white-space: nowrap;
 }
 
 .decisions-detail-meta .decisions-dialog-state {
