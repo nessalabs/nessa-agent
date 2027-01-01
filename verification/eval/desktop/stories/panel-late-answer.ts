@@ -164,9 +164,12 @@ export default story(
       await option(SECOND, "No").click({
         timeout: STEP_MS,
       })
-      const folded = panel.locator("[data-message-answer]")
-      await folded.getByRole("button", { name: SECOND }).waitFor({ timeout: STEP_MS })
-      assert.equal(await folded.getByRole("listitem").count(), 1)
+      const folded = (question: string) =>
+        panel
+          .locator("[data-message-answer]")
+          .filter({ has: panel.getByRole("button", { name: question }) })
+      await folded(SECOND).waitFor({ timeout: STEP_MS })
+      assert.equal(await folded(SECOND).getByRole("listitem").count(), 1)
       behind = false
       for (const send of held.splice(0)) send()
       const answered = await waitForTurn(
@@ -200,14 +203,12 @@ export default story(
       await box.click({ timeout: STEP_MS })
       await panel.keyboard.type("Any from before May")
       await panel.keyboard.press("Enter")
-      await folded
-        .filter({ has: panel.getByRole("button", { name: THIRD }) })
-        .getByText("Any from before May")
-        .waitFor({ timeout: STEP_MS })
+      await folded(THIRD).getByText("Any from before May").waitFor({ timeout: STEP_MS })
       behind = false
       for (const send of held.splice(0)) send()
       await panel.getByText("Older than May.").waitFor({ timeout: STEP_MS })
-      assert.equal(await folded.count(), 2)
+      for (const question of [SECOND, THIRD])
+        assert.equal(await folded(question).count(), 1)
       assert.deepEqual(errors, [])
     } finally {
       await panel.close()
