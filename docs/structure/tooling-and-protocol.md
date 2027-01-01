@@ -436,6 +436,9 @@ The optional `sccache` process cache is the cross-checkout reuse boundary; Cargo
 target directories are not shared by the recipe. `scripts/cargo-target.mjs` is
 the one resolver used by scripts that build and then execute an artifact, so an
 explicit `CARGO_TARGET_DIR` selects the same output for both steps.
+It also owns reading Cargo's workspace description: the description grows with
+the workspace and the checkout's path, so it is read with room beyond Node's
+default 1 MiB output limit.
 The worktree clean command separately resolves that effective value and permits
 deletion only when it is the invoking checkout's ordinary local target.
 

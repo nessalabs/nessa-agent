@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
+import { workspaceMetadata } from "./cargo-target.mjs"
 import { loadProductProtocol } from "./product-protocol/load-product.mjs"
 import {
   hasImmediateDesktopCfg,
@@ -168,12 +169,7 @@ function rustFiles(directory) {
   return files
 }
 
-const metadata = JSON.parse(
-  execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
-    cwd: root,
-    encoding: "utf8",
-  }),
-)
+const metadata = workspaceMetadata(root)
 const rustRoots = workspaceRustSourceRoots(root, metadata)
 const rustSources = new Map()
 for (const rustRoot of rustRoots) {

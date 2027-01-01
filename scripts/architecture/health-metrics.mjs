@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { workspaceMetadata } from "../cargo-target.mjs"
 
 import { testCodeFiles, withoutTestItems } from "./policy-engine.mjs"
 import { crateSizes, rebuildCosts } from "./rebuild-cost.mjs"
@@ -262,13 +263,7 @@ export function scanTestHealth(repoRoot) {
 }
 
 export function collectHealthMetrics(repoRoot = root, { commits = 50 } = {}) {
-  const metadata = JSON.parse(
-    execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
-      cwd: repoRoot,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    }),
-  )
+  const metadata = workspaceMetadata(repoRoot)
   const sizes = crateSizes(metadata.packages)
   const costs = rebuildCosts(metadata.packages, sizes)
 

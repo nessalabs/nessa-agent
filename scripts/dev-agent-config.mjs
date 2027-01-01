@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { execFileSync, spawnSync } from "node:child_process"
+import { spawnSync } from "node:child_process"
 import described from "../protocol/defaults/agents-described.json" with { type: "json" }
 import {
   chmodSync,
@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto"
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { cargoTargetDirectory } from "./cargo-target.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 
@@ -144,12 +145,7 @@ function chooseNode() {
 function findMcpBinary() {
   let targetDirectory = join(root, "target")
   try {
-    targetDirectory = JSON.parse(
-      execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
-        cwd: root,
-        encoding: "utf8",
-      }),
-    ).target_directory
+    targetDirectory = cargoTargetDirectory(root)
   } catch {}
   for (const profile of ["debug", "release"]) {
     const candidate = join(targetDirectory, profile, "nessa-mcp")
