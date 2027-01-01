@@ -47,7 +47,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-docs-core` | 1,138 | 11 | 163,093 |  |
 | `nessa-egress-core` | 1,793 | 5 | 101,993 |  |
 | `nessa-enterprise-core` | 1,482 | 7 | 136,032 |  |
-| `nessa-found-servers-talk` | 42 | 3 | 45,955 |  |
+| `nessa-found-servers-talk` | 42 | 3 | 46,092 |  |
 | `nessa-gateway-frame-core` | 119 | 24 | 263,396 |  |
 | `nessa-handover-core` | 317 | 2 | 61,875 |  |
 | `nessa-host-core` | 1,684 | 7 | 140,202 |  |
@@ -68,7 +68,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-session-view` | 4,027 | 36 | 556,454 |  |
 | `nessa-shared-docs-core` | 107 | 3 | 65,722 |  |
 | `nessa-terminal-core` | 3,243 | 3 | 72,903 |  |
-| `nessa-types` | 3,706 | 97 | 931,865 |  |
+| `nessa-types` | 3,706 | 97 | 932,002 |  |
 | `nessa-vault-core` | 314 | 8 | 147,994 |  |
 | `nessa-workflows-core` | 737 | 4 | 65,748 |  |
 | `nessa-workspace-windows` | 1,488 | 25 | 390,944 |  |
@@ -85,7 +85,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-github` | 1,330 | 12 | 189,294 |  |
 | `nessa-placement` | 1,530 | 67 | 709,023 |  |
 | `nessa-session-records` | 16,271 | 16 | 307,287 |  |
-| `nessa-timer` | 1,112 | 119 | 932,696 |  |
+| `nessa-timer` | 1,112 | 119 | 932,833 |  |
 
 ### Layer: `helpers` (4 crates)
 
@@ -159,13 +159,13 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-cloud-client` | 3,908 | 18 | 264,741 |  |
 | `nessa-data` | 2,193 | 65 | 703,906 |  |
 | `nessa-eval-control` | 610 | 5 | 100,810 |  |
-| `nessa-folder-reader` | 117 | 4 | 46,325 |  |
+| `nessa-folder-reader` | 117 | 4 | 46,462 |  |
 | `nessa-gateway-endpoint` | 804 | 5 | 192,865 |  |
 | `nessa-gateway-readers` | 166 | 4 | 47,158 |  |
 | `nessa-https-archives` | 260 | 33 | 491,832 |  |
 | `nessa-lambda-client` | 625 | 3 | 87,995 |  |
 | `nessa-local-pages` | 1,074 | 3 | 70,734 |  |
-| `nessa-local-storage` | 8,854 | 89 | 798,478 |  |
+| `nessa-local-storage` | 8,854 | 89 | 798,615 |  |
 | `nessa-login-shell` | 735 | 5 | 199,561 |  |
 | `nessa-postgres` | 3,587 | 66 | 707,493 |  |
 | `nessa-processes` | 732 | 8 | 156,953 |  |
@@ -194,7 +194,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `nessa-definitions-folders` | 348 | 1 | 44,235 |  |
 | `nessa-definitions-store` | 1,225 | 1 | 45,112 |  |
 | `nessa-desktop-notices` | 1,040 | 1 | 89,868 |  |
-| `nessa-found-servers` | 743 | 1 | 44,630 |  |
+| `nessa-found-servers` | 880 | 1 | 44,767 |  |
 | `nessa-gateway` | 39,285 | 3 | 103,233 |  |
 | `nessa-gateway-apis` | 221 | 1 | 44,108 |  |
 | `nessa-gateway-chat-work` | 440 | 1 | 44,327 |  |
@@ -262,14 +262,14 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `src/composition` | 17 |
 | `src/contrast` | 1 |
 | `src/conversation` | 331 |
-| `src/desktop` | 2771 |
+| `src/desktop` | 2772 |
 | `src/diagnostics` | 6 |
 | `src/dictation` | 26 |
 | `src/dom` | 3 |
 | `src/env` | 5 |
 | `src/host` | 25 |
 | `src/onboarding` | 59 |
-| `src/panel` | 151 |
+| `src/panel` | 152 |
 | `src/provider-authentication` | 10 |
 | `src/session` | 30 |
 | `src/sketch` | 9 |
