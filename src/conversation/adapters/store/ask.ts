@@ -27,6 +27,7 @@ export interface AskPicture {
 
 export interface AskScreen {
   readonly app: string
+  readonly shown?: SessionScreen["shown"]
   begin(turn: string, serverId: string, isPictured: boolean): Promise<void>
   over(turn: string): Promise<void>
 }
@@ -172,7 +173,15 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
         besideDraft: true,
         leavesAsks: true,
         executionId,
-        ...(screen ? { screen: { app: screen.app, reach: "all" } } : {}),
+        ...(screen
+          ? {
+              screen: {
+                app: screen.app,
+                reach: "all",
+                ...(screen.shown ? { shown: screen.shown } : {}),
+              },
+            }
+          : {}),
         refused: () => void (sent.isRefused = true),
         connected: ask.isConnected(),
       }),

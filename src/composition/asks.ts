@@ -12,6 +12,8 @@ import {
   screenBegin,
   screenOpen,
   screenLook,
+  screenSafe,
+  screenIsOne,
   screenCarry,
   screenOver,
   screenClick,
@@ -126,6 +128,8 @@ export function startAsks(
       open: screenOpen,
       look: async (turn, near) =>
         new Blob([await screenLook(turn, near)], { type: "image/jpeg" }),
+      safe: screenSafe,
+      isOneScreen: screenIsOne,
       carry: screenCarry,
       over: screenOver,
       read: screenRead,
@@ -155,10 +159,16 @@ export function startAsks(
     storage: window.localStorage,
     timers,
   })
-  const asked = sendAsks({ ...source, notSent }, (ask, picture, handedOver) => {
-    card.newAsk()
-    return chat(ask, picture, handedOver)
-  })
+  const asked = sendAsks(
+    { ...source, notSent },
+    ({ near }) => place.shownBy(near),
+    async (ask, picture, handedOver, showed) => {
+      card.newAsk()
+      const shown = await showed
+      const screen = ask.screen && { ...ask.screen, ...(shown ? { shown } : {}) }
+      return chat({ ...ask, screen }, picture, handedOver)
+    },
+  )
   waiting.follow(card.asks)
   replies.follow(card)
   void onCardTold(card.pressed).catch((error: unknown) =>

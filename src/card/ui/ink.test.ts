@@ -81,3 +81,34 @@ it("[ONSCREEN-017|test|arrow-points] an arrow ends in its head at the spot it po
   expect(line?.at(-1)).toEqual({ x: 80, y: 0 })
   expect(head).toContainEqual({ x: 80, y: 0 })
 })
+
+it("[ONSCREEN-038|test|ink-the-host-knows] what is drawn is what the host holds against the panel", async () => {
+  const corners = [
+    [
+      { x: 100, y: 100 },
+      { x: 700, y: 700 },
+    ],
+    [
+      { x: 800, y: 300 },
+      { x: 250, y: 420 },
+    ],
+    [
+      { x: 300, y: 850 },
+      { x: 340, y: 200 },
+    ],
+  ] as const
+  const cases = kinds.flatMap((kind) =>
+    corners.map(([from, to]) => {
+      const points = strokes(inkOf(kind, { from, to })).flat()
+      return JSON.stringify({
+        kind,
+        from,
+        to,
+        points: points.map(({ x, y }) => [Math.round(x), Math.round(y)]),
+      })
+    }),
+  )
+  await expect(`${cases.join("\n")}\n`).toMatchFileSnapshot(
+    "../../../src-tauri/tests/card/ink.jsonl",
+  )
+})

@@ -733,8 +733,10 @@ I/O and Kani proofs. `crates/nessa-definitions/` says what an `AGENT.md` and a
 (`src/domain/convert/vendors/`, one file for each tool), and owns the ports `DefinitionStore`
 and `DefinitionPolicyEvaluator`. `crates/nessa-definitions-store/` keeps every version
 and the record of changes in `definitions.sqlite3`, and its `src/cedar/` holds the
-policy for who may use them. `crates/nessa-gateway-definitions/` answers `definitions.*`,
-and `nessa-server/src/composition/chat_tools.rs` opens the store.
+policy for who may use them. `crates/nessa-definitions-folders/` is the adapter of the port
+`Elsewhere`: it reads what lies in Claude's, Codex's and the shared folder and keeps
+nothing. `crates/nessa-gateway-definitions/` answers `definitions.*`,
+and `nessa-server/src/composition/chat_tools.rs` opens the store and says where those folders are.
 
 A chat can start with saved versions. `nessa-conversation/src/application/saved_start.rs`
 has the port `SavedStarts`, and `crates/nessa-chat-definitions/src/saved_starts.rs` answers it

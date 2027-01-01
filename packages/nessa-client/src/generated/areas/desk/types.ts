@@ -1,6 +1,13 @@
 /* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
-import type { ArtifactId, FollowId, FollowPlace, ReferenceKind } from "../shared/types.js"
+import type {
+  ArtifactId,
+  FollowId,
+  FollowPlace,
+  ReferenceKind,
+  ScreenMark,
+  ScreenSpot,
+} from "../shared/types.js"
 /** Why nothing is opened. not_found: no such chat, or not one the app may read. */
 export const ReferenceErrorCode = { NotFound: "not_found" } as const
 export type ReferenceErrorCode =
@@ -450,33 +457,6 @@ export interface ScreenReply {
   /** Whether the person has had a try, and may ask to be shown. */
   tried?: boolean
 }
-/** A spot in the picture of the screen, from its top left corner. */
-export interface ScreenSpot {
-  /** Thousandths of its width. */
-  x: number
-  /** Thousandths of its height. */
-  y: number
-}
-/** What is drawn over the screen. */
-export const ScreenMarkKind = {
-  Circle: "circle",
-  Box: "box",
-  Underline: "underline",
-  Arrow: "arrow",
-  Bracket: "bracket",
-} as const
-export type ScreenMarkKind = (typeof ScreenMarkKind)[keyof typeof ScreenMarkKind]
-/** One mark over the app the ask was about. */
-export interface ScreenMark {
-  /** Which. */
-  kind: ScreenMarkKind
-  /** One corner, or where an arrow starts. */
-  from: ScreenSpot
-  /** The other corner, or where an arrow points. */
-  to: ScreenSpot
-  /** A word or two beside it. */
-  label?: string
-}
 /** What a part of a drawing is. */
 export const DrawnKind = {
   Line: "line",
@@ -599,6 +579,13 @@ export const ScreenLines = {
   Terminal: "terminal",
 } as const
 export type ScreenLines = (typeof ScreenLines)[keyof typeof ScreenLines]
+/** An upright rectangle in the picture of the screen. */
+export interface ScreenArea {
+  /** Its top left corner. */
+  from: ScreenSpot
+  /** Its bottom right corner, further right and further down. */
+  to: ScreenSpot
+}
 /** A picture of the screen, uploaded to the turn's session before it is named here. The gateway hands it to the agent and lets go of the upload. */
 export interface ScreenPicture {
   /** SHA-256 of the image bytes: `sha256:` and 64 lowercase hexadecimal digits. */
@@ -607,6 +594,8 @@ export interface ScreenPicture {
   mediaType: "image/jpeg"
   /** Image length in bytes. */
   size: number
+  /** The largest part of the picture that Nessa's panel, the menu bar and the Dock leave free. Absent when there is none, or when it is not known. */
+  safe?: ScreenArea
 }
 /** A field as the connection read it. */
 export interface ScreenField {
@@ -636,7 +625,7 @@ export const ScreenOutcome = {
   Unsure: "unsure",
 } as const
 export type ScreenOutcome = (typeof ScreenOutcome)[keyof typeof ScreenOutcome]
-/** Why nothing was read, typed or clicked: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; the turn is over; there is nothing to click at the spot; something else is written on it; another app is in front, or it is Nessa; it changed before the click, or before the marks were drawn on it; this ask has had its click, or was stopped; the person stopped it; they did not answer; or the card did not show; a spot on the screen was named before a picture was taken in this turn; or no picture could be taken. */
+/** Why nothing was read, typed or clicked: macOS does not let Nessa Panel use other apps; there is no field Nessa can read; another field or app has the keyboard; the text or the selection changed; the request names no reading, or an old one; keys are held; a password is asked for; the field takes no line break; the words hold characters nobody types; there are no words; they are there already; the text to replace is not there, or is there more than once; the app did not select it; the app may still take earlier words; the app does not answer; the text is too long to read; macOS does not let Nessa Panel use the clipboard; what the person copied could not be kept; too many requests wait; the turn is over; there is nothing to click at the spot; something else is written on it; another app is in front, or it is Nessa; it changed before the click, or before the marks were drawn on it; this ask has had its click, or was stopped; the person stopped it; they did not answer; or the card did not show; a spot on the screen was named before a picture was taken in this turn; no picture could be taken; or what was to be drawn would lie on Nessa's own panel. */
 export const ScreenRefusal = {
   NotAllowed: "not_allowed",
   NoField: "no_field",
@@ -669,6 +658,7 @@ export const ScreenRefusal = {
   NotShown: "not_shown",
   LookFirst: "look_first",
   NotPictured: "not_pictured",
+  OnPanel: "on_panel",
 } as const
 export type ScreenRefusal = (typeof ScreenRefusal)[keyof typeof ScreenRefusal]
 /** The answer to window.screenAsked (window.answerScreen). Read and typed carry the field as it is now, looked carries the picture, refused carries its code, and unsure carries none of them. Any answer to a click carries what was found, if anything was. */

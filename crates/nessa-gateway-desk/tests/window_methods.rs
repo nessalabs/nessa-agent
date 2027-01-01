@@ -18,9 +18,9 @@ use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_workspace_windows::{
-    ClickBy, ClickFound, ClickKind, OpenPlace, PublishedWindow, ScreenAnswer, ScreenField,
-    ScreenPicture, ScreenTold, WidgetRef, WindowAction, WindowAnswer, WindowCannot, WindowCommand,
-    WindowPublished, WindowSide, WindowView, WorkspaceWindow,
+    ClickBy, ClickFound, ClickKind, OpenPlace, PublishedWindow, ScreenAnswer, ScreenArea,
+    ScreenField, ScreenPicture, ScreenSpot, ScreenTold, WidgetRef, WindowAction, WindowAnswer,
+    WindowCannot, WindowCommand, WindowPublished, WindowSide, WindowView, WorkspaceWindow,
 };
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -486,6 +486,10 @@ async fn spec_onscreen_008_an_answer_about_the_screen_says_one_thing() {
     });
     let digest = format!("sha256:{}", "a".repeat(64));
     let picture = json!({ "digest": digest, "mediaType": "image/jpeg", "size": 9 });
+    let mut with_safe = picture.clone();
+    with_safe["safe"] = json!({ "from": { "x": 0, "y": 40 }, "to": { "x": 700, "y": 930 } });
+    let mut turned = with_safe.clone();
+    turned["safe"]["to"]["x"] = json!(0);
     let with = |part: Value| {
         let mut answer = json!({ "requestId": "answer-1", "commandId": 7 });
         let part = part.as_object().unwrap().clone();
@@ -504,6 +508,7 @@ async fn spec_onscreen_008_an_answer_about_the_screen_says_one_thing() {
         json!({ "outcome": "looked" }),
         json!({ "outcome": "shown", "picture": picture }),
         json!({ "outcome": "looked", "picture": picture, "code": "over" }),
+        json!({ "outcome": "looked", "picture": turned }),
         json!({ "outcome": "looked", "picture": { "digest": digest, "mediaType": "image/jpeg", "size": 2_000_001 } }),
         json!({ "outcome": "looked", "picture": { "digest": digest, "mediaType": "image/png", "size": 9 } }),
     ] {
@@ -549,6 +554,19 @@ async fn spec_onscreen_008_an_answer_about_the_screen_says_one_thing() {
                 digest: digest.clone(),
                 media_type: "image/jpeg".into(),
                 size: 9,
+                safe: None,
+            }),
+        ),
+        (
+            json!({ "outcome": "looked", "picture": with_safe }),
+            ScreenAnswer::Looked(ScreenPicture {
+                digest: digest.clone(),
+                media_type: "image/jpeg".into(),
+                size: 9,
+                safe: Some(ScreenArea {
+                    from: ScreenSpot { x: 0, y: 40 },
+                    to: ScreenSpot { x: 700, y: 930 },
+                }),
             }),
         ),
         (

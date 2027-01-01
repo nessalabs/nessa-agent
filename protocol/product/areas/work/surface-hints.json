@@ -367,6 +367,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "definitions.readFile": {
+    "readOnly": true,
+    "destructive": false
+  },
   "definitions.listVersions": {
     "readOnly": true,
     "destructive": false
@@ -392,6 +396,18 @@
     "destructive": false
   },
   "definitions.setArchived": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "definitions.setLook": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "definitions.listFound": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "definitions.addFound": {
     "readOnly": false,
     "destructive": false
   }

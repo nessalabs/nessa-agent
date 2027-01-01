@@ -6,40 +6,51 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_contract_work::methods::{
-    DefinitionsConvert, DefinitionsConvertError, DefinitionsGet, DefinitionsGetError,
-    DefinitionsList, DefinitionsListError, DefinitionsListNumbers, DefinitionsListNumbersError,
-    DefinitionsListTurns, DefinitionsListTurnsError, DefinitionsListVersions,
-    DefinitionsListVersionsError, DefinitionsSave, DefinitionsSaveError, DefinitionsSetArchived,
-    DefinitionsSetArchivedError, DefinitionsSetInUse, DefinitionsSetInUseError,
+    DefinitionsAddFound, DefinitionsAddFoundError, DefinitionsConvert, DefinitionsConvertError,
+    DefinitionsGet, DefinitionsGetError, DefinitionsList, DefinitionsListError,
+    DefinitionsListFound, DefinitionsListFoundError, DefinitionsListNumbers,
+    DefinitionsListNumbersError, DefinitionsListTurns, DefinitionsListTurnsError,
+    DefinitionsListVersions, DefinitionsListVersionsError, DefinitionsReadFile,
+    DefinitionsReadFileError, DefinitionsSave, DefinitionsSaveError, DefinitionsSetArchived,
+    DefinitionsSetArchivedError, DefinitionsSetInUse, DefinitionsSetInUseError, DefinitionsSetLook,
+    DefinitionsSetLookError,
 };
 use nessa_contract_work::shapes::{
-    DefinitionChanged, DefinitionsConvertParams, DefinitionsConvertResult, DefinitionsGetParams,
-    DefinitionsGetResult, DefinitionsListNumbersParams, DefinitionsListNumbersResult,
-    DefinitionsListParams, DefinitionsListResult, DefinitionsListTurnsParams,
-    DefinitionsListTurnsResult, DefinitionsListVersionsParams, DefinitionsListVersionsResult,
+    DefinitionChanged, DefinitionsAddFoundParams, DefinitionsConvertParams,
+    DefinitionsConvertResult, DefinitionsGetParams, DefinitionsGetResult,
+    DefinitionsListFoundParams, DefinitionsListFoundResult, DefinitionsListNumbersParams,
+    DefinitionsListNumbersResult, DefinitionsListParams, DefinitionsListResult,
+    DefinitionsListTurnsParams, DefinitionsListTurnsResult, DefinitionsListVersionsParams,
+    DefinitionsListVersionsResult, DefinitionsReadFileParams, DefinitionsReadFileResult,
     DefinitionsSaveParams, DefinitionsSetArchivedParams, DefinitionsSetInUseParams,
+    DefinitionsSetLookParams,
 };
 use nessa_definitions::application::{
-    Admission, Asker, By, ChangeProblem, Definitions, Save, StoreProblem, TurnsAsked,
-    MAX_NOTE_CHARACTERS,
+    AddFound, Admission, Asker, By, ChangeProblem, Definitions, Elsewhere, FileProblem, Save,
+    StoreProblem, TurnsAsked, MAX_NOTE_CHARACTERS,
 };
-use nessa_definitions::domain::{convert, Name, Owner};
+use nessa_definitions::domain::{convert, DefinitionId, Look, Name, Owner, Place, Says};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_product_values::{Method, SharedRefusal, MAX_REQUEST_ID_BYTES};
 
 pub struct DefinitionsArea {
     definitions: Option<Arc<Definitions>>,
+    elsewhere: Arc<dyn Elsewhere>,
 }
 
 impl DefinitionsArea {
-    pub fn new(definitions: Option<Arc<Definitions>>) -> Arc<Self> {
-        Arc::new(Self { definitions })
+    pub fn new(definitions: Option<Arc<Definitions>>, elsewhere: Arc<dyn Elsewhere>) -> Arc<Self> {
+        Arc::new(Self {
+            definitions,
+            elsewhere,
+        })
     }
 
     pub fn routes(self: &Arc<Self>) -> Routes {
         Routes::new()
             .on::<DefinitionsList, _>(self)
             .on::<DefinitionsGet, _>(self)
+            .on::<DefinitionsReadFile, _>(self)
             .on::<DefinitionsListVersions, _>(self)
             .on::<DefinitionsListNumbers, _>(self)
             .on::<DefinitionsListTurns, _>(self)
@@ -47,6 +58,9 @@ impl DefinitionsArea {
             .on::<DefinitionsSave, _>(self)
             .on::<DefinitionsSetInUse, _>(self)
             .on::<DefinitionsSetArchived, _>(self)
+            .on::<DefinitionsSetLook, _>(self)
+            .on::<DefinitionsListFound, _>(self)
+            .on::<DefinitionsAddFound, _>(self)
     }
 
     pub async fn may_use(&self, caller: &Caller, call: &'static str) -> Result<(), SharedRefusal> {
@@ -101,6 +115,18 @@ fn admission(admitted_as: &AdmittedAs) -> (Admission, String) {
         AdmittedAs::Visitor { person } => (Admission::Visitor, person.as_str().into()),
         AdmittedAs::App { app, .. } => (Admission::App, app.as_str().into()),
     }
+}
+
+fn note(note: Option<String>) -> Result<String, SharedRefusal> {
+    let note = note.unwrap_or_default();
+    if note.chars().count() > MAX_NOTE_CHARACTERS {
+        return Err(SharedRefusal::InvalidRequest);
+    }
+    Ok(note)
+}
+
+fn place(id: &str) -> Result<Place, SharedRefusal> {
+    Place::read(id).ok_or(SharedRefusal::InvalidRequest)
 }
 
 fn unavailable(StoreProblem(why): &StoreProblem) -> SharedRefusal {
@@ -246,15 +272,16 @@ impl Handle<DefinitionsSave> for DefinitionsArea {
             .await;
         let (definitions, owner, by) = change.map_err(Refused::Shared)?;
         let id = wire::id(params.kind, &params.name).map_err(Refused::Shared)?;
-        let note = params.note.unwrap_or_default();
-        if note.chars().count() > MAX_NOTE_CHARACTERS {
-            return Err(Refused::Shared(SharedRefusal::InvalidRequest));
-        }
+        let base = params.base_version.map(wire::version).transpose();
+        let runs = params.runs.map(wire::runs_said).transpose();
         let save = Save {
-            files: wire::files(params.files).map_err(|why| {
-                Refused::Because(DefinitionsSaveError::DefinitionInvalid(wire::invalid(why)))
-            })?,
-            note,
+            pieces: wire::pieces(params.files).map_err(Refused::Shared)?,
+            base: base.map_err(Refused::Shared)?,
+            says: Says {
+                description: params.description,
+                runs: runs.map_err(Refused::Shared)?,
+            },
+            note: note(params.note).map_err(Refused::Shared)?,
             seen_latest: wire::number(params.if_latest).map_err(Refused::Shared)?,
         };
         let done = definitions.save(&owner, &id, &by, save).await;
@@ -294,6 +321,99 @@ impl Handle<DefinitionsSetArchived> for DefinitionsArea {
         let (definitions, owner, by) = change.map_err(Refused::Shared)?;
         let id = wire::id(params.kind, &params.name).map_err(Refused::Shared)?;
         let done = definitions.put_away(&owner, &id, &by, params.archived);
+        done.await.map(wire::changed).map_err(wire::refused)
+    }
+}
+
+#[async_trait]
+impl Handle<DefinitionsReadFile> for DefinitionsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: DefinitionsReadFileParams,
+    ) -> Result<DefinitionsReadFileResult, Refused<DefinitionsReadFileError>> {
+        let (definitions, owner) = self
+            .open(caller, DefinitionsReadFile::NAME)
+            .await
+            .map_err(Refused::Shared)?;
+        let id = wire::id(params.kind, &params.name).map_err(Refused::Shared)?;
+        let version = wire::version(params.version).map_err(Refused::Shared)?;
+        let from = wire::bytes(params.from).map_err(Refused::Shared)?;
+        let most = wire::PART_JSON_BYTES;
+        let read = definitions.read_file(&owner, &id, version, &params.path, from, most);
+        read.await.map(wire::file_read).map_err(|why| match why {
+            FileProblem::Version(why) => wire::refused(why),
+            FileProblem::NoSuchFile => {
+                Refused::Because(DefinitionsReadFileError::DefinitionFileNotFound)
+            }
+            FileProblem::NoSuchPlace => Refused::Shared(SharedRefusal::InvalidRequest),
+        })
+    }
+}
+
+#[async_trait]
+impl Handle<DefinitionsSetLook> for DefinitionsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: DefinitionsSetLookParams,
+    ) -> Result<DefinitionChanged, Refused<DefinitionsSetLookError>> {
+        let change = self
+            .change(caller, DefinitionsSetLook::NAME, params.request_id)
+            .await;
+        let (definitions, owner, by) = change.map_err(Refused::Shared)?;
+        let id = wire::id(params.kind, &params.name).map_err(Refused::Shared)?;
+        let look = Look::new(&params.look.color, &params.look.picture);
+        let look = look.ok_or(Refused::Shared(SharedRefusal::InvalidRequest))?;
+        let done = definitions.set_look(&owner, &id, &by, look).await;
+        done.map(wire::changed).map_err(wire::refused)
+    }
+}
+
+#[async_trait]
+impl Handle<DefinitionsListFound> for DefinitionsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        DefinitionsListFoundParams { after }: DefinitionsListFoundParams,
+    ) -> Result<DefinitionsListFoundResult, Refused<DefinitionsListFoundError>> {
+        let (definitions, owner) = self
+            .open(caller, DefinitionsListFound::NAME)
+            .await
+            .map_err(Refused::Shared)?;
+        let after = after.map(|after| place(&after)).transpose();
+        let after = after.map_err(Refused::Shared)?;
+        let page = definitions.found(&owner, &*self.elsewhere, after.as_ref(), wire::FOUND_PAGE);
+        let page = page
+            .await
+            .map_err(|why| Refused::Shared(unavailable(&why)))?;
+        Ok(wire::found(page))
+    }
+}
+
+#[async_trait]
+impl Handle<DefinitionsAddFound> for DefinitionsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: DefinitionsAddFoundParams,
+    ) -> Result<DefinitionChanged, Refused<DefinitionsAddFoundError>> {
+        let change = self
+            .change(caller, DefinitionsAddFound::NAME, params.request_id)
+            .await;
+        let (definitions, owner, by) = change.map_err(Refused::Shared)?;
+        let place = place(&params.id).map_err(Refused::Shared)?;
+        let name = Name::new(&params.name);
+        let id = DefinitionId {
+            kind: place.kind,
+            name: name.map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?,
+        };
+        let asked = AddFound {
+            place,
+            note: note(params.note).map_err(Refused::Shared)?,
+            seen_latest: wire::number(params.if_latest).map_err(Refused::Shared)?,
+        };
+        let done = definitions.add_found(&owner, &*self.elsewhere, &id, &by, asked);
         done.await.map(wire::changed).map_err(wire::refused)
     }
 }

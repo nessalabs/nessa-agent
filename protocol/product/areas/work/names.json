@@ -834,6 +834,12 @@
       "permission": "agents.read",
       "right": null
     },
+    "definitions.readFile": {
+      "area": "work",
+      "client": "definitions.readFile",
+      "permission": "agents.read",
+      "right": null
+    },
     "definitions.listVersions": {
       "area": "work",
       "client": "definitions.listVersions",
@@ -874,6 +880,24 @@
       "area": "work",
       "client": "definitions.setArchived",
       "permission": "agents.change",
+      "right": null
+    },
+    "definitions.setLook": {
+      "area": "work",
+      "client": "definitions.setLook",
+      "permission": "agents.change",
+      "right": null
+    },
+    "definitions.listFound": {
+      "area": "work",
+      "client": "definitions.listFound",
+      "permission": "agents.manage",
+      "right": null
+    },
+    "definitions.addFound": {
+      "area": "work",
+      "client": "definitions.addFound",
+      "permission": "agents.manage",
       "right": null
     }
   },

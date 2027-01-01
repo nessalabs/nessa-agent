@@ -121,11 +121,13 @@ person was in when they held the keys to ask, and `show_card {text, at, copy}`
 shows them one line beside a spot on their screen. `look_at_screen {}` takes a
 picture of their screen and gives it to the agent; a spot is counted in the
 newest picture, and a card with a spot is refused with `look_first` while there
-is none. `moved` means that the line shows without its marks, since something else is under one now. The message says so on the wire, as `screen {app, reach}` on
+is none. `moved` means that the line shows without its marks or its pointer, since something else is under one now, and
+`on_panel` that one would lie on Nessa's own panel. The picture comes with `safe`, its largest part that is free of the panel.
+The message says so on the wire, as `screen {app, reach, shown?}` on
 `sessions.send`; it is saved nowhere. `reach` is `all` for a message sent by
 holding the keys and `point` for one written in the small panel. When its turn is
 given to the agent, one line just before the person's words says which of these
-tools work in it.
+tools work in it, and which card an agent had on the screen as the person asked (`shown`).
 Cedar's `screen.use` admits `read_field`, `type_text` and `click` only in the
 owner's own turn with `all`, and `screen.point` admits `look_at_screen` and
 `show_card` with either. Any other call answers `not_asked_here`. The gateway asks the connection that

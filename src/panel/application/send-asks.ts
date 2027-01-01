@@ -1,3 +1,4 @@
+import type { PlaceScreen } from "./screen-card"
 import type { Spot } from "../model/card"
 
 export interface Ask {
@@ -5,7 +6,7 @@ export interface Ask {
   readonly words: string
   readonly seen: boolean
   readonly near: Spot
-  readonly screen: { readonly app: string } | null
+  readonly screen: Omit<PlaceScreen, "reach"> | null
 }
 
 export interface AskSource {
@@ -15,21 +16,24 @@ export interface AskSource {
   notSent(): Promise<void>
 }
 
-export function sendAsks(
+export function sendAsks<Noted>(
   source: AskSource,
+  note: (ask: Ask) => Noted,
   send: (
     ask: Ask,
     picture: File | null,
     handedOver: () => Promise<void>,
+    noted: Noted,
   ) => Promise<boolean>,
 ): () => void {
   let running = false
   let again = false
   const run = async () => {
     for (let ask = await source.next(); ask; ask = await source.next()) {
+      const noted = note(ask)
       const picture = ask.seen ? await source.picture(ask.id) : null
       const handedOver = () => source.taken(ask.id)
-      const sent = await send(ask, picture, handedOver).catch((error: unknown) => {
+      const sent = await send(ask, picture, handedOver, noted).catch((error: unknown) => {
         console.warn("Ask: not sent", error)
         return false
       })

@@ -6,6 +6,7 @@ const CRATES = [
   "nessa-bookmarks-store",
   "nessa-reminders-store",
   "nessa-definitions-store",
+  "nessa-definitions-folders",
   "nessa-chat-definitions",
   "nessa-builders",
   "nessa-conversation",
