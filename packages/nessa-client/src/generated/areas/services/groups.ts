@@ -7,6 +7,7 @@ export const areaProductGroups = {
     stop: "services.stop",
     remove: "services.remove",
     getLog: "services.getLog",
+    listFound: "services.listFound",
   },
 } as const
 export const areaPluginGroups = {} as const

@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { ServicesSource } from "../application/ports"
 import type { Service } from "../model/service"
-import { sampleServices, sampleServicesList } from "../testing"
+import { sampleFoundServers, sampleServices, sampleServicesList } from "../testing"
 import { ServicesView } from "./services-view"
 
 let root: Root
@@ -22,12 +22,32 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-const show = (source: ServicesSource, at = "1", onQuote = vi.fn()) =>
+const show = (source: ServicesSource, at = "1", onQuote = vi.fn(), looks = false) =>
   act(async () =>
     root.render(
-      <ServicesView source={source} sessionId="chat" at={at} onQuote={onQuote} />,
+      <ServicesView
+        source={source}
+        sessionId="chat"
+        at={at}
+        looks={looks}
+        onQuote={onQuote}
+      />,
     ),
   )
+
+const showFound = async (
+  found: () => ReturnType<ServicesSource["find"]>,
+  own: readonly Service[] = [],
+) => {
+  const find = vi.fn(found)
+  const source = { ...sampleServices(own), find }
+  await show(source, "1", vi.fn(), true)
+  return { find, source }
+}
+const answers = async () => ({ ok: true, value: sampleFoundServers }) as const
+const refuses = async () => ({ ok: false, why: "unanswered" }) as const
+const foundRow = (port: number) =>
+  place.querySelector<HTMLElement>(`[data-found="${port}"]`)
 
 const row = (name: string) => place.querySelector<HTMLElement>(`[data-service="${name}"]`)
 const named = (label: string) =>
@@ -170,4 +190,134 @@ it("[SERVICES-010|test|reads-again] reads the list again by itself after no answ
   } finally {
     vi.useRealTimers()
   }
+})
+
+const fakeTime = async (run: () => Promise<void>) => {
+  vi.useFakeTimers()
+  try {
+    await run()
+  } finally {
+    vi.useRealTimers()
+  }
+}
+const pass = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms))
+
+it("[FOUNDSERVER-009|test|opens-its-page] shows each with its program and folder, and links to its page", async () => {
+  await showFound(answers, sampleServicesList)
+  expect(place.textContent).toContain("3 running")
+  expect(foundRow(5173)?.textContent).toBe("nodeIn apps/admin5173")
+  expect(foundRow(5173)?.querySelector("a")?.href).toBe("http://localhost:5173/")
+  expect(foundRow(8025)?.textContent).toContain("In this chat’s folder")
+  expect(foundRow(8025)?.querySelector("button")).toBeNull()
+})
+
+it("[FOUNDSERVER-009|test|not-on-localhost] has no link to one that localhost doesn't reach", async () => {
+  const server = { port: 9000, program: "node", folder: "api", onLocalhost: false }
+  await showFound(async () => ({ ok: true, value: { items: [server], hasMore: true } }))
+  expect(foundRow(9000)?.textContent).toBe("nodeIn api, not on localhost9000")
+  expect(foundRow(9000)?.querySelector("a")).toBeNull()
+  expect(place.textContent).toContain("Only the first 1 are shown.")
+})
+
+it("[FOUNDSERVER-009|test|each-state] looks, says that there are none, and that it couldn't look", async () => {
+  let answer: (told: Awaited<ReturnType<ServicesSource["find"]>>) => void = () => {}
+  const { find } = await showFound(() => new Promise((told) => (answer = told)))
+  expect(place.textContent).toBe("Looking")
+  await act(async () => answer({ ok: false, why: "unanswered" }))
+  expect(place.textContent).toContain("Nessa couldn’t look")
+  await press(button("Try again"))
+  expect(find).toHaveBeenCalledTimes(2)
+  await act(async () => answer({ ok: true, value: { items: [], hasMore: false } }))
+  expect(place.textContent).toContain("No services")
+  expect(button("Try again")).toBeUndefined()
+})
+
+it("says nothing where Nessa can't look at all", async () => {
+  await showFound(async () => ({ ok: false, why: "not_offered" }), sampleServicesList)
+  expect(place.textContent).not.toContain("Other servers")
+  expect(button("Try again")).toBeUndefined()
+})
+
+it("[FOUNDSERVER-009|test|own-services-go-on] shows the chat's own while it looks, and when it couldn't", async () => {
+  await showFound(() => new Promise(() => {}), sampleServicesList)
+  expect(row("Shop")).not.toBeNull()
+  expect(place.textContent).not.toContain("Looking")
+  await act(async () => root.render(null))
+  await showFound(refuses, sampleServicesList)
+  expect(row("Shop")?.dataset.state).toBe("answering")
+  expect(place.textContent).toContain("Nessa couldn’t look")
+})
+
+it("[FOUNDSERVER-009|test|failed-look-keeps] keeps what it found when a look fails", () =>
+  fakeTime(async () => {
+    let isWell = true
+    await showFound(() => (isWell ? answers() : refuses()))
+    isWell = false
+    await pass(5_000)
+    expect(foundRow(5173)).not.toBeNull()
+    expect(place.textContent).toContain("This may be out of date.")
+    isWell = true
+    await press(button("Try again"))
+    expect(place.textContent).not.toContain("This may be out of date.")
+  }))
+
+it("[FOUNDSERVER-009|test|looks-again] looks again 5 seconds after it was answered", () =>
+  fakeTime(async () => {
+    let found = sampleFoundServers
+    const { find } = await showFound(async () => {
+      await new Promise((done) => setTimeout(done, 2_000))
+      return { ok: true, value: found }
+    })
+    await pass(2_000)
+    expect(foundRow(5173)).not.toBeNull()
+    found = { items: [], hasMore: false }
+    await pass(4_999)
+    expect(find).toHaveBeenCalledTimes(1)
+    await pass(2_001)
+    expect(find).toHaveBeenCalledTimes(2)
+    expect(foundRow(5173)).toBeNull()
+  }))
+
+it("[FOUNDSERVER-009|test|stops-looking] stops when it isn't on screen, and never looks where it may not", () =>
+  fakeTime(async () => {
+    const { find, source } = await showFound(answers)
+    const shown = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+    document.dispatchEvent(new Event("visibilitychange"))
+    await pass(60_000)
+    expect(find).toHaveBeenCalledTimes(1)
+    shown.mockRestore()
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")))
+    expect(find).toHaveBeenCalledTimes(2)
+    await act(async () => root.render(null))
+    await pass(60_000)
+    await show(source)
+    await pass(60_000)
+    expect(find).toHaveBeenCalledTimes(2)
+    expect(place.textContent).toContain("No services")
+  }))
+
+it("looks at once for the next chat that the page is shown for", async () => {
+  const { find, source } = await showFound(() => new Promise(() => {}))
+  await act(async () =>
+    root.render(
+      <ServicesView source={source} sessionId="next" at="1" looks onQuote={vi.fn()} />,
+    ),
+  )
+  expect(find.mock.calls).toEqual([["chat"], ["next"]])
+})
+
+it("[FOUNDSERVER-009|test|own-services-go-on] shows what was found when the chat's own can't be read", async () => {
+  await show(
+    {
+      ...sampleServices(),
+      find: answers,
+      list: async () => ({ ok: false, why: "not_offered" }),
+    },
+    "1",
+    vi.fn(),
+    true,
+  )
+  expect(foundRow(5173)).not.toBeNull()
+  expect(place.textContent).toContain("Services are off on this computer.")
+  expect(button("Try again")).toBeDefined()
 })

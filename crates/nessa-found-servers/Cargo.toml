@@ -1,0 +1,26 @@
+[package]
+name = "nessa-found-servers"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The program that looks once at which servers run in a folder: one question, one answer, and it ends"
+
+[[bin]]
+name = "nessa-find-servers"
+path = "src/main.rs"
+
+[dependencies]
+nessa-folder-reader = { path = "../nessa-folder-reader" }
+nessa-found-servers-talk = { path = "../nessa-found-servers-talk" }
+nessa-types = { path = "../nessa-types" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nix = { version = "0.29", default-features = false, features = ["process", "signal"] }
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"
+
+[lints]
+workspace = true

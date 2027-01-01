@@ -19,6 +19,10 @@ pub enum ServiceErrorCode {
     ServicesTooMany,
     #[serde(rename = "service_cannot_run_here")]
     ServiceCannotRunHere,
+    #[serde(rename = "session_works_elsewhere")]
+    SessionWorksElsewhere,
+    #[serde(rename = "services_not_looked_for")]
+    ServicesNotLookedFor,
 }
 impl ServiceErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -31,6 +35,8 @@ impl ServiceErrorCode {
             Self::ServiceStillRuns => "service_still_runs",
             Self::ServicesTooMany => "services_too_many",
             Self::ServiceCannotRunHere => "service_cannot_run_here",
+            Self::SessionWorksElsewhere => "session_works_elsewhere",
+            Self::ServicesNotLookedFor => "services_not_looked_for",
         }
     }
 }
@@ -138,4 +144,24 @@ pub struct ServicesGetLogResult {
     pub run: u64,
     pub text: String,
     pub cut: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FoundServer {
+    pub port: u64,
+    pub program: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    pub on_localhost: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServicesListFoundParams {
+    pub session_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServicesListFoundResult {
+    pub items: Vec<FoundServer>,
+    pub has_more: bool,
 }

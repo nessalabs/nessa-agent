@@ -55,6 +55,8 @@ nessa-apis = { path = "../nessa-apis" }
 nessa-apis-talk = { path = "../nessa-apis-talk" }
 nessa-databases = { path = "../nessa-databases" }
 nessa-databases-talk = { path = "../nessa-databases-talk" }
+nessa-found-servers = { path = "../nessa-found-servers" }
+nessa-found-servers-talk = { path = "../nessa-found-servers-talk" }
 nessa-gateway-apis = { path = "../nessa-gateway-apis" }
 nessa-gateway-readers = { path = "../nessa-gateway-readers" }
 nessa-gateway-databases = { path = "../nessa-gateway-databases" }

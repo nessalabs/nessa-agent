@@ -69,6 +69,10 @@ struct OneProgram {
 
 #[async_trait]
 impl Kept for OneProgram {
+    fn session(&self) -> Option<u32> {
+        self.process.as_ref().map(KeptProcess::os_pid)
+    }
+
     async fn exited(&mut self) -> bool {
         match &self.process {
             Some(process) => process.exited().await.stragglers,

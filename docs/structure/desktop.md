@@ -281,6 +281,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   are `src/desktop/services/`: `model/service-list.ts` owns which answer is shown and what
   was asked of each service, `adapters/gateway/services.ts` asks the gateway the chat
   runs on, and `workspace/ui/chat-views/chat-services.tsx` puts the list beside the chat.
+  `application/found-servers.ts` there owns what else was found in the chat's folder, for the page and for
+  the button of `workspace/ui/panes/use-services-beside.ts`.
   The databases (DATABASE) are `src/desktop/databases/`: `model/page.ts` owns which question
   the page is on and which answer still counts, `application/found-databases.ts` knows which
   chats have one, on `src/desktop/application/chat-looks.ts`, `adapters/databases-gateway.ts` asks the gateway, and

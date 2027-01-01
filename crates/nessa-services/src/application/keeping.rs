@@ -30,6 +30,7 @@ pub(super) fn start(parts: Arc<Parts>, slot: Arc<Slot>) {
         }
         match parts.keeper.start(&service).await {
             Ok(kept) => {
+                slot.runs_in(kept.session());
                 slot.told(&parts, number, Event::Started).await;
                 watch_over(&parts, &slot, number, kept).await;
             }
@@ -84,6 +85,7 @@ pub(super) fn take_back(parts: Arc<Parts>, slot: Arc<Slot>) {
             clock::sleep(wait).await;
         };
         let number = service.run.number();
+        slot.runs_in(kept.as_ref().and_then(|kept| kept.session()));
         slot.came_back(&parts, kept.is_some()).await;
         match kept {
             Some(kept) => watch_over(&parts, &slot, number, kept).await,
@@ -125,6 +127,7 @@ async fn watch_over(parts: &Parts, slot: &Slot, number: u32, mut kept: Box<dyn K
             }
         }
     };
+    slot.runs_in(None);
     parts.logs.keep_within_limit(&service.id, number).await;
     slot.told(parts, number, Event::Gone { left_over }).await;
 }

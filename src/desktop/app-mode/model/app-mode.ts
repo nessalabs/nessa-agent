@@ -47,7 +47,7 @@ export const appFeatures = [
   {
     id: "services",
     label: "Services",
-    detail: "Beside a chat, the servers its agent started.",
+    detail: "Beside a chat, the servers its agent started and others in its folder.",
     simple: false,
     advanced: true,
   },

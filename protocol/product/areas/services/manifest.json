@@ -29,6 +29,12 @@
       "grant": "terminals.manage",
       "lane": "requests",
       "result": "ServicesGetLogResult"
+    },
+    "services.listFound": {
+      "params": "ServicesListFoundParams",
+      "grant": "terminals.manage",
+      "lane": "requests",
+      "result": "ServicesListFoundResult"
     }
   },
   "events": {}
