@@ -11,15 +11,15 @@ sources:
   - crates/nessa-conversation/src/domain/value_objects/tool_ways.rs
   - crates/nessa-gateway-project-tools/src/handlers.rs
   - design/features/gateway/project-tools.md
-sourceRevision: "fede893627addca7a1059b4c42b203f52c67844e"
+sourceRevision: "9b478c3f49767963cb38c1a3f8ab4e06327cedf9"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ProjectTools.tla
   config: tla/services/gateway/ProjectTools.cfg
 modelCheck:
-  sourceRevision: "fede893627addca7a1059b4c42b203f52c67844e"
+  sourceRevision: "9b478c3f49767963cb38c1a3f8ab4e06327cedf9"
   checker: tlc-1.7.4
-  date: 2027-01-01T08:55:45.617Z
+  date: 2027-01-01T10:01:21.389Z
   config: tla/services/gateway/ProjectTools.cfg
   modelDigest: 701f53f9274a68a398cdc723da7dced6ba3609d17f2e9206950a33fa5497d014
   states: 924
