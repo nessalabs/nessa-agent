@@ -1386,6 +1386,23 @@ export const screens = [
       "src/conversation/model/skipped-ask.ts",
     ],
   })),
+  ...[
+    ["picked", "[data-pending-model-switch]"],
+    ["waiting", "[data-message-waiting] button"],
+    ["switching", "[data-message-waiting]"],
+    ["refused", "[data-send-failure]"],
+  ].map(([state, ready]) => ({
+    name: `panel-model-${state}`,
+    page: `/tray-preview.html?model=${state}`,
+    ready,
+    size: { width: 420, height: 760 },
+    sources: [
+      "src/panel/fixture/model-switch-preview.tsx",
+      "src/conversation/ui/pending-model-switch.tsx",
+      "src/conversation/ui/transcript.tsx",
+      "src/conversation/ui/conversation-notification.tsx",
+    ],
+  })),
   {
     name: "composer-tray",
     page: "/tray-preview.html",

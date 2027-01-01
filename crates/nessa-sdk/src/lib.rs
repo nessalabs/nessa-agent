@@ -221,10 +221,10 @@ pub mod permissions {
 /// For a host: what is sent to an agent.
 pub mod prompts {
     pub use nessa_agent_domain::agent_execution::prompts::{
-        AppModelContext, ArtifactAsk, ArtifactId, ArtifactShown, CarriedHistory, CarriedTurn,
-        ImageReference, LinkedFile, McpAppSource, MessageSender, NoteAuthor, NoteContext,
-        PersonWords, ProjectRuleContext, PromptContribution, PromptContributionView, PromptSource,
-        PromptSourceKind, PromptText, SystemPrompt, SystemPromptBuilder, TurnOffer,
+        AnsweredAsk, AppModelContext, ArtifactAsk, ArtifactId, ArtifactShown, CarriedHistory,
+        CarriedTurn, ImageReference, LinkedFile, McpAppSource, MessageSender, NoteAuthor,
+        NoteContext, PersonWords, ProjectRuleContext, PromptContribution, PromptContributionView,
+        PromptSource, PromptSourceKind, PromptText, SystemPrompt, SystemPromptBuilder, TurnOffer,
         UploadedFileReference, UserMessage, ViewId, ViewPress, ViewVersion,
     };
 }

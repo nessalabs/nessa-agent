@@ -1995,6 +1995,13 @@ describe("a connection that could not be made says why (#419)", () => {
     ).rejects.toMatchObject({ reason: "still-starting" })
     await expect(
       failing(
+        new RetryableConnectError("not answering", undefined, {
+          cause: new HostRefusalError("not-listening"),
+        }),
+      ).source.index(),
+    ).rejects.toMatchObject({ reason: "still-starting" })
+    await expect(
+      failing(
         new HostRefusalError("wrong-stage", { bundle: "dev", requested: "prod" }),
       ).source.index(),
     ).rejects.toMatchObject({

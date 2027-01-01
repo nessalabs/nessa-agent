@@ -26,6 +26,7 @@ diagramLinks:
   F12: "desktop-chat-pull-checks-card"
   F13: "desktop-chat-moving-picture"
   F14: "desktop-chat-change-access-in-the-panel"
+  F15: "desktop-chat-change-the-model-in-the-panel"
 ---
 
 # Chat
@@ -71,12 +72,15 @@ flowchart TB
     Feature --> F13
     F14["Change tool approval in the panel"]
     Feature --> F14
+    F15["Change the model in the panel"]
+    Feature --> F15
 ```
 
 ## Browse flows
 
 - [Answer a permission question in the panel](answer-a-permission-question-in-the-panel.md)
 - [Answer an agent's question in the panel](answer-an-agents-question-in-the-panel.md)
+- [Change the model in the panel](change-the-model-in-the-panel.md)
 - [Change tool approval in the panel](change-access-in-the-panel.md)
 - [Close, switch, reopen, and restore tabs](close-switch-reopen-and-restore-tabs.md)
 - [Compose and send the first message](compose-and-send-the-first-message.md)

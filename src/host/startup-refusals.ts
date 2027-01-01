@@ -1,7 +1,7 @@
 import copies from "./startup-refusals.json"
 
 export type StartupRefusalReason =
-  "not-provisioned" | "not-ready" | "still-starting" | "wrong-stage"
+  "not-provisioned" | "not-ready" | "still-starting" | "not-listening" | "wrong-stage"
 
 export type NamedStartupSentence =
   | "not-provisioned"
@@ -98,7 +98,8 @@ export function hostRefusalFromInvoke(value: unknown): HostRefusalError | undefi
   if (
     reason === "not-provisioned" ||
     reason === "not-ready" ||
-    reason === "still-starting"
+    reason === "still-starting" ||
+    reason === "not-listening"
   )
     return new HostRefusalError(reason)
   if (reason !== "wrong-stage") return undefined

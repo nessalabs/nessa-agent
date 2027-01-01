@@ -1,4 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest"
+import { isRetryableConnectionError } from "@nessa/client/internal"
+import { HostRefusalError } from "../../../host/startup-refusals"
 
 const host = vi.hoisted(() => ({
   hasNativeHost: vi.fn(() => true),
@@ -50,3 +52,31 @@ it("binds native credential release to the endpoint selected for this attempt", 
     "ws://127.0.0.1:42177",
   )
 })
+
+it.each([
+  ["not-listening", true],
+  ["not-ready", false],
+  ["not-provisioned", false],
+] as const)(
+  "spec GWSTART-006: a gateway the host reports as %s is worth another try: %s",
+  async (reason, retried) => {
+    const refusal = new HostRefusalError(reason)
+    host.loadAssignedGatewayEndpoint.mockRejectedValue(refusal)
+    host.loadAssignedSurfaceCredential.mockRejectedValue(refusal)
+    for (const asked of [
+      nativeGatewayEndpointSource()?.load({ stage: "prod" }),
+      nativeCredentialSource()?.load({
+        stage: "prod",
+        url: "ws://127.0.0.1:7420",
+        clientId: "nessa-panel",
+      }),
+    ]) {
+      const error = await asked?.then(
+        () => undefined,
+        (caught: unknown) => caught,
+      )
+      expect(isRetryableConnectionError(error)).toBe(retried)
+      if (!retried) expect(error).toBe(refusal)
+    }
+  },
+)

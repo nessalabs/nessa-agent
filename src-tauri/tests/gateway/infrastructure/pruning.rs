@@ -322,6 +322,30 @@ fn the_real_directory_removes_a_published_tree_and_keeps_the_current_one() {
 }
 
 #[test]
+fn an_interrupted_removal_leaves_no_half_copy_under_a_published_name() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new();
+    let stale = fixture.version(&fingerprint("b"));
+    let locked = stale.join("locked");
+    fs::create_dir(&locked).unwrap();
+    fs::write(locked.join("file"), b"kept").unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).unwrap();
+    let directory = LabelDirectory::at(&fixture.0);
+
+    assert!(directory.remove(&fingerprint("b")).is_err());
+    assert!(!stale.exists());
+    let left = format!(".staging-{}", fingerprint("b"));
+    assert!(removable(&left, &only_current()));
+
+    let locked = fixture.0.join(&left).join("locked");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
+    fixture.version(&fingerprint("b"));
+    directory.remove(&fingerprint("b")).unwrap();
+    assert!(!stale.exists());
+    assert!(!fixture.0.join(&left).exists());
+}
+
+#[test]
 fn the_real_directory_refuses_an_entry_that_is_not_a_directory_it_owns() {
     let fixture = Fixture::new();
     let outside = fixture.version(&fingerprint("a"));

@@ -758,6 +758,8 @@ export interface SessionMessage {
   artifact?: SessionArtifactReference
   /** The button of a view this message pressed. */
   press?: SessionViewPress
+  /** The agent's question this message answered. userText is the answer. Absent when it answered none, when it sent the question back, and for a message sent before the gateway kept this. */
+  answered?: SessionMessageAnswered
   /** What the person wrote in the sending agent's chat, attached to this message by the agent that wrote it. Absent when it attached nothing. */
   personWords?: SessionPersonWords[]
   /** The app that wrote this turn on the person's behalf; absent when the person wrote it. */
@@ -3022,6 +3024,17 @@ export interface SessionPlanStep {
   status: "pending" | "in_progress" | "done" | "failed" | "skipped"
   /** Why the step failed or was skipped, one line. */
   note?: string
+}
+/** A question an agent asked the person (ask_owner), as it stood when a message answered it. */
+export interface SessionMessageAnswered {
+  /** The question, the askId it waited under. */
+  askId: string
+  /** What was asked. */
+  question: string
+  /** The label of every option, in the order they were offered. */
+  options: string[]
+  /** The place in options of the one the message names, counted from 0. Absent when the person answered in other words. */
+  picked?: number
 }
 /** A button of an agent's view that a message presses: stored with the turn and named to the agent beside the message, whose text is the button's answer. Taken only while the view is open at this version, else view_changed. */
 export interface SessionViewPress {
