@@ -109,6 +109,7 @@ in vec2 spot;
 uniform vec2 first[4];
 uniform vec2 second[4];
 uniform float dots;
+uniform vec2 grown;
 out vec4 color;
 float quad(vec2 p, vec2 v[4]) {
   float d = dot(p - v[0], p - v[0]);
@@ -125,7 +126,7 @@ float quad(vec2 p, vec2 v[4]) {
 }
 float soft(float down, float blur) {
   vec2 p = spot - vec2(0.0, down * dots);
-  float d = min(quad(p, first), quad(p, second)) / dots - ${round.toFixed(3)};
+  float d = min(quad(p, first) / dots - grown.x, quad(p, second) / dots - grown.y);
   return 1.0 - smoothstep(-blur, blur, d);
 }
 void main() {
@@ -308,20 +309,29 @@ export function openPhoneScene(host: HTMLElement): PhoneScene | undefined {
     shadow.use()
     gl.uniform2f(shadow.of("stage"), width, height)
     gl.uniform1f(shadow.of("dots"), space.dots)
-    const end = high / 2 - round
-    const start = (round - spineOut) * Math.min(1, Math.max(0, 2 - degrees / 45))
-    const corners = (leafPlace: Matrix) =>
-      [
+    const grownOf = (leafPlace: Matrix) => {
+      const [near, far] = [0, 1].map((x) => spotOf(leafPlace, x, 0, -thick / 2).x)
+      const wide = Math.abs((far ?? 0) - (near ?? 0)) / space.dots
+      return round * Math.min(1, wide)
+    }
+    const fromHinge = Math.min(1, Math.max(0, 2 - degrees / 45))
+    const corners = (leafPlace: Matrix, grown: number) => {
+      const end = high / 2 - grown
+      const start = Math.max(0, grown - spineOut) * fromHinge
+      return [
         [start, -end],
-        [1 - round, -end],
-        [1 - round, end],
+        [1 - grown, -end],
+        [1 - grown, end],
         [start, end],
       ].flatMap(([x = 0, y = 0]) => {
         const spot = spotOf(leafPlace, x, y, -thick / 2)
         return [spot.x, spot.y]
       })
-    gl.uniform2fv(shadow.of("first"), corners(space.right))
-    gl.uniform2fv(shadow.of("second"), corners(leftSolid))
+    }
+    const [right, left] = [grownOf(space.right), grownOf(leftSolid)]
+    gl.uniform2f(shadow.of("grown"), right, left)
+    gl.uniform2fv(shadow.of("first"), corners(space.right, right))
+    gl.uniform2fv(shadow.of("second"), corners(leftSolid, left))
     drawn.view.draw()
 
     gl.enable(gl.DEPTH_TEST)
