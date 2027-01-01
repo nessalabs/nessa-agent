@@ -21,7 +21,7 @@ say it, as [the window it shows](desk-area.md) is.
 - **BROWSERPAGES-004**: A list has at most 200 pages and fits one message, and says when pages were left out here or before they were told. What is not a page is refused and replaces nothing.
   Required scenarios: more-than-fits, what-is-not-a-page
 - **BROWSERPAGES-005**: The desktop tells every page a project of its own gateway has open in its own tabs, drawn or parked. A page beside a chat is the chat's and is not told. It never tells a private page, a page of no project, or a page of another gateway's project.
-  Required scenarios: open-and-parked, never-told
+  Required scenarios: open-and-parked, never-told, listed-elsewhere-while-the-window-is-open
 - **BROWSERPAGES-006**: Only web pages are told, none whose address carries a password, each address once with its latest visit, and never more than one message holds. A tab older than the known history counts as visited no later than it.
   Required scenarios: latest-visit, only-pages, fits-one-message, restored-tab
 - **BROWSERPAGES-007**: Many changes at once are told once, no change is told twice to one connection, and a new connection is told again. While only titles change, telling waits longer; a page that comes or goes never does. A history that can't be read keeps the one read before.
@@ -50,5 +50,6 @@ visits. Listing sorts at most 200 tabs and 200 visits for each window.
 
 - BROWSERPAGES-001 to 004: `crates/nessa-gateway-desk/tests/browser_pages.rs`.
 - BROWSERPAGES-005: `src/desktop/issues/model/open-pages.test.ts`.
+- BROWSERPAGES-005 from a real window to another device: `verification/eval/desktop/stories/pages-told-to-other-devices.ts`.
 - BROWSERPAGES-006: `src/desktop/browser/model/told-pages.test.ts`.
 - BROWSERPAGES-007: `src/desktop/browser/page-teller.test.ts`.

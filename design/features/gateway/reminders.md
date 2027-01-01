@@ -64,7 +64,7 @@ Issue `#3378`. The window's side is [Reminders in the window](../desktop/chat-re
 ## Rules
 
 - **REMINDERS-001**: Each person has their own reminders, one for a chat, and they outlive a restart.
-  Required scenarios: each-person-has-their-own-and-they-outlive-a-restart
+  Required scenarios: each-person-has-their-own-and-they-outlive-a-restart, reminders-are-what-was-asked
 - **REMINDERS-002** [provable]: A set keeps the time asked for at a later revision than any before it. A clear leaves none. At most 500 are kept, and one more is refused without dropping any.
   Required scenarios: every-ask-does-what-it-says, one-more-than-the-most-is-refused
 - **REMINDERS-003** [provable]: An accepted message clears the reminder that was there when it came, and never one set after. A deleted chat has none.

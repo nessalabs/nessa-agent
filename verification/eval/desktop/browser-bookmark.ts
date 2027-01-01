@@ -57,6 +57,10 @@ export async function loadAgain(page: Page): Promise<void> {
 
 export async function openPage(page: Page, address: string): Promise<void> {
   await page.locator(".issues-side .issues-side-new").click()
+  await goTo(page, address)
+}
+
+export async function goTo(page: Page, address: string): Promise<void> {
   const field = page.locator(".project-new-tab-field input")
   await field.waitFor()
   await field.fill(address)

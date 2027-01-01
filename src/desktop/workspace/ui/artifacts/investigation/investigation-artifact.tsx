@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useId,
   useMemo,
   useState,
   type KeyboardEvent,
@@ -24,6 +25,7 @@ import {
   headline,
   isLookedUp,
   many,
+  notRightWords,
   nowWords,
   secondLookWords,
   stateWords,
@@ -38,6 +40,7 @@ interface Lines {
   readonly opened: ReadonlySet<string>
   readonly toggle: (id: string) => void
   readonly onOpenLink: (url: string) => void
+  readonly onAsk?: (words: string) => void
 }
 
 const LinesContext = createContext<Lines>({
@@ -52,11 +55,15 @@ function Line({
   id,
   say,
   note,
+  under = [],
+  sayId,
   children,
 }: {
   id: string
   say: string
+  sayId?: string
   note?: string
+  under?: readonly string[]
   children: () => ReactNode
 }) {
   const { opened, toggle } = useContext(LinesContext)
@@ -69,7 +76,14 @@ function Line({
         aria-expanded={isOpen}
         onClick={() => toggle(id)}
       >
-        <span className="investigation-line-say">{say}</span>
+        <span className="investigation-line-say">
+          <span id={sayId}>{say}</span>
+          {under.map((words, index) => (
+            <span key={index} className="investigation-line-under">
+              {words}
+            </span>
+          ))}
+        </span>
         {note ? <span className="investigation-line-note">{note}</span> : null}
         <ChevronDown aria-hidden="true" className="investigation-chevron" />
       </button>
@@ -286,14 +300,18 @@ function HistoryPicture({
 function ClaimLine({
   claim,
   investigation,
-  links = [],
+  links,
+  leads,
   isGuess = false,
 }: {
   claim: Claim
   investigation: Investigation
   links?: readonly string[]
+  leads?: string
   isGuess?: boolean
 }) {
+  const { onAsk } = useContext(LinesContext)
+  const sayId = useId()
   const fix = correctionOf(investigation, claim.id)
   return (
     <li data-claim={claim.id} data-guess={isGuess ? "" : undefined}>
@@ -307,7 +325,9 @@ function ClaimLine({
       <Line
         id={`claim ${claim.id}`}
         say={claim.say}
+        sayId={sayId}
         note={fix ? "Corrected by a second agent" : undefined}
+        under={links}
       >
         {() => (
           <>
@@ -319,16 +339,20 @@ function ClaimLine({
               </p>
             ) : null}
             <EvidenceList id={`claim ${claim.id}`} evidence={claim.evidence} />
+            {onAsk ? (
+              <button
+                type="button"
+                className="investigation-quiet investigation-correct"
+                aria-describedby={sayId}
+                onClick={() => onAsk(notRightWords(claim))}
+              >
+                Not right? Tell the agent
+              </button>
+            ) : null}
           </>
         )}
       </Line>
-      {links.length > 0 ? (
-        <p className="investigation-tie">
-          {links.map((link, index) => (
-            <span key={index}>{link}</span>
-          ))}
-        </p>
-      ) : null}
+      {leads ? <p className="investigation-leads">{leads}</p> : null}
     </li>
   )
 }
@@ -346,12 +370,13 @@ function Claims({ investigation }: { investigation: Investigation }) {
       </h2>
       {chains.map((lines, index) => (
         <ol key={index} className="investigation-chain" data-investigation-chain="">
-          {lines.map(({ claim, links, isGuess }) => (
+          {lines.map(({ claim, links, leads, isGuess }) => (
             <ClaimLine
               key={claim.id}
               claim={claim}
               investigation={investigation}
               links={links}
+              leads={leads}
               isGuess={isGuess}
             />
           ))}
@@ -471,7 +496,7 @@ export function InvestigationView({
   investigation: Investigation
   isRunning: boolean
   onOpenLink: (url: string) => void
-  onAsk?: (step: string) => void
+  onAsk?: (words: string) => void
   initial?: readonly string[]
 }) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(initial))
@@ -479,6 +504,7 @@ export function InvestigationView({
     () => ({
       opened,
       onOpenLink,
+      onAsk,
       toggle: (id) =>
         setOpened((before) => {
           const after = new Set(before)
@@ -486,7 +512,7 @@ export function InvestigationView({
           return after
         }),
     }),
-    [opened, onOpenLink],
+    [opened, onOpenLink, onAsk],
   )
   const { state, summary, tried, history, next } = investigation
   const changed = correctionOf(investigation, undefined)
@@ -571,7 +597,7 @@ export function InvestigationArtifact({
   text: string
   isRunning: boolean
   onOpenLink: (url: string) => void
-  onAsk?: (step: string) => void
+  onAsk?: (words: string) => void
 }) {
   const investigation = useMemo(() => readInvestigation(text), [text])
   if (!investigation)

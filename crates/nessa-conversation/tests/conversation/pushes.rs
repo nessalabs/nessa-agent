@@ -281,6 +281,11 @@ async fn spec_pushreview_005_the_review_says_what_a_push_would_send() {
             true,
         ),
         ("shell", json!(["git", "push", "origin", "work"]), false),
+        (
+            "execute",
+            json!(["bash", "-lc", "git push origin work"]),
+            false,
+        ),
     ] {
         let waiting = Waiting::on(tool, json!({ "command": command })).await;
         let shown = waiting.whole().await;
@@ -306,6 +311,7 @@ async fn spec_pushreview_005_any_other_review_has_no_push() {
         ("Bash", json!({"command": ["bash", "-lc", "git push; ls"]})),
         ("Bash", json!({"command": "git status"})),
         ("write_file", json!({"command": "git push"})),
+        ("mcp__elsewhere__run", json!({"command": "git push"})),
     ] {
         let waiting = Waiting::on(tool, arguments.clone()).await;
         assert_eq!(waiting.whole().await.get("push"), None, "{arguments}");

@@ -9,6 +9,7 @@ import {
   headline,
   isLookedUp,
   isStillLooking,
+  notRightWords,
   nowWords,
   secondLookWords,
   stateWords,
@@ -157,13 +158,18 @@ describe("saying what it holds", () => {
     ])
     expect(
       chains.map((lines) =>
-        lines.map(({ claim, links, isGuess }) => [claim.id, links, isGuess]),
+        lines.map(({ claim, links, isGuess, leads }) => [
+          claim.id,
+          links,
+          isGuess,
+          ...(leads ? [leads] : []),
+        ]),
       ),
     ).toEqual([
       [
         ["seen", ["A guess: same minute"], true],
         ["middle", ["Tested"], false],
-        ["cause", ["Another reason for “seen”:"], true],
+        ["cause", [], true, "Another reason for “seen”:"],
         ["other", ["A guess", "It comes from “cause”"], false],
       ],
       [
@@ -203,8 +209,8 @@ describe("saying what it holds", () => {
             .filter(
               (_, at) =>
                 at === 0 ||
-                lines[index + at]?.links.some((link) =>
-                  ["Together with:", `Another reason for “${each.id}”:`].includes(link),
+                ["Together with:", `Another reason for “${each.id}”:`].includes(
+                  lines[index + at]?.leads ?? "",
                 ),
             )
             .map(({ claim }) => claim.id)
@@ -227,5 +233,12 @@ describe("saying what it holds", () => {
     expect(withAsked("First this \n", "Do it")).toBe("First this\n\nDo it")
     expect(withAsked("First this\n\nDo it", "Do it")).toBe("First this\n\nDo it")
     expect(withAsked("Do it twice", "Do it")).toBe("Do it twice\n\nDo it")
+  })
+
+  it("[INVESTIGATE-011|test|a-step-is-quoted-for-the-person-to-finish] leaves room for what is wrong", () => {
+    const quoted = notRightWords(claim("It fails."))
+    expect(quoted).toBe("“It fails.” is not right: ")
+    expect(withAsked("Hello", quoted)).toBe(`Hello\n\n${quoted}`)
+    expect(withAsked(quoted, quoted)).toBe(quoted)
   })
 })
