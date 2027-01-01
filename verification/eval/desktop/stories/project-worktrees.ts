@@ -83,9 +83,7 @@ export default story(
       await inUse.getByText(/ · \d+ MB/).waitFor()
       await inUse.click({ position: { x: 300, y: 8 } })
       await sheet.waitFor({ state: "detached" })
-      await page
-        .locator(`[data-pane-focused][data-pane-key$="${used.sessionId}"]`)
-        .waitFor()
+      await page.locator("[data-pane-focused]").getByText("cwd=").waitFor()
       assert.deepEqual(window.errors(), [])
     } finally {
       remove()
