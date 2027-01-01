@@ -22,7 +22,11 @@ function WrittenScreen(block: Block) {
         setPicture(() => newest)
       }}
     >
-      <React.Suspense fallback={null}>
+      <React.Suspense
+        fallback={
+          <div className="my-2 aspect-video w-68 max-w-full rounded-lg bg-foreground/5" />
+        }
+      >
         <Picture {...block} />
       </React.Suspense>
     </ScreenPictureBoundary>

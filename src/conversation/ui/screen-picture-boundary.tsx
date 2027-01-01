@@ -25,10 +25,13 @@ export class ScreenPictureBoundary extends Component<Props, { failed: boolean }>
   override render() {
     if (!this.state.failed) return this.props.children
     return (
-      <div role="alert" className="my-2 flex items-center gap-2 text-muted-foreground">
+      <div
+        role="alert"
+        className="nessa-text-2 my-2 flex items-center gap-2 text-muted-foreground"
+      >
         Couldn’t show this drawing
-        <Button variant="ghost" size="sm" onClick={this.again}>
-          Try again
+        <Button variant="tinted" size="24" onClick={this.again}>
+          <span className="nessa-text-2">Try again</span>
         </Button>
       </div>
     )
