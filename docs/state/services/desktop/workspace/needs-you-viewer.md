@@ -15,6 +15,7 @@ sources:
   - src/desktop/workspace/model/decisions-viewer.ts
   - src/desktop/workspace/model/waiting-decisions.ts
   - src/desktop/workspace/model/chat-ask.ts
+  - src/desktop/workspace/model/sent-answer.ts
   - src/desktop/workspace/ui/panes/chat-ask.tsx
   - src/desktop/workspace/ui/decisions/decision-answers.tsx
   - src/desktop/workspace/ui/decisions/decisions-view.tsx
@@ -93,7 +94,9 @@ page.
   into its `draft`, `undraft`, `lock` and `unlock` events, so the card and the
   viewer show the same half-finished answer. The card keeps only which of its
   questions is in front. It sends without the hold.
-- **The answer** is the person's own message in the asking chat. The
+- **The answer** is the person's own message in the asking chat. The chat draws
+  it as the folded question card instead of a bubble (`sent-answer.ts`), from what
+  the gateway kept with the message; until then from what the window expects. The
   per-chat Decisions dialog, the viewer and the issue entry share the same
   pick, note, pending answer and outcome through `DecisionAnswersProvider`.
   The asking conversation's decisions record confirms what was decided.
