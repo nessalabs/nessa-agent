@@ -4,7 +4,6 @@ use nessa_found_servers_talk::{
 use nessa_types::hidden_text::hidden_character;
 use std::collections::{BTreeMap, HashMap};
 use std::net::IpAddr;
-use std::path::Path;
 
 const NO_NAME: &str = "unnamed";
 
@@ -31,7 +30,8 @@ pub(crate) struct Seen {
     pub(crate) sockets: Vec<Socket>,
 }
 
-pub(crate) fn below(folder: &Path, works_in: &Path) -> Option<String> {
+#[cfg(any(unix, test))]
+pub(crate) fn below(folder: &std::path::Path, works_in: &std::path::Path) -> Option<String> {
     let below = works_in.strip_prefix(folder).ok()?;
     Some(below.to_string_lossy().into_owned())
 }

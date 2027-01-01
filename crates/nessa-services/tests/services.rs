@@ -14,6 +14,7 @@ use nessa_services::{
     },
     domain::{Actor, Entry, Port, Service, ServiceCommand, ServiceId, ServiceName, State, What},
 };
+use nessa_timer::clock;
 use tokio::sync::watch;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -907,7 +908,13 @@ async fn spec_foundserver_002_the_sessions_of_what_is_kept() {
     comes_to(&services, &web.id, State::Running).await;
     assert_eq!(services.sessions(), HashSet::from([1]));
     let services = gateway(&world).await;
-    comes_to(&services, &web.id, State::Running).await;
+    let taken_back = async {
+        while services.sessions().is_empty() {
+            clock::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    let waited = tokio::time::timeout(Duration::from_secs(60), taken_back).await;
+    assert!(waited.is_ok(), "it is taken back");
     assert_eq!(services.sessions(), HashSet::from([1]));
     services.stop(&web.id, person()).await.unwrap();
     assert_eq!(services.sessions(), HashSet::new());

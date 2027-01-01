@@ -51,7 +51,11 @@ export default story(
       onStdout: ready,
     })
     try {
-      await listens
+      const isUp = await Promise.race([
+        listens.then(() => true),
+        server.exited.then(() => false),
+      ])
+      assert.ok(isUp, `the server did not start:\n${server.output()}`)
       await runTurn(owner, codex, sessionId, "Thanks.", [], "Any time.", abort)
       await beside.click()
       const big = page.locator('[data-companion-view="services"]')

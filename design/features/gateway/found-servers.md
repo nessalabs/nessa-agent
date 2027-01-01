@@ -52,7 +52,8 @@ Issue: [#3462](https://github.com/nessalabs/nessa-agent/issues/3462).
   projects, and tells a person who was only given this project what else runs.
 - **Each look is a program of its own, run through Shepherd**, as the readers of
   [databases](project-databases.md) and [requests](project-requests.md) are. It is `nessa` with another
-  first word, has 5 seconds, and ends itself after them too. On macOS it runs `lsof`, which ends with it.
+  first word, has 5 seconds, and ends itself after them too. On macOS it runs `lsof` twice and ends each
+  after 2 seconds, so none outlives it. An `lsof` that is ended says nothing.
 - **All of it stands in crates of its own**: `nessa-found-servers-talk` for what the two say to each
   other, and `nessa-found-servers` for the program. The gateway's side is one file in `nessa-gateway-services`.
 - **What Nessa runs is left out.** That is the gateway itself, its children, and

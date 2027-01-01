@@ -16,7 +16,7 @@ nessa-found-servers-talk = { path = "../nessa-found-servers-talk" }
 nessa-types = { path = "../nessa-types" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nix = { version = "0.29", default-features = false, features = ["process"] }
+nix = { version = "0.29", default-features = false, features = ["process", "signal"] }
 
 [dev-dependencies]
 serde_json = "1"

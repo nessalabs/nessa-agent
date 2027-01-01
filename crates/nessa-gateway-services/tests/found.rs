@@ -340,10 +340,10 @@ mod programs {
 
     async fn is_ended(script: &str, limits: Limits) {
         let folder = tempfile::tempdir().expect("folder");
-        let flag = folder.path().join("ran").display().to_string();
+        let flag = folder.path().join("ran");
         let script =
-            format!("[ -e {flag} ] && {{ printf '%s' '{NONE}'; exit; }}; touch {flag}; {script}");
-        let arguments = vec!["-c".into(), script.clone().into()];
+            format!(r#"[ -e "$1" ] && {{ printf '%s' '{NONE}'; exit; }}; touch "$1"; {script}"#);
+        let arguments = vec!["-c".into(), script.clone().into(), "sh".into(), flag.into()];
         let looker = ProgramReader::new("/bin/sh".into(), arguments, limits);
         let area = area_with(Arc::new(looker), folder.path());
         let refused = asked(&area, "ada", HERS).await;
