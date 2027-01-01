@@ -1,3 +1,5 @@
+#[cfg(any(target_os = "linux", test))]
+mod by_proc;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]

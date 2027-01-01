@@ -187,8 +187,10 @@ fn spec_foundserver_001_odd_names() {
     let folder = folder();
     let odd = folder.shop.join("my (shop) café");
     std::fs::create_dir(&odd).unwrap();
-    let file = folder.shop.join("a) 1 S (b");
-    std::fs::copy(std::env::current_exe().unwrap(), &file).unwrap();
+    let this = std::env::current_exe().unwrap();
+    let beside = tempfile::tempdir_in(this.parent().unwrap()).unwrap();
+    let file = beside.path().join("a) 1 S (b");
+    std::fs::hard_link(&this, &file).unwrap();
     let _server = Server::start(server_program(&file, HERE), &odd);
     let found = look(&folder.shop, NOBODY);
     assert_eq!(found.len(), 1);

@@ -95,7 +95,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_foundserver_001_lsof_that_fails_is_no_empty_look() {
+    fn spec_foundserver_004_lsof_that_fails_is_no_empty_look() {
         for listening in [None, Some(LISTENING)] {
             let places = None;
             assert!(seen_by(&Recorded { listening, places }, Path::new("/shop")).is_none());
