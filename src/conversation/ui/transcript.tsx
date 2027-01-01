@@ -52,7 +52,7 @@ import {
   type Turn,
   type UserTurn,
 } from "../model"
-import { canTakeBack, waitingTurns } from "../model/model-pick"
+import { canTakeBack, switchingTurn } from "../model/model-pick"
 import { waitsForAnswer } from "../application/queries/waits-for-answer"
 import { EmptyState } from "./empty-state"
 import { Starting, Thinking, WaitingForAnswer } from "./thinking"
@@ -200,10 +200,7 @@ export const Transcript = React.memo(function Transcript({
       (turn.receipt === "queued" || turn.receipt === "waiting") &&
       !linkedUserIds.has(turn.id),
   )
-  const switchingFor =
-    conversation.modelAsked?.state === "asking"
-      ? waitingTurns(conversation)[0]?.id
-      : undefined
+  const switchingFor = switchingTurn(conversation)?.id
   const localInputs = conversation.turns.flatMap((turn) =>
     turn.from === "user" && turn.actionId && turn.receipt !== "delivered"
       ? [{ observedInput: turn.observedInput }]

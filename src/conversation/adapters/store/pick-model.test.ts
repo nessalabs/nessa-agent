@@ -1,5 +1,5 @@
 import { prepareSubmission, preparedSubmissionFields } from "@nessa/client/internal"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import type { ModelRequest } from "../../../chat-core"
 import { createDependencies } from "../../../composition/dependencies"
 import { makeStore } from "../../../store"
@@ -266,6 +266,26 @@ it("[CHATCORE-005|test|taken-back] a message taken back before its change is ask
   expect(chat().draft).toEqual(textContent("one"))
   expect(chat().stagedModel).toEqual(ASTRA)
   expect(chat().controlPending).toBe(false)
+})
+
+it("[CHATCORE-005|test|taken-back] while a change is asked for, only the message it is for stays", async () => {
+  const { store, gateway, chat, say, pick } = await startedChat()
+  let answer = () => {}
+  gateway.answers.push(() => new Promise<void>((done) => (answer = done)))
+  pick(ASTRA)
+  const first = say("one")
+  await vi.waitFor(() => expect(chat().modelAsked?.state).toBe("asking"))
+  pick(OPUS)
+  await say("two")
+  const [one, two] = chat().turns.slice(-2)
+  store.dispatch(waitingTakenBack({ id: "c0", turnId: one!.id }))
+  expect(chat().turns).toContain(one)
+  store.dispatch(waitingTakenBack({ id: "c0", turnId: two!.id }))
+  expect(chat().draft).toEqual(textContent("two"))
+  answer()
+  await first
+  expect(gateway.log).toEqual(["model gpt-6-astra", "one on gpt-6-astra"])
+  expect(chat().stagedModel).toEqual(OPUS)
 })
 
 it("[CHATCORE-005|test|never-waits] a spoken message takes the pick at rest and never waits for it", async () => {

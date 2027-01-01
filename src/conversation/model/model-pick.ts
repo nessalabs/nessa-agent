@@ -40,6 +40,11 @@ export const waitingTurns = (chat: Pick<Conversation, "turns">): UserTurn[] =>
     (turn): turn is UserTurn => turn.from === "user" && turn.receipt === "waiting",
   )
 
+export const switchingTurn = (
+  chat: Pick<Conversation, "turns" | "modelAsked">,
+): UserTurn | undefined =>
+  chat.modelAsked?.state === "asking" ? waitingTurns(chat)[0] : undefined
+
 export function waitingTogether(chat: Pick<Conversation, "turns">): UserTurn[] {
   const waiting = waitingTurns(chat)
   const nextPick = waiting.findIndex((turn, index) => index > 0 && turn.model?.isPick)
