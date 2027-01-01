@@ -25,6 +25,7 @@ import {
 } from "./architecture/policy-engine.mjs"
 import { composerBudgetViolations } from "./architecture/composer-budget.mjs"
 import { wholeWorkspaceViolations } from "./architecture/whole-workspace.mjs"
+import { chatCoreViolations } from "./architecture/chat-core-boundary.mjs"
 import { conversationImportAllowed } from "./architecture/conversation-boundary.mjs"
 import { importedPaths } from "./architecture/imported-paths.mjs"
 import { splitPanesBoundaryViolations } from "./architecture/split-panes-boundary.mjs"
@@ -248,6 +249,9 @@ for (const file of walk(src)) {
   }
   const isTest = /\.test\.tsx?$/.test(path)
   for (const violation of cloudAddressViolations(path, text, isTest)) {
+    fail(file, violation)
+  }
+  for (const violation of chatCoreViolations(path, imports)) {
     fail(file, violation)
   }
   if (!/\.(test\.tsx?|states\.tsx)$|\/testing\//.test(path)) {
