@@ -828,3 +828,32 @@ it("draws every cover opaque from its first frame: nothing on the cover itself f
   }
   expect(broken).toEqual([])
 })
+
+it("lets no two features style the same bare class, since a lazy sheet stays once it has loaded", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url))
+  const sheets = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name)
+      if (statSync(path).isDirectory()) return sheets(path)
+      return name.endsWith(".css") ? [path] : []
+    })
+  const featureOf = (path: string) => {
+    const parts = relative(root, path).split(/[\\/]/)
+    return parts.slice(0, parts[0] === "desktop" ? 2 : 1).join("/")
+  }
+  const owners = new Map<string, Set<string>>()
+  for (const path of sheets(root)) {
+    const sheet = readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
+    for (const [, selectors] of sheet.matchAll(/([^{};]+)\{/g))
+      for (const selector of selectors.split(/,(?![^(]*\))/)) {
+        const name = /^\s*\.([\w-]+)\s*$/.exec(selector)?.[1]
+        if (name === undefined) continue
+        owners.set(name, (owners.get(name) ?? new Set()).add(featureOf(path)))
+      }
+  }
+  expect(owners.get("service-status-mark")).toEqual(new Set(["desktop/services"]))
+  const shared = [...owners].filter(([, features]) => features.size > 1)
+  expect(
+    shared.map(([name, features]) => `${name}: ${[...features].join(", ")}`),
+  ).toEqual([])
+})
