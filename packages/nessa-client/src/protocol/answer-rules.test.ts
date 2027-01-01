@@ -757,9 +757,6 @@ const cases: readonly Case[] = [
         project: undefined,
         effective: { services: "helps", keys: "off", database: "helps", api: "helps" },
       },
-      "suggests a tool twice": {
-        suggestion: { viewId: "a".repeat(32), state: "open", tools: ["api", "api"] },
-      },
     },
   ],
   [

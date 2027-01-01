@@ -782,7 +782,7 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   StepPick:
     '{"type":["object"],"additionalProperties":false,"required":["agent","model"],"properties":{"agent":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32},"model":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"effort":{"type":["string"],"minLength":1,"maxLength":32,"x-utf8MaxBytes":32}}}',
   ToolSuggestion:
-    '{"type":["object"],"additionalProperties":false,"required":["viewId","state","tools"],"properties":{"viewId":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"},"state":{"$ref":"ToolSuggestionState"},"tools":{"type":["array"],"minItems":1,"maxItems":4,"items":{"$ref":"ProjectTool"}}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["viewId","state","tools"],"properties":{"viewId":{"type":["string"],"pattern":"^[0-9a-f]{32}$"},"state":{"$ref":"ToolSuggestionState"},"tools":{"type":["array"],"minItems":1,"maxItems":4,"uniqueItems":true,"items":{"$ref":"ProjectTool"}}}}',
   ToolSuggestionState: '{"type":["string"],"enum":["open","added","not_now"]}',
   ToolWay: '{"type":["string"],"enum":["helps","always","off"]}',
   ToolWayChoices:

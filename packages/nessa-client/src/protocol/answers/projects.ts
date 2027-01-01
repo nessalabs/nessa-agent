@@ -69,12 +69,10 @@ export function projectTools(answer: ProjectTools): void {
   const isWrong = tools.some(
     (tool) => effective[tool] !== (project?.[tool] ?? usual[tool] ?? ToolWay.Helps),
   )
-  const suggested = suggestion?.tools ?? []
   if (
     isWrong ||
     (projectId === undefined) !== (project === undefined) ||
-    (projectId === undefined && suggestion !== undefined) ||
-    new Set(suggested).size !== suggested.length
+    (projectId === undefined && suggestion !== undefined)
   )
     throw new TypeError("Invalid project tools")
 }
