@@ -1,7 +1,7 @@
 use std::io::ErrorKind;
 use std::net::{IpAddr, TcpListener};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -12,9 +12,10 @@ use nessa_found_servers_talk::{
 };
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::Caller;
-use nessa_gateway_readers::{FoldersOfChats, NoAnswer, NoFolder, Reader, Stop};
+use nessa_gateway_readers::{FoldersOfChats, NoAnswer, NoFolder, Reader, Stop, MOST_READERS};
 use nessa_gateway_services::{FoundServers, MayNot, MayOpenTerminals, ServicesArea};
 use serde_json::{json, Value};
+use tokio::sync::Semaphore;
 
 const HERS: &str = "00000000-0000-4000-8000-000000000001";
 const AWAY: &str = "00000000-0000-4000-8000-000000000002";
@@ -162,6 +163,65 @@ async fn spec_foundserver_003_too_many() {
     assert_eq!(cut["items"].as_array().map(Vec::len), Some(MOST_PORTS));
     assert_eq!(cut["items"][0]["port"], 3000);
     assert_eq!(cut["hasMore"], true);
+}
+
+struct Held {
+    begun: Semaphore,
+    ends: Semaphore,
+}
+
+#[async_trait]
+impl Reader<Question, Answer> for Held {
+    async fn read(&self, _: &Question, _: Stop) -> Result<Answer, NoAnswer> {
+        self.begun.add_permits(1);
+        self.ends.acquire().await.expect("open").forget();
+        Err(NoAnswer::Late)
+    }
+}
+
+struct UntilTakenAway(AtomicBool);
+
+#[async_trait]
+impl FoldersOfChats for UntilTakenAway {
+    async fn folder_for_terminals(
+        &self,
+        _: &Caller,
+        _: &str,
+        _: &ConversationId,
+    ) -> Result<PathBuf, NoFolder> {
+        let is_taken = self.0.load(Ordering::SeqCst);
+        (!is_taken)
+            .then(|| "/shop".into())
+            .ok_or(NoFolder::NoSuchChat)
+    }
+}
+
+#[tokio::test]
+async fn spec_foundserver_005_taken_away_while_it_waited() {
+    let held = Arc::new(Held {
+        begun: Semaphore::new(0),
+        ends: Semaphore::new(0),
+    });
+    let folders = Arc::new(UntilTakenAway(AtomicBool::new(false)));
+    let chats = Arc::new(HerChats("/shop".into()));
+    let servers = FoundServers::new(held.clone(), NOBODY);
+    let area = ServicesArea::new(None, chats, Some(servers), folders.clone());
+    let begin = || {
+        let area = area.clone();
+        tokio::spawn(async move { asked(&area, "ada", HERS).await })
+    };
+    let under_way: Vec<_> = (0..MOST_READERS).map(|_| begin()).collect();
+    let all = held.begun.acquire_many(MOST_READERS as u32).await;
+    all.expect("open").forget();
+    let waits = begin();
+    tokio::task::yield_now().await;
+    folders.0.store(true, Ordering::SeqCst);
+    held.ends.add_permits(MOST_READERS + 1);
+    assert_eq!(code(waits.await.expect("ended")), "session_not_found");
+    for look in under_way {
+        let refused = look.await.expect("ended");
+        assert_eq!(code(refused), "services_not_looked_for");
+    }
 }
 
 async fn is_refused(who: &str, chat: &str, wanted: &str) {

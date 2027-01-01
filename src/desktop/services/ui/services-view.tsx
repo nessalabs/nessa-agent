@@ -51,9 +51,11 @@ function ServicesOfChat({
         <div className="services-list">
           <p className="services-stale services-unread" role="alert">
             Can’t show the chat’s own services. {unreadWords(unread)}{" "}
-            <button type="button" onClick={() => void read()}>
-              Try again
-            </button>
+            {unread !== "denied" && (
+              <button type="button" onClick={() => void read()}>
+                Try again
+              </button>
+            )}
           </p>
           {others}
         </div>

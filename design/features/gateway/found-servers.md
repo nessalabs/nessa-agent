@@ -127,7 +127,7 @@ What was found stays on screen while the page looks again. The gateway's side is
 - **FOUNDSERVER-004**: A looker that is late, crashes, floods or prints nonsense is ended, that one look is refused, and the next one works. One more than five waits. The chat's own services are listed all the same.
   Required scenarios: late, crash, flood, nonsense, ends-by-itself, a-sixth-waits, own-services-go-on
 - **FOUNDSERVER-005**: A person reaches this for chats in projects whose terminals they may open. A chat elsewhere, a visitor and a plugin reach none.
-  Required scenarios: person-in-a-project, visitor-refused, plugin-refused, elsewhere-refused
+  Required scenarios: person-in-a-project, visitor-refused, plugin-refused, elsewhere-refused, taken-away-while-it-waited
 - **FOUNDSERVER-006**: Looking makes no connection to a server, and no command line is told.
   Required scenarios: no-connection, no-command
 - **FOUNDSERVER-007** [model]: However looks begin, end and fail together, no answer is older than the look that was asked for, none comes from an earlier look than one given before, and nothing is kept once no look is under way.
