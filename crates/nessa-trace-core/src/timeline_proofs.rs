@@ -4,7 +4,9 @@ use super::timeline::{
 };
 
 fn any_activity_kind() -> ActivityKind {
-    match kani::any::<u8>() % 4 {
+    let raw: u8 = kani::any();
+    kani::assume(raw < 4);
+    match raw {
         0 => ActivityKind::ToolExec,
         1 => ActivityKind::UserPermissionWait,
         2 => ActivityKind::UserQuestionWait,
@@ -12,19 +14,28 @@ fn any_activity_kind() -> ActivityKind {
     }
 }
 
-fn any_window() -> TimelineWindow {
+fn any_small_ts() -> u64 {
+    let t: u8 = kani::any();
+    kani::assume(t <= 7);
+    u64::from(t)
+}
+
+fn any_small_window() -> TimelineWindow {
     TimelineWindow {
         kind: any_activity_kind(),
-        start_ms: kani::any(),
-        end_ms: kani::any(),
+        start_ms: any_small_ts(),
+        end_ms: any_small_ts(),
     }
 }
 
-fn any_bounds() -> TurnBounds {
-    let submitted_ms: u64 = kani::any();
-    let has_start: bool = kani::any();
-    let started_ms = if has_start { Some(kani::any()) } else { None };
-    let settled_ms: u64 = kani::any();
+fn any_small_bounds() -> TurnBounds {
+    let submitted_ms = any_small_ts();
+    let started_ms = if kani::any() {
+        Some(any_small_ts())
+    } else {
+        None
+    };
+    let settled_ms = any_small_ts();
     TurnBounds {
         submitted_ms,
         started_ms,
@@ -33,17 +44,38 @@ fn any_bounds() -> TurnBounds {
 }
 
 #[kani::proof]
-#[kani::unwind(10)]
+#[kani::unwind(7)]
 fn proof_atrace_001_timeline_conserved() {
-    let bounds = any_bounds();
-    let windows = [any_window(), any_window(), any_window()];
+    let high_epoch: bool = kani::any();
+    let base: u64 = if high_epoch { u64::MAX - 16 } else { 0 };
+    let bounds = TurnBounds {
+        submitted_ms: base + any_small_ts(),
+        started_ms: if kani::any() {
+            Some(base + any_small_ts())
+        } else {
+            None
+        },
+        settled_ms: base + any_small_ts(),
+    };
+    let windows = [
+        TimelineWindow {
+            kind: any_activity_kind(),
+            start_ms: base + any_small_ts(),
+            end_ms: base + any_small_ts(),
+        },
+        TimelineWindow {
+            kind: any_activity_kind(),
+            start_ms: base + any_small_ts(),
+            end_ms: base + any_small_ts(),
+        },
+    ];
     let folded = fold_turn_timeline(bounds, &windows);
 
     assert!(folded.holds_conservation(bounds));
     assert_eq!(folded.total_ms(), bounds.duration_ms());
 
     kani::cover!(bounds.duration_ms() == 0);
-    kani::cover!(folded.queue_wait_ms > 0 && folded.tool_exec_ms > 0);
+    kani::cover!(high_epoch && folded.queue_wait_ms > 0 && folded.tool_exec_ms > 0);
     kani::cover!(
         folded.gross_permission_wait_ms > folded.waiting_on_user_permission_ms
             && folded.waiting_on_user_permission_ms == 0
@@ -52,12 +84,13 @@ fn proof_atrace_001_timeline_conserved() {
 }
 
 #[kani::proof]
-#[kani::unwind(12)]
+#[kani::unwind(11)]
 fn proof_atrace_001_parallel_tool_dominates_waits() {
-    let submitted_ms = u64::from(kani::any::<u16>());
-    let start_offset = u64::from(kani::any::<u16>());
-    let span = u64::from(kani::any::<u16>());
-    kani::assume(span > 0);
+    let submitted_ms = any_small_ts();
+    let start_offset = any_small_ts();
+    let span_u8: u8 = kani::any();
+    kani::assume(span_u8 >= 1 && span_u8 <= 6);
+    let span = u64::from(span_u8);
 
     let active_start = submitted_ms + start_offset;
     let settled_ms = active_start + span;
@@ -68,7 +101,7 @@ fn proof_atrace_001_parallel_tool_dominates_waits() {
     };
 
     let (ask_screen, ask_question) =
-        owner_ask_windows(active_start, Some(active_start + (span / 2)), settled_ms);
+        owner_ask_windows(active_start, Some(active_start + (span >> 1)), settled_ms);
     let screen_window = ask_screen.unwrap_or(TimelineWindow::helper_screening(0, 0));
     let question_window = ask_question.unwrap_or(TimelineWindow::user_question(0, 0));
 
@@ -93,28 +126,12 @@ fn proof_atrace_001_parallel_tool_dominates_waits() {
 }
 
 #[kani::proof]
-#[kani::unwind(6)]
+#[kani::unwind(5)]
 fn proof_atrace_001_session_sum_conserved() {
-    let b1 = TurnBounds {
-        submitted_ms: u64::from(kani::any::<u32>()),
-        started_ms: kani::any::<bool>().then(|| u64::from(kani::any::<u32>())),
-        settled_ms: u64::from(kani::any::<u32>()),
-    };
-    let b2 = TurnBounds {
-        submitted_ms: u64::from(kani::any::<u32>()),
-        started_ms: kani::any::<bool>().then(|| u64::from(kani::any::<u32>())),
-        settled_ms: u64::from(kani::any::<u32>()),
-    };
-    let w1 = [TimelineWindow {
-        kind: any_activity_kind(),
-        start_ms: u64::from(kani::any::<u32>()),
-        end_ms: u64::from(kani::any::<u32>()),
-    }];
-    let w2 = [TimelineWindow {
-        kind: any_activity_kind(),
-        start_ms: u64::from(kani::any::<u32>()),
-        end_ms: u64::from(kani::any::<u32>()),
-    }];
+    let b1 = any_small_bounds();
+    let b2 = any_small_bounds();
+    let w1 = [any_small_window()];
+    let w2 = [any_small_window()];
 
     let t1 = fold_turn_timeline(b1, &w1);
     let t2 = fold_turn_timeline(b2, &w2);

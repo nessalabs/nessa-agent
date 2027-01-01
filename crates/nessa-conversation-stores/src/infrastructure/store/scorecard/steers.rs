@@ -107,7 +107,7 @@ pub(super) fn upsert_steer_conn(
             steer.origin_kind
         )));
     };
-    connection
+    let changed = connection
         .prepare_cached(
             "INSERT INTO conversation_steers (
                 steer_id, org_id, project_id, owner_id, conversation_id, chat_title,
@@ -116,10 +116,8 @@ pub(super) fn upsert_steer_conn(
              )
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
              ON CONFLICT (steer_id) DO UPDATE SET
-                 org_id = excluded.org_id,
                  project_id = excluded.project_id,
                  owner_id = excluded.owner_id,
-                 conversation_id = excluded.conversation_id,
                  chat_title = CASE
                      WHEN length(conversation_steers.chat_title) > 0 THEN conversation_steers.chat_title
                      ELSE excluded.chat_title
@@ -135,7 +133,9 @@ pub(super) fn upsert_steer_conn(
                  after_text = COALESCE(excluded.after_text, conversation_steers.after_text),
                  at_ms = excluded.at_ms,
                  sent_at_ms = COALESCE(conversation_steers.sent_at_ms, excluded.sent_at_ms),
-                 evaluated_at_ms = COALESCE(conversation_steers.evaluated_at_ms, excluded.evaluated_at_ms)",
+                 evaluated_at_ms = COALESCE(conversation_steers.evaluated_at_ms, excluded.evaluated_at_ms)
+             WHERE conversation_steers.org_id = excluded.org_id
+               AND conversation_steers.conversation_id = excluded.conversation_id",
         )
         .map_err(storage_err)?
         .execute(params![
@@ -159,6 +159,11 @@ pub(super) fn upsert_steer_conn(
             steer.evaluated_at_ms.map(to_i64).transpose()?,
         ])
         .map_err(storage_err)?;
+    if changed == 0 {
+        return Err(ScorecardStoreError::InvalidInput(
+            "steer_id belongs to another conversation".into(),
+        ));
+    }
     Ok(())
 }
 

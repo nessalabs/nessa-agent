@@ -145,7 +145,7 @@ impl ConversationService {
             .and_then(|snap| latest_active_turn_context(snap, Some(execution_id)))
             .unwrap_or_else(|| (execution_id.to_owned(), 1, "Working on turn".into(), None));
         let steer = StoredSteer {
-            steer_id: format!("steer-mid-{execution_id}"),
+            steer_id: format!("steer-mid-{id}:{execution_id}"),
             org_id,
             project_id,
             owner_id,
@@ -185,7 +185,7 @@ impl ConversationService {
             .and_then(|snap| turn_context_for_id(snap, stopped_turn_id))
             .unwrap_or_else(|| (1, "Running turn".into(), None));
         let steer = StoredSteer {
-            steer_id: format!("steer-stop-{stopped_turn_id}"),
+            steer_id: format!("steer-stop-{id}:{stopped_turn_id}"),
             org_id,
             project_id,
             owner_id,
@@ -245,7 +245,7 @@ impl ConversationService {
         };
         let (origin_kind, origin_detail) = steer_origin_from_caller(initiator, caller);
         let steer = StoredSteer {
-            steer_id: format!("steer-refuse-{execution_id}-{permission_id}"),
+            steer_id: format!("steer-refuse-{id}:{execution_id}:{permission_id}"),
             org_id,
             project_id,
             owner_id,
@@ -284,7 +284,7 @@ impl ConversationService {
         };
         let (origin_kind, origin_detail) = steer_origin_from_caller(&Initiator::Owner, caller);
         let steer = StoredSteer {
-            steer_id: format!("steer-q-{execution_id}-{question_id}"),
+            steer_id: format!("steer-q-{id}:{execution_id}:{question_id}"),
             org_id,
             project_id,
             owner_id,

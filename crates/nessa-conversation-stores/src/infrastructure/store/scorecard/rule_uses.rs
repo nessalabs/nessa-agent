@@ -79,7 +79,7 @@ pub(super) fn upsert_rule_use_conn(
             "rule_rev must be >= 1".into(),
         ));
     }
-    connection
+    let changed = connection
         .prepare_cached(
             "INSERT INTO project_rule_uses (
                 use_id, org_id, project_id, conversation_id, turn_number, turn_id,
@@ -87,9 +87,7 @@ pub(super) fn upsert_rule_use_conn(
              )
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
              ON CONFLICT (use_id) DO UPDATE SET
-                 org_id = excluded.org_id,
                  project_id = excluded.project_id,
-                 conversation_id = excluded.conversation_id,
                  turn_number = excluded.turn_number,
                  turn_id = excluded.turn_id,
                  tool_call_id = excluded.tool_call_id,
@@ -98,7 +96,9 @@ pub(super) fn upsert_rule_use_conn(
                  state = excluded.state,
                  source = excluded.source,
                  note = excluded.note,
-                 at_ms = excluded.at_ms",
+                 at_ms = excluded.at_ms
+             WHERE project_rule_uses.org_id = excluded.org_id
+               AND project_rule_uses.conversation_id = excluded.conversation_id",
         )
         .map_err(storage_err)?
         .execute(params![
@@ -117,6 +117,11 @@ pub(super) fn upsert_rule_use_conn(
             to_i64(rule_use.at_ms)?,
         ])
         .map_err(storage_err)?;
+    if changed == 0 {
+        return Err(ScorecardStoreError::InvalidInput(
+            "use_id belongs to another conversation".into(),
+        ));
+    }
     Ok(())
 }
 

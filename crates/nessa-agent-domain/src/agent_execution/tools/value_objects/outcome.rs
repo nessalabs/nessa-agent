@@ -96,6 +96,10 @@ mod tests {
                 max_bytes: MAX_TOOL_NAME_BYTES,
             })
         ));
+        assert!(!is_valid_tool_name(""));
+        assert!(!is_valid_tool_name(&"a".repeat(MAX_TOOL_NAME_BYTES + 1)));
+        assert!(!is_valid_tool_name("bad name"));
+        assert!(is_valid_tool_name("exec_command"));
         assert!(validate_tool_name("exec_command").is_ok());
         assert!(validate_tool_name("nessa/read_transcript").is_ok());
 

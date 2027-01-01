@@ -372,44 +372,43 @@ fn sweep_sorted_points(queue_wait_ms: u64, points: &[SweepPoint]) -> TurnTimelin
 
     let mut idx = 0;
     while idx < points.len() {
-        let current_ms = points[idx].at_ms;
-        while idx < points.len() && points[idx].at_ms == current_ms {
-            match points[idx].delta {
-                PointDelta::ActiveOpen => in_active += 1,
-                PointDelta::ActiveClose => in_active -= 1,
-                PointDelta::Open(ActivityKind::ToolExec) => open_tool += 1,
-                PointDelta::Close(ActivityKind::ToolExec) => open_tool -= 1,
-                PointDelta::Open(ActivityKind::UserPermissionWait) => open_perm += 1,
-                PointDelta::Close(ActivityKind::UserPermissionWait) => open_perm -= 1,
-                PointDelta::Open(ActivityKind::UserQuestionWait) => open_quest += 1,
-                PointDelta::Close(ActivityKind::UserQuestionWait) => open_quest -= 1,
-                PointDelta::Open(ActivityKind::HelperScreeningWait) => open_helper += 1,
-                PointDelta::Close(ActivityKind::HelperScreeningWait) => open_helper -= 1,
-            }
-            idx += 1;
+        match points[idx].delta {
+            PointDelta::ActiveOpen => in_active += 1,
+            PointDelta::ActiveClose => in_active -= 1,
+            PointDelta::Open(ActivityKind::ToolExec) => open_tool += 1,
+            PointDelta::Close(ActivityKind::ToolExec) => open_tool -= 1,
+            PointDelta::Open(ActivityKind::UserPermissionWait) => open_perm += 1,
+            PointDelta::Close(ActivityKind::UserPermissionWait) => open_perm -= 1,
+            PointDelta::Open(ActivityKind::UserQuestionWait) => open_quest += 1,
+            PointDelta::Close(ActivityKind::UserQuestionWait) => open_quest -= 1,
+            PointDelta::Open(ActivityKind::HelperScreeningWait) => open_helper += 1,
+            PointDelta::Close(ActivityKind::HelperScreeningWait) => open_helper -= 1,
         }
-        if idx < points.len() {
-            let dt = points[idx].at_ms - current_ms;
-            if open_perm > 0 {
-                out.gross_permission_wait_ms += dt;
-            }
-            if open_quest > 0 {
-                out.gross_question_wait_ms += dt;
-            }
-            if in_active > 0 {
-                if open_tool > 0 {
-                    out.tool_exec_ms += dt;
-                } else if open_perm > 0 {
-                    out.waiting_on_user_permission_ms += dt;
-                } else if open_quest > 0 {
-                    out.waiting_on_user_question_ms += dt;
-                } else if open_helper > 0 {
-                    out.waiting_on_helper_screening_ms += dt;
-                } else {
-                    out.agent_compute_ms += dt;
+        if idx + 1 < points.len() {
+            let dt = points[idx + 1].at_ms - points[idx].at_ms;
+            if dt > 0 {
+                if open_perm > 0 {
+                    out.gross_permission_wait_ms += dt;
+                }
+                if open_quest > 0 {
+                    out.gross_question_wait_ms += dt;
+                }
+                if in_active > 0 {
+                    if open_tool > 0 {
+                        out.tool_exec_ms += dt;
+                    } else if open_perm > 0 {
+                        out.waiting_on_user_permission_ms += dt;
+                    } else if open_quest > 0 {
+                        out.waiting_on_user_question_ms += dt;
+                    } else if open_helper > 0 {
+                        out.waiting_on_helper_screening_ms += dt;
+                    } else {
+                        out.agent_compute_ms += dt;
+                    }
                 }
             }
         }
+        idx += 1;
     }
     out
 }

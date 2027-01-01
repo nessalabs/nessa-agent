@@ -176,10 +176,33 @@ fn mcp_call_arguments_are_one_object_within_the_bound_and_an_update_keeps_them()
         replaced.mcp_arguments().map(McpCallArguments::as_str),
         Some("{}")
     );
-    let rebuilt = ToolObservation::default().with_update(replaced.clone().as_update(id));
+    let rebuilt = ToolObservation::default().with_update(replaced.clone().as_update(id.clone()));
     assert_eq!(
         rebuilt.mcp_arguments().map(McpCallArguments::as_str),
         Some("{}")
     );
     assert_eq!(replaced.restored(undo).mcp_arguments(), Some(&arguments));
+
+    let input = ToolCallInput::new(r#"{"k":1}"#).unwrap();
+    let rich_update = bare()
+        .with_mcp_arguments(arguments.clone())
+        .with_input(input.clone())
+        .with_tool_name("Read")
+        .with_outcome_class(ToolOutcomeClass::Ok)
+        .with_target_fingerprint("0123456789abcdef");
+    assert_eq!(rich_update.mcp_arguments(), Some(&arguments));
+    assert_eq!(rich_update.input(), Some(&input));
+    assert_eq!(rich_update.tool_name(), Some("Read"));
+    assert_eq!(rich_update.outcome_class(), Some(ToolOutcomeClass::Ok));
+    assert_eq!(rich_update.target_fingerprint(), Some("0123456789abcdef"));
+
+    let obs = ToolObservation::default().with_update(rich_update.clone());
+    assert!(obs.payload_bytes_after(&rich_update) >= obs.payload_bytes());
+    assert_eq!(obs.payload_bytes_after(&bare()), obs.payload_bytes());
+
+    let (renamed, rename_undo) = obs
+        .clone()
+        .with_reversible_update(bare().with_tool_name("Write"));
+    assert_eq!(renamed.tool_name(), Some("Write"));
+    assert_eq!(renamed.restored(rename_undo), obs);
 }

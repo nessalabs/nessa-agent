@@ -198,6 +198,12 @@ pub fn compute_share_bps(numerator_ms: u64, denominator_ms: u64) -> u16 {
         return 0;
     }
     let clamped = numerator_ms.min(denominator_ms);
+    if clamped == denominator_ms {
+        return FULL_SHARE_BPS;
+    }
+    if let Some(prod) = clamped.checked_mul(u64::from(FULL_SHARE_BPS)) {
+        return (prod / denominator_ms) as u16;
+    }
     let scaled = (u128::from(clamped) * u128::from(FULL_SHARE_BPS)) / u128::from(denominator_ms);
     scaled as u16
 }
@@ -270,8 +276,10 @@ pub struct ToolTracker {
     max_fail_streak: u32,
     edit_oscillation_count: u32,
     fail_ring: [Option<FailStreakSlot>; FAIL_STREAK_RING_CAPACITY],
+    fail_len: usize,
     fail_cursor: usize,
     edit_ring: [Option<PathBlobSlot>; EDIT_PATH_RING_CAPACITY],
+    edit_len: usize,
     edit_cursor: usize,
 }
 
@@ -297,8 +305,10 @@ impl ToolTracker {
             max_fail_streak: 0,
             edit_oscillation_count: 0,
             fail_ring: [None; FAIL_STREAK_RING_CAPACITY],
+            fail_len: 0,
             fail_cursor: 0,
             edit_ring: [None; EDIT_PATH_RING_CAPACITY],
+            edit_len: 0,
             edit_cursor: 0,
         }
     }
@@ -340,7 +350,7 @@ impl ToolTracker {
 
     fn bump_fail_streak(&mut self, tool_key: u64, target_fingerprint: Option<u64>) {
         let mut idx = 0;
-        while idx < FAIL_STREAK_RING_CAPACITY {
+        while idx < self.fail_len {
             if let Some(slot) = &mut self.fail_ring[idx] {
                 if slot.tool_key == tool_key && slot.target_fingerprint == target_fingerprint {
                     slot.streak = slot.streak.saturating_add(1);
@@ -357,7 +367,13 @@ impl ToolTracker {
             target_fingerprint,
             streak: 1,
         });
-        self.fail_cursor = (self.fail_cursor + 1) % FAIL_STREAK_RING_CAPACITY;
+        if self.fail_len < FAIL_STREAK_RING_CAPACITY {
+            self.fail_len += 1;
+        }
+        self.fail_cursor += 1;
+        if self.fail_cursor == FAIL_STREAK_RING_CAPACITY {
+            self.fail_cursor = 0;
+        }
         if self.max_fail_streak < 1 {
             self.max_fail_streak = 1;
         }
@@ -365,7 +381,7 @@ impl ToolTracker {
 
     fn reset_fail_streak(&mut self, tool_key: u64, target_fingerprint: Option<u64>) {
         let mut idx = 0;
-        while idx < FAIL_STREAK_RING_CAPACITY {
+        while idx < self.fail_len {
             if let Some(slot) = &mut self.fail_ring[idx] {
                 if slot.tool_key == tool_key && slot.target_fingerprint == target_fingerprint {
                     slot.streak = 0;
@@ -378,7 +394,7 @@ impl ToolTracker {
 
     fn record_edit_blob(&mut self, edit: EditBlobObservation) {
         let mut idx = 0;
-        while idx < EDIT_PATH_RING_CAPACITY {
+        while idx < self.edit_len {
             if let Some(slot) = &mut self.edit_ring[idx] {
                 if slot.path_hash == edit.path_hash {
                     if slot.len == 0 {
@@ -401,7 +417,13 @@ impl ToolTracker {
         }
         let _ = fresh.push_distinct(edit.post_blob_hash);
         self.edit_ring[self.edit_cursor] = Some(fresh);
-        self.edit_cursor = (self.edit_cursor + 1) % EDIT_PATH_RING_CAPACITY;
+        if self.edit_len < EDIT_PATH_RING_CAPACITY {
+            self.edit_len += 1;
+        }
+        self.edit_cursor += 1;
+        if self.edit_cursor == EDIT_PATH_RING_CAPACITY {
+            self.edit_cursor = 0;
+        }
     }
 
     /// Snapshot the accumulated summary with `tool_active_share_bps` over `active_duration_ms`.

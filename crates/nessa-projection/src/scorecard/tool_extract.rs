@@ -84,7 +84,9 @@ pub fn extract_session_tool_facts(
         );
 
         for call in inv_calls {
-            if call.diff_additions > 0 || call.diff_deletions > 0 {
+            if matches!(call.end, ScorecardToolRunEnd::Completed { .. })
+                && (call.diff_additions > 0 || call.diff_deletions > 0)
+            {
                 saw_diff = true;
                 total_additions = total_additions.saturating_add(call.diff_additions);
                 total_deletions = total_deletions.saturating_add(call.diff_deletions);
@@ -354,6 +356,12 @@ fn extract_invocation_calls(
                     if oc == ToolOutcomeClass::DeniedByPerson {
                         acc.denied_by_person = true;
                     }
+                    if acc.started_at_ms.is_none() {
+                        acc.started_at_ms = acc.first_seen_ms.or(at_ms);
+                    }
+                    if acc.ended_at_ms.is_none() {
+                        acc.ended_at_ms = at_ms;
+                    }
                 }
             }
             _ => {}
@@ -427,6 +435,9 @@ fn resolve_run_end(
         return ScorecardToolRunEnd::NotRun {
             by: ScorecardToolNotRunBy::Stop,
         };
+    }
+    if let Some(why) = map_failure_cause(acc.outcome_class) {
+        return ScorecardToolRunEnd::Failed { why: Some(why) };
     }
     match acc.status {
         Some(ToolStatus::Completed) => ScorecardToolRunEnd::Completed { ms: duration_ms },
@@ -526,12 +537,70 @@ fn derive_target(kind: ScorecardToolGroupKind, acc: &RawCallAcc) -> String {
 }
 
 fn count_diff_lines(old_text: Option<&str>, new_text: &str) -> (u64, u64) {
-    let old_lines = old_text.map_or(0usize, |t| t.lines().count());
-    let new_lines = new_text.lines().count();
+    let old_lines: Vec<&str> = old_text.map_or_else(Vec::new, |t| t.lines().collect());
+    let new_lines: Vec<&str> = new_text.lines().collect();
+    let min_len = old_lines.len().min(new_lines.len());
+    let mut prefix = 0usize;
+    while prefix < min_len && old_lines[prefix] == new_lines[prefix] {
+        prefix += 1;
+    }
+    let mut suffix = 0usize;
+    while prefix + suffix < min_len
+        && old_lines[old_lines.len() - 1 - suffix] == new_lines[new_lines.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+    let old_mid = &old_lines[prefix..old_lines.len() - suffix];
+    let new_mid = &new_lines[prefix..new_lines.len() - suffix];
+    if old_mid.is_empty() || new_mid.is_empty() {
+        return (
+            u64::try_from(new_mid.len()).unwrap_or(0),
+            u64::try_from(old_mid.len()).unwrap_or(0),
+        );
+    }
+    let unchanged = if old_mid.len().saturating_mul(new_mid.len()) <= 1_048_576 {
+        lcs_len(old_mid, new_mid)
+    } else {
+        multiset_common_len(old_mid, new_mid)
+    };
     (
-        u64::try_from(new_lines).unwrap_or(0),
-        u64::try_from(old_lines).unwrap_or(0),
+        u64::try_from(new_mid.len().saturating_sub(unchanged)).unwrap_or(0),
+        u64::try_from(old_mid.len().saturating_sub(unchanged)).unwrap_or(0),
     )
+}
+
+fn lcs_len(a: &[&str], b: &[&str]) -> usize {
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    let mut prev = vec![0u32; short.len() + 1];
+    let mut curr = vec![0u32; short.len() + 1];
+    for &line in long {
+        for (idx, &other) in short.iter().enumerate() {
+            curr[idx + 1] = if line == other {
+                prev[idx].saturating_add(1)
+            } else {
+                prev[idx + 1].max(curr[idx])
+            };
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    usize::try_from(prev[short.len()]).unwrap_or(0)
+}
+
+fn multiset_common_len<'a>(a: &[&'a str], b: &[&'a str]) -> usize {
+    let mut counts: HashMap<&'a str, usize> = HashMap::new();
+    for &line in a {
+        *counts.entry(line).or_insert(0) += 1;
+    }
+    let mut common = 0usize;
+    for &line in b {
+        if let Some(left) = counts.get_mut(line) {
+            if *left > 0 {
+                *left -= 1;
+                common += 1;
+            }
+        }
+    }
+    common
 }
 
 fn is_test_command(cmd: &str) -> bool {

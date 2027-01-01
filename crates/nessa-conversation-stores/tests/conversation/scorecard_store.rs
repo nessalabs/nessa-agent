@@ -477,6 +477,90 @@ fn spec_atrace_008_project_rule_uses_upsert_and_ordered_reads() {
         .is_empty());
 }
 
+#[test]
+fn cross_conversation_steer_and_rule_use_id_collisions_are_rejected_without_overwriting() {
+    let (_dir, store) = open_store();
+    let alice_steer = StoredSteer {
+        steer_id: "shared-steer-id".into(),
+        org_id: "org-alice".into(),
+        project_id: "default".into(),
+        owner_id: "alice".into(),
+        conversation_id: "conv-alice".into(),
+        chat_title: "Alice Private Chat".into(),
+        turn_id: "exec-1".into(),
+        turn_number: 1,
+        kind: SteerKind::Stopped,
+        origin_kind: "person".into(),
+        origin_detail: None,
+        words: Some("Alice confidential words".into()),
+        before_text: "Running".into(),
+        target_text: None,
+        after_text: None,
+        at_ms: 1_000,
+        sent_at_ms: None,
+        evaluated_at_ms: None,
+    };
+    store.upsert_steer(&alice_steer).unwrap();
+
+    let bob_takeover = StoredSteer {
+        org_id: "org-bob".into(),
+        owner_id: "bob".into(),
+        conversation_id: "conv-bob".into(),
+        chat_title: "".into(),
+        words: None,
+        ..alice_steer.clone()
+    };
+    assert!(matches!(
+        store.upsert_steer(&bob_takeover),
+        Err(ScorecardStoreError::InvalidInput(_))
+    ));
+    assert!(store
+        .get_steers_by_ids("org-bob", &["shared-steer-id".into()])
+        .unwrap()
+        .is_empty());
+    let preserved = store
+        .get_steers_by_ids("org-alice", &["shared-steer-id".into()])
+        .unwrap();
+    assert_eq!(preserved, vec![alice_steer]);
+
+    let alice_use = StoredRuleUse {
+        use_id: "shared-use-id".into(),
+        org_id: "org-alice".into(),
+        project_id: "default".into(),
+        conversation_id: "conv-alice".into(),
+        turn_number: 1,
+        turn_id: "exec-1".into(),
+        tool_call_id: None,
+        rule_id: "r1".into(),
+        rule_rev: 1,
+        state: RuleUseState::Followed,
+        source: RuleUseRecordSource::Turn,
+        note: "Alice rule note".into(),
+        at_ms: 1_000,
+    };
+    store.upsert_rule_use(&alice_use).unwrap();
+    let bob_use = StoredRuleUse {
+        org_id: "org-bob".into(),
+        conversation_id: "conv-bob".into(),
+        note: "Bob overwrite".into(),
+        ..alice_use.clone()
+    };
+    assert!(matches!(
+        store.upsert_rule_use(&bob_use),
+        Err(ScorecardStoreError::InvalidInput(_))
+    ));
+    assert!(store
+        .list_conversation_rule_uses("org-bob", "conv-bob")
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        store
+            .list_conversation_rule_uses("org-alice", "conv-alice")
+            .unwrap(),
+        vec![alice_use]
+    );
+}
+
 fn base_policy_facts() -> ScorecardAccessFacts {
     ScorecardAccessFacts {
         caller_id: "alice".into(),

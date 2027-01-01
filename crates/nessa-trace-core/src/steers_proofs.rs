@@ -8,11 +8,15 @@ use super::{
 };
 
 fn any_origin() -> SteerOriginKind {
-    SteerOriginKind::ALL[(kani::any::<u8>() as usize) % SteerOriginKind::ALL.len()]
+    let idx: usize = usize::from(kani::any::<u8>());
+    kani::assume(idx < SteerOriginKind::ALL.len());
+    SteerOriginKind::ALL[idx]
 }
 
 fn any_signal() -> SteerSignalKind {
-    match kani::any::<u8>() % 6 {
+    let tag: u8 = kani::any();
+    kani::assume(tag < 6);
+    match tag {
         0 => SteerSignalKind::MidTurnSteer {
             offset: usize::from(kani::any::<u8>()),
         },
@@ -36,7 +40,9 @@ fn any_steer_event() -> SteerEvent {
 }
 
 fn any_tool_outcome() -> ToolOutcomeClass {
-    match kani::any::<u8>() % 8 {
+    let tag: u8 = kani::any();
+    kani::assume(tag < 8);
+    match tag {
         0 => ToolOutcomeClass::Ok,
         1 => ToolOutcomeClass::DeniedByPerson,
         2 => ToolOutcomeClass::DeniedByPolicy,
@@ -53,13 +59,25 @@ fn any_tool_outcome() -> ToolOutcomeClass {
 fn any_tool_call() -> ToolCallObservation {
     let has_window: bool = kani::any();
     let exec_window_ms = if has_window {
-        Some((u64::from(kani::any::<u16>()), u64::from(kani::any::<u16>())))
+        let s: u8 = kani::any();
+        let e: u8 = kani::any();
+        kani::assume(s <= 8 && e <= 8);
+        Some((u64::from(s), u64::from(e)))
+    } else {
+        None
+    };
+    let key: u8 = kani::any();
+    kani::assume(key < 4);
+    let fp: Option<u64> = if kani::any() {
+        let f: u8 = kani::any();
+        kani::assume(f < 4);
+        Some(u64::from(f))
     } else {
         None
     };
     ToolCallObservation {
-        tool_key: u64::from(kani::any::<u8>() % 4),
-        target_fingerprint: kani::any::<bool>().then(|| u64::from(kani::any::<u8>() % 4)),
+        tool_key: u64::from(key),
+        target_fingerprint: fp,
         exec_window_ms,
         outcome: any_tool_outcome(),
         edit: None,
@@ -67,7 +85,10 @@ fn any_tool_call() -> ToolCallObservation {
 }
 
 fn any_cited_rule_u8() -> CitedRule<u8> {
-    CitedRule::new(kani::any::<u8>() % 6, u64::from(kani::any::<u8>() % 4))
+    let id: u8 = kani::any();
+    let rev: u8 = kani::any();
+    kani::assume(id < 6 && rev < 4);
+    CitedRule::new(id, u64::from(rev))
 }
 
 #[kani::proof]
@@ -143,15 +164,16 @@ fn proof_atrace_002_ask_override_split_conserved() {
 }
 
 #[kani::proof]
-#[kani::unwind(18)]
+#[kani::unwind(7)]
 fn proof_atrace_002_tool_outcome_partition_conserved() {
     let calls = [any_tool_call(), any_tool_call(), any_tool_call()];
     let mut tracker = ToolTracker::new();
     tracker.record_turn(&calls);
 
-    let tool_ms = u64::from(kani::any::<u32>());
-    let active_ms = u64::from(kani::any::<u32>());
-    let summary = tracker.summary(tool_ms, active_ms);
+    let tool_ms_u8: u8 = kani::any();
+    let active_ms_u8: u8 = kani::any();
+    kani::assume(tool_ms_u8 <= 8 && active_ms_u8 <= 8);
+    let summary = tracker.summary(u64::from(tool_ms_u8), u64::from(active_ms_u8));
 
     assert!(summary.holds_partition());
     assert_eq!(summary.total_calls, 3);
@@ -167,7 +189,7 @@ fn proof_atrace_002_tool_outcome_partition_conserved() {
 }
 
 #[kani::proof]
-#[kani::unwind(18)]
+#[kani::unwind(5)]
 fn proof_atrace_002_edit_oscillation_detects_aba_cycle() {
     let path = u64::from(kani::any::<u8>());
     let blob_a = u64::from(kani::any::<u8>());

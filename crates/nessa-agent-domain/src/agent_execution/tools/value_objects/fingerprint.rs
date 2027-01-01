@@ -256,12 +256,12 @@ fn classify_second_token(token: &str) -> Option<String> {
 
 fn extract_url_host(url: &str) -> Option<String> {
     let after_scheme = url.split_once("://")?.1;
-    let authority = after_scheme.split(['/', '?', '#']).next()?;
-    let host_port = authority.rsplit('@').next()?;
+    let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    let host_port = authority.rsplit('@').next().unwrap_or("");
     let host = if host_port.starts_with('[') {
         host_port.split_once(']')?.0.trim_start_matches('[')
     } else {
-        host_port.split(':').next()?
+        host_port.split(':').next().unwrap_or("")
     };
     let host = host.trim().to_ascii_lowercase();
     (!host.is_empty() && host.bytes().all(|b| b.is_ascii_graphic())).then_some(host)
@@ -324,5 +324,126 @@ mod tests {
             attach_derived_fingerprint(mcp.clone(), None, None, None, vec!["b".into(), "a".into()]);
         let mcp_b = attach_derived_fingerprint(mcp, None, None, None, vec!["a".into(), "b".into()]);
         assert_eq!(mcp_a.target_fingerprint(), mcp_b.target_fingerprint());
+    }
+
+    #[test]
+    fn fingerprint_helpers_cover_paths_urls_keys_wrappers_flags_and_observations() {
+        use crate::agent_execution::tools::{FileLocation, FilePath, ToolContent};
+
+        assert!(fingerprint_path_target("   ").is_none());
+        assert!(fingerprint_path_target("file://./.").is_none());
+        assert!(fingerprint_path_target("/").is_some());
+        assert!(fingerprint_path_target("/etc/hosts").is_some());
+
+        assert!(fingerprint_command_target("").is_none());
+        assert!(fingerprint_command_target("=bad arg").is_none());
+        assert!(fingerprint_command_target("$$invalid$$").is_none());
+        assert!(fingerprint_command_target("sh -c \"git --version\"").is_some());
+        assert!(fingerprint_command_target("sh -c").is_none());
+        assert!(fingerprint_command_target("sh -cfoo echo").is_some());
+        assert!(fingerprint_command_target("bash -c ls -la").is_some());
+        assert!(fingerprint_command_target("zsh -x echo hi").is_some());
+        assert!(fingerprint_command_target("git --123").is_some());
+        assert!(fingerprint_command_target("git -abcdefg").is_some());
+        assert!(fingerprint_command_target("git -").is_some());
+        assert!(fingerprint_command_target("git --").is_some());
+        assert!(fingerprint_command_target("git key=val").is_some());
+        assert!(fingerprint_command_target("git MixedCaseToken").is_some());
+        assert!(fingerprint_command_target("env FOO=1 command ls").is_some());
+
+        assert!(fingerprint_url_target("not-a-url").is_none());
+        assert!(fingerprint_url_target("https:///no-host").is_none());
+        assert!(fingerprint_url_target("https://[::1/broken").is_none());
+        assert_eq!(
+            fingerprint_url_target("https://user:secret@Example.COM:8443/v1?k=v"),
+            fingerprint_url_target("https://example.com/other")
+        );
+        assert!(fingerprint_url_target("http://[2001:db8::1]:8080/test").is_some());
+
+        assert!(fingerprint_keys_target(Vec::new()).is_none());
+        assert_eq!(
+            fingerprint_keys_target(vec!["z".into(), "a".into(), "a".into()]),
+            fingerprint_keys_target(vec!["a".into(), "z".into()])
+        );
+
+        let preset = bare().with_target_fingerprint("0123456789abcdef");
+        assert_eq!(
+            attach_derived_fingerprint(preset, Some("a.rs"), None, None, vec![])
+                .target_fingerprint(),
+            Some("0123456789abcdef")
+        );
+
+        let with_loc = ToolCallUpdate::new(
+            ToolCallId::new("c-loc").unwrap(),
+            None,
+            Some(ToolKind::Read),
+            None,
+            Some(vec![FileLocation::new(
+                FilePath::new("src/main.rs").unwrap(),
+                None,
+            )]),
+            None,
+        );
+        assert!(
+            attach_derived_fingerprint(with_loc, None, None, None, vec![])
+                .target_fingerprint()
+                .is_some()
+        );
+
+        let with_diff = ToolCallUpdate::new(
+            ToolCallId::new("c-diff").unwrap(),
+            None,
+            Some(ToolKind::Edit),
+            None,
+            Some(vec![]),
+            Some(vec![
+                ToolContent::text("note"),
+                ToolContent::diff(FilePath::new("src/lib.rs").unwrap(), None, "x"),
+            ]),
+        );
+        assert!(
+            attach_derived_fingerprint(with_diff, None, None, None, vec![])
+                .target_fingerprint()
+                .is_some()
+        );
+
+        let with_cmd = attach_derived_fingerprint(bare(), None, Some("cargo test"), None, vec![]);
+        assert!(with_cmd.target_fingerprint().is_some());
+
+        let fetch = ToolCallUpdate::new(
+            ToolCallId::new("c-fetch").unwrap(),
+            None,
+            Some(ToolKind::Fetch),
+            None,
+            None,
+            None,
+        );
+        assert!(attach_derived_fingerprint(
+            fetch.clone(),
+            None,
+            None,
+            Some("https://nessa.ai"),
+            vec![]
+        )
+        .target_fingerprint()
+        .is_some());
+        assert!(attach_derived_fingerprint(
+            fetch.clone(),
+            None,
+            None,
+            Some("bad"),
+            vec!["url".into()]
+        )
+        .target_fingerprint()
+        .is_some());
+        assert!(attach_derived_fingerprint(fetch, None, None, None, vec![])
+            .target_fingerprint()
+            .is_none());
+
+        assert!(
+            attach_derived_fingerprint(bare(), None, None, None, vec!["query".into()])
+                .target_fingerprint()
+                .is_some()
+        );
     }
 }

@@ -1426,3 +1426,356 @@ async fn mark_steers_evaluated_enforces_cedar_and_blocks_cross_owner_mutation() 
         .evaluated_at_ms
         .is_none());
 }
+
+#[tokio::test]
+async fn shared_execution_ids_across_conversations_keep_steers_and_rule_uses_isolated() {
+    let h = harness(None);
+    let alice_chat = make_chat(&h, 91, "alice").await;
+    let bob_chat = make_chat(&h, 92, "bob").await;
+
+    ConversationSummaries::record(
+        h.store.as_ref(),
+        &alice_chat,
+        ConversationSummary::after_message(None, "Alice Secret", None, 900),
+        "default",
+        Some("alice"),
+    )
+    .await
+    .unwrap();
+    ConversationSummaries::record(
+        h.store.as_ref(),
+        &bob_chat,
+        ConversationSummary::after_message(None, "Bob Chat", None, 900),
+        "default",
+        Some("bob"),
+    )
+    .await
+    .unwrap();
+
+    let rule = ProjectRuleContext::new("r-iso", 1, "Isolate per conversation").unwrap();
+    for (chat, who, secret_words, reply_text) in [
+        (
+            &alice_chat,
+            "alice",
+            "Alice private steer",
+            "Alice done.\n[nessa-rules: r-iso@1]",
+        ),
+        (
+            &bob_chat,
+            "bob",
+            "Bob steer",
+            "Bob done.\n[nessa-rules: r-iso@1]",
+        ),
+    ] {
+        h.service
+            .record_turn_stopped(chat, "shared-exec-1", &caller("org", who, "stop-1"), None)
+            .await;
+        h.service
+            .record_mid_turn_steer(
+                chat,
+                "shared-mid-1",
+                secret_words,
+                (SteerOriginKind::Person, None),
+                None,
+            )
+            .await;
+        let settled_inv = make_invocation(
+            "shared-exec-1",
+            "Run task",
+            vec![rule.clone()],
+            1_000,
+            1_100,
+            2_000,
+            false,
+            vec![ExecutionEvent::new(
+                ExecutionId::new("shared-exec-1").unwrap(),
+                ExecutionUpdate::Message(MessageChunk::text(reply_text)),
+            )],
+            None,
+        );
+        let mut mid_inv = make_invocation(
+            "shared-mid-1",
+            secret_words,
+            vec![],
+            1_500,
+            1_500,
+            1_500,
+            false,
+            vec![],
+            None,
+        );
+        mid_inv.scheduling.push(InvocationSchedulingEvent {
+            kind: InvocationKind::Queued,
+            target: Some(ExecutionId::new("shared-exec-1").unwrap()),
+            before: Some(InvocationStage::Queued),
+            stage: InvocationStage::Injected,
+            cause: SchedulingCause::Submitted,
+            actor: None,
+            steering_failure: None,
+            at_ms: Some(1_550),
+        });
+        let snap = build_snapshot(chat, vec![settled_inv, mid_inv]);
+        h.service
+            .record_settled_turn_scorecard_effects(chat, &snap, "shared-exec-1")
+            .await;
+    }
+
+    let alice_steers = h
+        .service
+        .scorecard_steers(
+            caller("org", "alice", "read-alice"),
+            alice_chat.clone(),
+            ScorecardSteerAsk {
+                place: ScorecardSteerPlace::Everywhere,
+                kind: None,
+                days: None,
+                is_unsent_only: false,
+                origin: None,
+            },
+            20,
+        )
+        .await
+        .unwrap();
+    let bob_steers = h
+        .service
+        .scorecard_steers(
+            caller("org", "bob", "read-bob"),
+            bob_chat.clone(),
+            ScorecardSteerAsk {
+                place: ScorecardSteerPlace::Everywhere,
+                kind: None,
+                days: None,
+                is_unsent_only: false,
+                origin: None,
+            },
+            20,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(alice_steers.items.len(), 2);
+    assert!(alice_steers
+        .items
+        .iter()
+        .all(|s| s.chat_title == "Alice Secret"));
+    assert!(alice_steers
+        .items
+        .iter()
+        .any(|s| s.words.as_deref() == Some("Alice private steer")
+            && s.after.as_deref() == Some("Alice done.")));
+
+    assert_eq!(bob_steers.items.len(), 2);
+    assert!(bob_steers.items.iter().all(|s| s.chat_title == "Bob Chat"));
+    assert!(bob_steers
+        .items
+        .iter()
+        .all(|s| s.words.as_deref() != Some("Alice private steer")
+            && s.after.as_deref() != Some("Alice done.")));
+
+    let alice_uses = h
+        .store
+        .list_conversation_rule_uses("org", &alice_chat.to_string())
+        .unwrap();
+    let bob_uses = h
+        .store
+        .list_conversation_rule_uses("org", &bob_chat.to_string())
+        .unwrap();
+    assert_eq!(alice_uses.len(), 1);
+    assert_eq!(alice_uses[0].note, "Alice done.");
+    assert_eq!(bob_uses.len(), 1);
+    assert_eq!(bob_uses[0].note, "Bob done.");
+}
+
+#[tokio::test]
+async fn completed_status_with_classified_failure_and_unchanged_diff_context_report_exact_failures_and_changes(
+) {
+    let h = harness(None);
+    let chat_id = make_chat(&h, 93, "owner").await;
+
+    let old_thousand: String = (0..1_000).map(|i| format!("line {i}\n")).collect();
+    let new_thousand: String = (0..1_000)
+        .map(|i| {
+            if i == 500 {
+                "line 500 changed\n".to_owned()
+            } else {
+                format!("line {i}\n")
+            }
+        })
+        .collect();
+    let edit_single = ToolCallUpdate::new(
+        ToolCallId::new("edit-1000").unwrap(),
+        Some("edit".to_owned()),
+        Some(ToolKind::Edit),
+        Some(ToolStatus::Completed),
+        None,
+        Some(vec![ToolContent::diff(
+            FilePath::new("src/big.rs").unwrap(),
+            Some(old_thousand),
+            new_thousand,
+        )]),
+    )
+    .with_tool_name("edit")
+    .with_outcome_class(ToolOutcomeClass::Ok);
+
+    let old_multi: String = (0..50).map(|i| format!("row {i}\n")).collect();
+    let new_multi: String = (0..50)
+        .map(|i| match i {
+            10 => "row 10 edited\n".to_owned(),
+            40 => "row 40 edited\n".to_owned(),
+            _ => format!("row {i}\n"),
+        })
+        .collect();
+    let edit_multi = ToolCallUpdate::new(
+        ToolCallId::new("edit-multi").unwrap(),
+        Some("edit".to_owned()),
+        Some(ToolKind::Edit),
+        Some(ToolStatus::Completed),
+        None,
+        Some(vec![ToolContent::diff(
+            FilePath::new("src/multi.rs").unwrap(),
+            Some(old_multi),
+            new_multi,
+        )]),
+    )
+    .with_tool_name("edit")
+    .with_outcome_class(ToolOutcomeClass::Ok);
+
+    let edit_denied = ToolCallUpdate::new(
+        ToolCallId::new("edit-denied").unwrap(),
+        Some("edit".to_owned()),
+        Some(ToolKind::Edit),
+        Some(ToolStatus::Failed),
+        None,
+        Some(vec![ToolContent::diff(
+            FilePath::new("src/denied.rs").unwrap(),
+            Some("before\n".to_owned()),
+            "after_1\nafter_2\nafter_3\n",
+        )]),
+    )
+    .with_tool_name("edit")
+    .with_outcome_class(ToolOutcomeClass::DeniedByPerson);
+
+    let inv = make_invocation(
+        "t-codex-fixes",
+        "Edit and run tests",
+        vec![],
+        1_000,
+        1_100,
+        5_000,
+        false,
+        vec![
+            ExecutionEvent::new(
+                ExecutionId::new("t-codex-fixes").unwrap(),
+                ExecutionUpdate::Tool(edit_single),
+            )
+            .with_observed_at_ms(1_500),
+            ExecutionEvent::new(
+                ExecutionId::new("t-codex-fixes").unwrap(),
+                ExecutionUpdate::Tool(edit_multi),
+            )
+            .with_observed_at_ms(2_000),
+            ExecutionEvent::new(
+                ExecutionId::new("t-codex-fixes").unwrap(),
+                ExecutionUpdate::Tool(edit_denied),
+            )
+            .with_observed_at_ms(2_500),
+            tool_event(
+                "t-codex-fixes",
+                "cmd-completed-nonzero-1",
+                ToolKind::Execute,
+                ToolStatus::Completed,
+                "bash",
+                r#"{"command":"cargo test"}"#,
+                Some(ToolOutcomeClass::NonZeroExit { code: 101 }),
+                3_000,
+            ),
+            tool_event(
+                "t-codex-fixes",
+                "cmd-completed-nonzero-2",
+                ToolKind::Execute,
+                ToolStatus::Completed,
+                "bash",
+                r#"{"command":"cargo test"}"#,
+                Some(ToolOutcomeClass::TimedOut),
+                4_000,
+            ),
+            tool_event(
+                "t-codex-fixes",
+                "cmd-completed-nonzero-3",
+                ToolKind::Execute,
+                ToolStatus::Completed,
+                "bash",
+                r#"{"command":"cargo test"}"#,
+                Some(ToolOutcomeClass::NonZeroExit { code: 1 }),
+                4_500,
+            ),
+        ],
+        None,
+    );
+
+    let snap = build_snapshot(&chat_id, vec![inv]);
+    let live_facts = nessa_projection::scorecard::extract_session_tool_facts(
+        Some(&snap),
+        &std::collections::HashSet::new(),
+    );
+    assert_eq!(live_facts.trailing_fail_streak, 3);
+    assert_eq!(live_facts.diff_totals, Some((3, 3)));
+
+    h.snapshots
+        .lock()
+        .unwrap()
+        .insert(chat_id.to_string(), snap);
+
+    let ov = h
+        .service
+        .scorecard_overview(caller("org", "owner", "ov-codex"), chat_id.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        ov.changes,
+        Some(crate::application::ScorecardChanges {
+            additions: 3,
+            deletions: 3,
+        })
+    );
+    assert_eq!(
+        ov.tests,
+        Some(ScorecardTestsStand::Ran {
+            state: ScorecardTestsState::Failing,
+            command: "cargo test".into(),
+        })
+    );
+    assert_eq!(
+        ov.standing,
+        ScorecardStanding::Ready {
+            is_pushed: Some(false),
+            still_failing: Some("cargo test".into()),
+        }
+    );
+
+    let sections = h
+        .service
+        .scorecard_tools(
+            caller("org", "owner", "tools-codex"),
+            chat_id,
+            ScorecardToolAsk {
+                find: String::new(),
+                show: ScorecardToolShow::Everything,
+            },
+            20,
+        )
+        .await
+        .unwrap();
+    let failing = sections
+        .iter()
+        .find(|s| s.id == ScorecardToolSectionId::Failing)
+        .expect("Failing section includes Completed+NonZeroExit command");
+    assert_eq!(failing.groups.items.len(), 1);
+    assert_eq!(failing.groups.items[0].failures, 3);
+    assert_eq!(
+        failing.groups.items[0].latest.end,
+        ScorecardToolRunEnd::Failed {
+            why: Some(ScorecardToolFailure::ExitCode),
+        }
+    );
+}

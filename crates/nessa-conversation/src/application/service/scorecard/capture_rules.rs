@@ -53,7 +53,7 @@ impl ConversationService {
         for assumption in &ask.assumptions {
             if let AssumptionBasis::Rule { id: rule_id, rev } = &assumption.basis {
                 let rule_use = StoredRuleUse {
-                    use_id: format!("ruse-ask-{}-{rule_id}-{rev}", ask.ask_id),
+                    use_id: format!("ruse-ask-{id}:{}:{rule_id}:{rev}", ask.ask_id),
                     org_id: org_id.to_owned(),
                     project_id: project_id.to_owned(),
                     conversation_id: id.to_string(),
@@ -88,7 +88,7 @@ impl ConversationService {
         let now_ms = self.inner.clock.unix_milliseconds();
         for (rule_id, rev) in cited {
             let rule_use = StoredRuleUse {
-                use_id: format!("ruse-helper-{ask_id}-{rule_id}-{rev}"),
+                use_id: format!("ruse-helper-{target_conversation}:{ask_id}:{rule_id}:{rev}"),
                 org_id: org_id.to_owned(),
                 project_id: project_id.to_owned(),
                 conversation_id: target_conversation.to_string(),
@@ -202,7 +202,7 @@ impl ConversationService {
                 if classify_ask_answer(own_words, had_rec, matched_rec).is_some() {
                     let (origin_kind, origin_detail) = steer_origin_from_decision_actor(settled_by);
                     let steer = StoredSteer {
-                        steer_id: format!("steer-ask-{}", ask.ask_id),
+                        steer_id: format!("steer-ask-{id}:{}", ask.ask_id),
                         org_id: org_id.clone(),
                         project_id: project_id.to_owned(),
                         owner_id,
@@ -240,7 +240,7 @@ impl ConversationService {
             } => {
                 let (origin_kind, origin_detail) = steer_origin_from_decision_actor(settled_by);
                 let steer = StoredSteer {
-                    steer_id: format!("steer-ret-{}", ask.ask_id),
+                    steer_id: format!("steer-ret-{id}:{}", ask.ask_id),
                     org_id: org_id.clone(),
                     project_id: project_id.to_owned(),
                     owner_id,
@@ -323,7 +323,7 @@ impl ConversationService {
         );
         let (origin_kind, origin_detail) = steer_origin_from_caller(&Initiator::Owner, caller);
         let steer = StoredSteer {
-            steer_id: format!("steer-plan-{execution}"),
+            steer_id: format!("steer-plan-{id}:{execution}"),
             org_id: org_id.clone(),
             project_id: project_id.clone(),
             owner_id,
@@ -390,7 +390,7 @@ impl ConversationService {
         }
         for (rule_id, rev) in cited {
             let rule_use = StoredRuleUse {
-                use_id: format!("ruse-corr-{}-{rule_id}-{rev}-{at_ms}", ask.ask_id),
+                use_id: format!("ruse-corr-{id}:{}:{rule_id}:{rev}:{at_ms}", ask.ask_id),
                 org_id: org_id.to_owned(),
                 project_id: project_id.to_owned(),
                 conversation_id: id.to_string(),
@@ -422,7 +422,7 @@ impl ConversationService {
         let now_ms = self.inner.clock.unix_milliseconds();
         let (origin_kind, origin_detail) = steer_origin_from_caller(&Initiator::Owner, caller);
         let steer = StoredSteer {
-            steer_id: format!("steer-worktree-undo-{}-{now_ms}", caller.action_id),
+            steer_id: format!("steer-worktree-undo-{id}:{}:{now_ms}", caller.action_id),
             org_id,
             project_id,
             owner_id,
@@ -469,7 +469,7 @@ impl ConversationService {
         for reverted in reverts {
             let steer = StoredSteer {
                 steer_id: format!(
-                    "steer-disk-undo-{}-{next_execution_id}-{}",
+                    "steer-disk-undo-{id}:{}:{next_execution_id}:{}",
                     reverted.turn_id, reverted.path
                 ),
                 org_id: org_id.clone(),
@@ -532,7 +532,7 @@ impl ConversationService {
             let now_ms = self.inner.clock.unix_milliseconds();
             for cited in extracted.verified {
                 let rule_use = StoredRuleUse {
-                    use_id: format!("ruse-turn-{execution_id}-{}-{}", cited.id, cited.rev),
+                    use_id: format!("ruse-turn-{id}:{execution_id}:{}:{}", cited.id, cited.rev),
                     org_id: org_id.clone(),
                     project_id: project_id.clone(),
                     conversation_id: id.to_string(),
@@ -567,7 +567,7 @@ impl ConversationService {
                     .and_then(|s| s.target.as_ref())
                     .is_some_and(|t| t.as_str() == execution_id)
             }) {
-                let steer_id = format!("steer-mid-{}", steered.request.execution_id.as_str());
+                let steer_id = format!("steer-mid-{id}:{}", steered.request.execution_id.as_str());
                 let _ = store.update_steer_after_text(&steer_id, None, Some(&clip(&summary, 240)));
             }
         }
