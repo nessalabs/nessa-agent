@@ -21,6 +21,7 @@ use nessa_chat_ports::{
 };
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::view::ConversationView;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use nessa_chat_ports::MAX_DOCUMENT_BYTES;
@@ -272,6 +273,17 @@ impl ConversationService {
             return Ok(Vec::new());
         };
         parts.linked_artifacts(id).await.map_err(from_port_error)
+    }
+
+    pub(in crate::application::service) async fn digests_shown(
+        &self,
+        id: &ConversationId,
+    ) -> Result<HashSet<Sha256Digest>, ConversationError> {
+        let Some(parts) = self.inner.publishing.parts.as_ref() else {
+            return Ok(HashSet::new());
+        };
+        let shown = parts.digests_shown(id).await.map_err(from_port_error)?;
+        Ok(shown.into_iter().collect())
     }
 
     pub(in crate::application::service) async fn read_linked_artifact(

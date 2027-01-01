@@ -1,28 +1,25 @@
 use crate::artifact_comments::CommentReader;
 use crate::artifact_readers::ArtifactReach;
 use crate::library_places::project_of;
+use crate::linked_to_chat::LinkedToChat;
 use crate::live_documents::{
     agent_author, is_live, live_request, person_author, thread_id, whole_text, SaveError,
 };
 use crate::publish_file::{fresh_id, PublishFileError, MAX_DOCUMENT_BYTES};
 use crate::{supervised, ChatArtifacts};
 use async_trait::async_trait;
-use nessa_agent_domain::agent_execution::{
-    executions::ExecutionId,
-    leases::LeaseId,
-    prompts::{ArtifactAsk, ArtifactShown},
-};
+use nessa_agent_domain::agent_execution::{executions::ExecutionId, leases::LeaseId};
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     sessions::{
         is_document, ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile,
-        ShownArtifacts, StorageError, StorageFuture,
+        ShownArtifacts,
     },
 };
 use nessa_artifacts::{
     application::{
-        Artifact, ArtifactOwner, ArtifactStore, ArtifactStoreError, ArtifactVersion, ArtifactWrite,
+        Artifact, ArtifactOwner, ArtifactStoreError, ArtifactVersion, ArtifactWrite,
         ChatArtifacts as StoreChatArtifacts, LinkedArtifact, RecordsError, RequestScope,
         VersionAsk, VersionDraft, WriteRequest, WriteTarget, WritingChat, Written,
     },
@@ -234,35 +231,6 @@ pub(crate) fn write_request(
 pub(crate) struct ChangeAdmission {
     pub(crate) owner: ChatOwner,
     _steady: ChatOwnersSteady,
-}
-
-struct LinkedToChat {
-    store: ArtifactStore,
-    conversation: ConversationId,
-}
-
-impl ShownArtifacts for LinkedToChat {
-    fn shown<'a>(&'a self, ask: &'a ArtifactAsk) -> StorageFuture<'a, ArtifactShown> {
-        Box::pin(async move {
-            let id = ask.artifact();
-            let unread = |error: ArtifactStoreError| StorageError::Io(error.to_string());
-            let chats = self.store.chats(id).await.map_err(unread)?;
-            if !chats
-                .iter()
-                .any(|link| link.conversation == self.conversation)
-            {
-                return Ok(ArtifactShown::Removed);
-            }
-            let artifact = self.store.artifact(id).await.map_err(unread)?;
-            Ok(
-                artifact.map_or(ArtifactShown::Removed, |artifact| ArtifactShown::Listed {
-                    name: artifact.name.as_str().into(),
-                    media_type: artifact.newest.file.media_type().as_str().into(),
-                    newest: artifact.newest.number,
-                }),
-            )
-        })
-    }
 }
 
 pub fn artifact_view(artifact: &Artifact, version: &ArtifactVersion) -> ConversationArtifact {
@@ -891,6 +859,22 @@ impl ChatParts for ChatArtifacts {
                 digest: *entry.artifact.newest.file.digest(),
             })
             .collect())
+    }
+
+    async fn digests_shown(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<Vec<Sha256Digest>, ChatPortError> {
+        let mut shown = Vec::new();
+        for entry in self.linked(conversation).await? {
+            let versions = self
+                .artifacts()?
+                .versions(entry.artifact.id)
+                .await
+                .map_err(store_error)?;
+            shown.extend(versions.iter().map(|version| *version.file.digest()));
+        }
+        Ok(shown)
     }
 
     async fn read_linked_artifact(

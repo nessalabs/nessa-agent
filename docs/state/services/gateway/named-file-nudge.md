@@ -8,8 +8,8 @@ summary: When the settled-turn observer reports a chain the chat's owner
   started, that ended Completed with no question waiting, and its final reply
   names, or its own file tools created as a markdown or HTML file, a regular
   file inside the chat's folder that is not among the resolved paths of the
-  chain's own publish_file calls and whose bytes are not the newest version of
-  an artifact in the chat, the gateway queues one Nessa input nudge-{settled
+  chain's own publish_file calls and whose bytes are not a version of an
+  artifact in the chat, the gateway queues one Nessa input nudge-{settled
   execution} asking the agent to publish it; the condition is decided under the
   submission lock, the first decision for a chain is audited and stands, a nudge
   lost in a crash is dropped, and the gateway publishes nothing itself.
@@ -30,7 +30,7 @@ sources:
   - crates/nessa-conversation/src/application/service/sending/turn_origins.rs
   - crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/app_message.rs
   - crates/nessa-conversation/src/application/publish_file.rs
-sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"
+sourceRevision: "3c040b15dceca22a56e7670a404ba6798491b592"
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -72,11 +72,11 @@ model:
   spec: tla/services/gateway/NamedFileNudge.tla
   config: tla/services/gateway/NamedFileNudge.cfg
 modelCheck:
-  sourceRevision: "b96fca371f06f3aaeb106f894a5dc00ec487ebc7"
+  sourceRevision: "3c040b15dceca22a56e7670a404ba6798491b592"
   checker: tlc-1.7.4
-  date: 2026-12-13T08:45:37.505Z
+  date: 2027-01-01T11:10:05.705Z
   config: tla/services/gateway/NamedFileNudge.cfg
-  modelDigest: b4c04c79833357ede98b32c5294079f0b69abe90403e04ba8f8b23b9ac0635a2
+  modelDigest: 03482fff5317a404e09476a938c49a669048e8234e35d187a685018ec88bb00a
   states: 898
   held:
     - OneNudgePerChain
@@ -108,7 +108,7 @@ The nudge owns no fact of its own. When a chain settled comes from the
 settled-turn observer; who started the chain, how it ended and whether a
 question waits come from the chain's saved records; what the chain published
 comes from its own `publish_file` calls; what the chat already shows comes
-from the artifact store: the newest version of each artifact the chat links to. The nudge only
+from the artifact store: every version of each artifact the chat links to. The nudge only
 reads them. Who sent a turn, and so whether "a person spoke", is the turn
 origins' reading (`turn_origins.rs`), never the sender alone. Its one fact of
 its own is its decision for a chain, written once to the named-file audit
@@ -236,11 +236,13 @@ step:
   (`person_spoke`), drops the nudge, and the drop is audited. This is
   decided under the lock because the person can queue an input at any
   moment before it.
-- **Already shown.** A file whose bytes match the newest version of any
-  artifact in the chat, under any name, is dropped from the names. When none
+- **Already shown.** A file whose bytes match any version of any artifact in
+  the chat, under any name, is dropped from the names. When none
   is left, the decision is `already_shown`. A file the person already sees,
   unchanged, is not asked about again; once its bytes change, a later chain
-  that names it is (this chain's decision stands).
+  that names it is (this chain's decision stands). An earlier version counts
+  too: an agent that went on with `edit_artifact` leaves the file as it was
+  published, and publishing that again would undo its later edits.
 - Otherwise the input is submitted, and the outcome is written. The nudge
   is for the opening whose lease it just checked: like an app's message, it
   opens and reopens no agent, so an agent that ended or moved in the

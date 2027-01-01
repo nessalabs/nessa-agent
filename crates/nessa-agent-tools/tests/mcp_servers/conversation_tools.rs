@@ -957,6 +957,22 @@ fn spec_chatvideo_006_agent_told_of_video() {
 }
 
 #[test]
+fn spec_outline_001_agent_told_how_to_write_an_outline() {
+    let tools = ConversationTools::new(std::sync::Arc::new(
+        nessa_types::agents::AgentRegistry::compiled(),
+    ))
+    .tools();
+    let publish = tools
+        .iter()
+        .find(|tool| tool["name"] == PUBLISH_FILE_TOOL)
+        .unwrap();
+    let told = publish["description"].as_str().unwrap();
+    assert!(told.contains("a ## line for each section"));
+    assert!(told.contains("under its heading with edit_artifact, from top to bottom"));
+    assert!(told.chars().count() <= 2_048, "Claude cuts what is longer");
+}
+
+#[test]
 fn oversized_tool_results_fail_before_text_and_structured_content_are_duplicated() {
     let value = answer(json!({"value":"x".repeat(32*1024)}));
     assert_eq!(value["isError"], true);

@@ -2171,6 +2171,7 @@ describe("a list row as a summary", () => {
       context,
     )
     expect(said.runningSince).toBe(6_000)
+    expect(said.runningSinceOnGateway).toBe(5_000)
     expect(said.plan).toEqual(plan)
     const settled = summaryFrom(row("a", { plan }), context)
     expect(settled.runningSince).toBeUndefined()

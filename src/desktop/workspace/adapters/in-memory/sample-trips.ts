@@ -290,6 +290,7 @@ function chats(tripVersions: number): readonly SampleSession[] {
 
 export function sampleTrips(
   tripVersions: number,
+  isWriting = false,
 ): MoreSample & { readonly artifacts: readonly SeededArtifact[] } {
   return {
     channels: [
@@ -301,7 +302,9 @@ export function sampleTrips(
         private: false,
       },
     ],
-    samples: chats(tripVersions),
+    samples: chats(tripVersions).map((chat) =>
+      isWriting && chat.id === tripSession ? { ...chat, status: "running" } : chat,
+    ),
     artifacts: seeds(tripVersions),
   }
 }

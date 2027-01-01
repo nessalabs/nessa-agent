@@ -103,6 +103,7 @@ export function sampleWorkspace(
       sampleAsks[sample.id] || sampleQuestions[sample.id]
         ? "needs-you"
         : (sample.status ?? "idle"),
+    ...(sample.status === "running" ? { running: true as const } : {}),
     startedAt: ago(sample.started ?? sample.messages[0]?.[1] ?? sample.updated),
     updatedAt: ago(sample.updated),
     preview: sample.preview,

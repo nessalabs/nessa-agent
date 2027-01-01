@@ -221,7 +221,11 @@ describe("saying what it holds", () => {
   })
 
   it("[INVESTIGATE-006|test|only-the-turn-that-wrote-it-is-looking] tells an old turn from this one", () => {
-    const running = { running: true, runningSince: 50_000 } as const
+    const running = {
+      running: true,
+      runningSince: 90_000,
+      runningSinceOnGateway: 50_000,
+    } as const
     expect(isStillLooking(running, 51_000)).toBe(true)
     expect(isStillLooking(running, 40_000)).toBe(false)
     expect(isStillLooking({}, 51_000)).toBe(false)
