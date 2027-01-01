@@ -1,5 +1,3 @@
-import { MARKS } from "./stroke"
-
 export type Piece =
   | { readonly kind: "words"; readonly text: string }
   | { readonly kind: "screen"; readonly lines: string; readonly isOver: boolean }
@@ -47,12 +45,3 @@ export function piecesOf(text: string, isWriting: boolean): readonly Piece[] {
     pieces.push({ kind: "screen", lines: screen.join("\n"), isOver: !isWriting })
   return pieces
 }
-
-const DRAWS = new RegExp(`^\\s*(line|${MARKS.join("|")})\\s`, "m")
-
-export const isDrawn = (lines: string): boolean => DRAWS.test(lines)
-
-export const isShown = (lines: string): boolean => /^\s*(?!point\s|text\s)\S/m.test(lines)
-
-export const saidIn = (lines: string): string =>
-  Array.from(lines.matchAll(/^\s*say\s+(.+)$/gm), ([, said]) => said?.trim()).join(" ")
