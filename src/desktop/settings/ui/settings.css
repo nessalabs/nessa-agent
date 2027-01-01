@@ -16,6 +16,21 @@
   --settings-focus-offset: 2px;
 }
 
+.settings-over-dialog-layer {
+  z-index: 1000;
+  padding: 0;
+  background: none;
+  backdrop-filter: none;
+}
+
+.settings-over-dialog-layer > [data-slot="dialog"] > [data-slot="dialog-surface"] {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  animation: none;
+}
+
 .settings {
   position: fixed;
   inset: 0;
