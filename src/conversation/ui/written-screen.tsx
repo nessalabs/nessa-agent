@@ -1,14 +1,33 @@
 import * as React from "react"
 
 import { piecesOf } from "../../sketch"
+import { ScreenPictureBoundary } from "./screen-picture-boundary"
 
-const NotLoaded = () => (
-  <p className="text-muted-foreground">This drawing did not load.</p>
-)
+interface Block {
+  readonly lines: string
+  readonly isOver: boolean
+}
 
-const ScreenPicture = React.lazy<React.ComponentType<{ lines: string; isOver: boolean }>>(
-  () => import("./screen-picture").catch(() => ({ default: NotLoaded })),
-)
+const late = () =>
+  React.lazy<React.ComponentType<Block>>(() => import("./screen-picture"))
+
+let newest = late()
+
+function WrittenScreen(block: Block) {
+  const [Picture, setPicture] = React.useState(() => newest)
+  return (
+    <ScreenPictureBoundary
+      onAgain={() => {
+        if (newest === Picture) newest = late()
+        setPicture(() => newest)
+      }}
+    >
+      <React.Suspense fallback={null}>
+        <Picture {...block} />
+      </React.Suspense>
+    </ScreenPictureBoundary>
+  )
+}
 
 export function WithScreens({
   text,
@@ -25,9 +44,7 @@ export function WithScreens({
       {piece.kind === "words" ? (
         words(piece.text, isWriting && at === pieces.length - 1, at)
       ) : (
-        <React.Suspense fallback={null}>
-          <ScreenPicture lines={piece.lines} isOver={piece.isOver} />
-        </React.Suspense>
+        <WrittenScreen lines={piece.lines} isOver={piece.isOver} />
       )}
     </React.Fragment>
   ))

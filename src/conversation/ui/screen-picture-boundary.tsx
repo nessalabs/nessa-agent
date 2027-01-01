@@ -1,0 +1,36 @@
+import { Component, type ErrorInfo, type ReactNode } from "react"
+import { Button } from "@nessa-ui/react/button"
+
+interface Props {
+  onAgain: () => void
+  children: ReactNode
+}
+
+export class ScreenPictureBoundary extends Component<Props, { failed: boolean }> {
+  override state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  override componentDidCatch(error: unknown, info: ErrorInfo) {
+    console.error("[nessa] a drawing in the chat is not shown", error, info)
+  }
+
+  private readonly again = () => {
+    this.props.onAgain()
+    this.setState({ failed: false })
+  }
+
+  override render() {
+    if (!this.state.failed) return this.props.children
+    return (
+      <div role="alert" className="my-2 flex items-center gap-2 text-muted-foreground">
+        Couldn’t show this drawing
+        <Button variant="ghost" size="sm" onClick={this.again}>
+          Try again
+        </Button>
+      </div>
+    )
+  }
+}
