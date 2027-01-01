@@ -187,7 +187,8 @@ slow and following it has to keep time with the screen:
   the card's window on macOS) the host reads where that one window is and moves the card beside it. The card
   takes the same steps as the window, one refresh later. When no refresh came
   since the last search (the card is not on screen yet, or the display sleeps),
-  the watch moves the card itself.
+  the watch moves the card itself. The refreshes end before the card is hidden,
+  because macOS sends none to a hidden window.
 
 The access is asked apart from both, every `ASK_EVERY` (200 ms), because macOS
 can take 10 ms to answer and the card would wait for it. A new place only moves

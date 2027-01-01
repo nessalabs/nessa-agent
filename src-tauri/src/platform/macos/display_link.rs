@@ -9,7 +9,13 @@ use objc2_app_kit::NSWindow;
 use objc2_foundation::{NSObject, NSRunLoopCommonModes};
 use tauri::{AppHandle, Manager};
 
+use super::main_thread::on_main;
+
 type FrameTask = Box<dyn FnMut() -> bool + Send>;
+
+thread_local! {
+    static RUNNING: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
+}
 
 define_class!(
     #[unsafe(super(NSObject))]
@@ -33,8 +39,7 @@ define_class!(
     }
 );
 
-fn link(app: &AppHandle, label: &str, task: FrameTask) -> Option<()> {
-    let marker = MainThreadMarker::new()?;
+fn link(app: &AppHandle, label: &str, task: FrameTask, marker: MainThreadMarker) -> Option<()> {
     let handle = app.get_webview_window(label)?.ns_window().ok()?;
     let window = unsafe { handle.cast::<NSWindow>().as_ref() }?;
     let target = FrameTarget::alloc(marker).set_ivars(RefCell::new(task));
@@ -43,19 +48,23 @@ fn link(app: &AppHandle, label: &str, task: FrameTask) -> Option<()> {
         unsafe { msg_send![window, displayLinkWithTarget: &*target, selector: sel!(frame:)] };
     let link = link?;
     let run_loop: Retained<AnyObject> = unsafe { msg_send![class!(NSRunLoop), mainRunLoop] };
+    stop_frames();
     let _: () =
         unsafe { msg_send![&*link, addToRunLoop: &*run_loop, forMode: NSRunLoopCommonModes] };
+    RUNNING.with(|running| running.replace(Some(link)));
     Some(())
+}
+
+pub(crate) fn stop_frames() {
+    if let Some(link) = RUNNING.with(RefCell::take) {
+        let _: () = unsafe { msg_send![&*link, invalidate] };
+    }
 }
 
 pub(crate) fn each_frame(app: &AppHandle, label: &'static str, task: FrameTask) {
     let owner = app.clone();
-    let linked = app.run_on_main_thread(move || {
-        if link(&owner, label, task).is_none() {
-            tracing::warn!(label, "no display link for this window");
-        }
-    });
-    if let Err(error) = linked {
-        tracing::warn!(%error, "could not reach the main thread");
+    let linked = on_main(app, move |marker| link(&owner, label, task, marker));
+    if linked.flatten().is_none() {
+        tracing::warn!(label, "no display link for this window");
     }
 }

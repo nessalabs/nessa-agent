@@ -150,6 +150,10 @@ fn render(app: &AppHandle, name: &str, shown: ShownView, placed: &Mutex<Placed>)
         return;
     }
     placed.revision = shown.revision;
+    #[cfg(target_os = "macos")]
+    if shown.view.is_none() {
+        crate::platform::stop_frames();
+    }
     let card = shown.view.and_then(|view| view.card);
     let target = shown.view.and_then(|view| view.target_area);
     for (surface, frame) in [(Surface::Guide, card), (Surface::Target, target)] {
