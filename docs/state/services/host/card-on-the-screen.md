@@ -210,7 +210,8 @@ sequenceDiagram
     Host->>File: keep it
     Host->>Card: the card that shows, with the new size
     Settings->>File: through its own host, when the slider moves
-    Host->>File: read it as the next card is shown
+    Settings->>Host: the settings may have changed
+    Host->>File: read it again, and draw the card that shows if the size is another
     Host->>Card: that card, with its size
 ```
 

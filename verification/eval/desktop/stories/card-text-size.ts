@@ -161,9 +161,10 @@ export default story(
       await quickly(1)
       await shown(far, 23)
 
-      const better = "Is this better?"
+      const better = "Is this better? You can read it from a little further away now."
       await writes("even bigger please", `text larger\nsay ${better}`)
       await shown(better, 28)
+      await card.getByText(better).hover({ timeout: STEP_MS })
       assert.equal(await panel.getByText("text larger").count(), 0)
 
       const settings = hostWindow.page
@@ -173,6 +174,8 @@ export default story(
       assert.equal(await slider.getAttribute("aria-valuetext"), "Largest")
       await slider.press("Home")
       await settings.getByText("Small", { exact: true }).waitFor({ timeout: STEP_MS })
+      await shown(better, 13)
+      await card.mouse.move(5, 5)
       const last = "All small again."
       await writes("and now?", `say ${last}`)
       await shown(last, 13)

@@ -1,8 +1,8 @@
-use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri::{AppHandle, State, WebviewWindow};
 
 use super::wire::{AreaWire, PlaceWire};
 use super::CARD_WINDOW;
-use crate::ask::infrastructure::{AskDeps, CAN_WATCH_KEYS};
+use crate::ask::infrastructure::{settings_may_have_changed, AskDeps, CAN_WATCH_KEYS};
 use crate::card::application::{Card, Drawn, Sizes, StepTo};
 use crate::card::domain::Point;
 use crate::composition::ShellDeps;
@@ -40,9 +40,8 @@ pub(crate) fn set_card_text_size(
         .settings
         .update(&mut |settings| settings.panel.card_text_size = size)
         .map_err(|error| error.to_string())?;
-    if let Some(ask) = app.try_state::<AskDeps>() {
-        ask.cards.text_resized();
-    }
+    settings_may_have_changed(&app);
+    crate::roles::publish_state(&app);
     Ok(())
 }
 

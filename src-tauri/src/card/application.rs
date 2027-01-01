@@ -337,10 +337,11 @@ impl Cards {
     }
 
     pub fn text_resized(&self) {
-        let mut desk = self.desk();
-        desk.stays_at = self.surface.mouse().filter(|_| desk.is_over);
-        if let Some(card) = &mut desk.card {
-            card.text_size = self.surface.text_size();
+        let size = self.surface.text_size();
+        let desk = &mut *self.desk();
+        if let Some(card) = desk.card.as_mut().filter(|card| card.text_size != size) {
+            desk.stays_at = self.surface.mouse().filter(|_| desk.is_over);
+            card.text_size = size;
             self.surface.draw(Some(card));
         }
     }

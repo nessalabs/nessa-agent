@@ -1588,6 +1588,7 @@ fn spec_onscreen_046_a_card_has_the_persons_text_size_and_changes_with_it() {
     fake.did();
     *fake.text_size.lock().unwrap() = 23;
     cards.text_resized();
+    cards.text_resized();
     assert_eq!(fake.did(), ["draw 1"]);
     cards.show(line(1, Some("more")));
     assert_eq!(cards.shown().unwrap().text_size, 23);
@@ -1620,6 +1621,7 @@ fn spec_onscreen_047_a_card_that_shrinks_away_from_the_mouse_still_takes_the_nex
     cards.tick();
     assert_eq!(clicks(&fake), ["clicks true"]);
 
+    *fake.text_size.lock().unwrap() = 13;
     cards.text_resized();
     cards.sized(1, &sized(280.0));
     *fake.mouse.lock().unwrap() = Some(at(904.0, 332.0));

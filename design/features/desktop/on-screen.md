@@ -221,8 +221,8 @@ buttons, closing and leaving are done once.
 - A pressed "Aa" stays where it was pressed, also when the card grows, shrinks or moves, and
   over the words if it must. It goes back to its place once the mouse is 16 points away. Until then
   the mouse counts as on the card, so that no press lands in the app under it.
-- A card that shows in Nessa Panel takes a change from Settings with the next card,
-  since Settings is in the other app.
+- A card that shows in Nessa Panel takes a change from Settings at once: Nessa tells
+  the panel, as it does for the keys to ask, and the panel reads the setting again.
 - A line is up to 280 characters. It may point at a spot, and it may carry
   words to copy, for when Nessa can't type. Its line breaks become spaces, so
   that the card always fits the screen. For the same reason, what a choice means
