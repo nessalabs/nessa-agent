@@ -44,6 +44,11 @@ import type {
   ProjectFilesReadResult,
   ProjectFilesSearchParams,
   ProjectFilesSearchResult,
+  ProjectTools,
+  ProjectToolsAnswerSuggestionParams,
+  ProjectToolsGetParams,
+  ProjectToolsSetParams,
+  ProjectToolsSetSuggestionsParams,
   ProjectsChangeRuleParams,
   ProjectsChangeRuleResult,
   ProjectsCreateParams,
@@ -1075,6 +1080,26 @@ export interface AreaMethods {
   }
   "replyStyles.get": { params: ReplyStylesGetParams; result: ReplyStyles }
   "replyStyles.set": { params: ReplyStylesSetParams; result: ReplyStyles }
+  "projectTools.get": {
+    params: ProjectToolsGetParams
+    result: ProjectTools
+    errors: "project_not_found"
+  }
+  "projectTools.set": {
+    params: ProjectToolsSetParams
+    result: ProjectTools
+    errors: "project_not_found"
+  }
+  "projectTools.setSuggestions": {
+    params: ProjectToolsSetSuggestionsParams
+    result: ProjectTools
+    errors: never
+  }
+  "projectTools.answerSuggestion": {
+    params: ProjectToolsAnswerSuggestionParams
+    result: ProjectTools
+    errors: "project_not_found" | "view_changed"
+  }
   "stepAgents.get": {
     params: StepAgentsGetParams
     result: StepAgents
@@ -1674,6 +1699,10 @@ export const areaMethodNames = {
   ProjectsWriteFolderPack: "projects.writeFolderPack",
   ReplyStylesGet: "replyStyles.get",
   ReplyStylesSet: "replyStyles.set",
+  ProjectToolsGet: "projectTools.get",
+  ProjectToolsSet: "projectTools.set",
+  ProjectToolsSetSuggestions: "projectTools.setSuggestions",
+  ProjectToolsAnswerSuggestion: "projectTools.answerSuggestion",
   StepAgentsGet: "stepAgents.get",
   StepAgentsSet: "stepAgents.set",
   SessionsFollow: "sessions.follow",
@@ -1779,6 +1808,10 @@ export const areaReadyMethods = [
   "projects.writeFolderPack",
   "replyStyles.get",
   "replyStyles.set",
+  "projectTools.get",
+  "projectTools.set",
+  "projectTools.setSuggestions",
+  "projectTools.answerSuggestion",
   "stepAgents.get",
   "stepAgents.set",
   "sessions.follow",
@@ -1884,6 +1917,10 @@ export const areaMethodGrants = {
   "projects.writeFolderPack": "projects.change",
   "replyStyles.get": "projects.read",
   "replyStyles.set": "projects.change",
+  "projectTools.get": "projects.read",
+  "projectTools.set": "projects.change",
+  "projectTools.setSuggestions": "projects.change",
+  "projectTools.answerSuggestion": "projects.change",
   "stepAgents.get": "projects.read",
   "stepAgents.set": "projects.change",
   "sessions.follow": "sessions.read",

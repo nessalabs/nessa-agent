@@ -14,13 +14,14 @@ use crate::companions::{ChatCompanions, CompanionsArea};
 use crate::conversation_service::{
     CatalogRules, ServiceAnswers, ServiceChanges, ServiceCompanions, ServiceDecisions,
     ServiceHistory, ServiceProjectRules, ServiceProjects, ServiceReplyStyles, ServiceRunning,
-    ServiceSending, ServiceStepAgents, ServiceUpkeep, SourcesOfIssues,
+    ServiceSending, ServiceStepAgents, ServiceToolChoices, ServiceUpkeep, SourcesOfIssues,
 };
 use crate::decisions::DecisionsArea;
 use crate::door::ChatDoor;
 use crate::no_conversations::NoConversations;
 use crate::permission_rules::{KeptRules, PermissionRulesArea};
 use crate::project_rules::{ProjectRulesArea, RulesOfProjects};
+use crate::project_tools::{ProjectToolsArea, ToolChoices};
 use crate::projects::{IssueOrigins, ProjectsArea};
 use crate::reading::{ChatHistory, ChatViews, ReadingArea};
 use crate::reply_styles::{ReplyStyleArea, ReplyStyleChoices};
@@ -81,6 +82,14 @@ impl SessionsArea {
             None => Arc::new(NoConversations),
         };
         ReplyStyleArea { styles }
+    }
+
+    pub fn project_tools(&self) -> ProjectToolsArea {
+        let tools: Arc<dyn ToolChoices> = match &self.service {
+            Some(service) => Arc::new(ServiceToolChoices(service.clone())),
+            None => Arc::new(NoConversations),
+        };
+        ProjectToolsArea { tools }
     }
 
     pub fn step_agents(&self) -> StepAgentArea {
@@ -284,6 +293,7 @@ impl SessionsArea {
             .routes()
             .join(self.companions().routes())
             .join(self.reply_styles().routes())
+            .join(self.project_tools().routes())
             .join(self.step_agents().routes())
             .join(self.permission_rules().routes())
             .join(self.decisions().routes())

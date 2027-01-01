@@ -76,9 +76,9 @@ export function withCompanion(
 
 export function opensFrom(
   companions: readonly Companion[],
-  { services, isHere }: { services: boolean; isHere: boolean },
+  { isHere }: { isHere: boolean },
 ): readonly Companion[] {
-  return companions.filter((each) => (isServices(each) ? services : isHere))
+  return companions.filter((each) => isHere && !isServices(each))
 }
 
 export const servicesAt = (

@@ -295,6 +295,7 @@ const nessaTitles: Readonly<Record<string, string>> = {
   try_script: "Try out a script?",
   list_secrets: "See the names of your secrets?",
   ask_for_secret: "Ask you for a key?",
+  suggest_tools: "Suggest tools for this project?",
   machine_status: "Check your cloud machine?",
   send_file_to_machine: "Copy a file to your cloud machine?",
   create_thread: "Start a new thread?",

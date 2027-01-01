@@ -10,7 +10,7 @@ use nessa_conversation::application::{
     ConversationAgentSource, ConversationAgents, ConversationCaller, ConversationDependencies,
     ConversationError, ConversationLimits, ConversationService, ConversationWiring, Environments,
     FolderRefusal, ProjectNoticeStore, ProviderSessionErasers, ReplyStyleStore,
-    RequestedConversation, SubmissionMode, SubmittedMessage,
+    RequestedConversation, SubmissionMode, SubmittedMessage, ToolStore,
 };
 use nessa_conversation::domain::{
     Channel, ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPath, ChannelRequest,
@@ -283,7 +283,8 @@ impl Fixture {
         let settings = Arc::new(RecordingSettingsAudit::default());
         let mut wiring = extra(root);
         wiring.commands = Some(storage.clone());
-        wiring.reply_styles = Some(kept);
+        wiring.reply_styles = Some(kept.clone());
+        wiring.tools = Some(kept);
         wiring.channels = Some(ChannelsWiring {
             store: channel_store,
             folders: Arc::new(folders.clone()),
@@ -400,6 +401,11 @@ impl Fixture {
         Arc::new(LocalProjectNotices::open(&path).unwrap())
     }
 
+    fn tools(&self) -> Arc<dyn ToolStore> {
+        let path = self.kept_in("channels.sqlite3");
+        Arc::new(LocalChannelStore::open(&path).unwrap())
+    }
+
     fn reply_styles(&self) -> Arc<dyn ReplyStyleStore> {
         let path = self.kept_in("channels.sqlite3");
         Arc::new(LocalChannelStore::open(&path).unwrap())
@@ -414,3 +420,5 @@ mod project_messages;
 mod project_notices;
 #[path = "conversation/project_view.rs"]
 mod project_view;
+#[path = "conversation/suggested_tools.rs"]
+mod suggested_tools;

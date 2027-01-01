@@ -2835,6 +2835,7 @@ async fn conversations(
             chat_services: project_tools.beside_chats(),
             before_open,
             reply_styles: Some(channel_file.clone()),
+            tools: Some(channel_file.clone()),
             saved_starts: chat_tools.definitions.map(nessa_chat_definitions::over),
             step_agents: Some(channel_file.clone()),
             startable_agents: Some(Arc::new(gateway_agents.clone())),

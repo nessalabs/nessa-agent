@@ -77,6 +77,17 @@ enum NotStarted {
     Over,
 }
 
+impl NotStarted {
+    fn told(self, id: Value) -> Option<Value> {
+        let (code, why) = match self {
+            Self::Running => (-32600, "a call with this id is already running"),
+            Self::Full => (-32000, "too many calls are running on this server"),
+            Self::Over => return None,
+        };
+        Some(error(id, code, why))
+    }
+}
+
 impl Calls {
     fn start(&self, id: String) -> Result<watch::Receiver<bool>, NotStarted> {
         let mut stops = self.stops.lock().expect("running calls");
@@ -169,7 +180,20 @@ fn handle(
             })
         }
         Some("ping") => json!({}),
-        Some("tools/list") => json!({"tools": server.tools()}),
+        Some("tools/list") => {
+            let key = id.to_string();
+            if let Err(why) = calls.start(key.clone()) {
+                return why.told(id);
+            }
+            let offered = server.offered(owner.session());
+            let answers = answers.clone();
+            let run = runs.begin(None, StartedBy::Request("agent tools listed"));
+            tokio::spawn(run.carry(async move {
+                let tools = offered.await;
+                let _ = answers.send((key, json!({"tools": tools}).into())).await;
+            }));
+            return None;
+        }
         Some("tools/call") => {
             let key = id.to_string();
             let Some(tool) = params.get("name").and_then(Value::as_str) else {
@@ -178,17 +202,7 @@ fn handle(
             let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
             let stopped = match calls.start(key.clone()) {
                 Ok(stopped) => stopped,
-                Err(NotStarted::Running) => {
-                    return Some(error(id, -32600, "a call with this id is already running"));
-                }
-                Err(NotStarted::Full) => {
-                    return Some(error(
-                        id,
-                        -32000,
-                        "too many calls are running on this server",
-                    ));
-                }
-                Err(NotStarted::Over) => return None,
+                Err(why) => return why.told(id),
             };
             let server = server.clone();
             let session = owner.session().clone();

@@ -12,9 +12,9 @@ pub use ports::{
     InspectCut, InspectFailure, InspectFuture, InspectStop, InspectedTool, InspectedUi, Inspection,
     LaunchBegun, LiveServerSet, LiveSetKept, LiveSetOutcome, McpServerAction, McpServerAudit,
     McpServerAuditPhase, McpServerAuditRecord, McpServerCause, McpServerChangeRequest,
-    McpServerInitiator, McpServerOutcome, McpServerStore, ServerInspector, ServerNames,
-    ServerProblem, StoreError, StoreFuture, StoreLock, StoredServers, Written, MAX_BUILT_IN_CALLS,
-    MAX_BUILT_IN_LINE_BYTES,
+    McpServerInitiator, McpServerOutcome, McpServerStore, OfferedFuture, ServerInspector,
+    ServerNames, ServerProblem, StoreError, StoreFuture, StoreLock, StoredServers, Written,
+    MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES,
 };
 pub use settings::AUTHORIZATION_HELD;
 pub use settings::{

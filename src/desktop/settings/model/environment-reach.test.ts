@@ -47,11 +47,11 @@ describe("environmentPick", () => {
           }
   })
 
-  it("offers all environments only on Chat", () => {
+  it("offers all environments only on Chat and Tools", () => {
     expect(
       settingsCategories
         .map((each) => each.id)
         .filter((id) => environmentReach(id) === "every"),
-    ).toEqual(["chat"])
+    ).toEqual(["chat", "tools"])
   })
 })

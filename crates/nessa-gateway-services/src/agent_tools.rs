@@ -46,6 +46,8 @@ enum Asked {
 
 const UNREADABLE: &str = "The arguments could not be read. A name has 1 to 40 characters.";
 const UNAVAILABLE: &str = "Services are unavailable for this call.";
+const WHAT_TO_ASK_IT: &str = " When it has an API, also write a few requests to it in a .http file of the project, with ### between them and `# @name` before each: the person sees them beside the chat and can send them.";
+const TURNED_OFF: &str = "The person turned Services off here, so nothing was started. Services that already run can still be listed, read and stopped.";
 const ELSEWHERE: &str =
     "This chat has no folder on this computer, so no service can run for it here.";
 
@@ -224,18 +226,25 @@ impl AgentAsk {
         asked(tool, arguments).map(Self).map_err(str::to_owned)
     }
 
+    pub fn may_be_done(&self, is_off: bool) -> Result<(), String> {
+        match self.0 {
+            Asked::Start { .. } if is_off => Err(TURNED_OFF.to_owned()),
+            _ => Ok(()),
+        }
+    }
+
     pub async fn done(self, services: &Services, turn: AgentTurn) -> Result<Value, String> {
         done(services, turn, self.0).await
     }
 }
 
-pub fn definitions() -> Vec<Value> {
+pub fn definitions(requests: bool) -> Vec<Value> {
     let name = json!({"type": "string", "minLength": 1, "maxLength": ServiceName::MAX_CHARACTERS, "description": "What the service is called. A chat has one of each name."});
     let by_name = json!({"type": "object", "properties": {"name": name}, "required": ["name"], "additionalProperties": false});
     vec![
         json!({
             "name": START,
-            "description": "Start a development server or another program that should keep running after this turn, such as a web server, a database or a file watcher. Use this instead of a shell command that ends with & or runs in the background: Nessa keeps it running, and the person sees it beside the chat with its log, opens its page and can stop it. It runs in this chat's folder until it is stopped or the chat is deleted. Answers at once, before the program is ready: list says when its port answers. When it has an API, also write a few requests to it in a .http file of the project, with ### between them and `# @name` before each: the person sees them beside the chat and can send them. Starting the same one again while it runs changes nothing. It is not started again by itself when it ends. Don't put keys or passwords in the command: it is shown and kept.",
+            "description": format!("Start a development server or another program that should keep running after this turn, such as a web server, a database or a file watcher. Use this instead of a shell command that ends with & or runs in the background: Nessa keeps it running, and the person sees it beside the chat with its log, opens its page and can stop it. It runs in this chat's folder until it is stopped or the chat is deleted. Answers at once, before the program is ready: list says when its port answers.{} Starting the same one again while it runs changes nothing. It is not started again by itself when it ends. Don't put keys or passwords in the command: it is shown and kept.", if requests { WHAT_TO_ASK_IT } else { "" }),
             "inputSchema": {"type": "object", "properties": {
                 "name": name,
                 "command": {"type": "string", "minLength": 1, "maxLength": ServiceCommand::MAX_BYTES, "description": "The shell command. It must stay in the foreground."},
@@ -274,6 +283,30 @@ pub fn definitions() -> Vec<Value> {
 mod tests {
     use super::*;
     use nessa_services::domain::{Run, ServiceId};
+
+    #[test]
+    fn spec_projtools_004_turned_off_starts_nothing_and_still_stops_what_runs() {
+        let start = json!({"name": "web", "command": "pnpm dev"});
+        let web = json!({"name": "web"});
+        let refused = |tool, arguments, is_off| {
+            let ask = AgentAsk::read(tool, arguments).unwrap();
+            ask.may_be_done(is_off).is_err()
+        };
+        assert!(refused(START, start.clone(), true));
+        assert!(!refused(START, start, false));
+        assert!(!refused(LIST, json!({}), true));
+        for tool in [READ_LOG, STOP, REMOVE] {
+            assert!(!refused(tool, web.clone(), true), "{tool}");
+        }
+    }
+
+    #[test]
+    fn spec_projtools_004_an_agent_hears_of_requests_only_where_the_person_sees_them() {
+        let start = |requests| definitions(requests)[0]["description"].to_string();
+        assert!(start(true).contains(".http"));
+        assert!(!start(false).contains(".http"));
+        assert_eq!(definitions(true)[1..], definitions(false)[1..]);
+    }
 
     #[test]
     fn what_an_agent_asks_is_read_whole_or_refused() {

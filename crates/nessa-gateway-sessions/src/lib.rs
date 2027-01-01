@@ -15,6 +15,7 @@ mod following;
 mod no_conversations;
 mod permission_rules;
 mod project_rules;
+mod project_tools;
 mod projects;
 mod reading;
 mod refusals;
@@ -42,7 +43,7 @@ pub use companions::{
 pub use conversation_service::{
     CatalogRules, ServiceAnswers, ServiceChanges, ServiceCompanions, ServiceDecisions,
     ServiceHistory, ServiceProjectRules, ServiceProjects, ServiceReplyStyles, ServiceRunning,
-    ServiceSending, ServiceStepAgents, ServiceUpkeep, SourcesOfIssues,
+    ServiceSending, ServiceStepAgents, ServiceToolChoices, ServiceUpkeep, SourcesOfIssues,
 };
 pub use decisions::{
     ChatDecisions, DecisionHelper, DecisionHistory, DecisionsArea, Explanation, LogPage,
@@ -57,6 +58,7 @@ pub use following::{
 pub use no_conversations::NoConversations;
 pub use permission_rules::{KeptRules, PermissionRulesArea, RulesFailed};
 pub use project_rules::{ProjectRulesArea, RulesAsked, RulesOfProjects};
+pub use project_tools::{ProjectToolsArea, ToolChoices, ToolsFailed};
 pub use projects::{
     FitIcon, FolderCopies, IssueOrigins, KeptProjects, MadeProjects, NotDone, ProjectsArea, Turn,
 };

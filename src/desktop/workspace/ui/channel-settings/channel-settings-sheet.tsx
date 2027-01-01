@@ -6,6 +6,7 @@ import { useOffersTeams } from "../../../settings"
 import { ReplyStyleControl } from "../../../settings/ui/reply-style-control"
 import { Group, SettingsGroupSurface } from "../../../settings/ui/settings-controls"
 import { useReplyStyleGateway } from "../../../settings/ui/settings-wiring"
+import { ProjectToolsPage } from "../../../tools/ui/project-tools-page"
 import { AppFace, projectFace } from "../../../ui/app-face/app-face"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
 import { gatewayChannelId } from "../../adapters/gateway/gateway-views"
@@ -13,6 +14,7 @@ import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { teamProject } from "../../adapters/store/profile-commands"
 import { selectChannel } from "../../adapters/store/selectors"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
+import { useToolsOfProject } from "../use-tools-here"
 import { ProjectAccessPage } from "./project-access-page"
 import { LinkedFoldersSetting } from "./linked-folders"
 import { ChannelModelControl } from "./project-model"
@@ -24,7 +26,7 @@ import "../../../settings/ui/settings.css"
 import "../../../ui/choice-menu.css"
 import "./channel-settings.css"
 
-export type ChannelSettingsPage = "general" | "talk" | "steps" | "access"
+export type ChannelSettingsPage = "general" | "talk" | "steps" | "tools" | "access"
 
 const pageLooks: Record<
   ChannelSettingsPage,
@@ -33,6 +35,7 @@ const pageLooks: Record<
   general: { name: "General", icon: "preferences" },
   talk: { name: "How agents talk", icon: "chatSettings" },
   steps: { name: "Who does what", icon: "steps" },
+  tools: { name: "Tools", icon: "tools" },
   access: { name: "Access", icon: "teams" },
 }
 
@@ -52,6 +55,7 @@ export default function ChannelSettingsSheet({
   onClosed: () => void
 }) {
   const replyStyle = useReplyStyleGateway()
+  const tools = useToolsOfProject(channelId)
   const scope = gatewayChannelId(channelId)
   const teams = useOffersTeams()
   const followsProfiles = useWorkspaceSelector((state) =>
@@ -71,6 +75,7 @@ export default function ChannelSettingsSheet({
     "general",
     ...(replyStyle ? (["talk"] as const) : []),
     ...(steps ? (["steps"] as const) : []),
+    ...(tools ? (["tools"] as const) : []),
     ...(teams && owned ? (["access"] as const) : []),
   ]
   const [chosen, setPage] = useState<ChannelSettingsPage>(initialPage ?? "general")
@@ -161,6 +166,8 @@ export default function ChannelSettingsSheet({
             </>
           ) : page === "steps" ? (
             <WhoDoesWhatPage channelId={channelId} steps={stepAgents} />
+          ) : page === "tools" && tools ? (
+            <ProjectToolsPage at={tools} />
           ) : page === "access" ? (
             <ProjectAccessPage channelId={channelId} />
           ) : replyStyle ? (

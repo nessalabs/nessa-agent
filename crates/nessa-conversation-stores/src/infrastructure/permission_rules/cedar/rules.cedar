@@ -114,7 +114,8 @@ when {
         "show_panel_tab",
         "open_thread",
         "focus_pane",
-        "close_pane"
+        "close_pane",
+        "suggest_tools"
       ].contains(resource.tool)
     ) ||
     (resource.server == "nessa-bookmarks" && resource.tool == "list_bookmarks") ||

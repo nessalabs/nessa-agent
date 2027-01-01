@@ -18,6 +18,7 @@ import { securityPage } from "./pages/security"
 import { spacesPage } from "./pages/spaces"
 import { teamsPage } from "./pages/teams"
 import { terminalPage } from "./pages/terminal"
+import { toolsPage } from "./pages/tools"
 import { usagePage } from "./pages/usage"
 import { webhooksPage } from "./pages/webhooks"
 import { workspacePage } from "./pages/workspace"
@@ -43,6 +44,7 @@ export const settingsCategories = [
   workspacePage,
   chatPage,
   definitionsPage,
+  toolsPage,
   pluginsPage,
   terminalPage,
   browserPage,

@@ -33,6 +33,7 @@ pub enum Setting {
     McpServers,
     ChannelCoordinator,
     OwnBranches,
+    ToolWays,
     ChannelPlacement,
     Devices,
     CloudRuntime,
@@ -49,7 +50,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::ReplyStyle,
         Self::StepAgents,
         Self::Model,
@@ -57,6 +58,7 @@ impl Setting {
         Self::McpServers,
         Self::ChannelCoordinator,
         Self::OwnBranches,
+        Self::ToolWays,
         Self::ChannelPlacement,
         Self::Devices,
         Self::CloudRuntime,
@@ -80,6 +82,7 @@ impl Setting {
             Self::McpServers
             | Self::ChannelCoordinator
             | Self::OwnBranches
+            | Self::ToolWays
             | Self::ChannelPlacement
             | Self::Devices
             | Self::CloudRuntime => SettingLevel::AgentFills,
@@ -99,6 +102,7 @@ impl Setting {
         match self {
             Self::ReplyStyle => "reply_style",
             Self::StepAgents => "step_agents",
+            Self::ToolWays => "tool_ways",
             Self::Model => "model",
             Self::UsageLimitAutoContinue => "usage_limit_auto_continue",
             Self::McpServers => "mcp_servers",

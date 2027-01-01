@@ -23,6 +23,9 @@ import {
   inMemoryEnvironmentSettings,
   type InMemoryEnvironmentSettings,
 } from "../adapters/in-memory-environment-settings"
+import { sampleTools } from "../../tools/adapters/sample-tools"
+import type { ToolsSource } from "../../tools/application/ports"
+import { toolChoices, type ToolChoices } from "../../tools/application/tool-choices"
 import type { EnvironmentList } from "../application/environment-settings"
 import type {
   SettingsEnvironments,
@@ -33,6 +36,8 @@ export interface EnvironmentsFixture {
   readonly registry: GatewayRegistryPort
   readonly workspace: ActiveWorkspacePort
   readonly source: SettingsEnvironments
+  readonly tools: ToolChoices
+  readonly toolsOf: Readonly<Record<string, ToolsSource>>
   readonly decisions: InMemoryEnvironmentSettings<EasyChoiceSettings>
   descriptionsOf(id: string): AgentDescriptions
   setOnline(id: string, online: boolean): void
@@ -255,6 +260,22 @@ export function environmentsFixture(
     return next
   }
   const environments = registryEnvironments(registry)
+  const toolsOf: Readonly<Record<string, ToolsSource>> = {
+    local: sampleTools(),
+    box: sampleTools({}, { database: "off" }),
+    "org:acme": sampleTools(),
+    "org:orbit": sampleTools(),
+  }
+  const toolsAt = (id: string) => toolsOf[id] as ToolsSource
+  const tools = toolChoices(
+    {
+      read: (place) => toolsAt(place.gatewayId).read(place),
+      choose: (place, tool, way) => toolsAt(place.gatewayId).choose(place, tool, way),
+      letSuggest: (id, on) => toolsAt(id).letSuggest(id, on),
+      answer: (place, answer) => toolsAt(place.gatewayId).answer(place, answer),
+    },
+    () => () => {},
+  )
   const agents = new Map<string, AgentDescriptions>([["local", windowAgents]])
   const descriptionsOf = (id: string): AgentDescriptions => {
     const held = agents.get(id) ?? createAgentDescriptions()
@@ -268,12 +289,14 @@ export function environmentsFixture(
       store: memoryActiveWorkspaceStore({ activeWorkspaceId: "local" }),
     }),
     decisions,
+    tools,
+    toolsOf,
     descriptionsOf,
     source: {
       descriptionsOf,
       environments,
       gatewaysOf,
-      chat: environmentChatSettings(environments, gatewaysOf),
+      chat: environmentChatSettings(environments, gatewaysOf, tools),
     },
     setOnline(id, online) {
       listed = listed.map((each) =>

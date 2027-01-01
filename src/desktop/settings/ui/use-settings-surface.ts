@@ -193,6 +193,7 @@ export function useSettingsSurface({
         usage: usageShown,
         "mock-agents": mockAgentsShown,
         setup: hasNativeHost(),
+        tools: featureSettings.mode === "advanced",
         worktrees: featureOn(featureSettings, "own-worktree"),
       }
       return gates[gate]

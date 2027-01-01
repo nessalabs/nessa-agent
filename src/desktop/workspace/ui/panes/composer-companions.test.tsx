@@ -10,6 +10,10 @@ import { sampleRequests } from "../../../requests/adapters/sample-requests"
 import { RequestsProvider } from "../../../requests/ui/requests-context"
 import { sampleServices } from "../../../services/testing"
 import { ServicesContext } from "../../../services/ui/services-context"
+import { sampleTools } from "../../../tools/adapters/sample-tools"
+import type { ToolsSource } from "../../../tools/application/ports"
+import { toolChoices } from "../../../tools/application/tool-choices"
+import { ToolsContext } from "../../../tools/ui/tools-context"
 import {
   followWorkspace,
   loadWorkspace,
@@ -35,7 +39,13 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-async function shown(has: "database" | "requests" | "server", lease?: TranscriptLease) {
+const tools = (source: ToolsSource) => toolChoices(source, () => () => {})
+
+async function shown(
+  has: "database" | "requests" | "server" | "nothing",
+  lease?: TranscriptLease,
+  ways: ToolsSource = sampleTools(),
+) {
   const source = fakeSource()
   const store = testStore(source)
   await store.dispatch(loadWorkspace())
@@ -54,13 +64,15 @@ async function shown(has: "database" | "requests" | "server", lease?: Transcript
   await act(async () => {
     root.render(
       <Provider store={store}>
-        <ServicesContext value={services}>
-          <DatabasesProvider value={databases}>
-            <RequestsProvider value={requests}>
-              <ComposerCompanions sessionId="a" />
-            </RequestsProvider>
-          </DatabasesProvider>
-        </ServicesContext>
+        <ToolsContext value={tools(ways)}>
+          <ServicesContext value={services}>
+            <DatabasesProvider value={databases}>
+              <RequestsProvider value={requests}>
+                <ComposerCompanions sessionId="a" />
+              </RequestsProvider>
+            </DatabasesProvider>
+          </ServicesContext>
+        </ToolsContext>
       </Provider>,
     )
     await settle()
@@ -104,3 +116,41 @@ it("[APITEST-009|test|only-own-chats-here] has no API, and asks nothing, for a c
 
 it("[APITEST-009|test|service-that-answers] has API when only a server answers", () =>
   simpleHasNone("server", "requests"))
+
+const advanced = () => changeFeatures({ kind: "mode", mode: "advanced" })
+
+it("[PROJTOOLS-003|test|always-with-nothing] has the button of a tool that is Always when there is nothing yet", async () => {
+  advanced()
+  const hasAsked = await shown(
+    "nothing",
+    undefined,
+    sampleTools({}, { services: "always" }),
+  )
+  expect(button()?.getAttribute("data-companion")).toBe("/services")
+  expect(hasAsked()).toBe(true)
+})
+
+it("[PROJTOOLS-003|test|off-is-never-looked-for] has no button and asks nothing for tools that are Off", async () => {
+  advanced()
+  const off = sampleTools({}, { database: "off", api: "off" })
+  const hasAsked = await shown("database", undefined, off)
+  expect(button()).toBeNull()
+  expect(hasAsked()).toBe(false)
+})
+
+it("[PROJTOOLS-003|test|not-where-it-cannot-work] has no button of an Always tool in a chat that works elsewhere", async () => {
+  advanced()
+  const ways = { services: "always", database: "always", api: "always" } as const
+  const elsewhere = { state: "live", environment: "ssh" } as const
+  const hasAsked = await shown("database", elsewhere, sampleTools({}, ways))
+  expect(button()).toBeNull()
+  expect(hasAsked()).toBe(false)
+})
+
+it("[PROJTOOLS-003|test|not-read-yet] has no button and asks nothing while the choice can't be read", async () => {
+  advanced()
+  const unread = { ...sampleTools(), read: () => Promise.reject(new Error("unread")) }
+  const hasAsked = await shown("database", undefined, unread)
+  expect(button()).toBeNull()
+  expect(hasAsked()).toBe(false)
+})

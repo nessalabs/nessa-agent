@@ -12,7 +12,7 @@ use nessa_agent_domain::agent_execution::sessions::{
 use nessa_agent_ports::agent_execution::sessions::{SessionSnapshot, ViewRecordError};
 use nessa_projection::sent_by;
 use nessa_session_view::agent_view::{
-    self, is_page, PageAsk, PageFile, ViewAction, ViewContent, MAX_PAGE_BYTES,
+    self, is_page, PageAsk, PageFile, ViewAction, ViewContent, ViewKind, MAX_PAGE_BYTES,
 };
 use nessa_session_view::domain::ConversationId;
 use tokio::sync::OwnedMutexGuard;
@@ -26,6 +26,7 @@ pub enum ViewWriteError {
     Changed(u32),
     Ended,
     TimerStays,
+    ToolsStay,
     BeingSent,
     PageUnknown,
     PageKind,
@@ -42,6 +43,7 @@ impl ViewWriteError {
             Self::Changed(_) => "view_changed",
             Self::Ended => "view_ended",
             Self::TimerStays => "view_timer_stays",
+            Self::ToolsStay => "view_tools_stay",
             Self::BeingSent => "view_being_sent",
             Self::PageUnknown => "page_not_found",
             Self::PageKind => "page_not_html",
@@ -83,7 +85,10 @@ const _: () = assert!(
     "a press carries any words a card may show"
 );
 
-fn view_of_call(source: &AgentToolSource, call: &str) -> ViewId {
+pub(in crate::application::service) fn view_of_call(
+    source: &AgentToolSource,
+    call: &str,
+) -> ViewId {
     let id = derived_id(&(
         source.source.to_string(),
         source.execution.as_str(),
@@ -91,6 +96,11 @@ fn view_of_call(source: &AgentToolSource, call: &str) -> ViewId {
         "view",
     ));
     ViewId::read(&id.replace('-', "")).expect("a derived id is 32 hexadecimal digits")
+}
+
+fn suggests(body: &ViewBody) -> bool {
+    serde_json::from_str::<ViewContent>(body.as_str())
+        .is_ok_and(|content| content.kind == ViewKind::Tools)
 }
 
 fn timer_facts(body: &ViewBody) -> Option<agent_view::TimerFacts> {
@@ -320,7 +330,7 @@ impl ConversationService {
         ViewBody::new(encoded).map_err(|_| ViewWriteError::PageUnknown)
     }
 
-    async fn record_view(
+    pub(in crate::application::service) async fn record_view(
         &self,
         source: &AgentToolSource,
         call: &str,
@@ -345,6 +355,9 @@ impl ConversationService {
         let is_timer = shown
             .as_ref()
             .is_some_and(|record| timer_facts(&record.body).is_some());
+        if shown.as_ref().is_some_and(|record| suggests(&record.body)) {
+            return Err(ViewWriteError::ToolsStay);
+        }
         let started = match (&write, shown, asked) {
             (ViewWrite::Show(_), _, Some(facts)) => {
                 let view = view_of_call(source, call);

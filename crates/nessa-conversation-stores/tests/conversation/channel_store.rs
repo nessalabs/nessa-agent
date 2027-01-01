@@ -1,7 +1,11 @@
 use super::*;
-use crate::application::{ExactVersion, PinnedStart, ReplyStyleStore, SavedStart};
+use crate::application::{ExactVersion, PinnedStart, ReplyStyleStore, SavedStart, ToolStore};
 use crate::conversation_test_support::absolute;
-use crate::domain::{ChannelSwitch, ReplyStyle, RoleStyles, StepPick, StepPicks, StyleRole};
+use crate::domain::{
+    ChannelSwitch, ProjectTool, ReplyStyle, RoleStyles, StepPick, StepPicks, StoredTools,
+    StyleRole, SuggestionStands, ToolSuggestion, ToolWay, ToolWays,
+};
+use nessa_agent_domain::agent_execution::prompts::ViewId;
 
 fn store(directory: &Path) -> LocalChannelStore {
     let private = directory.join("conversations");
@@ -577,6 +581,122 @@ async fn spec_whodoes_003_kept_and_taken_back() {
         store.picks(first.id()).await.unwrap(),
         changed.with(&[Step::Docs], None)
     );
+}
+
+#[tokio::test]
+async fn spec_projtools_001_kept_for_each_person_and_gone_with_the_project() {
+    let directory = tempfile::tempdir().unwrap();
+    let (first, second) = (made("tools", "design", 1), made("others", "design", 1));
+    let organization = OrganizationId::new("org").unwrap();
+    let [ada, bob] = ["ada", "bob"].map(|name| PrincipalId::new(name).unwrap());
+    let (services, api) = (ProjectTool::Services, ProjectTool::Api);
+    let asked = ToolSuggestion {
+        view: ViewId::from_bytes([7; 16]),
+        tools: vec![services, api],
+        stands: SuggestionStands::Open,
+    };
+    {
+        let store = store(directory.path());
+        for channel in [&first, &second] {
+            store.create(channel.clone()).await.unwrap();
+            let suggestion = Some(asked.clone());
+            store
+                .set_suggestion(&organization, &ada, channel.id(), suggestion)
+                .await
+                .unwrap();
+            store
+                .set_tool_way(
+                    &organization,
+                    &ada,
+                    Some(channel.id()),
+                    api,
+                    Some(ToolWay::Off),
+                )
+                .await
+                .unwrap();
+        }
+        let always = Some(ToolWay::Always);
+        store
+            .set_tool_way(&organization, &ada, None, services, always)
+            .await
+            .unwrap();
+        store
+            .set_suggests(&organization, &ada, false)
+            .await
+            .unwrap();
+    }
+    let path = directory.path().join("conversations/channels.sqlite3");
+    let store = LocalChannelStore::open(&path).unwrap();
+    let kept = StoredTools {
+        usual: ToolWays::default().with(services, Some(ToolWay::Always)),
+        channel: ToolWays::default().with(api, Some(ToolWay::Off)),
+        suggests: false,
+        suggestion: Some(asked.clone()),
+    };
+    let read = |person, channel| store.tools(&organization, person, Some(channel));
+    assert_eq!(read(&ada, first.id()).await.unwrap(), kept);
+    assert_eq!(
+        read(&bob, first.id()).await.unwrap(),
+        StoredTools::default()
+    );
+
+    assert!(store.remove(first.id()).await.unwrap());
+    let gone = StoredTools {
+        channel: ToolWays::default(),
+        suggestion: None,
+        ..kept.clone()
+    };
+    assert_eq!(read(&ada, first.id()).await.unwrap(), gone);
+    assert_eq!(read(&ada, second.id()).await.unwrap(), kept);
+    store
+        .set_suggestion(&organization, &ada, first.id(), Some(asked))
+        .await
+        .unwrap();
+    assert_eq!(read(&ada, first.id()).await.unwrap(), gone);
+}
+
+#[tokio::test]
+async fn spec_projtools_006_an_answer_is_kept_whole_or_not_at_all() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(directory.path());
+    let channel = made("tools", "design", 1);
+    store.create(channel.clone()).await.unwrap();
+    let organization = OrganizationId::new("org").unwrap();
+    let ada = PrincipalId::new("ada").unwrap();
+    let asked = ToolSuggestion {
+        view: ViewId::from_bytes([7; 16]),
+        tools: vec![ProjectTool::Services, ProjectTool::Keys],
+        stands: SuggestionStands::Open,
+    };
+    store
+        .set_suggestion(&organization, &ada, channel.id(), Some(asked.clone()))
+        .await
+        .unwrap();
+    let path = directory.path().join("conversations/channels.sqlite3");
+    let breaks = Connection::open(&path).unwrap();
+    breaks
+        .execute_batch(
+            "CREATE TRIGGER breaks BEFORE INSERT ON tool_ways WHEN NEW.tool = 'keys' \
+             BEGIN SELECT RAISE(ABORT, 'no'); END;",
+        )
+        .unwrap();
+    let answer = || {
+        let added = asked.tools.clone();
+        store.answer_suggestion(&organization, &ada, channel.id(), asked.view, added)
+    };
+    answer().await.unwrap_err();
+    let read = || store.tools(&organization, &ada, Some(channel.id()));
+    let kept = read().await.unwrap();
+    assert_eq!(kept.channel, ToolWays::default());
+    assert_eq!(kept.suggestion, Some(asked.clone()));
+
+    breaks.execute_batch("DROP TRIGGER breaks;").unwrap();
+    assert!(answer().await.unwrap());
+    assert!(!answer().await.unwrap());
+    let kept = read().await.unwrap();
+    for tool in &asked.tools {
+        assert_eq!(kept.channel.get(*tool), Some(ToolWay::Always));
+    }
 }
 
 #[tokio::test]

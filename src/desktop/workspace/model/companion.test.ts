@@ -16,11 +16,9 @@ describe("what stands beside a chat", () => {
     expect(companionLabel({ ...phone, status: "Running" })).toBe("iPhone 17e, Running")
   })
 
-  it("opens services of a chat on any gateway, and other views only here", () => {
+  it("opens views of apps only for a chat on this gateway", () => {
     const services: Companion = { appId: null, view: "services", title: "Services" }
-    const all = [phone, services]
-    expect(opensFrom(all, { services: true, isHere: true })).toEqual(all)
-    expect(opensFrom(all, { services: true, isHere: false })).toEqual([services])
-    expect(opensFrom(all, { services: false, isHere: true })).toEqual([phone])
+    expect(opensFrom([phone, services], { isHere: true })).toEqual([phone])
+    expect(opensFrom([phone, services], { isHere: false })).toEqual([])
   })
 })

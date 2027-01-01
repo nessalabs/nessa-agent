@@ -59,7 +59,7 @@ impl ConversationService {
         self.inner.creating.reply_styles.store.as_ref()
     }
 
-    async fn style_scope(
+    pub(in crate::application::service) async fn settings_scope(
         &self,
         caller: &ConversationCaller,
         channel: Option<ChannelId>,
@@ -99,7 +99,7 @@ impl ConversationService {
         caller: &ConversationCaller,
         channel: Option<ChannelId>,
     ) -> Result<ReplyStyleSettings, ConversationError> {
-        let scope = self.style_scope(caller, channel).await?;
+        let scope = self.settings_scope(caller, channel).await?;
         self.read_styles(&caller.organization_id, &caller.principal_id, scope)
             .await
     }
@@ -111,7 +111,7 @@ impl ConversationService {
         role: StyleRole,
         choice: Option<ReplyStyle>,
     ) -> Result<ReplyStyleSettings, ConversationError> {
-        let scope = self.style_scope(caller, channel).await?;
+        let scope = self.settings_scope(caller, channel).await?;
         let store = self
             .reply_style_store()
             .ok_or(ConversationError::Unavailable)?

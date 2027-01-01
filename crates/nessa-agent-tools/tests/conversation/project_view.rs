@@ -193,6 +193,11 @@ impl Project {
             .clone()
     }
 
+    pub(super) async fn offered(&self, chat: &ConversationId) -> Vec<Value> {
+        let session = SessionId::new(chat.to_string()).unwrap();
+        self.tools.offered(&session).await
+    }
+
     pub(super) fn last_audited(&self) -> (bool, Vec<String>, Option<String>) {
         let records = self.audit.0.lock().unwrap();
         let last = records.last().unwrap();

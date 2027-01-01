@@ -57,6 +57,8 @@ import { sampleCloud, sampleCloudScene } from "./cloud/adapters/in-memory/sample
 import { ChatFactsReads } from "./chat-card/adapters/chat-facts-reads"
 import { sampleChatFacts } from "./chat-card/adapters/in-memory/sample-chat-facts"
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
+import { sampleTools } from "./tools/adapters/sample-tools"
+import type { ToolsSource } from "./tools/application/ports"
 import { sampleCopies, sampleDatabases } from "./databases/adapters/sample-databases"
 import type { DatabasesSource } from "./databases/application/ports"
 import { sampleRequests } from "./requests/adapters/sample-requests"
@@ -114,6 +116,7 @@ export interface SampleParts {
   readonly machineFolders: MachineFoldersSource
   readonly simulators: SimulatorsSource
   readonly services: ServicesSource
+  readonly tools: ToolsSource
   readonly databases: DatabasesSource
   readonly requests: RequestsSource
   readonly cloud?: CloudSources
@@ -232,6 +235,7 @@ function sampleParts(
     machineFolders: sampleMachineFolders({ now: now() }),
     simulators: sampleSimulators({ after, mac }),
     services: sampleServices(),
+    tools: sampleTools(),
     databases: sampleDatabases([]),
     requests: sampleRequests([]),
     installedApps: sampleInstalledApps({

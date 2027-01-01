@@ -43,7 +43,7 @@ use nessa_conversation_core::decision_helper::{
 };
 use nessa_conversation_core::project_rules::{MAX_RULE_SOURCE_LABEL_BYTES, MAX_RULE_TEXT_BYTES};
 use nessa_conversation_core::ConversationId;
-use nessa_mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
+use nessa_mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer, OfferedFuture};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::{
     RaisedAccess, MAX_ASK_ASSUMPTIONS, MAX_ASK_CHOICES, MAX_ASK_DETAILS, MAX_ASK_JSON_BYTES,
@@ -603,6 +603,17 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         .map(shown_from_the_start)
         .collect()
     }
+    fn offered(&self, session: &SessionId) -> OfferedFuture {
+        let (service, mut tools) = (self.service.get().cloned(), self.tools());
+        let chat = ConversationId::new(session.as_str());
+        Box::pin(async move {
+            if let (Some(service), Ok(chat)) = (service, chat) {
+                let told = service.tools_to_tell(&chat).await;
+                tools.extend(super::suggest_tools::definition(&told.to_suggest));
+            }
+            tools
+        })
+    }
     fn call(
         &self,
         session: &SessionId,
@@ -636,6 +647,11 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 }
             } else if super::view_tool::is_view_tool(&tool) {
                 match super::view_tool::run(service, source, call, tool, arguments, stop).await {
+                    Ok(value) => answer(value),
+                    Err(code) => failed(&code),
+                }
+            } else if super::suggest_tools::is_suggest_tool(&tool) {
+                match super::suggest_tools::run(service, source, call, arguments, stop).await {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
                 }

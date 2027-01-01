@@ -54,6 +54,7 @@ const categoryIcons: Record<SettingsCategoryId, DesktopIconRole> = {
   workspace: "workspace",
   chat: "chatSettings",
   definitions: "customize",
+  tools: "tools",
   plugins: "installApp",
   terminal: "terminal",
   browser: "site",

@@ -235,6 +235,11 @@ fn harmless_calls() -> Vec<(&'static str, &'static str, &'static str)> {
         ("nessa-agents", "open_thread", r#"{"threadId":"t"}"#),
         ("nessa-agents", "focus_pane", r#"{"threadId":"t"}"#),
         ("nessa-agents", "close_pane", r#"{"threadId":"t"}"#),
+        (
+            "nessa-agents",
+            "suggest_tools",
+            r#"{"tools":["services"],"why":"It has a web server."}"#,
+        ),
         ("nessa-bookmarks", "list_bookmarks", r#"{"after":"a"}"#),
         ("nessa-skills", "load_skill", r#"{"name":"tidy"}"#),
         (

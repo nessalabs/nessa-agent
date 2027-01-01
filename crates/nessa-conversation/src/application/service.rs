@@ -42,6 +42,7 @@ use creating::opening_resources::OpeningResources;
 pub use creating::owned_threads::CREATE_STEP;
 pub use creating::reply_styles::{PinnedStart, ReplyStyleStore};
 pub use creating::step_agents::{StartableAgents, StepAgentStore};
+pub use creating::tools::{SuggestError, ToolStore, ToolsTold};
 use futures_util::FutureExt;
 pub use limits::ConversationLimits;
 pub use moving::arriving::Arrival;
@@ -177,7 +178,7 @@ pub use tools::agent_tools::{
     READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_MISSED,
     SCREEN_OFFERED_ALL, SCREEN_OFFERED_POINT, SCREEN_SHOWN, SCREEN_TOOLS, SET_CHANGE_GUIDE_TOOL,
     SET_TIMER_TOOL, SHOW_CARD_TOOL, SHOW_INVESTIGATION_TOOL, SHOW_NUMBER_TOOL, SHOW_VIEW_TOOL,
-    TYPE_TEXT_TOOL,
+    SUGGEST_TOOLS_TOOL, TYPE_TEXT_TOOL,
 };
 pub use tools::directory_tools::{
     DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
@@ -1351,6 +1352,7 @@ impl ConversationService {
             saved_starts,
             step_agents,
             startable_agents,
+            tools,
             thread_reports,
             project_notices,
             background_tasks,
@@ -1470,6 +1472,7 @@ impl ConversationService {
                         saved_starts,
                         step_agents,
                         startable_agents,
+                        tools,
                     ),
                     sending: sending::SendingState::new(
                         turn_origin_audit,

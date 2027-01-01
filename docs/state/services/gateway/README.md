@@ -99,6 +99,7 @@ models link back to the source that owns those decisions.
 - [A chat's own copy of its project](own-copies.md)
 - [Where a chat works when nobody says](place-by-itself.md)
 - [Where a chat's threads work](thread-places.md)
+- [Choosing and suggesting the tools of a project](project-tools.md)
 - [Removing a kept worktree and bringing it back](removed-copies.md)
 - [Clearing up worktrees that no chat has](old-worktrees.md)
 - [A worktree that shares disk space](shared-files.md)

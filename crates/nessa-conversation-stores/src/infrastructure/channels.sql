@@ -56,6 +56,33 @@ CREATE TABLE reply_styles (
     text TEXT CHECK ((style = 'custom') = (text IS NOT NULL) AND length(text) > 0 AND length(CAST(text AS BLOB)) <= 4096),
     PRIMARY KEY (organization_id, owner_id, channel, role)
 ) STRICT, WITHOUT ROWID;
+-- How the tools beside a chat show: a person's own choices (channel '' is
+-- their usual way), and whether agents may suggest tools to them.
+CREATE TABLE tool_ways (
+    organization_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    tool TEXT NOT NULL CHECK (tool IN ('services', 'keys', 'database', 'api')),
+    way TEXT NOT NULL CHECK (way IN ('helps', 'always', 'off')),
+    PRIMARY KEY (organization_id, owner_id, channel, tool)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE tool_suggesters (
+    organization_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    suggests INTEGER NOT NULL CHECK (suggests IN (0, 1)),
+    PRIMARY KEY (organization_id, owner_id)
+) STRICT, WITHOUT ROWID;
+-- The one suggestion of tools a person gets in a project.
+CREATE TABLE tool_suggestions (
+    organization_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    view TEXT NOT NULL CHECK (length(view) = 32),
+    -- A JSON array of tools, in the order the agent gave them.
+    tools TEXT NOT NULL,
+    stands TEXT NOT NULL CHECK (stands IN ('showing', 'open', 'added', 'not_now')),
+    PRIMARY KEY (organization_id, owner_id, channel)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE channel_step_agents (
     channel TEXT NOT NULL,
     step TEXT NOT NULL CHECK (step IN ('planning', 'plan_review', 'work', 'work_review', 'docs')),
@@ -110,4 +137,4 @@ CREATE TABLE channel_transfers (
     at_ms INTEGER NOT NULL CHECK (at_ms >= 0)
 ) STRICT;
 CREATE INDEX channel_transfers_by_channel ON channel_transfers (channel);
-PRAGMA user_version = 17;
+PRAGMA user_version = 18;

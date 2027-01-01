@@ -4,6 +4,7 @@ mod decision_book;
 mod decisions;
 mod issue_origins;
 mod project_rules;
+mod project_tools;
 mod projects;
 mod reply_styles;
 mod running;
@@ -18,6 +19,7 @@ pub use decision_book::{decision_book_contract, helper_settings_contract, Decisi
 pub use decisions::{an_ask, decisions_contract, DecisionsHarness};
 pub use issue_origins::issue_origins_contract;
 pub use project_rules::{project_rules_contract, ProjectRulesHarness};
+pub use project_tools::{project_tools_contract, ProjectToolsHarness};
 pub use projects::{a_project, projects_contract, ProjectsHarness};
 pub use reply_styles::{reply_styles_contract, ReplyStylesHarness};
 pub use running::{running_contract, Chosen, RunningHarness, FIRST_MODEL, OTHER_MODEL};

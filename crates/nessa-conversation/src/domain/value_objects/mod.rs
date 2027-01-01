@@ -15,6 +15,7 @@ mod settings_scope;
 mod share_access;
 mod step_agents;
 mod tool_call;
+mod tool_ways;
 mod vm_lifetime;
 pub use branch_words::BranchWords;
 pub use channel::{
@@ -40,6 +41,9 @@ pub use share_access::{
     ToolPolicyError, ToolPreset, ToolRules,
 };
 pub use tool_call::{ToolCall, ToolSource};
+pub use tool_ways::{
+    ProjectTool, StoredTools, SuggestionStands, ToolSettings, ToolSuggestion, ToolWay, ToolWays,
+};
 
 pub use project_icon::{
     choose as choose_icon, find as find_icon, looks_like_picture, rank as rank_icon, walks_into,

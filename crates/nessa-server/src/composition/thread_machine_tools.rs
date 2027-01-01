@@ -1,4 +1,4 @@
-use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
+use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer, OfferedFuture};
 use nessa_sdk::{mcp_skills::SkillCatalog, sessions::SessionId};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -19,6 +19,11 @@ pub(super) fn offered(
     }
 }
 
+fn without_threads(mut tools: Vec<Value>) -> Vec<Value> {
+    tools.retain(|tool| tool["name"] != CREATE_THREAD);
+    tools
+}
+
 struct WithoutThreads(Arc<dyn BuiltInServer>);
 
 impl BuiltInServer for WithoutThreads {
@@ -33,9 +38,12 @@ impl BuiltInServer for WithoutThreads {
     }
 
     fn tools(&self) -> Vec<Value> {
-        let mut tools = self.0.tools();
-        tools.retain(|tool| tool["name"] != CREATE_THREAD);
-        tools
+        without_threads(self.0.tools())
+    }
+
+    fn offered(&self, session: &SessionId) -> OfferedFuture {
+        let offered = self.0.offered(session);
+        Box::pin(async move { without_threads(offered.await) })
     }
 
     fn skills(&self) -> Option<&SkillCatalog> {

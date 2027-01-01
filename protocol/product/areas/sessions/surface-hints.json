@@ -327,6 +327,22 @@
     "readOnly": false,
     "destructive": false
   },
+  "projectTools.get": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "projectTools.set": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "projectTools.setSuggestions": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "projectTools.answerSuggestion": {
+    "readOnly": false,
+    "destructive": false
+  },
   "stepAgents.get": {
     "readOnly": true,
     "destructive": false

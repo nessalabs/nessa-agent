@@ -24,6 +24,9 @@ tracing = "0.1"
 
 [dev-dependencies]
 nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-auth-ports = { path = "../nessa-auth-ports" }
+nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-services-host = { path = "../nessa-services-host" }

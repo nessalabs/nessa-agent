@@ -82,6 +82,12 @@
       "area": "sessions",
       "client": "projects"
     },
+    "projectTools": {
+      "one": "projectTool",
+      "many": "projectTools",
+      "area": "sessions",
+      "client": "projects"
+    },
     "stepAgents": {
       "one": "stepAgent",
       "many": "stepAgents",
@@ -656,6 +662,30 @@
     "replyStyles.set": {
       "area": "sessions",
       "client": "projects.setReplyStyle",
+      "permission": "projects.change",
+      "right": null
+    },
+    "projectTools.get": {
+      "area": "sessions",
+      "client": "projects.getTools",
+      "permission": "projects.read",
+      "right": null
+    },
+    "projectTools.set": {
+      "area": "sessions",
+      "client": "projects.setTool",
+      "permission": "projects.change",
+      "right": null
+    },
+    "projectTools.setSuggestions": {
+      "area": "sessions",
+      "client": "projects.setToolSuggestions",
+      "permission": "projects.change",
+      "right": null
+    },
+    "projectTools.answerSuggestion": {
+      "area": "sessions",
+      "client": "projects.answerToolSuggestion",
       "permission": "projects.change",
       "right": null
     },

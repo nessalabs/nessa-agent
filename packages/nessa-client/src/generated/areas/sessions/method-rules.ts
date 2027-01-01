@@ -159,6 +159,7 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     answeredWithin: { ms: 120000 },
   },
   "replyStyles.get": { changes: false, repeat: "safe", requestId: false },
+  "projectTools.get": { changes: false, repeat: "safe", requestId: false },
   "stepAgents.get": { changes: false, repeat: "safe", requestId: false },
   "stepAgents.set": { changes: true, repeat: "once", requestId: true },
   "sessions.follow": { changes: false, repeat: "safe", requestId: false },

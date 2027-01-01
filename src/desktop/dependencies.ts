@@ -172,6 +172,8 @@ import {
 import { monotonicElapsed } from "../clock"
 import { drawOnCanvas } from "./simulators/adapters/browser/phone-picture"
 import type { ServicesSource } from "./services/application/ports"
+import type { ToolsSource } from "./tools/application/ports"
+import { toolChoices, type ToolChoices } from "./tools/application/tool-choices"
 import type { DatabasesSource } from "./databases/application/ports"
 import type { RequestsSource } from "./requests/application/ports"
 import { simulatorsWhenUsed } from "./simulators/adapters/when-used"
@@ -329,6 +331,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly simulators?: SimulatorsHere
   readonly services?: ServicesSource
   readonly databases?: DatabasesSource
+  readonly tools?: ToolChoices
   readonly requests?: RequestsSource
   readonly githubFeed: ConnectedFeed | undefined
   readonly voiceKey: WatchedVoiceKey | undefined
@@ -1047,11 +1050,22 @@ export function createDesktopDependencies(
   const environments = gatewayRegistry && registryEnvironments(gatewayRegistry)
   const agentDescriptionsOf =
     gatewayRegistry && describedAgentsByGateway(gatewayRegistry, after)
+  const toolsSource = source
+    ? lazyAsyncGateway<ToolsSource>(async () =>
+        (await import("./tools/adapters/tools-gateway")).gatewayTools(callsAt),
+      )
+    : samples?.tools
+  const tools =
+    toolsSource &&
+    toolChoices(toolsSource, (run) => {
+      window.addEventListener("focus", run)
+      return () => window.removeEventListener("focus", run)
+    })
   const settingsEnvironments: SettingsEnvironments | undefined = environments && {
     descriptionsOf: agentDescriptionsOf,
     environments,
     gatewaysOf: settingsGatewaysOf,
-    chat: environmentChatSettings(environments, settingsGatewaysOf),
+    chat: environmentChatSettings(environments, settingsGatewaysOf, tools),
   }
   const activeGateways = source
     ? settingsGateways(activeWorkspaceClient, activeGatewayId)
@@ -1231,6 +1245,7 @@ export function createDesktopDependencies(
           ),
         )
       : samples?.services,
+    tools,
     databases: source
       ? lazyAsyncGateway<DatabasesSource>(async () =>
           (await import("./databases/adapters/databases-gateway")).gatewayDatabases(

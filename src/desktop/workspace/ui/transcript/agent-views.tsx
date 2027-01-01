@@ -23,6 +23,7 @@ import { viewsShown } from "../../model/transcript"
 import { offers } from "../../model/viewer"
 import { useViewer } from "../panes/use-viewer"
 import { useKeysHere } from "../use-keys-here"
+import { ToolsAskHere } from "./tools-ask"
 import "./agent-views.css"
 
 const onTheirWay = (outbox: ReturnType<typeof selectOutbox>) =>
@@ -91,6 +92,13 @@ export function AgentViews({
             isHere={keysHere && maySend}
             disabled={waits || pressOnItsWay(view, sent) !== undefined}
             onAnswer={(actionId) => pressIfUnchanged(view, actionId)}
+          />
+        ) : view.tools ? (
+          <ToolsAskHere
+            key={view.viewId}
+            view={{ ...view, tools: view.tools }}
+            sessionId={sessionId}
+            disabled={!maySend}
           />
         ) : (
           <AgentViewCard

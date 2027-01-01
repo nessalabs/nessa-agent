@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::prompts::ViewId;
 use nessa_agent_ports::agent_execution::commands::CreationStage;
 use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
@@ -20,7 +21,7 @@ use nessa_conversation::application::{
 };
 use nessa_conversation::domain::{
     Channel, ChannelId, ChannelPlace, ChannelRequest, ChannelSwitch, ChannelTwin, ProfileId,
-    ReplyStyle, ReplyStyleSettings, StyleRole,
+    ProjectTool, ReplyStyle, ReplyStyleSettings, StyleRole, ToolSettings, ToolWay,
 };
 use nessa_product_values::shapes::{ProjectErrorCode, SessionErrorCode};
 use nessa_product_values::Applied;
@@ -42,6 +43,7 @@ use crate::door::{Commanded, Opened};
 use crate::failed::Failed;
 use crate::permission_rules::{KeptRules, RulesFailed};
 use crate::project_rules::{RulesAsked, RulesOfProjects};
+use crate::project_tools::{ToolChoices, ToolsFailed};
 use crate::projects::{FitIcon, FolderCopies, KeptProjects, MadeProjects, NotDone};
 use crate::reading::{ChatHistory, Pages};
 use crate::refusals::NotRun;
@@ -111,6 +113,45 @@ impl ReplyStyleChoices for NoConversations {
         _: Option<ReplyStyle>,
     ) -> Result<ReplyStyleSettings, StylesFailed> {
         Err(StylesFailed::NotConfigured)
+    }
+}
+
+#[async_trait]
+impl ToolChoices for NoConversations {
+    async fn read(
+        &self,
+        _: ConversationCaller,
+        _: Option<ChannelId>,
+    ) -> Result<ToolSettings, ToolsFailed> {
+        Err(ToolsFailed::NotConfigured)
+    }
+
+    async fn choose(
+        &self,
+        _: ConversationCaller,
+        _: Option<ChannelId>,
+        _: ProjectTool,
+        _: Option<ToolWay>,
+    ) -> Result<ToolSettings, ToolsFailed> {
+        Err(ToolsFailed::NotConfigured)
+    }
+
+    async fn let_suggest(
+        &self,
+        _: ConversationCaller,
+        _: bool,
+    ) -> Result<ToolSettings, ToolsFailed> {
+        Err(ToolsFailed::NotConfigured)
+    }
+
+    async fn answer(
+        &self,
+        _: ConversationCaller,
+        _: ChannelId,
+        _: ViewId,
+        _: Vec<ProjectTool>,
+    ) -> Result<ToolSettings, ToolsFailed> {
+        Err(ToolsFailed::NotConfigured)
     }
 }
 

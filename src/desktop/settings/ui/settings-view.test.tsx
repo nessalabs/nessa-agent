@@ -242,10 +242,6 @@ describe("Advanced", () => {
         ["ssh-hosts", "true"],
         ["teams", "true"],
         ["step-agents", "true"],
-        ["services", "true"],
-        ["keys", "true"],
-        ["database", "true"],
-        ["api", "true"],
         ["own-worktree", "true"],
         ["branch-names", "true"],
       ])

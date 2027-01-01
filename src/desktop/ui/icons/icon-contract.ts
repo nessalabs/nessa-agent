@@ -88,6 +88,7 @@ const desktopRoles = [
   "call",
   "endCall",
   "customize",
+  "tools",
   "zoomIn",
   "zoomOut",
   "file",
