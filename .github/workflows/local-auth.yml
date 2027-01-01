@@ -1265,8 +1265,8 @@ jobs:
       matrix:
         part: [1, 2]
     runs-on: macos-latest
-    # The step bounds below, 45 and 60, and a few minutes of setup.
-    timeout-minutes: 115
+    # The step bounds below, 75 and 60, and a few minutes of setup.
+    timeout-minutes: 145
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -1292,7 +1292,9 @@ jobs:
         run: |
           node scripts/rust-packages.mjs tested cargo nextest run --profile ci --no-run CRATES
           echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
-        timeout-minutes: 45
+        # Without a cache one Mac took 28 minutes (run 53183645678) and another
+        # was still compiling after 45 (run 53201693991).
+        timeout-minutes: 75
       - name: Run half of the Rust tests
         run: node scripts/rust-packages.mjs tested cargo nextest run --profile ci --partition "count:${{ matrix.part }}/2" CRATES
         timeout-minutes: 60

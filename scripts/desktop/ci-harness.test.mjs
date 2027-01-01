@@ -648,7 +648,7 @@ test("apt installs and every CI job are bounded", () => {
       "local-auth": 140,
       "linux-tests": 140,
       "macos-tests": 140,
-      "macos-rust-tests": 115,
+      "macos-rust-tests": 145,
       "windows-server-tests": 95,
       "windows-compile": 60,
       "sdk-domain-coverage": 60,
