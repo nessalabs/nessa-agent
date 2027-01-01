@@ -94,7 +94,7 @@ export function usePhone({
   useEffect(() => {
     if (unready === undefined) return
     attempt.current += 1
-    tell({ type: "start", phoneId: unready, isAlreadyOn: true })
+    tell({ type: "ready", phoneId: unready })
   }, [unready])
   const step = nextStep(session, beside)
   const key = step

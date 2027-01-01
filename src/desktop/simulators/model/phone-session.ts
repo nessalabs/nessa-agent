@@ -19,6 +19,7 @@ export interface Trouble {
 interface Starting {
   readonly phoneId?: string
   readonly isAlreadyOn?: boolean
+  readonly isByItself?: boolean
   readonly isTouchLost?: boolean
   readonly installing?: { readonly part: StartsWith; readonly isAccepted: boolean }
 }
@@ -31,7 +32,7 @@ export interface PhoneSession {
   readonly starting?: Starting
   readonly stopping?: string
   readonly ready?: string
-  readonly touchLost?: number
+  readonly touchLost?: { readonly phoneId: string; readonly times: number }
   readonly trouble?: Trouble
 }
 
@@ -42,7 +43,8 @@ export type PhoneEvent =
   | { readonly type: "placing"; readonly phoneId: string }
   | { readonly type: "notPlaced"; readonly phoneId: string; readonly trouble: Trouble }
   | { readonly type: "beside"; readonly phoneId?: string }
-  | { readonly type: "start"; readonly phoneId?: string; readonly isAlreadyOn?: boolean }
+  | { readonly type: "start"; readonly phoneId?: string }
+  | { readonly type: "ready"; readonly phoneId: string }
   | { readonly type: "cameOn" }
   | { readonly type: "chosen"; readonly phoneId: string }
   | { readonly type: "began"; readonly part: StartsWith }
@@ -51,11 +53,7 @@ export type PhoneEvent =
   | { readonly type: "notStarted"; readonly trouble: Trouble }
   | { readonly type: "stop"; readonly phoneId: string }
   | { readonly type: "stopped"; readonly phoneId: string; readonly trouble?: Trouble }
-  | {
-      readonly type: "troubled"
-      readonly trouble: Trouble
-      readonly phoneId?: string
-    }
+  | { readonly type: "troubled"; readonly trouble: Trouble; readonly phoneId?: string }
   | { readonly type: "worked"; readonly isTouchOn: boolean }
 
 export const newPhoneSession: PhoneSession = {}
@@ -76,12 +74,24 @@ const notInstalled: Readonly<Record<StartsWith, string>> = {
   helper: "The phone’s helper wasn’t installed",
 }
 
+const about = (trouble: Trouble, phoneId: string | undefined): Trouble =>
+  phoneId === undefined ? trouble : { ...trouble, phoneId }
+
+const lostBy = ({ touchLost }: PhoneSession, phoneId: string) =>
+  touchLost?.phoneId === phoneId ? touchLost.times : 0
+
 const isOn = ({ phones }: PhonesListed, phoneId: string | undefined) =>
   phones.some((phone) => phone.phoneId === phoneId && phone.power === "on")
 
+const cameOn = (session: PhoneSession, listed: PhonesListed, phoneId?: string) =>
+  session.listed !== undefined && !isOn(session.listed, phoneId) && isOn(listed, phoneId)
+
 function afterList(session: PhoneSession, listed: PhonesListed): PhoneSession {
-  const kept = isOn(listed, session.ready) ? session : without(session, "ready")
-  const next = { ...without(kept, "refused"), listed }
+  const isReady = isOn(listed, session.ready) && listed.missing !== "helper"
+  const kept = isReady ? session : without(session, "ready")
+  const isPast = cameOn(session, listed, session.trouble?.phoneId)
+  const rest = isPast ? without(kept, "trouble") : kept
+  const next = { ...without(rest, "refused"), listed }
   if (!session.starting) return next
   const { missing, install } = listed
   if (missing && !comesWithStart(missing)) return without(next, "starting")
@@ -106,7 +116,9 @@ function afterBeside(session: PhoneSession, phoneId: string | undefined): PhoneS
   if (own >= 0) return { ...session, placing: placing.slice(own + 1) }
   const of = session.trouble?.phoneId
   const kept = of === undefined || of === phoneId ? session : without(session, "trouble")
-  return kept.starting ? kept : without(kept, "picked")
+  if (!kept.starting) return without(kept, "picked")
+  const { isByItself, phoneId: checked } = kept.starting
+  return isByItself && checked !== phoneId ? without(kept, "starting", "picked") : kept
 }
 
 export const standsBeside = (
@@ -132,17 +144,25 @@ export function phoneSession(session: PhoneSession, event: PhoneEvent): PhoneSes
         ? session
         : { ...session, placing: [...(session.placing ?? []), event.phoneId] }
     case "notPlaced":
-      return { ...withoutPlacing(session, event.phoneId), trouble: event.trouble }
+      return {
+        ...withoutPlacing(session, event.phoneId),
+        trouble: about(event.trouble, event.phoneId),
+      }
     case "beside":
       return afterBeside(session, event.phoneId)
     case "start": {
-      const { phoneId, isAlreadyOn } = event
-      const starting = {
-        ...(phoneId === undefined ? {} : { phoneId }),
-        ...(isAlreadyOn ? { isAlreadyOn } : {}),
-        ...(isAlreadyOn && session.touchLost ? { isTouchLost: true } : {}),
+      const { phoneId } = event
+      const starting = phoneId === undefined ? {} : { phoneId }
+      return { ...without(session, "trouble", "ready", "touchLost"), starting }
+    }
+    case "ready": {
+      const { phoneId } = event
+      const isTouchLost = lostBy(session, phoneId) > 0
+      const own = { phoneId, isAlreadyOn: true, isByItself: true }
+      return {
+        ...without(session, "ready"),
+        starting: isTouchLost ? { ...own, isTouchLost } : own,
       }
-      return { ...without(session, "trouble", "ready"), starting }
     }
     case "cameOn":
       return session.starting
@@ -165,12 +185,16 @@ export function phoneSession(session: PhoneSession, event: PhoneEvent): PhoneSes
       return { ...session, starting: { ...starting, installing } }
     }
     case "started": {
-      const picked = session.starting?.phoneId ?? session.picked
+      if (!session.starting) return session
+      const picked = session.starting.phoneId ?? session.picked
       const rest = without(session, "starting", "trouble")
       return picked === undefined ? rest : { ...rest, picked, ready: picked }
     }
-    case "notStarted":
-      return { ...without(session, "starting"), trouble: event.trouble }
+    case "notStarted": {
+      if (!session.starting) return session
+      const trouble = about(event.trouble, session.starting.phoneId)
+      return { ...without(session, "starting"), trouble }
+    }
     case "stop":
       return {
         ...without(session, "starting", "trouble", "touchLost"),
@@ -180,17 +204,19 @@ export function phoneSession(session: PhoneSession, event: PhoneEvent): PhoneSes
       const placed = withoutPlacing(session, event.phoneId)
       const rest =
         session.stopping === event.phoneId ? without(placed, "stopping") : placed
-      return event.trouble ? { ...rest, trouble: event.trouble } : rest
+      return event.trouble
+        ? { ...rest, trouble: about(event.trouble, event.phoneId) }
+        : rest
     }
     case "troubled": {
-      const of = event.phoneId === undefined ? {} : { phoneId: event.phoneId }
-      const trouble = { ...event.trouble, ...of }
-      if (!trouble.isTouchOff) return { ...session, trouble }
-      const touchLost = (session.touchLost ?? 0) + 1
+      const { phoneId } = event
+      const trouble = about(event.trouble, phoneId)
+      if (!trouble.isTouchOff || phoneId === undefined) return { ...session, trouble }
+      const times = lostBy(session, phoneId) + 1
       const rest = without(session, "trouble", "ready")
-      return touchLost > mostLost
+      return times > mostLost
         ? { ...without(rest, "touchLost"), trouble }
-        : { ...rest, touchLost }
+        : { ...rest, touchLost: { phoneId, times } }
     }
     case "worked": {
       if (!session.trouble && !(event.isTouchOn && session.touchLost)) return session
@@ -200,6 +226,12 @@ export function phoneSession(session: PhoneSession, event: PhoneEvent): PhoneSes
   }
 }
 
+const isStuck = ({ trouble, listed }: PhoneSession, { phoneId }: Phone) =>
+  trouble !== undefined &&
+  (trouble.phoneId === undefined
+    ? listed?.missing !== undefined
+    : trouble.phoneId === phoneId)
+
 const isUnready = ({ ready }: PhoneSession, phone: Phone) =>
   phone.power === "on" && phone.phoneId !== ready
 
@@ -207,13 +239,12 @@ export function onButUnready(
   session: PhoneSession,
   beside: string | undefined,
 ): string | undefined {
-  const { listed, starting, stopping, trouble, picked } = session
-  if (!listed || starting || trouble) return undefined
+  const { listed, starting, stopping, picked } = session
+  if (!listed || starting) return undefined
   if (listed.missing && !comesWithStart(listed.missing)) return undefined
   const phone = phoneShown(listed.phones, picked, beside)
-  return phone && phone.phoneId !== stopping && isUnready(session, phone)
-    ? phone.phoneId
-    : undefined
+  if (!phone || phone.phoneId === stopping || isStuck(session, phone)) return undefined
+  return isUnready(session, phone) ? phone.phoneId : undefined
 }
 
 export type NextStep =
@@ -261,7 +292,7 @@ export function phonesShown(
   session: PhoneSession,
   beside: string | undefined,
 ): PhonesShown {
-  const { listed, refused, starting, stopping, picked, touchLost } = session
+  const { listed, refused, starting, stopping, picked } = session
   if (refused) return { kind: "refused", why: refused }
   if (!listed) return { kind: "looking" }
   const { missing, install, freeMegabytes, phones } = listed
@@ -287,8 +318,8 @@ export function phonesShown(
   if (!phone) return { kind: "phone", power: "off" }
   if (stopping === phone.phoneId) return { kind: "phone", phone, power: "stopping" }
   if (!isUnready(session, phone)) return { kind: "phone", phone, power: phone.power }
-  if (session.trouble) return { kind: "phone", phone, power: "off" }
-  const lost = touchLost ? { isTouchLost: true } : {}
+  if (isStuck(session, phone)) return { kind: "phone", phone, power: "off" }
+  const lost = lostBy(session, phone.phoneId) > 0 ? { isTouchLost: true } : {}
   return { kind: "phone", phone, power: "starting", isAlreadyOn: true, ...lost }
 }
 

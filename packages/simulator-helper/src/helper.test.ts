@@ -19,10 +19,13 @@ import { afterEach, expect, it, vi } from "vitest"
 
 import { NotDone } from "./asked"
 import { Finger, quietMs } from "./finger"
+import { Hands } from "./hands"
+import { OwnHand, type Begin } from "./own-hand"
 import { Simulator, spotsAfter } from "./simulator"
 import { Packets, Poses, Stills } from "./picture"
 import { appTurnOf, seenAt } from "./seen"
 import { edgeOf, poseOf, uprightSpot } from "./turned"
+import { buttonKind, keyKind, touchKind } from "./wire"
 
 const device = "4F2E1B6A-0000-4000-8000-000000000001"
 const library = "crates/nessa-simulators-apple/tests/stand-in/serve-sim"
@@ -32,7 +35,7 @@ const ended: (() => void)[] = []
 const notAsked = () => Promise.reject(new Error("not asked"))
 const unused = {
   poses: { now: undefined, sideways: undefined, folding: notAsked },
-  input: { fold: notAsked, tell: notAsked },
+  input: { fold: notAsked, tell: notAsked, ready: notAsked },
 }
 
 afterEach(() => {
@@ -966,4 +969,112 @@ it("[SIM-009|test|ends-with-nessa] ends and leaves nothing behind when its input
   expect(await code).toBe(0)
   expect(readdirSync(folder).filter((name) => name.startsWith("nessa-sim-"))).toEqual([])
   expect(existsSync(folder)).toBe(true)
+})
+
+const duo = "READY 1:1398x2034 3:2007x2853"
+
+function handed({
+  says = [duo],
+  screen = { width: 1_398, height: 2_034 },
+}: { says?: readonly string[]; screen?: { width: number; height: number } } = {}) {
+  const shown = { screen, isOff: true }
+  const bySim: object[] = []
+  const programs: { said: string[]; told: Parameters<Begin>[0]; isEnded: boolean }[] = []
+  const begin: Begin = (told) => {
+    const program = { said: [] as string[], told, isEnded: false }
+    const first = says[programs.length] ?? duo
+    programs.push(program)
+    if (first) queueMicrotask(() => told.line(first))
+    return {
+      say: (line) => {
+        program.said.push(line.trim())
+        queueMicrotask(() => told.line("OK"))
+      },
+      end: () => {
+        program.isEnded = true
+      },
+    }
+  }
+  let late: () => void = () => {}
+  const own = new OwnHand(begin, () => new Promise((done) => (late = done)), 9)
+  const serveSim = {
+    fold: notAsked,
+    tell: notAsked,
+    send: async (_: number, message: object) => {
+      if (shown.isOff) throw new NotDone("touchOff", "switched off")
+      bySim.push(message)
+    },
+  }
+  const hands = new Hands(serveSim, own, () => shown.screen)
+  return { hands, shown, bySim, programs, late: () => late(), serveSim }
+}
+const touch = (type: string, x = 0.5, y = 0.25, edge?: number) => ({ type, x, y, edge })
+
+it("[SIM-023|test|goes-on] goes on with its own hand where serve-sim was refused, in the middle of a finger too", async () => {
+  const { hands, shown, bySim, programs } = handed()
+  shown.isOff = false
+  await hands.send(touchKind, touch("begin"))
+  expect(programs).toHaveLength(0)
+  shown.isOff = true
+  await hands.send(touchKind, touch("move", 0.5, 0.5))
+  await hands.send(touchKind, touch("end", 0.5, 0.75))
+  await hands.send(touchKind, touch("end"))
+  shown.isOff = false
+  await hands.send(keyKind, { type: "down", usage: 4 })
+  await hands.send(buttonKind, { button: "lock" })
+  await hands.send(buttonKind, { button: "home" })
+  expect(programs.map(({ said }) => said)).toEqual([
+    [
+      "down 1 - 0.5 0.5",
+      "up 1 - 0.5 0.75",
+      "key down 7 4",
+      "key down 12 48",
+      "key up 12 48",
+    ],
+  ])
+  expect(bySim).toEqual([touch("begin"), { button: "home" }])
+})
+
+it("[SIM-023|test|lit-screen] touches the screen that is lit, and lifts where it came down", async () => {
+  const { hands, shown, programs } = handed()
+  shown.screen = { width: 2_853, height: 2_007 }
+  await hands.send(touchKind, touch("begin", 0.5, 1, 3))
+  shown.screen = { width: 1_398, height: 2_034 }
+  await hands.send(touchKind, touch("end", 0.5, 0.5, 3))
+  await hands.send(touchKind, touch("begin"))
+  expect(programs[0]?.said).toEqual([
+    "down 3 b 0.5 1",
+    "up 3 b 0.5 0.5",
+    "down 1 - 0.5 0.25",
+  ])
+})
+
+it("[SIM-023|test|ready] is ready only once the phone took the hand, and begins again after it let go", async () => {
+  const refusing = handed({ says: ["ERROR this iOS has no screen"] })
+  await expect(refusing.hands.ready(true)).rejects.toMatchObject({ why: "touchOff" })
+  expect(refusing.programs[0]?.isEnded).toBe(true)
+  await refusing.hands.ready(true)
+  expect(refusing.programs).toHaveLength(2)
+  refusing.programs[1]?.told.ended()
+  await refusing.hands.send(touchKind, touch("begin"))
+  expect(refusing.programs[2]?.said).toEqual(["down 1 - 0.5 0.25"])
+  const silent = handed({ says: [""] })
+  const opening = silent.hands.ready(true)
+  silent.late()
+  await expect(opening).rejects.toMatchObject({ why: "touchOff" })
+  const none = new Hands(silent.serveSim, undefined, () => undefined)
+  await expect(none.ready(true)).rejects.toMatchObject({ why: "touchOff" })
+  await none.ready(false)
+  await expect(none.send(touchKind, touch("begin"))).rejects.toMatchObject({
+    why: "touchOff",
+  })
+})
+
+it("[SIM-023|test|goes-on] says that a step may have been done when the phone let go in the middle of it", async () => {
+  const { hands, programs } = handed()
+  await hands.ready(true)
+  const sent = hands.send(touchKind, touch("begin"))
+  await Promise.resolve()
+  programs[0]?.told.ended()
+  await expect(sent).rejects.toMatchObject({ why: "perhapsDone" })
 })

@@ -4,6 +4,7 @@ import { ClockProvider } from "../../../clock"
 import { drawOnCanvas } from "../adapters/browser/phone-picture"
 import type { PictureEnd, SimulatorsSource } from "../application/ports"
 import type { AgentUse } from "../model/agent-touch"
+import { folds } from "../model/glide"
 import type { Held } from "../model/held"
 import type { Phone, PhonesListed } from "../model/phones"
 import { samplePhones, sampleSimulators } from "../testing"
@@ -267,7 +268,8 @@ const touchesOnceOff = (phoneId: string, held?: Partial<Held>): State => {
     ),
     play: async ({ find }) => {
       const lock = await find("[aria-label='Lock or wake']")
-      await new Promise((done) => setTimeout(done, 100))
+      await find(held ? ".phone-fold[data-bent=spread]" : "[data-picture=shown]")
+      await new Promise((done) => setTimeout(done, folds.ms * 2))
       lock.click()
       await find(".phone-starting")
     },

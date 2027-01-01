@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { isOn, type Side } from "./fold"
+import { isOn, isShut, type Side } from "./fold"
 import {
   extentOf,
   foldSpace,
@@ -31,13 +31,10 @@ function drawnAt(x: number, y: number, degrees: number, side: Side, roll: number
 }
 
 it("[SIMVIEW-014|test|touch-lands] finds the place under the pointer however far the phone is folded and whichever way it is held", () => {
-  const bends = [
-    ...[0, 18, 32, 50, 58].map((degrees) => ({ degrees, side: "outside" as const })),
-    ...[62, 95, 120, 130, 155, 180].map((degrees) => ({
-      degrees,
-      side: "inside" as const,
-    })),
-  ]
+  const bends = Array.from({ length: 181 }, (_, degrees) => ({
+    degrees,
+    side: isShut(degrees) ? ("outside" as const) : ("inside" as const),
+  }))
   for (const roll of [0, 90, -90, 180])
     for (const { degrees, side } of bends)
       for (const { x, y } of spots) {

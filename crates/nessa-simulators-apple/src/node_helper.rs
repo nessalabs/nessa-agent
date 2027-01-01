@@ -1,6 +1,11 @@
 #![allow(clippy::disallowed_types)]
 
-use std::{io, path::PathBuf, process::Stdio, time::Duration};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use nessa_local_storage::{create_directory, PrivateTempFile};
@@ -20,7 +25,7 @@ use nessa_simulators::{
 
 use crate::{
     picture::{self, Asks},
-    ProgramEnv, SERVE_SIM_VERSION,
+    OwnHand, ProgramEnv, SERVE_SIM_VERSION,
 };
 
 const HELPER: &str = include_str!("helper.mjs");
@@ -34,6 +39,7 @@ pub struct NodeHelpers {
     pub serve_sim: PathBuf,
     pub folder: PathBuf,
     pub env: ProgramEnv,
+    pub own_hand: OwnHand,
 }
 
 struct NodeHelper {
@@ -134,12 +140,16 @@ impl Helpers for NodeHelpers {
 
     async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, String> {
         let program = self.write_program().map_err(|error| error.to_string())?;
+        let hand = self.own_hand.program().await;
+        let xcrun = self.own_hand.xcrun.program.as_deref();
         let mut child = Command::new("/bin/sh")
             .args(["-c", ANSWERS_ON_THREE])
             .arg(&self.node)
             .arg(program)
             .arg(&self.serve_sim)
             .arg(id.as_str())
+            .arg(xcrun.unwrap_or(Path::new("")))
+            .arg(hand.unwrap_or_default())
             .env_clear()
             .envs((self.env)().await)
             .stdin(Stdio::piped())
@@ -211,6 +221,9 @@ fn spot(spot: Spot) -> Value {
 
 fn asked(ask: &Ask) -> Value {
     match ask {
+        Ask::Ready { touch_is_off } => {
+            json!({ "ask": "ready", "isTouchOff": touch_is_off })
+        }
         Ask::Describe => json!({ "ask": "describe" }),
         Ask::TapElement(element) => json!({ "ask": "tapElement", "element": element }),
         Ask::TapSpot(at) => json!({ "ask": "tapSpot", "at": spot(*at) }),

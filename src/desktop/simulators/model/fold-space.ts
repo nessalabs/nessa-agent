@@ -16,6 +16,7 @@ import type { PhoneModel } from "./phones"
 export const eyeAway = 12.6
 export const thick = 0.062
 export const round = 0.15
+export const innerRound = 0.018
 
 export const spineOut = 0.028
 const rimOfWidth = 0.035
@@ -156,7 +157,7 @@ export const partIsOf = (part: FacePart): Side =>
 
 const turnedOver = inOrder(moved(0, 0, -thick), sized(-1, 1))
 
-const faceOf = (space: FoldSpace, part: FacePart): Matrix => {
+export const faceOf = (space: FoldSpace, part: FacePart): Matrix => {
   if (part === "right") return space.right
   return part === "left" ? space.left : inOrder(space.left, turnedOver)
 }

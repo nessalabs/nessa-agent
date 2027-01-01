@@ -114,5 +114,7 @@ export function spotUnder(matrix: Matrix, { x, y }: Spot): Spot | undefined {
   ]
   const area = a * e - b * d
   if (Math.abs(area) < 1e-9) return undefined
-  return { x: (b * f - c * e) / area, y: (c * d - a * f) / area }
+  const found = { x: (b * f - c * e) / area, y: (c * d - a * f) / area }
+  const away = of(3, 0) * found.x + of(3, 1) * found.y + of(3, 3)
+  return away > 0 ? found : undefined
 }

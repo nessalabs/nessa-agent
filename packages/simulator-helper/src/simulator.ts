@@ -11,12 +11,8 @@ import { typedByKeys, type Key } from "./us-keyboard"
 import type { Poses } from "./picture"
 import { appTurnOf, seenAt, type Box, type Reading, type Shown } from "./seen"
 import { edgeOf, uprightSpot, type Orientation, type Screen } from "./turned"
-import type { Input, Reply } from "./wire"
+import { buttonKind, keyKind, touchKind, turnKind, type Input, type Reply } from "./wire"
 
-const touchKind = 0x03
-const buttonKind = 0x04
-const keyKind = 0x06
-const turnKind = 0x07
 const command = 0xe3
 const shift = 0xe1
 const letterV: Key = { usage: 0x19, shift: false }
@@ -30,7 +26,7 @@ export type Told = { readonly elements: readonly Element[] } | { readonly at: Sp
 export interface Parts {
   readonly get: (path: string) => Promise<Reply>
   readonly pasteboard: (sent: object) => Promise<Reply>
-  readonly input: Input
+  readonly input: Input & { ready(isTouchOff: boolean): Promise<void> }
   readonly poses: Pick<Poses, "now" | "folding" | "sideways">
   readonly wait: (ms: number) => Promise<void>
   readonly now: () => number
@@ -113,6 +109,7 @@ export class Simulator {
   }
 
   async answer(asked: Asked): Promise<Told | undefined> {
+    if (asked.ask === "ready") return this.#ready(asked.isTouchOff)
     if (asked.ask !== "touch" && asked.ask !== "describe") await this.#finger.lift()
     switch (asked.ask) {
       case "describe":
@@ -136,6 +133,11 @@ export class Simulator {
       case "turn":
         return this.#turn(asked.to)
     }
+  }
+
+  async #ready(isTouchOff: boolean): Promise<undefined> {
+    await this.#screen()
+    await this.parts.input.ready(isTouchOff)
   }
 
   async #describe(): Promise<Told> {

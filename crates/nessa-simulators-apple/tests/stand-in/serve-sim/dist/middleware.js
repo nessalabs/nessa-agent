@@ -149,7 +149,10 @@ export function simMiddleware({ basePath, device, authToken }) {
     }
     if (!knows(asked)) return say(401, { error: "unauthorized" })
     const { screen, nodes, folds, front, dies, hangs, noPicture, blind } = world()
-    if (asked.url === `${helper}/config`) return say(200, config())
+    if (asked.url === `${helper}/config`)
+      return world().deaf === process.pid
+        ? say(500, { error: "no answer" })
+        : say(200, config())
     if (asked.url === `${helper}/ax/snapshot?all=1`) {
       if (hangs) return
       if (dies) process.exit(1)

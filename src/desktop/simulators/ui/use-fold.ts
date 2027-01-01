@@ -68,7 +68,7 @@ export function useFold(
   )
   const drag = useCallback(
     (next: number) => {
-      const isNear = !isJump(latest.current.degrees, next)
+      const isNear = !isJump(slides, latest.current.degrees, next)
       if (reducedMotion() || (isNear && frame.current === undefined)) {
         rest()
         return put(next)

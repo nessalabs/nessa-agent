@@ -1,6 +1,8 @@
 import {
   isPartSeen,
   partIsOf,
+  faceOf,
+  innerRound,
   round,
   thick,
   type FacePart,
@@ -8,7 +10,7 @@ import {
   type Leaf,
 } from "../../model/fold-space"
 import { bentAt, type Side } from "../../model/fold"
-import { inOrder, moved, sized, spotOf, type Matrix } from "../../model/matrix"
+import { inOrder, sized, spotOf, type Matrix } from "../../model/matrix"
 import { band, face, spine, type Solid } from "../../model/phone-solid"
 import { openPlainPhone } from "./plain-phone"
 
@@ -29,7 +31,6 @@ export interface PhoneScene {
 
 const mostDense = 3
 const deep = 0.2
-const innerRound = 0.018
 
 const solidVertex = `#version 300 es
 in vec3 at;
@@ -55,8 +56,8 @@ void main() {
   float key = pow(max(dot(n, normalize(vec3(-0.35, -0.55, 0.75))), 0.0), 5.0);
   float side = pow(max(dot(n, normalize(vec3(-0.9, -0.1, 0.35))), 0.0), 8.0);
   float edge = smoothstep(0.0, 0.55, n.z);
-  float light = 0.2 + 0.26 * sky + 0.34 * key + 0.24 * side + 0.12 * edge;
-  color = vec4(vec3(0.985, 0.98, 1.0) * light, 1.0);
+  float light = 0.17 + 0.2 * sky + 0.24 * key + 0.17 * side + 0.08 * edge;
+  color = vec4(vec3(0.945, 0.965, 1.0) * light, 1.0);
 }`
 
 const glassFragment = `#version 300 es
@@ -307,12 +308,13 @@ export function openPhoneScene(host: HTMLElement): PhoneScene | undefined {
     gl.uniform2f(shadow.of("stage"), width, height)
     gl.uniform1f(shadow.of("dots"), space.dots)
     const end = high / 2 - round
+    const start = (round / 2) * Math.max(0, 1 - degrees / 90)
     const corners = (leafPlace: Matrix) =>
       [
-        [round / 2, -end],
+        [start, -end],
         [1 - round, -end],
         [1 - round, end],
-        [round / 2, end],
+        [start, end],
       ].flatMap(([x = 0, y = 0]) => {
         const spot = spotOf(leafPlace, x, y, -thick / 2)
         return [spot.x, spot.y]
@@ -384,7 +386,7 @@ export function openPhoneScene(host: HTMLElement): PhoneScene | undefined {
       },
       {
         part: "outside",
-        place: inOrder(space.left, moved(0, 0, -thick), mirror),
+        place: faceOf(space, "outside"),
         turned: space.turnedLeft,
         screen: [rim, -reach, 1 - rim, reach],
         from: [0, 0],
@@ -417,6 +419,14 @@ export function openPhoneScene(host: HTMLElement): PhoneScene | undefined {
   const soon = () => {
     frame ??= requestAnimationFrame(draw)
   }
+  let density: MediaQueryList | undefined
+  const onDensity = () => {
+    density?.removeEventListener("change", onDensity)
+    density = matchMedia(`(resolution: ${devicePixelRatio}dppx)`)
+    density.addEventListener("change", onDensity)
+    soon()
+  }
+  onDensity()
   const lost = (event: Event) => {
     event.preventDefault()
     drawn = undefined
@@ -437,6 +447,7 @@ export function openPhoneScene(host: HTMLElement): PhoneScene | undefined {
     },
     close: () => {
       if (frame !== undefined) cancelAnimationFrame(frame)
+      density?.removeEventListener("change", onDensity)
       canvas.removeEventListener("webglcontextlost", lost)
       canvas.removeEventListener("webglcontextrestored", soon)
       gl.getExtension("WEBGL_lose_context")?.loseContext()

@@ -31,7 +31,7 @@ export const filled = async (
   return Buffer.from(made, "base64")
 }
 
-export function standInPhone(name = "iPhone 17") {
+export function standInPhone(name = "iPhone 17", { takesOwnHand = false } = {}) {
   const folder = mkdtempSync(join(tmpdir(), "nessa-phones-"))
   const phone = {
     udid: PHONE,
@@ -41,7 +41,10 @@ export function standInPhone(name = "iPhone 17") {
     isAvailable: true,
   }
   const devices = { "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [phone] }
-  writeFileSync(join(folder, "devices.json"), JSON.stringify({ devices }))
+  writeFileSync(
+    join(folder, "devices.json"),
+    JSON.stringify({ devices, hand: takesOwnHand }),
+  )
   if (name === "iPhone Duo")
     writeFileSync(join(folder, "screen.json"), JSON.stringify({ folds: true }))
   const program = (name: string, runs: readonly string[]) => {

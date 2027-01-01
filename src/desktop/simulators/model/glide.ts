@@ -1,15 +1,17 @@
 export interface Glide {
   readonly ms: number
+  readonly least: number
   readonly at: (done: number) => number
 }
 
-export const folds: Glide = { ms: 520, at: (done) => 1 - (1 - done) ** 3 }
+export const folds: Glide = { ms: 520, least: 12, at: (done) => 1 - (1 - done) ** 3 }
 export const slides: Glide = { ...folds, ms: 280 }
 export const turns: Glide = {
   ms: 320,
+  least: 12,
   at: (done) => (done < 0.5 ? 8 * done ** 4 : 1 - (2 - 2 * done) ** 4 / 2),
 }
-export const dims: Glide = { ms: 240, at: (done) => 1 - (1 - done) ** 3 }
+export const dims: Glide = { ms: 240, least: 0, at: (done) => 1 - (1 - done) ** 3 }
 
 export function glidingAt(
   { ms, at }: Glide,
@@ -21,6 +23,5 @@ export function glidingAt(
   return done === 1 ? to : from + (to - from) * at(done)
 }
 
-const mostAtOnce = 12
-
-export const isJump = (from: number, to: number) => Math.abs(to - from) > mostAtOnce
+export const isJump = ({ least }: Glide, from: number, to: number) =>
+  Math.abs(to - from) > least

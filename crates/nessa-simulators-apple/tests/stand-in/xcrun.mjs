@@ -8,6 +8,7 @@ import {
 } from "node:fs"
 import { join } from "node:path"
 import process from "node:process"
+import { createInterface } from "node:readline"
 
 const folder = process.env.NESSA_STAND_IN_PHONES
 const file = join(folder, "devices.json")
@@ -51,6 +52,11 @@ if (world.noXcode) refuse('xcrun: error: unable to find utility "simctl"', 72)
 if (world.notAgreedTo) refuse("You have not agreed to the Xcode license agreements.", 69)
 appendFileSync(join(folder, "xcode.log"), `${process.env.DEVELOPER_DIR}\n`)
 
+if (tool === "--sdk") {
+  if (!world.hand) refuse("clang: error: no such SDK", 1)
+  writeFileSync(rest[rest.indexOf("-o") + 1], "hand")
+  process.exit(0)
+}
 if (tool === "xcodebuild" && action === "-checkFirstLaunchStatus")
   process.exit(world.neverOpened ? 1 : 0)
 if (tool === "xcodebuild" && action === "-downloadPlatform") {
@@ -137,6 +143,19 @@ if (action === "list" && rest[0] === "runtimes") {
   set(id, "Booted")
 } else if (action === "spawn") {
   const inside = rest.slice(1).join(" ")
+  if (inside.endsWith("/hand")) {
+    if (world.hand !== true) {
+      process.stdout.write(`${world.hand}\n`)
+      process.exit(1)
+    }
+    process.stdout.write("READY 1:1398x2034 3:2007x2853\n")
+    for await (const line of createInterface({ input: process.stdin })) {
+      const log = join(folder, `${id}.log`)
+      appendFileSync(log, `${JSON.stringify({ hand: line })}\n`)
+      process.stdout.write("OK\n")
+    }
+    process.exit(0)
+  }
   if (world.kickFails && inside.includes("kickstart"))
     refuse("The operation couldn’t be completed.", 1)
   const screenFile = join(folder, "screen.json")

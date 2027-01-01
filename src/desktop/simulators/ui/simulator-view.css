@@ -188,7 +188,7 @@
   left: 50%;
   width: var(--fold-leaf);
   height: var(--fold-high);
-  border-radius: calc(var(--fold-leaf) * 0.13);
+  border-radius: var(--fold-round);
   color: #f4f4f5;
   transform-origin: 0 0;
 }
@@ -207,12 +207,12 @@
   position: absolute;
   inset: var(--fold-rim);
   overflow: hidden;
-  border-radius: calc(var(--fold-leaf) * 0.13 - var(--fold-rim));
+  border-radius: calc(var(--fold-round) - var(--fold-rim));
 }
 
 .fold-face[data-part="outside"] .fold-screen {
-  border-top-left-radius: calc(var(--fold-leaf) * 0.035);
-  border-bottom-left-radius: calc(var(--fold-leaf) * 0.035);
+  border-top-left-radius: var(--fold-inner-round);
+  border-bottom-left-radius: var(--fold-inner-round);
 }
 
 .fold-face[data-part="left"] .fold-screen {

@@ -8,7 +8,14 @@ import {
 import type { FoldScreens } from "../adapters/browser/fold-screens"
 import { openPhoneScene, type PhoneScene } from "../adapters/browser/phone-scene"
 import { isShut, type Side } from "../model/fold"
-import { faceBox, isPartSeen, partIsOf, parts } from "../model/fold-space"
+import {
+  faceBox,
+  innerRound,
+  isPartSeen,
+  partIsOf,
+  parts,
+  round,
+} from "../model/fold-space"
 import { dims } from "../model/glide"
 import { isLying } from "../model/held"
 import type { FoldPlace } from "./use-fold-space"
@@ -75,6 +82,8 @@ export function FoldBody({
     "--fold-leaf": `${space.dots}px`,
     "--fold-high": `${space.dots * leaf.high}px`,
     "--fold-rim": `${space.dots * leaf.rim}px`,
+    "--fold-round": `${space.dots * round}px`,
+    "--fold-inner-round": `${space.dots * innerRound}px`,
   }
   return (
     <div

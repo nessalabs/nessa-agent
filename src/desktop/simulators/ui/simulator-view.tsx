@@ -217,7 +217,7 @@ export function SimulatorView({
         <PhoneMenu
           phone={shown.phone}
           phones={phone.phones}
-          isOn={shown.power === "on"}
+          isOn={shown.phone.power === "on" && shown.power !== "stopping"}
           onPick={phone.pick}
           onTurnOff={() => {
             if (shown.phone) void phone.stop(shown.phone.phoneId)

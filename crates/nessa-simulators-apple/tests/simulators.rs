@@ -24,7 +24,7 @@ use nessa_simulators::{
     },
 };
 use nessa_simulators_apple::{
-    AppleInstaller, MakeArchives, Models, NodeHelpers, ProgramEnv, ServeSim, Xcode, Xcrun,
+    AppleInstaller, MakeArchives, Models, NodeHelpers, OwnHand, ProgramEnv, ServeSim, Xcode, Xcrun,
     POWER_TIME, START_SCREEN_TIME,
 };
 use nessa_timer::clock;
@@ -195,6 +195,10 @@ fn world_on(
             serve_sim: serve_sim.clone(),
             folder: folder.path().join("helper"),
             env,
+            own_hand: OwnHand {
+                xcrun: xcrun.clone(),
+                folder: folder.path().join("hand"),
+            },
         }),
         Arc::new(AppleInstaller {
             xcrun,
@@ -1190,7 +1194,52 @@ async fn spec_sim_019_a_repair_says_so_when_touch_is_switched_off_again_at_once(
     let taken = world.all.repair(new(), id(ON)).await;
     assert_eq!(taken, Err(SimulatorError::TouchOff { perhaps_done: true }));
     let kept = world.audit.repairs.lock().unwrap().clone();
-    assert_eq!(kept.last().unwrap().end, Some(PowerEnd::Done));
+    let end = PowerEnd::Failed(SimulatorError::TouchOff { perhaps_done: true });
+    assert_eq!(kept.last().unwrap().end, Some(end));
+}
+
+#[tokio::test]
+async fn spec_sim_023_touch_that_is_switched_off_goes_on_by_nessas_own_hand() {
+    let world = world();
+    world.change(|devices| devices["hand"] = json!(true));
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+    world.shows(json!({ "shadowed": true }));
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+    world.all.repair(new(), id(ON)).await.unwrap();
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+    assert_eq!(world.helpers(ON).len(), 1);
+    assert_eq!(world.asked(&format!("simctl spawn {ON} launchctl")), 0);
+    assert!(world.audit.repairs.lock().unwrap().is_empty());
+    let by_hand = world
+        .done(ON)
+        .iter()
+        .filter(|line| line.get("hand").is_some())
+        .count();
+    assert_eq!(by_hand, 4);
+    assert_eq!(world.asked("--sdk iphonesimulator clang"), 1);
+}
+
+#[tokio::test]
+async fn spec_sim_023_a_phone_that_refuses_the_hand_is_repaired_as_before() {
+    let world = world();
+    world.change(|devices| devices["hand"] = json!("ERROR this iOS took no touch screen"));
+    world.shows(json!({ "shadowed": true }));
+    world.all.repair(new(), id(ON)).await.unwrap();
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+    let restarted = format!("simctl spawn {ON} launchctl kickstart");
+    assert_eq!(world.asked(&restarted), 1);
+}
+
+#[tokio::test]
+async fn spec_sim_019_a_repair_replaces_a_helper_that_no_longer_answers() {
+    let world = world();
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+    let [helper] = world.helpers(ON)[..] else {
+        panic!("one helper");
+    };
+    world.shows(json!({ "deaf": helper }));
+    world.all.repair(new(), id(ON)).await.unwrap();
+    assert_eq!(world.helpers(ON).len(), 2);
 }
 
 #[tokio::test]

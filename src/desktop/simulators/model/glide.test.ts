@@ -17,6 +17,7 @@ it("[SIMVIEW-014|test|glides] goes from one angle to another without a jump and 
 })
 
 it("[SIMVIEW-014|test|glides] takes a small step at once, so the phone stays under the hand", () => {
-  expect(isJump(90, 96)).toBe(false)
-  expect(isJump(180, 20)).toBe(true)
+  expect(isJump(folds, 90, 96)).toBe(false)
+  expect(isJump(folds, 180, 20)).toBe(true)
+  expect(isJump(dims, 0, 1)).toBe(true)
 })

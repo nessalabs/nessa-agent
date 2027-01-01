@@ -139,11 +139,7 @@ it("[SIMVIEW-004|test|already-on] a phone that is on without its helper is made 
   const session = after(listed({ phones: [isOn], missing: "helper" }))
   expect(onButUnready(session, undefined)).toBe("17")
   expect(phonesShown(session, undefined)).toMatchObject({ power: "starting" })
-  const begun = phoneSession(session, {
-    type: "start",
-    phoneId: "17",
-    isAlreadyOn: true,
-  })
+  const begun = phoneSession(session, { type: "ready", phoneId: "17" })
   expect(onButUnready(begun, undefined)).toBeUndefined()
   expect(nextStep(begun, undefined)).toEqual({ do: "install", part: "helper" })
   const turnedOff = phoneSession(begun, listed())
@@ -162,7 +158,7 @@ it("[SIMVIEW-004|test|already-on] a phone that is on without its helper is made 
 
 const ready = after(
   listed({ phones: [isOn] }),
-  { type: "start", phoneId: "17", isAlreadyOn: true },
+  { type: "ready", phoneId: "17" },
   { type: "started" },
 )
 const touchOff: PhoneEvent = {
@@ -171,7 +167,7 @@ const touchOff: PhoneEvent = {
   trouble: { words: "Off", isTouchOff: true },
 }
 const again: readonly PhoneEvent[] = [
-  { type: "start", phoneId: "17", isAlreadyOn: true },
+  { type: "ready", phoneId: "17" },
   { type: "started" },
 ]
 
@@ -182,11 +178,7 @@ it("[SIMVIEW-024|test|checked-first] shows no phone that is on before it was che
     power: "starting",
     isAlreadyOn: true,
   })
-  const checking = phoneSession(seen, {
-    type: "start",
-    phoneId: "17",
-    isAlreadyOn: true,
-  })
+  const checking = phoneSession(seen, { type: "ready", phoneId: "17" })
   expect(nextStep(checking, undefined)).toEqual({
     do: "start",
     phoneId: "17",
@@ -249,4 +241,59 @@ it("[SIMVIEW-013|test|gives-up] keeps what one phone refused off another that ta
     trouble,
   )
   expect(phoneSession(off, { type: "beside", phoneId: "16" }).trouble).toBeUndefined()
+})
+
+const isOther: Phone = { ...isOn, phoneId: "16", name: "iPhone 16" }
+const both = listed({ phones: [isOn, isOther] })
+
+it("[SIMVIEW-005|test|chat-first] leaves a check nobody pressed when another phone is put beside the chat", () => {
+  const checking = after(both, { type: "ready", phoneId: "17" })
+  const taken = phoneSession(checking, { type: "beside", phoneId: "16" })
+  expect(onButUnready(taken, "16")).toBe("16")
+  const late = phoneSession(taken, { type: "started" })
+  expect(phonesShown(late, "16")).toMatchObject({ phone: isOther })
+  const pressed = after(both, { type: "start", phoneId: "17" })
+  const kept = phoneSession(pressed, { type: "beside", phoneId: "16" })
+  expect(phonesShown(kept, "16")).toMatchObject({ phone: isOn })
+  const own = phoneSession(checking, { type: "beside", phoneId: "17" })
+  expect(onButUnready(own, "17")).toBeUndefined()
+})
+
+it("[SIMVIEW-024|test|checked-first] checks a phone that comes on again, whatever went wrong before", () => {
+  const trouble = { words: "No" }
+  const refused = [
+    listed(),
+    { type: "troubled", phoneId: "17", trouble } as const,
+    listed({ phones: [isOn] }),
+  ].reduce(phoneSession, ready)
+  expect(onButUnready(refused, undefined)).toBe("17")
+  const late = [
+    { type: "ready", phoneId: "17" } as const,
+    listed(),
+    { type: "notStarted", trouble } as const,
+  ].reduce(phoneSession, after(listed({ phones: [isOn] })))
+  expect(late.trouble).toBeUndefined()
+  const other = after(
+    listed({ phones: [phone, isOther] }),
+    { type: "start", phoneId: "17" },
+    { type: "notStarted", trouble },
+    { type: "beside", phoneId: "16" },
+  )
+  expect(onButUnready(other, "16")).toBe("16")
+})
+
+it("[SIMVIEW-004|test|already-on] gets the helper again when it goes missing later", () => {
+  const gone = phoneSession(ready, listed({ phones: [isOn], missing: "helper" }))
+  expect(onButUnready(gone, undefined)).toBe("17")
+})
+
+it("[SIMVIEW-013|test|gives-up] counts each phone's losses by itself", () => {
+  const twice = [touchOff, ...again, touchOff].reduce(
+    phoneSession,
+    phoneSession(ready, both),
+  )
+  const other = phoneSession(twice, { type: "beside", phoneId: "16" })
+  expect(phonesShown(other, "16")).not.toHaveProperty("isTouchLost")
+  const lost = phoneSession(other, { ...touchOff, phoneId: "16" })
+  expect(lost.trouble).toBeUndefined()
 })
