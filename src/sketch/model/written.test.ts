@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 
 import desk from "../../../protocol/product/areas/desk/schema.json"
-import { isDrawn, piecesOf, saidIn } from "./pieces"
+import { isDrawn, isShown, piecesOf, saidIn } from "./pieces"
 import { readWritten } from "./written"
 
 const house = `say Here is a house.
@@ -194,5 +194,7 @@ it("[ONSCREEN-043|test|known-before-it-is-drawn] what a block says and whether i
   ]) {
     const { say, strokes } = readWritten(block, true)
     expect([saidIn(block), isDrawn(block)]).toEqual([say, strokes.length > 0])
+    expect(isShown(block)).toBe(block !== "point 5,5")
   }
+  expect(isShown("\n  point 5,5\ntext larger\n")).toBe(false)
 })

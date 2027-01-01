@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { isDrawn, piecesOf, saidIn } from "../../sketch"
+import { isDrawn, isShown, piecesOf, saidIn } from "../../sketch"
 import { ScreenPictureBoundary } from "./screen-picture-boundary"
 
 interface Block {
@@ -15,6 +15,7 @@ let newest = late()
 
 function WrittenScreen(block: Block) {
   const [Picture, setPicture] = React.useState(() => newest)
+  if (!isShown(block.lines)) return null
   const said = saidIn(block.lines)
   const words = said ? <p>{said}</p> : null
   return (

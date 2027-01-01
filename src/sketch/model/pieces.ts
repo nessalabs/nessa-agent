@@ -52,5 +52,7 @@ const DRAWS = new RegExp(`^\\s*(line|${MARKS.join("|")})\\s`, "m")
 
 export const isDrawn = (lines: string): boolean => DRAWS.test(lines)
 
+export const isShown = (lines: string): boolean => /^\s*(?!point\s|text\s)\S/m.test(lines)
+
 export const saidIn = (lines: string): string =>
   Array.from(lines.matchAll(/^\s*say\s+(.+)$/gm), ([, said]) => said?.trim()).join(" ")
