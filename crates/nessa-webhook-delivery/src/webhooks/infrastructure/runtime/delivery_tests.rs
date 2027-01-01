@@ -36,20 +36,23 @@ impl Clock for AdjustableClock {
     }
 }
 
-struct FailingGrants;
+struct FailingGrants(fn() -> ConversationError);
 impl ShareGrants for FailingGrants {
     fn held_grant<'a>(
         &'a self,
         _: &'a ConversationId,
         _: &'a str,
     ) -> ConversationFuture<'a, Option<HeldGrant>> {
-        Box::pin(async { Err(ConversationError::Metadata) })
+        let error = (self.0)();
+        Box::pin(async move { Err(error) })
     }
     fn change(&self, _: ShareGrantChange) -> ConversationFuture<'_, ShareGrantReceipt> {
-        Box::pin(async { Err(ConversationError::Metadata) })
+        let error = (self.0)();
+        Box::pin(async move { Err(error) })
     }
     fn grants<'a>(&'a self, _: &'a ConversationId) -> ConversationFuture<'a, ShareGrantList> {
-        Box::pin(async { Err(ConversationError::Metadata) })
+        let error = (self.0)();
+        Box::pin(async move { Err(error) })
     }
     fn policy_at<'a>(
         &'a self,
@@ -57,7 +60,8 @@ impl ShareGrants for FailingGrants {
         _: &'a str,
         _: u64,
     ) -> ConversationFuture<'a, Option<ToolPolicy>> {
-        Box::pin(async { Err(ConversationError::Metadata) })
+        let error = (self.0)();
+        Box::pin(async move { Err(error) })
     }
     fn hold_revision<'a>(
         &'a self,
@@ -65,7 +69,17 @@ impl ShareGrants for FailingGrants {
         _: &'a str,
         _: u64,
     ) -> ConversationFuture<'a, RevisionHold> {
-        Box::pin(async { Err(ConversationError::Metadata) })
+        let error = (self.0)();
+        Box::pin(async move { Err(error) })
+    }
+    fn principal_conversations(
+        &self,
+        _: PrincipalId,
+        _: CredentialId,
+        _: usize,
+    ) -> ConversationFuture<'_, Vec<(ConversationId, u64)>> {
+        let error = (self.0)();
+        Box::pin(async move { Err(error) })
     }
 }
 
@@ -222,16 +236,39 @@ fn make_scope(registration_id: Uuid, conversation: &ConversationId, inc: &str) -
 }
 
 #[tokio::test]
-async fn per_registration_grants_failure_is_isolated_and_backed_off() {
+async fn grants_capacity_failure_is_isolated_and_metadata_failure_is_fatal() {
     let clock = Arc::new(AdjustableClock(AtomicU64::new(10_000)));
-    let (_root, runtime, _store, conversations, registration_id) =
+    let (_root, runtime, _store, conversations, _registration_id) =
         setup_runtime_with_webhook(clock.clone()).await;
     let http = Arc::new(CountingRefusingHttp {
         prepare_calls: AtomicUsize::new(0),
         failure: PrepareFailure::Unavailable,
     });
-    let dependencies = DeliveryDependencies {
-        grants: Arc::new(FailingGrants),
+    let capacity_dependencies = DeliveryDependencies {
+        grants: Arc::new(FailingGrants(|| ConversationError::Capacity)),
+        conversations: conversations.clone(),
+        source: Arc::new(UnavailableSource),
+        policy: Arc::new(CedarConversationAccessPolicy::new().unwrap()),
+        capacity: Arc::new(Semaphore::new(4)),
+        gateway: Resource::new(
+            OrganizationId::new("org").unwrap(),
+            ResourceId::new("gateway").unwrap(),
+        ),
+        http: http.clone(),
+    };
+
+    runtime
+        .delivery_cycle(&capacity_dependencies, QueueInitiator::Live)
+        .await
+        .expect("capacity refusal must not kill the runtime");
+    assert!(runtime.accepting_delivery());
+    assert_eq!(
+        runtime.status().last_refusal,
+        Some(WebhookRefusal::SourceUnavailable)
+    );
+
+    let metadata_dependencies = DeliveryDependencies {
+        grants: Arc::new(FailingGrants(|| ConversationError::Metadata)),
         conversations,
         source: Arc::new(UnavailableSource),
         policy: Arc::new(CedarConversationAccessPolicy::new().unwrap()),
@@ -242,23 +279,12 @@ async fn per_registration_grants_failure_is_isolated_and_backed_off() {
         ),
         http,
     };
-
-    runtime
-        .delivery_cycle(&dependencies, QueueInitiator::Live)
-        .await
-        .expect("per-registration failure must not kill the runtime");
-    assert!(runtime.accepting_delivery());
-    assert!(runtime.registration_backed_off(registration_id, 10_000));
-    assert!(runtime.registration_backed_off(registration_id, 10_999));
-    assert!(!runtime.registration_backed_off(registration_id, 11_000));
-
-    clock.0.store(11_000, Ordering::SeqCst);
-    runtime
-        .delivery_cycle(&dependencies, QueueInitiator::Live)
-        .await
-        .expect("second failure backs off exponentially");
-    assert!(runtime.registration_backed_off(registration_id, 12_999));
-    assert!(!runtime.registration_backed_off(registration_id, 13_000));
+    assert!(matches!(
+        runtime
+            .delivery_cycle(&metadata_dependencies, QueueInitiator::Live)
+            .await,
+        Err(CycleFailure::Fatal)
+    ));
     runtime.shutdown().await.unwrap();
 }
 
@@ -324,7 +350,7 @@ async fn reset_required_checkpoint_skips_http_prepare() {
         failure: PrepareFailure::Destination,
     });
     let dependencies = DeliveryDependencies {
-        grants: Arc::new(FailingGrants),
+        grants: Arc::new(FailingGrants(|| ConversationError::Metadata)),
         conversations,
         source: Arc::new(UnavailableSource),
         policy: Arc::new(CedarConversationAccessPolicy::new().unwrap()),
@@ -345,7 +371,7 @@ async fn reset_required_checkpoint_skips_http_prepare() {
 }
 
 #[tokio::test]
-async fn prepare_failure_applies_exponential_backoff_and_prevents_retry_storm() {
+async fn prepare_failure_records_refusal_and_registration_backoff_prevents_retry_storm() {
     let clock = Arc::new(AdjustableClock(AtomicU64::new(10_000)));
     let (_root, runtime, store, conversations, registration_id) =
         setup_runtime_with_webhook(clock.clone()).await;
@@ -382,7 +408,7 @@ async fn prepare_failure_applies_exponential_backoff_and_prevents_retry_storm() 
         failure: PrepareFailure::Destination,
     });
     let dependencies = DeliveryDependencies {
-        grants: Arc::new(FailingGrants),
+        grants: Arc::new(FailingGrants(|| ConversationError::Metadata)),
         conversations,
         source: Arc::new(UnavailableSource),
         policy: Arc::new(CedarConversationAccessPolicy::new().unwrap()),
@@ -406,7 +432,16 @@ async fn prepare_failure_applies_exponential_backoff_and_prevents_retry_storm() 
         .await
         .expect("prepare refusal returns Ok");
     assert_eq!(http.prepare_calls.load(Ordering::SeqCst), 1);
-    assert!(runtime.registration_backed_off(registration_id, 10_500));
+    assert_eq!(
+        runtime.status().last_refusal,
+        Some(WebhookRefusal::DestinationRefused)
+    );
+    assert!(!runtime.registration_backed_off(registration_id, 10_500));
+
+    runtime.record_registration_failure(registration_id);
+    assert!(runtime.registration_backed_off(registration_id, 10_000));
+    assert!(runtime.registration_backed_off(registration_id, 10_999));
+    assert!(!runtime.registration_backed_off(registration_id, 11_000));
 
     runtime
         .delivery_cycle(&dependencies, QueueInitiator::Live)
@@ -417,5 +452,13 @@ async fn prepare_failure_applies_exponential_backoff_and_prevents_retry_storm() 
         1,
         "backed-off registration must not storm http.prepare"
     );
+
+    clock.0.store(11_000, Ordering::SeqCst);
+    runtime.record_registration_failure(registration_id);
+    assert!(runtime.registration_backed_off(registration_id, 12_999));
+    assert!(!runtime.registration_backed_off(registration_id, 13_000));
+
+    runtime.clear_registration_backoff(registration_id);
+    assert!(!runtime.registration_backed_off(registration_id, 12_000));
     runtime.shutdown().await.unwrap();
 }
