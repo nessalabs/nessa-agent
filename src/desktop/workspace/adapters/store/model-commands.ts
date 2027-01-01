@@ -250,7 +250,7 @@ export function applyStagedModel(
       },
       explain: explainFailure,
     })
-    if (result.state === "let-go") {
+    if (result.state === "let-go" || !held()) {
       if (entry(getState().workspace.modelChoices, sessionId) === choice)
         dispatch(
           workspaceActions.modelChoiceCleared({

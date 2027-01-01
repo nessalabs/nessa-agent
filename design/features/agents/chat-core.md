@@ -33,7 +33,7 @@ Tracking issue: `#3497`.
 | Fact | Owner |
 | --- | --- |
 | The model a chat runs on | The gateway |
-| What a message needs before it goes: nothing, a change, or to stop | `planModelChange` in `src/chat-core/model/model-change.ts` |
+| What a message needs before it goes: nothing, a change, to wait, or to stop | `planModelChange` and `mayChangeModel` in `src/chat-core/model/model-change.ts` |
 | The order of a change, and when it is let go | `makeModelChange` in `src/chat-core/application/make-model-change.ts` |
 | Which call changes the model, and what its answer means | `askForModel` in `src/chat-core/adapters/ask-for-model.ts` |
 | The staged pick, the change on its way and the messages that wait | Each app's store |
@@ -48,8 +48,8 @@ Tracking issue: `#3497`.
 
 ## Requirements
 
-- **CHATCORE-001**: One function says what a message needs before it goes. A message whose model is the chat's goes as it is. One that carries the person's pick asks for the change first. One that was written for another model, or whose chat's model is not known, or that meets a change already on its way, does not go. A change whose outcome is unknown is asked for again with the same request.
-  Required scenarios: every-case-has-one-answer, same-request-again
+- **CHATCORE-001**: One function says what a message needs before it goes. A message written for the model the chat is on goes as it is. One that carries the person's pick asks for the change first, unless another change is on its way. One without a pick does not go when the chat is on another model or its model is not known. Nothing goes while a change that was made still has to be read. A change whose outcome is unknown is asked for again with the same request. While a turn runs, a message that may need a change waits for it to end.
+  Required scenarios: every-case-has-one-answer, same-request-again, waits-for-a-running-turn
 - **CHATCORE-002**: A message goes on a new model only after the gateway confirmed that model for that request and the chat was read again. When the message or the change is replaced during either wait, nothing more is done for it.
   Required scenarios: confirmed-then-read-then-sent, other-answer-is-not-taken, let-go-while-asking, let-go-while-reading, refused-unknown-and-waiting
 - **CHATCORE-003**: The core imports neither app, no screen and no store, so either app can use it alone.

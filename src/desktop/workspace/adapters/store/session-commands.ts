@@ -9,7 +9,6 @@ import {
   modelChanging,
   retryModelRefresh,
   selectionForMessage,
-  modelUnsettled,
 } from "./model-commands"
 import {
   atWork,
@@ -27,7 +26,7 @@ import {
   type WorkspaceDependencies,
 } from "../../application/ports"
 import type { WorkspaceFailureReason } from "../../model/failure"
-import { sameSelection } from "../../../../chat-core"
+import { mayChangeModel } from "../../../../chat-core"
 import type { ModelRef } from "../../model/workspace-index"
 import type { TranscriptQuestion } from "../../model/transcript"
 import type { ArtifactAsk } from "../../model/artifacts"
@@ -746,13 +745,15 @@ function deliverOnStagedModel(
     if (teamChat(state, sessionId))
       return dispatch(deliver(sessionId, message, model, initiator))
     const ahead = queuedEntry(state, sessionId)
-    const current = viewSelection(state, sessionId)
+    const choice = entry(state.modelChoices, sessionId)
     const changing =
       message.selection &&
-      (message.attempt ||
-        modelUnsettled(state, sessionId) ||
-        !current ||
-        !sameSelection(current, message.selection))
+      mayChangeModel({
+        wanted: message.selection,
+        attempt: message.attempt,
+        current: viewSelection(state, sessionId),
+        unknown: choice?.state === "unknown" ? choice : undefined,
+      })
     if ((ahead && ahead !== message) || (changing && turnBusy(state, sessionId))) {
       dispatch(
         workspaceActions.messageWaiting({

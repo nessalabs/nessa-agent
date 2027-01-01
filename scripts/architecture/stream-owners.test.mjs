@@ -33,6 +33,20 @@ test("a second conversation client in the window is refused", () => {
   assert.match(violations[0], /gateway-source\.ts already owns/)
 })
 
+test("only the chat core asks for a change of model, for both apps", () => {
+  const call = "await connected.chat.setModel(params, { requestId })"
+  for (const path of [
+    "src/desktop/workspace/adapters/gateway/gateway-source.ts",
+    "src/conversation/adapters/gateway/effects.ts",
+  ])
+    for (const text of [call, "chat().setAgent(params, options)"])
+      assert.equal(streamOwnerViolations(path, text).length, 1, `${path}: ${text}`)
+  assert.deepEqual(
+    streamOwnerViolations("src/chat-core/adapters/ask-for-model.ts", call),
+    [],
+  )
+})
+
 test("each way of opening a conversation is caught on its own", () => {
   for (const line of [
     "connected.sessions.followView(id, { signal })",

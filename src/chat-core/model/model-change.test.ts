@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
 import {
+  mayChangeModel,
   planModelChange,
   sameSelection,
   type ModelAttempt,
@@ -69,6 +70,23 @@ it("[CHATCORE-001|test|every-case-has-one-answer] sends on the chat's own model,
   })
   expect(cases).toHaveLength(384)
   expect(wrong).toEqual([])
+})
+
+it("[CHATCORE-001|test|waits-for-a-running-turn] lets a message go while a turn runs only when it is sure to need no change", () => {
+  const needs = {
+    wanted: sonnet,
+    attempt: undefined,
+    current: sonnet,
+    unknown: undefined,
+  }
+  expect(mayChangeModel(needs)).toBe(false)
+  for (const given of [
+    { current: undefined },
+    { current: opus },
+    { attempt: mine },
+    { unknown: { selection: opus, attempt: earlier } },
+  ])
+    expect(mayChangeModel({ ...needs, ...given })).toBe(true)
 })
 
 it("[CHATCORE-001|test|same-request-again] asks again with the same request while an outcome is unknown, and with a new one for another model", () => {

@@ -38,6 +38,15 @@ export interface ModelNeeds {
   readonly changing: boolean
 }
 
+export function mayChangeModel({
+  wanted,
+  attempt,
+  current,
+  unknown,
+}: Pick<ModelNeeds, "wanted" | "attempt" | "current" | "unknown">): boolean {
+  return !!attempt || !!unknown || !current || !sameSelection(current, wanted)
+}
+
 export type ModelPlan =
   | { readonly step: "send"; readonly settlesPick: boolean }
   | { readonly step: "ask"; readonly attempt: ModelAttempt }
@@ -52,14 +61,13 @@ export function planModelChange(
 ): ModelPlan {
   const { wanted, intent, attempt, current, unread, unknown, changing } = needs
   if (unread) return { step: "stop", why: "unread" }
-  const isCurrent = current !== undefined && sameSelection(current, wanted)
   if (intent !== "pick" && intent !== "retry") {
     if (!current) return { step: "stop", why: "unread" }
-    return isCurrent
+    return sameSelection(current, wanted)
       ? { step: "send", settlesPick: false }
       : { step: "stop", why: "selection-changed" }
   }
-  if (isCurrent && !attempt && !unknown) return { step: "send", settlesPick: true }
+  if (!mayChangeModel(needs)) return { step: "send", settlesPick: true }
   if (changing) return { step: "stop", why: "changing" }
   if (attempt) return { step: "ask", attempt }
   if (unknown && sameSelection(unknown.selection, wanted))

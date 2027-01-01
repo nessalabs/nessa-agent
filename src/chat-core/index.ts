@@ -1,4 +1,5 @@
 export {
+  mayChangeModel,
   planModelChange,
   sameSelection,
   type ModelAttempt,
