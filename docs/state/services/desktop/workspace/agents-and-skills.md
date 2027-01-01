@@ -18,7 +18,7 @@ sources:
   - src/desktop/settings/definitions/ui/definitions-tab.tsx
   - src/desktop/settings/definitions/ui/one-page.tsx
   - src/desktop/settings/definitions/ui/found-dialog.tsx
-sourceRevision: "6f72a805d4bc1f45a2f01c2227402cd8ec927b8a"
+sourceRevision: "6cfa93223f2f655379b98c0ae7da1e01f16d259b"
 diagramLinks: {}
 ---
 # Change an agent or a skill in Settings
