@@ -1278,6 +1278,20 @@ export const screens = [
     })),
   ),
   {
+    name: "panel-open-cards-many-list",
+    page: "/tray-preview.html?quiet&open=many",
+    ready: "[data-pill]",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.locator("[data-pill]").last().click()
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      "src/panel/fixture/open-cards-preview.tsx",
+      "src/conversation/ui/open-cards.",
+    ],
+  },
+  {
     name: "panel-ask-three-linux",
     page: "/tray-preview.html?question=three&layout",
     ready: ".question-dock",

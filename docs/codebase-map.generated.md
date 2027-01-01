@@ -263,7 +263,7 @@ hand-edit this file in feature PRs; architectural prose remains in
 | `src/clock` | 5 |
 | `src/composition` | 17 |
 | `src/contrast` | 1 |
-| `src/conversation` | 347 |
+| `src/conversation` | 345 |
 | `src/desktop` | 2802 |
 | `src/diagnostics` | 6 |
 | `src/dictation` | 26 |

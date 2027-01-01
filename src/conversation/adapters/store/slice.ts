@@ -10,7 +10,6 @@ import {
   executionTargets,
   executionTargetConversation,
   permissionTargetConversation,
-  permissionTargets,
   questionTargetConversation,
   captureQuestionChoices,
   type PreparedSubmission,
@@ -100,7 +99,6 @@ import { keepsWorking } from "../../application/queries/keeps-working"
 import { refusedPick } from "../../model/held-access"
 import { addWordsToDraft } from "../../application/usecases/set-draft"
 import type { AskedDecision } from "../../model/message-answer"
-import { sendEffect } from "../../model/send-effect"
 import { applyView } from "../../application/usecases/apply-view"
 import { controlFailureMessage } from "../../application/usecases/control-failure"
 import { boundSentPreviews } from "../../application/usecases/release-uploads"
@@ -144,7 +142,6 @@ export type SendDraftArg = {
   retryTurnId?: string
   steering?: boolean
   besideDraft?: boolean
-  leavesAsks?: boolean
   neverWaits?: boolean
   executionId?: string
   refused?: () => void
@@ -182,18 +179,6 @@ async function giveQuestionAnswer(
     return true
   } catch (error) {
     if (error instanceof ControlFailedError && error.outcome === "settled") return false
-    throw error
-  }
-}
-
-async function turnedDown(
-  effects: ConversationEffects,
-  answer: PermissionAnswer,
-): Promise<void> {
-  try {
-    await givePermissionAnswer(effects, answer)
-  } catch (error) {
-    if (error instanceof ControlFailedError && error.outcome === "applied") return
     throw error
   }
 }
@@ -537,15 +522,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     const images = storedImages(content)
     const files = messageFiles(content)
     const serverId = conv.serverConversationId ?? crypto.randomUUID()
-    const effect = sendEffect(conv.remote, input)
-    const targets = permissionTargets({
-      sessionId: serverId,
-      permissions: effect.turnDown.map(({ ask }) => ({ ...ask })),
-    })
-    const turnDown = effect.turnDown.flatMap(({ optionId }, index) => {
-      const target = targets[index]
-      return target ? [{ target, optionId }] : []
-    })
+    const isSteering = input.steering === true && input.press === undefined
     const executionId = input.executionId ?? crypto.randomUUID()
     const actionId = crypto.randomUUID()
     const model = modelForSend(conv, input)
@@ -555,15 +532,13 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
         sessionId: serverId,
         turnId: executionId,
         requestId: actionId,
-        mode: effect.steering && !model ? "steering" : "queued",
+        mode: isSteering && !model ? "steering" : "queued",
         text,
         attachments: images,
         files,
         ...(input.answersAsk === undefined ? {} : { ifAskId: input.answersAsk }),
         ...(input.press === undefined ? {} : { press: input.press }),
-        ...(input.screen === undefined || effect.steering
-          ? {}
-          : { screen: input.screen }),
+        ...(input.screen === undefined || isSteering ? {} : { screen: input.screen }),
         ...expecting(model),
       })
     } catch (error) {
@@ -597,7 +572,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     let turn: ControlTurn | undefined
     try {
       extra.controlTurns.stop(id)
-      if (turnDown.length > 0 || extra.controlTurns.busy(id)) {
+      if (extra.controlTurns.busy(id)) {
         turn = await extra.controlTurns.takeNext(id)
         dispatch(controlStarted(id))
       }
@@ -605,7 +580,6 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
       if (created.sessionId !== serverId)
         throw new Error("Gateway returned a different conversation identity.")
       dispatch(conversationReady(id))
-      for (const answer of turnDown) await turnedDown(extra.conversation, answer)
       admissionAttempted = true
       await admit(operation, id, { dispatch, extra })
     } catch (error) {
@@ -628,7 +602,6 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
           diagnostic: diagnosed(error),
         }),
       )
-      if (turnDown.length > 0) await dispatch(refollowConversation(id))
       if (commandFailure(error) === "question-changed")
         return rejectWithValue({ kind: "question-changed" })
       throw error

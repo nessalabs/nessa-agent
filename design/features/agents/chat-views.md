@@ -97,7 +97,9 @@ Sources:
   Tier: merge
 - **CHATVIEW-029** [test]: While the panel's chat has a card that waits for the person and is out of view, one pill above the message box stands for it: a rung timer first, then the timer that ends next, then the rest in the chat's order. The others, and messages that wait to be sent, are behind one "+N" beside it. With no such card, waiting messages have the pill. An agent's page gets none, since only one page is live at a time. A card the person already answered gets none, also when the agent leaves it open. Pressing a pill opens the card itself above the message box, where it works as in the chat; Escape, a press elsewhere, or the card coming into view closes it. Once answered it leaves after a moment, and a cancelled timer after six seconds, so Undo is at hand; in the chat Undo stays longer. A pill stays as it is while its card is only partly in view.
   Required scenarios: what-waits, most-urgent-first, no-flicker, not-measured-yet, only-out-of-view, opens-the-card, the-rest-behind-one-pill, closes, settled-card-leaves, waiting-messages
-- **CHATVIEW-030**: From the panel against a real gateway, a person sends a message from the card above the message box after its place in the chat has scrolled away, and the agent hears that button's answer.
+- **CHATVIEW-046** [test]: The pill of a card, and its row behind "+N", have a cross that hides it (Saurav, 2027-01-01: "there's no way for me to cross them or cancel them if I don't want them"). Only the pill goes: the card stays open in the chat, and the agent hears nothing. It stays hidden after Nessa is opened again, and comes back when the agent changes the card or its timer rings. Messages that wait to be sent have no cross, since each is taken back in their own list.
+  Required scenarios: only-the-pill-goes, one-of-the-rest, back-when-it-changes, stays-hidden
+- **CHATVIEW-030**: From the panel against a real gateway, a person sends a message from the card above the message box after its place in the chat has scrolled away, and the agent hears that button's answer. The pill of a second message goes with its cross, and that message stays open in the chat.
   Required scenarios: act-on-a-card-out-of-view
   Tier: merge
 - **CHATVIEW-031** [test]: An agent shows one number that answers the person as a card: the number, what it is, and when it holds and where it comes from when the agent says so. It has no buttons and waits for nobody, and the agent can change it.
@@ -158,8 +160,8 @@ request that builds it.
 - A press was first planned as its own command. It is a message with one more
   field instead: the chat's queue already owns order, retries and receipts, so
   a second command would have been a second owner of all three.
-- A press looked like typing to the panel, so it turned down a waiting
-  permission. A press now never answers or interrupts anything else.
+- A press looked like typing to the panel, which then turned down a waiting
+  permission for any message. A press never answers or interrupts anything else.
 - An away chat tells a card in words when it is new or changed. The far view
   carries at most eight changed cards, so an old one that was left out may be
   told once more. That is accepted.

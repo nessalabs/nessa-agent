@@ -8,6 +8,8 @@ const without = (spec, action) =>
   replaceOnce(spec, `\n${action} ==\n  /\\ `, `\n${action} ==\n  /\\ FALSE /\\ `)
 const fewer = (flag) => (spec) =>
   without(without(without(off(flag)(spec), "Hide"), "DeliverRefused"), "Expire(r)")
+const wordsDropped = (spec) =>
+  without(without(off("WordsComeBack")(spec), "Hide"), "Expire(r)")
 const frontOnly = (flag) => (spec) => without(fewer(flag)(spec), "Choices")
 const witness = (rule) => (spec) =>
   replaceOnce(spec, "\nWitness == TRUE", `\nWitness == ${rule}`)
@@ -27,21 +29,9 @@ export const probes = [
   },
   {
     document,
-    name: "Words are sent before the questions are turned down",
-    expectedRules: ["WordsAfterAnswers"],
-    mutate: fewer("AnswersBeforeWords"),
-  },
-  {
-    document,
-    name: "One way of sending does not turn the waiting questions down",
-    expectedRules: ["WordsAfterAnswers"],
-    mutate: fewer("EveryRouteTurnsDown"),
-  },
-  {
-    document,
-    name: "Words leave loaded questions waiting until the first was drawn long enough",
-    expectedRules: ["WordsAfterAnswers"],
-    mutate: fewer("LoadedNotSettled"),
+    name: "Words close the questions that wait",
+    expectedRules: ["QuestionsKeepWaiting"],
+    mutate: fewer("WordsLeaveQuestions"),
   },
   {
     document,
@@ -57,9 +47,9 @@ export const probes = [
   },
   {
     document,
-    name: "Words are dropped when a question could not be turned down",
+    name: "Words are dropped when they could not be sent",
     expectedRules: ["WordsKept"],
-    mutate: fewer("WordsComeBack"),
+    mutate: wordsDropped,
   },
   {
     document,
@@ -75,8 +65,8 @@ export const probes = [
   },
   {
     document,
-    name: "Witness: the words are sent after a question was turned down",
+    name: "Witness: the words are sent while a question waits",
     expectedRules: ["Witness"],
-    mutate: witness('~(words = "sent" /\\ \\E r \\in shown : phase[r] = "closed")'),
+    mutate: witness('~(words = "sent" /\\ \\E r \\in shown : phase[r] = "waiting")'),
   },
 ]
