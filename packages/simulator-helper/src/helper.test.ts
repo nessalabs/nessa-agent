@@ -975,7 +975,7 @@ const duo = "READY 1:1398x2034 3:2007x2853"
 
 function handed({
   says = [duo],
-  answer = "OK",
+  answer: first = "OK",
   screen = { width: 1_398, height: 2_034 },
 }: {
   says?: readonly string[]
@@ -983,6 +983,7 @@ function handed({
   screen?: { width: number; height: number }
 } = {}) {
   const shown = { screen, isOff: true }
+  let answer = first
   const bySim: object[] = []
   const programs: { said: string[]; told: Parameters<Begin>[0]; isEnded: boolean }[] = []
   const begin: Begin = (told) => {
@@ -1016,7 +1017,15 @@ function handed({
     },
   }
   const hands = new Hands(serveSim, own)
-  return { hands, shown, bySim, programs, late: () => late(), serveSim }
+  return {
+    hands,
+    shown,
+    bySim,
+    programs,
+    late: () => late(),
+    serveSim,
+    answer: (to: string) => (answer = to),
+  }
 }
 const touch = (type: string, x = 0.5, y = 0.25, edge?: number) => ({ type, x, y, edge })
 
@@ -1131,11 +1140,26 @@ it("[SIM-023|test|goes-on] holds on its own keyboard what serve-sim held, and sa
 })
 
 it("[SIM-023|test|ready] is not ready any more once the phone refused a step of it", async () => {
-  const { hands } = handed({ answer: "ERROR this iOS took no keyboard" })
+  const { hands, programs } = handed({ answer: "ERROR this iOS took no keyboard" })
   await hands.ready(true)
   const key = hands.send(keyKind, { type: "down", usage: 4 })
   await expect(key).rejects.toMatchObject({ why: "touchOff" })
   await expect(hands.ready(true)).rejects.toMatchObject({ why: "touchOff" })
+  expect(programs[0]?.isEnded).toBe(true)
+})
+
+it("[SIM-023|test|goes-on] ends the program that refused a lift, so nothing stays down", async () => {
+  const { hands, programs, answer } = handed()
+  await hands.send(touchKind, touch("begin"))
+  answer("ERROR not taken")
+  await expect(hands.send(touchKind, touch("end"))).rejects.toMatchObject({
+    why: "touchOff",
+  })
+  expect(programs[0]?.isEnded).toBe(true)
+  await hands.send(touchKind, touch("end"))
+  answer("OK")
+  await hands.send(touchKind, touch("begin"))
+  expect(programs.map(({ said }) => said.length)).toEqual([2, 1])
 })
 
 it("[SIM-023|test|goes-on] holds no key that was let go or lost, and knows what went with a program", async () => {

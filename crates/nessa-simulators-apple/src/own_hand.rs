@@ -13,12 +13,17 @@ use crate::Xcrun;
 
 const SOURCE: &str = include_str!("hand.m");
 const BUILD_TIME: Duration = Duration::from_secs(30);
+const ARCHITECTURE: &str = if cfg!(target_arch = "aarch64") {
+    "arm64"
+} else {
+    "x86_64"
+};
 const HOW: [&str; 9] = [
     "--sdk",
     "iphonesimulator",
     "clang",
     "-arch",
-    "arm64",
+    ARCHITECTURE,
     "-mios-simulator-version-min=15.0",
     "-fobjc-arc",
     "-framework",

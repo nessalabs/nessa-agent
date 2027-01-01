@@ -152,15 +152,17 @@ export class OwnHand {
           if (isOver) return
           const error = line.startsWith("ERROR ") ? off(line.slice(6)) : undefined
           if (session) {
-            this.#refused = error ?? this.#refused
-            return session.answered(error)
+            session.answered(error)
+            if (!error) return
+            this.#refused = error
+            program.end()
+            return over(letGo)
           }
           const displays = line.startsWith("READY") ? displaysIn(line) : []
           if (displays.length === 0) {
             program.end()
             return over(error?.message ?? "the phone took no touch screen")
           }
-          this.#refused = undefined
           session = new Session(program, displays, this.lit)
           resolve(session)
         },
