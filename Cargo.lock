@@ -7375,6 +7375,7 @@ dependencies = [
  "nessa-docs-core",
  "nessa-enterprise",
  "nessa-eval-control",
+ "nessa-folder-reader",
  "nessa-gateway",
  "nessa-gateway-apis",
  "nessa-gateway-chat-work",

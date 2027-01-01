@@ -5,6 +5,17 @@ use std::path::Path;
 
 pub const MOST_NAMES: usize = 20_000;
 const PASSED_OVER: [&str; 5] = ["node_modules", "target", "vendor", "dist", "build"];
+const NESSAS_SECRETS: &str = "auth/secrets.sqlite3";
+const NESSAS_CHATS: &str = "conversations";
+
+pub fn is_among_nessas_own(folder: &Path, path: &str) -> bool {
+    let mut above = Path::new(path).ancestors().skip(1);
+    above.any(|at| is_nessas_own(&folder.join(at)))
+}
+
+fn is_nessas_own(folder: &Path) -> bool {
+    folder.join(NESSAS_SECRETS).is_file() && folder.join(NESSAS_CHATS).is_dir()
+}
 
 pub fn files(folder: &Path, deep: usize, wanted: impl Fn(&str) -> bool) -> (Vec<String>, bool) {
     let mut left = Some(MOST_NAMES);
@@ -13,7 +24,11 @@ pub fn files(folder: &Path, deep: usize, wanted: impl Fn(&str) -> bool) -> (Vec<
     for _ in 0..=deep {
         let mut below = Vec::new();
         for at in level {
-            for (name, is_folder) in names(&folder.join(&at), &mut left) {
+            let here = folder.join(&at);
+            if is_nessas_own(&here) {
+                continue;
+            }
+            for (name, is_folder) in names(&here, &mut left) {
                 if !is_folder {
                     if wanted(&name) {
                         found.push(format!("{at}{name}"));
