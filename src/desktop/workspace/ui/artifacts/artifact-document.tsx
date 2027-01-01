@@ -285,7 +285,7 @@ export function ArtifactDocument({
     ),
   )
   const writtenBy = useWorkspaceSelector((state) =>
-    outlineWriter(madeIn ? selectSession(state, madeIn) : undefined, heldVersion),
+    outlineWriter(madeIn ? selectSession(state, madeIn) : undefined, version),
   )
   const chatTitle = useWorkspaceSelector(
     (state) => (madeIn ? selectSession(state, madeIn) : undefined)?.title,

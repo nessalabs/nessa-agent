@@ -145,6 +145,7 @@ async function shown({
   isAway = false,
   live = true,
   isRunning = false,
+  isNewerHeldBack = false,
 }: {
   draft?: DraftState
   mode?: ArtifactChoices["mode"]
@@ -152,6 +153,7 @@ async function shown({
   isAway?: boolean
   live?: boolean
   isRunning?: boolean
+  isNewerHeldBack?: boolean
 } = {}) {
   const gateway = {
     listener: undefined as DocSessionListener | undefined,
@@ -279,9 +281,13 @@ async function shown({
       <Provider store={store}>
         <ToastsProvider toasts={toasts}>
           <HeldFilesProvider
-            read={async (_, { digest }) =>
-              new Blob([digest === file.digest ? words : (artifacts.text("notes") ?? "")])
-            }
+            read={async (_, { digest }) => {
+              if (isNewerHeldBack && digest !== file.digest)
+                return new Promise<Blob>(() => {})
+              return new Blob([
+                digest === file.digest ? words : (artifacts.text("notes") ?? ""),
+              ])
+            }}
             save={async (bytes) => {
               kept.push(await bytes.text())
               return "saved"
@@ -963,4 +969,16 @@ it("[OUTLINE-003|test|turn-running] names the agent whose turn wrote the newest 
   const { editor, joins } = await shown({ isRunning: true })
   await joins()
   expect(editor()?.writer).toBe("Claude")
+})
+
+it("[OUTLINE-003|test|newer-version-still-loading] stops naming the agent when a person's version arrives, before its text does", async () => {
+  const { editor, joins, artifacts } = await shown({
+    isRunning: true,
+    isNewerHeldBack: true,
+  })
+  await joins()
+  expect(editor()?.writer).toBe("Claude")
+  await act(async () => void artifacts.publish(key, "# Mine\n", "person"))
+  expect(editor()?.editor).toBe("live")
+  expect(editor()?.writer).toBeUndefined()
 })

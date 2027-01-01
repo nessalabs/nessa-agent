@@ -66,9 +66,9 @@ stateDiagram-v2
 - **OUTLINE-001**: Every agent is told, in Nessa's own instructions at launch, to publish a document with several sections as its title and headings first, and to fill the sections in from top to bottom with `edit_artifact`. How to do it is said once, in `publish_file`'s description.
   Required scenarios: agent-told-to-start-with-headings
 - **OUTLINE-002**: While the agent works, an open document shows its empty sections faint and the first of them under the agent's name. A section turns plain as its text arrives, without opening the document again. When the turn ends, a section that was never written is a plain heading, and the document's text is exactly what was written.
-  Required scenarios: filled-in-while-open
+  Required scenarios: filled-in-while-open, filled-in-while-open-in-webkit
 - **OUTLINE-003**: The agent is named only while the turn that wrote the newest version runs. A document from an earlier turn, or one whose newest version is a person's, shows plain headings whatever the chat is doing.
-  Required scenarios: every-case, turn-running, no-turn-running
+  Required scenarios: every-case, turn-running, no-turn-running, newer-version-still-loading
 
 ## Decisions
 
@@ -103,7 +103,7 @@ waiting for a person to approve the outline before the agent goes on.
 - `verification/eval/desktop/stories/document-outline-agent-told.ts` with mock
   Claude, which repeats the instructions it was given.
 - `verification/eval/desktop/stories/document-outline-filled-in.ts` with mock
-  Codex and a Chromium window on a real gateway.
+  Codex and a Chromium window on a real gateway, and its `-webkit` copy.
 - `src/desktop/workspace/model/outline-writer.test.ts` goes through every case.
 - nessa_ui's `unwritten.test.ts` goes through every document of up to six blocks.
 - `spec_outline_001_agent_told_to_start_with_headings` in
