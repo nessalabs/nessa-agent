@@ -193,24 +193,22 @@ it("spec_defspage_006_leaving_with_changes_asks_first", async () => {
   expect(document.querySelector("textarea")).toBeNull()
 })
 
-it("spec_defspage_007_adding_all_adds_skills_first_and_leaves_what_can_not_be_added", async () => {
+it("spec_defspage_007_an_agent_brings_its_skills_first_and_what_can_not_be_added_stays", async () => {
   const added: string[] = []
   const real = definitionsFixture("some")
   await open("some", {
     ...real,
     add: (item, note) => (added.push(item.id), real.add(item, note)),
   })
-  await press("4 more on this computer")
+  await press("2 agents on this computer")
   expect(button("Add Test writer").hasAttribute("disabled")).toBe(true)
   expect(shows("“description” in old-notes.md is missing.")).toBe(true)
-  await press("Add all 3")
-  expect(added).toEqual([
-    "claude/skill/check-contrast",
-    "shared/skill/read-crash-logs",
-    "claude/agent/design-critic.md",
-  ])
-  expect(shows("On this computer")).toBe(true)
-  await press("Done")
+  await press("What changes")
+  expect(shows("Check contrast")).toBe(true)
+  await press("Add Design critic")
+  expect(added).toEqual(["claude/skill/check-contrast", "claude/agent/design-critic.md"])
+  expect(shows("Agents on this computer")).toBe(true)
+  await press("Agents and skills")
   expect(document.querySelector("[data-definition='agent/design-critic']")).not.toBeNull()
 })
 
@@ -219,14 +217,29 @@ it("spec_defspage_007_one_that_fails_says_why_and_the_others_go_on", async () =>
   await open("some", {
     ...real,
     add: async (item, note) =>
-      item.kind === "skill" && item.ready.latest > 0
+      item.ready.name === "check-contrast"
         ? { ok: false, why: "definition_changed" }
         : real.add(item, note),
   })
-  await press("4 more on this computer")
-  await press("Add all 3")
+  await press("2 skills on this computer")
+  await press("Add all 2")
   expect(shows("It changed in the meantime. Try again.")).toBe(true)
-  expect(document.querySelector("[data-definition='agent/design-critic']")).not.toBeNull()
+  const left = [...document.querySelectorAll<HTMLElement>("[data-found]")]
+  expect(left.map((row) => row.dataset.found)).toEqual(["claude/skill/check-contrast"])
+})
+
+it("spec_defspage_007_skills_and_agents_have_their_own_page_and_a_search_narrows_add_all", async () => {
+  await open("many")
+  await press("38 skills on this computer")
+  expect(document.querySelector("[data-found*='/agent/']")).toBeNull()
+  await type(field("Search skills on this computer"), "found")
+  await press("Add all 35")
+  expect(shows("Nothing matches.")).toBe(true)
+  await type(field("Search skills on this computer"), "")
+  expect(document.querySelectorAll("[data-found]")).toHaveLength(3)
+  await press("Agents and skills")
+  await press("2 agents on this computer")
+  expect(document.querySelector("[data-found*='/skill/']")).toBeNull()
 })
 
 it("spec_defspage_008_giving_a_skill_makes_a_version_that_is_in_use_at_once", async () => {
@@ -402,7 +415,7 @@ it("spec_defspage_003_a_name_in_use_is_not_offered", async () => {
   expect(button("Create").hasAttribute("disabled")).toBe(true)
 })
 
-it("spec_defspage_007_closing_the_window_adds_no_more", async () => {
+it("spec_defspage_007_leaving_the_page_adds_no_more", async () => {
   const real = definitionsFixture("some")
   const added: string[] = []
   let answer = () => {}
@@ -415,13 +428,13 @@ it("spec_defspage_007_closing_the_window_adds_no_more", async () => {
       return real.add(item, note)
     },
   })
-  await press("4 more on this computer")
-  await press("Add all 3")
-  await press("Done")
+  await press("2 skills on this computer")
+  await press("Add all 2")
+  await press("Agents and skills")
   answer()
   await settle()
   expect(added).toEqual(["claude/skill/check-contrast"])
-  button("3 more on this computer")
+  button("1 skill on this computer")
 })
 
 it("spec_defspage_008_a_skill_that_is_put_away_can_be_taken_from_an_agent", async () => {

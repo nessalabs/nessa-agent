@@ -1,5 +1,5 @@
 import type { DefinitionsGetResult } from "@nessa/client/internal"
-import type { Ref } from "../model/definition"
+import type { DefinitionKind, Ref } from "../model/definition"
 import type { Look } from "../model/look"
 import type { Changed, ToSave } from "./ports"
 
@@ -7,6 +7,7 @@ export type OneTab = "text" | "skills" | "versions" | "turns"
 
 export type Place =
   | { readonly at: "list" }
+  | { readonly at: "found"; readonly kind: DefinitionKind }
   | { readonly at: "one"; readonly ref: Ref; readonly tab: OneTab }
   | { readonly at: "new"; readonly ref: Ref; readonly look: Look }
 

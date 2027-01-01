@@ -24,8 +24,19 @@ import {
   useSavedHere,
 } from "./definitions-context"
 import { DefinitionsList } from "./definitions-list"
+import { FoundPage } from "./found-page"
 import { NewPage, OnePage } from "./one-page"
 import "./definitions.css"
+
+const pageOf = (place: Exclude<Place, { at: "list" }>) =>
+  place.at === "found" ? `found:${place.kind}` : `${place.at}:${refKey(place.ref)}`
+
+function openerOf(left: string) {
+  const [at, what] = [left.slice(0, left.indexOf(":")), left.slice(left.indexOf(":") + 1)]
+  return at === "found"
+    ? `[data-more="${what}"]`
+    : `[data-definition="${what}"] .defs-open`
+}
 
 function Here({
   gateway,
@@ -55,7 +66,11 @@ function Here({
   const here = useSavedHere(gateway, all, desk, readAgain)
   const one =
     place.at === "one" ? all.find((each) => sameRef(each, place.ref)) : undefined
-  const isList = place.at === "list" || (place.at === "one" && !one)
+  const found = onComputer.kind === "read" ? onComputer.value : undefined
+  const isList =
+    place.at === "list" ||
+    (place.at === "one" && !one) ||
+    (place.at === "found" && (!found || saved.kind !== "read"))
   useOwnHeader(!isList)
 
   const go = (next: Place) => {
@@ -74,10 +89,8 @@ function Here({
       ?.closest(".settings-scroll")
       ?.scrollTo(0, place.at === "list" ? leftAt.current : 0)
   }, [place])
-  usePageFocus(isList ? "" : `${place.at}:${refKey(place.ref)}`, (left) =>
-    isList
-      ? `[data-definition="${left.slice(left.indexOf(":") + 1)}"] .defs-open`
-      : undefined,
+  usePageFocus(isList ? "" : pageOf(place), (left) =>
+    isList ? openerOf(left) : undefined,
   )
 
   const goes = {
@@ -106,7 +119,7 @@ function Here({
           <DefinitionsList
             asked={asked}
             onAsk={setAsked}
-            onComputer={onComputer.kind === "read" ? onComputer.value : undefined}
+            onComputer={found}
             onLookAgain={lookAgain}
             unread={
               onComputer.kind === "failed" ||
@@ -114,6 +127,16 @@ function Here({
             }
             onOpen={(item, tab) => go({ at: "one", ref: item, tab: tab ?? "text" })}
             onMake={(ref, look) => go({ at: "new", ref, look })}
+            onFound={(kind) => go({ at: "found", kind })}
+          />
+        ) : null}
+        {place.at === "found" && found && saved.kind === "read" ? (
+          <FoundPage
+            key={place.kind}
+            kind={place.kind}
+            found={found}
+            onLookAgain={lookAgain}
+            onList={goes.onList}
           />
         ) : null}
         {place.at === "one" && one ? (
