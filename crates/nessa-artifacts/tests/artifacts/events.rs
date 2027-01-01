@@ -11,8 +11,6 @@ use nessa_data::{params, Dialect, SqlError, SqlStore};
 
 use super::support::{by, fresh, postgres, publish, revise, sqlite};
 
-/// Waits until no older transaction, of any database of the server, holds back
-/// an event that is already committed.
 async fn nothing_held_back(sql: &SqlStore) {
     if sql.dialect() == Dialect::Sqlite {
         return;
