@@ -570,17 +570,17 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
       dispatch(showError({ id, message: detail(error) }))
       return rejectWithValue({ kind: "invalid-submission" })
     }
+    const started = submissionStarted({
+      content,
+      conversationId: id,
+      prepared,
+      model,
+      retryTurnId: input.retryTurnId,
+      besideDraft: input.besideDraft,
+      asked: input.asked,
+    })
     if (model) {
-      dispatch(
-        submissionStarted({
-          content,
-          conversationId: id,
-          prepared,
-          model,
-          retryTurnId: input.retryTurnId,
-          besideDraft: input.besideDraft,
-        }),
-      )
+      dispatch(started)
       const { refused, screen, neverWaits } = input
       await dispatch(sendWaiting({ id, refused, screen, neverWaits })).unwrap()
       return
@@ -592,16 +592,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     }
     const operations = extra.preparedOperations
     operations.set(id, executionId, operation)
-    dispatch(
-      submissionStarted({
-        content,
-        conversationId: id,
-        prepared,
-        retryTurnId: input.retryTurnId,
-        besideDraft: input.besideDraft,
-        asked: input.asked,
-      }),
-    )
+    dispatch(started)
     let admissionAttempted = false
     let turn: ControlTurn | undefined
     try {

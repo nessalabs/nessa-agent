@@ -24,7 +24,7 @@ sources:
   - src/panel/ui/owner-ask.tsx
   - src/panel/ui/use-composer.ts
   - src/panel/ui/app.tsx
-sourceRevision: "ff41ca945b50fe2754b98299b91e492e2b6bf071"
+sourceRevision: "f89d22f92ed0179f398d8085be72b682f3beea62"
 diagramLinks: {}
 ---
 # Answer an agent's question in the panel
