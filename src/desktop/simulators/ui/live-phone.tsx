@@ -10,7 +10,8 @@ import {
 import { useVisibilityPoll } from "../../../clock"
 import { inputOfKey, type PhoneInput } from "../model/phone-inputs"
 import type { Phone } from "../model/phones"
-import { isOn, placeOnFold, sideOf, uprightPart, leafOf } from "../model/fold"
+import { isOn, sideOf, uprightPart } from "../model/fold"
+import { placeOnFold } from "../model/fold-space"
 import {
   spotAt,
   spotIn,
@@ -25,8 +26,10 @@ import type { Thing } from "../model/things"
 import type { AgentUse } from "../model/agent-touch"
 import { AgentArrow } from "./agent-arrow"
 import { PhoneBody, Upright } from "./phone-body"
-import { FoldBody } from "./fold-body"
+import { FoldBody, UponFold } from "./fold-body"
+import { PhoneStarting } from "./waiting-phone"
 import type { SimulatorsHere } from "./simulators-context"
+import { useFoldSpace } from "./use-fold-space"
 import type { Pointing } from "./use-pointing"
 import type { SeenFold } from "./use-seen-fold"
 import type { LivePicture } from "./use-picture"
@@ -57,6 +60,7 @@ export function LivePhone({
   pointing,
   roll,
   fold: { degrees, isAtRest },
+  leafDots,
 }: {
   here: SimulatorsHere
   phone: Phone
@@ -67,9 +71,9 @@ export function LivePhone({
   pointing?: Pointing
   roll: number
   fold: SeenFold
+  leafDots?: number
 }) {
-  const { canvas, faces, state, size } = picture
-  const leaf = useRef<HTMLDivElement>(null)
+  const { canvas, screens, state, size } = picture
   const screen = useRef<HTMLDivElement>(null)
   const isPointing = pointing?.isOn === true
   useEffect(() => {
@@ -83,22 +87,20 @@ export function LivePhone({
   }>()
   const folding = phone.model?.folds ? phone.model : undefined
   const side = folding && size ? sideOf(size, folding) : "outside"
+  const place = useFoldSpace({ model: folding, degrees, roll, dots: leafDots })
   const spotOf = (event: PointerEvent<HTMLDivElement>): Finger | undefined => {
     const box = event.currentTarget.getBoundingClientRect()
     const at = { x: event.clientX, y: event.clientY }
     if (!folding) return spotIn(box, at)
-    const wide = leaf.current?.offsetWidth
-    if (!wide) return undefined
-    const turn = (-roll * Math.PI) / 180
-    const x = (at.x - box.left - box.width / 2) / wide
-    const y = (at.y - box.top - box.height / 2) / wide
-    const upright = {
-      x: x * Math.cos(turn) - y * Math.sin(turn),
-      y: x * Math.sin(turn) + y * Math.cos(turn),
+    const { space, leaf } = place
+    if (space.dots === 0) return undefined
+    const from = {
+      x: at.x - box.left - box.width / 2,
+      y: at.y - box.top - box.height / 2,
     }
-    const place = placeOnFold(upright, degrees, leafOf(folding), side)
-    if (!place || (!down.current && !isOn(place))) return undefined
-    return spotAt(uprightPart(place, roll))
+    const found = placeOnFold(from, space, degrees, leaf, side)
+    if (!found || (!down.current && !isOn(found))) return undefined
+    return spotAt(uprightPart(found, roll))
   }
   const tell = (touch: Touch) => {
     down.current = touch.isLifted ? undefined : touch
@@ -175,9 +177,7 @@ export function LivePhone({
   )
   const first =
     state.is === "opening" && state.failures === 0 ? (
-      <p className="phone-picture-first" role="status">
-        Getting the picture
-      </p>
+      <PhoneStarting words="Getting the picture" />
     ) : null
   const touch = (children: ReactNode) => (
     <div
@@ -211,19 +211,17 @@ export function LivePhone({
           <>
             <canvas ref={canvas} hidden />
             <FoldBody
-              model={folding}
+              place={place}
               degrees={degrees}
-              roll={roll}
               side={side}
               isAtRest={isAtRest}
-              faces={faces}
-              leaf={leaf}
+              screens={screens}
             >
               {marks}
             </FoldBody>
           </>,
         )}
-        {first}
+        {first && <UponFold place={place}>{first}</UponFold>}
       </div>
     )
   return (

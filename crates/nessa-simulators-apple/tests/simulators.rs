@@ -1172,6 +1172,28 @@ async fn spec_sim_019_a_repair_makes_touches_work_again() {
 }
 
 #[tokio::test]
+async fn spec_sim_019_a_repair_with_nothing_to_repair_only_sees_that_the_helper_answers() {
+    let world = world();
+    world.all.repair(new(), id(ON)).await.unwrap();
+    assert_eq!(world.helpers(ON).len(), 1);
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+    world.all.repair(new(), id(ON)).await.unwrap();
+    world.all.act(new(), id(ON), spot()).await.unwrap();
+    assert_eq!(world.helpers(ON).len(), 1);
+}
+
+#[tokio::test]
+async fn spec_sim_019_a_repair_says_so_when_touch_is_switched_off_again_at_once() {
+    let world = world();
+    world.shows(json!({ "shadowed": true }));
+    world.change(|devices| devices["takenAgain"] = json!(true));
+    let taken = world.all.repair(new(), id(ON)).await;
+    assert_eq!(taken, Err(SimulatorError::TouchOff { perhaps_done: true }));
+    let kept = world.audit.repairs.lock().unwrap().clone();
+    assert_eq!(kept.last().unwrap().end, Some(PowerEnd::Done));
+}
+
+#[tokio::test]
 async fn spec_sim_019_a_repair_asked_again_is_done_once() {
     let world = world();
     world.shows(json!({ "shadowed": true }));

@@ -94,7 +94,7 @@ export function PhoneDock({
                 key={id}
                 icon={<DesktopIcon name={icon} />}
                 label={label}
-                aria-pressed={isPosed(folding.degrees, degrees)}
+                aria-pressed={isPosed(folding.goal, degrees)}
                 onClick={() => folding.go(degrees)}
               />
             ))}
@@ -106,7 +106,7 @@ export function PhoneDock({
               min={0}
               max={flat}
               step={1}
-              value={Math.round(folding.degrees)}
+              value={Math.round(folding.aim)}
               onPointerDown={folding.hold}
               onChange={(event) => folding.drag(Number(event.target.value))}
             />

@@ -11,31 +11,40 @@ import { useSeenFold } from "./use-seen-fold"
 
 const fadeLookMs = 200
 
+export interface Pose {
+  readonly degrees: number
+  readonly roll: number
+}
+
 export function useLivePhone({
   here,
   phone,
   onEnded,
   onFold,
+  pose,
 }: {
   here: SimulatorsHere
   phone: Phone
   onEnded: () => void
   onFold: (degrees: number) => void
+  pose?: Pose
 }) {
   const picture = usePicture({ here, phone, onEnded })
-  const { held, size, painter } = picture
+  const { held, size, screens } = picture
   const { model } = phone
   const lit = model?.folds && size ? sideOf(size, model) : undefined
-  const folding = useFold(held.hinge, lit === "inside" ? flat : 0, onFold)
+  const usual = lit === undefined ? (pose?.degrees ?? 0) : lit === "inside" ? flat : 0
+  const folding = useFold(held?.hinge, usual, onFold)
   const seen = useSeenFold(folding, lit)
   const { isAtRest } = seen
-  useLayoutEffect(() => painter.rest(isAtRest), [isAtRest, painter])
+  useLayoutEffect(() => screens.rest(isAtRest), [isAtRest, screens])
   useVisibilityPoll({
     enabled: !isAtRest,
     intervalMs: fadeLookMs,
     refreshOnVisible: false,
-    onPoll: painter.look,
+    onPoll: screens.look,
   })
-  const roll = useRoll(model?.folds ? degreesOf(held.orientation) : held.turn)
+  const turned = held && (model?.folds ? degreesOf(held.orientation) : held.turn)
+  const roll = useRoll(turned ?? pose?.roll ?? 0)
   return { picture, folding, seen, roll }
 }

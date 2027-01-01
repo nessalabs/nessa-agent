@@ -5,6 +5,7 @@ import { useElapsed, useNow, useVisibilityPoll } from "../../../clock"
 import type { AgentUse } from "../model/agent-touch"
 import { elapsedText } from "../../model/elapsed"
 import { filmEnding } from "../model/film"
+import { heldUpright } from "../model/held"
 import type { Trouble } from "../model/phone-session"
 import type { Phone } from "../model/phones"
 import { setupOf } from "../model/setup-steps"
@@ -20,7 +21,7 @@ import "./simulator-view.css"
 import { useFilm } from "./use-film"
 import { useInputs } from "./use-inputs"
 import { usePointing } from "./use-pointing"
-import { useLivePhone } from "./use-live-phone"
+import { useLivePhone, type Pose } from "./use-live-phone"
 import type { LivePicture } from "./use-picture"
 import { usePhone } from "./use-phone"
 import { WaitingPhone } from "./waiting-phone"
@@ -44,6 +45,8 @@ function PhoneOn({
   here,
   phone,
   agentUse,
+  pose,
+  onPose,
   onEnded,
   onTrouble,
   onWorked,
@@ -57,6 +60,8 @@ function PhoneOn({
   here: SimulatorsHere
   phone: Phone
   agentUse: AgentUse | undefined
+  pose: Pose | undefined
+  onPose: (pose: Pose) => void
   onEnded: () => void
   onTrouble: (trouble: Trouble) => void
   onWorked: (isTouchOn: boolean) => void
@@ -78,7 +83,11 @@ function PhoneOn({
     phone,
     onEnded,
     onFold: (degrees) => press({ kind: "fold", degrees }),
+    pose,
   })
+  const posed = useRef(onPose)
+  posed.current = onPose
+  useEffect(() => posed.current({ degrees: seen.degrees, roll }), [seen.degrees, roll])
   const { state, again, held, photo, film } = picture
   const filming = useFilm({ roll, begin: film, onFilm: (video) => onFilm?.(video) })
   useEffect(() => onFilming(filming.ms), [filming.ms, onFilming])
@@ -112,7 +121,7 @@ function PhoneOn({
         fold={seen}
       />
       <PhoneDock
-        orientation={held.orientation}
+        orientation={held?.orientation ?? heldUpright.orientation}
         folding={phone.model?.folds ? folding : undefined}
         isShown={state.is === "shown"}
         look={
@@ -176,7 +185,8 @@ export function SimulatorView({
     onBeside,
     onTurnedOff,
   })
-  const { shown, trouble, touchOff } = phone
+  const { shown, trouble } = phone
+  const seenPoses = useRef(new Map<string, Pose>())
   const [picture, setPicture] = useState<ShownPicture>()
   const [photoTold, setPhotoTold] = useState<string>()
   const [filmedMs, setFilmedMs] = useState<number>()
@@ -235,29 +245,6 @@ export function SimulatorView({
       </span>
     </>
   )
-  const touchNotice =
-    shown.kind === "phone" &&
-    shown.phone &&
-    shown.power === "on" &&
-    (phone.isRepairing || touchOff) ? (
-      <div className="phone-notice">
-        <span role="status" title={touchOff?.reason}>
-          {phone.isRepairing ? "Repairing touch" : touchOff?.words}
-        </span>
-        {phone.isRepairing ? null : (
-          <Button
-            type="button"
-            variant="tinted"
-            size="sm"
-            onClick={() => {
-              if (shown.phone) void phone.repair(shown.phone.phoneId)
-            }}
-          >
-            Repair
-          </Button>
-        )}
-      </div>
-    ) : null
   const page = () => {
     switch (shown.kind) {
       case "looking":
@@ -309,7 +296,12 @@ export function SimulatorView({
             phone={shown.phone}
             agentUse={shown.phone.phoneId === beside ? agentUse : undefined}
             onEnded={() => void phone.look()}
+            pose={shown.phone && seenPoses.current.get(shown.phone.phoneId)}
+            onPose={(pose) => {
+              if (shown.phone) seenPoses.current.set(shown.phone.phoneId, pose)
+            }}
             onTrouble={(told) => {
+              if (told.isTouchOff) follow()
               if (shown.phone) phone.onTrouble(shown.phone.phoneId, told)
             }}
             onWorked={(isTouchOn) => {
@@ -347,6 +339,8 @@ export function SimulatorView({
               power={shown.power === "on" ? "starting" : shown.power}
               install={shown.install}
               isAlreadyOn={shown.isAlreadyOn}
+              isTouchLost={shown.isTouchLost}
+              pose={seenPoses.current.get(shown.phone?.phoneId ?? "")}
               isSlow={isSlow}
               trouble={trouble}
               onStart={() => {
@@ -367,7 +361,6 @@ export function SimulatorView({
     toolbar,
     page: (
       <div ref={pageRef} className="phone-page" data-simulator={shown.kind}>
-        {touchNotice}
         {page()}
       </div>
     ),

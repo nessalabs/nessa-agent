@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useVisibilityPoll } from "../../../clock"
 import { reducedMotion } from "../../adapters/motion-preference"
-import { foldingAt, foldMs, isAsTold } from "../model/fold"
+import { isAsTold } from "../model/fold"
+import { folds, glidingAt, isJump, slides, type Glide } from "../model/glide"
 
 const lookMs = 500
 const arrivedLooks = 2
@@ -9,6 +10,9 @@ const silentLooks = 8
 
 export interface Folding {
   readonly degrees: number
+  readonly aim: number
+  readonly goal: number
+  readonly isMoving: boolean
   readonly isSettled: boolean
   readonly hold: () => void
   readonly drag: (degrees: number) => void
@@ -23,7 +27,10 @@ export function useFold(
   const [asked, setAsked] = useState<number>()
   const [isMoving, setMoving] = useState(false)
   const [isHeld, setHeld] = useState(false)
+  const [aim, setAim] = useState<number>()
+  const [goal, setGoal] = useState<number>()
   const frame = useRef<number>(undefined)
+  const frameAt = useRef<number>(undefined)
   const looks = useRef({ asked: usual, silent: 0, arrived: 0 })
   const degrees = asked ?? told ?? usual
   const latest = useRef({ degrees, onFold })
@@ -31,36 +38,53 @@ export function useFold(
   const rest = useCallback(() => {
     if (frame.current !== undefined) cancelAnimationFrame(frame.current)
     frame.current = undefined
+    frameAt.current = undefined
     setMoving(false)
+    setAim(undefined)
+    setGoal(undefined)
   }, [])
   useEffect(() => rest, [rest])
   const put = useCallback((next: number) => {
     setAsked(next)
     latest.current.onFold(Math.round(next))
   }, [])
-  const drag = useCallback(
-    (next: number) => {
-      rest()
-      put(next)
+  const glideTo = useCallback(
+    (to: number, glide: Glide) => {
+      const from = latest.current.degrees
+      let began = frameAt.current
+      if (frame.current !== undefined) cancelAnimationFrame(frame.current)
+      const step = (now: number) => {
+        began ??= now
+        frameAt.current = now
+        put(glidingAt(glide, from, to, now - began))
+        if (now - began >= glide.ms) return rest()
+        frame.current = requestAnimationFrame(step)
+      }
+      setMoving(true)
+      setGoal(to)
+      frame.current = requestAnimationFrame(step)
     },
     [put, rest],
+  )
+  const drag = useCallback(
+    (next: number) => {
+      const isNear = !isJump(latest.current.degrees, next)
+      if (reducedMotion() || (isNear && frame.current === undefined)) {
+        rest()
+        return put(next)
+      }
+      setAim(next)
+      glideTo(next, slides)
+    },
+    [glideTo, put, rest],
   )
   const go = useCallback(
     (to: number) => {
       rest()
       if (reducedMotion()) return put(to)
-      const from = latest.current.degrees
-      let began: number | undefined
-      const step = (now: number) => {
-        began ??= now
-        put(foldingAt(from, to, now - began))
-        if (now - began >= foldMs) return rest()
-        frame.current = requestAnimationFrame(step)
-      }
-      setMoving(true)
-      frame.current = requestAnimationFrame(step)
+      glideTo(to, folds)
     },
-    [put, rest],
+    [glideTo, put, rest],
   )
   useEffect(() => {
     if (!isHeld) return
@@ -94,6 +118,9 @@ export function useFold(
   }, [isWaiting, usual])
   return {
     degrees,
+    aim: aim ?? degrees,
+    goal: goal ?? degrees,
+    isMoving,
     isSettled: asked === undefined && !isHeld,
     hold,
     drag,

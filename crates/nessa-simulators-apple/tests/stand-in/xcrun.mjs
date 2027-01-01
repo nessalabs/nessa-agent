@@ -163,7 +163,8 @@ if (action === "list" && rest[0] === "runtimes") {
       ].join("\n"),
     )
   if (inside.startsWith("launchctl kickstart")) {
-    const { shadowed: _, said: __, ...now } = screen
+    const { shadowed: _, said: __, ...rest } = screen
+    const now = world.takenAgain ? { ...rest, shadowed: true } : rest
     writeFileSync(screenFile, JSON.stringify(now))
   }
 } else if (action === "ui") {

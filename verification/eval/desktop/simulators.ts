@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { repoRoot } from "../src/capabilities.ts"
@@ -41,6 +41,11 @@ export function standInPhone(name = "iPhone 17") {
     shows: (picture: Uint8Array) => writeFileSync(join(folder, "picture.jpg"), picture),
     showsInside: (picture: Uint8Array) =>
       writeFileSync(join(folder, "inner.jpg"), picture),
+    losesTouch: () => {
+      const screen = join(folder, "screen.json")
+      const now = existsSync(screen) ? JSON.parse(readFileSync(screen, "utf8")) : {}
+      writeFileSync(screen, JSON.stringify({ ...now, shadowed: true }))
+    },
     did: () =>
       readFileSync(join(folder, `${PHONE}.log`), "utf8")
         .trim()

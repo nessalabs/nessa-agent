@@ -66,11 +66,12 @@ has to know a phone's size.
   answer is remembered for it.
 - **A refusal is not a broken helper.** What the phone refuses leaves the helper and its
   picture. A helper is replaced when it ended, didn't answer, or failed three times in a row.
-- **Touch can be switched off by Apple, and only a person may repair it.** When another
+- **Touch can be switched off by Apple, and only a person's screen mends it.** When another
   program on the Mac drives the same phone, such as Apple's Device Hub, iOS stops
   taking touches and keys the way serve-sim sends them. serve-sim says so and does nothing.
-  The repair restarts what draws the phone's screen, which closes the open apps, so Nessa
-  never does it by itself.
+  The repair restarts what draws the phone's screen, which closes the open apps, so an
+  agent's input never sets it off. Nessa's own screen asks for it each time it opens a phone
+  and when touch is lost, because a phone that takes no touch is no use to the person.
 - **Text is pasted, or typed by its keys when asked.** A paste takes any letter,
   but it replaces what the simulator's own clipboard held, and iOS can put a space
   before it when there is text already. Keys do neither, so a person's typing goes by
@@ -146,8 +147,8 @@ sequenceDiagram
 
 - **SIM-018** [test]: `simulators.touch` puts a finger down, moves it and lifts it, one numbered step for each call, so the phone follows it as it moves. A step that comes twice, or after a later one, does nothing. One finger is down at a time: another one lifts the first. A finger that begins at the bottom edge and moves is told to iOS as from there. One that isn't heard of for 3 seconds is lifted where it was, and so is one that is down when any other input comes. A step after the lifting does nothing. One that rests at the bottom edge goes down after a quarter of a second, also as from the edge. A lifting that fails is tried once more.
   Required scenarios: follows, once, one-finger, from-the-edge, lifted, left-down
-- **SIM-019** [test]: When Apple has switched touch off for a simulator, an input is refused with `simulator_touch_off` and the phone takes nothing. A text that was to be pasted may already be on its clipboard. `simulators.repair` switches it on again, waits until the phone's home screen has started anew, and starts a new helper for the next call. It closes the open apps. A repair that failed or was stopped half way is done in full the next time. When touch was not switched off, no app is closed and only the helper is replaced. It is done once for a request id, recorded before and after as a start is, and one that is off is refused.
-  Required scenarios: touch-off, repaired, nothing-to-repair, done-once, recorded, off-refused, repair-fails
+- **SIM-019** [test]: When Apple has switched touch off for a simulator, an input is refused with `simulator_touch_off` and the phone takes nothing. A text that was to be pasted may already be on its clipboard. `simulators.repair` switches it on again, waits until the phone's home screen has started anew, and starts a new helper for the next call. It closes the open apps. A repair that failed or was stopped half way is done in full the next time. When touch was not switched off, no app is closed, and it only sees that the helper answers, so a screen can ask for it each time it opens a phone. When touch is switched off again at once, it is refused with `simulator_touch_off`. It is done once for a request id, recorded before and after as a start is, and one that is off is refused.
+  Required scenarios: touch-off, repaired, nothing-to-repair, done-once, recorded, off-refused, repair-fails, taken-again
 - **SIM-020** [test]: `simulators.fold` opens a phone that folds to an angle from 0 (closed) to 180 (flat), and `simulators.turn` turns a phone to be held one of four ways. A turn is answered once the phone says it is held so. Folding one that has no hinge is refused. The live picture says between its packets how the phone is held and folded: byte 5 and then JSON with `turn` (degrees to turn the picture by to see it upright), `orientation`, and `hinge` when it folds. It comes first and again after each change. serve-sim says an angle that was asked before the phone moves: it is passed on only when the phone says nothing else for a second. Touches are places in the picture as it is seen upright, on whichever screen is lit. A phone that folds is sent as whole JPEG pictures and not as video, because serve-sim's video encoder refuses the size of the inner screen.
   Required scenarios: folds, turns, picture-says-how, unfolded
 - **SIM-021** [test]: The list says which model a simulator is, whatever the person named it: the model's name, the size of its screen in pixels when it is held upright, and whether it folds. A phone that folds has the size of its outer screen. When Apple's files don't say, the list goes without it.

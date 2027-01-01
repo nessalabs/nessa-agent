@@ -28,6 +28,7 @@ struct Phone {
     stops: watch::Sender<u64>,
     may_still_start: AtomicBool,
     is_half_repaired: AtomicBool,
+    has_refused_touch: AtomicBool,
     turn: Arc<Turn<()>>,
     helper: Turn<Option<Held>>,
 }
@@ -242,8 +243,8 @@ impl Simulators {
                 all.is_on(&id).await?;
                 let is_half_done = phone.is_half_repaired.load(Ordering::Relaxed);
                 if !all.apple.touch_is_off(&id).await? && !is_half_done {
-                    *phone.helper.lock().await = None;
-                    return Ok(());
+                    let open = all.answers(&id, &phone);
+                    return unless_stopped(&mut taken.stops, false, open).await;
                 }
                 let mut change = Repair {
                     simulator: id.clone(),
@@ -268,12 +269,15 @@ impl Simulators {
                 });
                 let end_is_kept = all.is_kept(Change::Repair(change)).await;
                 repaired?;
-                if end_is_kept {
-                    return Ok(());
+                if !end_is_kept {
+                    return Err(SimulatorError::perhaps(
+                        "it was repaired, and the record of it could not be written",
+                    ));
                 }
-                Err(SimulatorError::perhaps(
-                    "it was repaired, and the record of it could not be written",
-                ))
+                if all.apple.touch_is_off(&id).await? {
+                    return Err(SimulatorError::TouchOff { perhaps_done: true });
+                }
+                unless_stopped(&mut taken.stops, true, all.answers(&id, &phone)).await
             }
             .await;
             all.told(&id, phone, done)
@@ -386,6 +390,9 @@ impl Simulators {
     ) -> Result<Told, SimulatorError> {
         let mut held = phone.helper.lock().await;
         let done = self.held(id, &mut held).await?.helper.ask(ask).await;
+        if matches!(done, Err(HelperFailure::TouchOff { .. })) {
+            phone.has_refused_touch.store(true, Ordering::Relaxed);
+        }
         self.kept_if_well(id, &mut held, done).await
     }
 
@@ -411,6 +418,14 @@ impl Simulators {
             _watched: watched,
         });
         self.told(id, phone, done)
+    }
+
+    async fn answers(&self, id: &SimulatorId, phone: &Phone) -> Result<(), SimulatorError> {
+        let mut held = phone.helper.lock().await;
+        if phone.has_refused_touch.swap(false, Ordering::Relaxed) {
+            *held = None;
+        }
+        self.held(id, &mut held).await.map(drop)
     }
 
     async fn held<'a>(

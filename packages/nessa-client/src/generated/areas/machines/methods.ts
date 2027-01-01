@@ -1532,6 +1532,7 @@ export interface AreaMethods {
       | "simulator_not_found"
       | "simulator_off"
       | "simulator_stopped"
+      | "simulator_touch_off"
       | "simulators_not_ready"
   }
   "simulators.install": {

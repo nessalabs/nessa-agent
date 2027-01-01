@@ -249,28 +249,44 @@ export const PictureStoppedInApp = showing(
   },
   "17",
 )
-export const TouchOff: State = {
-  ...showing(
-    withPower("on"),
-    { input: async () => ({ ok: false, why: "touchOff" }) },
-    "17",
-  ),
-  play: async ({ canvas }) => {
-    canvas.querySelector<HTMLElement>("[aria-label='Lock or wake']")?.click()
-  },
+const touchesOnceOff = (phoneId: string, held?: Partial<Held>): State => {
+  let checks = 0
+  return {
+    ...showing(
+      allOn,
+      {
+        input: async () => ({ ok: false, why: "touchOff" }),
+        repair: async () => {
+          checks += 1
+          return checks === 1 ? { ok: true, value: undefined } : never()
+        },
+      },
+      phoneId,
+      undefined,
+      held,
+    ),
+    play: async ({ find }) => {
+      const lock = await find("[aria-label='Lock or wake']")
+      await new Promise((done) => setTimeout(done, 100))
+      lock.click()
+      await find(".phone-starting")
+    },
+  }
 }
-export const Repairing: State = {
-  ...showing(
-    withPower("on"),
-    { input: async () => ({ ok: false, why: "touchOff" }), repair: never },
-    "17",
-  ),
-  play: async ({ canvas, find }) => {
-    canvas.querySelector<HTMLElement>("[aria-label='Lock or wake']")?.click()
-    const repair = await find(".phone-notice button")
-    repair.click()
-  },
-}
+export const TouchComingBack = touchesOnceOff("17")
+export const FoldTouchComingBack = touchesOnceOff("duo", { hinge: 180 })
+export const GettingReady = showing(withPower("on"), { repair: never }, "17")
+export const FoldGettingReady = showing(allOn, { repair: never }, "duo")
+export const GettingThePicture = showing(
+  withPower("on"),
+  { watch: () => ({ close: () => {} }) },
+  "17",
+)
+export const TouchTakenAgain = showing(
+  withPower("on"),
+  { repair: async () => ({ ok: false, why: "touchOff" }) },
+  "17",
+)
 export const OnWithoutHelper = showing(
   { ...withPower("on"), missing: "helper" },
   { install: never },

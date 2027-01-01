@@ -177,12 +177,14 @@ export function sampleSimulators({
       return done()
     },
     repair: () =>
-      new Promise((resolve) =>
-        after(startMs, () => {
-          isTouchOff = false
-          resolve({ ok: true, value: undefined })
-        }),
-      ),
+      isTouchOff
+        ? new Promise((resolve) =>
+            after(startMs, () => {
+              isTouchOff = false
+              resolve({ ok: true, value: undefined })
+            }),
+          )
+        : done(),
     install: (part) => {
       listed = { ...listed, install: { part } }
       after(200, () => goOn(part, 0))
