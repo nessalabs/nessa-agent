@@ -5463,6 +5463,8 @@ dependencies = [
  "nessa-local-storage",
  "nessa-telemetry",
  "nessa-types",
+ "serde",
+ "serde_json",
  "tempfile",
  "tokio",
  "tracing",

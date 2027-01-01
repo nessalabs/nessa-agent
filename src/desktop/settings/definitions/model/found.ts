@@ -30,6 +30,7 @@ export interface DefinitionFound {
   readonly id: string
   readonly kind: DefinitionKind
   readonly source: DefinitionSource
+  readonly origin?: string
   readonly ready?: DefinitionFoundReady
   readonly problem?: DefinitionInvalidDetails
 }
@@ -37,6 +38,7 @@ export interface DefinitionFound {
 export type Addable = Ref & {
   readonly id: string
   readonly source: DefinitionSource
+  readonly origin?: string
   readonly ready: DefinitionFoundReady
 }
 
@@ -60,15 +62,42 @@ export function onComputer(
   const addable: Addable[] = []
   const unusable: Unusable[] = []
   const taken = new Set<string>()
-  for (const { id, kind, source, ready, problem } of items) {
+  for (const { id, kind, source, origin, ready, problem } of items) {
     if (problem) unusable.push({ id, kind, source, problem })
     if (!ready || ready.standing === "same" || ready.archived) continue
-    const item = { id, kind, source, name: ready.name, ready }
+    const item = { id, kind, source, origin, name: ready.name, ready }
     if (taken.has(refKey(item))) continue
     taken.add(refKey(item))
     addable.push(item)
   }
   return { addable, unusable, unread }
+}
+
+export interface FoundGroup {
+  readonly publisher: string | undefined
+  readonly items: readonly Addable[]
+}
+
+const publisherOf = ({ origin }: Addable) => {
+  if (origin === undefined) return undefined
+  const [first, second] = origin.split("/")
+  return first.includes(".") && second ? `${first}/${second}` : first
+}
+
+export function byPublisher(items: readonly Addable[]): readonly FoundGroup[] {
+  const groups = new Map<string, { publisher: string | undefined; items: Addable[] }>()
+  for (const item of items) {
+    const publisher = publisherOf(item)
+    const key = publisher?.toLowerCase() ?? ""
+    const group = groups.get(key)
+    if (group) group.items.push(item)
+    else groups.set(key, { publisher, items: [item] })
+  }
+  return [...groups]
+    .sort(([one], [other]) =>
+      one === "" ? 1 : other === "" ? -1 : one.localeCompare(other),
+    )
+    .map(([, group]) => group)
 }
 
 const ofKind = (found: OnComputer, kind: DefinitionKind): OnComputer => ({

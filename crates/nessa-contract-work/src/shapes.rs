@@ -4523,6 +4523,8 @@ pub struct DefinitionFound {
     pub kind: DefinitionKind,
     pub source: DefinitionSource,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ready: Option<DefinitionFoundReady>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<DefinitionInvalidDetails>,

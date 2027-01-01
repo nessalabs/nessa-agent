@@ -13,11 +13,12 @@ sources:
   - crates/nessa-definitions/src/application/starting.rs
   - crates/nessa-definitions/src/application/finding.rs
   - crates/nessa-definitions-folders/src/lib.rs
+  - crates/nessa-definitions-folders/src/installs.rs
   - crates/nessa-definitions-store/src/lib.rs
   - crates/nessa-definitions-store/src/turns.rs
   - crates/nessa-conversation/src/application/service/creating/saved_starts.rs
   - crates/nessa-chat-definitions/src/turn_numbers.rs
-sourceRevision: "3bd921e3d4b4e885eb8253c18f25ab2ba670cae4"
+sourceRevision: "83103685b9443b955279664cfa37e623f9714b33"
 diagramLinks: {}
 ---
 # Versions of a saved agent or skill
@@ -54,6 +55,9 @@ stateDiagram-v2
     Changed --> Same: addFound [knows the newest] / next version, in use stays
     Same --> Changed: the file is edited, by anyone
 ```
+
+A skill also comes with its origin, such as `cloudflare/skills`, when the record of the
+program that installed it names that folder. The origin changes none of these states.
 
 None of this is kept: each `listFound` reads the folders and compares anew. `addFound`
 reads the file again and then goes the way of `save` in the first chart.

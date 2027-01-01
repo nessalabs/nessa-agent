@@ -18,7 +18,7 @@ sources:
   - src/desktop/settings/definitions/ui/definitions-tab.tsx
   - src/desktop/settings/definitions/ui/one-page.tsx
   - src/desktop/settings/definitions/ui/found-page.tsx
-sourceRevision: 796c496bae434a94e79193d590e67f94f5c6e351
+sourceRevision: 83103685b9443b955279664cfa37e623f9714b33
 diagramLinks: {}
 ---
 # Change an agent or a skill in Settings
@@ -70,6 +70,8 @@ sequenceDiagram
 ```
 
 One is added at a time, because an agent is refused until the skills it names are saved.
+Found ones are shown by publisher, from the origin the gateway tells, and "Add all" of one
+group adds only that group.
 Skills and agents each have their own page (`found` in the desk's place). Leaving it
 lets the one under way finish and starts no other; if it fails, a notice says so, as for
 a skill that came with an agent. No answer is told as a failure; the next press sends the same request id, so it is added once.

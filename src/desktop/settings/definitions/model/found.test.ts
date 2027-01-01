@@ -1,6 +1,12 @@
 import type { DefinitionFound, DefinitionFoundReady } from "./found"
 import { expect, it } from "vitest"
-import { missingSkills, onComputer, skillsFirst, withItsSkills } from "./found"
+import {
+  byPublisher,
+  missingSkills,
+  onComputer,
+  skillsFirst,
+  withItsSkills,
+} from "./found"
 
 const item = (
   kind: DefinitionFound["kind"],
@@ -66,5 +72,32 @@ it("spec_defspage_007_an_agent_brings_the_skills_it_needs_and_they_go_first", ()
   expect(withItsSkills(critic, addable).map(({ name }) => name)).toEqual([
     "contrast",
     "critic",
+  ])
+})
+
+it("spec_defspage_012_found_ones_are_grouped_by_who_they_were_installed_from", () => {
+  const from = (name: string, origin?: string) => ({ ...item("skill", name), origin })
+  const { addable } = onComputer(
+    [
+      from("mine"),
+      from("workers", "cloudflare/skills"),
+      from("sign-in", "clerk/skills"),
+      from("pages", "Cloudflare/more-skills"),
+      from("theirs", "gitlab.com/two/skills"),
+      from("billing", "docs.example.com"),
+      from("ours", "gitlab.com/one/skills"),
+    ],
+    [],
+  )
+  const groups = byPublisher(addable)
+  expect(
+    groups.map((group) => [group.publisher, group.items.map(({ name }) => name)]),
+  ).toEqual([
+    ["clerk", ["sign-in"]],
+    ["cloudflare", ["workers", "pages"]],
+    ["docs.example.com", ["billing"]],
+    ["gitlab.com/one", ["ours"]],
+    ["gitlab.com/two", ["theirs"]],
+    [undefined, ["mine"]],
   ])
 })
