@@ -88,6 +88,7 @@ import type { AwayKeysGateway } from "./settings/adapters/away-keys-gateway"
 import type { RentedMachinesGateway } from "./settings/adapters/rented-machines-gateway"
 import type { CookieHelpersSource } from "./settings/adapters/cookie-helpers-source"
 import { openInBrowser, type BoatGateway } from "./settings/adapters/boat-gateway"
+import type { DefinitionsGateway } from "./settings/definitions/application/ports"
 import type { ReplyStyleGateway } from "./settings/adapters/reply-style-gateway"
 import type { WorktreeSettingsGateway } from "./settings/adapters/worktree-settings-gateway"
 import type { TeamsGateway } from "./settings/adapters/teams-gateway"
@@ -306,6 +307,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly libraryFolders: FolderSource | undefined
   readonly sampleHearing: Hearing | undefined
   readonly replyStyle: ReplyStyleGateway | undefined
+  readonly definitions: DefinitionsGateway | undefined
   readonly worktreeSettings: WorktreeSettingsGateway | undefined
   readonly installedApps: InstalledAppsGateway | undefined
   readonly appSessions: AppSessions | undefined
@@ -951,6 +953,11 @@ export function createDesktopDependencies(
           .request()
           .then((gateways) => gateways.replyStyleGateway(calls)),
       ),
+      definitions: lazyAsyncGateway<DefinitionsGateway>(() =>
+        settingsGatewaysCode
+          .request()
+          .then((gateways) => gateways.definitionsGateway({ connected: calls, newId })),
+      ),
       teams: lazyAsyncGateway<TeamsGateway>(() =>
         settingsGatewaysCode
           .request()
@@ -1493,6 +1500,7 @@ const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   cloud: undefined,
   nessaCloudWebhooks: undefined,
   replyStyle: undefined,
+  definitions: undefined,
   worktreeSettings: undefined,
   teams: undefined,
   usage: undefined,

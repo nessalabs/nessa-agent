@@ -1,0 +1,66 @@
+---
+id: desktop-agents-and-skills
+title: Change an agent or a skill in Settings
+kind: statechart
+status: implemented
+parent: desktop-workspace
+summary: Settings › Agents and skills reads what the gateway has saved, keeps
+  one draft while its page is open, and adds what lies on the computer one by
+  one, skills first.
+sources:
+  - design/features/desktop/agents-and-skills.md
+  - src/desktop/settings/definitions/application/ports.ts
+  - src/desktop/settings/definitions/application/changes.ts
+  - src/desktop/settings/definitions/adapters/definitions-gateway.ts
+  - src/desktop/settings/definitions/model/found.ts
+  - src/desktop/settings/definitions/ui/definitions-context.tsx
+  - src/desktop/settings/definitions/ui/definitions-tab.tsx
+  - src/desktop/settings/definitions/ui/one-page.tsx
+  - src/desktop/settings/definitions/ui/found-dialog.tsx
+sourceRevision: "0000000000000000000000000000000000000000"
+diagramLinks: {}
+---
+# Change an agent or a skill in Settings
+
+The gateway owns what is saved ([its chart](../../gateway/definitions.md)). The page
+owns only a draft, and it is gone when the page is left. [The
+feature](../../../../../design/features/desktop/agents-and-skills.md) has the rules.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Shown: open one / read its text in the version in use
+    Shown --> Draft: Edit
+    [*] --> Draft: New [name not used yet] / nothing saved
+    Draft --> Shown: Cancel [nothing changed]
+    Draft --> Discarding: Cancel [changed]
+    Discarding --> Draft: Keep editing
+    Discarding --> Shown: Discard
+    Draft --> Saving: Save / only what changed, and the newest version it knows
+    Saving --> Shown: saved / version in use stays
+    Saving --> Shown: saved and used / new version in use
+    Saving --> Draft: refused, or no answer / say why
+```
+
+A new one is in use from its first save, and its look is saved right after its text. If
+only the look fails, the text stays saved and a notice says so. The list is read again
+after every answer, also after a refusal.
+
+## Adding what lies on the computer
+
+```mermaid
+sequenceDiagram
+    participant P as Person
+    participant S as Settings
+    participant G as Gateway
+    P->>S: Add all
+    loop skills first, then agents
+        S->>G: add this one, by its id and the newest version known
+        G-->>S: added, or why not
+    end
+    S->>G: read the list and the computer again
+    S-->>P: closed, or what is left with its reason
+```
+
+One is added at a time, because an agent is refused until the skills it names are saved.
+Closing the dialog lets the one under way finish and starts no other. No answer is told
+as a failure; the next press sends the same request id, so it is added once.

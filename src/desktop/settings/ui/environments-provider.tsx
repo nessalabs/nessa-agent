@@ -19,6 +19,7 @@ import { type EnvironmentList } from "../application/environment-settings"
 import type { EnterpriseAdmin, EnterpriseGateway } from "../enterprise"
 import type { AgentRuntimesHost } from "./agent-runtimes-context"
 import { type AgentDescriptionsOf } from "./agent-runtimes-provider"
+import type { DefinitionsGateway } from "../definitions/application/ports"
 import { DecisionSettingsProvider } from "./settings-wiring"
 
 export interface WorkspaceSettingsGateways {
@@ -38,6 +39,7 @@ export interface WorkspaceSettingsGateways {
   readonly enterpriseAdmin: EnterpriseAdmin
   readonly decisionSettings: DecisionSettingsGateway
   readonly replyStyle: ReplyStyleGateway
+  readonly definitions: DefinitionsGateway
   readonly worktreeSettings: WorktreeSettingsGateway
 }
 
