@@ -384,6 +384,20 @@ export function collectRows({
           style.borderTopWidth !== "0px")
       )
     })
+    const withDrawnStart = (node: Node, rect: DOMRect): DOMRect => {
+      for (let at = node.parentElement; at; at = at === row ? null : at.parentElement) {
+        const { content, position, display } = getComputedStyle(at, "::before")
+        if (/^".*\S.*"$/.test(content) && position === "static" && display === "inline") {
+          const { paddingLeft, borderLeftWidth } = getComputedStyle(at)
+          const start =
+            at.getBoundingClientRect().left +
+            Number.parseFloat(paddingLeft) +
+            Number.parseFloat(borderLeftWidth)
+          return new DOMRect(start, rect.top, rect.right - start, rect.height)
+        }
+      }
+      return rect
+    }
     const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
     const texts: { readonly node: Node; readonly rects: readonly DOMRect[] }[] = []
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -399,7 +413,7 @@ export function collectRows({
     }
     if (!texts.length) return []
     const first = texts[0]
-    const label = first.rects[0]
+    const label = withDrawnStart(first.node, first.rects[0])
     const column = texts
       .flatMap((text) => text.rects)
       .filter((rect) => Math.abs(rect.left - label.left) <= 2)

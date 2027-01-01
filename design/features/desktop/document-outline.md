@@ -83,6 +83,11 @@ stateDiagram-v2
   as with every `edit_artifact`. A later reminder to show a file never asks for
   one whose bytes were a version of the document already
   ([NUDGE-002](named-file-nudge.md)), so the outline can't come back over it.
+- **A version counts as the running turn's from one second before the turn
+  began.** The two times can come from different clocks on the gateway, as for
+  an [investigation](investigations.md). So when a new turn starts within a
+  second of the last edit, an outline that the earlier turn left unfinished
+  shows the same agent's name until the turn ends or another version lands.
 - **When a person's typing becomes the newest version, the headings are plain
   until the agent's next edit.** Who wrote the newest version is the one fact
   that says whose document it is.

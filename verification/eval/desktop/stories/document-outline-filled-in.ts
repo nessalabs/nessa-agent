@@ -31,66 +31,76 @@ export default story(
       script: `until [ -e '${join(signals, name)}' ]; do sleep 0.1; done`,
     })
     const goOn = (name: string) => writeHere(join(signals, name), "")
-    await world.agent("codex").queueTurn({
-      steps: [
-        writeFile("outputs/lisbon.md", outline),
-        publish("outputs/lisbon.md", undefined, { save: "made" }),
-        held("first"),
-        editArtifact(id, [{ old: "## Where we stay", new: stay }]),
-        held("second"),
-        editArtifact(id, [{ old: "## Getting around", new: around }]),
-        held("last"),
-        say("The costs are still open."),
-        end,
-      ],
-    })
-    const prompt = "plan our trip to Lisbon"
-    await sendText(owner, chat, prompt)
-    await waitFor(
-      () => artifactsNamed(owner, chat, "lisbon.md"),
-      (found) => found.length === 1,
-      abort,
-      "the outline to be published while the agent works",
-    )
-
-    const window = await people.owner.window("chromium", { host: "desktop" })
-    const { page } = window
-    await chooseLayout(page, "Issues")
-    await openLibraryPlace(page)
-    await page.getByRole("tab", { name: "Artifacts" }).click()
-    await openCard(page, "lisbon.md")
-    const waits = (expected: readonly string[], what: string) =>
-      waitFor(
-        () =>
-          page.locator("[data-unwritten]").evaluateAll((headings) =>
-            headings.map((heading) => {
-              const { unwritten, writer } = (heading as HTMLElement).dataset
-              return [heading.textContent, unwritten, writer].filter(Boolean).join(" | ")
-            }),
-          ),
-        (seen) => JSON.stringify(seen) === JSON.stringify(expected),
+    try {
+      await world.agent("codex").queueTurn({
+        steps: [
+          writeFile("outputs/lisbon.md", outline),
+          publish("outputs/lisbon.md", undefined, { save: "made" }),
+          held("first"),
+          editArtifact(id, [{ old: "## Where we stay", new: stay }]),
+          held("second"),
+          editArtifact(id, [{ old: "## Getting around", new: around }]),
+          held("last"),
+          say("The costs are still open."),
+          end,
+        ],
+      })
+      const prompt = "plan our trip to Lisbon"
+      await sendText(owner, chat, prompt)
+      await waitFor(
+        () => artifactsNamed(owner, chat, "lisbon.md"),
+        (found) => found.length === 1,
         abort,
-        what,
+        "the outline to be published while the agent works",
       )
-    await waits(
-      ["Where we stay | next | Codex", "Getting around | later", "What it costs | later"],
-      "every section to wait, the first under the agent's name",
-    )
-    await goOn("first")
-    await waits(
-      ["Getting around | next | Codex", "What it costs | later"],
-      "the name to move on once the first section is written",
-    )
-    await goOn("second")
-    await waits(["What it costs | next | Codex"], "the last section to be next")
-    await goOn("last")
-    assert.equal(await settled(owner, chat, prompt, abort), "completed")
-    await waits([], "a section that was never written to show as a plain heading")
-    assert.equal(
-      await readText(owner, chat, "lisbon.md"),
-      outline.replace("## Where we stay", stay).replace("## Getting around", around),
-    )
-    assert.deepEqual(window.errors(), [])
-    await rm(signals, { recursive: true })
+
+      const window = await people.owner.window("chromium", { host: "desktop" })
+      const { page } = window
+      await chooseLayout(page, "Issues")
+      await openLibraryPlace(page)
+      await page.getByRole("tab", { name: "Artifacts" }).click()
+      await openCard(page, "lisbon.md")
+      const waits = (expected: readonly string[], what: string) =>
+        waitFor(
+          () =>
+            page.locator("[data-unwritten]").evaluateAll((headings) =>
+              headings.map((heading) => {
+                const { unwritten, writer } = (heading as HTMLElement).dataset
+                return [heading.textContent, unwritten, writer]
+                  .filter(Boolean)
+                  .join(" | ")
+              }),
+            ),
+          (seen) => JSON.stringify(seen) === JSON.stringify(expected),
+          abort,
+          what,
+        )
+      await waits(
+        [
+          "Where we stay | next | Codex",
+          "Getting around | later",
+          "What it costs | later",
+        ],
+        "every section to wait, the first under the agent's name",
+      )
+      await goOn("first")
+      await waits(
+        ["Getting around | next | Codex", "What it costs | later"],
+        "the name to move on once the first section is written",
+      )
+      await goOn("second")
+      await waits(["What it costs | next | Codex"], "the last section to be next")
+      await goOn("last")
+      assert.equal(await settled(owner, chat, prompt, abort), "completed")
+      await waits([], "a section that was never written to show as a plain heading")
+      assert.equal(
+        await readText(owner, chat, "lisbon.md"),
+        outline.replace("## Where we stay", stay).replace("## Getting around", around),
+      )
+      assert.deepEqual(window.errors(), [])
+    } finally {
+      for (const name of ["first", "second", "last"]) await goOn(name)
+      await rm(signals, { recursive: true })
+    }
   },
 )

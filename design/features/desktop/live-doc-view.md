@@ -126,7 +126,7 @@ try and don't start again when a new version is shown.
 - `workspace/ui/artifacts/live-artifact.test.tsx` runs the document view with a
   live document that the test speaks for.
 - `verification/eval/desktop/live-doc-window.ts` types in a real browser in the
-  sample window: `?cloud=doc-live&liveDoc=<alone|together|reading|away|closed>`.
+  sample window: `?cloud=doc-live&liveDoc=<alone|together|reading|away|outline|closed>`.
 - `verification/eval/desktop/stories/live-doc-comment-while-editing.ts` and
   `live-doc-title-while-typing.ts` type in a real browser on a real gateway.
 - `verification/eval/desktop/stories/live-doc-two-people.ts` publishes a
