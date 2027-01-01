@@ -43,6 +43,9 @@ pub enum ExecutionError {
     InvalidArtifactReference,
     /// A view's version or button is not one a view can have.
     InvalidViewReference,
+    /// A question a message answered has no usable id, words or options, or
+    /// the option it names is not one of them.
+    InvalidAnsweredAsk,
     /// An update names a different MCP server or tool than the one already
     /// observed for this tool call. The first identity stands.
     DifferentMcpTool,

@@ -3,7 +3,7 @@ import { Check, ChevronLeft, ChevronRight } from "lucide-react"
 import { fieldSettled, givenTo, type AskedField } from "../model/question-deck"
 import { LoadingDock } from "./question-dock"
 import type { QuestionAsks } from "./use-question-asks"
-import { letterAt, optionLetter } from "../model/option-letter"
+import { optionLetter, optionNamed } from "../model/option-letter"
 import "./option-letter.css"
 import "./question-dock.css"
 import "./ask-card.css"
@@ -11,18 +11,18 @@ import "./ask-card.css"
 const EASE = "cubic-bezier(0.23, 1, 0.32, 1)"
 const BEHIND = 2
 
+export const ANSWER_HINT = "Type a letter or your own answer"
+
 export function AskCard({
   asks,
   named,
   corner,
-  skippable = true,
   gatewayAvailable,
   onEnd,
 }: {
   asks: QuestionAsks
-  named?: string | undefined
+  named?: string
   corner?: ReactNode
-  skippable?: boolean
   gatewayAvailable: boolean
   onEnd: () => void
 }) {
@@ -49,7 +49,6 @@ export function AskCard({
       field={field}
       named={named}
       corner={corner}
-      skippable={skippable}
       onEnd={onEnd}
     />
   )
@@ -85,12 +84,10 @@ function AskedCard({
   field,
   named,
   corner,
-  skippable,
   onEnd,
 }: {
   named: string | undefined
   corner: ReactNode
-  skippable: boolean
   asks: QuestionAsks
   message: string
   fields: readonly AskedField[]
@@ -121,9 +118,9 @@ function AskedCard({
           asks={asks}
           field={field}
           named={named}
-          message={several && deck.at > 0 ? field.prompt : message}
           corner={corner}
-          skip={!skippable ? undefined : several && field.required ? "Skip all" : "Skip"}
+          message={several && deck.at > 0 ? field.prompt : message}
+          skip={several && field.required ? "Skip all" : "Skip"}
           onLeave={onEnd}
         />
         {several || (goOn && (field.multiSelect || !pending)) ? (
@@ -186,18 +183,18 @@ function Face({
   asks,
   field,
   named,
-  message,
   corner,
+  message,
   skip,
   onLeave,
 }: {
-  corner: ReactNode
   named: string | undefined
+  corner: ReactNode
   id: string
   asks: QuestionAsks
   field: AskedField
   message: string
-  skip: string | undefined
+  skip: string
   onLeave: () => void
 }) {
   const face = useRef<HTMLDivElement>(null)
@@ -214,11 +211,12 @@ function Face({
   const onKey = (event: KeyboardEvent, value: string) => {
     const lettered =
       event.metaKey || event.ctrlKey || event.altKey
-        ? -1
-        : letterAt(event.key, field.options.length)
-    if (lettered >= 0) {
+        ? undefined
+        : optionNamed(field.options, event.key)
+    if (lettered) {
       event.preventDefault()
-      return turn({ kind: "pick", value: field.options[lettered]?.value ?? "" })
+      if (!event.repeat) turn({ kind: "pick", value: lettered.value })
+      return
     }
     if (event.key !== "Enter" && !(event.key === " " && event.repeat)) return
     event.preventDefault()
@@ -236,7 +234,7 @@ function Face({
           {field.prompt}
         </p>
         {corner}
-        {skip ? (
+        {asks.skips ? (
           <button
             type="button"
             className="ask-card-skip"

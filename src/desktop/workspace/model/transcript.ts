@@ -1,6 +1,7 @@
 import type {
   AgentView,
   AnsweredAsk,
+  MessageAnswered,
   ViewPress,
   PublishAsk,
   BrowserAnswered,
@@ -215,6 +216,7 @@ export interface TurnMessage {
   readonly press?: ViewPress
   readonly views?: readonly AgentView[]
   readonly personWords?: readonly PersonWords[]
+  readonly answered?: MessageAnswered
   readonly threadAsk?: ThreadAskTurn
   readonly working?: true
   readonly splitAnswer?: SplitAnswer

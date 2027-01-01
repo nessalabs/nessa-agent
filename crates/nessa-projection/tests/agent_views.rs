@@ -3,7 +3,7 @@ use crate::projection::{bound_view, earlier_turns, Projection, MAX_VIEW_BYTES};
 use crate::tool_uis::NoMcpToolUis;
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, InvocationStage};
 use nessa_agent_domain::agent_execution::prompts::{
-    PromptText, UserMessage, ViewId, ViewPress, ViewVersion,
+    AnsweredAsk, PromptText, UserMessage, ViewId, ViewPress, ViewVersion,
 };
 use nessa_agent_domain::agent_execution::sessions::{ViewBody, ViewRecord};
 use nessa_agent_ports::agent_execution::sessions::{queued_turn, SessionSnapshot};
@@ -126,6 +126,33 @@ fn spec_chatview_010_a_saved_view_that_breaks_its_rules_is_not_drawn() {
         assert!(view.messages[0].views.is_empty(), "{body}");
         assert!(view.changed_views.is_empty(), "{body}");
     }
+}
+
+#[test]
+fn spec_dset_012_a_message_says_which_question_it_answered() {
+    let mut snapshot = chat(&[("turn-0", Turn::Over), ("turn-1", Turn::Over)]);
+    let answered = AnsweredAsk::new(
+        &"a".repeat(32),
+        "Which day?",
+        ["Saturday", "Sunday"],
+        Some(1),
+    )
+    .unwrap();
+    snapshot.invocations[1].request.user_message =
+        UserMessage::text_only(PromptText::new("Sunday. After lunch").unwrap())
+            .answering(Some(answered));
+    let view = view_of(&snapshot, &[]);
+    assert!(view.messages[0].answered.is_none());
+    assert_eq!(view.messages[1].user_text, "Sunday. After lunch");
+    assert_eq!(
+        serde_json::to_value(&view.messages[1].answered).unwrap(),
+        serde_json::json!({
+            "askId": "a".repeat(32),
+            "question": "Which day?",
+            "options": ["Saturday", "Sunday"],
+            "picked": 1,
+        })
+    );
 }
 
 #[test]

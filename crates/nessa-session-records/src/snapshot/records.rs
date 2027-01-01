@@ -16,8 +16,8 @@ use nessa_agent_domain::{
             ReviewDeclineStage,
         },
         prompts::{
-            AppModelContext as DomainAppModelContext, ArtifactAsk, ImageReference, LinkedFile,
-            McpAppSource, MessageSender, PersonWords,
+            AnsweredAsk, AppModelContext as DomainAppModelContext, ArtifactAsk, ImageReference,
+            LinkedFile, McpAppSource, MessageSender, PersonWords,
             ProjectRuleContext as DomainProjectRuleContext, PromptText, UploadedFileReference,
             UserMessage, ViewId, ViewPress, ViewVersion,
         },
@@ -194,6 +194,31 @@ impl UserPress {
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(super) struct UserAnswered {
+    pub(super) ask: String,
+    pub(super) question: String,
+    pub(super) options: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) picked: Option<u8>,
+}
+impl From<&AnsweredAsk> for UserAnswered {
+    fn from(value: &AnsweredAsk) -> Self {
+        Self {
+            ask: value.ask().to_owned(),
+            question: value.question().to_owned(),
+            options: value.options().map(str::to_owned).collect(),
+            picked: value.picked(),
+        }
+    }
+}
+impl UserAnswered {
+    fn decode(self) -> Result<AnsweredAsk, StorageError> {
+        let options = self.options.iter().map(String::as_str);
+        AnsweredAsk::new(&self.ask, &self.question, options, self.picked).map_err(corrupt)
+    }
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct SavedPersonWords {
     pub(super) turn: String,
     pub(super) text: String,
@@ -334,6 +359,9 @@ pub(super) struct Metadata {
     pub(super) user_artifact: Option<UserArtifact>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) user_press: Option<UserPress>,
+    /// The agent's question the message answered; absent when it answered none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) user_answered: Option<UserAnswered>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) user_person_words: Vec<SavedPersonWords>,
     /// The app that wrote the message on the person's behalf; `null` when
@@ -671,6 +699,11 @@ impl From<&InvocationRecord> for Metadata {
                 .map(Into::into)
                 .collect(),
             user_press: value.request.user_message.press().map(UserPress::from),
+            user_answered: value
+                .request
+                .user_message
+                .answered()
+                .map(UserAnswered::from),
             user_artifact: value
                 .request
                 .user_message
@@ -960,6 +993,7 @@ impl Metadata {
                 .sent_by(sender)
                 .asking(self.user_artifact.map(UserArtifact::decode).transpose()?)
                 .pressing(self.user_press.map(UserPress::decode).transpose()?)
+                .answering(self.user_answered.map(UserAnswered::decode).transpose()?)
                 .passing_on(
                     self.user_person_words
                         .into_iter()

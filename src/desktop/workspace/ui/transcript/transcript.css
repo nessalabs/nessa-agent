@@ -73,7 +73,10 @@
   position: relative;
 }
 
-.workspace-transcript-inner [data-linked] > [data-role="user"] .workspace-bubble {
+.workspace-transcript-inner
+  [data-linked]
+  > [data-role="user"]
+  :is(.workspace-bubble, .workspace-answer) {
   animation: workspace-linked-bubble 1600ms var(--desktop-out);
 }
 
@@ -199,6 +202,13 @@
   font-size: var(--desktop-text-read);
   line-height: 1.55;
   white-space: pre-wrap;
+}
+
+.workspace-answer {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  border-radius: var(--desktop-radius-lg);
 }
 
 .workspace-bubble p {

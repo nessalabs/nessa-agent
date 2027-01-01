@@ -69,6 +69,9 @@ writing the full defaults on first launch is buying.
   does to it. Once answered it stays in the chat as
   `src/conversation/ui/answered-card.tsx`, which the main window draws too;
   `src/conversation/model/answered-ask.ts` says what was picked.
+  `option-letter.ts` beside it owns the letters of the options, `owner-question.ts`
+  turns an agent's decision into the question that card takes, and
+  `message-answer.ts` turns a message that answered one into the answered card.
   Clock-driven labels share the provider-scoped publication in
   `src/clock/ui/provider.tsx`; `src/clock/index.ts` is its public module map.
   Conversation and workspace supply both clocks at their composition roots:

@@ -69,6 +69,7 @@ export function joined(
     files: last.files,
     ...(last.uploads === undefined ? {} : { uploads: last.uploads }),
     ...(last.personWords === undefined ? {} : { personWords: last.personWords }),
+    ...(last.answered === undefined ? {} : { answered: last.answered }),
     ...(last.mcpApp === undefined ? {} : { mcpApp: last.mcpApp }),
     ...(last.startsAt === undefined ? {} : { startsAt: last.startsAt }),
   }

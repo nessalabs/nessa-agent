@@ -30,6 +30,13 @@ export { TextMessagesIcon } from "./ui/text-messages-icon"
 export { stackWhenCrowded } from "./ui/view-actions"
 export { AnsweredCard } from "./ui/answered-card"
 export type { AnsweredAsk } from "./model/answered-ask"
+export {
+  expectedAnswer,
+  messageAnswer,
+  type MessageAnswered,
+} from "./model/message-answer"
+export { letterAt, optionLetter, optionNamed } from "./model/option-letter"
+export { ownerQuestion } from "./model/owner-question"
 export { KeyAskCard } from "./ui/key-ask"
 export { MessageEditsProvider, useArrival, usePressedTurns } from "./ui/message-edits"
 export { OpenNessa } from "./ui/open-nessa"
@@ -246,10 +253,9 @@ export { keepsWorking } from "./application/queries/keeps-working"
 export { takesAccessPick } from "./application/queries/access-pick"
 export { shownAccess } from "./model/held-access"
 export { waitsForAnswer } from "./application/queries/waits-for-answer"
-export { AskCard } from "./ui/ask-card"
+export { ANSWER_HINT, AskCard } from "./ui/ask-card"
 export { useQuestionAsks, type QuestionAsks } from "./ui/use-question-asks"
 export { useSettling } from "./ui/use-settling"
-export { letterAt, optionLetter } from "./model/option-letter"
 export {
   deckAfter,
   deckDone,

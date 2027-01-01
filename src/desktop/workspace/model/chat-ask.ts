@@ -1,12 +1,12 @@
 import {
   deckAfter,
   freshDeck,
+  ownerQuestion,
   type AskedQuestion,
   type DeckEvent,
   type Given,
   type QuestionDeck,
 } from "../../../conversation"
-import { ownerAskQuestion } from "./owner-ask-question"
 import {
   entryOf,
   locked,
@@ -67,7 +67,7 @@ function questionOf(
   first: WaitingDecision,
   parts: readonly WaitingDecision[],
 ): AskedQuestion {
-  if (!first.page) return ownerAskQuestion(first.ask)
+  if (!first.page) return ownerQuestion(first.ask, "Opens a list of folders.")
   return {
     questionSetId: item,
     turnId: first.page.executionId,

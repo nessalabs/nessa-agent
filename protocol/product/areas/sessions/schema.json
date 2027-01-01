@@ -2133,6 +2133,10 @@
           "$ref": "#/$defs/SessionViewPress",
           "description": "The button of a view this message pressed."
         },
+        "answered": {
+          "$ref": "#/$defs/SessionMessageAnswered",
+          "description": "The agent's question this message answered. userText is the answer. Absent when it answered none, when it sent the question back, and for a message sent before the gateway kept this."
+        },
         "personWords": {
           "type": "array",
           "items": {
@@ -8474,6 +8478,46 @@
         }
       },
       "required": ["text", "status"]
+    },
+    "SessionMessageAnswered": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A question an agent asked the person (ask_owner), as it stood when a message answered it.",
+      "properties": {
+        "askId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The question, the askId it waited under."
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "x-utf8MaxBytes": 160,
+          "description": "What was asked."
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "x-utf8MaxBytes": 40
+          },
+          "description": "The label of every option, in the order they were offered."
+        },
+        "picked": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "The place in options of the one the message names, counted from 0. Absent when the person answered in other words."
+        }
+      },
+      "required": ["askId", "question", "options"]
     },
     "SessionViewPress": {
       "type": "object",

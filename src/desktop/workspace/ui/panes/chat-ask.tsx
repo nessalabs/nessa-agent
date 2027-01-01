@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState } from "react"
 import {
+  ANSWER_HINT,
   AskCard,
   deckDone,
   deckField,
   deckWords,
   emptyQuestionDesk,
   freshDeck,
-  letterAt,
+  optionNamed,
   questionDeskListing,
   useSettling,
   type DeckEvent,
@@ -143,8 +144,7 @@ export function useChatAsk(
   const isPending =
     entryOf(viewer.flights, sessionId) === ask.item || viewer.held?.item === ask.item
   const isReady = canAnswer && desk.settled
-  const typed = field ? letterAt(text.trim(), field.options.length) : -1
-  const named = field?.options[typed]?.value
+  const optionIn = (words: string) => optionNamed(field?.options ?? [], words)?.value
   const details = () =>
     openDecisions({
       sessionId,
@@ -225,11 +225,12 @@ export function useChatAsk(
             turn,
             editWords: () => turn({ kind: "wordsBack" }),
             takesWords: () => field?.freeText === true,
+            skips: first.page !== undefined,
+            named: () => optionIn(text),
             say: () => "held",
             tryAgain: nothing,
           }}
-          named={named}
-          skippable={first.page !== undefined}
+          named={optionIn(text)}
           corner={
             <button
               type="button"
@@ -261,7 +262,7 @@ export function useChatAsk(
         : field.options.length === 0
           ? "Type your answer"
           : field.freeText
-            ? "Type a letter or your own answer"
+            ? ANSWER_HINT
             : "Type a letter, or a message",
     onPress: () => {
       pressedFor.current = shown
@@ -270,8 +271,7 @@ export function useChatAsk(
     say: (words, isAlone) => {
       if (pressedFor.current !== undefined && pressedFor.current !== shown) return "held"
       if (isPending && !isQueued) return "held"
-      const at = field ? letterAt(words.trim(), field.options.length) : -1
-      const value = field?.options[at]?.value
+      const value = optionIn(words)
       if (!canAnswer || !field || !isAlone || (value === undefined && !field.freeText))
         return "message"
       if (!isReady) return "held"
@@ -293,9 +293,11 @@ function loadingAsks(
     done: false,
     pending: false,
     ready: false,
+    skips: false,
     turn: nothing,
     editWords: nothing,
     takesWords: () => false,
+    named: () => undefined,
     say: () => "message",
     tryAgain,
   }

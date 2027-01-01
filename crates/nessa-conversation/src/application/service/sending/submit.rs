@@ -1,5 +1,6 @@
 use super::super::moving::channels::AgentBrief;
 use super::super::records::SelectionHeld;
+use super::super::reviewing::settle::answering;
 use super::super::sharing::team_models::Running;
 use super::super::{
     offers_notes, provider_approval_mode, settler_principal_for, supervised, Carried,
@@ -1018,6 +1019,7 @@ impl ConversationService {
             if expected_ask_id.is_some() && settling.is_none() {
                 return Err(ConversationError::AskChanged.into());
             }
+            let message = answering(message, original.as_ref(), settling.as_ref());
             let (answered, mut answer_writes) = settling
                 .map(|settling| {
                     let (ask, settler, writes) = settling.into_parts();

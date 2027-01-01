@@ -10,5 +10,9 @@
   font: 500 12px/1 var(--font-sans, inherit);
 }
 .question-dock .ask-card-option[data-named] {
-  background: color-mix(in oklab, var(--foreground) 12%, var(--card));
+  background: color-mix(
+    in oklab,
+    var(--foreground) calc(var(--ask-fill) + 7%),
+    var(--card)
+  );
 }

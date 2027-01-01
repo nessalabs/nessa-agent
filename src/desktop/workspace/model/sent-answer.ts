@@ -1,0 +1,17 @@
+import { messageAnswer, quotedMessageOf, type AnsweredAsk } from "../../../conversation"
+import type { TurnMessage } from "./transcript"
+
+export function sentAnswer(message: TurnMessage): AnsweredAsk | undefined {
+  const [words, ...more] = message.parts
+  if (
+    !message.answered ||
+    message.delivery?.state === "failed" ||
+    message.personWords?.length ||
+    message.localImages?.length ||
+    words?.kind !== "text" ||
+    more.length > 0 ||
+    quotedMessageOf(words.text)
+  )
+    return undefined
+  return messageAnswer(message.answered, words.text)
+}
