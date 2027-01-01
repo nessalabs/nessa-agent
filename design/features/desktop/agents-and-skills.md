@@ -21,15 +21,15 @@ Not here: talking to a saved agent in a chat, and a chat that writes one.
 
 ## Rules
 
-- **DEFSPAGE-001**: Every page of the list is read before it is shown. A list that can't be read says so and offers to try again.
+- **DEFSPAGE-001**: Every page of the list is read before it is shown. A list that can't be read, or read again, says so and offers to try again.
 - **DEFSPAGE-002**: Search looks in names and descriptions. What is put away is shown only when asked for. More than twelve of a kind, shown whole, are rows instead of cards.
-- **DEFSPAGE-003**: A new one needs a name and a look. A typed name becomes one the gateway takes, and one already used is not offered. Nothing is saved until its text is, and then its look is saved too.
+- **DEFSPAGE-003**: A new one needs a name and a look. A typed name becomes one the gateway takes, and one already used is not offered. Nothing is saved until its text is, and then its look is saved too; if only the look fails, that is said. A name someone else took meanwhile gets a number, and the text stays.
 - **DEFSPAGE-004**: The same name gives the same look everywhere until a look is chosen.
 - **DEFSPAGE-005**: A long file is read part by part and shown whole when asked. Its headings are listed, without the ones that stand in code.
-- **DEFSPAGE-006**: A save sends only what changed, against the version it began from, with the file's own line endings. "Save" keeps the version in use as it was, "Save and use" changes it. Leaving with changes asks first.
+- **DEFSPAGE-006**: A save sends only what changed, against the version it began from, with the file's own line endings. "Save" keeps the version in use as it was, "Save and use" changes it, and when only the second half fails, the saved version is offered for use. A version someone else saved meanwhile is not replaced before the person is told. Cancelling with changes asks first. Leaving the page keeps the draft until Nessa is closed.
 - **DEFSPAGE-007**: What is on the computer and can be added is offered once. An agent brings the skills it names, and skills are added before agents. One that fails says why and the others go on. What can't be added is listed with its reason, and a folder not read in full is named.
-- **DEFSPAGE-008**: Giving an agent a skill, taking it away, or choosing its model makes a version that is in use at once.
-- **DEFSPAGE-009**: Two versions are called better or worse only when the difference is unlikely to be luck. The changed lines, and the files that came, went or changed, are exactly those that differ.
+- **DEFSPAGE-008**: Giving an agent a skill, taking it away, or choosing its model makes a version that is in use at once. A skill that is put away or gone can still be taken from an agent.
+- **DEFSPAGE-009**: Two versions are called better or worse only when the difference is unlikely to be luck. The changed lines, and the files that came, went or changed, are exactly those that differ, and no more lines than needed. Above 2,000 changed lines, everything between the first and the last change is shown.
 - **DEFSPAGE-010**: The same ask sent again after no answer carries the same request id, so it is done once. A refusal is told in the words for its own code.
 - **DEFSPAGE-011**: Against a real gateway, in Chromium and in WebKit, a person adds everything found on the computer, changes a skill and puts it in use, writes a new agent and gives it that skill. The gateway then holds exactly that. Nothing reaches past the page's edge at a wide and at a narrow width.
   Required scenarios: found-changed-and-written, the-same-in-webkit
@@ -40,14 +40,14 @@ Not here: talking to a saved agent in a chat, and a chat that writes one.
 | --- | --- | --- |
 | The list is being read | Nothing moves; the page is empty until it is there | The list read before, on a second visit |
 | The list can't be read | A sentence and "Try again" | Nothing is changed |
-| A change is under way | Its buttons can't be pressed | The draft |
+| A change is under way | Its buttons can't be pressed and its text can't be changed | The draft |
 | A change is refused | A notice with the reason | The draft, still open |
 | No answer to a change | A notice; pressing again sends the same request | The draft |
-| Someone else saved first | A notice that it has changed since | The draft |
+| Someone else saved first | A notice that it has changed since; the next Save names their version before it is replaced | The draft, and their version |
 | Adding stops halfway | What was added is there; each failure stands on its row | Everything added before |
 | The dialog is closed while adding | The one under way ends, the rest is not added | What was added |
 
-Reading the list is O(saved) and one screen of it is O(shown). Finding changed lines is O(lines of both).
+Reading the list is O(saved) and one screen of it is O(shown). Finding changed lines is O((lines of both) × (changed lines)), at most 2,000 steps.
 
 ## Verification
 

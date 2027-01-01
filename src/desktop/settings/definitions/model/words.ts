@@ -6,7 +6,7 @@ export interface DefinitionFileChange {
 }
 
 const encoder = new TextEncoder()
-const decoder = new TextDecoder()
+const decoder = new TextDecoder("utf-8", { ignoreBOM: true })
 
 export const bytesOf = (text: string) => encoder.encode(text).length
 
@@ -27,11 +27,31 @@ export function asTyped(body: string): string {
   return body.replace(/\r\n?/g, "\n")
 }
 
-export function withEndingsOf(body: string, typed: string): string {
-  const lines = body.match(/\r?\n/g) ?? []
-  return lines.length > 0 && lines.every((end) => end === "\r\n")
-    ? typed.replace(/\n/g, "\r\n")
-    : typed
+const linesOf = (text: string) => text.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) ?? []
+const endOf = (line: string) => /[\r\n]*$/.exec(line)?.[0] ?? ""
+const wordsOf = (line: string) => line.slice(0, line.length - endOf(line).length)
+
+export function withEndingsOf(file: string, body: string, typed: string): string {
+  const old = linesOf(body)
+  const next = linesOf(typed)
+  const usual = endOf(linesOf(file)[0] ?? "") || "\n"
+  const isSame = (a: string | undefined, b: string | undefined) =>
+    a !== undefined &&
+    b !== undefined &&
+    wordsOf(a) === wordsOf(b) &&
+    (endOf(a) === "") === (endOf(b) === "")
+  const most = Math.min(old.length, next.length)
+  let start = 0
+  while (start < most && isSame(old[start], next[start])) start += 1
+  let end = 0
+  while (end < most - start && isSame(old.at(-1 - end), next.at(-1 - end))) end += 1
+  return [
+    ...old.slice(0, start),
+    ...next
+      .slice(start, next.length - end)
+      .map((line) => wordsOf(line) + (endOf(line) ? usual : "")),
+    ...old.slice(old.length - end),
+  ].join("")
 }
 
 const splitsAPair = (text: string, at: number) =>
@@ -63,10 +83,6 @@ export function changeOf(
   }
 }
 
-export function firstFile(name: string, description: string, body: string): string {
-  return `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n${body}`
-}
-
 export interface Heading {
   readonly line: number
   readonly from: number
@@ -74,23 +90,45 @@ export interface Heading {
   readonly text: string
 }
 
+const plain = (words: string) => words.replace(/[`*]/g, "").trim()
+
 export function headingsOf(text: string): readonly Heading[] {
   const found: Heading[] = []
   let from = 0
   let fence: string | undefined
+  let above:
+    { readonly line: number; readonly from: number; readonly text: string } | undefined
   text.split("\n").forEach((line, at) => {
-    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
-    if (mark && fence === undefined) fence = mark
-    else if (mark && fence && mark.startsWith(fence)) fence = undefined
-    const heading = fence === undefined ? /^(#{1,4}) +(.+)/.exec(line) : null
+    const start = from
+    from += line.length + 1
+    const [, mark, after = ""] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? []
+    if (fence !== undefined) {
+      if (mark?.startsWith(fence) && after.trim() === "") fence = undefined
+      above = undefined
+      return
+    }
+    if (mark && !(mark.startsWith("`") && after.includes("`"))) {
+      fence = mark
+      above = undefined
+      return
+    }
+    const heading = /^ {0,3}(#{1,4})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line)
+    const under = above && /^ {0,3}(=+|-+)[ \t]*$/.exec(line)?.[1]
     if (heading)
       found.push({
         line: at,
-        from,
+        from: start,
         isDeep: heading[1].length > 2,
-        text: heading[2].replace(/[`*]/g, "").trim(),
+        text: plain(heading[2]),
       })
-    from += line.length + 1
+    else if (above && under)
+      found.push({ ...above, isDeep: false, text: plain(above.text) })
+    const isText =
+      !heading &&
+      !under &&
+      /^ {0,3}[^\s>#|]/.test(line) &&
+      !/^ {0,3}([-+*]|\d+[.)]) /.test(line)
+    above = isText ? { line: at, from: start, text: line } : undefined
   })
   return found
 }

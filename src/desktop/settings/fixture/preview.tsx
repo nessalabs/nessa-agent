@@ -11,7 +11,11 @@ import "@fontsource-variable/geist-mono"
 import "../../styles.css"
 import { ClockProvider } from "../../../clock"
 import { ClipboardProvider } from "../../../conversation"
-import { ActiveWorkspaceProvider, workspaceReducer } from "../../workspace"
+import {
+  ActiveWorkspaceProvider,
+  LOCAL_GATEWAY_ID,
+  workspaceReducer,
+} from "../../workspace"
 import { initialWorkspace } from "../../workspace/application/workspace-state"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 import type { AwayKeysGateway } from "../adapters/away-keys-gateway"
@@ -78,6 +82,7 @@ import describedAgents from "../../../../protocol/defaults/agents-described.json
 import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import type { TeamPerson, WaitingInvite } from "../../teams"
 import {
+  definitionsCatalog,
   definitionsFixture,
   type Sample,
 } from "../definitions/fixture/definitions-fixture"
@@ -887,7 +892,13 @@ const webhookChat: SessionSummary = {
 const previewStore = configureStore({
   reducer: { workspace: workspaceReducer },
   preloadedState: {
-    workspace: { ...initialWorkspace, sessions: { [webhookChat.id]: webhookChat } },
+    workspace: {
+      ...initialWorkspace,
+      sessions: { [webhookChat.id]: webhookChat },
+      ...(view === "definitions"
+        ? { catalogs: { [LOCAL_GATEWAY_ID]: definitionsCatalog } }
+        : {}),
+    },
   },
 })
 

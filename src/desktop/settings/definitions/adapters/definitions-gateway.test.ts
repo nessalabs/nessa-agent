@@ -11,13 +11,17 @@ function world(answers: Parameters<typeof answeringClient>[0]) {
   const { calls, asked } = answeringClient(answers)
   let ids = 0
   const requests: (string | undefined)[] = []
-  const { definitions } = calls
-  const save: typeof definitions.save = (params, options) => {
-    requests.push(options?.requestId)
-    return definitions.save(params, options)
-  }
+  const definitions = Object.fromEntries(
+    Object.entries(calls.definitions).map(([method, call]) => [
+      method,
+      (params: never, options?: { requestId?: string }) => {
+        if (options) requests.push(options.requestId)
+        return (call as (...all: unknown[]) => unknown)(params, options)
+      },
+    ]),
+  ) as unknown as typeof calls.definitions
   const gateway = definitionsGateway({
-    connected: async () => ({ definitions: { ...definitions, save } }),
+    connected: async () => ({ definitions }),
     newId: () => `id-${++ids}`,
   })
   return { gateway, asked, requests }
@@ -115,6 +119,48 @@ it("spec_defspage_010_the_same_ask_after_no_answer_is_the_same_request", async (
   expect(requests).toEqual(["id-1", "id-2", "id-2", "id-2", "id-3"])
 })
 
+it("spec_defspage_010_every_change_keeps_its_request_until_it_is_answered", async () => {
+  const none = () => {
+    throw losing()
+  }
+  const { gateway, requests } = world({
+    "definitions.setInUse": none,
+    "definitions.setArchived": none,
+    "definitions.setLook": none,
+    "definitions.addFound": none,
+  })
+  const item = { ...ref, id: "claude/skill/one", source: "claude", ready: readyOne }
+  const asks = [
+    () => gateway.use(ref, 2, 1),
+    () => gateway.putAway(ref, true),
+    () => gateway.draw(ref, { color: "red", picture: "book" }),
+    () => gateway.add(item, ""),
+  ]
+  for (const ask of asks) {
+    await ask()
+    await ask()
+  }
+  expect(requests).toEqual([
+    "id-1",
+    "id-1",
+    "id-2",
+    "id-2",
+    "id-3",
+    "id-3",
+    "id-4",
+    "id-4",
+  ])
+})
+
+it("spec_defspage_007_who_may_not_look_on_the_computer_is_shown_nothing", async () => {
+  const { gateway } = world({
+    "definitions.listFound": () => {
+      throw refusing("not_allowed")
+    },
+  })
+  expect(await gateway.found()).toEqual({ addable: [], unusable: [], unread: [] })
+})
+
 it("spec_defspage_010_a_refusal_is_told_by_its_own_name", async () => {
   const { gateway } = world({
     "definitions.setInUse": () => {
@@ -126,4 +172,21 @@ it("spec_defspage_010_a_refusal_is_told_by_its_own_name", async () => {
   })
   expect(await gateway.use(ref, 2, 1)).toEqual({ ok: false, why: "definition_changed" })
   expect(await gateway.putAway(ref, true)).toEqual({ ok: false, why: "not_allowed" })
+})
+
+it("spec_defspage_010_a_refusal_shared_by_all_is_not_told_as_no_answer", async () => {
+  let code = "invalid_request"
+  const refuse = () => {
+    throw refusing(code)
+  }
+  const { gateway } = world({
+    "definitions.save": refuse,
+    "definitions.setInUse": refuse,
+  })
+  expect(await gateway.save(ref, what)).toEqual({ ok: false, why: "too_long" })
+  expect(await gateway.use(ref, 2, 1)).toEqual({ ok: false, why: "refused" })
+  code = "not_supported"
+  expect(await gateway.save(ref, what)).toEqual({ ok: false, why: "refused" })
+  code = "rate_limited"
+  expect(await gateway.save(ref, what)).toEqual({ ok: false, why: "unanswered" })
 })

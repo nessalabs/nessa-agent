@@ -6,20 +6,22 @@ import { SettingsPageChosen, useOwnHeader } from "../../ui/settings-controls"
 import type { DefinitionsGateway } from "../application/ports"
 import { sameRef, refKey, type Ref } from "../model/definition"
 import { everything } from "../model/listing"
-import type { Look } from "../model/look"
-import { DefinitionsContext, SavedHereContext, useSavedHere } from "./definitions-context"
+import { usePageFocus } from "../../ui/use-page-focus"
+import {
+  DefinitionsContext,
+  SavedHereContext,
+  useDesk,
+  useSavedHere,
+  type Place,
+} from "./definitions-context"
 import { DefinitionsList } from "./definitions-list"
-import { NewPage, OnePage, type OneTab } from "./one-page"
+import { NewPage, OnePage } from "./one-page"
 import "./definitions.css"
-
-type Place =
-  | { readonly at: "list" }
-  | { readonly at: "one"; readonly ref: Ref; readonly tab: OneTab }
-  | { readonly at: "new"; readonly ref: Ref; readonly look: Look }
 
 function Here({ gateway }: { gateway: DefinitionsGateway }) {
   const [asked, setAsked] = useState(everything)
-  const [place, setPlace] = useState<Place>({ at: "list" })
+  const desk = useDesk(gateway)
+  const [place, setPlace] = useState<Place>(() => desk.kept?.place ?? { at: "list" })
   const root = useRef<HTMLDivElement>(null)
   const leftAt = useRef(0)
   const chosen = useContext(SettingsPageChosen)
@@ -35,7 +37,7 @@ function Here({ gateway }: { gateway: DefinitionsGateway }) {
     "found",
   )
   const all = saved.kind === "read" ? saved.value : []
-  const here = useSavedHere(gateway, all, readAgain)
+  const here = useSavedHere(gateway, all, desk, readAgain)
   const one =
     place.at === "one" ? all.find((each) => sameRef(each, place.ref)) : undefined
   const isList = place.at === "list" || (place.at === "one" && !one)
@@ -54,8 +56,13 @@ function Here({ gateway }: { gateway: DefinitionsGateway }) {
   const [pageChosen, setPageChosen] = useState(chosen)
   if (pageChosen !== chosen) {
     setPageChosen(chosen)
-    setPlace({ at: "list" })
+    if (!desk.kept) setPlace({ at: "list" })
   }
+  usePageFocus(isList ? "" : `${place.at}:${refKey(place.ref)}`, (left) =>
+    isList
+      ? `[data-definition="${left.slice(left.indexOf(":") + 1)}"] .defs-open`
+      : undefined,
+  )
 
   const goes = {
     onList: () => go({ at: "list" }),
@@ -72,12 +79,23 @@ function Here({ gateway }: { gateway: DefinitionsGateway }) {
         {saved.kind === "failed" ? (
           <ReadFailure text="Agents and skills could not be read." retry={saved.retry} />
         ) : null}
+        {saved.kind === "read" && saved.stale ? (
+          <ReadFailure
+            flush
+            text="Agents and skills could not be read again."
+            retry={saved.stale.retry}
+          />
+        ) : null}
         {saved.kind === "read" && isList ? (
           <DefinitionsList
             asked={asked}
             onAsk={setAsked}
             onComputer={onComputer.kind === "read" ? onComputer.value : undefined}
             onLookAgain={lookAgain}
+            unread={
+              onComputer.kind === "failed" ||
+              (onComputer.kind === "read" && onComputer.stale !== undefined)
+            }
             onOpen={(item, tab) => go({ at: "one", ref: item, tab: tab ?? "text" })}
             onMake={(ref, look) => go({ at: "new", ref, look })}
           />
@@ -91,7 +109,12 @@ function Here({ gateway }: { gateway: DefinitionsGateway }) {
           />
         ) : null}
         {place.at === "new" ? (
-          <NewPage key={refKey(place.ref)} made={place.ref} look={place.look} {...goes} />
+          <NewPage
+            key={refKey(place.ref)}
+            place={place}
+            onRename={(ref) => go({ ...place, ref })}
+            {...goes}
+          />
         ) : null}
       </div>
     </SavedHereContext.Provider>

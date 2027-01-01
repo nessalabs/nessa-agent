@@ -25,7 +25,10 @@ const orders: Readonly<Record<Sort, (a: Saved, b: Saved) => number>> = {
   name: byName,
 }
 
-export function matches(words: string, item: Saved): boolean {
+export function matches(
+  words: string,
+  item: Pick<Saved, "name" | "description">,
+): boolean {
   const wanted = words.trim().toLowerCase()
   return (
     wanted === "" ||

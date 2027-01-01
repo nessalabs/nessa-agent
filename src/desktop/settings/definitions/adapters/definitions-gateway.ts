@@ -20,14 +20,16 @@ const only = ({ kind, name }: Ref) => ({ kind, name })
 
 const definitionRefusal = refusalAmong(DefinitionErrorCode)
 
-function whyOf(cause: unknown): Refusal {
+const comesLater = ["busy", "rate_limited", "unavailable"]
+
+function whyOf(cause: unknown, isText: boolean): Refusal {
   const own = definitionRefusal(cause)
   if (own !== undefined) return own
   if (cause instanceof NessaRequestTooLargeError) return "too_long"
   const shared = refusalCode(cause)
   if (shared === "not_allowed") return "not_allowed"
-  if (shared === "invalid_request") return "too_long"
-  return "unanswered"
+  if (shared === "invalid_request" && isText) return "too_long"
+  return shared === undefined || comesLater.includes(shared) ? "unanswered" : "refused"
 }
 
 async function everyPage<T, K>(
@@ -65,7 +67,7 @@ export function definitionsGateway(options: {
       unanswered.delete(key)
       return { ok: true, now }
     } catch (cause) {
-      const why = whyOf(cause)
+      const why = whyOf(cause, ask[0] === "save")
       if (why !== "unanswered") unanswered.delete(key)
       return why === "definition_invalid"
         ? { ok: false, why, problem: refusalDetails(cause) as DefinitionInvalidDetails }
@@ -132,7 +134,10 @@ export function definitionsGateway(options: {
           return page
         },
         ({ id }) => id,
-      )
+      ).catch((cause: unknown) => {
+        if (refusalCode(cause) === "not_allowed") return []
+        throw cause
+      })
       return onComputer(items, [...unread])
     },
     save: (ref, { files, ...what }) =>

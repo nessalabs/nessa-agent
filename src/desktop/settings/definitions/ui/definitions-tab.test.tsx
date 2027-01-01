@@ -8,6 +8,7 @@ import { ClockProvider } from "../../../../clock"
 import { workspaceReducer } from "../../../workspace"
 import type { DefinitionsGateway } from "../application/ports"
 import { definitionsFixture, type Sample } from "../fixture/definitions-fixture"
+import { SettingsPageChosen } from "../../ui/settings-controls"
 import { DefinitionsProvider } from "./definitions-context"
 import { DefinitionsTab } from "./definitions-tab"
 
@@ -29,20 +30,27 @@ const settle = () => act(async () => void (await new Promise((go) => setTimeout(
 
 async function open(sample: Sample, more: Partial<DefinitionsGateway> = {}) {
   const gateway = { ...definitionsFixture(sample), ...more }
-  const store = configureStore({ reducer: { workspace: workspaceReducer } })
+  await show(gateway)
+  return gateway
+}
+
+const store = configureStore({ reducer: { workspace: workspaceReducer } })
+
+async function show(gateway: DefinitionsGateway, isHere = true, chosen = 0) {
   await act(async () =>
     root.render(
       <Provider store={store}>
         <ClockProvider now={() => 1_700_086_400_000} elapsed={() => 0}>
           <DefinitionsProvider gateway={gateway}>
-            <DefinitionsTab />
+            <SettingsPageChosen.Provider value={chosen}>
+              {isHere ? <DefinitionsTab /> : null}
+            </SettingsPageChosen.Provider>
           </DefinitionsProvider>
         </ClockProvider>
       </Provider>,
     ),
   )
   await settle()
-  return gateway
 }
 
 const button = (words: string) => {
@@ -98,9 +106,10 @@ it("spec_defspage_003_a_new_agent_is_saved_with_its_look_when_its_text_is", asyn
       files: [
         {
           path: "AGENT.md",
-          text: '---\nname: bug-hunter\ndescription: "Finds: bugs"\n---\n\nFind the cause.\n',
+          text: "Find the cause.\n",
         },
       ],
+      description: "Finds: bugs",
       note: "First version",
       ifLatest: 0,
     },
@@ -214,4 +223,179 @@ it("spec_defspage_001_a_list_that_can_not_be_read_offers_to_try_again", async ()
   await open("failed")
   expect(shows("Agents and skills could not be read.")).toBe(true)
   button("Try again")
+})
+
+it("spec_defspage_001_a_list_that_is_read_at_last_is_shown", async () => {
+  const real = definitionsFixture("some")
+  let isDown = true
+  await open("some", {
+    ...real,
+    list: async (kind) => {
+      if (isDown) throw new Error("No answer")
+      return real.list(kind)
+    },
+  })
+  isDown = false
+  await press("Try again")
+  button("Bug hunter")
+  isDown = true
+  await press("Bug hunter")
+  await press("Edit")
+  await type(field("Text"), "Other")
+  await press("Save")
+  await press("Save and use")
+  expect(shows("Agents and skills could not be read again.")).toBe(true)
+  isDown = false
+  await press("Try again")
+  expect(shows("could not be read again")).toBe(false)
+})
+
+it("spec_defspage_006_a_draft_is_there_again_after_leaving", async () => {
+  const real = await open("some")
+  await press("Write release notes")
+  await press("Edit")
+  await type(field("Text"), "Half a thought")
+  await show(real, true, 1)
+  expect(field("Text").value).toBe("Half a thought")
+  await show(real, false)
+  expect(document.querySelector("textarea")).toBeNull()
+  await show(real)
+  expect(field("Text").value).toBe("Half a thought")
+  await press("Cancel")
+  await press("Discard")
+  await show(real, false)
+  await show(real)
+  expect(document.querySelector("textarea")).toBeNull()
+})
+
+it("spec_defspage_006_what_someone_else_saved_is_not_replaced_unasked", async () => {
+  const save = vi.fn()
+  const real = definitionsFixture("some")
+  await open("some", { ...real, save: (...all) => (save(...all), real.save(...all)) })
+  await press("Write release notes")
+  await press("Edit")
+  await type(field("Text"), "Mine")
+  await press("Save")
+  const ref = { kind: "skill", name: "write-release-notes" } as const
+  const theirs = { files: [{ path: "SKILL.md" }], note: "", baseVersion: 1, ifLatest: 1 }
+  await real.save(ref, { ...theirs, description: "Theirs" })
+  await real.use(ref, 2, 1)
+  await press("Save and use")
+  expect(shows("Version 2 was saved while you were editing.")).toBe(false)
+  expect(field("Text").value).toBe("Mine")
+  await press("Save")
+  expect(shows("Version 2 was saved while you were editing.")).toBe(true)
+  await press("Save and use")
+  expect(save.mock.calls.map(([, what]) => [what.baseVersion, what.ifLatest])).toEqual([
+    [1, 1],
+    [1, 2],
+  ])
+  expect(document.querySelector("textarea")).toBeNull()
+})
+
+it("spec_defspage_006_nothing_can_be_typed_while_it_is_saved", async () => {
+  const real = definitionsFixture("some")
+  let answer = () => {}
+  const waits = new Promise<void>((go) => (answer = go))
+  await open("some", {
+    ...real,
+    save: async (...all) => {
+      await waits
+      return real.save(...all)
+    },
+  })
+  await press("Write release notes")
+  await press("Edit")
+  await type(field("Text"), "Mine")
+  await press("Save")
+  await press("Save and use")
+  expect(field("Text").readOnly).toBe(true)
+  expect(button("Save and use").hasAttribute("disabled")).toBe(true)
+  answer()
+  await settle()
+  await settle()
+  expect(document.querySelector("textarea")).toBeNull()
+})
+
+it("spec_defspage_006_saved_but_not_in_use_says_so_and_can_be_used_again", async () => {
+  const real = definitionsFixture("some")
+  let isLost = true
+  await open("some", {
+    ...real,
+    use: async (...all) => (isLost ? { ok: false, why: "unanswered" } : real.use(...all)),
+  })
+  await press("Write release notes")
+  await press("Edit")
+  await type(field("Text"), "Mine")
+  await press("Save")
+  await press("Save and use")
+  expect(document.querySelector("textarea")).toBeNull()
+  expect(shows("Version 2 is not in use yet")).toBe(true)
+  isLost = false
+  await press("Use version 2")
+  expect(shows("is not in use yet")).toBe(false)
+})
+
+it("spec_defspage_003_a_name_someone_else_just_took_gets_a_number", async () => {
+  const real = await open("empty")
+  await press("New agent")
+  await type(field("Name"), "Lead")
+  await press("Create")
+  await type(field("When to use it"), "Leads")
+  await type(field("Text"), "Lead.")
+  const first = { files: [{ path: "AGENT.md", text: "Theirs" }], note: "", ifLatest: 0 }
+  await real.save({ kind: "agent", name: "lead" }, { ...first, description: "Theirs" })
+  await press("Save")
+  expect(shows("Lead 2")).toBe(true)
+  expect(field("Text").value).toBe("Lead.")
+  await press("Save")
+  expect((await real.list("agent")).map(({ name }) => name)).toEqual(["lead", "lead-2"])
+})
+
+it("spec_defspage_003_a_name_in_use_is_not_offered", async () => {
+  await open("some")
+  await press("New agent")
+  await type(field("Name"), "Bug Hunter")
+  expect(button("Create").hasAttribute("disabled")).toBe(true)
+})
+
+it("spec_defspage_007_closing_the_window_adds_no_more", async () => {
+  const real = definitionsFixture("some")
+  const added: string[] = []
+  let answer = () => {}
+  const waits = new Promise<void>((go) => (answer = go))
+  await open("some", {
+    ...real,
+    add: async (item, note) => {
+      added.push(item.id)
+      await waits
+      return real.add(item, note)
+    },
+  })
+  await press("4 more on this computer")
+  await press("Add all 3")
+  await press("Done")
+  answer()
+  await settle()
+  expect(added).toEqual(["claude/skill/check-contrast"])
+  button("3 more on this computer")
+})
+
+it("spec_defspage_008_a_skill_that_is_put_away_can_be_taken_from_an_agent", async () => {
+  const real = definitionsFixture("some")
+  await real.putAway({ kind: "skill", name: "write-release-notes" }, true)
+  await open("some", real)
+  const [lead] = (await real.list("agent")).filter((each) =>
+    each.runs?.skills.some(({ name }) => name === "write-release-notes"),
+  )
+  await act(async () =>
+    document
+      .querySelector<HTMLElement>(`[data-definition="agent/${lead.name}"] .defs-open`)
+      ?.click(),
+  )
+  await settle()
+  await press("Add")
+  await press("Remove Write release notes")
+  const [after] = (await real.list("agent")).filter(({ name }) => name === lead.name)
+  expect(after.runs?.skills.map(({ name }) => name)).not.toContain("write-release-notes")
 })

@@ -52,7 +52,7 @@ export interface ChangedLine {
   readonly line: string
 }
 
-const mostCells = 1_000_000
+const mostSteps = 2_000
 
 export function changedLines(before: string, after: string): readonly ChangedLine[] {
   const old = before.split("\n")
@@ -68,44 +68,50 @@ export function changedLines(before: string, after: string): readonly ChangedLin
     end += 1
   const gone = old.slice(start, old.length - end)
   const come = next.slice(start, next.length - end)
-  const lines =
-    gone.length * come.length > mostCells
-      ? [
-          ...gone.map((line): ChangedLine => ({ sign: "-", line })),
-          ...come.map((line): ChangedLine => ({ sign: "+", line })),
-        ]
-      : apart(gone, come)
-  return lines.filter(({ line }) => line.trim() !== "")
+  return (
+    stepsBetween(gone, come) ?? [
+      ...gone.map((line): ChangedLine => ({ sign: "-", line })),
+      ...come.map((line): ChangedLine => ({ sign: "+", line })),
+    ]
+  )
 }
 
-function apart(gone: readonly string[], come: readonly string[]): ChangedLine[] {
-  const width = come.length + 1
-  const longest = new Uint32Array((gone.length + 1) * width)
-  for (let i = gone.length - 1; i >= 0; i -= 1)
-    for (let j = come.length - 1; j >= 0; j -= 1)
-      longest[i * width + j] =
-        gone[i] === come[j]
-          ? longest[(i + 1) * width + j + 1] + 1
-          : Math.max(longest[(i + 1) * width + j], longest[i * width + j + 1])
-  const lines: ChangedLine[] = []
-  let i = 0
-  let j = 0
-  while (i < gone.length || j < come.length) {
-    if (i < gone.length && j < come.length && gone[i] === come[j]) {
-      i += 1
-      j += 1
-    } else if (
-      i < gone.length &&
-      (j >= come.length || longest[(i + 1) * width + j] >= longest[i * width + j + 1])
-    ) {
-      lines.push({ sign: "-", line: gone[i] })
-      i += 1
-    } else {
-      lines.push({ sign: "+", line: come[j] })
-      j += 1
+function stepsBetween(
+  gone: readonly string[],
+  come: readonly string[],
+): readonly ChangedLine[] | undefined {
+  const most = Math.min(gone.length + come.length, mostSteps)
+  const furthest = new Int32Array(2 * most + 3)
+  const middle = most + 1
+  const passed: Int32Array[] = []
+  const isDown = (reached: Int32Array, at: number, k: number, step: number) =>
+    k === -step || (k !== step && reached[at + k - 1] < reached[at + k + 1])
+  for (let step = 0; step <= most; step += 1) {
+    passed.push(furthest.slice(middle - step - 1, middle + step + 2))
+    for (let k = -step; k <= step; k += 2) {
+      let i = isDown(furthest, middle, k, step)
+        ? furthest[middle + k + 1]
+        : furthest[middle + k - 1] + 1
+      while (i < gone.length && i - k < come.length && gone[i] === come[i - k]) i += 1
+      furthest[middle + k] = i
+      if (i < gone.length || i - k < come.length) continue
+      const lines: ChangedLine[] = []
+      let at = k
+      for (let back = step; back > 0; back -= 1) {
+        const reached = passed[back]
+        const down = isDown(reached, back + 1, at, back)
+        at += down ? 1 : -1
+        const before = reached[back + 1 + at]
+        lines.push(
+          down
+            ? { sign: "+", line: come[before - at] }
+            : { sign: "-", line: gone[before] },
+        )
+      }
+      return lines.reverse()
     }
   }
-  return lines
+  return undefined
 }
 
 interface FileMark {

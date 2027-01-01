@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { DefinitionFieldFate, DefinitionSource } from "../model/found"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
@@ -75,7 +75,7 @@ function FoundRow({
   const trouble =
     failure ??
     (missing.length > 0
-      ? `Needs ${missing.map(({ name }) => titleOf(name)).join(", ")}, which isn’t here.`
+      ? `Needs ${missing.map(({ name }) => `“${titleOf(name)}”`).join(", ")}, which isn’t here.`
       : undefined)
   return (
     <li data-found={item.id}>
@@ -143,9 +143,10 @@ export function FoundDialog({
   onLookAgain: () => Promise<void>
   onClose: () => void
 }) {
-  const { gateway, readAgain } = useSaved()
+  const { gateway, readAgain, tell } = useSaved()
   const [failures, setFailures] = useState<ReadonlyMap<string, string>>(new Map())
   const [left, setLeft] = useState(0)
+  const [isAdding, setAdding] = useState(false)
   const stopped = useRef(false)
   const { addable, unusable, unread } = found
   const usable = addable.filter((item) => missingSkills(item, addable).length === 0)
@@ -154,19 +155,26 @@ export function FoundDialog({
     const failed = new Map<string, string>()
     setFailures(failed)
     let toGo = items.length
+    setAdding(true)
     setLeft(toGo)
     for (const item of items) {
       if (stopped.current) break
       const answer = await gateway.add(item, `From ${folderOf(item.source)}`)
       if (!answer.ok) failed.set(item.id, refusalWords(answer.why, answer.problem))
+      if (stopped.current) tell(`${titleOf(item.name)} could not be added`, answer)
       toGo -= 1
       setLeft(toGo)
     }
     await Promise.all([readAgain(), onLookAgain()])
-    setLeft(0)
+    setAdding(false)
     setFailures(failed)
-    if (failed.size === 0 && items.length === addable.length) onClose()
+    const isDone = failed.size === 0 && items.length === addable.length
+    if (isDone && !stopped.current) onClose()
   }
+  useEffect(() => {
+    stopped.current = false
+    return () => void (stopped.current = true)
+  }, [])
   const close = () => {
     stopped.current = true
     onClose()
@@ -184,8 +192,8 @@ export function FoundDialog({
             <Button variant="ghost">Done</Button>
           </DialogClose>
           {usable.length > 0 ? (
-            <Button disabled={left > 0} onClick={() => void add(skillsFirst(usable))}>
-              {left > 0 ? `Adding, ${left} to go` : `Add all ${usable.length}`}
+            <Button disabled={isAdding} onClick={() => void add(skillsFirst(usable))}>
+              {isAdding ? `Adding, ${left} to go` : `Add all ${usable.length}`}
             </Button>
           ) : null}
         </>
@@ -198,7 +206,7 @@ export function FoundDialog({
             item={item}
             among={addable}
             failure={failures.get(item.id)}
-            isAdding={left > 0}
+            isAdding={isAdding}
             onAdd={() => void add(withItsSkills(item, addable))}
           />
         ))}

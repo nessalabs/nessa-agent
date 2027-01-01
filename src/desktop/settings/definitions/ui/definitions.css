@@ -1040,7 +1040,7 @@ html:not(.dark) .defs-hero {
   border-radius: 6px;
   overflow-wrap: anywhere;
 }
-.defs-diff p > span {
+.defs-diff p > span:first-child {
   flex: none;
   width: 8px;
 }
@@ -1209,6 +1209,10 @@ button.defs-tr:hover,
   margin: 18px 10px 0;
   color: var(--desktop-muted);
   font-size: 12px;
+}
+.defs-diff p > span:last-child {
+  min-width: 0;
+  white-space: pre-wrap;
 }
 .defs-keys > span {
   display: inline-flex;
@@ -1559,6 +1563,7 @@ button.defs-tr:hover,
     max-width: 128px;
   }
   .defs-opt.defs-opt,
+  .defs-keys,
   .defs-turns .defs-share {
     display: none;
   }

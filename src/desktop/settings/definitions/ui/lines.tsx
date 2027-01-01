@@ -14,7 +14,7 @@ export function Lines({ lines }: { lines: readonly ChangedLine[] }) {
           <span aria-label={sign === "+" ? "Added" : "Removed"}>
             {sign === "+" ? "+" : "−"}
           </span>
-          {line}
+          <span>{line}</span>
         </p>
       ))}
       {shown.length < lines.length ? (

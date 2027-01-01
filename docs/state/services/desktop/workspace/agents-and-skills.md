@@ -23,7 +23,8 @@ diagramLinks: {}
 # Change an agent or a skill in Settings
 
 The gateway owns what is saved ([its chart](../../gateway/definitions.md)). The page
-owns only a draft, and it is gone when the page is left. [The
+owns only one draft. It is kept when the page is left and is there again on return,
+until it is saved, cancelled or Nessa is closed. [The
 feature](../../../../../design/features/desktop/agents-and-skills.md) has the rules.
 
 ```mermaid
@@ -38,7 +39,10 @@ stateDiagram-v2
     Draft --> Saving: Save / only what changed, and the newest version it knows
     Saving --> Shown: saved / version in use stays
     Saving --> Shown: saved and used / new version in use
+    Saving --> Shown: saved, not used / offered for use
     Saving --> Draft: refused, or no answer / say why
+    Draft --> Saving: Save [someone saved a newer version] / named first, then replaced
+    Draft --> Draft: page left and opened again
 ```
 
 A new one is in use from its first save, and its look is saved right after its text. If
@@ -62,5 +66,6 @@ sequenceDiagram
 ```
 
 One is added at a time, because an agent is refused until the skills it names are saved.
-Closing the dialog lets the one under way finish and starts no other. No answer is told
+Closing the dialog lets the one under way finish and starts no other; if it fails, a
+notice says so. No answer is told
 as a failure; the next press sends the same request id, so it is added once.

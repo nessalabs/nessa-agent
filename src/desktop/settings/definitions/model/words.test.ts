@@ -37,8 +37,15 @@ it("spec_defspage_006_a_change_puts_the_new_text_together_from_whole_characters"
 it("spec_defspage_006_line_endings_of_a_file_are_kept", () => {
   const body = "one\r\ntwo\r\n"
   expect(asTyped(body)).toBe("one\ntwo\n")
-  expect(withEndingsOf(body, "one\nthree\n")).toBe("one\r\nthree\r\n")
-  expect(withEndingsOf("one\r\ntwo\n", "one\n")).toBe("one\n")
+  const ended = (body: string, typed: string) =>
+    withEndingsOf(`---\r\n${body}`, body, typed)
+  expect(ended(body, "one\nthree\n")).toBe("one\r\nthree\r\n")
+  expect(ended("one", "one\ntwo")).toBe("one\r\ntwo")
+  expect(ended("a\r\nb\nc\n", "a\nx\nc\n")).toBe("a\r\nx\r\nc\n")
+  for (const body of texts(4)) expect(withEndingsOf(body, body, asTyped(body))).toBe(body)
+  for (const body of ["a\r\nb\n", "a\n\n\r\n"])
+    for (const typed of [...texts(3)].map(asTyped))
+      expect(asTyped(withEndingsOf(body, body, typed))).toBe(typed)
 })
 
 it("spec_defspage_006_the_header_is_split_off_by_bytes", () => {
@@ -47,6 +54,20 @@ it("spec_defspage_006_the_header_is_split_off_by_bytes", () => {
     header,
     body: "語 text",
   })
+})
+
+it("spec_defspage_006_a_mark_at_the_start_of_a_file_is_kept", () => {
+  const { header, body } = halvesOf("\uFEFF---\n---\ntext", 11)
+  expect(header + body).toBe("\uFEFF---\n---\ntext")
+})
+
+it("spec_defspage_005_every_kind_of_heading_is_listed", () => {
+  const text =
+    "One\n===\n\n  ## Two ##\n\nThree\n---\n\n- no\n---\n\n```\n```js\n# no\n```\n#### Four\n"
+  const found = headingsOf(text)
+  expect(found.map((each) => each.text)).toEqual(["One", "Two", "Three", "Four"])
+  for (const { from, line } of found)
+    expect(text.slice(0, from).split("\n").length - 1).toBe(line)
 })
 
 it("spec_defspage_005_headings_leave_out_what_stands_in_code", () => {

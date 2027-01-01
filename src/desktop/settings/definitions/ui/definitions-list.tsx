@@ -33,6 +33,7 @@ import {
 import { lookOf, type Look } from "../model/look"
 import { Face, follow, Plate, Someone, tint } from "./art"
 import { useSaved } from "./definitions-context"
+import { ReadFailure } from "../../../teams/ui/read-failure"
 import { FoundDialog, FoundStrip } from "./found-dialog"
 import { ItemMenu } from "./item-menu"
 import { MakeDialog } from "./look-dialog"
@@ -208,6 +209,7 @@ export function DefinitionsList({
   asked,
   onAsk,
   onComputer,
+  unread,
   onLookAgain,
   onOpen,
   onMake,
@@ -215,6 +217,7 @@ export function DefinitionsList({
   asked: Asked
   onAsk: (asked: Asked) => void
   onComputer: OnComputer | undefined
+  unread: boolean
   onLookAgain: () => Promise<void>
   onMake: (ref: Ref, look: Look) => void
 }) {
@@ -265,6 +268,13 @@ export function DefinitionsList({
             ))}
           </SegmentedControl>
         </div>
+      ) : null}
+      {isPlain && unread ? (
+        <ReadFailure
+          flush
+          text="This computer’s agents and skills could not be read."
+          retry={() => void onLookAgain()}
+        />
       ) : null}
       {isPlain && onComputer ? (
         <FoundStrip found={onComputer} onOpen={() => setLooking(true)} />

@@ -2,16 +2,31 @@ import { useCallback, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
-import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import { ReadFailure } from "../../../teams/ui/read-failure"
 import { useTeamRead } from "../../../teams/ui/use-team-read"
-import { saveAndUse } from "../application/changes"
 import { changedLines } from "../model/compare"
-import { mainFile, refKey, titleOf, type Ref, type Saved } from "../model/definition"
-import { lookOf, lookToKeep, type Look } from "../model/look"
-import { asTyped, changeOf, firstFile, halvesOf, withEndingsOf } from "../model/words"
-import { useSaved } from "./definitions-context"
-import { Editor, type Draft } from "./editor"
+import {
+  freeName,
+  mainFile,
+  refKey,
+  sameRef,
+  titleOf,
+  type Ref,
+  type Saved,
+} from "../model/definition"
+import { lookOf, lookToKeep } from "../model/look"
+import { asTyped, changeOf, halvesOf, withEndingsOf } from "../model/words"
+import { usePageFocus } from "../../ui/use-page-focus"
+import {
+  useSaved,
+  type Draft,
+  type OneTab,
+  type Place,
+  type VersionText,
+  type Work,
+} from "./definitions-context"
+import { Editor } from "./editor"
 import { Hero } from "./hero"
 import { ItemMenu } from "./item-menu"
 import { Lines } from "./lines"
@@ -20,8 +35,6 @@ import { SkillsOfAgent } from "./skills-of-agent"
 import { Turns } from "./turns"
 import { Versions } from "./versions"
 
-export type OneTab = "text" | "skills" | "versions" | "turns"
-
 export interface Goes {
   readonly onList: () => void
   readonly onOpen: (ref: Ref) => void
@@ -29,14 +42,34 @@ export interface Goes {
 
 const mostNote = 500
 
+function useWork(place: Extract<Place, { ref: Ref }>) {
+  const { desk } = useSaved()
+  const [work, setWork] = useState<Work | undefined>(() => {
+    const kept = desk.kept
+    return kept && "ref" in kept.place && sameRef(kept.place.ref, place.ref)
+      ? kept.work
+      : undefined
+  })
+  const keep = (next: Work | undefined) => {
+    desk.kept = next && { place, work: next }
+    setWork(next)
+  }
+  const done = (saved: Work) => {
+    if (desk.kept?.work === saved) keep(undefined)
+  }
+  return { work, keep, done }
+}
+
 function SaveDialog({
-  item,
+  latest,
+  overtaken,
   before,
   after,
   onClose,
   onSave,
 }: {
-  item: Saved
+  latest: number
+  overtaken: boolean
   before: Draft
   after: Draft
   onClose: () => void
@@ -51,8 +84,8 @@ function SaveDialog({
   return (
     <Dialog
       open
-      onOpenChange={(open) => !open && onClose()}
-      title={`Save as version ${item.latest + 1}`}
+      onOpenChange={(open) => !open && !busy && onClose()}
+      title={`Save as version ${latest + 1}`}
       footer={
         <>
           <Button variant="ghost" disabled={busy} onClick={() => onSave(note, false)}>
@@ -65,6 +98,12 @@ function SaveDialog({
       }
     >
       <div className="defs-form">
+        {overtaken ? (
+          <p>
+            Version {latest} was saved while you were editing. What it changed is not in
+            yours.
+          </p>
+        ) : null}
         <label>
           What changed
           <Input
@@ -100,6 +139,11 @@ function Discard({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => v
   )
 }
 
+const asDraft = ({ about, body }: VersionText): Draft => ({
+  description: about.description,
+  body: asTyped(body),
+})
+
 const sameDraft = (a: Draft, b: Draft) =>
   a.body === b.body && a.description.trim() === b.description.trim()
 
@@ -109,11 +153,11 @@ export function OnePage({
   onList,
   onOpen,
 }: Goes & { item: Saved; firstTab: OneTab }) {
-  const { gateway, act, busy } = useSaved()
+  const { gateway, act, saveAndUse, busy } = useSaved()
   const [tab, setTab] = useState(firstTab)
   const [chosen, setChosen] = useState<number>()
-  const [draft, setDraft] = useState<Draft>()
-  const [asking, setAsking] = useState<"save" | "discard">()
+  const { work, keep, done } = useWork({ at: "one", ref: item, tab: "text" })
+  const [asking, setAsking] = useState<{ readonly latest: number } | "discard">()
   const seen = chosen ?? item.inUse
   const main = mainFile(item.kind)
   const [shown] = useTeamRead(
@@ -125,13 +169,12 @@ export function OnePage({
     `${refKey(item)}:${seen}`,
   )
   const version = shown.kind === "read" ? shown.value : undefined
-  const before: Draft | undefined = version && {
-    description: version.about.description,
-    body: asTyped(version.body),
-  }
+  const from = work?.from
+  const before = from && asDraft(from.text)
   const isChanged =
-    draft !== undefined && before !== undefined && !sameDraft(draft, before)
+    work !== undefined && before !== undefined && !sameDraft(work.draft, before)
   const title = titleOf(item.name)
+  usePageFocus(work ? "editor" : "page", () => undefined)
 
   const use = (next: number) =>
     void act(`Version ${next} could not be used`, () =>
@@ -140,34 +183,35 @@ export function OnePage({
       if (ok) setChosen(undefined)
     })
 
-  const save = async (note: string, useIt: boolean) => {
-    if (!draft || !version) return
-    const { about, file, header, body } = version
+  const save = async (latest: number, note: string, useIt: boolean) => {
+    if (!work || !from) return
+    const { about, file, header, body } = from.text
     const files = about.files.map(({ path }) =>
       path === main
-        ? changeOf(path, file, header + withEndingsOf(body, draft.body))
+        ? changeOf(path, file, header + withEndingsOf(file, body, work.draft.body))
         : { path },
     )
-    const description = draft.description.trim()
+    const description = work.draft.description.trim()
     const what = {
       files,
       note: note.trim(),
-      ifLatest: item.latest,
-      baseVersion: seen,
+      ifLatest: latest,
+      baseVersion: from.version,
       ...(description === about.description ? {} : { description }),
     }
-    const answer = await act(`${title} could not be saved`, () =>
-      useIt ? saveAndUse(gateway, item, what) : gateway.save(item, what),
-    )
+    const failed = `${title} could not be saved`
+    const answer = useIt
+      ? await saveAndUse(failed, item, what)
+      : await act(failed, () => gateway.save(item, what))
     setAsking(undefined)
     if (!answer.ok) return
-    setDraft(undefined)
+    done(work)
     setChosen(useIt ? undefined : answer.now.version)
   }
 
   const cancel = () => {
     if (isChanged) setAsking("discard")
-    else setDraft(undefined)
+    else keep(undefined)
   }
 
   return (
@@ -178,11 +222,11 @@ export function OnePage({
         look={lookOf(item, item.look)}
         description={version?.about.description ?? item.description}
         skills={item.runs?.skills ?? []}
-        onList={draft ? undefined : onList}
-        onOpen={onOpen}
-        onSkills={() => setTab("skills")}
+        onList={work ? undefined : onList}
+        onOpen={work ? undefined : onOpen}
+        onSkills={work ? undefined : () => setTab("skills")}
       >
-        {draft ? null : (
+        {work ? null : (
           <>
             <ItemMenu item={item} />
             {item.archived ? (
@@ -200,10 +244,14 @@ export function OnePage({
             ) : (
               <Button
                 size="sm"
-                disabled={!before}
+                disabled={busy || !version}
                 onClick={() => {
+                  if (!version) return
                   setTab("text")
-                  setDraft(before)
+                  keep({
+                    draft: asDraft(version),
+                    from: { version: seen, latest: item.latest, text: version },
+                  })
                 }}
               >
                 Edit
@@ -212,7 +260,7 @@ export function OnePage({
           </>
         )}
       </Hero>
-      {item.latest > item.inUse && !item.archived && !draft ? (
+      {item.latest > item.inUse && !item.archived && !work ? (
         <div className="defs-strip">
           <b>Version {item.latest} is not in use yet</b>
           <Button
@@ -225,33 +273,32 @@ export function OnePage({
           </Button>
         </div>
       ) : null}
-      {draft ? (
+      {work ? (
         <Editor
-          draft={draft}
-          onDraft={setDraft}
+          draft={work.draft}
+          onDraft={(draft) => keep({ ...work, draft })}
+          busy={busy}
           onCancel={cancel}
           onSave={
-            isChanged && draft.description.trim() !== ""
-              ? () => setAsking("save")
+            isChanged && work.draft.description.trim() !== ""
+              ? () => setAsking({ latest: item.latest })
               : undefined
           }
         />
       ) : (
-        <>
-          <Tabs value={tab} onValueChange={(next) => setTab(next as OneTab)}>
-            <TabsList aria-label={title} className="defs-tabs">
-              <TabsTrigger value="text">
-                {item.kind === "agent" ? "Instructions" : "Text"}
-              </TabsTrigger>
-              {item.kind === "agent" ? (
-                <TabsTrigger value="skills">Skills</TabsTrigger>
-              ) : null}
-              <TabsTrigger value="versions">Versions</TabsTrigger>
-              <TabsTrigger value="turns">Turns</TabsTrigger>
-            </TabsList>
-          </Tabs>
-          {tab === "text" ? (
-            shown.kind === "failed" ? (
+        <Tabs value={tab} onValueChange={(next) => setTab(next as OneTab)}>
+          <TabsList aria-label={title} className="defs-tabs">
+            <TabsTrigger value="text">
+              {item.kind === "agent" ? "Instructions" : "Text"}
+            </TabsTrigger>
+            {item.kind === "agent" ? (
+              <TabsTrigger value="skills">Skills</TabsTrigger>
+            ) : null}
+            <TabsTrigger value="versions">Versions</TabsTrigger>
+            <TabsTrigger value="turns">Turns</TabsTrigger>
+          </TabsList>
+          <TabsContent value="text">
+            {shown.kind === "failed" ? (
               <ReadFailure text="It could not be read." retry={shown.retry} />
             ) : (
               <Reader
@@ -261,11 +308,14 @@ export function OnePage({
                 onSeen={setChosen}
                 onOpen={onOpen}
                 onSkills={() => setTab("skills")}
+                onVersions={() => setTab("versions")}
               />
-            )
-          ) : null}
-          {tab === "skills" ? <SkillsOfAgent item={item} onOpen={onOpen} /> : null}
-          {tab === "versions" ? (
+            )}
+          </TabsContent>
+          <TabsContent value="skills">
+            <SkillsOfAgent item={item} onOpen={onOpen} />
+          </TabsContent>
+          <TabsContent value="versions">
             <Versions
               item={item}
               onUse={use}
@@ -274,17 +324,20 @@ export function OnePage({
                 setTab("text")
               }}
             />
-          ) : null}
-          {tab === "turns" ? <Turns item={item} /> : null}
-        </>
+          </TabsContent>
+          <TabsContent value="turns">
+            <Turns item={item} />
+          </TabsContent>
+        </Tabs>
       )}
-      {asking === "save" && draft && before ? (
+      {asking && asking !== "discard" && from && before ? (
         <SaveDialog
-          item={item}
+          latest={asking.latest}
+          overtaken={asking.latest > from.latest}
           before={before}
-          after={draft}
+          after={work.draft}
           onClose={() => setAsking(undefined)}
-          onSave={(note, useIt) => void save(note, useIt)}
+          onSave={(note, useIt) => void save(asking.latest, note, useIt)}
         />
       ) : null}
       {asking === "discard" ? (
@@ -292,7 +345,7 @@ export function OnePage({
           onKeep={() => setAsking(undefined)}
           onDiscard={() => {
             setAsking(undefined)
-            setDraft(undefined)
+            keep(undefined)
           }}
         />
       ) : null}
@@ -300,39 +353,58 @@ export function OnePage({
   )
 }
 
-const nothing: Draft = { description: "", body: "" }
+const nothing: Work = { draft: { description: "", body: "" } }
 
 export function NewPage({
-  made,
-  look,
+  place,
+  onRename,
   onList,
   onOpen,
-}: Goes & { made: Ref; look: Look }) {
-  const { gateway, act, busy } = useSaved()
-  const [draft, setDraft] = useState(nothing)
+}: Goes & {
+  place: Extract<Place, { at: "new" }>
+  onRename: (ref: Ref) => void
+}) {
+  const { gateway, all, desk, act, busy } = useSaved()
+  const { ref: made, look } = place
+  const { work = nothing, keep, done } = useWork(place)
   const [discarding, setDiscarding] = useState(false)
+  const { draft } = work
   const title = titleOf(made.name)
   const description = draft.description.trim()
   const save = async () => {
-    const answer = await act(`${title} could not be saved`, async () => {
-      const saved = await gateway.save(made, {
-        files: [
-          {
-            path: mainFile(made.kind),
-            text: firstFile(made.name, description, draft.body),
-          },
-        ],
-        note: "First version",
-        ifLatest: 0,
-      })
-      if (saved.ok) await gateway.draw(made, lookToKeep(made.kind, look))
-      return saved
-    })
-    if (answer.ok) onOpen(made)
+    const taken = all.filter(({ kind }) => kind === made.kind).map(({ name }) => name)
+    const other = { ...made, name: freeName(made.name, taken) }
+    const answer = await act(
+      `${title} could not be saved`,
+      () =>
+        gateway.save(made, {
+          files: [{ path: mainFile(made.kind), text: draft.body }],
+          description,
+          note: "First version",
+          ifLatest: 0,
+        }),
+      {
+        definition_changed: `Another one is called that now. Yours is now called ${titleOf(other.name)}.`,
+      },
+    )
+    if (answer.ok) {
+      done(work)
+      await act(`The look of ${title} could not be saved`, () =>
+        gateway.draw(made, lookToKeep(made.kind, look)),
+      )
+      onOpen(made)
+    } else if (answer.why === "definition_changed") {
+      desk.kept = { place: { ...place, ref: other }, work }
+      onRename(other)
+    }
   }
   const cancel = () => {
-    if (sameDraft(draft, nothing)) onList()
+    if (sameDraft(draft, nothing.draft)) leave()
     else setDiscarding(true)
+  }
+  const leave = () => {
+    keep(undefined)
+    onList()
   }
   return (
     <div className="defs-one">
@@ -343,21 +415,20 @@ export function NewPage({
         description={draft.description}
         skills={[]}
         onList={undefined}
-        onOpen={onOpen}
+        onOpen={undefined}
         onSkills={undefined}
       />
       <Editor
         draft={draft}
-        onDraft={setDraft}
+        onDraft={(next) => keep({ draft: next })}
+        busy={busy}
         onCancel={cancel}
         onSave={
-          description !== "" && draft.body.trim() !== "" && !busy
-            ? () => void save()
-            : undefined
+          description !== "" && draft.body.trim() !== "" ? () => void save() : undefined
         }
       />
       {discarding ? (
-        <Discard onKeep={() => setDiscarding(false)} onDiscard={onList} />
+        <Discard onKeep={() => setDiscarding(false)} onDiscard={leave} />
       ) : null}
     </div>
   )

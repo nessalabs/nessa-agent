@@ -29,21 +29,51 @@ function* words(longest: number): Generator<readonly string[]> {
   }
 }
 
-it("spec_defspage_009_the_changed_lines_are_all_that_changed", () => {
+function longestShared(a: readonly string[], b: readonly string[]): number {
+  const table = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i -= 1)
+    for (let j = b.length - 1; j >= 0; j -= 1)
+      table[i][j] =
+        a[i] === b[j]
+          ? table[i + 1][j + 1] + 1
+          : Math.max(table[i + 1][j], table[i][j + 1])
+  return table[0][0]
+}
+
+const isWithin = (part: readonly string[], whole: readonly string[]) => {
+  let at = 0
+  for (const line of whole) if (line === part[at]) at += 1
+  return at === part.length
+}
+
+it("spec_defspage_009_the_changed_lines_are_the_fewest_that_make_one_the_other", () => {
   const all = [...words(4)].filter((each) => each.length > 0)
   for (const [at, before] of all.entries())
     for (const after of all.filter((_, other) => (at + other) % 7 === 0)) {
       const lines = changedLines(before.join("\n"), after.join("\n"))
-      const count = (all: readonly string[], line: string) =>
-        all.filter((each) => each === line).length
-      const told = (sign: string, line: string) =>
-        lines.filter((each) => each.sign === sign && each.line === line).length
-      for (const line of ["a", "b", "c"])
-        expect(count(before, line) - told("-", line) + told("+", line)).toBe(
-          count(after, line),
-        )
-      if (before.join() === after.join()) expect(lines).toEqual([])
+      const told = (sign: string) =>
+        lines.filter((each) => each.sign === sign).map(({ line }) => line)
+      const shared = longestShared(before, after)
+      expect(told("-")).toHaveLength(before.length - shared)
+      expect(told("+")).toHaveLength(after.length - shared)
+      expect(isWithin(told("-"), before)).toBe(true)
+      expect(isWithin(told("+"), after)).toBe(true)
     }
+})
+
+it("spec_defspage_009_a_changed_start_and_end_of_a_long_text_are_four_lines", () => {
+  const text = (first: string, last: string) =>
+    [first, ...Array.from({ length: 5_000 }, (_, at) => `line ${at}`), last].join("\n")
+  expect(changedLines(text("a", "b"), text("c", "d"))).toEqual([
+    { sign: "-", line: "a" },
+    { sign: "+", line: "c" },
+    { sign: "-", line: "b" },
+    { sign: "+", line: "d" },
+  ])
+  expect(changedLines("a\n\nb", "a\nb")).toEqual([{ sign: "-", line: "" }])
+  const other = (word: string) =>
+    Array.from({ length: 1_500 }, (_, at) => `${word} ${at}`).join("\n")
+  expect(changedLines(other("a"), other("b"))).toHaveLength(3_000)
 })
 
 it("spec_defspage_009_files_that_came_went_or_changed_are_named", () => {

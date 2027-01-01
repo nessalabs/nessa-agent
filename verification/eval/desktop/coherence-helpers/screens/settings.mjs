@@ -54,6 +54,17 @@ export const screens = [
     sources: DEFINITIONS,
   },
   {
+    name: "settings-definitions-agent",
+    page: "/settings-preview.html?view=definitions&saved=some",
+    ready: "[data-definition='agent/release-manager']",
+    size: { width: 1280, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-definition='agent/release-manager'] .defs-open").click()
+      await page.locator("[data-runs-on]").waitFor()
+    },
+    sources: DEFINITIONS,
+  },
+  {
     name: "settings-definitions-one",
     page: "/settings-preview.html?view=definitions&saved=some",
     ready: "[data-definition='skill/write-release-notes']",

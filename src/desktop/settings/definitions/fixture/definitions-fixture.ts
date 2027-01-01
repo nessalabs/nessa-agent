@@ -94,6 +94,28 @@ function versionOf(
   }
 }
 
+const listedModel = (modelId: string, displayName: string) => ({
+  modelId,
+  displayName,
+  reasoning: { effortLevels: ["low", "medium", "high"], startLevels: [] },
+  fastMode: false,
+  maxContextWindowTokens: 200_000,
+})
+
+export const definitionsCatalog = {
+  gatewayEpoch: "preview",
+  snapshotId: 1,
+  agents: [
+    {
+      agent: "claude",
+      models: [
+        listedModel("claude-opus-5-6", "Claude Opus 5.6"),
+        listedModel("claude-sonnet-5-6", "Claude Sonnet 5.6"),
+      ],
+    },
+  ],
+}
+
 const onOpus = (...skills: string[]): DefinitionRuns => ({
   agent: "claude",
   model: "claude-opus-5-6",
@@ -338,6 +360,8 @@ export function definitionsFixture(sample: Sample): DefinitionsGateway {
         part.text +
         (part.keepEnd ? before.slice(-part.keepEnd) : "")
   const save = (ref: Ref, what: ToSave): Changed => {
+    if ((held.get(refKey(ref))?.saved.latest ?? 0) !== what.ifLatest)
+      return { ok: false, why: "definition_changed" }
     const base = held.get(refKey(ref))?.versions[(what.baseVersion ?? 0) - 1]
     const main = mainFile(ref.kind)
     const files = Object.fromEntries(

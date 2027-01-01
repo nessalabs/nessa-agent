@@ -10,7 +10,13 @@ import { useSaved } from "./definitions-context"
 
 const shownSkills = 3
 
-function Skill({ name, onOpen }: { name: string; onOpen: (ref: Ref) => void }) {
+function Skill({
+  name,
+  onOpen,
+}: {
+  name: string
+  onOpen: ((ref: Ref) => void) | undefined
+}) {
   const { all } = useSaved()
   const ref: Ref = { kind: "skill", name }
   const saved = all.find((each) => sameRef(each, ref))
@@ -19,9 +25,9 @@ function Skill({ name, onOpen }: { name: string; onOpen: (ref: Ref) => void }) {
     <button
       type="button"
       aria-label={`Open ${title}`}
-      disabled={!saved}
+      disabled={!saved || !onOpen}
       {...tooltip(title)}
-      onClick={() => onOpen(ref)}
+      onClick={() => onOpen?.(ref)}
     >
       <Plate look={lookOf(ref, saved?.look)} size={54} />
     </button>
@@ -45,7 +51,7 @@ export function Hero({
   description: string
   skills: readonly DefinitionSkill[]
   onList: (() => void) | undefined
-  onOpen: (ref: Ref) => void
+  onOpen: ((ref: Ref) => void) | undefined
   onSkills: (() => void) | undefined
   children?: ReactNode
 }) {
@@ -69,6 +75,7 @@ export function Hero({
                 type="button"
                 className="defs-rest"
                 aria-label="All its skills"
+                disabled={!onSkills}
                 onClick={onSkills}
               >
                 +{skills.length - shownSkills}

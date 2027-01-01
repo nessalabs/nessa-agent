@@ -1,9 +1,10 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { SearchField } from "@nessa-ui/react/search-field"
-import { hasSkill, titleOf, type Ref, type Saved } from "../model/definition"
+import { hasSkill, sameRef, titleOf, type Ref, type Saved } from "../model/definition"
 import { matches } from "../model/listing"
 import { lookOf } from "../model/look"
+import { focusIsLost } from "../../ui/use-page-focus"
 import { Face } from "./art"
 import { useSaved } from "./definitions-context"
 import { useGiveSkill } from "./runs"
@@ -24,20 +25,38 @@ export function SkillsOfAgent({
   const [isWhole, setWhole] = useState(false)
   const skills = all.filter((each) => each.kind === "skill" && !each.archived)
   const hits = skills.filter((skill) => matches(words, skill))
-  const own = hits.filter((skill) => hasSkill(item.runs, skill.name))
+  const own = (item.runs?.skills ?? [])
+    .map(({ name }) => ({ kind: "skill" as const, name }))
+    .map((ref) => all.find((each) => sameRef(each, ref)) ?? ref)
+    .filter((skill) => words === "" || matches(words, { description: "", ...skill }))
+  const list = useRef<HTMLDivElement>(null)
+  const pressed = useRef<string>(undefined)
+  useEffect(() => {
+    if (busy || pressed.current === undefined) return
+    const row = `[data-skill="${pressed.current}"] [data-slot="button"]`
+    if (focusIsLost()) list.current?.querySelector<HTMLElement>(row)?.focus()
+    pressed.current = undefined
+  }, [busy, item.runs])
   const others = item.archived
     ? []
     : hits.filter((skill) => !hasSkill(item.runs, skill.name))
   const shown = isWhole || words ? others : others.slice(0, atFirst)
-  const rows = (some: readonly Saved[], action: "Add" | "Remove") => (
+  const rows = (some: readonly (Ref & Partial<Saved>)[], action: "Add" | "Remove") => (
     <ul role="list" className="defs-bring defs-panel">
       {some.map((skill) => (
-        <li key={skill.name}>
+        <li key={skill.name} data-skill={skill.name}>
           <Face kind="skill" look={lookOf(skill, skill.look)} size={36} />
           <span>
-            <button type="button" onClick={() => onOpen(skill)}>
+            <button
+              type="button"
+              disabled={skill.latest === undefined}
+              onClick={() => onOpen(skill)}
+            >
               {titleOf(skill.name)}
             </button>
+            {skill.latest === undefined || skill.archived ? (
+              <small>{skill.archived ? "Put away" : "Not saved anymore"}</small>
+            ) : null}
           </span>
           {item.archived ? null : (
             <Button
@@ -45,7 +64,10 @@ export function SkillsOfAgent({
               size="28"
               aria-label={`${action} ${titleOf(skill.name)}`}
               disabled={busy}
-              onClick={() => give(item, skill.name)}
+              onClick={() => {
+                pressed.current = skill.name
+                give(item, skill.name)
+              }}
             >
               {action}
             </Button>
@@ -55,7 +77,7 @@ export function SkillsOfAgent({
     </ul>
   )
   return (
-    <div className="defs-has">
+    <div ref={list} className="defs-has">
       {skills.length > worthASearch ? (
         <SearchField
           aria-label="Search skills"

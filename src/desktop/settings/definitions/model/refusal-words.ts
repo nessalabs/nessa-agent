@@ -12,6 +12,7 @@ export type Refusal =
   | "definition_versions_full"
   | "not_allowed"
   | "too_long"
+  | "refused"
   | "unanswered"
 
 const words: Readonly<Record<Refusal, string>> = {
@@ -22,10 +23,11 @@ const words: Readonly<Record<Refusal, string>> = {
   definition_invalid: "A file in it can’t be used.",
   definition_changed: "It changed in the meantime. Try again.",
   definition_archived: "It is put away. Bring it back first.",
-  definitions_full: "Nessa holds 500 agents and skills at most.",
-  definition_versions_full: "It has 1,000 versions already.",
+  definitions_full: "Nessa can’t hold more agents and skills.",
+  definition_versions_full: "It can’t have more versions.",
   not_allowed: "You aren’t allowed to change it.",
-  too_long: "That is too much text to save at once.",
+  too_long: "Too much of it changed to save at once. Save it in parts.",
+  refused: "Nessa can’t do that here.",
   unanswered: "Nessa didn’t answer. Try again.",
 }
 

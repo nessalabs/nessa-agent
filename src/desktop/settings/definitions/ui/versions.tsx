@@ -151,7 +151,10 @@ function Row({
       <span className="defs-turns">
         {numbers ? (
           <>
-            <span>{numbers.turns}</span>
+            <span>
+              {numbers.turns}
+              <span className="sr-only"> turns</span>
+            </span>
             <Bar numbers={numbers} />
           </>
         ) : (
@@ -159,6 +162,7 @@ function Row({
         )}
       </span>
       <span className="defs-n">
+        {numbers ? <span className="sr-only">Failed </span> : null}
         {numbers
           ? numbers.turns < enoughTurns
             ? `${numbers.failed} of ${numbers.turns}`
@@ -167,13 +171,18 @@ function Row({
       </span>
       {kind === "skill" ? (
         <span className="defs-n defs-opt">
+          {numbers ? <span className="sr-only">Loaded </span> : null}
           {numbers ? percent(share(numbers.turnsLoaded, numbers.turns)) : ""}
         </span>
       ) : null}
       <span className="defs-n defs-opt">
+        {numbers ? <span className="sr-only">Time </span> : null}
         {numbers ? duration(numbers.durationMs / numbers.turns) : ""}
       </span>
-      <span className="defs-n defs-opt">{numbers ? tokensOf(numbers) : ""}</span>
+      <span className="defs-n defs-opt">
+        {numbers ? <span className="sr-only">Tokens </span> : null}
+        {numbers ? tokensOf(numbers) : ""}
+      </span>
     </button>
   )
 }
@@ -194,6 +203,8 @@ function Summary({
     worse: "fails more often than",
     same: "does about as well as",
   }[verdict]
+  const takes = duration(now.durationMs / now.turns)
+  const took = duration(before.durationMs / before.turns)
   return (
     <p className="defs-says">
       <b>
@@ -201,9 +212,8 @@ function Summary({
       </b>
       <span>
         {percent(share(now.failed, now.turns))} of turns failed, before{" "}
-        {percent(share(before.failed, before.turns))}. A turn takes{" "}
-        {duration(now.durationMs / now.turns)}, before{" "}
-        {duration(before.durationMs / before.turns)}.
+        {percent(share(before.failed, before.turns))}.
+        {takes === took ? "" : ` A turn takes ${takes}, before ${took}.`}
       </span>
     </p>
   )
@@ -238,15 +248,15 @@ export function Versions({
     return <ReadFailure text="Versions could not be read." retry={shown.retry} />
   if (shown.kind === "reading") return <div aria-busy className="defs-versions" />
   const { first, numbers } = shown.value
-  const lowest = first.items[first.items.length - 1]?.version ?? 0
-  const rows = [...first.items, ...older.filter(({ version }) => version < lowest)]
+  const newest = new Set(first.items.map(({ version }) => version))
+  const rows = [...first.items, ...older.filter(({ version }) => !newest.has(version))]
   const more = isMore ?? first.more
   const readOlder = async () => {
     setReading(true)
     setFailed(false)
     try {
       const page = await gateway.versions(item, rows[rows.length - 1]?.version)
-      setOlder((held) => [...held, ...page.items])
+      setOlder([...rows, ...page.items])
       setMore(page.more)
     } catch {
       setFailed(true)

@@ -1,4 +1,5 @@
 import { useMemo } from "react"
+import { agentChoice } from "../../../../onboarding/model/onboarding"
 import type { DefinitionRuns } from "../model/definition"
 import { agentForProvider, type ComposerModel } from "../../../model/composer-options"
 import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../../workspace"
@@ -14,6 +15,28 @@ export function useModels(): readonly ComposerModel[] {
   )
 }
 
+export function withTheirs(
+  runs: DefinitionRuns | undefined,
+  models: readonly ComposerModel[],
+): readonly ComposerModel[] {
+  if (!runs?.model || modelOf(runs, models)) return models
+  const provider =
+    (runs.agent && agentChoice(runs.agent)?.description.catalogProvider) ??
+    runs.agent ??
+    runs.model
+  return [
+    {
+      provider,
+      modelId: runs.model,
+      displayName: runs.model,
+      reasoning: null,
+      fastMode: false,
+      maxContextWindowTokens: 0,
+    },
+    ...models,
+  ]
+}
+
 export function modelOf(
   runs: DefinitionRuns | undefined,
   models: readonly ComposerModel[],
@@ -22,7 +45,9 @@ export function modelOf(
   return models.find(
     ({ provider, modelId }) =>
       modelId === runs.model &&
-      (runs.agent === undefined || agentForProvider(provider) === runs.agent),
+      (runs.agent === undefined ||
+        provider === runs.agent ||
+        agentForProvider(provider) === runs.agent),
   )
 }
 

@@ -73,6 +73,14 @@ export function nameFrom(typed: string): string {
     .replace(/^-+|-+$/g, "")
 }
 
+export function freeName(name: string, taken: readonly string[]): string {
+  for (let count = 2; ; count += 1) {
+    const end = `-${count}`
+    const next = `${name.slice(0, longestName - end.length).replace(/-+$/, "")}${end}`
+    if (!taken.includes(next)) return next
+  }
+}
+
 export const noRuns: DefinitionRuns = { skills: [] }
 
 export function withSkill(runs: DefinitionRuns, name: string): DefinitionRuns {

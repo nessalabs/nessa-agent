@@ -11,6 +11,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
+  MenuItem,
   MenuLabel,
   MenuRadioGroup,
   MenuRadioItem,
@@ -19,14 +20,9 @@ import {
 import { mainFile, refKey, type Ref, type Saved } from "../model/definition"
 import { asTyped, headingsOf } from "../model/words"
 import { Contents } from "./contents"
-import { useSaved } from "./definitions-context"
+import { useSaved, type VersionText } from "./definitions-context"
 import { bringTo, highlight, rangesOf } from "./scrolling"
 import { AgentsWithSkill, RunsOnChoice, SkillsShort } from "./runs"
-
-export interface VersionRead {
-  readonly about: DefinitionsGetResult
-  readonly body: string
-}
 
 const longLines = 60
 const versionsInMenu = 50
@@ -233,13 +229,15 @@ export function Reader({
   onSeen,
   onOpen,
   onSkills,
+  onVersions,
 }: {
   item: Saved
   seen: number
-  version: VersionRead | undefined
+  version: VersionText | undefined
   onSeen: (version: number | undefined) => void
   onOpen: (ref: Ref) => void
   onSkills: () => void
+  onVersions: () => void
 }) {
   const { gateway } = useSaved()
   const now = useClock()
@@ -307,6 +305,9 @@ export function Reader({
                   </MenuRadioItem>
                 ))}
               </MenuRadioGroup>
+              {item.latest > versionsInMenu ? (
+                <MenuItem onSelect={onVersions}>All {item.latest} versions</MenuItem>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
           {about ? (

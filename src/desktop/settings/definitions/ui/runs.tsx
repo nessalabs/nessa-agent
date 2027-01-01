@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger,
   MenuCheckboxItem,
 } from "../../../ui/menu"
-import { runWith } from "../application/changes"
+import { runningWith } from "../application/changes"
 import {
   hasSkill,
   noRuns,
@@ -21,15 +21,17 @@ import {
 import { lookOf } from "../model/look"
 import { Face } from "./art"
 import { useSaved } from "./definitions-context"
-import { modelOf, useModels } from "./use-models"
+import { modelOf, useModels, withTheirs } from "./use-models"
 
 export function useGiveSkill(): (agent: Saved, skill: string) => void {
-  const { gateway, act } = useSaved()
+  const { saveAndUse } = useSaved()
   return (agent, skill) => {
     const runs = agent.runs ?? noRuns
     const note = `${titleOf(skill)} ${hasSkill(runs, skill) ? "removed" : "added"}`
-    void act(`${titleOf(agent.name)} could not be changed`, () =>
-      runWith(gateway, agent, withSkill(runs, skill), note),
+    void saveAndUse(
+      `${titleOf(agent.name)} could not be changed`,
+      agent,
+      runningWith(agent, withSkill(runs, skill), note),
     )
   }
 }
@@ -43,19 +45,19 @@ export function RunsOnChoice({
   seen: number
   runs: DefinitionRuns | undefined
 }) {
-  const { gateway, act, busy } = useSaved()
+  const { saveAndUse, busy } = useSaved()
   const models = useModels()
-  const model = modelOf(runs, models)
+  const shown = withTheirs(runs, models)
+  const model = modelOf(runs, shown)
   const canChange = seen === item.inUse && !item.archived
   if (!canChange && !runs?.model) return null
   return (
     <div data-runs-on>
       <h3>Runs on</h3>
-      {!model && runs?.model ? <p className="defs-line">{runs.model}</p> : null}
       {model || canChange ? (
         <CatalogueModelPicker
           className="defs-model"
-          models={models}
+          models={shown}
           value={model ?? null}
           level={runs?.effort ?? null}
           disabled={!canChange || busy}
@@ -66,9 +68,10 @@ export function RunsOnChoice({
             )
             const agent = agentForProvider(next.provider)
             if (!listed || !agent) return
-            void act(`${titleOf(item.name)} could not be changed`, () =>
-              runWith(
-                gateway,
+            void saveAndUse(
+              `${titleOf(item.name)} could not be changed`,
+              item,
+              runningWith(
                 item,
                 {
                   agent,
