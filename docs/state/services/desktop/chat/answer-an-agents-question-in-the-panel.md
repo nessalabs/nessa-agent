@@ -20,6 +20,7 @@ sources:
   - crates/nessa-projection/src/questions.rs
   - src/panel/ui/use-composer.ts
   - src/panel/ui/app.tsx
+sourceRevision: "f243fd295599699d75b35c87b3ebc4e9693a65f8"
 diagramLinks: {}
 ---
 # Answer an agent's question in the panel
