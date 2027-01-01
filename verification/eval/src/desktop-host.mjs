@@ -122,8 +122,7 @@ export function gatewayHost({
       permission,
       stage,
       target: "hidden",
-      card: null,
-      targetArea: null,
+      isPlaced: true,
     }
     window.__fakeHostEmit("nessa://permission-grant-view", {
       revision: ++guideRevision,
