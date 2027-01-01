@@ -162,6 +162,30 @@ it("[CHATCORE-005|test|waits-in-order] messages wait for the running turn and go
   expect(chat().stagedModel).toBeUndefined()
 })
 
+it("[PANELASK-019|test|one-answer-for-a-decision] words that wait for another model keep the decision they were sent to", async () => {
+  const { store, chat, pick, works, drain } = await startedChat()
+  const asked = { askId: "a".repeat(32), question: "Ship?", options: ["Ship"] }
+  const last = () =>
+    chat()
+      .turns.filter((turn) => turn.from === "user")
+      .at(-1)
+  await works(true)
+  pick(ASTRA)
+  await store.dispatch(sendDraft({ id: "c0", content: textContent("Ship"), asked }))
+  expect(last()).toMatchObject({ receipt: "waiting", sentWhileAsked: asked })
+  expect(last()).not.toHaveProperty("answered")
+  const whenSent: unknown[] = []
+  const stop = store.subscribe(() => {
+    const turn = last()
+    if (turn?.from === "user" && turn.receipt === "sending")
+      whenSent.push(turn.sentWhileAsked)
+  })
+  await works(false)
+  await drain()
+  stop()
+  expect(whenSent[0]).toEqual(asked)
+})
+
 it("[CHATCORE-005|test|busy-after-all] a turn the chat did not show yet makes the message wait again", async () => {
   const { gateway, say, pick, works, drain, said } = await startedChat()
   gateway.answers.push(refuse("turn_running"))
