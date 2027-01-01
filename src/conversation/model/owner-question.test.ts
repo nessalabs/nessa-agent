@@ -29,7 +29,7 @@ it("[PANELASK-017|test|a-decision-on-the-card] a decision is one question with o
   expect(questions[0]?.options.map(({ value }) => value)).toEqual(["Ship", "Wait"])
   expect(told(ask)).toEqual([
     "It goes out today. Costly to undo.",
-    "Recommended. It waits for Monday. Nobody is around today. Easy to undo.",
+    "It waits for Monday. Nobody is around today. Easy to undo.",
   ])
   expect(ownerQuestion({ ...ask, summary: "The export fix." }, "").message).toBe(
     "The export fix.",
@@ -41,6 +41,6 @@ it("[PANELASK-017|test|a-folder-says-where] an option that needs a folder says h
     { label: "Here", consequence: "Work there.", picks: "folder" as const },
   ]
   expect(told({ ...ask, choices, recommended: 0, reason: "" })).toEqual([
-    "Recommended. Work there. Press to choose it.",
+    "Work there. Press to choose it.",
   ])
 })

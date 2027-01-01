@@ -131,6 +131,35 @@ it("[PANELASK-018|test|the-answer-comes-with-the-message] a message keeps the de
   expect(again.turns[0]).toBe(given.turns[0])
 })
 
+it("[PANELASK-019|test|waiting-answer-stays-a-card] an answer that waits in the queue keeps what it answers until its message is there", () => {
+  const answered = {
+    askId: "0".repeat(32),
+    question: "Which?",
+    options: ["A"],
+    picked: 0,
+  }
+  const current = {
+    ...conversation("tab"),
+    serverConversationId: "server",
+    turns: [
+      {
+        id: "sent",
+        from: "user" as const,
+        turnId: "next",
+        receipt: "sending" as const,
+        content: textContent("A"),
+        answered,
+      },
+    ],
+  }
+  const waiting = applyView(current, {
+    ...view,
+    messages: [],
+    pending: [{ turnId: "next", text: "A", attachments: [], files: [], mode: "queued" }],
+  })
+  expect(waiting.turns).toMatchObject([{ turnId: "next", answered }])
+})
+
 it("keeps the plan with the turn that set it, also before the answer has words (CHATVIEW-012)", () => {
   const plan = {
     version: "run/1",

@@ -1,6 +1,6 @@
 import type { AnsweredAsk } from "./answered-ask"
-import { contentText } from "./content"
-import type { UserTurn } from "./types"
+import { contentText, type MessageContent } from "./content"
+import type { Turn, UserTurn } from "./types"
 
 export interface MessageAnswered {
   readonly askId: string
@@ -9,10 +9,47 @@ export interface MessageAnswered {
   readonly picked?: number
 }
 
+export type AskedDecision = Omit<MessageAnswered, "picked">
+
 const MOST_WORDS = 500
 
 const startsWith = (said: string, label: string) =>
   said.slice(0, label.length).toLowerCase() === label.toLowerCase()
+
+function namedChoice(options: readonly string[], text: string): number | undefined {
+  const said = text.trim()
+  const labels = options.map((option) => option.trim())
+  const exact = labels.findIndex(
+    (label) => said.length === label.length && startsWith(said, label),
+  )
+  if (exact >= 0) return exact
+  return labels.reduce<number | undefined>(
+    (best, label, index) =>
+      startsWith(said, label) &&
+      said.slice(label.length).startsWith(". ") &&
+      label.length >= (best === undefined ? 0 : (labels[best] ?? "").length)
+        ? index
+        : best,
+    undefined,
+  )
+}
+
+export function expectedAnswer(
+  { askId, question, options }: AskedDecision,
+  content: MessageContent,
+  turns: readonly Turn[],
+): MessageAnswered | undefined {
+  const answeredAlready = turns.some(
+    (turn) =>
+      turn.from === "user" &&
+      turn.answered?.askId === askId &&
+      turn.receipt !== "failed" &&
+      !turn.notSent,
+  )
+  if (answeredAlready) return undefined
+  const picked = namedChoice(options, contentText(content))
+  return { askId, question, options, ...(picked === undefined ? {} : { picked }) }
+}
 
 export function messageAnswer(
   { askId, question, options, picked }: MessageAnswered,

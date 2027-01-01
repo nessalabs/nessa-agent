@@ -131,7 +131,7 @@ createRoot(element).render(
       {ask ? <DecisionPreview name={ask} /> : null}
       {question ? <QuestionPreview name={question} /> : null}
       <PillComposer
-        hidden={question !== null || (ask !== null && ask !== "screening")}
+        hidden={question !== null || ask !== null}
         generating={false}
         onSubmit={() => {}}
       >

@@ -44,6 +44,7 @@ export interface QuestionAsks {
   readonly ready: boolean
   readonly skips: boolean
   readonly failure?: string
+  readonly recommended?: string
   readonly turn: (event: DeckEvent) => void
   readonly editWords: () => void
   readonly takesWords: (content: MessageContent) => boolean

@@ -45,14 +45,15 @@ describe("local submission evidence", () => {
       askId: "0".repeat(32),
       question: "Ship?",
       options: ["Ship"],
-      picked: 0,
     }
     const sent = beginSend(emptyLocalTabs(), {
       ...identity,
       content: textContent("Ship"),
-      answered,
+      asked: answered,
     })
-    expect(sent.conversations[0]!.turns[0]).toMatchObject({ answered })
+    expect(sent.conversations[0]!.turns[0]).toMatchObject({
+      answered: { ...answered, picked: 0 },
+    })
     const plain = beginSend(emptyLocalTabs(), {
       ...identity,
       content: textContent("Ship"),

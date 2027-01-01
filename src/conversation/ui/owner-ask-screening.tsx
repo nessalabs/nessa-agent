@@ -1,6 +1,5 @@
-import { MiniView } from "@nessa-ui/react/mini-view"
-import "./owner-ask-screening.css"
 import { type OwnerAskShown, screeningLabel } from "../model/owner-ask"
+import "./question-dock.css"
 
 export function OwnerAskScreening({
   ask,
@@ -8,18 +7,19 @@ export function OwnerAskScreening({
   ask: Pick<OwnerAskShown, "askId" | "question">
 }) {
   return (
-    <MiniView
-      label={ask.question}
-      className="conversation-owner-ask"
+    <div
+      role="group"
+      aria-label={ask.question}
+      className="question-dock"
       data-owner-ask={ask.askId}
       data-owner-ask-screening=""
     >
-      <header className="conversation-owner-ask-head">
-        <p className="conversation-owner-ask-question">{ask.question}</p>
-        <p role="status" className="conversation-owner-ask-more nessa-text-4">
-          {screeningLabel}
-        </p>
-      </header>
-    </MiniView>
+      <div className="question-dock-head">
+        <p className="question-dock-title">{ask.question}</p>
+      </div>
+      <p role="status" className="question-dock-detail">
+        {screeningLabel}
+      </p>
+    </div>
   )
 }

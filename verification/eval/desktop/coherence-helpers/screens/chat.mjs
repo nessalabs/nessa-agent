@@ -1708,11 +1708,16 @@ export const screens = [
       ],
     }),
   ),
-  ...["waiting", "failed", "screening"].map((state) => ({
+  ...["waiting", "sending", "failed", "screening"].map((state) => ({
     name: `panel-decision-${state}`,
     page: `/tray-preview.html?ask=${state}`,
     ready: state === "screening" ? "[data-owner-ask]" : ".ask-card",
     size: { width: 420, height: 760 },
+    open: async (page) => {
+      if (state !== "sending" && state !== "failed") return
+      await page.locator(".ask-card-option[aria-disabled=false]").first().click()
+      if (state === "failed") await page.locator(".ask-card-failure").waitFor()
+    },
     sources: [
       "src/panel/fixture/tray-preview.",
       "src/panel/ui/owner-ask.tsx",

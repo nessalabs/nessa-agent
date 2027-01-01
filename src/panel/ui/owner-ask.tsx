@@ -4,12 +4,10 @@ import {
   optionNamed,
   contentText,
   OwnerAskScreening,
-  ownerAnswered,
   ownerQuestion,
   questionGone,
   useSettling,
   type AnswerOutcome,
-  type MessageAnswered,
   type MessageContent,
   type OwnerAskView,
   type QuestionAsks,
@@ -18,17 +16,22 @@ import {
 const FOLDER_HINT = "Pick it in Nessa's window, or write the folder's path below."
 const NOT_SENT = "This choice was not sent. Pick it again, or write your answer."
 
+interface Press {
+  readonly label: string
+  readonly outcome: AnswerOutcome | "sending"
+}
+
 export function PanelOwnerScreening({ ask }: { ask: OwnerAskView | undefined }) {
   return ask && !ask.access && isScreeningAsk(ask) ? (
     <OwnerAskScreening ask={ask} />
   ) : null
 }
 
-export type OwnerAnswer = (
-  askId: string,
-  label: string,
-  answered: MessageAnswered,
-) => Promise<AnswerOutcome>
+export type OwnerAnswer = (askId: string, label: string) => Promise<AnswerOutcome>
+
+export function inFront(agent: QuestionAsks, decision: QuestionAsks): QuestionAsks {
+  return agent.front || agent.loading ? agent : decision
+}
 
 export function useOwnerQuestion(
   ask: OwnerAskView | undefined,
@@ -38,12 +41,8 @@ export function useOwnerQuestion(
   const shown = ask && !ask.access && !isScreeningAsk(ask) ? ask : undefined
   const [settled, setSettled] = React.useState<string>()
   useSettling(drawn ? shown?.askId : undefined, setSettled, () => setSettled(undefined))
-  const [press, setPress] = React.useState<{
-    askId: string
-    label: string
-    outcome: AnswerOutcome | "sending"
-  }>()
-  const pressed = press?.askId === shown?.askId ? press : undefined
+  const [presses, setPresses] = React.useState<ReadonlyMap<string, Press>>(new Map())
+  const pressed = shown && presses.get(shown.askId)
   const pending = pressed?.outcome === "sending" || pressed?.outcome === "sent"
   const ready =
     shown !== undefined &&
@@ -58,10 +57,10 @@ export function useOwnerQuestion(
     const choice = shown?.choices.find((each) => each.label === label)
     if (!ready || !shown || !choice || choice.picks) return
     const { askId } = shown
-    const became = (outcome: AnswerOutcome) =>
-      setPress((now) => (now?.askId === askId ? { askId, label, outcome } : now))
-    setPress({ askId, label, outcome: "sending" })
-    submit(askId, label, ownerAnswered(shown, label)).then(became, () => became("failed"))
+    const became = (outcome: Press["outcome"]) =>
+      setPresses((now) => new Map(now).set(askId, { label, outcome }))
+    became("sending")
+    submit(askId, label).then(became, () => became("failed"))
   }
   const alone = (content: MessageContent) =>
     content.every(({ type }) => type === "text" || type === "pasted-text")
@@ -84,6 +83,9 @@ export function useOwnerQuestion(
     pending,
     ready,
     skips: false,
+    ...(shown && shown.recommended !== undefined
+      ? { recommended: shown.choices[shown.recommended]?.label }
+      : {}),
     ...(pressed?.outcome === "gone"
       ? { failure: questionGone }
       : pressed?.outcome === "failed"

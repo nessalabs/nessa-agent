@@ -1,15 +1,12 @@
 import { undoDiffers, undoLabels, type OwnerAskShown } from "./owner-ask"
-import type { MessageAnswered } from "./message-answer"
+import type { AskedDecision } from "./message-answer"
 import type { AskedQuestion } from "./question-deck"
 
-export function ownerAnswered(ask: OwnerAskShown, label?: string): MessageAnswered {
-  const options = ask.choices.map((choice) => choice.label)
-  const picked = label === undefined ? -1 : options.indexOf(label)
+export function askedDecision(ask: OwnerAskShown): AskedDecision {
   return {
     askId: ask.askId,
     question: ask.question,
-    options,
-    ...(picked < 0 ? {} : { picked }),
+    options: ask.choices.map((choice) => choice.label),
   }
 }
 
@@ -31,7 +28,6 @@ export function ownerQuestion(ask: OwnerAskShown, folderHint: string): AskedQues
           value: choice.label,
           label: choice.label,
           description: [
-            index === ask.recommended ? "Recommended." : "",
             choice.consequence,
             choice.picks === "folder" ? folderHint : "",
             index === ask.recommended ? ask.reason : "",
