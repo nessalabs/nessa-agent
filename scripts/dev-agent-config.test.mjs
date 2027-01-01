@@ -390,6 +390,10 @@ test(
     const checkout = mkdtempSync(join(tmpdir(), "nessa-fresh-clone-"))
     mkdirSync(join(checkout, "scripts"), { recursive: true })
     copyFileSync(script, join(checkout, "scripts/dev-agent-config.mjs"))
+    copyFileSync(
+      join(root, "scripts/cargo-target.mjs"),
+      join(checkout, "scripts/cargo-target.mjs"),
+    )
     mkdirSync(join(checkout, "protocol/defaults"), { recursive: true })
     copyFileSync(
       join(root, "protocol/defaults/agents-described.json"),
