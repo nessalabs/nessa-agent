@@ -16,7 +16,7 @@ import type {
   ScreenCard,
 } from "../application/screen-card"
 import type { CardLine, Spot } from "../model/card"
-import type { Written } from "../../sketch"
+import type { TextChange, Written } from "../../sketch"
 import type { WrittenBlock } from "./card-writing"
 
 type Answered = Omit<WindowAnswerScreenParams, "requestId">
@@ -67,6 +67,7 @@ export interface ScreenHost {
   ): Promise<Answer>
   click(turn: string, ask: ClickAsk): Promise<ClickAnswer>
   clickEnded(click: number): Promise<ClickEnd>
+  resizeText(change: TextChange): Promise<void>
 }
 
 export interface ScreenClient {
@@ -99,7 +100,11 @@ interface Missed {
   readonly turn: string
   readonly blocks: Map<
     string,
-    { readonly isPictured: boolean; readonly lines: readonly string[] }
+    {
+      readonly isPictured: boolean
+      readonly textSize: TextChange | undefined
+      readonly lines: readonly string[]
+    }
   >
   readonly told: Set<string>
 }
@@ -133,6 +138,7 @@ const WHY = {
   look_first:
     "Nothing was drawn or pointed at: there was no picture yet. Call look_at_screen first.",
   moved: "Nothing was drawn or pointed at: something else is at those spots now.",
+  same_size: "The size of the words on their cards stayed as it was.",
   on_panel: "Nothing was drawn or pointed at: it would lie on Nessa's own panel.",
 }
 
@@ -306,6 +312,20 @@ export function askedPlace(
     const so: Missed =
       last?.turn === turn ? last : { turn, blocks: new Map(), told: new Set() }
     const before = so.blocks.get(id)
+    const { textSize } = written
+    const isResizing = textSize !== undefined && textSize !== before?.textSize
+    const kept = [WHY.moved, WHY.on_panel, ...(isResizing ? [] : [WHY.same_size])]
+    const whys = (before?.lines ?? []).filter((each) => kept.includes(each))
+    missed.set(chat, so)
+    const note = (isPictured = before?.isPictured === true) =>
+      so.blocks.set(id, { isPictured, textSize, lines: [...whys, ...written.skipped] })
+    note()
+    if (isResizing)
+      await host.resizeText(textSize).catch((error: unknown) => {
+        console.warn("Ask: the size of a card's text was not changed", error)
+        whys.push(WHY.same_size)
+        note()
+      })
     const isPointing = written.point !== undefined || written.strokes.length > 0
     const isPictured =
       before?.isPictured === true || (isPointing && (await held.hasPicture))
@@ -317,13 +337,9 @@ export function askedPlace(
     const how: Drawn = isEmpty
       ? "shown"
       : await card.wrote({ turn, near }, id, line, isOver)
-    const whys = (before?.lines ?? []).filter((each) =>
-      [WHY.moved, WHY.on_panel].includes(each),
-    )
     const why = !hasPicture ? WHY.look_first : how === "shown" ? null : WHY[how]
     if (why && !whys.includes(why)) whys.push(why)
-    so.blocks.set(id, { isPictured, lines: [...whys, ...written.skipped] })
-    missed.set(chat, so)
+    note(isPictured)
   }
 
   function follow(): void {
