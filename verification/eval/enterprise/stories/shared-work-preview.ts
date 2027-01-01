@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { gateway, story, waitFor } from "../../src/index.ts"
-import { startPreviewServer } from "../preview-server.ts"
+import { FIRST_PAGE_MS, startPreviewServer } from "../preview-server.ts"
 
 const ISSUE = "Frost dates come out a week early"
 const SESSION_ID = "gw:guest%003Akey-mira-mac.1:chat-beds"
@@ -132,7 +132,7 @@ export default story(
             page.on("pageerror", (error) => pageErrors.push(error.message))
             page.setDefaultTimeout(8_000)
             await page.goto(new URL(SHARES_SCENARIO, preview.url).href, {
-              timeout: 45_000,
+              timeout: FIRST_PAGE_MS,
             })
             await waitFor(
               async () => (await page.locator(READY).count()) > 0,

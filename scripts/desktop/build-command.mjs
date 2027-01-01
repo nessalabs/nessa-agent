@@ -4,6 +4,7 @@ import { resolve } from "node:path"
 
 import { includesBundle } from "./bundle-architecture.mjs"
 import { PANEL_BUNDLE_FILE, stagedPanelBundle } from "./panel-bundle.mjs"
+import { DEVELOPMENT_IDENTITY } from "./development-identity.mjs"
 import { LINUX_RUNTIME_TARGET } from "./prepare-linux.mjs"
 import { HOST_MANIFEST, releaseBundles } from "./release-assets.mjs"
 import { desktopStageEnvironment, resolveDesktopStage } from "./stage.mjs"
@@ -104,6 +105,7 @@ export function runDesktopBuild({
   now = Date.now,
   present = existsSync,
   productName,
+  findDevelopmentIdentity = () => undefined,
 }) {
   const { own, runner: runnerArgs } = splitRunnerArguments(args)
   const parsed = parseBuildArguments(own)
@@ -129,6 +131,10 @@ export function runDesktopBuild({
     requested: requestedStage,
   })
   const buildEnvironment = desktopStageEnvironment(environment, stage)
+  const development =
+    platform === "darwin" ? findDevelopmentIdentity({ environment }) : undefined
+  delete buildEnvironment[DEVELOPMENT_IDENTITY]
+  if (development) buildEnvironment[DEVELOPMENT_IDENTITY] = development
   const tauriArgs = withoutOption(own, "--stage").filter(
     (argument) => argument !== "--unsigned-updater",
   )
@@ -138,7 +144,7 @@ export function runDesktopBuild({
     const bundle = { resources: bundleResources({ environment, present }) }
     if (unsignedUpdater) bundle.createUpdaterArtifacts = false
     if (platform === "darwin") {
-      const identity = environment.APPLE_SIGNING_IDENTITY?.trim() || "-"
+      const identity = environment.APPLE_SIGNING_IDENTITY?.trim() || development || "-"
       bundle.macOS = {
         signingIdentity: identity,
         files: {

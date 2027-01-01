@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process"
 import { runDesktopBuild } from "./build-command.mjs"
+import { developmentIdentity } from "./development-identity.mjs"
 
 try {
   const status = runDesktopBuild({
@@ -7,6 +8,7 @@ try {
     environment: process.env,
     platform: process.platform,
     spawn: spawnSync,
+    findDevelopmentIdentity: developmentIdentity,
   })
   if (status !== 0) process.exit(status)
 } catch (error) {
