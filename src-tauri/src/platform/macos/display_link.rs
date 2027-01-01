@@ -2,10 +2,12 @@ use std::cell::RefCell;
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{class, define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::NSScreen;
+use objc2::{
+    class, define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly, Message,
+};
+use objc2_app_kit::NSWindow;
 use objc2_foundation::{NSObject, NSRunLoopCommonModes};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 type FrameTask = Box<dyn FnMut() -> bool + Send>;
 
@@ -19,22 +21,26 @@ define_class!(
     impl FrameTarget {
         #[unsafe(method(frame:))]
         fn frame(&self, link: &AnyObject) {
-            let Ok(mut task) = self.ivars().try_borrow_mut() else {
-                return;
+            let _kept = self.retain();
+            let goes_on = match self.ivars().try_borrow_mut() {
+                Ok(mut task) => task(),
+                Err(_) => true,
             };
-            if !task() {
+            if !goes_on {
                 let _: () = unsafe { msg_send![link, invalidate] };
             }
         }
     }
 );
 
-fn link(marker: MainThreadMarker, task: FrameTask) -> Option<()> {
-    let screen = NSScreen::mainScreen(marker)?;
+fn link(app: &AppHandle, label: &str, task: FrameTask) -> Option<()> {
+    let marker = MainThreadMarker::new()?;
+    let handle = app.get_webview_window(label)?.ns_window().ok()?;
+    let window = unsafe { handle.cast::<NSWindow>().as_ref() }?;
     let target = FrameTarget::alloc(marker).set_ivars(RefCell::new(task));
     let target: Retained<FrameTarget> = unsafe { msg_send![super(target), init] };
     let link: Option<Retained<AnyObject>> =
-        unsafe { msg_send![&*screen, displayLinkWithTarget: &*target, selector: sel!(frame:)] };
+        unsafe { msg_send![window, displayLinkWithTarget: &*target, selector: sel!(frame:)] };
     let link = link?;
     let run_loop: Retained<AnyObject> = unsafe { msg_send![class!(NSRunLoop), mainRunLoop] };
     let _: () =
@@ -42,13 +48,11 @@ fn link(marker: MainThreadMarker, task: FrameTask) -> Option<()> {
     Some(())
 }
 
-pub(crate) fn each_frame(app: &AppHandle, task: FrameTask) {
+pub(crate) fn each_frame(app: &AppHandle, label: &'static str, task: FrameTask) {
+    let owner = app.clone();
     let linked = app.run_on_main_thread(move || {
-        if MainThreadMarker::new()
-            .and_then(|marker| link(marker, task))
-            .is_none()
-        {
-            tracing::warn!("no display to keep time with");
+        if link(&owner, label, task).is_none() {
+            tracing::warn!(label, "no display link for this window");
         }
     });
     if let Err(error) = linked {

@@ -165,6 +165,14 @@ fn render(app: &AppHandle, name: &str, shown: ShownView, placed: &Mutex<Placed>)
 }
 
 impl GuideSurface for WindowSurface {
+    #[cfg(target_os = "macos")]
+    fn each_frame(&self, task: Box<dyn FnMut() -> bool + Send>) {
+        crate::platform::each_frame(&self.app, GUIDE_LABEL, task);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn each_frame(&self, _: Box<dyn FnMut() -> bool + Send>) {}
+
     fn prepare(&self) {
         let (app, name) = (self.app.clone(), self.name.clone());
         let prepared = self.app.run_on_main_thread(move || {

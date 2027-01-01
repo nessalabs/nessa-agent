@@ -41,6 +41,9 @@ impl Watch {
     }
 
     pub fn await_settings(&mut self) {
+        if !self.awaits_settings {
+            self.misses = 0;
+        }
         self.awaits_settings = true;
     }
 }

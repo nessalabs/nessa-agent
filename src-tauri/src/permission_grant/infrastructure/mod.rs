@@ -72,7 +72,7 @@ pub(crate) fn assemble(app: &AppHandle, executable: Option<&Path>, role: Role) -
         app.clone(),
         name_of(bundle.as_deref()),
     ));
-    let scheduler = Arc::new(scheduler::AppScheduler::new(app.clone()));
+    let scheduler = Arc::new(scheduler::ThreadScheduler);
     #[cfg(target_os = "macos")]
     {
         let messages = bundle

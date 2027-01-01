@@ -90,10 +90,10 @@ impl ShownView {
 pub(crate) trait GuideSurface: Send + Sync {
     fn prepare(&self);
     fn show(&self, shown: ShownView);
+    fn each_frame(&self, task: Box<dyn FnMut() -> bool + Send>);
 }
 
 pub(crate) trait Scheduler: Send + Sync {
-    fn each_frame(&self, task: Box<dyn FnMut() -> bool + Send>);
     fn every(&self, period: Duration, task: Box<dyn FnMut() -> bool + Send>);
     fn after(&self, delay: Duration, task: Box<dyn FnOnce() + Send>);
 }

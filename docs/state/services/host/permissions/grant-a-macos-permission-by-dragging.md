@@ -17,6 +17,7 @@ sources:
   - src-tauri/src/permission_grant/infrastructure/macos/probe.rs
   - src-tauri/src/permission_grant/infrastructure/macos/records.rs
   - src-tauri/src/permission_grant/infrastructure/surface.rs
+  - src-tauri/src/platform/macos/display_link.rs
   - src/desktop/permissions/ui/grant-guide.tsx
   - src/desktop/permissions/ui/permission-grant-rows.tsx
   - src/panel/model/access.ts
@@ -182,18 +183,18 @@ slow and following it has to keep time with the screen:
 - The watch searches every `WATCH_EVERY` (50 ms) for the largest window of System
   Settings on the main layer, and reads the displays. It says which window to
   follow, and when none is there.
-- At every refresh of the screen (`each_frame`, a display link on macOS) the
-  host reads where that one window is and moves the card beside it. The card
+- At every refresh of the display the card is on (`each_frame`, a display link of
+  the card's window on macOS) the host reads where that one window is and moves the card beside it. The card
   takes the same steps as the window, one refresh later. When no refresh came
-  since the last search (the display sleeps or was unplugged), the watch moves
-  the card itself.
+  since the last search (the card is not on screen yet, or the display sleeps),
+  the watch moves the card itself.
 
 The access is asked apart from both, every `ASK_EVERY` (200 ms), because macOS
 can take 10 ms to answer and the card would wait for it. A new place only moves
 the windows: the pages are told a view only when something they draw changed.
 
 A window missing for fewer
-than `LOST_AFTER_MISSES` asks of the same attempt (about 0.4 s, as when Stage
+than `LOST_AFTER_MISSES` searches of the same attempt (about 0.4 s, as when Stage
 Manager moves Settings between stages) is not reported, so the card and target stay where they were instead of
 jumping. The host moves a guide window only when its frame changed and puts it
 on screen without bringing Nessa forward or taking the keyboard. The Drop here area is the list pane: the

@@ -38,11 +38,11 @@ Saurav (2026-12-19):
   signature is refused while its old entry still shows as on, and dropping the
   app on the list again leaves that entry as it is.
 - The microphone's list takes no dropped apps; an app gets in it by asking, once.
-- The Settings window's frame is read from `CGWindowListCopyWindowInfo` every
-  `WATCH_EVERY` while the guide is open. Asking for that one window is cheap;
-  listing every window on the Mac, reading the displays (on the main thread)
-  and asking macOS about the access are not (PERMGRANT-015). A window missing
-  for fewer than `LOST_AFTER_MISSES` reads of the same attempt (Stage Manager
+- The Settings window's frame is read from `CGWindowListCopyWindowInfo` at
+  every refresh of the display while the guide is open: asking for that one
+  window is cheap. Listing every window on the Mac and reading the displays are
+  not, so those run apart from it, every `WATCH_EVERY` (PERMGRANT-015). A window missing
+  for fewer than `LOST_AFTER_MISSES` searches of the same attempt (Stage Manager
   moving it) does not count as lost. The list's area is
   estimated from that frame.
 - macOS decides which app a permission is for, and it is Nessa for all of them
@@ -94,7 +94,7 @@ Saurav (2026-12-19):
 - **PERMGRANT-015**: The guide is quick and moves smoothly (Saurav, 2027-01-01: "it was not fast and smooth as I hoped it would be").
   - The card first shows where it belongs, beside System Settings, and not before that window is there. When System Settings shows no window within about 3 s, the card shows low on the screen.
   - The guide's windows are made when the person presses Allow, before the old entry is cleared, so their pages load meanwhile.
-  - The card follows a moving System Settings once at every refresh of the screen, in the same steps as that window and without easing. A refresh reads that one window only. Searching all windows and reading the displays happens apart from it, every `WATCH_EVERY` (50 ms), and the search moves the card only when no refresh came since the last one. Why (Saurav, 2027-01-01, watching stand-in windows: "the box which was following was a bit jittery"): on that Mac, a follower on a 16 ms timer stood still in 79 of 160 frames and jumped up to 90 points behind a window moving 10 points a frame; one moved at each refresh took exactly 10 points a frame, one frame behind. A spring added distance and no smoothness.
+  - The card follows a moving System Settings once at every refresh of the display the card is on, in the same steps as that window and without easing. A refresh reads that one window only. Searching all windows and reading the displays happens apart from it, every `WATCH_EVERY` (50 ms), and the search moves the card only when no refresh came since the last one. Why (Saurav, 2027-01-01, watching stand-in windows: "the box which was following was a bit jittery"): on that Mac, a follower on a 16 ms timer stood still in 79 of 160 frames and jumped up to 90 points behind a window moving 10 points a frame; one moved at each refresh took exactly 10 points a frame, one frame behind. A spring added distance and no smoothness.
   - An open card goes before System Settings is closed for another permission, and stays where it is while System Settings is opened again after a drag that never ended.
   - macOS is asked about the access every `ASK_EVERY` (200 ms), apart from both, so a slow answer never holds the card. On Saurav's Mac (M5, macOS 26.6, 2027-01-01) the Screen Recording answer takes about 10 ms, listing all windows 1.2 ms and reading one window 0.14 ms.
   - Pages hear of a view only when something they draw changed. A new place moves the windows and is not sent to pages.

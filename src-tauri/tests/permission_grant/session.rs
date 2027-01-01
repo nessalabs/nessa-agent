@@ -102,7 +102,16 @@ impl SystemRecords for FakeRecords {
 }
 
 #[derive(Default)]
-struct FakeSurface(Mutex<Vec<ShownView>>, AtomicUsize);
+struct FakeSurface(Mutex<Vec<ShownView>>, AtomicUsize, Mutex<Vec<Task>>);
+
+impl FakeSurface {
+    fn frame(&self) -> usize {
+        let mut tasks = std::mem::take(&mut *self.2.lock().unwrap());
+        tasks.retain_mut(|task| task());
+        self.2.lock().unwrap().extend(tasks);
+        self.2.lock().unwrap().len()
+    }
+}
 
 impl GuideSurface for FakeSurface {
     fn prepare(&self) {
@@ -111,6 +120,10 @@ impl GuideSurface for FakeSurface {
 
     fn show(&self, shown: ShownView) {
         self.0.lock().unwrap().push(shown);
+    }
+
+    fn each_frame(&self, task: Task) {
+        self.2.lock().unwrap().push(task);
     }
 }
 
@@ -125,16 +138,11 @@ struct Repeating {
 
 #[derive(Default)]
 struct ManualScheduler {
-    frames: Mutex<Vec<Task>>,
     repeating: Mutex<Vec<Repeating>>,
     later: Mutex<Vec<Once>>,
 }
 
 impl Scheduler for ManualScheduler {
-    fn each_frame(&self, task: Task) {
-        self.frames.lock().unwrap().push(task);
-    }
-
     fn every(&self, period: Duration, task: Task) {
         self.repeating.lock().unwrap().push(Repeating {
             period,
@@ -149,13 +157,6 @@ impl Scheduler for ManualScheduler {
 }
 
 impl ManualScheduler {
-    fn frame(&self) -> usize {
-        let mut tasks = std::mem::take(&mut *self.frames.lock().unwrap());
-        tasks.retain_mut(|task| task());
-        self.frames.lock().unwrap().extend(tasks);
-        self.frames.lock().unwrap().len()
-    }
-
     fn tick(&self) {
         let mut tasks = std::mem::take(&mut *self.repeating.lock().unwrap());
         tasks.retain_mut(|each| {
@@ -587,6 +588,23 @@ fn spec_permgrant_015_the_card_stays_put_while_settings_is_opened_again() {
 }
 
 #[test]
+fn spec_permgrant_015_a_window_long_gone_is_still_waited_for_when_opened_again() {
+    let world = world(GrantStatus::NotGranted);
+    world.session.open(samples::ACCESSIBILITY);
+    for _ in 0..UNOPENED_AFTER_MISSES + 5 {
+        world.scheduler.tick();
+    }
+    let _ = world.session.drag(&UnfinishedDrag, None);
+    world.scheduler.settle();
+    for _ in 1..UNOPENED_AFTER_MISSES {
+        world.scheduler.tick();
+    }
+    assert_eq!(world.session.begin_drag(), None);
+    world.scheduler.tick();
+    assert!(world.session.begin_drag().is_some());
+}
+
+#[test]
 fn spec_permgrant_015_an_open_card_goes_before_settings_is_closed_for_another() {
     let world = world(GrantStatus::NotGranted);
     world.session.open(samples::SCREEN_RECORDING);
@@ -636,13 +654,13 @@ fn spec_permgrant_015_a_moving_window_is_followed_at_every_frame_without_a_new_s
         let mut moved = WINDOW;
         moved.frame.x += f64::from(step);
         *world.settings.window.lock().unwrap() = Some(moved);
-        assert_eq!(world.scheduler.frame(), 1);
+        assert_eq!(world.surface.frame(), 1);
         assert_eq!(last(&world).unwrap().card.unwrap().x, before.x + 1.0);
     }
     assert_eq!(world.settings.searches.load(Ordering::SeqCst), searches);
     assert_eq!(world.probe.1.load(Ordering::SeqCst), asked);
     world.session.close();
-    assert_eq!(world.scheduler.frame(), 0);
+    assert_eq!(world.surface.frame(), 0);
 }
 
 #[test]
@@ -651,7 +669,7 @@ fn spec_permgrant_015_the_search_moves_the_card_only_when_no_frame_did() {
     world.session.open(samples::ACCESSIBILITY);
     *world.settings.window.lock().unwrap() = Some(WINDOW);
     world.scheduler.tick();
-    world.scheduler.frame();
+    world.surface.frame();
     let beside = last(&world).unwrap().card.unwrap();
     let mut moved = WINDOW;
     moved.frame.x += 40.0;

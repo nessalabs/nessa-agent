@@ -443,7 +443,7 @@ impl GrantSession {
                     }),
                 );
                 let me = self.me.clone();
-                self.scheduler.each_frame(Box::new(move || {
+                self.surface.each_frame(Box::new(move || {
                     me.upgrade()
                         .is_some_and(|session| session.follow(attempt, &follower))
                 }));
