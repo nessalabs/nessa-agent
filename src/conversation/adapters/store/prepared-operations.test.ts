@@ -359,6 +359,29 @@ it("sends a refused answer again as the answer to its own question", async () =>
   expect(after.draft).toEqual([])
 })
 
+it("[PANELASK-019|test|retry-keeps-what-it-answers] a refused answer sent again still says which question it answers", async () => {
+  const { store } = fixture({
+    submit: vi.fn(() =>
+      Promise.reject(new SubmissionRefusedError("agent-sign-in-required")),
+    ),
+  })
+  const asked = { askId: "a".repeat(32), question: "Ship?", options: ["Ship", "Wait"] }
+  const turn = () => store.getState().conversation.conversations[0]!.turns[0]!
+  await store.dispatch(
+    sendDraft({
+      content: textContent("Ship"),
+      besideDraft: true,
+      answersAsk: asked.askId,
+      asked,
+    }),
+  )
+  expect(turn()).toMatchObject({ answered: { ...asked, picked: 0 } })
+  store.dispatch(setDraft({ draft: textContent("Ship, but ask Bob first") }))
+  await store.dispatch(retryFailedTurn({ id: "c0", turnId: turn().id }))
+  expect(turn()).toMatchObject({ answered: asked })
+  expect(turn()).not.toHaveProperty("answered.picked")
+})
+
 it("takes an unconfirmed answer away when its retry finds the question gone", async () => {
   const submit = vi
     .fn<ConversationEffects["submit"]>()

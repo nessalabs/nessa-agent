@@ -8,6 +8,7 @@ import { STEP_MS, replyText, seedConversation, waitForTurn } from "../../turns/t
 const PANEL_MESSAGES = '[data-slot="chat-tabs-messages"]'
 const PANEL_LIST_ROW = "[data-slot=conversation-history-item]"
 const FIRST = "Ship the first build today?"
+const THIRD = "Which builds are old?"
 const SECOND = "Delete the old builds?"
 
 const choice = (label: string) => ({
@@ -159,9 +160,15 @@ export default story(
         steps: [{ do: "text", chunks: ["Kept them."] }, { do: "end" }],
       })
       const seen = new Set((await view()).messages.map((each) => each.turnId))
+      behind = true
       await option(SECOND, "No").click({
         timeout: STEP_MS,
       })
+      const folded = panel.locator("[data-message-answer]")
+      await folded.getByRole("button", { name: SECOND }).waitFor({ timeout: STEP_MS })
+      assert.equal(await folded.getByRole("listitem").count(), 1)
+      behind = false
+      for (const send of held.splice(0)) send()
       const answered = await waitForTurn(
         client,
         conversationId,
@@ -171,9 +178,6 @@ export default story(
         "the answer to the question on screen",
       )
       assert.match(replyText(answered.turn), /Kept them\./)
-      const folded = panel.locator("[data-message-answer]")
-      await folded.getByRole("button", { name: SECOND }).waitFor({ timeout: STEP_MS })
-      assert.equal(await folded.getByRole("listitem").count(), 1)
       assert.equal(presses[1]?.ifAskId, second)
       const outcome = await waitFor(
         async () =>
@@ -185,6 +189,25 @@ export default story(
         "the second question to be settled",
       )
       assert.equal(outcome?.settledBy, "pill")
+
+      await asks(THIRD)
+      await option(THIRD, "Yes").waitFor({ timeout: STEP_MS })
+      await codex.queueTurn({
+        steps: [{ do: "text", chunks: ["Older than May."] }, { do: "end" }],
+      })
+      behind = true
+      const box = panel.getByRole("textbox", { name: "Message" })
+      await box.click({ timeout: STEP_MS })
+      await panel.keyboard.type("Any from before May")
+      await panel.keyboard.press("Enter")
+      await folded
+        .filter({ has: panel.getByRole("button", { name: THIRD }) })
+        .getByText("Any from before May")
+        .waitFor({ timeout: STEP_MS })
+      behind = false
+      for (const send of held.splice(0)) send()
+      await panel.getByText("Older than May.").waitFor({ timeout: STEP_MS })
+      assert.equal(await folded.count(), 2)
       assert.deepEqual(errors, [])
     } finally {
       await panel.close()

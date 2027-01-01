@@ -259,6 +259,7 @@ function Face({
             <kbd className="option-letter">{optionLetter(index)}</kbd>
             <span>
               <b>{option.label}</b>
+              {asks.recommended === option.value ? <em>Recommended</em> : null}
               {option.description ? <small>{option.description}</small> : null}
             </span>
             <Check aria-hidden="true" />

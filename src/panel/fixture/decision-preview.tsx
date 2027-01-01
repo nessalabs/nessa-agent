@@ -35,7 +35,6 @@ export function DecisionPreview({ name }: { name: string }) {
     async () => (name === "failed" ? "failed" : "sent"),
     { gatewayAvailable: true, drawn: true },
   )
-  if (name === "screening") return <PanelOwnerScreening ask={shown} />
   return (
     <PillComposer
       generating={false}
@@ -44,6 +43,7 @@ export function DecisionPreview({ name }: { name: string }) {
         asks.say(textContent(draft), () => editor.current?.clear())
       }}
     >
+      <PanelOwnerScreening ask={shown} />
       <AskCard
         asks={asks}
         named={asks.named(textContent(draft))}
@@ -60,7 +60,7 @@ export function DecisionPreview({ name }: { name: string }) {
         />
         <ChatComposerMarkdownEditor
           ref={editor}
-          placeholder={ANSWER_HINT}
+          placeholder={name === "screening" ? "Ask me anything" : ANSWER_HINT}
           onContentChange={({ text }) => setDraft(text)}
           aria-label="Message"
         />

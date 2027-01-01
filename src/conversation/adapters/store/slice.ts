@@ -79,7 +79,7 @@ import { heldAccessDue, takesAccessPick } from "../../application/queries/access
 import { keepsWorking } from "../../application/queries/keeps-working"
 import { refusedPick } from "../../model/held-access"
 import { addWordsToDraft } from "../../application/usecases/set-draft"
-import type { MessageAnswered } from "../../model/message-answer"
+import type { AskedDecision } from "../../model/message-answer"
 import { sendEffect } from "../../model/send-effect"
 import { applyView } from "../../application/usecases/apply-view"
 import { controlFailureMessage } from "../../application/usecases/control-failure"
@@ -127,7 +127,7 @@ export type SendDraftArg = {
   executionId?: string
   refused?: () => void
   answersAsk?: string
-  answered?: MessageAnswered
+  asked?: AskedDecision
   press?: ViewPress
   screen?: SessionScreen
   connected?: boolean
@@ -296,7 +296,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
         prepared,
         retryTurnId: input.retryTurnId,
         besideDraft: input.besideDraft,
-        answered: input.answered,
+        asked: input.asked,
       }),
     )
     let admissionAttempted = false
@@ -469,7 +469,7 @@ export const retryFailedTurn = createAsyncThunk<
       content: conv.draft,
       retryTurnId: turnId,
       answersAsk: refused?.from === "user" ? refused.answersAsk : undefined,
-      answered: refused?.from === "user" ? refused.answered : undefined,
+      asked: refused?.from === "user" ? refused.answered : undefined,
     }),
   )
 })
@@ -1155,7 +1155,7 @@ const conversationSlice = createSlice({
         prepared: PreparedSubmission
         retryTurnId?: string
         besideDraft?: boolean
-        answered?: MessageAnswered
+        asked?: AskedDecision
       }>,
     ) {
       const { content, conversationId } = action.payload
@@ -1169,7 +1169,7 @@ const conversationSlice = createSlice({
           actionId: prepared.requestId,
           mode: prepared.mode,
           answersAsk: prepared.ifAskId,
-          answered: action.payload.answered,
+          asked: action.payload.asked,
           press: prepared.press,
           retryTurnId: action.payload.retryTurnId,
           besideDraft: action.payload.besideDraft,

@@ -1,6 +1,8 @@
-import { expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { answeredFields } from "./answered-ask"
-import { messageAnswer, type MessageAnswered } from "./message-answer"
+import { textContent } from "./content"
+import { expectedAnswer, messageAnswer, type MessageAnswered } from "./message-answer"
+import type { UserTurn } from "./types"
 
 const asked: MessageAnswered = {
   askId: "0".repeat(32),
@@ -45,4 +47,40 @@ it("[PANELASK-018|test|stays-a-message] words too long for a card, or none at al
   expect(messageAnswer({ ...asked, picked: 0 }, "Something else")).toBeUndefined()
   expect(messageAnswer({ ...asked, picked: 0 }, "")).toBeUndefined()
   expect(messageAnswer(asked, " ")).toBeUndefined()
+})
+
+describe("the answer a message is expected to be", () => {
+  const asked = {
+    askId: "0".repeat(32),
+    question: "Ship?",
+    options: ["Wait", "Wait. For Monday", "Ship"],
+  }
+  const picked = (text: string) => expectedAnswer(asked, textContent(text), [])?.picked
+
+  it("[PANELASK-019|test|named-as-the-gateway-names-it] names the option the gateway names, in any case, and none for other words", () => {
+    expect(picked(" wait ")).toBe(0)
+    expect(picked("Ship. After lunch")).toBe(2)
+    expect(picked("Wait. For Monday. Please")).toBe(1)
+    expect(picked("Wait, ask Bob first")).toBeUndefined()
+    expect(picked("Shipping")).toBeUndefined()
+  })
+
+  it("[PANELASK-019|test|one-answer-for-a-decision] a message sent after the answer is no second answer, unless the answer did not arrive", () => {
+    const answer = {
+      id: "one",
+      from: "user" as const,
+      turnId: "one",
+      receipt: "sending" as const,
+      content: textContent("Ship"),
+      answered: { ...asked, picked: 2 },
+    }
+    const next = (turn: UserTurn) =>
+      expectedAnswer(asked, textContent("also the changelog"), [turn])
+    expect(next(answer)).toBeUndefined()
+    expect(next({ ...answer, receipt: "failed" })).toEqual(asked)
+    expect(next({ ...answer, notSent: {} })).toEqual(asked)
+    expect(next({ ...answer, answered: { ...answer.answered, askId: "other" } })).toEqual(
+      asked,
+    )
+  })
 })
