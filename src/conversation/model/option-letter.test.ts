@@ -14,7 +14,17 @@ it("[PANELASK-017|test|only-a-letter-alone] reads one letter that an option has,
       expect(letterAt(typed, 26)).toBe(index)
   for (const typed of ["", " ", "AB", "A.", "1", "é", "D"])
     expect(letterAt(typed, 3)).toBe(-1)
-  expect(optionNamed(["Beach", "Town"], "b")).toBe("Town")
-  expect(optionNamed(["Beach", "Town"], "c")).toBeUndefined()
-  expect(optionNamed([], "a")).toBeUndefined()
+})
+
+it("[PANELASK-017|test|a-label-before-a-letter] a letter that is an option's whole label means that option", () => {
+  const named = (labels: string[], typed: string) =>
+    optionNamed(
+      labels.map((label) => ({ label })),
+      typed,
+    )?.label
+  expect(named(["Beach", "Town"], "b")).toBe("Town")
+  expect(named(["Beach", "Town"], "c")).toBeUndefined()
+  expect(named([], "a")).toBeUndefined()
+  for (const typed of ["C", " c "]) expect(named(["C", "B", "A"], typed)).toBe("C")
+  expect(named(["C", "D"], "d")).toBe("D")
 })

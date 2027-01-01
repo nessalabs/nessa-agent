@@ -7,9 +7,12 @@ export function letterAt(typed: string, count: number): number {
   return at < count ? at : -1
 }
 
-export function optionNamed<Option>(
+export function optionNamed<Option extends { readonly label: string }>(
   options: readonly Option[],
   typed: string,
 ): Option | undefined {
-  return options[letterAt(typed, options.length)]
+  const at = letterAt(typed, 26)
+  if (at < 0) return undefined
+  const letter = optionLetter(at)
+  return options.find(({ label }) => label.trim().toUpperCase() === letter) ?? options[at]
 }

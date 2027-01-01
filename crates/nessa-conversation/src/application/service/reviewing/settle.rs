@@ -398,3 +398,23 @@ impl ConversationService {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_agent_domain::agent_execution::prompts::PromptText;
+    use nessa_product_values::{json_bytes, limits::MAX_MESSAGE_JSON_BYTES};
+
+    #[test]
+    fn spec_dset_012_a_message_keeps_the_question_only_where_both_fit() {
+        let asked = AnsweredAsk::new(&"a".repeat(32), "Which?", ["One", "Two"], None).unwrap();
+        let written = |length| UserMessage::text_only(PromptText::new("x".repeat(length)).unwrap());
+        let saved = written(1).answering(Some(asked.clone()));
+        let beside: usize = saved.written_texts().skip(1).map(json_bytes).sum();
+        let room = MAX_MESSAGE_JSON_BYTES - beside - json_bytes("");
+        let kept = answering(written(room), Some(&saved), None);
+        assert_eq!(kept.answered(), Some(&asked));
+        let full = answering(written(room + 1), Some(&saved), None);
+        assert_eq!(full, written(room + 1));
+    }
+}

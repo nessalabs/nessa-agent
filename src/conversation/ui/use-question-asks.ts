@@ -46,7 +46,11 @@ export interface QuestionAsks {
   readonly turn: (event: DeckEvent) => void
   readonly editWords: () => void
   readonly takesWords: (content: MessageContent) => boolean
-  readonly say: (content: MessageContent) => "taken" | "held" | "message"
+  readonly named: (content: MessageContent) => string | undefined
+  readonly say: (
+    content: MessageContent,
+    taken: () => void,
+  ) => "taken" | "held" | "message"
   readonly tryAgain: () => void
 }
 
@@ -145,6 +149,11 @@ export function useQuestionAsks(
   const takesWords = (content: MessageContent) =>
     drawn && field?.freeText === true && alone(content)
 
+  const named = (content: MessageContent) =>
+    drawn && alone(content)
+      ? optionNamed(field?.options ?? [], contentText(content))?.value
+      : undefined
+
   return {
     front,
     field,
@@ -159,19 +168,20 @@ export function useQuestionAsks(
       turn({ kind: "wordsBack" })
     },
     takesWords,
-    say: (content) => {
+    named,
+    say: (content, taken) => {
       const words = contentText(content).trim()
-      const named =
-        drawn && alone(content) ? optionNamed(field?.options ?? [], words) : undefined
-      if (named) {
-        if (!ready) return "held"
-        turn({ kind: "pick", value: named.value })
-        return "taken"
-      }
-      if (words ? !takesWords(content) : !field || !drawn || !alone(content))
+      const picked = named(content)
+      if (
+        words
+          ? picked === undefined && !takesWords(content)
+          : !field || !drawn || !alone(content)
+      )
         return "message"
       if (!ready) return "held"
-      turn(words ? { kind: "words", words } : { kind: "enter" })
+      if (words) taken()
+      if (picked !== undefined) turn({ kind: "pick", value: picked })
+      else turn(words ? { kind: "words", words } : { kind: "enter" })
       return words ? "taken" : "held"
     },
     tryAgain: () => void dispatch(refollowConversation(id)),

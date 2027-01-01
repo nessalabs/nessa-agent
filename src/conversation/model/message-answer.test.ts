@@ -42,5 +42,7 @@ it("[PANELASK-018|test|stays-a-message] words too long for a card, or none at al
   expect(messageAnswer({ ...asked, picked: 0 }, `By source. ${"x".repeat(501)}`)).toBe(
     undefined,
   )
+  expect(messageAnswer({ ...asked, picked: 0 }, "Something else")).toBeUndefined()
+  expect(messageAnswer({ ...asked, picked: 0 }, "")).toBeUndefined()
   expect(messageAnswer(asked, " ")).toBeUndefined()
 })

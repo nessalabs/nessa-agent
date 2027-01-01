@@ -10,7 +10,11 @@ export function AnsweredCard({ ask }: { ask: AnsweredAsk }) {
   const id = useId()
   const framing = answeredFraming(ask)
   return (
-    <section className="answered-card" aria-label="Your answer" data-answered-question="">
+    <section
+      className="answered-card"
+      aria-label="Answered question"
+      data-answered-question=""
+    >
       {answeredFields(ask).map(({ key, prompt, options, ownWords, skipped }, at) => (
         <div key={key} className="answered-card-field">
           {at === 0 ? (

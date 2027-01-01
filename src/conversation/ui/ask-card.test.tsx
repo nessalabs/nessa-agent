@@ -102,7 +102,7 @@ const key = async (label: string, init: KeyboardEventInit) => {
 const say = async (words: string) => {
   let said: ReturnType<QuestionAsks["say"]> | undefined
   await act(async () => {
-    said = asks.say(words ? textContent(words) : [])
+    said = asks.say(words ? textContent(words) : [], () => dispatch({ type: "clear" }))
   })
   return said
 }
@@ -222,6 +222,20 @@ it("[PANELASK-017|test|letter-typed-in-the-box] a letter sent alone picks its op
     [{ key: "x", values: ["b"] }],
     [{ key: "x", values: [], ownWords: "c" }],
   ])
+})
+
+it("[PANELASK-017|test|letter-keeps-earlier-words] the box is emptied before the words a letter takes the place of go back to it", async () => {
+  await show(chat([ask([field("x"), field("y")])]))
+  await settle()
+  await say("my long words")
+  await press("Previous question")
+  await settle()
+  dispatch.mockClear()
+  expect(asks.named(textContent(" B "))).toBe("b")
+  expect(asks.named(textContent("both"))).toBeUndefined()
+  expect(await say("b")).toBe("taken")
+  expect(dispatch.mock.calls.map(([action]) => action.type)).toEqual(["clear", "words"])
+  expect(wordsBack()).toEqual(["my long words"])
 })
 
 it("[PANELASK-017|test|a-decision-has-no-skip] a card that cannot be skipped offers no Skip, and marks the option a typed letter names", async () => {

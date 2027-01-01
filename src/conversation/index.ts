@@ -249,7 +249,7 @@ export { keepsWorking } from "./application/queries/keeps-working"
 export { takesAccessPick } from "./application/queries/access-pick"
 export { shownAccess } from "./model/held-access"
 export { waitsForAnswer } from "./application/queries/waits-for-answer"
-export { AskCard } from "./ui/ask-card"
+export { ANSWER_HINT, AskCard } from "./ui/ask-card"
 export { useQuestionAsks } from "./ui/use-question-asks"
 
 export { ClipboardProvider, SendFailure, useClipboardWrite } from "./ui/send-failure"

@@ -298,7 +298,8 @@ export async function answersQuestionsOnTheMessageBox(
       await panel.locator(`${PANEL_COMPOSER}:focus`).waitFor({ timeout: STEP_MS })
       await choice(panel, "The hills").focus({ timeout: STEP_MS })
       await panel.keyboard.press("Enter")
-      await choice(panel, "Pie").click({ timeout: STEP_MS })
+      await choice(panel, "Pie").waitFor({ timeout: STEP_MS })
+      await type("b")
       await choice(panel, "Send").waitFor({ timeout: STEP_MS })
       await panel.keyboard.press("Enter")
       const { turn } = await waitForTurn(

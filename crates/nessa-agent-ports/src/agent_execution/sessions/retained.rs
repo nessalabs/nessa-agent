@@ -416,6 +416,9 @@ pub(super) fn invocation(record: &InvocationRecord) -> usize {
                 .saturating_add(press.action().len())
                 .saturating_add(press.words().map_or(0, str::len))
         }))
+        .saturating_add(message.answered().map_or(0, |answered| {
+            size_of_val(answered).saturating_add(answered.payload_bytes())
+        }))
         .saturating_add(message.artifact().map_or(0, |ask| {
             super::ArtifactId::TEXT_BYTES * 2 + ask.quote().map_or(0, str::len)
         }))

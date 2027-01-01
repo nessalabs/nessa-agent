@@ -93,6 +93,15 @@ impl AnsweredAsk {
     pub fn options(&self) -> impl ExactSizeIterator<Item = &str> {
         self.options.iter().map(AsRef::as_ref)
     }
+    /// Bytes this value holds beside its own size: the id, the question and
+    /// every option with its entry in the list.
+    pub fn payload_bytes(&self) -> usize {
+        let options = self.options.iter().map(|option| option.len());
+        std::mem::size_of_val(&*self.options)
+            .saturating_add(self.ask.len())
+            .saturating_add(self.question.len())
+            .saturating_add(options.sum())
+    }
     /// The place of the option the message names, counted from 0.
     pub fn picked(&self) -> Option<u8> {
         self.picked

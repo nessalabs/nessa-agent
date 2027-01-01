@@ -32,6 +32,7 @@ import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 
 import {
   composerChips,
+  ANSWER_HINT,
   AskCard,
   ConversationTabMenu,
   ConversationDetails,
@@ -260,7 +261,9 @@ export function App({
     gatewayAvailable: chat.gatewayAvailable,
     drawn: drawn && questioned,
   })
-  const answersHere = questioned && questions.takesWords(chat.active.draft)
+  const named = questioned ? questions.named(chat.active.draft) : undefined
+  const answersHere =
+    named !== undefined || (questioned && questions.takesWords(chat.active.draft))
   const {
     expanded,
     changeExpanded,
@@ -839,6 +842,7 @@ export function App({
               {questioned ? (
                 <AskCard
                   asks={questions}
+                  named={named}
                   gatewayAvailable={chat.gatewayAvailable}
                   onEnd={focusComposer}
                 />
@@ -927,7 +931,7 @@ export function App({
                     asking
                       ? "Or say what to do instead"
                       : answersHere
-                        ? "Or answer in your own words"
+                        ? ANSWER_HINT
                         : "Ask me anything"
                   }
                   aria-label="Message"

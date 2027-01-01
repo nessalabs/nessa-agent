@@ -11,6 +11,8 @@ import "./ask-card.css"
 const EASE = "cubic-bezier(0.23, 1, 0.32, 1)"
 const BEHIND = 2
 
+export const ANSWER_HINT = "Type a letter or your own answer"
+
 export function AskCard({
   asks,
   named,

@@ -2336,6 +2336,7 @@ pub fn bound_view_within(
             message.files.clear();
             message.uploads.clear();
             message.person_words.clear();
+            message.answered = None;
             if pageable {
                 message.starts_at = Some(ConversationPartPosition { part: 0, byte: 0 });
                 view.earlier = true;
@@ -2667,6 +2668,7 @@ fn cut_turn(
         message.files.clear();
         message.uploads.clear();
         message.person_words.clear();
+        message.answered = None;
         message.starts_at = Some(from);
     }
     message.retained_text = message.parts.iter().map(|part| part.text.len()).sum();
