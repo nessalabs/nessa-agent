@@ -33,10 +33,14 @@ export interface ProjectPlace {
 
 const holds = (root: string, folder: string): boolean => {
   const inner = folder.slice(root.length)
-  return folder.startsWith(root) && (inner === "" || /^[/\\]/.test(inner))
+  return folder.startsWith(root) && (inner === "" || inner.startsWith("/"))
 }
 
-const withoutEnd = (path: string): string => path.replace(/(?<=.)[/\\]$/, "")
+const plain = (path: string): string =>
+  (/^([A-Za-z]:|\\\\)/.test(path) ? path.replaceAll("\\", "/") : path).replace(
+    /(?<=.)\/$/,
+    "",
+  )
 
 export function ofProject(
   { all, areMore }: Worktrees,
@@ -45,7 +49,7 @@ export function ofProject(
   const isIts = ({ sessionId, project }: Worktree) => {
     const known = projectOf(sessionId)
     if (known !== undefined) return known === id
-    return folder !== undefined && holds(withoutEnd(project), withoutEnd(folder))
+    return folder !== undefined && holds(plain(project), plain(folder))
   }
   return { all: all.filter(isIts), areMore }
 }

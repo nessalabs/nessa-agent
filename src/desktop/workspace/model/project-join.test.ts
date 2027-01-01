@@ -3,6 +3,7 @@ import { qualifyEntityId } from "./gateway-id"
 import {
   channelOnGateway,
   homeGateway,
+  partsOf,
   joinProjects,
   rooted,
   rootsOf,
@@ -94,6 +95,18 @@ describe("one project wherever its sessions run", () => {
       joinProjects([root(BOX), twin], [], { ...context, localIdentity: undefined })
         .channels,
     ).toHaveLength(2)
+  })
+
+  it("[PROJWT-001|unit|every-computer] knows each computer its chats can be on, and its folder there", () => {
+    const here = { ...root(BOX), folder: "/code/web" }
+    const there = { ...twin, folder: "/work/web" }
+    const [project] = joinProjects([here, there], [], context).channels
+    expect(partsOf(project!)).toEqual([
+      { gatewayId: "local", folder: "/code/web" },
+      { gatewayId: BOX_GW, folder: "/work/web" },
+    ])
+    const moved = { id: "proj", chatFolders: [qualifyEntityId(BOX_GW, "ch_chat")] }
+    expect(partsOf(moved)).toEqual([{ gatewayId: "local" }, { gatewayId: BOX_GW }])
   })
 
   it("starts a channel with no place on its own gateway", () => {

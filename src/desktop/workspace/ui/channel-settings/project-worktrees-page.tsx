@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react"
+import { shallowEqual } from "react-redux"
 import type { WorktreeSettingsGateway } from "../../../settings/adapters/worktree-settings-gateway"
 import {
   grouped,
@@ -9,76 +10,161 @@ import {
   type WorktreeContents,
   type Worktrees,
 } from "../../../settings/model/worktree-list"
+import { setting } from "../../../settings/model/settings-catalogue"
+import type { WorktreesOf } from "../../../settings/ui/environments-provider"
 import { Group, ItemRow, RowAction } from "../../../settings/ui/settings-controls"
 import { useListsFrom } from "../../../settings/ui/use-environment-lists"
 import { KeptRow, RemovedRow, useContents } from "../../../settings/ui/worktree-list-rows"
 import { AgentTile } from "../chrome/agent-tile"
 import { DesktopIcon } from "../../../ui/icons"
 import { openSession } from "../../adapters/store/commands"
+import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import {
-  useWorkspaceDispatch,
-  useWorkspaceSelector,
-  useWorkspaceStore,
-} from "../../adapters/store/hooks"
-import { selectChannel, selectSession } from "../../adapters/store/selectors"
-import { qualifyEntityId } from "../../model/gateway-id"
+  selectChannel,
+  selectGatewaysById,
+  selectSession,
+} from "../../adapters/store/selectors"
+import { LOCAL_GATEWAY_ID, qualifyEntityId, readsFrom } from "../../model/gateway-id"
+import { partsOf, type ProjectPart } from "../../model/project-join"
 
-interface PageParts {
-  readonly channelId: string
-  readonly gatewayId: string
-  readonly gateway: WorktreeSettingsGateway
-  readonly onLeave: () => void
+export interface WorktreeComputer extends ProjectPart {
+  readonly name: string
+  readonly isOnline: boolean
 }
 
-export function ProjectWorktreesPage(parts: PageParts) {
-  const { gatewayId, gateway } = parts
-  const read = useCallback(() => gateway.worktrees(), [gateway])
-  const { stateOf, readAgain } = useListsFrom([gatewayId], read)
-  const state = stateOf(gatewayId)
-  const again = useCallback(() => readAgain(gatewayId), [readAgain, gatewayId])
+export function useWorktreeComputers(channelId: string): readonly WorktreeComputer[] {
+  const project = useWorkspaceSelector((state) => selectChannel(state, channelId))
+  const gateways = useWorkspaceSelector(selectGatewaysById)
+  return useMemo(() => {
+    if (!project) return []
+    return partsOf(project).flatMap((part) => {
+      const gateway = gateways[part.gatewayId]
+      if (gateway?.isOrganization) return []
+      const isLocal = part.gatewayId === LOCAL_GATEWAY_ID
+      return {
+        ...part,
+        name: gateway?.label ?? (isLocal ? "This Mac" : "Another computer"),
+        isOnline: isLocal || (gateway !== undefined && readsFrom(gateway)),
+      }
+    })
+  }, [project, gateways])
+}
+
+const itsOwn = (
+  state: Parameters<typeof selectSession>[0],
+  channelId: string,
+  { gatewayId, folder }: ProjectPart,
+  everywhere: Worktrees,
+) =>
+  ofProject(everywhere, {
+    id: channelId,
+    ...(folder === undefined ? {} : { folder }),
+    projectOf: (chat) =>
+      selectSession(state, qualifyEntityId(gatewayId, chat))?.channelId,
+  }).all
+
+export function ProjectWorktreesPage({
+  channelId,
+  computers,
+  worktreesOf,
+  onLeave,
+}: {
+  readonly channelId: string
+  readonly computers: readonly WorktreeComputer[]
+  readonly worktreesOf: WorktreesOf
+  readonly onLeave: () => void
+}) {
+  const read = useCallback((id: string) => worktreesOf(id).worktrees(), [worktreesOf])
+  const { stateOf, readAgain } = useListsFrom(
+    computers.filter(({ isOnline }) => isOnline).map(({ gatewayId }) => gatewayId),
+    read,
+  )
+  const areSeveral = computers.length > 1
+  const areNone = useWorkspaceSelector((state) =>
+    computers.every((computer) => {
+      const held = stateOf(computer.gatewayId)
+      return (
+        computer.isOnline &&
+        held.kind === "ready" &&
+        !held.list.areMore &&
+        itsOwn(state, channelId, computer, held.list).length === 0
+      )
+    }),
+  )
   return (
-    <div data-project-worktrees={parts.channelId}>
-      {state.kind === "ready" ? (
-        <ProjectWorktrees {...parts} everywhere={state.list} readAgain={again} />
-      ) : (
-        <Group>
-          {state.kind === "unread" ? (
-            <ItemRow
-              label={<span role="status">Couldn’t read the worktrees.</span>}
-              control={<RowAction onClick={() => void again()}>Try again</RowAction>}
-            />
-          ) : (
-            <ItemRow label="Loading…" unavailable />
-          )}
+    <div data-project-worktrees={channelId}>
+      {areNone ? (
+        <Group note="A chat in a Git repository gets its own when you choose Own worktree before its first message.">
+          <ItemRow label="None yet" className="settings-row-quiet" />
         </Group>
+      ) : (
+        computers.map((computer) => {
+          const { gatewayId, name, isOnline } = computer
+          const held = stateOf(gatewayId)
+          const again = () => readAgain(gatewayId)
+          if (isOnline && held.kind === "ready")
+            return (
+              <WorktreesOn
+                key={gatewayId}
+                channelId={channelId}
+                computer={computer}
+                place={areSeveral ? name : undefined}
+                gateway={worktreesOf(gatewayId)}
+                everywhere={held.list}
+                readAgain={again}
+                onLeave={onLeave}
+              />
+            )
+          return (
+            <Group key={gatewayId}>
+              {!isOnline ? (
+                <ItemRow label={name} detail="Offline." unavailable />
+              ) : held.kind === "unread" ? (
+                <ItemRow
+                  label={
+                    <span role="status">
+                      {areSeveral
+                        ? `Couldn’t read the worktrees on ${name}.`
+                        : "Couldn’t read the worktrees."}
+                    </span>
+                  }
+                  control={<RowAction onClick={() => void again()}>Try again</RowAction>}
+                />
+              ) : (
+                <ItemRow label={areSeveral ? name : "Loading…"} unavailable />
+              )}
+            </Group>
+          )
+        })
       )}
     </div>
   )
 }
 
-function ProjectWorktrees({
+function WorktreesOn({
   channelId,
-  gatewayId,
+  computer,
+  place,
   gateway,
-  onLeave,
   everywhere,
   readAgain,
-}: PageParts & {
+  onLeave,
+}: {
+  readonly channelId: string
+  readonly computer: WorktreeComputer
+  readonly place: string | undefined
+  readonly gateway: WorktreeSettingsGateway
   readonly everywhere: Worktrees
   readonly readAgain: () => Promise<void>
+  readonly onLeave: () => void
 }) {
-  const store = useWorkspaceStore()
-  const folder = useWorkspaceSelector((state) => selectChannel(state, channelId)?.folder)
-  const list = useMemo(
-    () =>
-      ofProject(everywhere, {
-        id: channelId,
-        ...(folder === undefined ? {} : { folder }),
-        projectOf: (chat) =>
-          selectSession(store.getState(), qualifyEntityId(gatewayId, chat))?.channelId,
-      }),
-    [everywhere, channelId, folder, gatewayId, store],
+  const { gatewayId } = computer
+  const all = useWorkspaceSelector(
+    (state) => itsOwn(state, channelId, computer, everywhere),
+    shallowEqual,
   )
+  const list = useMemo(() => ({ ...everywhere, all }), [everywhere, all])
+  const titled = (title: string) => (place ? `${title} on ${place}` : title)
   const contents = useContents(gateway, list)
   const [areAllShown, setAllShown] = useState(false)
   const [movedChat, setMovedChat] = useState<string>()
@@ -95,19 +181,10 @@ function ProjectWorktrees({
     isMoved: movedChat === worktree.sessionId,
     onMove: () => setMovedChat(worktree.sessionId),
   })
-  if (list.all.length === 0)
-    return (
-      <Group note="A chat gets its own when you choose Own worktree before its first message.">
-        <ItemRow
-          label={list.areMore ? "There are more than fit here" : "None yet"}
-          className="settings-row-quiet"
-        />
-      </Group>
-    )
   return (
     <>
       {used.length > 0 ? (
-        <Group title="In use" note={usedWords(used, contents)}>
+        <Group title={titled("In use")} note={usedWords(used, contents)}>
           {used.map((worktree) => (
             <UsedRow
               key={worktree.sessionId}
@@ -120,7 +197,7 @@ function ProjectWorktrees({
         </Group>
       ) : null}
       {kept.length > 0 ? (
-        <Group title="Kept">
+        <Group title={titled("Kept")} note={setting("worktree-list").detail}>
           {kept.map((worktree) => (
             <KeptRow
               key={worktree.sessionId}
@@ -131,7 +208,7 @@ function ProjectWorktrees({
         </Group>
       ) : null}
       {removed.length > 0 ? (
-        <Group title="Removed">
+        <Group title={titled("Removed")}>
           {removed.map((worktree) => (
             <RemovedRow key={worktree.sessionId} {...row(worktree)} />
           ))}
@@ -145,7 +222,14 @@ function ProjectWorktrees({
       ) : null}
       {list.areMore ? (
         <Group>
-          <ItemRow label="There are more than fit here" className="settings-row-quiet" />
+          <ItemRow
+            label={
+              place
+                ? `There may be more on ${place} than fit here`
+                : "There may be more than fit here"
+            }
+            className="settings-row-quiet"
+          />
         </Group>
       ) : null}
     </>

@@ -12,11 +12,11 @@ import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
 import { gatewayChannelId } from "../../adapters/gateway/gateway-views"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { teamProject } from "../../adapters/store/profile-commands"
-import { selectChannel, selectGateway } from "../../adapters/store/selectors"
+import { selectChannel } from "../../adapters/store/selectors"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { ProjectAccessPage } from "./project-access-page"
 import { LinkedFoldersSetting } from "./linked-folders"
-import { ProjectWorktreesPage } from "./project-worktrees-page"
+import { ProjectWorktreesPage, useWorktreeComputers } from "./project-worktrees-page"
 import { ChannelModelControl } from "./project-model"
 import { OwnBranchesControl } from "./thread-branches"
 import { useStepAgents } from "./use-step-agents"
@@ -64,12 +64,10 @@ export default function ChannelSettingsSheet({
   const gatewayId = useWorkspaceSelector(
     (state) => selectChannel(state, channelId)?.gatewayId ?? LOCAL_GATEWAY_ID,
   )
-  const isOnTeamServer = useWorkspaceSelector(
-    (state) => selectGateway(state, gatewayId)?.isOrganization === true,
-  )
   const worktreesOf = useContext(WorktreesOfContext)
-  const showsWorktrees = useFeature("own-worktree") && !isOnTeamServer
-  const worktrees = showsWorktrees ? worktreesOf?.(gatewayId) : undefined
+  const computers = useWorktreeComputers(channelId)
+  const showsWorktrees = useFeature("own-worktree") && computers.length > 0
+  const worktrees = showsWorktrees ? worktreesOf : undefined
   const owned = useWorkspaceSelector(
     (state) => selectChannel(state, channelId)?.owner !== undefined,
   )
@@ -174,8 +172,8 @@ export default function ChannelSettingsSheet({
           ) : page === "worktrees" && worktrees ? (
             <ProjectWorktreesPage
               channelId={channelId}
-              gatewayId={gatewayId}
-              gateway={worktrees}
+              computers={computers}
+              worktreesOf={worktrees}
               onLeave={onClose}
             />
           ) : page === "access" ? (

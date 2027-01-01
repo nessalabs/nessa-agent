@@ -67,6 +67,9 @@ export function joinProjects(
     }
     for (const twin of twinsOf.get(channel.id) ?? [])
       on[parseQualifiedId(twin.id).gatewayId] ??= twin.id
+    const folders: Record<string, string> = {}
+    for (const { id, folder } of twinsOf.get(channel.id) ?? [])
+      if (folder !== undefined) folders[parseQualifiedId(id).gatewayId] = folder
     const homeGateway =
       channel.place.homeBox === null
         ? undefined
@@ -74,7 +77,7 @@ export function joinProjects(
     const home = (homeGateway !== undefined && on[homeGateway]) || channel.id
     return {
       ...channel,
-      places: { home, on },
+      places: { home, on, ...(Object.keys(folders).length > 0 ? { folders } : {}) },
       ...projectCoordinator(channel, twinsOf.get(channel.id) ?? [], home, begun),
     }
   })
@@ -145,6 +148,26 @@ export function channelOnGateway(
 ): string | undefined {
   if (project.places) return project.places.on[gatewayId]
   return parseQualifiedId(project.id).gatewayId === gatewayId ? project.id : undefined
+}
+
+export interface ProjectPart {
+  readonly gatewayId: string
+  readonly folder?: string
+}
+
+export function partsOf(
+  project: Pick<Channel, "id" | "folder" | "places" | "chatFolders">,
+): readonly ProjectPart[] {
+  const own = parseQualifiedId(project.id).gatewayId
+  const others = [
+    ...Object.keys(project.places?.on ?? {}),
+    ...(project.chatFolders ?? []).map((id) => parseQualifiedId(id).gatewayId),
+  ]
+  return [...new Set([own, ...others])].map((gatewayId) => {
+    const folder =
+      gatewayId === own ? project.folder : project.places?.folders?.[gatewayId]
+    return { gatewayId, ...(folder === undefined ? {} : { folder }) }
+  })
 }
 
 export function homeGateway(project: Pick<Channel, "id" | "places">): string {

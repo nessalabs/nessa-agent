@@ -192,6 +192,7 @@ html:not(.dark) .channel-settings-page .teams-card {
   content: "";
   position: absolute;
   inset: 0;
+  border-radius: var(--desktop-radius-xs);
   transition: background-color var(--desktop-fast) ease;
 }
 
@@ -200,9 +201,18 @@ html:not(.dark) .channel-settings-page .teams-card {
 }
 
 .project-worktree-open:focus-visible::after {
-  border-radius: var(--desktop-radius-xs);
   outline: var(--desktop-focus-outline);
   outline-offset: -3px;
+}
+
+.project-worktree:first-child .project-worktree-open::after {
+  border-start-start-radius: var(--desktop-radius-md);
+  border-start-end-radius: var(--desktop-radius-md);
+}
+
+.project-worktree:last-child .project-worktree-open::after {
+  border-end-start-radius: var(--desktop-radius-md);
+  border-end-end-radius: var(--desktop-radius-md);
 }
 
 @media (hover: hover) and (pointer: fine) {

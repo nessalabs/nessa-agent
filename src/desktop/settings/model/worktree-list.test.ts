@@ -68,6 +68,13 @@ it("[PROJWT-001|unit|whose-it-is] goes by the chat's project, and by the folder 
   expect(names("/code/web/")).toEqual(["here", "gone", "gone-inside"])
   expect(names()).toEqual(["here"])
   expect(shown().areMore).toBe(true)
+  const onWindows = (folder: string) =>
+    ofProject(
+      { all: [at("gone", "C:/code/web")], areMore: false },
+      { id: "web", folder, projectOf: () => undefined },
+    ).all.length
+  expect(onWindows("C:\\code\\web\\app")).toBe(1)
+  expect(onWindows("C:\\code\\web-old")).toBe(0)
 })
 
 it("[WTLIST-005|unit|sizes-as-they-come] says a size only once it is known", () => {
