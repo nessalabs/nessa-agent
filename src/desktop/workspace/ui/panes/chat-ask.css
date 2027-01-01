@@ -43,3 +43,9 @@
   --ask-fill: 8%;
   --ask-picked: 20%;
 }
+.chat-ask[data-blocked] :is(.ask-card-option, .ask-card-send) {
+  opacity: 0.45;
+}
+.chat-ask[data-blocked] :is(.ask-card-option, .ask-card-send button) {
+  cursor: default;
+}

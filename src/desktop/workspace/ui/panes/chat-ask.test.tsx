@@ -318,22 +318,34 @@ it("[WINASK-007|test|one-card-for-the-answer] the answer is one folded card in p
   expect(lines()).toEqual(["AShip", "BHold, picked"])
 })
 
-it("[WINASK-007|test|unsent-answer-says-so] an answer that was not sent says so below its card", async () => {
-  const { source } = await shown({ ask })
-  source.send = async () => {
-    throw new WorkspaceSourceError("unavailable")
-  }
-  await wait(SETTLE_MS)
-  await press(options()[1])
-  await wait()
-  expect(answerRow()?.hasAttribute("data-unsent")).toBe(true)
-  expect(answerRow()?.textContent).toContain("Hold")
-  expect(answerRow()?.querySelector(".workspace-answer + *")?.textContent).toBeTruthy()
-  expect(card()?.querySelector("[data-decisions-failure]")).toBeNull()
-  await press(host.querySelector<HTMLButtonElement>("[data-unsent-dismiss]") ?? undefined)
-  expect(answerRow()).toBeNull()
-  expect(card()?.querySelector("[data-decisions-failure]")).toBeNull()
-})
+it.each(["not-ready", "unavailable"] as const)(
+  "[WINASK-007|test|unsent-answer-says-so] an answer that was %s says so below its card, and after Dismiss only where it still blocks",
+  async (reason) => {
+    const { source, draw } = await shown({ ask })
+    source.send = async () => {
+      throw new WorkspaceSourceError(reason)
+    }
+    await wait(SETTLE_MS)
+    await press(options()[1])
+    await wait()
+    const failure = () => card()?.querySelector("[data-decisions-failure]")
+    expect(answerRow()?.hasAttribute("data-unsent")).toBe(true)
+    expect(answerRow()?.textContent).toContain("Hold")
+    expect(answerRow()?.querySelector(".workspace-answer + *")?.textContent).toBeTruthy()
+    expect(failure()).toBeNull()
+    await press(
+      host.querySelector<HTMLButtonElement>("[data-unsent-dismiss]") ?? undefined,
+    )
+    await wait()
+    await draw()
+    await draw("again")
+    await wait(SETTLE_MS)
+    expect(answerRow()).toBeNull()
+    const isBlocked = reason === "unavailable"
+    expect(card()?.hasAttribute("data-blocked")).toBe(isBlocked)
+    expect(failure() !== null).toBe(isBlocked)
+  },
+)
 
 it("[WINASK-003|test|ordinary-message] words with a quote, or for a question that takes none, are a message", async () => {
   const quoted = await shown({ ask })
@@ -491,7 +503,7 @@ it("[WINASK-003|test|words-survive-a-skip] a refused skip leaves the words in on
   const optional = { ...question, questions: question.questions.slice(0, 1) }
   const { source, type, text, ends } = await shown({ questions: [optional] })
   source.answerQuestion = async () => {
-    throw new WorkspaceSourceError("refused" as never)
+    throw new WorkspaceSourceError("not-ready")
   }
   await wait(SETTLE_MS)
   await type("my words")

@@ -172,6 +172,7 @@ export type ViewerEvent =
       readonly askId: string
       readonly listed: readonly WaitingDecision[]
     }
+  | { readonly type: "dismissed"; readonly item: string }
   | {
       readonly type: "refused"
       readonly item: string
@@ -544,6 +545,10 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
       return going(state, itemOfDraft(state, event.askId))
         ? state
         : { ...state, drafts: without(state.drafts, event.askId) }
+    case "dismissed":
+      return state.unsure.includes(event.item)
+        ? state
+        : { ...state, failures: without(state.failures, event.item) }
     case "refused":
       return entryOf(state.failures, event.item) === event.outcome
         ? state

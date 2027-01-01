@@ -117,13 +117,7 @@ export function useChatAsk(
     (state) =>
       selectOutbox(state, sessionId).find((row) => row.id === sentId)?.delivery?.state,
   )
-  const [failedInChat, setFailedInChat] = useState<string>()
-  if (rowState === "failed" && failedInChat !== sentId) setFailedInChat(sentId)
-  const isToldInChat =
-    rowState === "waiting" ||
-    (sentId !== undefined &&
-      failedInChat === sentId &&
-      entryOf(viewer?.failures ?? {}, ask?.item ?? "") !== "unconfirmed")
+  const isToldInChat = rowState === "waiting" || rowState === "failed"
   const giveBack = (words: string) => {
     const now = selectComposerDraft(store.getState(), sessionId)?.text ?? ""
     onTextChange(now.trim() ? `${now}\n\n${words}` : words)
@@ -232,6 +226,7 @@ export function useChatAsk(
           ref={inComposer}
           className="chat-ask"
           data-chat-ask={ask.item}
+          data-blocked={!canAnswer && !isPending ? "" : undefined}
           {...(first.page
             ? { "data-question": first.page.questionId }
             : { "data-owner-ask": first.ask.askId })}

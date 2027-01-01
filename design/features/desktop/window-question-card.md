@@ -44,7 +44,7 @@ Mock: claude.ai/artifact/3krMdXzqtvuNYpaNsPeoAd. Part of `#3499`.
   Required scenarios: window-answers-on-the-message-box, window-answers-on-the-message-box-webkit
 - **WINASK-006**: An option that stands for a folder opens the folder window first and sends nothing until a folder was chosen.
   Required scenarios: folder-first
-- **WINASK-007**: A message that answered a decision is that one folded card in the chat, in place of the message, from the moment it is sent ([PANELASK-018](panel-permission-question.md)). When it was not sent, the card says so below it. A message with a file, a quote or words the person wrote in another chat, and one an agent, a plugin or an app wrote, stays a message.
+- **WINASK-007**: A message that answered a decision is that one folded card in the chat, in place of the message, from the moment it is sent ([PANELASK-018](panel-permission-question.md)). When it was not sent, the card says so below it; once that is dismissed the question can be answered again, or says on the message box why it cannot. A message with a file, a quote or words the person wrote in another chat, and one an agent, a plugin or an app wrote, stays a message.
   Required scenarios: one-card-for-the-answer, unsent-answer-says-so, stays-a-message, answer-comes-with-the-message
 
 ## Plan

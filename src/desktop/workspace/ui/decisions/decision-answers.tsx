@@ -85,7 +85,8 @@ export const failureWords: Record<Exclude<SendOutcomeWord, "sent">, string> = {
   "not-asked": "Not sent: this chat no longer asks it.",
   unconfirmed: "Message sent. Check the chat to see whether the decision was recorded.",
   failed: "Not sent. Send it again, or answer another way.",
-  unknown: "Not known if it was sent. Check the chat before answering again.",
+  unknown:
+    "Not known if it was sent. If the chat does not show it, write it as a message.",
 }
 
 const outcomeWords: Record<AnswerDelivery, SendOutcomeWord | "awaiting-transcript"> = {
