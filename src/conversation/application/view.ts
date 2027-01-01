@@ -13,7 +13,7 @@ import type {
   PublishedFile,
   UsageLimitNotice,
 } from "../model"
-import type { AgentPart } from "../model/types"
+import type { AgentPart, PendingModelChange } from "../model/types"
 import type { AgentPlan } from "../model/agent-plan"
 import type { AgentView } from "../model/agent-view"
 import type { MessageAnswered } from "../model/message-answer"
@@ -35,6 +35,7 @@ export type ConversationView = {
     requestedMode: ApprovalMode
     status: string
   }
+  modelChange?: PendingModelChange
   title: string | null
   usageLimitAutoContinue?: boolean
   sessionId: string

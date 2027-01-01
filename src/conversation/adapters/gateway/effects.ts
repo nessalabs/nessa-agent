@@ -27,6 +27,7 @@ import {
   ControlFailedError,
   ConversationReadFailedError,
   ConversationUnavailableError,
+  ModelChangeFailedError,
   SubmissionRefusedError,
   type ControlOutcome,
   type ConversationEffects,
@@ -38,6 +39,7 @@ import {
   type ReadFailure,
   viewsOnClient,
 } from "../../model"
+import { askForModel, ModelNotChangedError } from "../../../chat-core"
 import { heldFileReader } from "./held-files"
 import { stageImage } from "./stage-image"
 import { shownNote } from "./notes"
@@ -402,6 +404,20 @@ function controlFailure(error: unknown, outcomeOf = controlOutcome): unknown {
   return failed
 }
 
+function modelFailure(error: unknown): unknown {
+  if (error instanceof ModelNotChangedError)
+    return new ModelChangeFailedError(error.uncertain, error.code, undefined, error)
+  if (error instanceof ConversationUnavailableError)
+    return new ModelChangeFailedError(false, undefined, "not-connected", error)
+  if (!endedCall(error)) return error
+  return new ModelChangeFailedError(
+    error.applied !== "no",
+    codeOf(error),
+    wordFor(error),
+    said(error, conversationControlUnanswered),
+  )
+}
+
 export const FOLLOW_RETRY_MS = 2000
 
 export function gatewayEffects(
@@ -433,6 +449,13 @@ export function gatewayEffects(
     }
   }
   return {
+    async changeModel(conversationId, request) {
+      try {
+        return await askForModel(chat(), conversationId, request)
+      } catch (error) {
+        throw modelFailure(error)
+      }
+    },
     async setApprovalMode(conversationId, mode) {
       try {
         return (await sessions().setApprovalMode({ sessionId: conversationId, mode }))

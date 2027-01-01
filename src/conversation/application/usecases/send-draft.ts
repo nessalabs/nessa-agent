@@ -24,6 +24,7 @@ import {
 import { expectedAnswer, type AskedDecision } from "../../model/message-answer"
 import { notUploaded } from "./release-uploads"
 import type { LocalTabs } from "../local-tabs"
+import { pickPassedOn, takesImages, type TurnModel } from "../../model/model-pick"
 
 export function beginSend(
   tabs: LocalTabs,
@@ -38,6 +39,7 @@ export function beginSend(
     answersAsk?: string
     asked?: AskedDecision
     press?: ViewPress
+    model?: TurnModel
   },
 ): LocalTabs {
   const conv = findConversation(tabs, input.conversationId)
@@ -65,25 +67,28 @@ export function beginSend(
     id: taken.id,
     from: "user",
     content: input.content,
-    receipt: "sending",
+    receipt: input.model ? "waiting" : "sending",
     turnId: input.executionId,
     actionId: input.actionId,
     ...(input.answersAsk === undefined ? {} : { answersAsk: input.answersAsk }),
     ...(answered === undefined ? {} : { answered }),
     ...(input.press === undefined ? {} : { press: input.press }),
+    ...(input.model === undefined ? {} : { model: input.model }),
     observedInput: conv.remote?.latestInputId ?? null,
     mode: input.mode,
   }
   return replaceConversation(taken.tabs, {
     ...conv,
     cancellationStatus: undefined,
-    turns: retry
-      ? conv.turns.map((turn) => (turn.id === retry.id ? userTurn : turn))
-      : [...conv.turns, userTurn],
+    turns:
+      retry && !input.model
+        ? conv.turns.map((turn) => (turn.id === retry.id ? userTurn : turn))
+        : [...conv.turns.filter((turn) => turn !== retry), userTurn],
     draft: input.besideDraft ? conv.draft : [],
     draftReset: input.besideDraft ? conv.draftReset : (conv.draftReset ?? 0) + 1,
-    phase: "thinking",
-    pending: "",
+    ...(input.model
+      ? { modelBusyAt: undefined }
+      : { phase: "thinking" as const, pending: "" }),
     draftTurn: undefined,
     error: undefined,
     failure: undefined,
@@ -216,7 +221,7 @@ export function submissionRefusalMessage(reason: CommandFailure): string | undef
     case "question-changed":
       return "That question is no longer waiting, so your answer was not sent."
     case "model-unavailable":
-      return "This gateway cannot run the model selected for this conversation. The message is back in the draft; choose an available model in a new conversation."
+      return "This gateway cannot run the model selected for this conversation. The message is back in the draft; choose an available model."
     case "model-not-offered":
       return "The agent's account does not offer the model selected for this conversation, so the message was not sent. It is back in the draft; choose a model the picker offers."
     case "view-changed":
@@ -315,7 +320,7 @@ export function declineReason(
       message: "An attachment is no longer in this draft. Attach it again.",
     }
   const content = draftMessage(conv, input.content, input.besideDraft)
-  const imageInput = conv.remote?.capabilities.imageInput
+  const imageInput = takesImages(conv)
   if (imageInput === false && content.some(isImagePart))
     return {
       kind: "image-input-unsupported",
@@ -367,7 +372,9 @@ export function failSend(
     (turn) =>
       turn.from === "user" &&
       turn.turnId === executionId &&
-      (turn.receipt === "sending" || (noLongerAsked && turn.receipt === "unknown")),
+      (turn.receipt === "sending" ||
+        turn.receipt === "waiting" ||
+        (noLongerAsked && turn.receipt === "unknown")),
   )
   if (failedTurn?.from !== "user") return tabs
   const unwanted = noLongerAsked || (!uncertain && failedTurn.press !== undefined)
@@ -401,10 +408,10 @@ export function failSend(
       recoveredDraft === conv.draft ? conv.draftReset : (conv.draftReset ?? 0) + 1,
     turns: unwanted
       ? conv.turns.filter((turn) => turn !== failedTurn)
-      : conv.turns.map((turn) =>
+      : pickPassedOn(conv.turns, failedTurn).map((turn) =>
           turn.from === "user" &&
           turn.turnId === executionId &&
-          turn.receipt === "sending"
+          (turn.receipt === "sending" || turn.receipt === "waiting")
             ? {
                 ...turn,
                 receipt: uncertain ? "unknown" : "failed",
@@ -415,6 +422,31 @@ export function failSend(
               }
             : turn,
         ),
+  })
+}
+
+export function sendWaitingTurn(
+  tabs: LocalTabs,
+  conversationId: string,
+  executionId: string,
+): LocalTabs {
+  const conv = findConversation(tabs, conversationId)
+  const isSent = (turn: Conversation["turns"][number]) =>
+    turn.from === "user" && turn.turnId === executionId && turn.receipt === "waiting"
+  if (!conv?.turns.some(isSent)) return tabs
+  return replaceConversation(tabs, {
+    ...conv,
+    phase: "thinking",
+    pending: "",
+    turns: conv.turns.map((turn) =>
+      turn.from === "user" && isSent(turn)
+        ? {
+            ...turn,
+            receipt: "sending",
+            observedInput: conv.remote?.latestInputId ?? null,
+          }
+        : turn,
+    ),
   })
 }
 

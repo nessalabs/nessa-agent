@@ -11,6 +11,7 @@ export {
   type ModelRequest,
   type ModelSelection,
 } from "./model/model-change"
+export { MODEL_UNCONFIRMED, modelRefusalText } from "./model/model-refusal"
 export {
   makeModelChange,
   OtherModelAnswered,

@@ -137,12 +137,12 @@ describe("openConversation / closeConversation", () => {
       },
       selection,
     )
+    expect(next.conversations).toHaveLength(1)
     expect(next.conversations[0]).toMatchObject({
       serverConversationId: "saved-id",
       draft,
+      stagedModel: { agent: "claude", modelId: "claude-sonnet-5" },
     })
-    expect(next.conversations[1]).toMatchObject({ id: "c1", selection })
-    expect(next.activeId).toBe("c1")
   })
 
   it("keeps an unsent draft when its model changes", () => {
@@ -158,7 +158,7 @@ describe("openConversation / closeConversation", () => {
     expect(next.activeId).toBe("c0")
   })
 
-  it("opens another tab once a turn has started, even before a server identity arrives", () => {
+  it("holds a pick for the next message once a turn has started, even before a server identity arrives", () => {
     const pending = beginSend(emptyLocalTabs(), {
       ...identity,
       content: textContent("Already sending"),
@@ -170,8 +170,12 @@ describe("openConversation / closeConversation", () => {
     }
     const next = chooseModel(pending, selection)
     expect(next.conversations[0]?.turns).toHaveLength(1)
+    expect(next.conversations).toHaveLength(1)
     expect(next.conversations[0]?.selection).toBeUndefined()
-    expect(next.conversations[1]?.selection).toEqual(selection)
+    expect(next.conversations[0]?.stagedModel).toEqual({
+      agent: "codex",
+      modelId: "gpt-6-astra",
+    })
   })
 
   it("never empties the tabs", () => {

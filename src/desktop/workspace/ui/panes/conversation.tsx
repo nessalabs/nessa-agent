@@ -14,7 +14,7 @@ import { memo, useCallback, useLayoutEffect, useRef, useState } from "react"
 import { useHasRoom } from "../../adapters/dom/width"
 import { playArrival, type Arrival } from "../../adapters/dom/arrival"
 import { Composer } from "../../../ui/composer"
-import { PendingModelSwitch } from "./pending-model-switch"
+import { SessionPendingSwitch } from "./pending-model-switch"
 import { modelPickerNote } from "./composer-model"
 import {
   changeModel as requestModel,
@@ -229,7 +229,7 @@ export const Conversation = memo(function Conversation({
               {isTaking ? (
                 <>
                   <ConversationVoice sessionId={sessionId} />
-                  <PendingModelSwitch sessionId={sessionId} />
+                  <SessionPendingSwitch sessionId={sessionId} />
                   <HandoverNote sessionId={sessionId} />
                   <DockComposer sessionId={sessionId} />
                 </>

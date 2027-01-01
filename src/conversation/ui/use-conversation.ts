@@ -12,6 +12,7 @@ import type { AnswerOutcome } from "../model/access-approval"
 import type { UploadChange, UploadedFile } from "../application/ports"
 import { readyToSendAside } from "../application/queries/ready-aside"
 import { heldAccessDue } from "../application/queries/access-pick"
+import { waitingMessageDue } from "../application/queries/model-pick"
 import { useFollowedChats } from "./use-followed-chats"
 import { activeConversation } from "../application/queries/active-conversation"
 import {
@@ -36,6 +37,8 @@ import {
   stopGenerating,
   sendAside,
   sendReadyAside,
+  sendWaiting,
+  waitingTakenBack,
   sayBesideDraft,
   quoteCommented,
   quoteRemoved,
@@ -65,6 +68,11 @@ export function useConversation() {
     if (!gatewayAvailable) return
     for (const item of conversations)
       if (heldAccessDue(item)) void dispatch(applyHeldAccess(item.id))
+  }, [dispatch, conversations, gatewayAvailable])
+  useEffect(() => {
+    if (!gatewayAvailable) return
+    for (const item of conversations)
+      if (waitingMessageDue(item)) void dispatch(sendWaiting({ id: item.id }))
   }, [dispatch, conversations, gatewayAvailable])
   const steering =
     active.remote?.capabilities.steer === true &&
@@ -177,6 +185,7 @@ export function useConversation() {
       const selection: ConversationSelection = { agent, model, approvalMode: "ask" }
       dispatch(chooseModel(selection))
     },
+    takeBack: (id: string, turnId: string) => dispatch(waitingTakenBack({ id, turnId })),
     closeConversation: (id: string) => {
       void dispatch(closeTab(id))
     },
