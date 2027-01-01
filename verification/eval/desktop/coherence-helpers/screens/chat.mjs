@@ -1344,10 +1344,10 @@ export const screens = [
       "src/styles.css",
     ],
   },
-  ...["one", "three", "many", "long"].map((kind) => ({
+  ...["one", "three", "many", "long", "decision"].map((kind) => ({
     name: `panel-answered-${kind}`,
     page: `/tray-preview.html?answered=${kind}`,
-    ready: "[data-answered-question]",
+    ready: kind === "decision" ? "[data-message-answer]" : "[data-answered-question]",
     size: { width: 420, height: 760 },
     sources: [
       "tray-preview.html",
@@ -1708,15 +1708,22 @@ export const screens = [
       ],
     }),
   ),
-  ...["waiting", "screening"].map((state) => ({
-    name: `panel-ask-${state}`,
+  ...["waiting", "sending", "failed", "screening"].map((state) => ({
+    name: `panel-decision-${state}`,
     page: `/tray-preview.html?ask=${state}`,
-    ready: "[data-owner-ask]",
+    ready: state === "screening" ? "[data-owner-ask]" : ".ask-card",
     size: { width: 420, height: 760 },
+    open: async (page) => {
+      if (state !== "sending" && state !== "failed") return
+      await page.locator(".ask-card-option[aria-disabled=false]").first().click()
+      if (state === "failed") await page.locator(".ask-card-failure").waitFor()
+    },
     sources: [
       "src/panel/fixture/tray-preview.",
       "src/panel/ui/owner-ask.tsx",
-      "src/conversation/ui/owner-ask-card.",
+      "src/panel/fixture/decision-preview.tsx",
+      "src/conversation/ui/owner-ask-screening.",
+      "src/conversation/ui/ask-card.",
     ],
   })),
   ...["page", "modal"].map((place) => ({

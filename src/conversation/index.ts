@@ -36,7 +36,7 @@ export {
   type MessageAnswered,
 } from "./model/message-answer"
 export { letterAt, optionLetter, optionNamed } from "./model/option-letter"
-export { ownerQuestion } from "./model/owner-question"
+export { askedDecision, ownerQuestion } from "./model/owner-question"
 export { KeyAskCard } from "./ui/key-ask"
 export { MessageEditsProvider, useArrival, usePressedTurns } from "./ui/message-edits"
 export { OpenNessa } from "./ui/open-nessa"
@@ -60,7 +60,7 @@ export {
   type ViewClock,
   type ViewPress,
 } from "./model"
-export { OwnerAskCard, OwnerAskScreening } from "./ui/owner-ask-card"
+export { OwnerAskScreening } from "./ui/owner-ask-screening"
 export {
   AccessRequestCard,
   AccessRequestHost,

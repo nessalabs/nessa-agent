@@ -62,6 +62,8 @@ owns the chart and the model.
   Required scenarios: a-letter-for-each-option, only-a-letter-alone, a-label-before-a-letter, letter-pressed-on-the-card, letter-typed-in-the-box, letter-keeps-earlier-words, a-decision-on-the-card, a-folder-says-where, a-decision-has-no-skip
 - **PANELASK-018**: A message that answered a decision can be drawn as that one card: the option it names, a note that was added, or its own words, from what the gateway kept with the message ([DSET-012](../agents/decision-settlement.md)). Words too long for a card stay a message.
   Required scenarios: one-card-for-a-decision, own-words-pick-nothing, stays-a-message, the-answer-comes-with-the-message
+- **PANELASK-019**: The panel puts a decision an agent asks for on the question card. A press, or its letter, sends that option once as the answer to that decision; an option that picks a folder sends nothing there. Any other words, and a message with a file, go as an ordinary message. A choice that did not arrive says so and every option is offered again. Each chat keeps what became of its own choice. When the agent's own question waits too, it comes first. In the chat every message that answered, to a decision or to a request for access, is the one folded card of PANELASK-018 in place of the message, from the moment it is sent: until the gateway has said what it answered, the panel names the option by the gateway's own rule, and a message sent after the answer is no second answer. While it is on its way, or was not sent, the card says so below it.
+  Required scenarios: a-press-answers-once, refused-choice-offered-again, replaced-decision-starts-clean, each-chat-keeps-its-choice, agent-question-first, named-as-the-gateway-names-it, one-answer-for-a-decision, retry-keeps-what-it-answers, sent-again-is-the-answer, waiting-answer-stays-a-card, letter-or-own-words, card-in-place-of-the-message, unsent-card-says-so, a-file-stays-a-message, the-card-is-there-at-once
 - **PANELASK-009** [model]: In every interleaving of asking, expiring, pressing, listing and sending, nothing is allowed that was not shown or after the person sent other words, words follow the answers they imply, and words are never lost.
   Model rules: desktop-chat-answer-a-permission-question-in-the-panel#AllowedWasShown, desktop-chat-answer-a-permission-question-in-the-panel#NothingAllowedAfterWords, desktop-chat-answer-a-permission-question-in-the-panel#WordsAfterAnswers, desktop-chat-answer-a-permission-question-in-the-panel#WordsKept
 
@@ -123,6 +125,7 @@ folder or a site.
 ## Verification
 
 - `src/conversation/model/question-deck.test.ts`: every order of presses on the real reducer, for five shapes of question.
+- `src/panel/ui/owner-ask.test.tsx` and `src/conversation/ui/transcript-answer.test.tsx`
 - `src/conversation/ui/ask-card.test.tsx` and `src/conversation/ui/transcript-activity.test.tsx`
 - `src/conversation/model/option-letter.test.ts`, `src/conversation/model/owner-question.test.ts`, `src/conversation/model/message-answer.test.ts` and `src/conversation/ui/answered-card.test.tsx`
 - `src/conversation/adapters/store/question-targets.test.ts`

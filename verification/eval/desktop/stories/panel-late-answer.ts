@@ -8,6 +8,7 @@ import { STEP_MS, replyText, seedConversation, waitForTurn } from "../../turns/t
 const PANEL_MESSAGES = '[data-slot="chat-tabs-messages"]'
 const PANEL_LIST_ROW = "[data-slot=conversation-history-item]"
 const FIRST = "Ship the first build today?"
+const THIRD = "Which builds are old?"
 const SECOND = "Delete the old builds?"
 
 const choice = (label: string) => ({
@@ -122,15 +123,17 @@ export default story(
         .click({ timeout: STEP_MS })
 
       const first = await asks(FIRST)
-      const card = (askId: string) => panel.locator(`[data-owner-ask="${askId}"]`)
-      await card(first)
-        .locator('[data-owner-ask-choice="Yes"]')
-        .waitFor({ timeout: STEP_MS })
+      const card = (question: string) => panel.getByRole("group", { name: question })
+      const option = (question: string, label: string) =>
+        card(question)
+          .getByRole("button", { disabled: false })
+          .filter({ has: panel.locator("b", { hasText: new RegExp(`^${label}$`) }) })
+      await option(FIRST, "Yes").waitFor({ timeout: STEP_MS })
 
       behind = true
       const second = await asks(SECOND)
       const before = (await view()).messages.length
-      await card(first).locator('[data-owner-ask-choice="Yes"]').click({
+      await option(FIRST, "Yes").click({
         timeout: STEP_MS,
       })
       await waitFor(
@@ -139,7 +142,7 @@ export default story(
         abort,
         "the late press to reach the gateway",
       )
-      await card(first)
+      await card(FIRST)
         .getByText("This question is no longer waiting.")
         .waitFor({ timeout: STEP_MS })
       await panel
@@ -152,14 +155,23 @@ export default story(
 
       behind = false
       for (const send of held.splice(0)) send()
-      await card(second).waitFor({ timeout: STEP_MS })
+      await card(SECOND).waitFor({ timeout: STEP_MS })
       await codex.queueTurn({
         steps: [{ do: "text", chunks: ["Kept them."] }, { do: "end" }],
       })
       const seen = new Set((await view()).messages.map((each) => each.turnId))
-      await card(second).locator('[data-owner-ask-choice="No"]').click({
+      behind = true
+      await option(SECOND, "No").click({
         timeout: STEP_MS,
       })
+      const folded = (question: string) =>
+        panel
+          .locator("[data-message-answer]")
+          .filter({ has: panel.getByRole("button", { name: question }) })
+      await folded(SECOND).waitFor({ timeout: STEP_MS })
+      assert.equal(await folded(SECOND).getByRole("listitem").count(), 1)
+      behind = false
+      for (const send of held.splice(0)) send()
       const answered = await waitForTurn(
         client,
         conversationId,
@@ -180,6 +192,23 @@ export default story(
         "the second question to be settled",
       )
       assert.equal(outcome?.settledBy, "pill")
+
+      await asks(THIRD)
+      await option(THIRD, "Yes").waitFor({ timeout: STEP_MS })
+      await codex.queueTurn({
+        steps: [{ do: "text", chunks: ["Older than May."] }, { do: "end" }],
+      })
+      behind = true
+      const box = panel.getByRole("textbox", { name: "Message" })
+      await box.click({ timeout: STEP_MS })
+      await panel.keyboard.type("Any from before May")
+      await panel.keyboard.press("Enter")
+      await folded(THIRD).getByText("Any from before May").waitFor({ timeout: STEP_MS })
+      behind = false
+      for (const send of held.splice(0)) send()
+      await panel.getByText("Older than May.").waitFor({ timeout: STEP_MS })
+      for (const question of [SECOND, THIRD])
+        assert.equal(await folded(question).count(), 1)
       assert.deepEqual(errors, [])
     } finally {
       await panel.close()

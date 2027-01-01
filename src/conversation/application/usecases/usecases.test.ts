@@ -40,6 +40,26 @@ describe("local submission evidence", () => {
     expect(sent.conversations[0]!.draft).toEqual([])
     expect(sent.conversations[0]!.draftReset).toBe(1)
   })
+  it("[PANELASK-019|test|the-card-is-there-at-once] a message carries what it answers from the moment it is sent", () => {
+    const answered = {
+      askId: "0".repeat(32),
+      question: "Ship?",
+      options: ["Ship"],
+    }
+    const sent = beginSend(emptyLocalTabs(), {
+      ...identity,
+      content: textContent("Ship"),
+      asked: answered,
+    })
+    expect(sent.conversations[0]!.turns[0]).toMatchObject({
+      answered: { ...answered, picked: 0 },
+    })
+    const plain = beginSend(emptyLocalTabs(), {
+      ...identity,
+      content: textContent("Ship"),
+    })
+    expect(plain.conversations[0]!.turns[0]).not.toHaveProperty("answered")
+  })
   it("preserves exact content and permits a second queued draft", () => {
     const content = textContent("  code\n ")
     const pending = beginSend(emptyLocalTabs(), { ...identity, content })

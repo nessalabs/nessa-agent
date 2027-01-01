@@ -1,7 +1,21 @@
 import { undoDiffers, undoLabels, type OwnerAskShown } from "./owner-ask"
+import type { AskedDecision } from "./message-answer"
 import type { AskedQuestion } from "./question-deck"
 
-export function ownerQuestion(ask: OwnerAskShown, folderHint: string): AskedQuestion {
+export function askedDecision(
+  ask: Pick<OwnerAskShown, "askId" | "question" | "choices">,
+): AskedDecision {
+  return {
+    askId: ask.askId,
+    question: ask.question,
+    options: ask.choices.map((choice) => choice.label),
+  }
+}
+
+export function ownerQuestion(
+  ask: Omit<OwnerAskShown, "access">,
+  folderHint: string,
+): AskedQuestion {
   const undo = undoDiffers(ask)
   return {
     questionSetId: ask.askId,
@@ -19,7 +33,6 @@ export function ownerQuestion(ask: OwnerAskShown, folderHint: string): AskedQues
           value: choice.label,
           label: choice.label,
           description: [
-            index === ask.recommended ? "Recommended." : "",
             choice.consequence,
             choice.picks === "folder" ? folderHint : "",
             index === ask.recommended ? ask.reason : "",

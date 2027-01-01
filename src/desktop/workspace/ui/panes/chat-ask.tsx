@@ -226,6 +226,9 @@ export function useChatAsk(
             editWords: () => turn({ kind: "wordsBack" }),
             takesWords: () => field?.freeText === true,
             skips: first.page !== undefined,
+            ...(first.page
+              ? {}
+              : { recommended: first.ask.choices[first.ask.recommended]?.label }),
             named: () => optionIn(text),
             say: () => "held",
             tryAgain: nothing,

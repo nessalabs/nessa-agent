@@ -39,7 +39,9 @@ import {
   isFileLost,
 } from "../../model/draft-images"
 import {
+  askedDecision,
   expectedAnswer,
+  textContent,
   QUOTED_SELECTION_LIMITS,
   quotedMessageText,
   quotedPassageOf,
@@ -392,13 +394,13 @@ export function sendMessage({
       !previous?.some(
         (row) => row.delivery?.state === "waiting" && row.delivery.model === model,
       )
-    const asked =
+    const answered =
       expectedAskId !== undefined && !returnsAsk && session?.ask?.askId === expectedAskId
-        ? session.ask
+        ? expectedAnswer(askedDecision(session.ask), textContent(content), [])
         : undefined
     const message: TurnMessage = {
       ...(expectedAskId === undefined ? {} : { expectedAskId }),
-      ...(asked ? { answered: expectedAnswer(asked, content) } : {}),
+      ...(answered ? { answered } : {}),
       ...(returnsAsk ? { returnsAsk: true as const } : {}),
       ...(followUpOf === undefined ? {} : { followUpOf }),
       ...(voiceGrantId === undefined ? {} : { voiceGrantId }),

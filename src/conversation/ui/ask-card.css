@@ -90,12 +90,11 @@
 .ask-card-option > span {
   flex: 1;
   min-width: 0;
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 .ask-card-option b {
-  display: block;
   font-size: 14px;
-  line-height: 20px;
   font-weight: 500;
 }
 .ask-card-option small {
@@ -103,6 +102,20 @@
   font-size: 13px;
   line-height: 18px;
   color: var(--dock-quiet);
+}
+.ask-card-option em {
+  margin-inline-start: 4px;
+  color: var(--dock-quiet);
+  font-size: 13px;
+  font-style: normal;
+}
+.ask-card-option .option-letter {
+  align-self: flex-start;
+  margin-block: -2px;
+}
+.question-dock .ask-card-failure {
+  margin-top: 8px !important;
+  color: var(--nessa-attention);
 }
 .ask-card-option svg {
   flex: none;

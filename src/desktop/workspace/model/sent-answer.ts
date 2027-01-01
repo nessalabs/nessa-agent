@@ -5,7 +5,9 @@ export function sentAnswer(message: TurnMessage): AnsweredAsk | undefined {
   const [words, ...more] = message.parts
   if (
     !message.answered ||
-    message.delivery?.state === "failed" ||
+    message.agent ||
+    message.app ||
+    message.plugin !== undefined ||
     message.personWords?.length ||
     message.localImages?.length ||
     words?.kind !== "text" ||

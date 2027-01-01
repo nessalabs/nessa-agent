@@ -64,6 +64,7 @@ writing the full defaults on first launch is buying.
   (`asked-tool.ts`, `permission-words.ts`, `permission-choices.ts`, `panel-asks.ts`), beside the ones
   the desktop's review card reads too (`command-gist.ts`, `browser-ask.ts`,
   `publish-ask.ts`, `tool-input.ts`).
+  A decision an agent asks for goes on that card through `src/panel/ui/owner-ask.tsx`.
   The agent's own question is `src/conversation/ui/ask-card.tsx` in the same place,
   and `src/conversation/model/question-deck.ts` decides what a press, words or Enter
   does to it. Once answered it stays in the chat as

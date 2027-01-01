@@ -268,12 +268,23 @@ function Face({
             <kbd className="option-letter">{optionLetter(index)}</kbd>
             <span>
               <b>{option.label}</b>
+              {asks.recommended === option.value ? (
+                <>
+                  {" "}
+                  <em>Recommended</em>
+                </>
+              ) : null}
               {option.description ? <small>{option.description}</small> : null}
             </span>
             <Check aria-hidden="true" />
           </button>
         ))}
       </div>
+      {asks.failure ? (
+        <p role="alert" className="question-dock-detail ask-card-failure">
+          {asks.failure}
+        </p>
+      ) : null}
       {ownWords ? (
         <div className="ask-card-words">
           <p>You wrote: {ownWords}</p>

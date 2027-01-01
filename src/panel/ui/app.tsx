@@ -33,6 +33,7 @@ import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import {
   composerChips,
   ANSWER_HINT,
+  askedDecision,
   AskCard,
   ConversationTabMenu,
   ConversationDetails,
@@ -65,7 +66,7 @@ import { useAccessFocus } from "./use-access-focus"
 import { usePanelAccess } from "./use-panel-access"
 import type { PanelAccessPort } from "../adapters/panel-access"
 import { PANEL_ACCESS } from "../model/access"
-import { PanelOwnerAsk } from "./owner-ask"
+import { inFront, PanelOwnerScreening, useOwnerQuestion } from "./owner-ask"
 import { useSession } from "../../session"
 import { useColorScheme } from "../adapters/color-scheme"
 import { useFlushOnTurn } from "../adapters/compositor-flush"
@@ -257,10 +258,18 @@ export function App({
     drawn,
   })
   const questioned = permissions.total === 0 && ownerAsk?.access === undefined
-  const questions = useQuestionAsks(chat.active, {
+  const agentQuestions = useQuestionAsks(chat.active, {
     gatewayAvailable: chat.gatewayAvailable,
     drawn: drawn && questioned,
   })
+  const asked = ownerAsk && askedDecision(ownerAsk)
+  const answerDecision = (askId: string, text: string) =>
+    chat.answer(askId, textContent(text), asked)
+  const decision = useOwnerQuestion(questioned ? ownerAsk : undefined, answerDecision, {
+    gatewayAvailable: chat.gatewayAvailable,
+    drawn: drawn && questioned && !agentQuestions.front && !agentQuestions.loading,
+  })
+  const questions = inFront(agentQuestions, decision)
   const named = questioned ? questions.named(chat.active.draft) : undefined
   const answersHere =
     named !== undefined || (questioned && questions.takesWords(chat.active.draft))
@@ -279,7 +288,10 @@ export function App({
     pressChip,
     pasteAttachment,
   } = useComposer(
-    chat,
+    {
+      ...chat,
+      submit: (content) => chat.submit(content, asked),
+    },
     (id) => {
       if (!attachments.isPending(id) && !folderDrop.isPending(id)) return false
       attachments.refuse({ reason: "sending-while-reading" })
@@ -441,7 +453,7 @@ export function App({
   )
 
   const sayRef = React.useRef(chat.sayBesideDraft)
-  sayRef.current = chat.sayBesideDraft
+  sayRef.current = (content) => chat.sayBesideDraft(content, asked)
   const handleSendAgain = React.useCallback(
     (words: string) => sayRef.current(writtenContent(words)),
     [],
@@ -784,11 +796,6 @@ export function App({
                       gatewayAvailable={chat.gatewayAvailable}
                     />
                   )}
-                  <PanelOwnerAsk
-                    key={`ask:${chat.active.id}`}
-                    ask={ownerAsk}
-                    submit={(askId, text) => chat.answer(askId, textContent(text))}
-                  />
                 </>
               }
             />
@@ -827,7 +834,7 @@ export function App({
                 ask={ownerAsk}
                 agent={agent}
                 drawn={drawn && permissions.total === 0}
-                submit={(askId, text) => chat.answer(askId, textContent(text))}
+                submit={answerDecision}
                 raiseAccess={chat.raiseAccess}
                 access={
                   chat.active.remote && !chat.active.remote.approvalModeChange
@@ -839,6 +846,9 @@ export function App({
                 working={generating || !!chat.active.remote?.running}
                 onEnd={focusComposer}
               />
+              {questioned && questions === decision ? (
+                <PanelOwnerScreening ask={ownerAsk} />
+              ) : null}
               {questioned ? (
                 <AskCard
                   asks={questions}
