@@ -7,6 +7,7 @@ import {
 import { Undo2 } from "lucide-react"
 import { useId, useRef, useState, type ReactNode } from "react"
 import {
+  CANCEL_MESSAGE,
   endedDetail,
   isTextMessage,
   wentOut,
@@ -59,6 +60,7 @@ function MessageCard({
   const isSending = sending.now?.kind === "sending"
   const isSent = sending.now?.kind === "sent"
   const isGone = isSending || isSent
+  const isUnfit = message.tooLong || message.text.trim() === ""
   const field = useRef<HTMLTextAreaElement>(null)
   const problemId = useId()
   const undoable = message.edited && !message.changedUnder
@@ -123,7 +125,7 @@ function MessageCard({
       onPress(action, press(), ended.text === draft.text ? undefined : ended.text)
       return
     }
-    onPress(action, press(), message.words)
+    onPress(action, press(), isUnfit ? undefined : message.words)
   }
   const takeTheirs = () => {
     putBack()
@@ -196,8 +198,8 @@ function MessageCard({
       <ViewActions
         actions={view.actions}
         pressing={isSending ? sends?.id : pressing}
-        only={isSent ? sends?.id : undefined}
-        disabled={disabled || !message.sendable}
+        only={isSent ? sends?.id : isUnfit ? CANCEL_MESSAGE : undefined}
+        disabled={disabled || (!message.sendable && !isUnfit)}
         onChoose={(action) => void choose(action)}
       />
     </MiniView>

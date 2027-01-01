@@ -85,8 +85,10 @@ says its `origin` (`person`, `grant`, `agent`, `resumed`, `continued`, `event`,
 origin the chain starts at.
 
 `show_view {kind, message, actions, fallback}` puts a small card in the chat:
-today a message the agent wrote for somebody, with one to three buttons. One
-without a button is refused, since the person could not answer it. The answer
+today a message the agent wrote for somebody. A message card always has Send and
+Cancel, which Nessa gives it: `actions` are for a page's buttons, and a message
+that brings its own is refused. `message.sends` says that Send sends it as a text
+from the person's Mac. The answer
 gives `viewId` and `revision`, and `buttons`, the labels on an open message;
 passing the first two back as `viewId` and `ifRevision` changes the card, or ends it with
 `end: true`. A card on another

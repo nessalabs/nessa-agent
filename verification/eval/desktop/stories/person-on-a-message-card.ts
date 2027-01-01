@@ -22,7 +22,6 @@ const message = (to: string, address: string) => ({
     arguments: {
       kind: "message",
       message: { to, address, text: "Running late!" },
-      actions: [{ id: "send", label: "Send", answer: "Send it." }],
       fallback: `A message to ${to} is ready.`,
     },
   },

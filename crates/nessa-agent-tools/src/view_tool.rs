@@ -23,8 +23,8 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use tokio::sync::watch;
 
-const NO_BUTTONS: &str =
-    "view_action: a message needs actions, or the person has no button to press";
+const OWN_BUTTONS: &str =
+    "view_action: a message card has Send and Cancel by itself, so leave actions out";
 const KINDS: [ViewKind; 5] = [
     ViewKind::Message,
     ViewKind::Page,
@@ -94,7 +94,7 @@ fn definition() -> Value {
     });
     json!({
         "name": VIEW_TOOL,
-        "description": format!("Show the person a small card in the chat that they can read at a glance and answer with one press. Use it only when they will look at it again or press it; say everything else in words. message: a message you wrote for somebody, for the person to approve before it is sent. Show it instead of pasting the message, and do not send the message yourself until the button for it is pressed. They can change its words in the card first: the press then brings their exact words, and those are what you send. It always needs actions, since only they draw its buttons. Offer to send only when you have a tool that really sends there; if not, say so and write the message in the chat instead. When they ask in words to send it, name the button to press. checks: a pull request on GitHub whose checks the person waits for. Name it and leave actions out: the card reads its title and its checks itself, counts them while they run and says how they ended. You are not told when they end, so to do something then, watch them yourself; do not repeat the card's news in words. It settles by itself, so end it only when the person no longer wants it. weather: how the next hours are where the person is or is going, when when matters to them: pick the hours that answer them. flight: one flight they wait for or take. Look both up first with a tool of yours and leave actions out; if you cannot look it up, say so and show no card. The card works out the time left and becomes small by itself once it is over, but it knows only what you told it: change it when you learn of a delay, a gate or that it landed. page: a small page of your own, for something no other card can show: a game, a counter, a chart to play with. Publish it with publish_file first as one .html file of at most {} KB with its script and styles inside, then pass its artifactId. It is drawn {} wide on a card that is light or dark as the person's screen is, so take colours from var(--foreground), var(--muted-foreground) and var(--border), never from prefers-color-scheme, and leave the background alone. It reaches no network, keeps nothing and cannot send you anything, so put what the person should tell you in actions. To change it, publish it again and change the view. Ask a question with choices with ask_owner and show steps with update_plan, never here. actions are the buttons: when one is pressed, its answer comes back to you as the person's next message, naming the view, so end your turn after showing a view that waits for one. A press starts nothing else: it cannot run a tool or allow anything. fallback says in one sentence what the card shows, for a place that cannot draw it. The answer gives the buttons a message has, so speak only of those, and viewId and revision: pass them back as viewId and ifRevision to change the card, or with end true once it is settled, which leaves it as a small finished card. view_changed:N means the revision you hold is old and the card is at N. view_being_sent means the person just pressed the button that sends, so leave the card alone: their answer is their next message. At most {} cards in one turn (view_limit_reached).", MAX_PAGE_BYTES / 1024, PAGE_WIDTH, ViewRecord::MAX_PER_TURN),
+        "description": format!("Show the person a small card in the chat that they can read at a glance and answer with one press. Use it only when they will look at it again or press it; say everything else in words. message: a message you wrote for somebody, for the person to approve before it is sent. Show it instead of pasting the message, and do not send the message yourself until the button for it is pressed. They can change its words in the card first: the press then brings their exact words, and those are what you send. The card has two buttons of its own, Send and Cancel, so leave actions out. The person tells you in words when they want it written another way. Offer to send only when you have a tool that really sends there; if not, say so and write the message in the chat instead. When they ask in words to send it, name the button to press. checks: a pull request on GitHub whose checks the person waits for. Name it and leave actions out: the card reads its title and its checks itself, counts them while they run and says how they ended. You are not told when they end, so to do something then, watch them yourself; do not repeat the card's news in words. It settles by itself, so end it only when the person no longer wants it. weather: how the next hours are where the person is or is going, when when matters to them: pick the hours that answer them. flight: one flight they wait for or take. Look both up first with a tool of yours and leave actions out; if you cannot look it up, say so and show no card. The card works out the time left and becomes small by itself once it is over, but it knows only what you told it: change it when you learn of a delay, a gate or that it landed. page: a small page of your own, for something no other card can show: a game, a counter, a chart to play with. Publish it with publish_file first as one .html file of at most {} KB with its script and styles inside, then pass its artifactId. It is drawn {} wide on a card that is light or dark as the person's screen is, so take colours from var(--foreground), var(--muted-foreground) and var(--border), never from prefers-color-scheme, and leave the background alone. It reaches no network, keeps nothing and cannot send you anything, so put what the person should tell you in actions. To change it, publish it again and change the view. Ask a question with choices with ask_owner and show steps with update_plan, never here. actions are the buttons: when one is pressed, its answer comes back to you as the person's next message, naming the view, so end your turn after showing a view that waits for one. A press starts nothing else: it cannot run a tool or allow anything. fallback says in one sentence what the card shows, for a place that cannot draw it. The answer gives the buttons a message has, so speak only of those, and viewId and revision: pass them back as viewId and ifRevision to change the card, or with end true once it is settled, such as a message that was sent or cancelled, which leaves it as a small finished card. view_changed:N means the revision you hold is old and the card is at N. view_being_sent means the person just pressed the button that sends, so leave the card alone: their answer is their next message. At most {} cards in one turn (view_limit_reached).", MAX_PAGE_BYTES / 1024, PAGE_WIDTH, ViewRecord::MAX_PER_TURN),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -110,6 +110,7 @@ fn definition() -> Value {
                         "address": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_LINE_CHARS, "description": "The number or email address it goes to, exactly as a tool or the person gave it. The card shows it with the name and picture their Contacts have for it. Leave it out rather than guess."},
                         "subject": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_LINE_CHARS, "description": "For an email."},
                         "text": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_TEXT_CHARS, "description": "The message exactly as it will be sent."},
+                        "sends": {"type": "boolean", "description": "True when Send should send it as a text from the person's own Mac. It needs an address, an email address or a whole number such as +16045550142, and no subject. Nessa then sends exactly the words the card shows, and you hear \"Sent.\" only once they went out. You need no other way to send it. Without it Send only tells you to send it."},
                     },
                     "required": ["to", "text"],
                     "additionalProperties": false,
@@ -180,14 +181,13 @@ fn definition() -> Value {
                 "actions": {
                     "type": "array",
                     "maxItems": MAX_VIEW_ACTIONS,
-                    "description": "The buttons. A message needs at least one. The first is the main button.",
+                    "description": "The buttons of a page. The first is the main button.",
                     "items": {
                         "type": "object",
                         "properties": {
                             "id": {"type": "string", "pattern": VIEW_ACTION_ID_PATTERN},
                             "label": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_LABEL_CHARS, "description": "One or two words."},
                             "answer": {"type": "string", "minLength": 1, "maxLength": MAX_VIEW_ANSWER_CHARS, "description": "What the person says to you by pressing it, one line."},
-                            "sends": {"type": "boolean", "description": "True for the one button that sends the message as a text from the person's own Mac. The message needs an address, an email address or a whole number such as +16045550142, and no subject. Nessa then sends exactly the words the card shows, and you hear the answer only once they went out, so write it that way, such as: Sent. You need no other way to send it."},
                         },
                         "required": ["id", "label", "answer"],
                         "additionalProperties": false,
@@ -255,6 +255,30 @@ fn written(view: Option<(ViewId, u32)>, content: &ViewContent) -> Result<ViewWri
     })
 }
 
+fn give_buttons(fields: &mut Map<String, Value>) -> Result<(), String> {
+    if fields.contains_key("actions") {
+        return Err(OWN_BUTTONS.to_owned());
+    }
+    let sends = match fields
+        .get_mut("message")
+        .and_then(Value::as_object_mut)
+        .and_then(|message| message.remove("sends"))
+    {
+        None => false,
+        Some(Value::Bool(sends)) => sends,
+        Some(_) => return Err(refused()),
+    };
+    let answer = if sends { "Sent." } else { "Send it." };
+    fields.insert(
+        "actions".to_owned(),
+        json!([
+            {"id": "send", "label": "Send", "answer": answer, "sends": sends},
+            {"id": "cancel", "label": "Cancel", "answer": "Don't send it."},
+        ]),
+    );
+    Ok(())
+}
+
 pub(super) fn checked(arguments: Value) -> Result<ViewWrite, String> {
     let Value::Object(mut fields) = arguments else {
         return Err(refused());
@@ -267,6 +291,9 @@ pub(super) fn checked(arguments: Value) -> Result<ViewWrite, String> {
             .is_empty()
             .then_some(ViewWrite::End { view, if_revision })
             .ok_or_else(refused);
+    }
+    if fields.get("kind") == Some(&json!(ViewKind::Message.name())) {
+        give_buttons(&mut fields)?;
     }
     let content = agent_view::checked(Value::Object(fields)).map_err(|error| error.code())?;
     if content
@@ -285,9 +312,6 @@ pub(super) fn checked(arguments: Value) -> Result<ViewWrite, String> {
     }
     if !KINDS.contains(&content.kind) {
         return Err(ViewRefusal::Kind.code().to_owned());
-    }
-    if content.kind == ViewKind::Message && content.actions.is_empty() {
-        return Err(NO_BUTTONS.to_owned());
     }
     written(view, &content)
 }

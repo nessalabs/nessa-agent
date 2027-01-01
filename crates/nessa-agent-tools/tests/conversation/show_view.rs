@@ -6,10 +6,6 @@ fn draft(text: &str) -> Value {
     json!({
         "kind": "message",
         "message": {"to": "Mia", "text": text},
-        "actions": [
-            {"id": "send", "label": "Send", "answer": "Send it."},
-            {"id": "shorter", "label": "Shorter", "answer": "Make it shorter."},
-        ],
         "fallback": "A message to Mia is ready.",
     })
 }
@@ -142,7 +138,7 @@ async fn a_press_is_taken_once_and_only_for_what_was_on_screen() {
         send(
             &fixture,
             "press",
-            pressing(&seen, "shorter", "Send it."),
+            pressing(&seen, "cancel", "Send it."),
             queued
         )
         .await
@@ -182,7 +178,7 @@ async fn an_answered_view_opens_again_when_its_turn_ends() {
     let mut tools = client(&fixture).await;
     shown(&mut tools, draft("Running late.")).await;
     let seen = on_screen(&fixture).await;
-    let press = pressing(&seen, "shorter", "Make it shorter.");
+    let press = pressing(&seen, "cancel", "Don't send it.");
     send(&fixture, "press", press.clone(), SubmissionMode::Queue)
         .await
         .unwrap();
@@ -228,12 +224,10 @@ async fn spec_chatview_024_the_answer_names_the_buttons_the_card_has_now() {
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
     let first = shown(&mut tools, draft("Running late.")).await;
-    assert_eq!(first["buttons"], json!(["Send", "Shorter"]));
+    assert_eq!(first["buttons"], json!(["Send", "Cancel"]));
 
-    let mut one = naming(draft("Ten minutes late."), &first);
-    one["actions"].as_array_mut().unwrap().truncate(1);
-    let changed = shown(&mut tools, one).await;
-    assert_eq!(changed["buttons"], json!(["Send"]));
+    let changed = shown(&mut tools, naming(draft("Ten minutes late."), &first)).await;
+    assert_eq!(changed["buttons"], json!(["Send", "Cancel"]));
 
     let mut end = naming(json!({}), &changed);
     end["end"] = json!(true);

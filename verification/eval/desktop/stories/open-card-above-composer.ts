@@ -56,7 +56,6 @@ export default story(
               arguments: {
                 kind: "message",
                 message: { to: "Mia", text: "Running ten minutes late" },
-                actions: [{ id: "send", label: "Send", answer: "Send it." }],
                 fallback: "A message to Mia is ready.",
               },
             },
