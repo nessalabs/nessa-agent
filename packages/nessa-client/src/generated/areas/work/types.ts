@@ -3894,6 +3894,8 @@ export interface DefinitionFound {
   kind: DefinitionKind
   /** Whose folder it lies in. */
   source: DefinitionSource
+  /** Where it was installed from, such as cloudflare/skills, when the program that installed it wrote that down. */
+  origin?: string
   /** There when it can be saved. */
   ready?: DefinitionFoundReady
   /** There when it can't, with why. */

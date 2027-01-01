@@ -1,10 +1,11 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, DirEntry};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use nessa_definitions::domain::{AgentFiles, Kind, Place, Source, SKILL_FILE};
+use nessa_definitions::domain::{AgentFiles, Kind, Origin, Place, Source, SKILL_FILE};
 
+use crate::installs::{self, Origins};
 use crate::AgentFolders;
 
 const DEEPEST: usize = 4;
@@ -13,6 +14,7 @@ const OTHERS_KEEP: [&str; 2] = [".git", ".DS_Store"];
 #[derive(Default)]
 pub struct All {
     pub places: Vec<Place>,
+    pub origins: BTreeMap<Place, Origin>,
     pub unread: Vec<Source>,
 }
 
@@ -30,6 +32,7 @@ pub struct Shown {
 pub fn all(folders: &AgentFolders) -> All {
     let mut all = All::default();
     let mut seen = BTreeSet::new();
+    let installed = Installed::of(folders);
     for source in Source::all() {
         let mut whole = true;
         for kind in [Kind::Agent, Kind::Skill] {
@@ -39,7 +42,13 @@ pub fn all(folders: &AgentFolders) -> All {
                 let place = Place { source, kind, path };
                 if Place::read(&place.written()).as_ref() != Some(&place) {
                     whole = false;
-                } else if seen.insert((kind, fs::canonicalize(&at).unwrap_or(at))) {
+                    continue;
+                }
+                let real = fs::canonicalize(&at).unwrap_or(at);
+                let origin = installed.as_ref().and_then(|its| its.origin(kind, &real));
+                if seen.insert((kind, real)) {
+                    all.origins
+                        .extend(origin.map(|origin| (place.clone(), origin)));
                     all.places.push(place);
                 }
             }
@@ -53,6 +62,28 @@ pub fn all(folders: &AgentFolders) -> All {
         }
     }
     all
+}
+
+struct Installed {
+    folder: PathBuf,
+    origins: Origins,
+}
+
+impl Installed {
+    fn of(folders: &AgentFolders) -> Option<Self> {
+        let shared = Source::all().find(|source| source.tool().is_none())?;
+        let folder = folders.folder(shared)?.join("skills");
+        Some(Self {
+            folder: fs::canonicalize(folder).ok()?,
+            origins: installs::origins(folders.record()?),
+        })
+    }
+
+    fn origin(&self, kind: Kind, real: &Path) -> Option<Origin> {
+        let is_installed = kind == Kind::Skill && real.parent() == Some(&self.folder);
+        let name = real.file_name().filter(|_| is_installed)?;
+        self.origins.of(name.to_str()?).cloned()
+    }
 }
 
 pub fn path_of(folders: &AgentFolders, place: &Place) -> Option<PathBuf> {

@@ -4,17 +4,19 @@ use std::time::Duration;
 
 use super::GrantSession;
 use crate::permission_grant::application::ports::{
-    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, PermissionProbe,
-    Pointer, Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords, SystemSettings,
+    DragFailure, DragListener, GrantStatus, GuideDrag, GuideSurface, PermissionProbe, Pointer,
+    Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords, SystemSettings,
 };
 use nessa_permission_grant_core::{
-    samples, Guide, GuideView, Holder, Permission, Point, Rect, SettingsWindow, Stage, Target,
+    samples, DragPicture, FoundWindow, Guide, GuideView, Permission, Point, Rect, SettingsWindow,
+    Stage, Target, LET_GO_AFTER_LOOKS, LOST_AFTER_MISSES, UNOPENED_AFTER_MISSES,
 };
 
-struct FakeProbe(Mutex<GrantStatus>);
+struct FakeProbe(Mutex<GrantStatus>, AtomicUsize);
 
 impl PermissionProbe for FakeProbe {
     fn status(&self, _: Permission) -> GrantStatus {
+        self.1.fetch_add(1, Ordering::SeqCst);
         *self.0.lock().unwrap()
     }
 }
@@ -24,6 +26,8 @@ struct FakeSettings {
     window: Mutex<Option<SettingsWindow>>,
     refuse: AtomicBool,
     quits: AtomicUsize,
+    on_quit: Mutex<Option<Once>>,
+    searches: AtomicUsize,
 }
 
 #[derive(Default)]
@@ -45,11 +49,21 @@ impl SystemSettings for FakeSettings {
     }
 
     fn quit(&self) {
+        if let Some(on_quit) = self.on_quit.lock().unwrap().take() {
+            on_quit();
+        }
         self.quits.fetch_add(1, Ordering::SeqCst);
     }
 
-    fn window(&self) -> Option<SettingsWindow> {
-        *self.window.lock().unwrap()
+    fn window(&self) -> Option<FoundWindow> {
+        self.searches.fetch_add(1, Ordering::SeqCst);
+        let window = *self.window.lock().unwrap();
+        window.map(|window| FoundWindow { id: 7, window })
+    }
+
+    fn frame(&self, _: u32) -> Option<Rect> {
+        let window = *self.window.lock().unwrap();
+        window.map(|window| window.frame)
     }
 
     fn home_screen(&self) -> Rect {
@@ -92,28 +106,53 @@ impl SystemRecords for FakeRecords {
 }
 
 #[derive(Default)]
-struct FakeSurface(Mutex<Vec<ShownView>>);
+struct FakeSurface(Mutex<Vec<ShownView>>, AtomicUsize, Mutex<Vec<Task>>);
 
-impl GuideSurface for FakeSurface {
-    fn show(&self, shown: ShownView) {
-        self.0.lock().unwrap().push(shown);
+impl FakeSurface {
+    fn frame(&self) -> usize {
+        let mut tasks = std::mem::take(&mut *self.2.lock().unwrap());
+        tasks.retain_mut(|task| task());
+        self.2.lock().unwrap().extend(tasks);
+        self.2.lock().unwrap().len()
     }
 }
 
-type Task = Box<dyn Fn() -> bool + Send + Sync>;
+impl GuideSurface for FakeSurface {
+    fn prepare(&self) {
+        self.1.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn show(&self, shown: ShownView) {
+        self.0.lock().unwrap().push(shown);
+    }
+
+    fn each_frame(&self, task: Task) {
+        self.2.lock().unwrap().push(task);
+    }
+}
+
+type Task = Box<dyn FnMut() -> bool + Send>;
 type Once = Box<dyn FnOnce() + Send>;
+
+struct Repeating {
+    period: Duration,
+    waited: Duration,
+    task: Task,
+}
 
 #[derive(Default)]
 struct ManualScheduler {
-    repeating: Mutex<Vec<Task>>,
+    repeating: Mutex<Vec<Repeating>>,
     later: Mutex<Vec<Once>>,
-    scheduled: AtomicUsize,
 }
 
 impl Scheduler for ManualScheduler {
-    fn every(&self, _: Duration, task: Task) {
-        self.scheduled.fetch_add(1, Ordering::SeqCst);
-        self.repeating.lock().unwrap().push(task);
+    fn every(&self, period: Duration, task: Task) {
+        self.repeating.lock().unwrap().push(Repeating {
+            period,
+            waited: period,
+            task,
+        });
     }
 
     fn after(&self, _: Duration, task: Once) {
@@ -122,16 +161,21 @@ impl Scheduler for ManualScheduler {
 }
 
 impl ManualScheduler {
-    fn tick(&self) -> Vec<bool> {
-        let tasks = std::mem::take(&mut *self.repeating.lock().unwrap());
-        let results: Vec<bool> = tasks.iter().map(|task| task()).collect();
-        let kept = tasks
-            .into_iter()
-            .zip(results.iter())
-            .filter(|(_, keep)| **keep)
-            .map(|(task, _)| task);
-        self.repeating.lock().unwrap().extend(kept);
-        results
+    fn tick(&self) {
+        let mut tasks = std::mem::take(&mut *self.repeating.lock().unwrap());
+        tasks.retain_mut(|each| {
+            each.waited += super::WATCH_EVERY;
+            if each.waited < each.period {
+                return true;
+            }
+            each.waited = Duration::ZERO;
+            (each.task)()
+        });
+        self.repeating.lock().unwrap().extend(tasks);
+    }
+
+    fn running(&self) -> usize {
+        self.repeating.lock().unwrap().len()
     }
 
     fn settle(&self) {
@@ -153,12 +197,14 @@ struct World {
 }
 
 fn world(status: GrantStatus) -> World {
-    let probe = Arc::new(FakeProbe(Mutex::new(status)));
+    let probe = Arc::new(FakeProbe(Mutex::new(status), AtomicUsize::new(0)));
     let settings = Arc::new(FakeSettings {
         opened: Mutex::new(Vec::new()),
         window: Mutex::new(None),
         refuse: AtomicBool::new(false),
         quits: AtomicUsize::new(0),
+        on_quit: Mutex::new(None),
+        searches: AtomicUsize::new(0),
     });
     let pointer = Arc::new(FakePointer::default());
     let records = Arc::new(FakeRecords {
@@ -343,15 +389,15 @@ fn spec_permgrant_012_a_drag_macos_never_ends_gives_the_icon_back() {
     *world.settings.window.lock().unwrap() = Some(WINDOW);
     world.scheduler.tick();
     world.pointer.0.store(true, Ordering::SeqCst);
-    let attempt = world.session.begin_drag().unwrap().0;
+    let attempt = world.session.begin_drag().unwrap();
     let over_list = Point { x: 700.0, y: 400.0 };
     world.session.drag_moved(attempt, over_list);
-    for _ in 0..super::LET_GO_AFTER_LOOKS * 2 {
+    for _ in 0..LET_GO_AFTER_LOOKS * 2 {
         world.scheduler.tick();
     }
     assert_eq!(last(&world).unwrap().target, Target::Hot);
     world.pointer.0.store(false, Ordering::SeqCst);
-    for _ in 1..super::LET_GO_AFTER_LOOKS {
+    for _ in 1..LET_GO_AFTER_LOOKS {
         world.scheduler.tick();
     }
     assert_eq!(last(&world).unwrap().target, Target::Hot);
@@ -365,12 +411,7 @@ fn spec_permgrant_012_a_drag_macos_never_ends_gives_the_icon_back() {
 struct UnfinishedDrag;
 
 impl GuideDrag for UnfinishedDrag {
-    fn start(
-        &self,
-        _: Holder,
-        _: Box<dyn DragListener>,
-        _: Option<&DragPicture>,
-    ) -> Result<(), DragFailure> {
+    fn start(&self, _: Box<dyn DragListener>, _: Option<&DragPicture>) -> Result<(), DragFailure> {
         Err(DragFailure::EarlierDragUnfinished)
     }
 }
@@ -387,6 +428,10 @@ fn spec_permgrant_012_a_drag_the_last_one_blocks_opens_settings_afresh() {
     assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
     assert_eq!(world.session.begin_drag(), None);
     world.scheduler.settle();
+    world.scheduler.tick();
+    assert_eq!(world.session.begin_drag(), None);
+    *world.settings.window.lock().unwrap() = Some(WINDOW);
+    world.scheduler.tick();
     assert!(world.session.begin_drag().is_some());
     assert_eq!(world.settings.quits.load(Ordering::SeqCst), quits + 1);
     assert_eq!(
@@ -447,7 +492,7 @@ fn spec_permgrant_010_what_counts_after_reopening_says_so_once_added() {
         assert_eq!(world.session.status(permission), GrantStatus::NotGranted);
         *world.settings.window.lock().unwrap() = Some(WINDOW);
         world.scheduler.tick();
-        let attempt = world.session.begin_drag().unwrap().0;
+        let attempt = world.session.begin_drag().unwrap();
         world
             .session
             .drag_ended(attempt, Some(Point { x: 700.0, y: 400.0 }));
@@ -492,17 +537,148 @@ fn spec_permgrant_009_a_prompt_macos_will_not_show_opens_the_list() {
 }
 
 #[test]
-fn spec_permgrant_003_open_shows_the_card_and_opens_the_list() {
+fn spec_permgrant_015_the_card_comes_in_once_where_it_belongs() {
     let world = world(GrantStatus::NotGranted);
     world.session.open(samples::SCREEN_RECORDING);
     assert_eq!(
         *world.settings.opened.lock().unwrap(),
         vec![samples::SCREEN_RECORDING]
     );
+    for _ in 1..UNOPENED_AFTER_MISSES {
+        world.scheduler.tick();
+    }
     let shown = last(&world).unwrap();
     assert_eq!(shown.stage, Stage::Waiting);
     assert_eq!(shown.target, Target::Hidden);
-    assert!(shown.card.is_some());
+    assert_eq!(shown.card, None);
+    *world.settings.window.lock().unwrap() = Some(WINDOW);
+    world.scheduler.tick();
+    let places: Vec<_> = world
+        .surface
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|shown| shown.view?.card)
+        .collect();
+    assert_eq!(places.len(), 1);
+    assert!(places[0].y >= WINDOW.frame.y + WINDOW.frame.height);
+}
+
+#[test]
+fn spec_permgrant_015_the_card_stays_put_while_settings_is_opened_again() {
+    let world = world(GrantStatus::NotGranted);
+    world.session.open(samples::ACCESSIBILITY);
+    *world.settings.window.lock().unwrap() = Some(WINDOW);
+    world.scheduler.tick();
+    let beside = last(&world).unwrap().card;
+    let _ = world.session.drag(&UnfinishedDrag, None);
+    *world.settings.window.lock().unwrap() = None;
+    world.scheduler.tick();
+    world.scheduler.settle();
+    for _ in 0..LOST_AFTER_MISSES * 2 {
+        world.scheduler.tick();
+    }
+    assert_eq!(last(&world).unwrap().card, beside);
+    assert_eq!(world.session.begin_drag(), None);
+    for _ in 0..UNOPENED_AFTER_MISSES {
+        world.scheduler.tick();
+    }
+    assert!(world.session.begin_drag().is_some());
+}
+
+#[test]
+fn spec_permgrant_015_a_window_long_gone_is_still_waited_for_when_opened_again() {
+    let world = world(GrantStatus::NotGranted);
+    world.session.open(samples::ACCESSIBILITY);
+    for _ in 0..UNOPENED_AFTER_MISSES + 5 {
+        world.scheduler.tick();
+    }
+    let _ = world.session.drag(&UnfinishedDrag, None);
+    world.scheduler.settle();
+    for _ in 1..UNOPENED_AFTER_MISSES {
+        world.scheduler.tick();
+    }
+    assert_eq!(world.session.begin_drag(), None);
+    world.scheduler.tick();
+    assert!(world.session.begin_drag().is_some());
+}
+
+#[test]
+fn spec_permgrant_015_an_open_card_goes_before_settings_is_closed_for_another() {
+    let world = world(GrantStatus::NotGranted);
+    world.session.open(samples::SCREEN_RECORDING);
+    *world.settings.window.lock().unwrap() = Some(WINDOW);
+    world.scheduler.tick();
+    let surface = world.surface.clone();
+    *world.settings.on_quit.lock().unwrap() = Some(Box::new(move || {
+        assert_eq!(surface.0.lock().unwrap().last().unwrap().view, None);
+    }));
+    world.session.open(samples::ACCESSIBILITY);
+    assert_eq!(world.records.forgotten.lock().unwrap().len(), 2);
+    assert!(world.settings.on_quit.lock().unwrap().is_none());
+}
+
+#[test]
+fn spec_permgrant_015_the_card_shows_even_when_settings_never_opens() {
+    let world = world(GrantStatus::NotGranted);
+    world.session.open(samples::ACCESSIBILITY);
+    for _ in 0..UNOPENED_AFTER_MISSES {
+        world.scheduler.tick();
+    }
+    assert!(last(&world).unwrap().card.is_some());
+}
+
+#[test]
+fn spec_permgrant_015_the_windows_are_made_before_the_entry_is_cleared() {
+    let world = world(GrantStatus::NotGranted);
+    let surface = world.surface.clone();
+    meanwhile(&world, move |_| {
+        assert_eq!(surface.1.load(Ordering::SeqCst), 1);
+    });
+    world.session.open(samples::ACCESSIBILITY);
+    assert_eq!(world.records.forgotten.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn spec_permgrant_015_a_moving_window_is_followed_at_every_frame_without_a_new_search() {
+    let world = world(GrantStatus::NotGranted);
+    world.session.open(samples::ACCESSIBILITY);
+    *world.settings.window.lock().unwrap() = Some(WINDOW);
+    world.scheduler.tick();
+    let (searches, asked) = (
+        world.settings.searches.load(Ordering::SeqCst),
+        world.probe.1.load(Ordering::SeqCst),
+    );
+    for step in 1..20 {
+        let before = last(&world).unwrap().card.unwrap();
+        let mut moved = WINDOW;
+        moved.frame.x += f64::from(step);
+        *world.settings.window.lock().unwrap() = Some(moved);
+        assert_eq!(world.surface.frame(), 1);
+        assert_eq!(last(&world).unwrap().card.unwrap().x, before.x + 1.0);
+    }
+    assert_eq!(world.settings.searches.load(Ordering::SeqCst), searches);
+    assert_eq!(world.probe.1.load(Ordering::SeqCst), asked);
+    world.session.close();
+    assert_eq!(world.surface.frame(), 0);
+}
+
+#[test]
+fn spec_permgrant_015_the_search_moves_the_card_only_when_no_frame_did() {
+    let world = world(GrantStatus::NotGranted);
+    world.session.open(samples::ACCESSIBILITY);
+    *world.settings.window.lock().unwrap() = Some(WINDOW);
+    world.scheduler.tick();
+    world.surface.frame();
+    let beside = last(&world).unwrap().card.unwrap();
+    let mut moved = WINDOW;
+    moved.frame.x += 40.0;
+    *world.settings.window.lock().unwrap() = Some(moved);
+    world.scheduler.tick();
+    assert_eq!(last(&world).unwrap().card, Some(beside));
+    world.scheduler.tick();
+    assert_eq!(last(&world).unwrap().card.unwrap().x, beside.x + 40.0);
 }
 
 #[test]
@@ -511,7 +687,7 @@ fn spec_permgrant_002_each_view_handed_over_carries_a_newer_revision() {
     world.session.open(samples::ACCESSIBILITY);
     *world.settings.window.lock().unwrap() = Some(WINDOW);
     world.scheduler.tick();
-    let attempt = world.session.begin_drag().unwrap().0;
+    let attempt = world.session.begin_drag().unwrap();
     world.session.drag_ended(attempt, None);
     world.session.close();
     let shown = world.surface.0.lock().unwrap().clone();
@@ -529,15 +705,12 @@ fn spec_permgrant_002_each_view_handed_over_carries_a_newer_revision() {
 fn spec_permgrant_003_an_old_attempts_misses_never_count_for_a_new_one() {
     let world = world(GrantStatus::NotGranted);
     world.session.open(samples::ACCESSIBILITY);
-    let old = world.session.begin_drag().unwrap().0;
-    world.session.drag_ended(old, None);
-    world.session.open(samples::SCREEN_RECORDING);
-    for _ in 0..super::LOST_AFTER_MISSES {
-        assert!(!world.session.reports_settings(old, true));
+    for _ in 1..UNOPENED_AFTER_MISSES {
+        world.scheduler.tick();
     }
-    let current = world.session.begin_drag().unwrap().0;
-    assert_ne!(current, old);
-    assert!(!world.session.reports_settings(current, true));
+    world.session.open(samples::SCREEN_RECORDING);
+    world.scheduler.tick();
+    assert_eq!(last(&world).unwrap().card, None);
 }
 
 #[test]
@@ -548,21 +721,23 @@ fn spec_permgrant_003_a_settings_window_missing_for_a_moment_keeps_the_card() {
     *world.settings.window.lock().unwrap() = Some(WINDOW);
     world.scheduler.tick();
     let beside = last(&world).unwrap().card;
-    let attempt = world.session.begin_drag().unwrap().0;
+    let attempt = world.session.begin_drag().unwrap();
     world
         .session
         .drag_moved(attempt, Point { x: 700.0, y: 400.0 });
     *world.settings.window.lock().unwrap() = None;
-    for _ in 1..super::LOST_AFTER_MISSES {
+    for _ in 0..LOST_AFTER_MISSES - 1 {
         world.scheduler.tick();
     }
     let held = last(&world).unwrap();
     assert_eq!(held.card, beside);
     assert_eq!(held.target, Target::Hot);
     *world.settings.window.lock().unwrap() = Some(WINDOW);
-    world.scheduler.tick();
+    for _ in 0..LOST_AFTER_MISSES - 1 {
+        world.scheduler.tick();
+    }
     *world.settings.window.lock().unwrap() = None;
-    for _ in 1..super::LOST_AFTER_MISSES {
+    for _ in 1..LOST_AFTER_MISSES {
         world.scheduler.tick();
     }
     assert_eq!(last(&world).unwrap().target, Target::Hot);
@@ -578,7 +753,7 @@ fn spec_permgrant_003_dragging_over_the_list_lights_the_target() {
     world.session.open(samples::ACCESSIBILITY);
     *world.settings.window.lock().unwrap() = Some(WINDOW);
     world.scheduler.tick();
-    let attempt = world.session.begin_drag().unwrap().0;
+    let attempt = world.session.begin_drag().unwrap();
     assert_eq!(last(&world).unwrap().target, Target::Ready);
     world
         .session
@@ -594,9 +769,12 @@ fn spec_permgrant_004_a_grant_seen_by_the_probe_settles_and_hides() {
     let world = world(GrantStatus::NotGranted);
     world.session.open(samples::ACCESSIBILITY);
     *world.probe.0.lock().unwrap() = GrantStatus::Granted;
-    assert_eq!(world.scheduler.tick(), vec![true]);
+    world.scheduler.tick();
     assert_eq!(last(&world).unwrap().stage, Stage::Granted);
-    assert_eq!(world.scheduler.tick(), vec![false]);
+    for _ in 0..8 {
+        world.scheduler.tick();
+    }
+    assert_eq!(world.scheduler.running(), 0);
     world.scheduler.settle();
     assert_eq!(
         world
@@ -633,8 +811,9 @@ fn reopening_stops_the_old_watch() {
     let world = world(GrantStatus::NotGranted);
     world.session.open(samples::ACCESSIBILITY);
     world.session.open(samples::SCREEN_RECORDING);
-    assert_eq!(world.scheduler.scheduled.load(Ordering::SeqCst), 2);
-    assert_eq!(world.scheduler.tick(), vec![false, true]);
+    assert_eq!(world.scheduler.running(), 4);
+    world.scheduler.tick();
+    assert_eq!(world.scheduler.running(), 2);
 }
 
 #[test]
@@ -652,7 +831,8 @@ fn closing_hides_and_stops_watching() {
             .map(|shown| shown.view),
         Some(None)
     );
-    assert_eq!(world.scheduler.tick(), vec![false]);
+    world.scheduler.tick();
+    assert_eq!(world.scheduler.running(), 0);
 }
 
 struct HeldDrag(Mutex<Option<Box<dyn DragListener>>>);
@@ -660,7 +840,6 @@ struct HeldDrag(Mutex<Option<Box<dyn DragListener>>>);
 impl GuideDrag for HeldDrag {
     fn start(
         &self,
-        _: Holder,
         listener: Box<dyn DragListener>,
         _: Option<&DragPicture>,
     ) -> Result<(), DragFailure> {
@@ -672,12 +851,7 @@ impl GuideDrag for HeldDrag {
 struct RefusedDrag;
 
 impl GuideDrag for RefusedDrag {
-    fn start(
-        &self,
-        _: Holder,
-        _: Box<dyn DragListener>,
-        _: Option<&DragPicture>,
-    ) -> Result<(), DragFailure> {
+    fn start(&self, _: Box<dyn DragListener>, _: Option<&DragPicture>) -> Result<(), DragFailure> {
         Err(DragFailure::NoAppBundle)
     }
 }

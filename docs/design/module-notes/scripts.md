@@ -59,6 +59,25 @@ middle of setting this up — and the failure it would otherwise cause arrives
 late, inside the bundler, saying something about a keychain. Said here it
 names the secret that is missing.
 
+## `scripts/desktop/development-identity.mjs`
+
+Gives a build made on somebody's own Mac a signature that stays the same.
+
+macOS remembers a permission, such as a keychain item or Screen Recording, for
+the signature that asked. An ad-hoc signature is a new one for every build, so
+every install asked for everything again. An Apple Development certificate is
+free with Xcode and doesn't change between builds.
+
+  release credentials, an identity somebody named, or CI ─▶ not looked at
+  a certificate that signs a trial file ──────────────────▶ every part uses it
+  none, or it can't be used within two minutes ───────────▶ ad-hoc, and it says so
+
+It travels as `NESSA_DEVELOPMENT_SIGNING_IDENTITY`, not as
+`APPLE_SIGNING_IDENTITY`: the latter claims a release, which is then checked for
+Developer ID, a timestamp and notarization. The first use can bring up a macOS
+question about the certificate's key; "Always Allow" ends it.
+`APPLE_SIGNING_IDENTITY=-` still asks for an ad-hoc build.
+
 ## `scripts/desktop/import-certificate.mjs`
 
 Puts the Developer ID certificate where `codesign` can find it, early.
@@ -168,7 +187,7 @@ times over per binary — not a Developer ID signature, no secure timestamp,
 no hardened runtime.
 
   APPLE_SIGNING_IDENTITY set ──▶ Developer ID, --timestamp, --options runtime
-  unset (a developer's build) ─▶ ad-hoc, exactly as before
+  unset (a developer's build) ─▶ the Mac's Apple Development certificate, else ad-hoc
 
 The identity is not looked up here. `apple-credentials.mjs` decides what a
 build signs with and `import-certificate.mjs` puts the certificate somewhere

@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use nessa_definitions::application::{Elsewhere, Lying, NotRead};
+use nessa_definitions::application::{Elsewhere, Lying, NotRead, Places};
 use nessa_definitions::domain::{
     Files, Place, Source, Why, AGENT_FILE, MAX_FILES, MAX_FILES_BYTES, MAX_FILE_BYTES, SKILL_FILE,
 };
@@ -215,4 +215,79 @@ async fn spec_defs_021_what_lies_too_deep_or_is_named_too_long_is_told() {
     let places = folders.places().await;
     assert_eq!(places.unread, [Source::named("claude").unwrap()]);
     assert_eq!(places.found.len(), 2);
+}
+
+fn origins(places: &Places) -> Vec<(String, &str)> {
+    let origins = places.origins.iter();
+    origins
+        .map(|(place, origin)| (place.written(), origin.as_str()))
+        .collect()
+}
+
+const RECORD: &str = r#"{
+  "version": 3,
+  "skills": {
+    "workers": { "source": "cloudflare/skills", "sourceType": "github", "skillPath": "skills/workers/SKILL.md" },
+    "linked": { "source": "https://me:secret@git.example.com/team/skills.git", "sourceType": "git" },
+    "mine": { "source": "/home/dana/skills", "sourceType": "local" },
+    "copied": { "source": "acme/skills", "sourceType": "github", "installMode": "copy" },
+    "Web  Design!": { "source": "acme/design", "sourceType": "github", "installMode": "symlink" },
+    "half": { "sourceType": "github" },
+    "gone": { "source": "clerk/skills", "sourceType": "github" }
+  },
+  "dismissed": {}
+}"#;
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_defs_025_a_skill_is_told_with_where_its_installer_got_it() {
+    let folder = tempfile::tempdir().unwrap();
+    for name in [
+        "workers",
+        "linked",
+        "mine",
+        "copied",
+        "web-design",
+        "half",
+        "unknown",
+    ] {
+        put(&folder, &format!("shared/skills/{name}/SKILL.md"), "x");
+    }
+    put(&folder, "claude/skills/gone/SKILL.md", "x");
+    put(&folder, "claude/agents/workers.md", "x");
+    link(&folder, "shared/skills/linked", "claude/skills/linked");
+    put(&folder, "shared/.skill-lock.json", RECORD);
+    let places = folders(&folder).places().await;
+    assert_eq!(places.found.len(), 9);
+    assert_eq!(
+        origins(&places),
+        [
+            (
+                "claude/skill/linked".to_owned(),
+                "git.example.com/team/skills"
+            ),
+            ("shared/skill/web-design".to_owned(), "acme/design"),
+            ("shared/skill/workers".to_owned(), "cloudflare/skills"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_defs_025_without_a_readable_record_every_skill_is_still_found() {
+    let folder = tempfile::tempdir().unwrap();
+    put(&folder, "shared/skills/workers/SKILL.md", "x");
+    let record = folder.path().join("shared/.skill-lock.json");
+    let too_long = format!("{RECORD}{}", " ".repeat(4 * 1024 * 1024));
+    for broken in ["", "[]", "{\"skills\": 1}", too_long.as_str()] {
+        fs::write(&record, broken).unwrap();
+        let places = folders(&folder).places().await;
+        assert_eq!((places.found.len(), origins(&places)), (1, vec![]));
+        assert!(places.unread.is_empty());
+    }
+    fs::write(&record, RECORD).unwrap();
+    let places = folders(&folder).places().await;
+    assert_eq!(
+        origins(&places),
+        [("shared/skill/workers".to_owned(), "cloudflare/skills")]
+    );
 }

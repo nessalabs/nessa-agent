@@ -1,8 +1,8 @@
 use super::ports::{Asked, ChangeProblem, Done, Elsewhere, Lying, NotRead, Page, StoreProblem};
 use super::service::{adding, said, By, Definitions, New};
 use crate::domain::{
-    brought, Brought, DefinitionId, Files, Invalid, Owner, Place, Reported, SkillRef, Source,
-    Versions, Why,
+    brought, Brought, DefinitionId, Files, Invalid, Origin, Owner, Place, Reported, SkillRef,
+    Source, Versions, Why,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +27,7 @@ pub struct Usable {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
     pub place: Place,
+    pub origin: Option<Origin>,
     pub read: Result<Usable, Invalid>,
 }
 
@@ -75,7 +76,12 @@ impl Definitions {
                     Ok((brought, left_out)) => Ok(self.compared(owner, brought, left_out).await?),
                 },
             };
-            rows.push(Found { place, read });
+            let origin = places.origins.remove(&place);
+            rows.push(Found {
+                place,
+                origin,
+                read,
+            });
         }
         Ok(FoundPage {
             page: Page { rows, more },

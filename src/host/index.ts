@@ -45,7 +45,6 @@ export {
   type DragFailure,
   type GrantOpened,
   type GrantStatus,
-  type GuideRect,
   type GuideDragPicture,
   type GuideStage,
   type GuideTarget,

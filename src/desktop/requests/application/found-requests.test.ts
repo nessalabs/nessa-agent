@@ -1,4 +1,4 @@
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { sampleRequests } from "../adapters/sample-requests"
 import { foundRequests } from "./found-requests"
 import type { PortsOf } from "./ports"
@@ -24,4 +24,20 @@ it("[APITEST-009|test|service-that-answers] keeps what a chat has while one of t
   expect(await has()).toBe(false)
   ports = undefined
   expect(await has()).toBe(false)
+})
+
+it("sends nothing, and says so, when the code that checks a request did not load", async () => {
+  vi.doMock("./sendable", () => {
+    throw new Error("did not load")
+  })
+  const send = vi.fn()
+  const { ask } = foundRequests({ ...sampleRequests([]), send }, undefined)
+  const text = { method: "GET", address: "localhost:3000", headers: "", body: "" }
+  const told = await ask("a", "p", { ask: 1, about: "send", id: "r", text })
+  vi.doUnmock("./sendable")
+  expect(told).toEqual({
+    told: "not_answered",
+    refused: { why: "unanswered", mayHaveArrived: false },
+  })
+  expect(send).not.toHaveBeenCalled()
 })

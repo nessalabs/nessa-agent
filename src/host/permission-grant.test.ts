@@ -14,8 +14,7 @@ const view = {
   permission: "screen-recording",
   stage: "dragging",
   target: "hot",
-  card: { x: 1, y: 2, width: 372, height: 112 },
-  targetArea: { x: 10, y: 20, width: 400, height: 500 },
+  isPlaced: true,
 }
 
 describe("permission guide wire", () => {
@@ -23,18 +22,10 @@ describe("permission guide wire", () => {
     expect(parseGuideView(view)).toEqual(view)
   })
 
-  it("reads a view with no card or target", () => {
-    expect(parseGuideView({ ...view, card: null, targetArea: null })).toEqual({
-      ...view,
-      card: null,
-      targetArea: null,
-    })
-  })
-
-  it("refuses a view with an unknown stage, permission or broken frame", () => {
+  it("refuses a view with an unknown stage, permission or place", () => {
     expect(parseGuideView({ ...view, stage: "granting" })).toBeNull()
     expect(parseGuideView({ ...view, permission: "camera" })).toBeNull()
-    expect(parseGuideView({ ...view, card: { x: 1 } })).toBeNull()
+    expect(parseGuideView({ ...view, isPlaced: undefined })).toBeNull()
     expect(parseGuideView({ ...view, attempt: 1.5 })).toBeNull()
     expect(parseGuideView(null)).toBeNull()
   })

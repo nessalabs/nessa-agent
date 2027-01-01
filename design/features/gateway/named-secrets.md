@@ -18,6 +18,12 @@
 
 (Saurav, 2026-12-26.)
 
+> "also pressing @ should start showing those options we have under @ do like a
+> fuzzy search can you fix that these should be fast we also want to maybe add
+> listing tasks or chats there later on but for now just build that"
+
+(Saurav, 2027-01-01.)
+
 A person pastes an API key into a message because they want the agent to use it.
 Today the key itself goes to the model, into the saved chat and into every copy
 of that chat. They should be able to paste it the same way, and the agent should
@@ -32,10 +38,11 @@ the vault are how.
 |---|---|---|
 | A secret in text | Where in a text a key stands, whose it is and what to call it. O(n) in the text for each format | `src/desktop/secrets/model/find-secrets.ts` |
 | A named secret | A name, a value, whose it is, where it is kept, and the chats it was given to | `named_secrets` in `nessa-gateway-machines` |
+| The `@` word | The word starting with `@` that is being written, and which choices fit it. Knows nothing of keys, so chats or tasks can be listed by it later. O(choices × words in a label × label length) for each letter | `src/desktop/model/at-word.ts` |
 | Using one | A command with the value in its environment under that name, and the value hidden in what the command says | the `nessa-secrets` tools in `nessa-server` |
 
-A plugin, the phone or a workflow can call the same methods later. Only the first
-primitive lives in the window.
+A plugin, the phone or a workflow can call the same methods later. The
+finder and the `@` word live in the window.
 
 ## Observations and assumptions
 
@@ -81,8 +88,10 @@ primitive lives in the window.
   Required scenarios: every-change-and-use-is-on-record, nothing-happens-without-a-record
 - **NAMEDSECRET-011**: Settings lists the keys by name under Security and deletes one. A deleted key can't be used from then on.
   Required scenarios: listed-and-deleted
-- **NAMEDSECRET-013**: Typing `@vault` in the message lists the saved keys above the composer. Picking one puts its `$NAME` where `@vault` stood. A new key can be pasted there, named, and kept as in the step for a found key, and its `$NAME` takes the same place. Nothing is sent by it. Escape, or typing on, leaves `@vault` as text.
+- **NAMEDSECRET-013**: The list above the composer offers the saved keys and a new one (NAMEDSECRET-015). Picking a key puts its `$NAME` where the `@` word stood. A new key can be pasted there, named, and kept as in the step for a found key, and its `$NAME` takes the same place. Nothing is sent by it. Escape, or a space, leaves the word as text.
   Required scenarios: opens-when-typed, picked, a-new-key, never-sends, enter-picks
+- **NAMEDSECRET-015**: `@` at the start of a word in the message opens the list at once, with everything there is to pick. Each further letter narrows it without asking the gateway again: a choice fits when the letters stand in its name in order, from the start of one of its words, or in the same way in its kind ("vault"). Names that fit come first. Keys already known to the window are shown while it asks for the newest. With nothing that fits there is no list, and Enter sends the message. After Escape, writing on in the same word opens nothing, until another `@` word is begun or the text before it changes. An `@` inside a word, as in an address, opens nothing, and neither does one that came with other text, as in a paste, a saved draft or a message that was put back, until its word is written on.
+  Required scenarios: opens-on-the-sign, only-when-written, narrows-as-typed, stays-with-its-word, known-keys-at-once, nothing-fits, escape-leaves-the-word
 - **NAMEDSECRET-014**: The name of a kept key is drawn as a pill with a key: in the message being written, in the message that was sent, and where the agent writes it. The line that tells the agent how to use the key is not shown. The text itself stays `$NAME` everywhere, and a `$NAME` that is no kept key stays text.
   Required scenarios: drawn-as-a-pill, known-names-only, the-telling-line-is-not-shown
 - **NAMEDSECRET-012**: A person pastes a key into the window's composer, sets up the vault from there, and the agent uses the key it was only given the name of.
@@ -120,8 +129,9 @@ The step above the composer:
 ```mermaid
 stateDiagram-v2
     [*] --> Closed
-    Closed --> Picking: @vault is typed
-    Picking --> Closed: a name is picked, Escape, or typing on
+    Closed --> Picking: @ is typed at the start of a word
+    Picking --> Picking: the word grows or shrinks
+    Picking --> Closed: a name is picked, Escape, or a space
     Picking --> Asking: a new key
     Closed --> Asking: Send with a key in the message
     Asking --> Closed: Escape, or the message changed
@@ -130,7 +140,7 @@ stateDiagram-v2
     Unlocking --> Keeping: the vault is open
     Asking --> Keeping: Use in this chat
     Keeping --> Asking: refused, with why
-    Keeping --> Closed: every key is kept, and the message goes or the name takes the place of @vault
+    Keeping --> Closed: every key is kept, and the message goes or the name takes the place of the @ word
     Asking --> Closed: nothing in it is a key, and it goes as typed
 ```
 

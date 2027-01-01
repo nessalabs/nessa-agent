@@ -58,6 +58,7 @@ enum Write {
     Forget {
         gone: Option<mpsc::SyncSender<()>>,
     },
+    ForgetUnreadable,
     #[cfg(test)]
     Flush(mpsc::SyncSender<()>),
 }
@@ -88,6 +89,14 @@ fn write(store: &dyn BiometricStore, state: &Mutex<Kept>, turn: u64, write: Writ
             let _ = std::panic::catch_unwind(AssertUnwindSafe(|| {
                 if store.available() && (!only_if_kept || store.saved()) {
                     let _ = store.save(&passphrase);
+                }
+            }));
+            None
+        }
+        Write::ForgetUnreadable => {
+            let _ = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                if store.available() && !store.saved() {
+                    store.forget();
                 }
             }));
             None
@@ -180,6 +189,9 @@ impl KeptPassphrase {
         if self.ask(now, Write::Forget { gone: Some(gone) }, Some(false)) {
             let _ = dropped.recv();
         }
+    }
+    fn forget_unreadable(&self) {
+        self.ask(lock(&self.state), Write::ForgetUnreadable, None);
     }
     fn save(&self, passphrase: Zeroizing<String>, only_if_kept: bool) {
         self.ask(
@@ -311,6 +323,9 @@ pub fn settle_biometric(
     let Some(passphrase) = passphrase else { return };
     let accepted = reply["ok"] == true && reply["status"]["state"] == "unlocked";
     let changed = reply["ok"] == true || refusal_code(reply) == Some("vault_changed_unrecorded");
+    if matches!(operation, Operation::Unlock) && accepted && !remember {
+        store.forget_unreadable();
+    }
     let save = match operation {
         Operation::Unlock | Operation::Setup => remember && accepted,
         Operation::ChangePassphrase => changed,

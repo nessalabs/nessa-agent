@@ -17,6 +17,7 @@ export interface ChatKeys {
 
 export type NamedSecretsGateway = SecretsGateway & {
   readonly names: KeyNames
+  readonly known: () => SavedSecrets | undefined
   readonly chat: (sessionId: string) => Watched<ChatKeys>
   readonly look: (sessionId?: string) => void
 }
@@ -30,6 +31,7 @@ const unknown: ChatKeys = {}
 
 export function withKeyNames(gateway: SecretsGateway): NamedSecretsGateway {
   let names: Names = new Set()
+  let known: SavedSecrets | undefined
   let asked = 0
   let listed = false
   let heard = 0
@@ -40,6 +42,7 @@ export function withKeyNames(gateway: SecretsGateway): NamedSecretsGateway {
   const learn = (saved: SavedSecrets, at: number) => {
     if (at < heard) return
     heard = at
+    known = saved
     const now = new Set(saved.items.map(({ name }) => name))
     if (now.size === names.size && [...now].every((name) => names.has(name))) return
     names = now
@@ -115,6 +118,7 @@ export function withKeyNames(gateway: SecretsGateway): NamedSecretsGateway {
       change(() => gateway.replace(name, value, sessionId), sessionId),
     revoke: (name, sessionId) => change(() => gateway.revoke(name, sessionId), sessionId),
     forget: (name) => change(() => gateway.forget(name)),
+    known: () => known,
     names: {
       snapshot: () => names,
       subscribe: (listener) => {

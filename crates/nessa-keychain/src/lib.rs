@@ -3,6 +3,9 @@
 mod keychain;
 pub use keychain::KeychainSecret;
 
+#[cfg(any(target_os = "macos", test))]
+pub mod quiet;
+
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]

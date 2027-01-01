@@ -5,13 +5,7 @@ pub enum Probe {
     ScreenCapture,
     Accessibility,
     Microphone,
-    MessagesHelper,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Holder {
-    Nessa,
-    MessagesHelper,
+    FullDiskAccess,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -64,13 +58,6 @@ impl Permission {
         self.probe
     }
 
-    pub fn holder(self) -> Holder {
-        match self.probe {
-            Probe::ScreenCapture | Probe::Accessibility | Probe::Microphone => Holder::Nessa,
-            Probe::MessagesHelper => Holder::MessagesHelper,
-        }
-    }
-
     pub fn allowed_by(self) -> AllowedBy {
         self.allowed_by
     }
@@ -103,7 +90,7 @@ pub mod samples {
     pub const MESSAGES: Permission = Permission::new(
         "messages",
         "Privacy_AllFiles",
-        Probe::MessagesHelper,
+        Probe::FullDiskAccess,
         AllowedBy::Dragging,
         TakesEffect::Immediately,
     );
@@ -158,6 +145,7 @@ pub struct Guiding {
     pub permission: Permission,
     pub screen: Rect,
     pub settings: Option<SettingsWindow>,
+    pub has_looked: bool,
     pub hand: Hand,
 }
 
@@ -244,6 +232,12 @@ impl Guiding {
             .and_then(|window| window.screen)
             .unwrap_or(self.screen)
     }
+
+    pub(super) fn card(&self) -> Option<Rect> {
+        let settings = self.settings.map(|window| window.frame);
+        self.has_looked
+            .then(|| card_frame(settings, self.card_screen()))
+    }
 }
 
 impl GrantGuide {
@@ -305,6 +299,7 @@ impl GrantGuide {
                             permission,
                             screen,
                             settings: None,
+                            has_looked: false,
                             hand: Hand::Resting,
                         })),
                         vec![
@@ -333,6 +328,7 @@ impl GrantGuide {
                     (
                         self.to(Guide::Guiding(Guiding {
                             settings: window,
+                            has_looked: true,
                             hand,
                             ..guiding
                         })),
@@ -390,10 +386,7 @@ impl GrantGuide {
                     self.to(Guide::Granted {
                         attempt,
                         permission: guiding.permission,
-                        card: Some(card_frame(
-                            guiding.settings.map(|window| window.frame),
-                            guiding.card_screen(),
-                        )),
+                        card: guiding.card(),
                     }),
                     vec![Effect::SettleLater { attempt }],
                 ),

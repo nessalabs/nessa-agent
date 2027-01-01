@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { startPreviewServer } from "../enterprise/preview-server.ts"
+import { FIRST_PAGE_MS, startPreviewServer } from "../enterprise/preview-server.ts"
 import type { CheckContext } from "../src/index.ts"
 import { waitFor } from "../src/index.ts"
 import { screens } from "./coherence-helpers/coherence-screens.mjs"
@@ -27,7 +27,7 @@ export async function settingsWorkOverPopup(
     try {
       const page = await context.newPage()
       page.setDefaultTimeout(STEP_MS)
-      await page.goto(`${preview.url}${screen.page}`)
+      await page.goto(`${preview.url}${screen.page}`, { timeout: FIRST_PAGE_MS })
       await page.locator(screen.ready).first().waitFor()
       await screen.open(page)
       const popup = page.locator(".project-peek")

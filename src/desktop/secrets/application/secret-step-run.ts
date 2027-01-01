@@ -1,4 +1,5 @@
-import type { SecretsGateway } from "../model/named-secrets"
+import { atWordTyped } from "../../model/at-word"
+import type { NamedSecretsGateway } from "./key-names"
 import { findSecrets } from "../model/find-secrets"
 import { namesWrittenIn, withKeysNamed } from "../model/named-text"
 import {
@@ -8,13 +9,12 @@ import {
   type StepEffect,
   type StepEvent,
 } from "../model/secret-step"
-import { saysVault } from "../model/vault-word"
 
 type Send = Extract<StepEffect, { type: "send" }>
 type Keep = Extract<StepEffect, { type: "keep" }>
 
 export interface StepPorts {
-  readonly gateway: Pick<SecretsGateway, "list" | "keep" | "lend">
+  readonly gateway: Pick<NamedSecretsGateway, "known" | "list" | "keep" | "lend">
   readonly sessionId: string
   readonly unlock: () => Promise<boolean>
   readonly draftText: () => string
@@ -41,10 +41,10 @@ export class SecretStepRun {
   }
 
   readonly typed = (text: string) => {
-    const asks = this.seen !== undefined && saysVault(text) && !saysVault(this.seen)
+    if (text === this.seen) return
+    const word = this.seen === undefined ? undefined : atWordTyped(this.seen, text)
     this.seen = text
-    this.tell({ type: "draft", text })
-    if (asks) this.tell({ type: "vault", text })
+    this.tell({ type: "draft", text, word })
   }
 
   readonly leave = () => this.tell({ type: "draft", text: "" })
@@ -67,9 +67,7 @@ export class SecretStepRun {
         )
         return
       case "list":
-        void this.ports.gateway
-          .list()
-          .then((told) => this.tell({ type: "listed", attempt: effect.attempt, told }))
+        this.list(effect.attempt)
         return
       case "insert":
         if (this.ports.draftText() === effect.was) this.ports.replaceDraft(effect.text)
@@ -85,6 +83,13 @@ export class SecretStepRun {
         else void this.lend(effect.text, wanted).then((text) => this.sendAs(effect, text))
       }
     }
+  }
+
+  private list(attempt: number) {
+    const { gateway } = this.ports
+    const known = gateway.known()
+    if (known) this.tell({ type: "listed", attempt, told: { ok: true, value: known } })
+    void gateway.list().then((told) => this.tell({ type: "listed", attempt, told }))
   }
 
   private sendAs({ was }: Send, text: string) {

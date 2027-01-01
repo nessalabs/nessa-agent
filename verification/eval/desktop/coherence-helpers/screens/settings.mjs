@@ -41,8 +41,9 @@ export const screens = [
   ...[
     ["found-skills", "skill", "many", 1280],
     ["found-skills-narrow", "skill", "many", 700],
+    ["found-skills-scrolled", "skill", "many", 1280, 900],
     ["found-agents", "agent", "some", 1280],
-  ].map(([name, kind, sample, width]) => ({
+  ].map(([name, kind, sample, width, scrolled = 0]) => ({
     name: `settings-definitions-${name}`,
     page: `/settings-preview.html?view=definitions&saved=${sample}`,
     ready: ".defs-found",
@@ -50,6 +51,10 @@ export const screens = [
     open: async (page) => {
       await page.locator(`[data-more='${kind}']`).click()
       await page.locator("[data-found]").first().waitFor()
+      if (scrolled > 0)
+        await page
+          .locator(".settings-scroll")
+          .evaluate((list, top) => list.scrollTo(0, top), scrolled)
     },
     sources: DEFINITIONS,
   })),
