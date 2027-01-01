@@ -107,6 +107,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nessa-keychain = { path = "../crates/nessa-keychain" }
+nessa-messages-helper = { path = "../crates/nessa-messages-helper" }
 security-framework = "3"
 window-vibrancy = "0.6"
 # Already in the tree as window-vibrancy's own dependencies, and named here

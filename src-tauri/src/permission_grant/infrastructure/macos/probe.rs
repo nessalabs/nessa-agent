@@ -1,5 +1,5 @@
 use super::super::accessibility;
-use super::messages::MessagesHelper;
+use super::full_disk::FullDisk;
 use super::records::may_hear;
 use crate::app_link::{infrastructure::process, read_arguments, Launch, Role};
 use crate::permission_grant::application::{GrantStatus, PermissionProbe, Pointer};
@@ -30,16 +30,16 @@ impl Pointer for Mouse {
 pub(crate) struct SystemProbe {
     role: Role,
     launch: Launch,
-    messages: Option<MessagesHelper>,
+    full_disk: Option<FullDisk>,
 }
 
 impl SystemProbe {
-    pub(crate) fn new(role: Role, messages: Option<MessagesHelper>) -> Self {
+    pub(crate) fn new(role: Role, full_disk: Option<FullDisk>) -> Self {
         let arguments: Vec<String> = std::env::args().skip(1).collect();
         Self {
             role,
             launch: read_arguments(role, &arguments).unwrap_or(Launch::Plain),
-            messages,
+            full_disk,
         }
     }
 
@@ -50,7 +50,7 @@ impl SystemProbe {
     fn reads(
         &self,
         permission: Permission,
-        messages: impl FnOnce(&MessagesHelper) -> bool,
+        may_read: impl FnOnce(&FullDisk) -> bool,
     ) -> GrantStatus {
         let granted = match permission.probe() {
             Probe::ScreenCapture => unsafe { CGPreflightScreenCaptureAccess() },
@@ -58,8 +58,8 @@ impl SystemProbe {
                 return accessibility(may_use_accessibility(), || self.is_answered_for_nessa())
             }
             Probe::Microphone => may_hear(),
-            Probe::MessagesHelper => match &self.messages {
-                Some(helper) => messages(helper),
+            Probe::FullDiskAccess => match &self.full_disk {
+                Some(full_disk) => may_read(full_disk),
                 None => return GrantStatus::NotApplicable,
             },
         };
@@ -73,10 +73,10 @@ impl SystemProbe {
 
 impl PermissionProbe for SystemProbe {
     fn status(&self, permission: Permission) -> GrantStatus {
-        self.reads(permission, MessagesHelper::may_read)
+        self.reads(permission, FullDisk::may_read)
     }
 
     fn watched(&self, permission: Permission) -> GrantStatus {
-        self.reads(permission, MessagesHelper::may_read_lately)
+        self.reads(permission, FullDisk::may_read_lately)
     }
 }
