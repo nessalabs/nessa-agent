@@ -842,6 +842,7 @@ export const controlConversation = createAsyncThunk<
       switch (control.kind) {
         case "setApprovalMode":
           await extra.conversation.setApprovalMode(serverId, control.mode)
+          dispatch(accessHeld({ id }))
           break
         case "close":
           await extra.conversation.close(serverId)

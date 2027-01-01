@@ -10,10 +10,18 @@ const MODES: readonly ApprovalMode[] = ["ask", "auto", "full"]
 interface World {
   readonly runsAt: ApprovalMode
   readonly work: "rest" | "running" | "queue"
-  readonly seen: { readonly runsAt: ApprovalMode; readonly atWork: boolean }
+  readonly seen: {
+    readonly runsAt: ApprovalMode
+    readonly atWork: boolean
+    readonly unread?: true
+  }
   readonly held?: HeldAccess | undefined
   readonly asked?:
-    | { readonly pick: HeldAccess; readonly atWork: boolean; readonly answer?: "no" }
+    | {
+        readonly pick: HeldAccess
+        readonly atWork: boolean
+        readonly answer?: "yes" | "no"
+      }
     | undefined
   readonly wanted?: ApprovalMode | undefined
   readonly said: boolean
@@ -22,7 +30,7 @@ interface World {
 type Step =
   | { readonly kind: "pick" | "elsewhere"; readonly mode: ApprovalMode }
   | { readonly kind: "work"; readonly work: World["work"] }
-  | { readonly kind: "view" | "gateway" | "answered" | "due" }
+  | { readonly kind: "view" | "gateway" | "answered" | "unread" | "due" }
 
 const START: World = {
   runsAt: "ask",
@@ -42,6 +50,7 @@ function chatOf(world: World): Conversation {
     serverConversationId: "s0",
     remote,
     controlPending: world.asked !== undefined,
+    ...(world.seen.unread ? { readError: "unavailable" as const } : {}),
     ...(world.held === undefined ? {} : { accessHeld: world.held }),
   }
 }
@@ -84,14 +93,20 @@ function step(
       return world.work === "queue" && world.runsAt !== world.asked.pick.mode
         ? { ...world, asked: { ...world.asked, answer: "no" } }
         : {
-            ...fresh({ ...world, runsAt: world.asked.pick.mode }),
+            ...world,
+            runsAt: world.asked.pick.mode,
             held: undefined,
-            asked: undefined,
+            asked: { ...world.asked, answer: "yes" },
             wanted: undefined,
           }
+    case "unread":
+      return world.asked?.answer === "yes"
+        ? { ...world, asked: undefined, seen: { ...world.seen, unread: true } }
+        : undefined
     case "answered": {
       if (!world.asked?.answer) return undefined
       const now = fresh(world)
+      if (world.asked.answer === "yes") return { ...now, asked: undefined }
       const { pick, atWork } = world.asked
       const end = judge(pick, {
         failure: "approval-mode-not-applied",
@@ -121,6 +136,7 @@ const EVENTS: readonly Step[] = [
   { kind: "view" },
   { kind: "gateway" },
   { kind: "answered" },
+  { kind: "unread" },
   { kind: "due" },
 ]
 

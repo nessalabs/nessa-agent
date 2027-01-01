@@ -44,12 +44,12 @@ export async function picksAccessDuringATurn(
     await agent.queueTurn({
       steps: [asksToRun("ls build", "Build listed.", "Build unlisted."), { do: "end" }],
     })
-    await agent.queueTurn({
-      steps: [{ do: "text", chunks: ["Second done."] }, { do: "end" }],
-    })
     const beforeKept = await seen()
     await type("list the build")
     await questions.waitFor({ timeout: STEP_MS })
+    await agent.queueTurn({
+      steps: [{ do: "text", chunks: ["Second done."] }, { do: "end" }],
+    })
     const waiting = "then say so"
     await client.chat.send(await preparedMessage(conversationId, waiting))
     await waitFor(

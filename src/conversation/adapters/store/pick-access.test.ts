@@ -21,6 +21,7 @@ async function chatAtWork(refuses?: { with: Refusal }) {
     queued: true,
     asked: [] as ApprovalMode[],
     refuses,
+    unread: false,
     whenAsked: (): unknown => undefined,
   }
   const effects = scenarioEffects("echo")
@@ -29,8 +30,12 @@ async function chatAtWork(refuses?: { with: Refusal }) {
     createDependencies({
       conversation: {
         ...effects,
-        follow: (id, follower) =>
-          effects.follow(id, {
+        follow: (id, follower) => {
+          if (gateway.unread) {
+            queueMicrotask(() => follower.failed("unavailable", new Error("lost")))
+            return () => {}
+          }
+          return effects.follow(id, {
             ...follower,
             view: (view) =>
               follower.view({
@@ -49,7 +54,8 @@ async function chatAtWork(refuses?: { with: Refusal }) {
                     ]
                   : [],
               }),
-          }),
+          })
+        },
         setApprovalMode: async (_id, mode) => {
           gateway.asked.push(mode)
           gateway.whenAsked()
@@ -164,4 +170,34 @@ it("keeps a pick whose work ended, or began, before the refusal arrived", async 
   expect(began.chat().error).toBeUndefined()
   expect(began.chat().accessHeld).toEqual({ mode: "full", from: "ask" })
   expect(heldAccessDue(began.chat())).toBe(false)
+})
+
+it("forgets a kept pick once another is taken, also when the chat can't be read after it", async () => {
+  const { gateway, chat, comesToRest, pick } = await chatAtWork({ with: "turn-running" })
+  await pick("full")
+  gateway.refuses = undefined
+  gateway.whenAsked = () => (gateway.unread = true)
+  await pick("auto")
+  expect(chat().readError).toBe("unavailable")
+  gateway.unread = false
+  gateway.runsAt = "ask"
+  await comesToRest()
+  expect(chat().accessHeld).toBeUndefined()
+  expect(gateway.asked).toEqual(["full", "auto"])
+})
+
+it("says what went wrong when the mode was taken but the rest was not, or the answer was lost", async () => {
+  const taken = await chatAtWork({ with: "agent-unavailable" })
+  taken.gateway.whenAsked = () => (taken.gateway.runsAt = "full")
+  await taken.pick("full")
+  expect(taken.chat().remote?.approvalMode).toBe("full")
+  expect(taken.chat().failure).toBe("agent-unavailable")
+
+  const lost = await chatAtWork({ with: "turn-running" })
+  await lost.pick("full")
+  lost.gateway.refuses = { with: "not-connected" }
+  await lost.comesToRest()
+  await lost.store.dispatch(applyHeldAccess("c0"))
+  expect(lost.chat().accessHeld).toBeUndefined()
+  expect(lost.chat().failure).toBe("not-connected")
 })

@@ -180,7 +180,9 @@ export function ComposerTray({
     if (!open) return
     const target =
       (focusKey &&
-        tray.current?.querySelector<HTMLElement>(`[data-tray-focus="${focusKey}"]`)) ||
+        tray.current?.querySelector<HTMLElement>(
+          `[data-tray-focus="${focusKey}"]:not(:disabled)`,
+        )) ||
       tray.current?.querySelector<HTMLElement>("button:not(:disabled)")
     target?.focus()
   }, [open, shown, focusKey])

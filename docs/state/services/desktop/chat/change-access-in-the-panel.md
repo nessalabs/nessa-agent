@@ -56,6 +56,9 @@ stateDiagram-v2
 | --- | --- | --- |
 | The gateway's answer | the turn ends | the chat is read again before the refusal is judged; a pick made during work is asked for once more at rest |
 | The gateway's answer | another window changes the mode | the pick is not kept over it |
+| The gateway's answer | the connection is lost | that is said, and the pick is dropped, since its outcome is unknown |
+| The gateway's answer | the change is taken, but the waiting question can't be allowed | that is said, and the row shows the new mode |
+| A kept pick | another window changes the mode and back before the panel reads the chat | the panel cannot tell, and the pick stays |
 | A kept pick | the chat closes, or the panel starts again | the pick is gone; the row shows what the gateway says |
 | A kept pick | the connection is lost | it waits until the chat has been read again |
 | The Turn on question for Full | another change starts | Turn on rests until that is over |

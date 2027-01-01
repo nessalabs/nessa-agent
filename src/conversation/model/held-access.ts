@@ -24,10 +24,7 @@ export function refusedPick(
     readonly runsAt: ApprovalMode
   },
 ): RefusedPick {
+  if (!REFUSED_WHILE_AT_WORK.has(refusal.failure)) return "said"
   if (refusal.runsAt === pick.mode) return "settled"
-  return refusal.atWork &&
-    refusal.runsAt === pick.from &&
-    REFUSED_WHILE_AT_WORK.has(refusal.failure)
-    ? "held"
-    : "said"
+  return refusal.atWork && refusal.runsAt === pick.from ? "held" : "said"
 }
