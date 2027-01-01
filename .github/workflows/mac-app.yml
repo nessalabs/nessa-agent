@@ -17,7 +17,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: out/Nessa.app.tar.gz
-          key: mac-app-try-0a40035e5
+          key: mac-app-try-2e4c84096
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: steps.kept.outputs.cache-hit != 'true'
@@ -50,7 +50,15 @@ jobs:
         if: steps.kept.outputs.cache-hit != 'true'
         with:
           path: out/Nessa.app.tar.gz
+          key: mac-app-try-2e4c84096
+      - run: mkdir -p new && mv out/Nessa.app.tar.gz new/
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: out/Nessa.app.tar.gz
           key: mac-app-try-0a40035e5
-      - name: Open it
-        shell: bash
-        run: bash verification/mac-app/look.sh
+      - run: swiftc -O verification/mac-app/hands.swift -o hands
+      - name: Today's build alone
+        run: node verification/mac-app/try.mjs "$PWD/hands" "$PWD/seen/old" old out/Nessa.app.tar.gz
+      - name: The newest build over today's
+        if: ${{ !cancelled() }}
+        run: node verification/mac-app/try.mjs "$PWD/hands" "$PWD/seen/new" new new/Nessa.app.tar.gz out/Nessa.app.tar.gz

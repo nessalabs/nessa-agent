@@ -17,7 +17,8 @@ func now() -> Int { Int(Date().timeIntervalSince1970 * 1000) }
 
 func say(_ value: [String: Any]) {
   let data = try! JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
-  FileHandle.standardOutput.write(data + Data("\n".utf8))
+  print(String(decoding: data, as: UTF8.self))
+  fflush(stdout)
 }
 
 func onScreen() -> [Seen] {
@@ -80,9 +81,11 @@ func words(_ element: AXUIElement) -> String {
 func walk(_ element: AXUIElement, depth: Int = 0, _ visit: (AXUIElement, Int) -> Bool) -> Bool {
   if depth > 60 { return true }
   if !visit(element, depth) { return false }
-  for child in attribute(element, kAXChildrenAttribute as String) as? [AXUIElement] ?? [] {
-    if !walk(child, depth: depth + 1, visit) { return false }
+  var children = attribute(element, kAXChildrenAttribute as String) as? [AXUIElement] ?? []
+  if depth == 0, let extras = attribute(element, kAXExtrasMenuBarAttribute as String) {
+    children.append(extras as! AXUIElement)
   }
+  for child in children where !walk(child, depth: depth + 1, visit) { return false }
   return true
 }
 
@@ -95,7 +98,7 @@ func elements(of pid: pid_t) -> AXUIElement {
 func read(_ pid: pid_t) {
   _ = walk(elements(of: pid)) { element, depth in
     let text = words(element)
-    if !text.isEmpty {
+    if !text.isEmpty || depth < 3 {
       say(["depth": depth, "role": attribute(element, kAXRoleAttribute as String) as? String ?? "", "text": text])
     }
     return true
@@ -114,6 +117,42 @@ func find(_ pid: pid_t, _ role: String, _ wanted: String) -> AXUIElement? {
   return found
 }
 
+func center(of element: AXUIElement) -> CGPoint? {
+  guard let place = attribute(element, kAXPositionAttribute as String),
+    let size = attribute(element, kAXSizeAttribute as String)
+  else { return nil }
+  var origin = CGPoint.zero
+  var extent = CGSize.zero
+  AXValueGetValue(place as! AXValue, .cgPoint, &origin)
+  AXValueGetValue(size as! AXValue, .cgSize, &extent)
+  return CGPoint(x: origin.x + extent.width / 2, y: origin.y + extent.height / 2)
+}
+
+func click(_ point: CGPoint) {
+  for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?
+      .post(tap: .cghidEventTap)
+    usleep(60_000)
+  }
+}
+
+func sweep(_ pid: pid_t, by distance: Double, overMs: Double) -> Bool {
+  guard
+    let window = (attribute(elements(of: pid), kAXWindowsAttribute as String) as? [AXUIElement])?.first,
+    let place = attribute(window, kAXPositionAttribute as String)
+  else { return false }
+  var start = CGPoint.zero
+  AXValueGetValue(place as! AXValue, .cgPoint, &start)
+  let began = Date()
+  while true {
+    let part = min(1, Date().timeIntervalSince(began) * 1000 / overMs)
+    var next = CGPoint(x: start.x + distance * sin(part * .pi * 2), y: start.y)
+    AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &next)!)
+    if part == 1 { return true }
+    usleep(12_000)
+  }
+}
+
 let arguments = CommandLine.arguments
 func number(_ index: Int) -> Int {
   guard arguments.count > index, let value = Int(arguments[index]) else {
@@ -130,10 +169,13 @@ case "read": read(pid_t(number(2)))
 case "press":
   guard let target = find(pid_t(number(2)), arguments[3], arguments[4]) else { exit(1) }
   exit(AXUIElementPerformAction(target, kAXPressAction as CFString) == .success ? 0 : 1)
-case "type":
-  guard let target = find(pid_t(number(2)), arguments[3], arguments[4]) else { exit(1) }
-  exit(AXUIElementSetAttributeValue(target, kAXValueAttribute as CFString, arguments[5] as CFString) == .success ? 0 : 1)
+case "click":
+  guard let target = find(pid_t(number(2)), arguments[3], arguments[4]), let point = center(of: target)
+  else { exit(1) }
+  click(point)
+case "clickat": click(CGPoint(x: number(2), y: number(3)))
+case "sweep": exit(sweep(pid_t(number(2)), by: Double(number(3)), overMs: Double(number(4))) ? 0 : 1)
 default:
-  fputs("hands watch <ms> | trusted | read <pid> | press <pid> <role> <words> | type <pid> <role> <words> <text>\n", stderr)
+  fputs("hands watch <ms> | trusted | read <pid> | press <pid> <role> <words> | click <pid> <role> <words> | clickat <x> <y> | sweep <pid> <points> <ms>\n", stderr)
   exit(2)
 }
