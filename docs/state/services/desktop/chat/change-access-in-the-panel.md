@@ -17,6 +17,7 @@ sources:
   - src/panel/ui/composer-tray.tsx
   - src/panel/ui/app.tsx
 diagramLinks: {}
+sourceRevision: "6738ae4aebb37b7bc8da31ff989d3d88dc21aab6"
 ---
 # Change tool approval in the panel
 
