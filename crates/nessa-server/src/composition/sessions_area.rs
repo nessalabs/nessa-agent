@@ -12,6 +12,7 @@ use nessa_gateway_chat_work::{ChatWorkArea, OpensChats, ServiceChatWork};
 use nessa_gateway_definitions::DefinitionsArea;
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_project_files::{ProjectFilesArea, ServiceProjectFiles};
+use nessa_gateway_project_tools::{ProjectToolsArea, ServiceToolChoices};
 use nessa_gateway_sessions::{voice::application::VoiceCalls, *};
 use nessa_gateway_timers::{ServiceTimers, TimerDoor, TimersArea};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
@@ -61,6 +62,9 @@ pub(super) fn sessions(
             conversation.service.as_deref().cloned(),
         )),
     };
+    let project_tools = ProjectToolsArea {
+        tools: Arc::new(ServiceToolChoices(conversation.service.as_deref().cloned())),
+    };
     let timers = TimersArea {
         door: door.clone(),
         timers: Arc::new(ServiceTimers(conversation.service.as_deref().cloned())),
@@ -81,6 +85,7 @@ pub(super) fn sessions(
     };
     let routes = routes
         .join(project_files.routes())
+        .join(project_tools.routes())
         .join(timers.routes())
         .join(chat_work.routes());
     (routes, follows)

@@ -4,17 +4,36 @@ title: Choosing and suggesting the tools of a project
 kind: statechart
 status: implemented
 parent: gateway
-summary: A person chooses how each tool beside a chat shows. An agent can suggest
-  tools once for a project, and the person answers in one step.
+summary: A person chooses how each tool beside a chat shows. An agent can
+  suggest tools once for a project, and the person answers in one step.
 sources:
   - crates/nessa-conversation/src/application/service/creating/tools.rs
   - crates/nessa-conversation/src/domain/value_objects/tool_way.rs
+  - crates/nessa-gateway-project-tools/src/handlers.rs
   - design/features/gateway/project-tools.md
 sourceRevision: "f624c2414dfb2ed2ac1aad8ac6a85103dc7f1d4e"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ProjectTools.tla
   config: tla/services/gateway/ProjectTools.cfg
+modelCheck:
+  sourceRevision: "f624c2414dfb2ed2ac1aad8ac6a85103dc7f1d4e"
+  checker: tlc-1.7.4
+  date: 2027-01-01T07:44:55.760Z
+  config: tla/services/gateway/ProjectTools.cfg
+  modelDigest: 31faa95406287eac829df070638dbcf291965a9253e34a9082316da4e7102c5b
+  states: 924
+  held:
+    - TypeOK
+    - AskedOnce
+    - OneCardToAnswer
+    - NeverNamesWhatIsOff
+    - NotWhenTurnedOff
+    - AnswerIsWhole
+    - OnlyThePersonChooses
+    - CanStillAsk
+  broke: []
+  unchecked: []
 ---
 # Choosing and suggesting the tools of a project
 

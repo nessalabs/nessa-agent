@@ -1031,37 +1031,6 @@ fn initiator_may_act(
         ) => Err(uncertain),
     }
 }
-#[derive(Debug, PartialEq, Eq)]
-struct OpeningFailureReport {
-    message: &'static str,
-    phase: Option<&'static str>,
-    session: Option<&'static str>,
-}
-fn opening_failure_report(error: &StartFault) -> OpeningFailureReport {
-    match error {
-        StartFault::TookTooLong(step) => OpeningFailureReport {
-            message: "agent startup exceeded its budget",
-            phase: Some(step.as_str()),
-            session: Some(step.context().as_str()),
-        },
-        _ => OpeningFailureReport {
-            message: "conversation agent opening failed",
-            phase: None,
-            session: None,
-        },
-    }
-}
-fn report_opening_failure(id: &ConversationId, error: &StartFault) {
-    let report = opening_failure_report(error);
-    tracing::error!(
-        conversation_id = %id,
-        phase = report.phase,
-        session = report.session,
-        %error,
-        "{}",
-        report.message
-    );
-}
 pub(super) fn startup_failure(fault: &StartFault, unreleased: bool) -> ConversationStartupFailure {
     use ConversationStartupFailureCode as Code;
     let exit = match fault {
@@ -2345,10 +2314,6 @@ mod handoff_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/stop_release.rs"]
 mod stop_release_tests;
-
-#[cfg(test)]
-#[path = "../../tests/conversation/opening_diagnostics.rs"]
-mod opening_diagnostics_tests;
 
 #[cfg(test)]
 #[path = "../../tests/conversation/principals.rs"]

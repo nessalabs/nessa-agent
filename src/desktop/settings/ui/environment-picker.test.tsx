@@ -351,8 +351,9 @@ describe("the Tools page", () => {
     document.querySelector(`[data-tool="${tool}"] [data-choice-trigger]`)?.textContent
 
   it("[PROJTOOLS-008|test|simple-mode-has-none] is not there in Simple mode", async () => {
-    await open(environmentsFixture(), "chat")
+    await open(environmentsFixture(), "agents")
     const pages = [...document.querySelectorAll(".settings-nav-item")]
+    expect(pages.length).toBeGreaterThan(0)
     expect(pages.some((each) => each.textContent === "Tools")).toBe(false)
   })
 

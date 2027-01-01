@@ -1,5 +1,12 @@
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+
 mod answers;
+#[cfg(feature = "contract-tests")]
+pub mod contract_tests;
+mod conversation_service;
 mod handlers;
+#[cfg(feature = "contract-tests")]
+pub mod stand_ins;
 
 use std::sync::Arc;
 
@@ -11,6 +18,8 @@ use nessa_contract_sessions::methods::{
 use nessa_conversation::application::ConversationCaller;
 use nessa_conversation::domain::{ChannelId, ProjectTool, ToolSettings, ToolWay};
 use nessa_gateway_frame::Routes;
+
+pub use conversation_service::ServiceToolChoices;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolsFailed {

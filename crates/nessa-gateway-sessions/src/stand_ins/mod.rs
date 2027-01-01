@@ -5,7 +5,6 @@ mod decision_book;
 mod decisions;
 mod door;
 mod project_rules;
-mod project_tools;
 mod projects;
 mod reading;
 mod reply_styles;
@@ -23,7 +22,6 @@ pub use decision_book::{BookFault, Came, KeptDecisionBook, SENT_BACK};
 pub use decisions::{KeptDecisions, Paused, StandInCallDoor};
 pub use door::{Asked, StandInDoor};
 pub use project_rules::KeptProjectRules;
-pub use project_tools::{KeptTools, ToolFault};
 pub use projects::{
     offered_agent, KeptIssueOrigins, StandInProjects, OFFERED_MODEL, REPOSITORY_ID,
 };

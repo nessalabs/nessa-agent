@@ -3,18 +3,30 @@ use nessa_agent_domain::agent_execution::prompts::ViewId;
 use nessa_contract_sessions::methods::{
     ProjectToolsAnswerSuggestion, ProjectToolsGet, ProjectToolsSet, ProjectToolsSetSuggestions,
 };
-use nessa_conversation::application::{ConversationCaller, ConversationError, ConversationService};
+use nessa_conversation::application::{
+    error_code, refusal_causes, ConversationCaller, ConversationError, ConversationService,
+};
 use nessa_conversation::domain::{ChannelId, ProjectTool, ToolSettings, ToolWay};
 use nessa_product_values::Method;
 
-use super::told;
-use crate::project_tools::{ToolChoices, ToolsFailed};
+use crate::{ToolChoices, ToolsFailed};
 
-pub struct ServiceToolChoices(pub ConversationService);
+pub struct ServiceToolChoices(pub Option<ConversationService>);
+
+impl ServiceToolChoices {
+    fn service(&self) -> Result<&ConversationService, ToolsFailed> {
+        self.0.as_ref().ok_or(ToolsFailed::NotConfigured)
+    }
+}
 
 fn failed(method: &'static str) -> impl FnOnce(ConversationError) -> ToolsFailed {
     move |error| {
-        told(method, &error);
+        tracing::warn!(
+            method,
+            code = error_code(&error).as_str(),
+            causes = %refusal_causes(&error),
+            "conversation command refusal causes",
+        );
         match error {
             ConversationError::ChannelNotFound => ToolsFailed::ChannelNotFound,
             ConversationError::ViewChanged => ToolsFailed::NotAsked,
@@ -31,7 +43,7 @@ impl ToolChoices for ServiceToolChoices {
         by: ConversationCaller,
         channel: Option<ChannelId>,
     ) -> Result<ToolSettings, ToolsFailed> {
-        let read = self.0.tools(&by, channel).await;
+        let read = self.service()?.tools(&by, channel).await;
         read.map_err(failed(ProjectToolsGet::NAME))
     }
 
@@ -42,7 +54,7 @@ impl ToolChoices for ServiceToolChoices {
         tool: ProjectTool,
         way: Option<ToolWay>,
     ) -> Result<ToolSettings, ToolsFailed> {
-        let chose = self.0.set_tool_way(&by, channel, tool, way).await;
+        let chose = self.service()?.set_tool_way(&by, channel, tool, way).await;
         chose.map_err(failed(ProjectToolsSet::NAME))
     }
 
@@ -51,7 +63,7 @@ impl ToolChoices for ServiceToolChoices {
         by: ConversationCaller,
         on: bool,
     ) -> Result<ToolSettings, ToolsFailed> {
-        let kept = self.0.set_tool_suggestions(&by, on).await;
+        let kept = self.service()?.set_tool_suggestions(&by, on).await;
         kept.map_err(failed(ProjectToolsSetSuggestions::NAME))
     }
 
@@ -63,7 +75,7 @@ impl ToolChoices for ServiceToolChoices {
         added: Vec<ProjectTool>,
     ) -> Result<ToolSettings, ToolsFailed> {
         let answered = self
-            .0
+            .service()?
             .answer_tool_suggestion(&by, channel, view, added)
             .await;
         answered.map_err(failed(ProjectToolsAnswerSuggestion::NAME))

@@ -6,6 +6,7 @@ pub(super) mod create;
 pub(super) mod creation;
 pub(super) mod identity;
 pub(super) mod open;
+pub(super) mod opening_failures;
 pub(super) mod opening_resources;
 mod other_machines;
 mod owned_places;

@@ -1,0 +1,34 @@
+[package]
+name = "nessa-gateway-project-tools"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The gateway's handlers for which tools show beside a project's chats"
+
+[features]
+contract-tests = []
+
+[dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-product-values = { path = "../nessa-product-values" }
+async-trait = "0.1"
+tracing = "0.1"
+
+[dev-dependencies]
+nessa-auth-ports = { path = "../nessa-auth-ports" }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+nessa-gateway-project-tools = { path = ".", features = ["contract-tests"] }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-session-view = { path = "../nessa-session-view" }
+nessa-types = { path = "../nessa-types" }
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt", "test-util", "time"] }
+
+[lints]
+workspace = true

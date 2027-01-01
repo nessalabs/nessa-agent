@@ -801,6 +801,10 @@
       "layer": "adapters",
       "area": "sessions"
     },
+    "nessa-gateway-project-tools": {
+      "layer": "adapters",
+      "area": "sessions"
+    },
     "nessa-gateway-sessions": {
       "layer": "adapters",
       "area": "sessions"

@@ -3,7 +3,7 @@ use nessa_agent_domain::agent_execution::prompts::ViewId;
 use nessa_conversation::application::ConversationCaller;
 use nessa_conversation::domain::{ChannelId, ProjectTool, SuggestionStands, ToolWay};
 
-use crate::project_tools::{ToolChoices, ToolsFailed};
+use crate::{ToolChoices, ToolsFailed};
 
 #[async_trait]
 pub trait ProjectToolsHarness: Sync {
@@ -119,7 +119,7 @@ async fn adding_settles_the_suggestion_and_shows_its_tools(harness: &dyn Project
     assert_eq!(settled.tools, [ProjectTool::Keys]);
 
     assert_eq!(add(view, &[]).await, Err(ToolsFailed::NotAsked));
-    assert_eq!(harness.changed_by()[before..], [owner.clone()]);
+    assert_eq!(harness.changed_by()[before..], std::slice::from_ref(owner));
 }
 
 async fn not_now_settles_the_suggestion_and_changes_no_tool(harness: &dyn ProjectToolsHarness) {

@@ -9,13 +9,17 @@ use nessa_contract_sessions::shapes::{
     ProjectTools, ProjectToolsAnswerSuggestionParams, ProjectToolsGetParams, ProjectToolsSetParams,
     ProjectToolsSetSuggestionsParams,
 };
+use nessa_conversation::application::ConversationCaller;
 use nessa_conversation::domain::ChannelId;
 use nessa_gateway_frame::{Caller, Handle, Reason, Refused};
 use nessa_product_values::SharedRefusal;
 
-use super::answers::{answer, tool, way};
-use super::{ProjectToolsArea, ToolsFailed};
-use crate::door::themselves;
+use crate::answers::{answer, tool, way};
+use crate::{ProjectToolsArea, ToolsFailed};
+
+fn asked_by(caller: &Caller) -> ConversationCaller {
+    ConversationCaller::signed_in(caller.session(), caller.frame().to_owned())
+}
 
 fn invalid<E>() -> Refused<E> {
     Refused::Shared(SharedRefusal::InvalidRequest)
@@ -49,7 +53,7 @@ impl Handle<ProjectToolsGet> for ProjectToolsArea {
         caller: &Caller,
         params: ProjectToolsGetParams,
     ) -> Result<ProjectTools, Refused<ProjectToolsGetError>> {
-        let by = themselves(caller, caller.frame().to_owned());
+        let by = asked_by(caller);
         let channel = params.project_id.as_deref().map(channel).transpose()?;
         let read = self.tools.read(by, channel).await;
         read.map(answer).map_err(|failed| {
@@ -72,7 +76,7 @@ impl Handle<ProjectToolsSet> for ProjectToolsArea {
         caller: &Caller,
         params: ProjectToolsSetParams,
     ) -> Result<ProjectTools, Refused<ProjectToolsSetError>> {
-        let by = themselves(caller, caller.frame().to_owned());
+        let by = asked_by(caller);
         let channel = params.project_id.as_deref().map(channel).transpose()?;
         let chose = self
             .tools
@@ -98,7 +102,7 @@ impl Handle<ProjectToolsSetSuggestions> for ProjectToolsArea {
         caller: &Caller,
         params: ProjectToolsSetSuggestionsParams,
     ) -> Result<ProjectTools, Refused<ProjectToolsSetSuggestionsError>> {
-        let by = themselves(caller, caller.frame().to_owned());
+        let by = asked_by(caller);
         let kept = self.tools.let_suggest(by, params.on).await;
         kept.map(answer).map_err(|failed| {
             refused(
@@ -120,7 +124,7 @@ impl Handle<ProjectToolsAnswerSuggestion> for ProjectToolsArea {
         caller: &Caller,
         params: ProjectToolsAnswerSuggestionParams,
     ) -> Result<ProjectTools, Refused<ProjectToolsAnswerSuggestionError>> {
-        let by = themselves(caller, caller.frame().to_owned());
+        let by = asked_by(caller);
         let channel = channel(&params.project_id)?;
         let view = ViewId::read(&params.view_id).ok_or_else(invalid)?;
         let added = params.tools.into_iter().map(tool).collect();

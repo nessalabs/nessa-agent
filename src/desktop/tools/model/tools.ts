@@ -1,11 +1,6 @@
-import type { ProjectTool, ToolWay } from "@nessa/client/internal"
+export const toolIds = ["services", "keys", "database", "api"] as const
 
-export const toolIds = [
-  "services",
-  "keys",
-  "database",
-  "api",
-] as const satisfies readonly ProjectTool[]
+export type ProjectTool = (typeof toolIds)[number]
 
 export const toolLooks: Readonly<
   Record<ProjectTool, { readonly name: string; readonly detail: string }>
@@ -26,7 +21,7 @@ export const toolWays = [
   { id: "helps", label: "When it helps" },
   { id: "always", label: "Always" },
   { id: "off", label: "Off" },
-] as const satisfies readonly { id: ToolWay; label: string }[]
+] as const
 
 const list = new Intl.ListFormat("en-GB", { type: "conjunction" })
 

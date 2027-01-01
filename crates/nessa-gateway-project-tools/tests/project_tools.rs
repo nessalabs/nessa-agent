@@ -15,8 +15,8 @@ use nessa_conversation::application::ConversationCaller;
 use nessa_conversation::domain::{ChannelId, ProjectTool, SuggestionStands, ToolSuggestion};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_gateway_sessions::stand_ins::{KeptTools, ToolFault};
-use nessa_gateway_sessions::{NoConversations, ProjectToolsArea};
+use nessa_gateway_project_tools::stand_ins::{KeptTools, ToolFault};
+use nessa_gateway_project_tools::{ProjectToolsArea, ServiceToolChoices};
 use nessa_product_values::SharedRefusal;
 use serde_json::{json, Value};
 
@@ -288,7 +288,7 @@ async fn spec_projtools_002_a_lost_answer_says_it_may_have_happened() {
 #[tokio::test]
 async fn spec_projtools_001_a_gateway_without_chats_has_no_tools() {
     let area = ProjectToolsArea {
-        tools: Arc::new(NoConversations),
+        tools: Arc::new(ServiceToolChoices(None)),
     };
     let unavailable = || SharedRefusal::Unavailable;
     let (api, off) = (shapes::ProjectTool::Api, ToolWaySelection::Off);

@@ -83,4 +83,6 @@ and tools from plugins.
   and `crates/nessa-conversation-stores/tests/conversation/channel_store.rs`.
 - PROJTOOLS-004: `crates/nessa-gateway-services`, `crates/nessa-gateway-databases` and `crates/nessa-agent-tools`.
 - PROJTOOLS-003 and 008: tests beside `src/desktop/tools` and the composer.
-- PROJTOOLS-009: `verification/eval/desktop/stories/agent-suggests-tools.ts`.
+- The gateway's calls: `crates/nessa-gateway-project-tools/tests`.
+- PROJTOOLS-009: `agent-suggests-tools.ts` and `agent-without-services.ts` in
+  `verification/eval/desktop/stories`.

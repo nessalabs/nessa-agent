@@ -59,7 +59,11 @@ export default story(
     )
 
     await page.reload()
-    await page.locator(".issues-side").getByText(/^Channel /).first().click()
+    await page
+      .locator(".issues-side")
+      .getByText(/^Channel /)
+      .first()
+      .click()
     await button.waitFor()
     await card.getByText("Services added", { exact: true }).waitFor()
 

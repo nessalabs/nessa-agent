@@ -6262,6 +6262,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-gateway-project-tools"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-agent-domain",
+ "nessa-auth-ports",
+ "nessa-contract-sessions",
+ "nessa-conversation",
+ "nessa-conversation-stores",
+ "nessa-gateway-frame",
+ "nessa-gateway-project-tools",
+ "nessa-local-storage",
+ "nessa-product-values",
+ "nessa-session-view",
+ "nessa-types",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "nessa-gateway-readers"
 version = "0.1.0"
 dependencies = [
@@ -7394,6 +7416,7 @@ dependencies = [
  "nessa-gateway-messages",
  "nessa-gateway-people",
  "nessa-gateway-project-files",
+ "nessa-gateway-project-tools",
  "nessa-gateway-readers",
  "nessa-gateway-services",
  "nessa-gateway-sessions",

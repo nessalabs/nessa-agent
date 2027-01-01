@@ -16,9 +16,9 @@ use nessa_conversation_stores::conversation_test_support::{
     fixture_with_wiring, RecordingSettingsAudit,
 };
 use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
-use nessa_gateway_sessions::contract_tests::{project_tools_contract, ProjectToolsHarness};
-use nessa_gateway_sessions::stand_ins::KeptTools;
-use nessa_gateway_sessions::{ServiceToolChoices, ToolChoices, ToolsFailed};
+use nessa_gateway_project_tools::contract_tests::{project_tools_contract, ProjectToolsHarness};
+use nessa_gateway_project_tools::stand_ins::KeptTools;
+use nessa_gateway_project_tools::{ServiceToolChoices, ToolChoices, ToolsFailed};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 
 fn view() -> ViewId {
@@ -72,7 +72,7 @@ impl Real {
             },
         );
         Self {
-            tools: ServiceToolChoices(service.clone()),
+            tools: ServiceToolChoices(Some(service.clone())),
             service,
             kept,
             audit,

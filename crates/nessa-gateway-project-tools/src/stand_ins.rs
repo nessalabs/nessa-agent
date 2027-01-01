@@ -9,7 +9,7 @@ use nessa_conversation::domain::{
     ToolSuggestion, ToolWay, ToolWays,
 };
 
-use crate::project_tools::{ToolChoices, ToolsFailed};
+use crate::{ToolChoices, ToolsFailed};
 
 type Person = (String, String);
 type Place = (Person, String);
