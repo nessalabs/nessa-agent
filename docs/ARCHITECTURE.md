@@ -115,7 +115,7 @@ the computer (`src-tauri/src/speech/`, with the engine in `vendor/tinyasr`), and
 together ([dictation](state/services/desktop/chat/dictate-into-the-composer.md)).
 Files, a voice call and the chat's access live in the + menu
 (`ui/composer-more.tsx`). Choosing Full access raises a red shade under the
-composer once (`ui/full-access-shade.ts`), and a thin red line stays while it is on.
+composer once (`ui/full-access-shade.ts`), which then fades away.
 The menus are solid and hold
 no state beyond the page yet. The composer has no rim and does not change when
 focused, and its text area grows with what is typed up to 40% of the window. A draft that outgrows the card dissolves it into

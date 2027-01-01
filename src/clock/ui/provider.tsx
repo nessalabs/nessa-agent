@@ -161,14 +161,14 @@ export function useClock(): () => number {
   return clock.now
 }
 
-export function useNow(interval: number): number {
+export function useNow(interval: number, ticking = true): number {
   const clock = useContext(ClockContext)
   if (!clock)
     throw new Error("useNow needs a ClockProvider: the clock comes from composition")
   const store = clock.storeFor(interval)
   const subscribe = useCallback(
-    (listener: Listener) => store.subscribe(listener),
-    [store],
+    (listener: Listener) => (ticking ? store.subscribe(listener) : () => {}),
+    [store, ticking],
   )
   useSyncExternalStore(subscribe, store.getSnapshot)
   return clock.now()

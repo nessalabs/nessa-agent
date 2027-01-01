@@ -1,9 +1,10 @@
 import { KeptState, useKeptState } from "@nessa-ui/react/lib/kept-state"
-import { ToolTrace, type ToolTraceStep } from "@nessa-ui/react/tool-trace"
+import type { ToolTraceStep } from "@nessa-ui/react/tool-trace"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
 import { stepActive, type StepKind, type StepPart } from "../../model/transcript"
 import { WithChats } from "./chat-pill"
 import { useSiteIcon } from "./site-icon"
+import { TimedTrace } from "./timed-trace"
 
 const stepIcons: Record<StepKind, DesktopIconRole> = {
   read: "file",
@@ -26,7 +27,7 @@ export function ToolSteps({
     if (settled) setOpen(false)
   }
   const trace = (
-    <ToolTrace
+    <TimedTrace
       className="workspace-work"
       status={settled ? "complete" : "running"}
       open={open}
@@ -100,7 +101,7 @@ function SubagentSteps({
   const count = steps.length
   const summary = `${label}: ${count}${stepsCut ? "+" : ""} ${count === 1 && !stepsCut ? "step" : "steps"}`
   return (
-    <ToolTrace
+    <TimedTrace
       className="workspace-subagent-work"
       status={childSettled ? "complete" : "running"}
       summary={summary}
