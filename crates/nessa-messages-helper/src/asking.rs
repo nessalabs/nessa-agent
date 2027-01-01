@@ -12,17 +12,17 @@ use nessa_messages::{
 };
 use nessa_messages_apple::finished;
 
-use super::{Answer, Ask, LONGEST_SENDING, MOST_ANSWERED};
+use super::{Answer, Ask, LONGEST_SENDING, MESSAGES, MOST_ANSWERED};
 
 const MOST_TOLD: u64 = 2000;
 
-pub struct ByHelper {
+pub struct ByTheApp {
     program: PathBuf,
     home: PathBuf,
     longest: Duration,
 }
 
-impl ByHelper {
+impl ByTheApp {
     pub fn new(program: PathBuf, home: PathBuf, longest: Duration) -> Self {
         Self {
             program,
@@ -33,6 +33,7 @@ impl ByHelper {
 
     fn start(&self) -> Result<Child, String> {
         Command::new(&self.program)
+            .arg(MESSAGES)
             .env_clear()
             .env("HOME", &self.home)
             .stdin(Stdio::piped())
@@ -51,11 +52,11 @@ fn answered(mut child: Child, ask: &Ask, longest: Duration) -> Result<Answer, St
     let asked = serde_json::to_vec(ask).map_err(|error| error.to_string())?;
     let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
     let (ended, talked) = finished(child, move || talk(pipes, &asked), longest)
-        .ok_or_else(|| "the messages helper took too long".to_owned())?;
+        .ok_or_else(|| "Nessa took too long to read the messages".to_owned())?;
     let (answered, why) =
-        talked.map_err(|error| format!("the messages helper broke off: {error}"))?;
+        talked.map_err(|error| format!("Nessa broke off while reading the messages: {error}"))?;
     if !ended.success() {
-        return Err(format!("the messages helper ended with {ended}: {why}"));
+        return Err(format!("Nessa could not read the messages, {ended}: {why}"));
     }
     serde_json::from_slice(&answered).map_err(|error| error.to_string())
 }
@@ -80,12 +81,12 @@ fn talk((input, output, trouble): Pipes, asked: &[u8]) -> io::Result<(Vec<u8>, S
 
 fn odd<T>(answer: Result<Answer, String>) -> Result<T, Refused> {
     Err(Refused::Failed(match answer {
-        Ok(_) => "the messages helper answered something else".to_owned(),
+        Ok(_) => "Nessa answered something else about the messages".to_owned(),
         Err(why) => why,
     }))
 }
 
-impl Library for ByHelper {
+impl Library for ByTheApp {
     fn missing(&self) -> Result<Option<Missing>, Refused> {
         match self.ask(&Ask::Missing) {
             Ok(Answer::Missing(missing)) => missing,
@@ -124,7 +125,7 @@ impl Library for ByHelper {
     }
 }
 
-impl Sender for ByHelper {
+impl Sender for ByTheApp {
     fn send(&self, to: &str, text: &str) -> Outcome {
         let ask = Ask::Send {
             to: to.to_owned(),

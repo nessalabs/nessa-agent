@@ -3,11 +3,9 @@ use std::{
     ffi::{c_char, c_int, CString, OsStr},
     io,
     os::unix::{ffi::OsStrExt, process::parent_id},
-    path::Path,
+    path::{Path, PathBuf},
     ptr,
 };
-
-use nessa_messages_helper::may_ask;
 
 const FOR_ITSELF: &str = "NESSA_MESSAGES_FOR_ITSELF";
 
@@ -18,7 +16,7 @@ extern "C" {
     ) -> c_int;
 }
 
-pub(crate) fn asked_by_nessa() -> Result<(), String> {
+pub(crate) fn own_and_asker() -> Result<(PathBuf, PathBuf), String> {
     let own = env::current_exe()
         .and_then(|own| own.canonicalize())
         .map_err(|error| error.to_string())?;
@@ -30,11 +28,7 @@ pub(crate) fn asked_by_nessa() -> Result<(), String> {
     let asker = Path::new(OsStr::from_bytes(&path[..length]))
         .canonicalize()
         .map_err(|error| error.to_string())?;
-    if may_ask(&asker, &own) {
-        Ok(())
-    } else {
-        Err(format!("only Nessa may ask, not {}", asker.display()))
-    }
+    Ok((own, asker))
 }
 
 pub(crate) fn answer_for_itself() -> Result<(), String> {

@@ -8,8 +8,8 @@ use crate::permission_grant::application::ports::{
     Prompted, Scheduler, SettingsFailure, ShownView, SystemRecords, SystemSettings,
 };
 use nessa_permission_grant_core::{
-    samples, DragPicture, FoundWindow, Guide, GuideView, Holder, Permission, Point, Rect,
-    SettingsWindow, Stage, Target, LET_GO_AFTER_LOOKS, LOST_AFTER_MISSES, UNOPENED_AFTER_MISSES,
+    samples, DragPicture, FoundWindow, Guide, GuideView, Permission, Point, Rect, SettingsWindow,
+    Stage, Target, LET_GO_AFTER_LOOKS, LOST_AFTER_MISSES, UNOPENED_AFTER_MISSES,
 };
 
 struct FakeProbe(Mutex<GrantStatus>, AtomicUsize);
@@ -389,7 +389,7 @@ fn spec_permgrant_012_a_drag_macos_never_ends_gives_the_icon_back() {
     *world.settings.window.lock().unwrap() = Some(WINDOW);
     world.scheduler.tick();
     world.pointer.0.store(true, Ordering::SeqCst);
-    let attempt = world.session.begin_drag().unwrap().0;
+    let attempt = world.session.begin_drag().unwrap();
     let over_list = Point { x: 700.0, y: 400.0 };
     world.session.drag_moved(attempt, over_list);
     for _ in 0..LET_GO_AFTER_LOOKS * 2 {
@@ -411,12 +411,7 @@ fn spec_permgrant_012_a_drag_macos_never_ends_gives_the_icon_back() {
 struct UnfinishedDrag;
 
 impl GuideDrag for UnfinishedDrag {
-    fn start(
-        &self,
-        _: Holder,
-        _: Box<dyn DragListener>,
-        _: Option<&DragPicture>,
-    ) -> Result<(), DragFailure> {
+    fn start(&self, _: Box<dyn DragListener>, _: Option<&DragPicture>) -> Result<(), DragFailure> {
         Err(DragFailure::EarlierDragUnfinished)
     }
 }
@@ -497,7 +492,7 @@ fn spec_permgrant_010_what_counts_after_reopening_says_so_once_added() {
         assert_eq!(world.session.status(permission), GrantStatus::NotGranted);
         *world.settings.window.lock().unwrap() = Some(WINDOW);
         world.scheduler.tick();
-        let attempt = world.session.begin_drag().unwrap().0;
+        let attempt = world.session.begin_drag().unwrap();
         world
             .session
             .drag_ended(attempt, Some(Point { x: 700.0, y: 400.0 }));
@@ -692,7 +687,7 @@ fn spec_permgrant_002_each_view_handed_over_carries_a_newer_revision() {
     world.session.open(samples::ACCESSIBILITY);
     *world.settings.window.lock().unwrap() = Some(WINDOW);
     world.scheduler.tick();
-    let attempt = world.session.begin_drag().unwrap().0;
+    let attempt = world.session.begin_drag().unwrap();
     world.session.drag_ended(attempt, None);
     world.session.close();
     let shown = world.surface.0.lock().unwrap().clone();
@@ -726,7 +721,7 @@ fn spec_permgrant_003_a_settings_window_missing_for_a_moment_keeps_the_card() {
     *world.settings.window.lock().unwrap() = Some(WINDOW);
     world.scheduler.tick();
     let beside = last(&world).unwrap().card;
-    let attempt = world.session.begin_drag().unwrap().0;
+    let attempt = world.session.begin_drag().unwrap();
     world
         .session
         .drag_moved(attempt, Point { x: 700.0, y: 400.0 });
@@ -758,7 +753,7 @@ fn spec_permgrant_003_dragging_over_the_list_lights_the_target() {
     world.session.open(samples::ACCESSIBILITY);
     *world.settings.window.lock().unwrap() = Some(WINDOW);
     world.scheduler.tick();
-    let attempt = world.session.begin_drag().unwrap().0;
+    let attempt = world.session.begin_drag().unwrap();
     assert_eq!(last(&world).unwrap().target, Target::Ready);
     world
         .session
@@ -845,7 +840,6 @@ struct HeldDrag(Mutex<Option<Box<dyn DragListener>>>);
 impl GuideDrag for HeldDrag {
     fn start(
         &self,
-        _: Holder,
         listener: Box<dyn DragListener>,
         _: Option<&DragPicture>,
     ) -> Result<(), DragFailure> {
@@ -857,12 +851,7 @@ impl GuideDrag for HeldDrag {
 struct RefusedDrag;
 
 impl GuideDrag for RefusedDrag {
-    fn start(
-        &self,
-        _: Holder,
-        _: Box<dyn DragListener>,
-        _: Option<&DragPicture>,
-    ) -> Result<(), DragFailure> {
+    fn start(&self, _: Box<dyn DragListener>, _: Option<&DragPicture>) -> Result<(), DragFailure> {
         Err(DragFailure::NoAppBundle)
     }
 }

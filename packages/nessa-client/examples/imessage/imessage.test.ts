@@ -95,10 +95,10 @@ const texts = (desk: ReturnType<typeof aMac>["desk"]) => {
 describe("the iMessage page", () => {
   it("[MESSAGES-016|test|asks-for-what-is-missing] says what is missing, and shows the talks once it is there", async () => {
     const { mac, desk } = aMac()
-    mac.access = { missing: "full_disk_access", program: "/Nessa Messages.app" }
+    mac.access = { missing: "full_disk_access", program: "/Applications/Nessa.app" }
     await desk.load()
     expect(desk.state().shown).toEqual({ kind: "missing", access: mac.access })
-    expect(missingWords(mac.access)).toMatchObject({ program: "/Nessa Messages.app" })
+    expect(missingWords(mac.access)).toMatchObject({ program: "/Applications/Nessa.app" })
     expect(desk.showsNothing()).toBe(true)
     const asItWas = desk.state()
     await desk.load()

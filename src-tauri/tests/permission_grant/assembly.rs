@@ -10,7 +10,7 @@ fn spec_permgrant_013_accessibility_is_not_asked_for_where_no_entry_helps() {
 #[test]
 fn spec_permgrant_013_only_the_panel_clears_the_entry_both_apps_share() {
     let clears = |role, is_bundled, identifier| {
-        entries_it_clears(Holder::Nessa, role, is_bundled, identifier)
+        entries_it_clears(Probe::ScreenCapture, role, is_bundled, identifier)
     };
     assert_eq!(
         clears(Role::Panel, true, "so.nessa.app.panel"),
@@ -21,15 +21,18 @@ fn spec_permgrant_013_only_the_panel_clears_the_entry_both_apps_share() {
 }
 
 #[test]
-fn spec_permgrant_014_either_app_clears_the_helpers_own_entry() {
+fn spec_permgrant_014_either_app_clears_nessas_full_disk_access() {
     let clears = |role, is_bundled, identifier| {
-        entries_it_clears(Holder::MessagesHelper, role, is_bundled, identifier)
+        entries_it_clears(Probe::FullDiskAccess, role, is_bundled, identifier)
     };
     for (role, identifier) in [
         (Role::Panel, "so.nessa.app.panel"),
         (Role::Nessa, "so.nessa.app"),
     ] {
-        assert_eq!(clears(role, true, identifier), ["so.nessa.app.messages"]);
+        assert_eq!(
+            clears(role, true, identifier),
+            ["so.nessa.app", "so.nessa.app.messages"]
+        );
         assert!(clears(role, false, identifier).is_empty());
     }
 }
