@@ -52,13 +52,16 @@ export default story(
 
     const inUse = await after.get(agent)
     assert.equal(inUse.version.note, "Reads twice")
-    assert.equal(inUse.files[0].text, text)
-    const old = await after.get({ ...agent, version: 1 })
-    assert.deepEqual(old.files, files, "the first version changed")
+    const path = "AGENT.md"
+    const now = await after.readFile({ ...agent, version: 2, path })
+    assert.equal(inUse.version.version, 2)
+    assert.equal(now.text, text)
+    const old = await after.readFile({ ...agent, version: 1, path })
+    assert.equal(old.text, files[0].text, "the first version changed")
     const back = await after.convert({
       from: "nessa",
       to: "claude",
-      text: old.files[0].text,
+      text: old.text,
     })
     assert.match(back.text, /^name: "Change Reviewer"$/m)
     assert.match(back.text, /^tools: Read, Grep$/m)

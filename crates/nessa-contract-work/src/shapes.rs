@@ -4094,9 +4094,27 @@ impl DefinitionFormat {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DefinitionFile {
-    pub path: String,
-    pub text: String,
+pub struct DefinitionSkill {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionRuns {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    pub skills: Vec<DefinitionSkill>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionLook {
+    pub color: String,
+    pub picture: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4107,6 +4125,11 @@ pub struct DefinitionSummary {
     pub in_use: u64,
     pub archived: bool,
     pub changed_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<DefinitionLook>,
+    pub turns: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs: Option<DefinitionRuns>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4140,12 +4163,41 @@ pub struct DefinitionsGetParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionFileAbout {
+    pub path: String,
+    pub bytes: u64,
+    pub digest: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DefinitionsGetResult {
     pub latest: u64,
     pub in_use: u64,
     pub archived: bool,
     pub version: DefinitionVersion,
-    pub files: Vec<DefinitionFile>,
+    pub files: Vec<DefinitionFileAbout>,
+    pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs: Option<DefinitionRuns>,
+    pub body_start: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsReadFileParams {
+    pub kind: DefinitionKind,
+    pub name: String,
+    pub version: u64,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsReadFileResult {
+    pub text: String,
+    pub bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4163,14 +4215,31 @@ pub struct DefinitionsListVersionsResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionFileChange {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_start: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_end: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DefinitionsSaveParams {
     pub request_id: String,
     pub kind: DefinitionKind,
     pub name: String,
-    pub files: Vec<DefinitionFile>,
+    pub files: Vec<DefinitionFileChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     pub if_latest: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_version: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs: Option<DefinitionRuns>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4296,6 +4365,8 @@ pub enum DefinitionErrorCode {
     DefinitionsFull,
     #[serde(rename = "definition_versions_full")]
     DefinitionVersionsFull,
+    #[serde(rename = "definition_file_not_found")]
+    DefinitionFileNotFound,
 }
 impl DefinitionErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4308,6 +4379,7 @@ impl DefinitionErrorCode {
             Self::DefinitionArchived => "definition_archived",
             Self::DefinitionsFull => "definitions_full",
             Self::DefinitionVersionsFull => "definition_versions_full",
+            Self::DefinitionFileNotFound => "definition_file_not_found",
         }
     }
 }
@@ -4404,6 +4476,79 @@ pub struct DefinitionTurn {
 pub struct DefinitionsListTurnsResult {
     pub items: Vec<DefinitionTurn>,
     pub more: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsSetLookParams {
+    pub request_id: String,
+    pub kind: DefinitionKind,
+    pub name: String,
+    pub look: DefinitionLook,
+}
+pub type DefinitionSource = String;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DefinitionStanding {
+    #[serde(rename = "new")]
+    New,
+    #[serde(rename = "changed")]
+    Changed,
+    #[serde(rename = "same")]
+    Same,
+}
+impl DefinitionStanding {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::New => "new",
+            Self::Changed => "changed",
+            Self::Same => "same",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionFoundReady {
+    pub name: String,
+    pub description: String,
+    pub standing: DefinitionStanding,
+    pub latest: u64,
+    pub archived: bool,
+    pub fields: Vec<DefinitionFieldReport>,
+    pub needs: Vec<DefinitionSkill>,
+    pub left_out: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionFound {
+    pub id: String,
+    pub kind: DefinitionKind,
+    pub source: DefinitionSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready: Option<DefinitionFoundReady>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<DefinitionInvalidDetails>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsListFoundParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsListFoundResult {
+    pub items: Vec<DefinitionFound>,
+    pub more: bool,
+    pub unread: Vec<DefinitionSource>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionsAddFoundParams {
+    pub request_id: String,
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    pub if_latest: u64,
 }
 impl From<nessa_types::app_rights::PluginRight> for PluginRight {
     fn from(right: nessa_types::app_rights::PluginRight) -> Self {

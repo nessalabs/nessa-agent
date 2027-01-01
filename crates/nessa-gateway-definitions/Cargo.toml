@@ -18,6 +18,7 @@ serde_json = "1"
 tracing = "0.1"
 
 [dev-dependencies]
+nessa-definitions-folders = { path = "../nessa-definitions-folders" }
 nessa-definitions-store = { path = "../nessa-definitions-store" }
 nessa-data = { path = "../nessa-data" }
 nessa-auth-ports = { path = "../nessa-auth-ports" }

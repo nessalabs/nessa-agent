@@ -1,7 +1,7 @@
 mod vendors;
 
-pub(super) use vendors::named as tool;
-pub use vendors::Tool;
+pub(super) use vendors::{named as tool, TOOLS};
+pub use vendors::{AgentFiles, Tool};
 
 use super::agent::aside_key;
 use super::{Agent, Invalid, Name, Why, AGENT_FILE};
@@ -163,7 +163,7 @@ fn takes_model(agent: &Agent, tool: &Tool) -> bool {
     agent.agent.is_some() || agent.model.as_deref().is_some_and(tool.is_its_model)
 }
 
-fn plain_name(name: &str) -> Option<Name> {
+pub(super) fn plain_name(name: &str) -> Option<Name> {
     let mut plain = String::new();
     for letter in name.trim().chars() {
         if letter.is_ascii_alphanumeric() {

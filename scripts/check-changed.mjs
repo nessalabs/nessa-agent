@@ -96,6 +96,7 @@ const GROUPS = [
       "crates/nessa-reminders-store/",
       "crates/nessa-definitions/",
       "crates/nessa-definitions-store/",
+      "crates/nessa-definitions-folders/",
       "crates/nessa-chat-definitions/",
       "crates/nessa-gateway-follows/",
       "crates/nessa-github/",
