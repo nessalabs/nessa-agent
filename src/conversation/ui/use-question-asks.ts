@@ -22,6 +22,7 @@ import {
   wordsKept,
 } from "../adapters/store/slice"
 import { useConversationDispatch } from "../adapters/store/hooks"
+import { optionNamed } from "../model/option-letter"
 import { useSettling } from "./use-settling"
 
 type Remote = NonNullable<Conversation["remote"]>
@@ -41,10 +42,15 @@ export interface QuestionAsks {
   readonly loading?: { readonly message: string; readonly failed: boolean }
   readonly pending: boolean
   readonly ready: boolean
+  readonly skips: boolean
   readonly turn: (event: DeckEvent) => void
   readonly editWords: () => void
   readonly takesWords: (content: MessageContent) => boolean
-  readonly say: (content: MessageContent) => "taken" | "held" | "message"
+  readonly named: (content: MessageContent) => string | undefined
+  readonly say: (
+    content: MessageContent,
+    taken: () => void,
+  ) => "taken" | "held" | "message"
   readonly tryAgain: () => void
 }
 
@@ -143,6 +149,11 @@ export function useQuestionAsks(
   const takesWords = (content: MessageContent) =>
     drawn && field?.freeText === true && alone(content)
 
+  const named = (content: MessageContent) =>
+    drawn && alone(content)
+      ? optionNamed(field?.options ?? [], contentText(content))?.value
+      : undefined
+
   return {
     front,
     field,
@@ -151,17 +162,26 @@ export function useQuestionAsks(
     ...(front === undefined && waiting[0] ? { loading: waiting[0] } : {}),
     pending,
     ready,
+    skips: true,
     turn,
     editWords: () => {
       turn({ kind: "wordsBack" })
     },
     takesWords,
-    say: (content) => {
+    named,
+    say: (content, taken) => {
       const words = contentText(content).trim()
-      if (words ? !takesWords(content) : !field || !drawn || !alone(content))
+      const picked = named(content)
+      if (
+        words
+          ? picked === undefined && !takesWords(content)
+          : !field || !drawn || !alone(content)
+      )
         return "message"
       if (!ready) return "held"
-      turn(words ? { kind: "words", words } : { kind: "enter" })
+      if (words) taken()
+      if (picked !== undefined) turn({ kind: "pick", value: picked })
+      else turn(words ? { kind: "words", words } : { kind: "enter" })
       return words ? "taken" : "held"
     },
     tryAgain: () => void dispatch(refollowConversation(id)),

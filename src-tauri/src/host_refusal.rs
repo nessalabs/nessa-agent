@@ -21,6 +21,7 @@ pub enum HostRefusalReason {
     NotProvisioned,
     NotReady,
     StillStarting,
+    NotListening,
     WrongStage,
 }
 
@@ -56,6 +57,14 @@ impl SurfaceCommandError {
         })
     }
 
+    pub(crate) fn not_listening() -> Self {
+        Self::Refusal(HostRefusal {
+            reason: HostRefusalReason::NotListening,
+            bundle: None,
+            requested: None,
+        })
+    }
+
     pub(crate) fn wrong_stage(bundle: impl Into<String>, requested: impl Into<String>) -> Self {
         let bundle = bundle.into();
         let requested = requested.into();
@@ -85,7 +94,10 @@ impl From<EndpointError> for SurfaceCommandError {
     fn from(error: EndpointError) -> Self {
         match error {
             EndpointError::WrongStage { bundle, requested } => Self::wrong_stage(bundle, requested),
-            other => Self::message(other.to_string()),
+            EndpointError::Unanswered(_) | EndpointError::DestinationMismatch => {
+                Self::not_listening()
+            }
+            EndpointError::Unavailable(message) => Self::message(message),
         }
     }
 }
@@ -159,9 +171,18 @@ mod tests {
         );
         assert_eq!(
             SurfaceCommandError::from(EndpointError::DestinationMismatch),
-            SurfaceCommandError::message(
-                "The credential request does not match the verified gateway endpoint"
-            )
+            SurfaceCommandError::not_listening()
+        );
+        assert_eq!(
+            serde_json::to_value(SurfaceCommandError::from(EndpointError::Unanswered(
+                "timed out".into()
+            )))
+            .unwrap()["reason"],
+            "not-listening"
+        );
+        assert_eq!(
+            SurfaceCommandError::from(EndpointError::Unavailable("malformed".into())),
+            SurfaceCommandError::message("malformed")
         );
     }
 }

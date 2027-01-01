@@ -22,7 +22,10 @@ export function useComposer(
   declinesPendingAttachment: (conversationId: string) => boolean,
   onDraftSent: (conversationId: string) => void,
   asideSelection: ConversationSelection | undefined,
-  answersQuestion: (content: MessageContent) => "taken" | "held" | "message",
+  answersQuestion: (
+    content: MessageContent,
+    taken: () => void,
+  ) => "taken" | "held" | "message",
 ) {
   const composerRef = React.useRef<ChatComposerEditorHandle>(null)
   const setComposerRef = React.useCallback((editor: ChatComposerEditorHandle | null) => {
@@ -68,8 +71,9 @@ export function useComposer(
     const beside = chat.active.draft.filter(
       (part) => part.type !== "text" && part.type !== "pasted-text",
     )
-    const answered = answersQuestion([...content, ...beside])
-    if (answered === "taken") composerRef.current?.clear()
+    const answered = answersQuestion([...content, ...beside], () =>
+      composerRef.current?.clear(),
+    )
     if (answered !== "message") return
     const sending = chat.active.id
     const observation = { conversationId: sending }

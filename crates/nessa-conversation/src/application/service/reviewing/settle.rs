@@ -6,16 +6,29 @@ use crate::application::access_policy::{
 use crate::application::AskedOf;
 use crate::domain::Conversation;
 use nessa_agent_domain::agent_execution::executions::Initiator;
+use nessa_agent_domain::agent_execution::prompts::{AnsweredAsk, UserMessage};
 use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_session_view::view::{DecisionActor, DecisionSettings, OwnerAsk, SettleKind, Settlement};
+use nessa_product_values::message_fits;
+use nessa_session_view::view::{
+    DecisionActor, DecisionSettings, OwnerAsk, SettleKind, Settlement, MAX_ASK_CHOICES,
+    MAX_ASK_LABEL_BYTES, MAX_ASK_QUESTION_BYTES,
+};
 use tokio::sync::OwnedMutexGuard;
 
 use super::super::sending::turn_origins::TurnOrigin;
 
+const _: () = assert!(
+    AnsweredAsk::MAX_QUESTION_BYTES == MAX_ASK_QUESTION_BYTES
+        && AnsweredAsk::MAX_OPTION_BYTES == MAX_ASK_LABEL_BYTES
+        && AnsweredAsk::MAX_OPTIONS == MAX_ASK_CHOICES,
+    "a message keeps any question an agent may ask"
+);
+
 pub(in crate::application::service) struct SettlingAsk {
     ask_id: String,
     settlement: Settlement,
+    answered: Option<AnsweredAsk>,
     _asked: AskedOf,
     writes: OwnedMutexGuard<()>,
 }
@@ -50,6 +63,35 @@ pub(in crate::application::service) fn settlement_of(
         SettleKind::Decided
     };
     Some(Settlement { by, kind })
+}
+
+fn answered_by(ask: &OwnerAsk, text: &str, kind: SettleKind) -> Option<AnsweredAsk> {
+    let picked = match kind {
+        SettleKind::Decided => ask.named_choice(text),
+        SettleKind::Returned => return None,
+    };
+    AnsweredAsk::new(
+        &ask.ask_id,
+        &ask.question,
+        ask.choices.iter().map(|choice| choice.label.as_str()),
+        picked.and_then(|at| u8::try_from(at).ok()),
+    )
+    .ok()
+}
+
+pub(in crate::application::service) fn answering(
+    message: UserMessage,
+    saved: Option<&UserMessage>,
+    settling: Option<&SettlingAsk>,
+) -> UserMessage {
+    let answered = match saved {
+        Some(saved) => saved.answered(),
+        None => settling.and_then(|settling| settling.answered.as_ref()),
+    };
+    match message.clone().answering(answered.cloned()) {
+        whole if message_fits(whole.written_texts()) => whole,
+        _ => message,
+    }
 }
 
 pub(in crate::application::service) struct SettleAttempt<'a> {
@@ -172,6 +214,7 @@ impl ConversationService {
             .map(|asked| SettlingAsk {
                 ask_id: ask.ask_id.clone(),
                 settlement,
+                answered: answered_by(ask, text, settlement.kind),
                 _asked: asked,
                 writes,
             }))
@@ -353,5 +396,25 @@ impl ConversationService {
         }
         self.wake_auto_pick();
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_agent_domain::agent_execution::prompts::PromptText;
+    use nessa_product_values::{json_bytes, limits::MAX_MESSAGE_JSON_BYTES};
+
+    #[test]
+    fn spec_dset_012_a_message_keeps_the_question_only_where_both_fit() {
+        let asked = AnsweredAsk::new(&"a".repeat(32), "Which?", ["One", "Two"], None).unwrap();
+        let written = |length| UserMessage::text_only(PromptText::new("x".repeat(length)).unwrap());
+        let saved = written(1).answering(Some(asked.clone()));
+        let beside: usize = saved.written_texts().skip(1).map(json_bytes).sum();
+        let room = MAX_MESSAGE_JSON_BYTES - beside - json_bytes("");
+        let kept = answering(written(room), Some(&saved), None);
+        assert_eq!(kept.answered(), Some(&asked));
+        let full = answering(written(room + 1), Some(&saved), None);
+        assert_eq!(full, written(room + 1));
     }
 }

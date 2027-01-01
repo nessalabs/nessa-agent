@@ -526,7 +526,7 @@ describe("a transcript", () => {
     const card = host.querySelector("[data-answered-question]")
     expect(
       [...(card?.querySelectorAll("li") ?? [])].map((each) => each.textContent),
-    ).toEqual(["Saturday", "Sunday, picked"])
+    ).toEqual(["BSunday, picked"])
   })
 
   it("[WORDS-004|test|quotes-above-the-message] shows the person's words an agent passed on as quotes", async () => {

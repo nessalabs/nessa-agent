@@ -3670,6 +3670,7 @@ impl GatewayStartupEvents for DeferredPublicationEvents {
 
 struct DeferredPublicationCapture {
     ready_before_result: AtomicBool,
+    writers_released: AtomicBool,
     plan_id: Mutex<Option<String>>,
     cleanup_steps: Mutex<usize>,
     completion: Mutex<Option<LifecycleCommandResult>>,
@@ -3762,6 +3763,16 @@ impl DeferredPublicationJournal {
 }
 
 impl GatewayReconciliationJournalSession for DeferredPublicationJournal {
+    fn while_lock_yielded(
+        &self,
+        wait: &mut dyn FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.capture.writers_released.store(true, Ordering::SeqCst);
+        let result = wait();
+        self.capture.writers_released.store(false, Ordering::SeqCst);
+        result
+    }
+
     fn intent(&self, intent: &GatewayReconciliationIntent) -> Result<(), GatewayError> {
         *self.namespace.lock().map_err(|_| {
             GatewayError::Registration("deferred publication journal is unavailable".into())
@@ -3973,6 +3984,7 @@ fn a_deferred_publication_is_journaled_after_the_gateway_is_ready() {
     });
     let capture = Arc::new(DeferredPublicationCapture {
         ready_before_result: AtomicBool::new(false),
+        writers_released: AtomicBool::new(false),
         plan_id: Mutex::new(None),
         cleanup_steps: Mutex::new(0),
         completion: Mutex::new(None),
@@ -4081,6 +4093,7 @@ fn a_finished_deferred_copy_does_not_rewrite_startup() {
     });
     let capture = Arc::new(DeferredPublicationCapture {
         ready_before_result: AtomicBool::new(false),
+        writers_released: AtomicBool::new(false),
         plan_id: Mutex::new(None),
         cleanup_steps: Mutex::new(0),
         completion: Mutex::new(None),
@@ -4254,6 +4267,7 @@ fn a_rejected_stage_plan_does_not_start_the_copy_or_publish_ready() {
         Arc::new(DeferredPublicationAudit {
             capture: Arc::new(DeferredPublicationCapture {
                 ready_before_result: AtomicBool::new(false),
+                writers_released: AtomicBool::new(false),
                 plan_id: Mutex::new(None),
                 cleanup_steps: Mutex::new(0),
                 completion: Mutex::new(None),
@@ -4332,6 +4346,7 @@ fn spec_onboard_004_failed_registration_skips_the_copy() {
     let events = Arc::new(RecordingEvents::default());
     let capture = Arc::new(DeferredPublicationCapture {
         ready_before_result: AtomicBool::new(false),
+        writers_released: AtomicBool::new(false),
         plan_id: Mutex::new(None),
         cleanup_steps: Mutex::new(0),
         completion: Mutex::new(None),
@@ -4370,6 +4385,7 @@ fn surface_readiness_returns_while_the_deferred_copy_is_still_running() {
     let release_rx = Arc::new(Mutex::new(Some(release_rx)));
     let capture = Arc::new(DeferredPublicationCapture {
         ready_before_result: AtomicBool::new(false),
+        writers_released: AtomicBool::new(false),
         plan_id: Mutex::new(None),
         cleanup_steps: Mutex::new(0),
         completion: Mutex::new(None),
@@ -4498,6 +4514,7 @@ fn quit_during_deferred_publication_stops_the_ready_gateway_without_waiting_for_
     let release_rx = Arc::new(Mutex::new(Some(release_rx)));
     let capture = Arc::new(DeferredPublicationCapture {
         ready_before_result: AtomicBool::new(false),
+        writers_released: AtomicBool::new(false),
         plan_id: Mutex::new(None),
         cleanup_steps: Mutex::new(0),
         completion: Mutex::new(None),
@@ -4670,6 +4687,7 @@ fn a_publication_record_failure_after_ready_keeps_a_newer_revision() {
         Arc::new(DeferredPublicationAudit {
             capture: Arc::new(DeferredPublicationCapture {
                 ready_before_result: AtomicBool::new(false),
+                writers_released: AtomicBool::new(false),
                 plan_id: Mutex::new(None),
                 cleanup_steps: Mutex::new(0),
                 completion: Mutex::new(None),
@@ -4701,6 +4719,156 @@ fn a_publication_record_failure_after_ready_keeps_a_newer_revision() {
             .count(),
         1
     );
+}
+
+struct CleanupHost {
+    capture: Arc<DeferredPublicationCapture>,
+    cleanup: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>,
+    cleanup_error: Option<GatewayError>,
+    stopped: AtomicBool,
+}
+
+impl GatewayHost for CleanupHost {
+    fn register(
+        &self,
+        _: &Path,
+        _: &str,
+        attempt: &GatewayReconciliationAttempt,
+        progress: &dyn GatewayReconciliationProgress,
+    ) -> Result<ReconciledGateway, GatewayError> {
+        let service = "cleanup";
+        admit(attempt, progress, service);
+        let gateway = reconciled(service);
+        progress.physical_observed(
+            &LifecycleObservationSource::Intent,
+            Some(gateway.audit_identity()?),
+            true,
+        )?;
+        progress.gateway_serving(&gateway);
+        progress
+            .behind_ready(&mut || {
+                assert!(self.capture.writers_released.load(Ordering::SeqCst));
+                if let Some((started, release)) = self.cleanup.lock().expect("cleanup").take() {
+                    started.send(()).expect("cleanup started");
+                    release.recv().expect("cleanup released");
+                }
+                Ok(())
+            })
+            .expect("cleanup ran");
+        match &self.cleanup_error {
+            Some(error) => Err(error.clone()),
+            None => Ok(gateway),
+        }
+    }
+
+    fn stop_agents(
+        &self,
+        session: &GatewayStopSession,
+        journal: &dyn GatewayReconciliationJournalSession,
+        plan: &AuditDeliveryReceipt,
+    ) -> Result<LifecycleObservation, GatewayError> {
+        self.stopped.store(true, Ordering::SeqCst);
+        complete_stop(session, journal, plan, || Ok(()))
+    }
+}
+
+fn cleanup_gateway(host: Arc<CleanupHost>, events: Arc<RecordingEvents>) -> Arc<Gateway> {
+    let capture = host.capture.clone();
+    Arc::new(Gateway::bootstrap(
+        host,
+        events,
+        testing::sequential_reconciliation_ids(),
+        Arc::new(DeferredPublicationAudit {
+            capture,
+            fail_plan: false,
+            fail_completion: false,
+        }),
+        "/runtime".into(),
+        "ci".into(),
+    ))
+}
+
+#[test]
+fn spec_gwstart_005_ready_and_quit_do_not_wait_for_old_copies_to_be_removed() {
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let host = Arc::new(CleanupHost {
+        capture: Arc::new(DeferredPublicationCapture {
+            ready_before_result: AtomicBool::new(false),
+            writers_released: AtomicBool::new(false),
+            plan_id: Mutex::new(None),
+            cleanup_steps: Mutex::new(0),
+            completion: Mutex::new(None),
+            artifact_present: Mutex::new(None),
+            confirmed: AtomicBool::new(false),
+        }),
+        cleanup: Mutex::new(Some((started_tx, release_rx))),
+        cleanup_error: None,
+        stopped: AtomicBool::new(false),
+    });
+    let events = Arc::new(RecordingEvents::default());
+    let gateway = cleanup_gateway(host.clone(), events.clone());
+    let waiting = gateway.clone();
+    let (result_tx, result_rx) = mpsc::channel();
+    thread::spawn(move || {
+        let result = tauri::async_runtime::block_on(waiting.wait_ready(BundledSurface::Main));
+        let _ = result_tx.send(result);
+    });
+    started_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("cleanup started");
+    result_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("the surface waited for the cleanup")
+        .expect("the gateway is ready");
+    assert!(matches!(
+        gateway.startup().expect("startup").phase(),
+        GatewayStartupPhase::Ready
+    ));
+    gateway
+        .stop_agents(Instant::now() + Duration::from_secs(1))
+        .expect("quit waited for the cleanup");
+    assert!(host.stopped.load(Ordering::SeqCst));
+    release_tx.send(()).expect("release cleanup");
+    tauri::async_runtime::block_on(gateway.start()).expect("the same gateway is ready again");
+    let ready = events.wait_for(1);
+    assert_eq!(
+        ready
+            .iter()
+            .filter(|startup| matches!(startup.phase(), GatewayStartupPhase::Ready))
+            .count(),
+        1,
+        "the same gateway keeps its ready revision"
+    );
+}
+
+#[test]
+fn spec_gwstart_005_a_cleanup_that_cannot_be_recorded_replaces_ready() {
+    let host = Arc::new(CleanupHost {
+        capture: Arc::new(DeferredPublicationCapture {
+            ready_before_result: AtomicBool::new(false),
+            writers_released: AtomicBool::new(false),
+            plan_id: Mutex::new(None),
+            cleanup_steps: Mutex::new(0),
+            completion: Mutex::new(None),
+            artifact_present: Mutex::new(None),
+            confirmed: AtomicBool::new(false),
+        }),
+        cleanup: Mutex::new(None),
+        cleanup_error: Some(GatewayError::Registration("record lost".into())),
+        stopped: AtomicBool::new(false),
+    });
+    let events = Arc::new(RecordingEvents::default());
+    let gateway = cleanup_gateway(host, events.clone());
+    let _ = tauri::async_runtime::block_on(gateway.wait_ready(BundledSurface::Main));
+    let observed = events.wait_for(2);
+    let ready = observed
+        .iter()
+        .find(|startup| matches!(startup.phase(), GatewayStartupPhase::Ready))
+        .expect("ready was published");
+    let failed = observed.last().expect("a later state");
+    assert!(matches!(failed.phase(), GatewayStartupPhase::Failed(_)));
+    assert!(failed.revision() > ready.revision());
 }
 
 #[path = "application/host_ownership.rs"]

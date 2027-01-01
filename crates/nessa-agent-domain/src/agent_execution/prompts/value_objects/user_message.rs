@@ -1,8 +1,9 @@
 #![deny(missing_docs)]
 
 use super::{
-    AppModelContext, ArtifactAsk, ArtifactShown, CarriedHistory, MessageSender, NoteContext,
-    PersonWords, ProjectRuleContext, PromptText, TurnOffer, UploadedFileReference, ViewPress,
+    AnsweredAsk, AppModelContext, ArtifactAsk, ArtifactShown, CarriedHistory, MessageSender,
+    NoteContext, PersonWords, ProjectRuleContext, PromptText, TurnOffer, UploadedFileReference,
+    ViewPress,
 };
 use crate::{
     agent_execution::ExecutionError,
@@ -214,6 +215,7 @@ pub struct UserMessage {
     artifact_shown: Option<Box<ArtifactShown>>,
     offer: Option<Box<TurnOffer>>,
     press: Option<Box<ViewPress>>,
+    answered: Option<Box<AnsweredAsk>>,
     person_words: Box<[PersonWords]>,
 }
 impl UserMessage {
@@ -315,6 +317,7 @@ impl UserMessage {
             artifact_shown: None,
             offer: None,
             press: None,
+            answered: None,
             person_words: Box::default(),
         })
     }
@@ -335,6 +338,7 @@ impl UserMessage {
             artifact_shown: None,
             offer: None,
             press: None,
+            answered: None,
             person_words: Box::default(),
         }
     }
@@ -525,15 +529,33 @@ impl UserMessage {
     pub fn press(&self) -> Option<&ViewPress> {
         self.press.as_deref()
     }
+    /// This message, answering `answered`, or no question of an agent. Its text
+    /// is the answer.
+    #[must_use]
+    pub fn answering(self, answered: Option<AnsweredAsk>) -> Self {
+        Self {
+            answered: answered.map(Box::new),
+            ..self
+        }
+    }
+    /// The question this message answered, when it answered one.
+    pub fn answered(&self) -> Option<&AnsweredAsk> {
+        self.answered.as_deref()
+    }
     /// Every string of this message a view of its chat shows: its text, the
-    /// words its press carries, the person's words it passes on with their
-    /// turns, the passage it quotes,
+    /// words its press carries, the question it answered with its options, the
+    /// person's words it passes on with their turns, the passage it quotes,
     /// its file paths, and its uploads' names and media types.
     pub fn written_texts(&self) -> impl Iterator<Item = &str> {
         let words = self.person_words.iter();
         let uploads = self.uploads.iter();
+        let answered = self
+            .answered()
+            .into_iter()
+            .flat_map(|answered| std::iter::once(answered.question()).chain(answered.options()));
         std::iter::once(self.text_str())
             .chain(self.press().and_then(ViewPress::words))
+            .chain(answered)
             .chain(words.flat_map(|words| [words.turn().as_str(), words.text()]))
             .chain(self.artifact().and_then(ArtifactAsk::quote))
             .chain(self.files.iter().map(LinkedFile::path))

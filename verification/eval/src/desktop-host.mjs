@@ -38,6 +38,7 @@ export function gatewayHost({
   ])
   const notReady = { reason: "not-ready" }
   const stillStartingRefusal = { reason: "still-starting" }
+  const unansweredRefusal = { reason: "not-listening" }
   const notProvisioned = { reason: "not-provisioned" }
   let callbacks = 0
   const handlers = new Map()
@@ -45,6 +46,7 @@ export function gatewayHost({
   window.__fakeHostAsked = asked
   window.__fakeHostAskTimes = []
   window.__fakeHostStillStarting = 0
+  window.__fakeHostUnanswered = false
   window.__fakeHostReplays = 0
   window.__fakeHostNessaOpens = 0
   window.__fakeHostZooms = []
@@ -932,6 +934,7 @@ export function gatewayHost({
         asked[command]++
         window.__fakeHostAskTimes.push(performance.now())
         if (endpoint === null) return Promise.reject(notReady)
+        if (window.__fakeHostUnanswered) return Promise.reject(unansweredRefusal)
         if (!starting) return Promise.resolve(endpoint)
         return startedBy(performance.now() + holdMs()).then(() => endpoint)
       }
