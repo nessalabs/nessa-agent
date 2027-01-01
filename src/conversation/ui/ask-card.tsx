@@ -1,8 +1,10 @@
-import { useId, useLayoutEffect, useRef, type KeyboardEvent } from "react"
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react"
 import { Check, ChevronLeft, ChevronRight } from "lucide-react"
 import { fieldSettled, givenTo, type AskedField } from "../model/question-deck"
 import { LoadingDock } from "./question-dock"
 import type { QuestionAsks } from "./use-question-asks"
+import { letterAt, optionLetter } from "../model/option-letter"
+import "./option-letter.css"
 import "./question-dock.css"
 import "./ask-card.css"
 
@@ -11,10 +13,16 @@ const BEHIND = 2
 
 export function AskCard({
   asks,
+  named,
+  corner,
+  skippable = true,
   gatewayAvailable,
   onEnd,
 }: {
   asks: QuestionAsks
+  named?: string | undefined
+  corner?: ReactNode
+  skippable?: boolean
   gatewayAvailable: boolean
   onEnd: () => void
 }) {
@@ -39,6 +47,9 @@ export function AskCard({
       message={front.message}
       fields={front.questions}
       field={field}
+      named={named}
+      corner={corner}
+      skippable={skippable}
       onEnd={onEnd}
     />
   )
@@ -72,8 +83,14 @@ function AskedCard({
   message,
   fields,
   field,
+  named,
+  corner,
+  skippable,
   onEnd,
 }: {
+  named: string | undefined
+  corner: ReactNode
+  skippable: boolean
   asks: QuestionAsks
   message: string
   fields: readonly AskedField[]
@@ -103,8 +120,10 @@ function AskedCard({
           id={id}
           asks={asks}
           field={field}
+          named={named}
           message={several && deck.at > 0 ? field.prompt : message}
-          skip={several && field.required ? "Skip all" : "Skip"}
+          corner={corner}
+          skip={!skippable ? undefined : several && field.required ? "Skip all" : "Skip"}
           onLeave={onEnd}
         />
         {several || (goOn && (field.multiSelect || !pending)) ? (
@@ -166,15 +185,19 @@ function Face({
   id,
   asks,
   field,
+  named,
   message,
+  corner,
   skip,
   onLeave,
 }: {
+  corner: ReactNode
+  named: string | undefined
   id: string
   asks: QuestionAsks
   field: AskedField
   message: string
-  skip: string
+  skip: string | undefined
   onLeave: () => void
 }) {
   const face = useRef<HTMLDivElement>(null)
@@ -189,6 +212,14 @@ function Face({
     }
   }, [])
   const onKey = (event: KeyboardEvent, value: string) => {
+    const lettered =
+      event.metaKey || event.ctrlKey || event.altKey
+        ? -1
+        : letterAt(event.key, field.options.length)
+    if (lettered >= 0) {
+      event.preventDefault()
+      return turn({ kind: "pick", value: field.options[lettered]?.value ?? "" })
+    }
     if (event.key !== "Enter" && !(event.key === " " && event.repeat)) return
     event.preventDefault()
     if (event.key === "Enter" && !event.repeat) turn({ kind: "enter", focused: value })
@@ -204,14 +235,17 @@ function Face({
         <p id={`${id}-title`} className="question-dock-title" role="status">
           {field.prompt}
         </p>
-        <button
-          type="button"
-          className="ask-card-skip"
-          aria-disabled={!ready}
-          onClick={() => turn({ kind: "skip" })}
-        >
-          {skip}
-        </button>
+        {corner}
+        {skip ? (
+          <button
+            type="button"
+            className="ask-card-skip"
+            aria-disabled={!ready}
+            onClick={() => turn({ kind: "skip" })}
+          >
+            {skip}
+          </button>
+        ) : null}
       </div>
       {lines.map((line) => (
         <p key={line} className="question-dock-detail">
@@ -219,19 +253,21 @@ function Face({
         </p>
       ))}
       <div className="question-dock-body ask-card-options">
-        {field.options.map((option) => (
+        {field.options.map((option, index) => (
           <button
             key={option.value}
             type="button"
             className="ask-card-option"
             aria-pressed={values.includes(option.value)}
             aria-disabled={!ready}
+            data-named={named === option.value || undefined}
             onKeyDown={(event) => onKey(event, option.value)}
             onClick={(event) => {
               turn({ kind: "pick", value: option.value })
               if (event.detail > 0) onLeave()
             }}
           >
+            <kbd className="option-letter">{optionLetter(index)}</kbd>
             <span>
               <b>{option.label}</b>
               {option.description ? <small>{option.description}</small> : null}

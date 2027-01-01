@@ -64,6 +64,11 @@ export interface ComposerVoice {
   readonly start: () => void
 }
 
+export interface ComposerAsk {
+  readonly card: ReactNode
+  readonly onEnter: () => void
+}
+
 export function Composer({
   images: attached,
   quotes,
@@ -89,6 +94,7 @@ export function Composer({
   settings = true,
   profile,
   companions,
+  ask,
 }: {
   page: boolean
   onPageChange?: (page: boolean) => void
@@ -114,6 +120,7 @@ export function Composer({
   settings?: boolean
   profile?: ComposerProfile
   companions?: ReactNode
+  ask?: ComposerAsk
 }) {
   const draft = text
   const onSend = unsendable ? undefined : offeredSend
@@ -162,6 +169,7 @@ export function Composer({
   const latest = useRef({ onSend, empty, draft })
   latest.current = { onSend, empty, draft }
   const send = () => {
+    if (empty && ask) return ask.onEnter()
     if (!onSend || empty) return
     if (profile && !profile.shown && !profile.sendsUnshown) {
       profile.onAsk(() => {
@@ -262,6 +270,7 @@ export function Composer({
             event.stopPropagation()
           }}
         >
+          {ask?.card}
           <div
             className="desktop-composer-body"
             onMouseDown={(event) => {
@@ -354,7 +363,7 @@ export function Composer({
                     }}
                   />
                 ) : null}
-                {onStop ? (
+                {onStop && (!ask || empty) ? (
                   <button
                     key="stop"
                     type="button"

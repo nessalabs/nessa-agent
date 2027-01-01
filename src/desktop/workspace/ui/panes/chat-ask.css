@@ -1,0 +1,30 @@
+.chat-ask {
+  order: -1;
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.desktop-composer[data-shape="line"]:has(> .chat-ask) {
+  flex-wrap: wrap;
+  border-radius: 24px;
+}
+.desktop-composer[data-shape="rows"] > .chat-ask {
+  margin: -6px 0 8px -10px;
+}
+.chat-ask .question-dock {
+  padding: 6px 4px 8px;
+}
+.chat-ask .ask-deck-behind {
+  display: none;
+}
+.chat-ask:has(> .ask-deck-behind) {
+  margin-top: 0;
+}
+.chat-ask-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 0 8px 8px;
+}
+.chat-ask-foot:empty {
+  display: none;
+}

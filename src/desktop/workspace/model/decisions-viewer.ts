@@ -9,7 +9,7 @@ export type ViewerDraft =
       readonly fromCall?: true
       readonly noting?: true
     }
-  | { readonly picks: readonly number[] }
+  | { readonly picks: readonly number[]; readonly note?: string }
   | {
       readonly own: string
       readonly fromCall?: true
@@ -364,7 +364,8 @@ function pageChoice(page: QuestionPage, draft: ViewerDraft): QuestionChoice | un
     const option = page.field.options[index]
     return option ? [option.value] : []
   })
-  return { key: page.field.key, values }
+  const ownWords = draft.note?.trim()
+  return { key: page.field.key, values, ...(ownWords ? { ownWords } : {}) }
 }
 
 function keptDraft(page: QuestionPage, draft: ViewerDraft | undefined): ViewerDraft {
@@ -387,7 +388,9 @@ export function pickWords(decision: WaitingDecision, draft: ViewerDraft): string
   if ("none" in draft) return "Left unanswered"
   if ("own" in draft) return draft.own.trim()
   const at = "picks" in draft ? draft.picks : [draft.choice]
-  return at.flatMap((index) => decision.ask.choices[index]?.label ?? []).join(", ")
+  const labels = at.flatMap((index) => decision.ask.choices[index]?.label ?? [])
+  const note = draft.note?.trim()
+  return [...labels, ...(note ? [note] : [])].join(", ")
 }
 
 function answeredRows(

@@ -1,0 +1,281 @@
+import { useEffect, useMemo, useRef, useState } from "react"
+import {
+  AskCard,
+  deckDone,
+  deckField,
+  deckWords,
+  deskHolding,
+  emptyQuestionDesk,
+  freshDeck,
+  letterAt,
+  questionDeskListing,
+  useSettling,
+  type DeckEvent,
+  type QuestionAsks,
+  type QuestionDesk,
+} from "../../../../conversation"
+import type { ComposerAsk } from "../../../ui/composer"
+import { retryReview } from "../../adapters/store/commands"
+import {
+  useWorkspaceDispatch,
+  useWorkspaceSelector,
+  useWorkspaceStore,
+} from "../../adapters/store/hooks"
+import {
+  selectAnswerableDecisions,
+  selectComposerDraft,
+  selectSession,
+  selectTranscript,
+} from "../../adapters/store/selectors"
+import {
+  chatAskAfter,
+  chatAsks,
+  deckOf,
+  firstPlace,
+  type ChatAnswer,
+  type ChatAsk,
+} from "../../model/chat-ask"
+import { canDecline, entryOf } from "../../model/decisions-viewer"
+import { answerText, waitingDecisions } from "../../model/waiting-decisions"
+import { AutoPickLine } from "../chrome/auto-pick"
+import { AnswerStatus } from "../decisions/answer-status"
+import {
+  useDecisionAnswersIfAny,
+  type DecisionAnswers,
+} from "../decisions/decision-answers"
+import { openDecisions } from "../decisions/decisions-opening"
+import { useFolderAnswer } from "../decisions/folder-answer"
+import "./chat-ask.css"
+
+export interface ChatAskBox extends ComposerAsk {
+  readonly placeholder: string
+  readonly say: (words: string, isAlone: boolean) => "taken" | "held" | "message"
+}
+
+const quietDeck = { ...freshDeck }
+const nothing = () => {}
+
+function placeOf(desk: QuestionDesk, answers: DecisionAnswers, ask: ChatAsk) {
+  return desk.decks.get(ask.item) ?? firstPlace(answers.viewer, ask)
+}
+
+export function useChatAsk(
+  sessionId: string,
+  text: string,
+  onTextChange: (text: string) => void,
+): ChatAskBox | undefined {
+  const store = useWorkspaceStore()
+  const dispatch = useWorkspaceDispatch()
+  const answers = useDecisionAnswersIfAny()
+  const session = useWorkspaceSelector((state) => selectSession(state, sessionId))
+  const listed = useMemo(() => (session ? waitingDecisions([session]) : []), [session])
+  const loading = useWorkspaceSelector((state) =>
+    selectTranscript(state, sessionId)?.questions?.find((each) => each.loading),
+  )
+  const viewer = answers?.viewer
+  const asks = useMemo(
+    () => (viewer ? chatAsks(viewer, listed, sessionId) : []),
+    [viewer, listed, sessionId],
+  )
+  const [held, setHeld] = useState(emptyQuestionDesk)
+  const items = asks.map((each) => each.item)
+  const desk = questionDeskListing(held, items)
+  if (desk !== held) setHeld(desk)
+  const ask = asks.find((each) => each.item === desk.front)
+  const folder = useFolderAnswer((askId) => items.includes(askId))
+
+  const place = answers && ask ? placeOf(desk, answers, ask) : quietDeck
+  const shown = ask ? `${ask.item}:${place.at}` : undefined
+  useSettling(
+    shown,
+    () => setHeld((now) => ({ ...now, settled: true })),
+    () => setHeld((now) => (now.settled ? { ...now, settled: false } : now)),
+  )
+
+  const giveBack = (words: string) => {
+    const now = selectComposerDraft(store.getState(), sessionId)?.text ?? ""
+    onTextChange(now.trim() ? `${now}\n\n${words}` : words)
+  }
+  const waiting = useRef(new Map<string, readonly string[]>())
+  useEffect(() => {
+    if (!viewer) return
+    const kept = waiting.current
+    for (const each of asks)
+      kept.set(each.item, deckWords(deckOf(viewer, each, firstPlace(viewer, each))))
+    for (const [item, words] of kept) {
+      if (items.includes(item) || entryOf(viewer.going, item)) continue
+      kept.delete(item)
+      const isSent =
+        entryOf(viewer.messages, item) !== undefined ||
+        viewer.answered.some((each) => each.item === item)
+      if (!isSent && words.length > 0) giveBack(words.join("\n\n"))
+    }
+  })
+
+  if (!answers || !viewer) return undefined
+  if (!ask)
+    return loading
+      ? {
+          card: (
+            <div className="chat-ask">
+              <AskCard
+                asks={loadingAsks(loading.message, loading.loading === "failed", () => {
+                  if (loading.key)
+                    void dispatch(retryReview({ sessionId, approvalId: loading.key }))
+                })}
+                gatewayAvailable
+                onEnd={nothing}
+              />
+            </div>
+          ),
+          placeholder: "Reply…",
+          onEnter: nothing,
+          say: () => "message",
+        }
+      : undefined
+
+  const [first] = ask.parts
+  if (!first) return undefined
+  const deck = deckOf(viewer, ask, place)
+  const fields = ask.question.questions
+  const field = deckField(deck, fields)
+  const canAnswer = canDecline(viewer, listed, sessionId, ask.item)
+  const isPending =
+    entryOf(viewer.flights, sessionId) === ask.item || viewer.held?.item === ask.item
+  const isReady = canAnswer && desk.settled
+  const typed = field ? letterAt(text.trim(), field.options.length) : -1
+  const named = field?.options[typed]?.value
+  const details = () =>
+    openDecisions({
+      sessionId,
+      askId: ask.parts[place.at]?.ask.askId ?? ask.item,
+      from: "chat",
+    })
+
+  const act = (answer: ChatAnswer, words: readonly string[]) => {
+    switch (answer.kind) {
+      case "message":
+        return void answers.send(
+          first,
+          answer.text,
+          answer.choice === undefined ? {} : { choice: answer.choice },
+        )
+      case "choices":
+        return void answers.answer(first)
+      case "declined":
+        return void answers.answer(first, true).then((isSent) => {
+          if (isSent && words.length > 0) giveBack(words.join("\n\n"))
+        })
+      case "folder": {
+        const { choice } = answer
+        if (!folder.ask) return details()
+        return folder.ask({
+          askId: first.ask.askId,
+          sessionId,
+          question: first.ask.question,
+          onChosen: (note) => {
+            const chosen = answerText(first.ask, { choice, note })
+            if (chosen) void answers.send(first, chosen, { choice })
+          },
+        })
+      }
+    }
+  }
+  const turn = (event: DeckEvent) => {
+    if (event.kind === "move" ? isPending : !isReady) return
+    const next = chatAskAfter(
+      answers.read(),
+      selectAnswerableDecisions(store.getState()),
+      ask,
+      place,
+      event,
+    )
+    for (const each of next.events) answers.change(each)
+    setHeld((now) =>
+      deskHolding(now, ask.item, { ...freshDeck, at: next.at, step: next.step }),
+    )
+    if (next.displaced !== undefined) giveBack(next.displaced)
+    if (next.answer) act(next.answer, deckWords(deck))
+  }
+
+  return {
+    card: (
+      <div className="chat-ask" data-chat-ask={ask.item}>
+        <AskCard
+          asks={{
+            front: ask.question,
+            ...(field ? { field } : {}),
+            deck,
+            done: deckDone(deck, fields),
+            pending: isPending,
+            ready: isReady,
+            turn,
+            editWords: () => turn({ kind: "wordsBack" }),
+            takesWords: () => field?.freeText === true,
+            say: () => "held",
+            tryAgain: nothing,
+          }}
+          named={named}
+          skippable={first.page !== undefined}
+          corner={
+            <button
+              type="button"
+              className="ask-card-skip"
+              data-chat-ask-details=""
+              onClick={details}
+            >
+              Details
+            </button>
+          }
+          gatewayAvailable
+          onEnd={nothing}
+        />
+        <div className="chat-ask-foot">
+          <AnswerStatus decision={first} />
+          {first.page ? null : (
+            <AutoPickLine sessionId={sessionId} askId={first.ask.askId} />
+          )}
+        </div>
+        {folder.surface}
+      </div>
+    ),
+    placeholder:
+      !canAnswer || !field
+        ? "Reply…"
+        : field.options.length === 0
+          ? "Type your answer"
+          : field.freeText
+            ? "Type a letter or your own answer"
+            : "Type a letter, or a message",
+    onEnter: () => turn({ kind: "enter" }),
+    say: (words, isAlone) => {
+      const at = field ? letterAt(words.trim(), field.options.length) : -1
+      const value = field?.options[at]?.value
+      if (!canAnswer || !field || !isAlone || (value === undefined && !field.freeText))
+        return "message"
+      if (!isReady) return "held"
+      onTextChange("")
+      turn(value === undefined ? { kind: "words", words } : { kind: "pick", value })
+      return "taken"
+    },
+  }
+}
+
+function loadingAsks(
+  message: string,
+  isFailed: boolean,
+  tryAgain: () => void,
+): QuestionAsks {
+  return {
+    loading: { message, failed: isFailed },
+    deck: freshDeck,
+    done: false,
+    pending: false,
+    ready: false,
+    turn: nothing,
+    editWords: nothing,
+    takesWords: () => false,
+    say: () => "message",
+    tryAgain,
+  }
+}

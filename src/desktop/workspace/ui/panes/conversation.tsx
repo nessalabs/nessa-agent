@@ -41,6 +41,7 @@ import { Transcript } from "../transcript/transcript"
 import { useSecretStep } from "../../../secrets"
 import { useComposerVoice, VoiceDock } from "../../../voice"
 import { useComposerDictation } from "../../../dictation"
+import { useChatAsk } from "./chat-ask"
 import { useComposerAccess } from "./composer-access"
 import { useComposerBase } from "./composer-base"
 import { ComposerCompanions } from "./composer-companions"
@@ -212,6 +213,7 @@ export const Conversation = memo(function Conversation({
           onHeadingVisible={onHeadingVisible}
           jumpSlot={jumpSlot}
           own={given.own}
+          asksOnBox={isTaking}
           footRoom={cornerHigh}
         />
         <div ref={keptClear} className="workspace-dock" data-split-keeps="foot">
@@ -297,18 +299,22 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
   const modelNote = modelPickerNote(modelChoice, modelControl, modelBusy, models)
   const sendHeld = useSendWaits(sessionId)
   const unsendable = useUnsendable(draft, quotes.quotes, sessionId, images.images)
+  const ask = useChatAsk(sessionId, draft?.text ?? "", onTextChange)
   const secrets = useSecretStep({
     sessionId,
     draft,
     attached: [...images.images, ...quotes.quotes],
     onSend: sendHeld
       ? undefined
-      : (going) =>
+      : (going) => {
+          const isAlone = images.images.length + quotes.quotes.length === 0
+          if (ask && ask.say(going?.text ?? "", isAlone) !== "message") return
           send({
             draft: going,
             imageIds: images.images.map((image) => image.id),
             quoteIds: quotes.quotes.map((quote) => quote.id),
-          }),
+          })
+        },
   })
   const profile = useComposerProfile(sessionId)
   return (
@@ -335,7 +341,8 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         images={images}
         quotes={quotes}
         companions={<ComposerCompanions sessionId={sessionId} />}
-        placeholder={nothingSaid ? "Ask something…" : "Reply…"}
+        {...(ask ? { ask } : {})}
+        placeholder={ask?.placeholder ?? (nothingSaid ? "Ask something…" : "Reply…")}
       />
     </>
   )
