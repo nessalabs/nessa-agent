@@ -8992,7 +8992,7 @@
     "MessagesNotSentWhy": {
       "type": "string",
       "enum": ["not_on_this_computer", "waits_for_their_yes", "not_allowed", "failed"],
-      "description": "What stood in the way. not_on_this_computer: Nessa does not run on a Mac of one person. waits_for_their_yes: macOS asked whether Nessa Messages may use Messages, and nobody answered in time. not_allowed: they said no. failed: anything else."
+      "description": "What stood in the way. not_on_this_computer: Nessa does not run on a Mac of one person. waits_for_their_yes: macOS asked whether Nessa may use Messages, and nobody answered in time. not_allowed: they said no. failed: anything else."
     },
     "MessagesNotSentDetails": {
       "type": "object",

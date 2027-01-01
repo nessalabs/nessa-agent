@@ -20,7 +20,7 @@ export type SendingNow = { readonly kind: "sending" } | SendingEnded
 const said: Record<NotSentWhy, string> = {
   changed: "Not sent. The message changed.",
   elsewhere: "Not sent. Texts only go out from your Mac.",
-  waiting: "Not sent yet. Allow Nessa Messages, then Send.",
+  waiting: "Not sent yet. Allow Nessa to use Messages, then Send.",
   refused: "Not sent. Allow Automation in System Settings.",
   failed: "Not sent. Messages couldn’t send it. Try again.",
 }

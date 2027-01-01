@@ -5,6 +5,7 @@ mod found;
 mod header;
 mod identity;
 mod look;
+mod origin;
 mod says;
 mod skill;
 
@@ -22,6 +23,7 @@ pub use header::{body_at, Invalid, Why};
 pub use identity::{DefinitionId, Exact, Kind, Name, Owner, MAX_NAME_BYTES};
 pub use look::Look;
 pub use nessa_definitions_core::{Refusal, Versions, MAX_VERSIONS};
+pub use origin::{Origin, MAX_ORIGIN_BYTES};
 pub use says::{saying, Says};
 pub use skill::{Skill, SKILL_FILE};
 

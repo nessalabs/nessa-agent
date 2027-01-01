@@ -1239,7 +1239,7 @@ jobs:
       - name: Check the desktop app compiles in release profile
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: cargo check -p nessa-app --release --all-targets
-      - name: The messages helper on a Mac
+      - name: The messages reader on a Mac
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: cargo clippy -p nessa-messages-helper --all-targets -- -D warnings && cargo test -p nessa-messages-helper
 

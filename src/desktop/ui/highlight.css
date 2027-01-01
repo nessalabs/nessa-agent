@@ -1,0 +1,5 @@
+.fuzzy-hit {
+  background: none;
+  color: var(--foreground);
+  font-weight: 650;
+}

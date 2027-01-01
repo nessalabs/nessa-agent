@@ -100,7 +100,7 @@ describe("GuideCard", () => {
     expect(steps).toEqual(["Nessa", "drag painted"])
   })
 
-  it("[PERMGRANT-014|test|the-helper-is-named] carries the app the permission is for", () => {
+  it("[PERMGRANT-014|test|full-disk-access-is-for-nessa] asks for Nessa itself, for the messages too", () => {
     act(() =>
       root.render(
         <GuideCard
@@ -112,8 +112,8 @@ describe("GuideCard", () => {
         />,
       ),
     )
-    expect(badgeOf(host).textContent).toBe("Nessa Messages")
-    expect(host.textContent).toContain("Drag Nessa Messages into the list above")
+    expect(badgeOf(host).textContent).toBe("Nessa")
+    expect(host.textContent).toContain("Drag Nessa into the list above")
   })
 
   it("empties the holder while dragging and settles the pill when it comes back", () => {

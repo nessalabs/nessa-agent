@@ -1,14 +1,19 @@
 #![allow(clippy::disallowed_types)]
 
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use nessa_messages_helper::{executable_of, is_nessas_server, run_if_asked, MAY_READ};
+
 use super::records::finish;
 
-const MAY_READ: &str = "--may-read";
+pub(crate) fn run_if_asked_for_messages() -> Option<ExitCode> {
+    run_if_asked(is_nessas_server)
+}
+
 const ASK_AGAIN_AFTER: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
@@ -17,15 +22,15 @@ struct Seen {
     asking: AtomicBool,
 }
 
-pub(crate) struct MessagesHelper {
+pub(crate) struct FullDisk {
     program: PathBuf,
     seen: Arc<Seen>,
 }
 
-impl MessagesHelper {
-    pub(crate) fn new(bundle: PathBuf) -> Self {
+impl FullDisk {
+    pub(crate) fn new(nessa: &Path) -> Self {
         Self {
-            program: bundle.join("Contents/MacOS/Nessa Messages"),
+            program: executable_of(nessa),
             seen: Arc::default(),
         }
     }
@@ -49,7 +54,7 @@ impl MessagesHelper {
     }
 }
 
-fn ask(program: &PathBuf) -> bool {
+fn ask(program: &Path) -> bool {
     let home = std::env::var_os("HOME").unwrap_or_default();
     Command::new(program)
         .arg(MAY_READ)

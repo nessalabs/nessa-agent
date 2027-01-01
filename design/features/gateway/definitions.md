@@ -161,6 +161,8 @@ chats: they start with nothing saved and are not counted.
   Required scenarios: only-agents-and-skills-of-the-folders-are-found, a-skill-is-read-with-its-text-files, what-is-too-much-is-read-no-further-and-refused, a-linked-skill-is-found-once-and-leads-nowhere-else, a-folder-that-cannot-be-read-is-told, what-lies-too-deep-or-is-named-too-long-is-told, the-folders-are-the-ones-the-agent-programs-use, the-id-of-a-found-one-reads-back, what-is-found-becomes-what-nessa-keeps, what-lies-there-is-listed-in-pages-with-how-it-stands, what-was-found-comes-in-pages-that-fit
 - **DEFS-022**: Adding a found one saves what lies there at that moment. A new one is in use at once, a changed one becomes the next version and is not used yet, also when an older version already has its text. The record of the change names where it came from. Without the skills it names, an agent is not added.
   Required scenarios: what-is-on-the-computer-is-added-and-used, a-long-skill-and-its-agent-come-in-from-the-computer, what-was-changed-there-becomes-the-next-version, a-repeat-is-answered-also-when-the-file-is-gone, what-cannot-be-used-is-not-added
+- **DEFS-025**: A found skill comes with where it was installed from when its installer wrote that down for exactly that folder: the record `skills` keeps in `.agents/.skill-lock.json`, or under `XDG_STATE_HOME`. Sign-in data in an address is left out, and a folder on this computer is not an origin. A copy made in an agent's own folder (`installMode: copy`) comes without one, because the record doesn't say which folder that is. Nothing is read from a name. A missing or broken record leaves the origin out and hides no skill.
+  Required scenarios: a-skill-is-told-with-where-its-installer-got-it, without-a-readable-record-every-skill-is-still-found, an-origin-is-told-plainly-and-without-sign-in, where-a-skill-was-installed-from-comes-with-it, the-record-is-the-one-the-installer-writes
 
 ## When something fails
 
@@ -173,6 +175,7 @@ chats: they start with nothing saved and are not counted.
 | Nessa stops in the middle of a turn, or a row can't be written | That turn is missing from the numbers. A failed write is logged |
 | A chat was being made and Nessa stopped before it was there | The same request chooses its versions again, and those are the chat's |
 | A folder of Claude or Codex can't be read | Its name is in `unread`; the other folders are listed |
+| The record of installed skills is missing, too large or can't be read | The skills are listed without an origin; a broken record is logged |
 | A found file is gone or changed when it is added | Gone: `definition_not_found`. Changed: what is there now is added |
 | A save begins from a version that is not there | `definition_version_not_found`, nothing is saved |
 | Two pages save at once | The second did not know the newest version: `definition_changed` |

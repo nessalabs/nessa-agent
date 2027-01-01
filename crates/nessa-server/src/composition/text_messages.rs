@@ -11,7 +11,7 @@ use nessa_gateway::product::{ChatAccess, ProductRouteState};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_messages::{CardDoor, KeptTexts, MessagesArea, Sending, ServiceCards};
 use nessa_messages::{NothingKept, Orders};
-use nessa_messages_helper::{helper_of_the_app, reached_from, Reached};
+use nessa_messages_helper::{reached_from, Reached};
 use nessa_messages_store::SentMessages;
 use nessa_session_view::domain::ConversationId;
 
@@ -53,11 +53,10 @@ pub(super) fn of_the_person(
 }
 
 fn reached() -> Reached {
-    let elsewhere = std::env::var_os("NESSA_MESSAGES_HOME").map(PathBuf::from);
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let path = |name| std::env::var_os(name).map(PathBuf::from);
+    let app = path("NESSA_MAC_APP").filter(|_| cfg!(target_os = "macos"));
     let server = std::env::current_exe().ok();
-    let helper = server.as_deref().and_then(helper_of_the_app);
-    reached_from(elsewhere, home, server, helper)
+    reached_from(path("NESSA_MESSAGES_HOME"), path("HOME"), server, app)
 }
 
 fn orders(sent: Option<Arc<SentMessages>>) -> Arc<dyn Orders> {

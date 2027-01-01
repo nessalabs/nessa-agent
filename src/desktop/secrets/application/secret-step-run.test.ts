@@ -1,5 +1,7 @@
 import { expect, it, vi } from "vitest"
 import type { SavedSecrets, SecretsGateway } from "../model/named-secrets"
+import { sampleSecretsGateway } from "../adapters/sample-secrets"
+import { withKeyNames } from "./key-names"
 import { SecretStepRun } from "./secret-step-run"
 
 const KEY = `sk-proj-${"aB3dE6gH9jK2mN5pQ8".repeat(2)}`
@@ -16,9 +18,10 @@ function chat(draft: string, change: Partial<SecretsGateway> = {}) {
     lend: vi.fn(async () => ({ ok: true as const, value: saved })),
     ...change,
   }
+  const named = withKeyNames({ ...sampleSecretsGateway(), ...gateway })
   const unlock = vi.fn(async () => true)
   const run = new SecretStepRun({
-    gateway,
+    gateway: named,
     sessionId: "s1",
     unlock,
     draftText: () => now.draft,
@@ -30,7 +33,7 @@ function chat(draft: string, change: Partial<SecretsGateway> = {}) {
       now.draft = ""
     },
   })
-  return { now, gateway, unlock, run }
+  return { now, gateway, named, unlock, run }
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve))
 
@@ -123,15 +126,60 @@ it("[NAMEDSECRET-013|test|opens-when-typed] opens once for each time it is typed
   type("an old @vault")
   expect(run.snapshot().at).toBe("closed")
   type("use ")
+  type("use @")
   type("use @vault")
   expect(run.snapshot().at).toBe("picking")
   await settled()
   run.tell({ type: "back" })
   type("use @vault and")
   expect(run.snapshot().at).toBe("closed")
-  type("use")
+  type("use ")
+  type("use @")
   type("use @vault")
   await settled()
   run.tell({ type: "picked", name: "GROQ_API_KEY" })
   expect(now).toEqual({ draft: "use $GROQ_API_KEY ", sent: [] })
+})
+
+it("[NAMEDSECRET-015|test|known-keys-at-once] shows what the window knows while it asks again", async () => {
+  const two = {
+    items: ["GROQ_API_KEY", "NEW_KEY"].map((name) => ({
+      name,
+      lastFour: "abcd",
+      keptIn: "vault" as const,
+    })),
+    vaultLocked: false,
+  }
+  const { now, gateway, named, run } = chat("", {
+    lend: async () => ({ ok: true, value: two }),
+  })
+  const type = (text: string) => {
+    now.draft = text
+    run.typed(text)
+  }
+  const shown = () => {
+    const step = run.snapshot()
+    return step.at === "picking" ? step.saved?.map(({ name }) => name) : step.at
+  }
+  type("")
+  type("@")
+  expect(shown()).toBeUndefined()
+  await settled()
+  expect(shown()).toEqual(["GROQ_API_KEY"])
+  type("@g")
+  type("@gr")
+  expect(gateway.list).toHaveBeenCalledTimes(1)
+  type("")
+  await named.lend("NEW_KEY", "elsewhere")
+  type("@")
+  expect(shown()).toEqual(["GROQ_API_KEY", "NEW_KEY"])
+  run.tell({ type: "picked", name: "GROQ_API_KEY" })
+  expect(now).toEqual({ draft: "$GROQ_API_KEY ", sent: [] })
+})
+
+it("[NAMEDSECRET-015|test|only-when-written] stays shut for a message that was put back", () => {
+  const { gateway, run } = chat("")
+  for (const text of ["", "ask @groq", "", "ask @groq"]) run.typed(text)
+  expect(run.snapshot().at).toBe("closed")
+  expect(gateway.list).not.toHaveBeenCalled()
 })
