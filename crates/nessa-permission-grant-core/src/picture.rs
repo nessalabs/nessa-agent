@@ -2,10 +2,10 @@ use super::placement::Point;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DragPicture {
-    pub png: Vec<u8>,
-    pub width: f64,
-    pub height: f64,
-    pub grab: Point,
+    png: Vec<u8>,
+    width: f64,
+    height: f64,
+    grab: Point,
 }
 
 impl DragPicture {
@@ -26,5 +26,21 @@ impl DragPicture {
             height,
             grab,
         })
+    }
+
+    pub fn png(&self) -> &[u8] {
+        &self.png
+    }
+
+    pub fn width(&self) -> f64 {
+        self.width
+    }
+
+    pub fn height(&self) -> f64 {
+        self.height
+    }
+
+    pub fn grab(&self) -> Point {
+        self.grab
     }
 }

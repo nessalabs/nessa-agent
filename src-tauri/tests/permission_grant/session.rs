@@ -9,7 +9,7 @@ use crate::permission_grant::application::ports::{
 };
 use nessa_permission_grant_core::{
     samples, DragPicture, Guide, GuideView, Holder, Permission, Point, Rect, SettingsWindow, Stage,
-    Target, LET_GO_AFTER_LOOKS, LOOKS_A_BEAT, LOST_AFTER_MISSES, UNOPENED_AFTER_MISSES,
+    Target, LET_GO_AFTER_LOOKS, LOST_AFTER_MISSES, UNOPENED_AFTER_MISSES,
 };
 
 struct FakeProbe(Mutex<GrantStatus>, AtomicUsize);
@@ -125,11 +125,16 @@ struct Repeating {
 
 #[derive(Default)]
 struct ManualScheduler {
+    frames: Mutex<Vec<Task>>,
     repeating: Mutex<Vec<Repeating>>,
     later: Mutex<Vec<Once>>,
 }
 
 impl Scheduler for ManualScheduler {
+    fn each_frame(&self, task: Task) {
+        self.frames.lock().unwrap().push(task);
+    }
+
     fn every(&self, period: Duration, task: Task) {
         self.repeating.lock().unwrap().push(Repeating {
             period,
@@ -144,6 +149,13 @@ impl Scheduler for ManualScheduler {
 }
 
 impl ManualScheduler {
+    fn frame(&self) -> usize {
+        let mut tasks = std::mem::take(&mut *self.frames.lock().unwrap());
+        tasks.retain_mut(|task| task());
+        self.frames.lock().unwrap().extend(tasks);
+        self.frames.lock().unwrap().len()
+    }
+
     fn tick(&self) {
         let mut tasks = std::mem::take(&mut *self.repeating.lock().unwrap());
         tasks.retain_mut(|each| {
@@ -553,21 +565,6 @@ fn spec_permgrant_015_the_card_comes_in_once_where_it_belongs() {
 }
 
 #[test]
-fn spec_permgrant_015_a_window_that_stays_away_is_searched_for_on_the_slow_beat() {
-    let world = world(GrantStatus::NotGranted);
-    world.session.open(samples::ACCESSIBILITY);
-    *world.settings.window.lock().unwrap() = Some(WINDOW);
-    world.scheduler.tick();
-    *world.settings.window.lock().unwrap() = None;
-    world.scheduler.tick();
-    let searches = world.settings.searches.load(Ordering::SeqCst);
-    for _ in 0..LOOKS_A_BEAT * 5 {
-        world.scheduler.tick();
-    }
-    assert_eq!(world.settings.searches.load(Ordering::SeqCst), searches + 5);
-}
-
-#[test]
 fn spec_permgrant_015_the_card_stays_put_while_settings_is_opened_again() {
     let world = world(GrantStatus::NotGranted);
     world.session.open(samples::ACCESSIBILITY);
@@ -625,7 +622,7 @@ fn spec_permgrant_015_the_windows_are_made_before_the_entry_is_cleared() {
 }
 
 #[test]
-fn spec_permgrant_015_a_moving_window_is_followed_at_every_look_without_a_new_search() {
+fn spec_permgrant_015_a_moving_window_is_followed_at_every_frame_without_a_new_search() {
     let world = world(GrantStatus::NotGranted);
     world.session.open(samples::ACCESSIBILITY);
     *world.settings.window.lock().unwrap() = Some(WINDOW);
@@ -634,21 +631,35 @@ fn spec_permgrant_015_a_moving_window_is_followed_at_every_look_without_a_new_se
         world.settings.searches.load(Ordering::SeqCst),
         world.probe.1.load(Ordering::SeqCst),
     );
-    for step in 1..LOOKS_A_BEAT {
+    for step in 1..20 {
         let before = last(&world).unwrap().card.unwrap();
         let mut moved = WINDOW;
         moved.frame.x += f64::from(step);
         *world.settings.window.lock().unwrap() = Some(moved);
-        world.scheduler.tick();
+        assert_eq!(world.scheduler.frame(), 1);
         assert_eq!(last(&world).unwrap().card.unwrap().x, before.x + 1.0);
     }
     assert_eq!(world.settings.searches.load(Ordering::SeqCst), searches);
     assert_eq!(world.probe.1.load(Ordering::SeqCst), asked);
+    world.session.close();
+    assert_eq!(world.scheduler.frame(), 0);
+}
+
+#[test]
+fn spec_permgrant_015_the_search_moves_the_card_only_when_no_frame_did() {
+    let world = world(GrantStatus::NotGranted);
+    world.session.open(samples::ACCESSIBILITY);
+    *world.settings.window.lock().unwrap() = Some(WINDOW);
     world.scheduler.tick();
-    assert_eq!(world.settings.searches.load(Ordering::SeqCst), searches + 1);
-    assert_eq!(world.probe.1.load(Ordering::SeqCst), asked);
+    world.scheduler.frame();
+    let beside = last(&world).unwrap().card.unwrap();
+    let mut moved = WINDOW;
+    moved.frame.x += 40.0;
+    *world.settings.window.lock().unwrap() = Some(moved);
     world.scheduler.tick();
-    assert_eq!(world.probe.1.load(Ordering::SeqCst), asked + 1);
+    assert_eq!(last(&world).unwrap().card, Some(beside));
+    world.scheduler.tick();
+    assert_eq!(last(&world).unwrap().card.unwrap().x, beside.x + 40.0);
 }
 
 #[test]
@@ -696,14 +707,14 @@ fn spec_permgrant_003_a_settings_window_missing_for_a_moment_keeps_the_card() {
         .session
         .drag_moved(attempt, Point { x: 700.0, y: 400.0 });
     *world.settings.window.lock().unwrap() = None;
-    for _ in 0..LOOKS_A_BEAT {
+    for _ in 0..LOST_AFTER_MISSES - 1 {
         world.scheduler.tick();
     }
     let held = last(&world).unwrap();
     assert_eq!(held.card, beside);
     assert_eq!(held.target, Target::Hot);
     *world.settings.window.lock().unwrap() = Some(WINDOW);
-    for _ in 0..LOOKS_A_BEAT {
+    for _ in 0..LOST_AFTER_MISSES - 1 {
         world.scheduler.tick();
     }
     *world.settings.window.lock().unwrap() = None;
@@ -741,7 +752,7 @@ fn spec_permgrant_004_a_grant_seen_by_the_probe_settles_and_hides() {
     *world.probe.0.lock().unwrap() = GrantStatus::Granted;
     world.scheduler.tick();
     assert_eq!(last(&world).unwrap().stage, Stage::Granted);
-    for _ in 0..LOOKS_A_BEAT * 2 {
+    for _ in 0..8 {
         world.scheduler.tick();
     }
     assert_eq!(world.scheduler.running(), 0);

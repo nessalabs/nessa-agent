@@ -72,8 +72,8 @@ fn spec_permgrant_003_the_page_hands_over_its_drag_picture() {
     }))
     .unwrap();
     let picture = wire.picture().unwrap();
-    assert_eq!(picture.png[..4], [0x89, b'P', b'N', b'G']);
-    assert_eq!(picture.grab, Point { x: 20.0, y: 22.0 });
+    assert_eq!(picture.png()[..4], [0x89, b'P', b'N', b'G']);
+    assert_eq!(picture.grab(), Point { x: 20.0, y: 22.0 });
     let broken: WireDragPicture = serde_json::from_value(serde_json::json!({
         "png": "not base64!",
         "width": 118.0,

@@ -176,15 +176,21 @@ shows once System Settings' window is there, at its place beside it. Only when
 none shows within `UNOPENED_AFTER_MISSES` looks (about 3 s) does it show without
 one.
 
-The watch looks every `WATCH_EVERY` (16 ms) where the System Settings window is
-and re-places the card beside it, so the card follows a window the person moves.
-Such a look asks macOS for that one window. Every `LOOKS_A_BEAT` looks (about
-0.2 s), once when that window goes, and at every look while System Settings is
-opening, it searches all windows again (the largest
-window of its owner's process on the main layer) and reads the displays; the
-access is asked apart from that, every `ASK_EVERY` (200 ms), because macOS can
-take 10 ms to answer and the card would wait for it. A new place only moves the windows: the
-pages are told a view only when something they draw changed.
+Two things keep the card beside System Settings, because finding a window is
+slow and following it has to keep time with the screen:
+
+- The watch searches every `WATCH_EVERY` (50 ms) for the largest window of System
+  Settings on the main layer, and reads the displays. It says which window to
+  follow, and when none is there.
+- At every refresh of the screen (`each_frame`, a display link on macOS) the
+  host reads where that one window is and moves the card beside it. The card
+  takes the same steps as the window, one refresh later. When no refresh came
+  since the last search (the display sleeps or was unplugged), the watch moves
+  the card itself.
+
+The access is asked apart from both, every `ASK_EVERY` (200 ms), because macOS
+can take 10 ms to answer and the card would wait for it. A new place only moves
+the windows: the pages are told a view only when something they draw changed.
 
 A window missing for fewer
 than `LOST_AFTER_MISSES` asks of the same attempt (about 0.4 s, as when Stage
@@ -195,9 +201,9 @@ window less its 220-point sidebar and 52-point toolbar, inset by 10 points. It
 exists only while dragging and only while the window is located; with Settings
 closed or minimised the card sits at the bottom centre of the screen and
 nothing is highlighted. The card is placed on the display that holds most of
-the located Settings window, read again on every slow beat, so moving Settings to
-another display brings the card with it. A look that does not ask macOS for its
-displays, or cannot, keeps the display already known; with Settings never located the card
+the located Settings window, read again at every search, so moving Settings to
+another display brings the card with it. A search that cannot read the
+displays keeps the display already known; with Settings never located the card
 uses the screen Nessa opened on.
 
 ## What counts as granted

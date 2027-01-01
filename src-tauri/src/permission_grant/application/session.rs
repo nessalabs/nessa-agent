@@ -1,16 +1,17 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::Duration;
 
 use crate::permission_grant::application::ports::{
-    DragFailure, DragListener, GrantStatus, GuideDrag, GuideSurface, Opened, PermissionProbe,
-    Pointer, Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
+    DragFailure, DragListener, FoundWindow, GrantStatus, GuideDrag, GuideSurface, Opened,
+    PermissionProbe, Pointer, Prompted, Scheduler, ShownView, SystemRecords, SystemSettings,
 };
 use nessa_permission_grant_core::{
     view, AllowedBy, Attempt, DragPicture, Effect, Event, GrantGuide, Guide, Guiding, Hand, Holder,
     Permission, Point, SettingsWindow, TakesEffect, Watch,
 };
 
-pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(16);
+pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(50);
 pub(crate) const ASK_EVERY: Duration = Duration::from_millis(200);
 pub(crate) const SETTLE_AFTER: Duration = Duration::from_millis(1100);
 
@@ -19,6 +20,36 @@ enum Reopening {
     No,
     Closing,
     Opening,
+}
+
+#[derive(Default)]
+pub(crate) struct Followed {
+    window: Mutex<Option<FoundWindow>>,
+    had_a_frame: AtomicBool,
+}
+
+impl Followed {
+    fn set(&self, window: Option<FoundWindow>) {
+        *self.lock() = window;
+    }
+
+    fn get(&self) -> Option<FoundWindow> {
+        *self.lock()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<FoundWindow>> {
+        self.window
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn note_frame(&self) {
+        self.had_a_frame.store(true, Ordering::Relaxed);
+    }
+
+    fn had_a_frame(&self) -> bool {
+        self.had_a_frame.swap(false, Ordering::Relaxed)
+    }
 }
 
 struct Shown {
@@ -272,7 +303,7 @@ impl GrantSession {
         });
     }
 
-    pub(crate) fn tick(&self, attempt: Attempt, watch: &mut Watch) -> bool {
+    pub(crate) fn tick(&self, attempt: Attempt, watch: &mut Watch, followed: &Followed) -> bool {
         let Some(Guiding {
             permission, hand, ..
         }) = self.guiding(attempt)
@@ -283,7 +314,6 @@ impl GrantSession {
         if reopening != Reopening::No {
             watch.await_settings();
         }
-        let is_beat = watch.begins_beat();
         let is_dragging = matches!(hand, Hand::Dragging { .. });
         if watch.is_let_go(is_dragging && !self.pointer.is_pressed()) {
             tracing::info!(
@@ -293,14 +323,40 @@ impl GrantSession {
             );
             self.dispatch(Event::LetGo { attempt });
         }
-        let window = self.settings_window(watch, is_beat);
-        if watch.reports(window.is_none()) {
-            self.dispatch(Event::SettingsSeen { attempt, window });
+        let found = self.settings.window();
+        followed.set(found);
+        if watch.reports(found.is_none()) {
+            if found.is_none() {
+                self.dispatch(Event::SettingsSeen {
+                    attempt,
+                    window: None,
+                });
+            }
             if reopening == Reopening::Opening {
                 self.lock().reopening = Reopening::No;
             }
         }
+        if !followed.had_a_frame() {
+            self.move_beside(attempt, followed);
+        }
         true
+    }
+
+    pub(crate) fn follow(&self, attempt: Attempt, followed: &Followed) -> bool {
+        followed.note_frame();
+        self.move_beside(attempt, followed);
+        self.guiding(attempt).is_some()
+    }
+
+    fn move_beside(&self, attempt: Attempt, followed: &Followed) {
+        let Some(found) = followed.get() else { return };
+        if let Some(frame) = self.settings.frame(found.id) {
+            let window = Some(SettingsWindow {
+                frame,
+                ..found.window
+            });
+            self.dispatch(Event::SettingsSeen { attempt, window });
+        }
     }
 
     pub(crate) fn ask(&self, attempt: Attempt) -> bool {
@@ -327,22 +383,6 @@ impl GrantSession {
         let granted = status == GrantStatus::Granted;
         self.dispatch(Event::Probed { attempt, granted });
         true
-    }
-
-    fn settings_window(&self, watch: &mut Watch, is_beat: bool) -> Option<SettingsWindow> {
-        let followed = watch.followed().filter(|_| !is_beat);
-        if let Some(frame) = followed.and_then(|id| self.settings.frame(id)) {
-            return Some(SettingsWindow {
-                frame,
-                screen: None,
-            });
-        }
-        if !watch.searches(is_beat) {
-            return None;
-        }
-        let found = self.settings.window();
-        watch.follow(found.map(|found| found.id));
-        found.map(|found| found.window)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Shown> {
@@ -393,13 +433,20 @@ impl GrantSession {
             Effect::Watch { attempt } => {
                 let me = self.me.clone();
                 let mut watch = Watch::default();
+                let followed = Arc::new(Followed::default());
+                let follower = followed.clone();
                 self.scheduler.every(
                     WATCH_EVERY,
                     Box::new(move || {
                         me.upgrade()
-                            .is_some_and(|session| session.tick(attempt, &mut watch))
+                            .is_some_and(|session| session.tick(attempt, &mut watch, &followed))
                     }),
                 );
+                let me = self.me.clone();
+                self.scheduler.each_frame(Box::new(move || {
+                    me.upgrade()
+                        .is_some_and(|session| session.follow(attempt, &follower))
+                }));
                 let me = self.me.clone();
                 self.scheduler.every(
                     ASK_EVERY,

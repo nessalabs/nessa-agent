@@ -16,7 +16,7 @@ pub use linux::LinuxProviderLogin as PlatformProviderLogin;
 pub use macos::MacosProviderLogin as PlatformProviderLogin;
 #[cfg(target_os = "macos")]
 pub(crate) use macos::{
-    app_window, app_windows, on_main, person_types_here, primary_height, window_number,
+    app_window, app_windows, each_frame, on_main, person_types_here, primary_height, window_number,
     InstallCopyError, InstallCopyReport, InstallSource, ListedWindow, APP_INSTALL_DESTINATION,
 };
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
