@@ -93,8 +93,8 @@ export function mismatch(
     if (inner !== undefined) return inner
   }
   const type = typeOf(value)
-  if (node.type !== undefined && !node.type.includes(type as never))
-    return `${at}: expected ${node.type.join(" or ")}, got ${type}`
+  const types = node.type === undefined ? [type] : [node.type].flat()
+  if (!types.includes(type)) return `${at}: expected ${types.join(" or ")}, got ${type}`
   if (node.const !== undefined && canonical(value) !== canonical(node.const))
     return `${at}: expected ${JSON.stringify(node.const)}`
   if (

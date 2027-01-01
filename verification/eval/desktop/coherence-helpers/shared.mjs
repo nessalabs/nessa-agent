@@ -638,6 +638,14 @@ async function servicesBig(page) {
   await page.waitForTimeout(400)
 }
 
+async function servicesFound(page) {
+  await advancedMode(page)
+  await chatWithCompanions(page)
+  await page.locator('[data-companion="/services"]').click()
+  await page.locator("[data-found]").first().waitFor()
+  await page.waitForTimeout(400)
+}
+
 async function servicesLog(page) {
   await servicesBig(page)
   await page.locator('[data-service="Shop"] .service-open').click()
@@ -865,6 +873,7 @@ const requestsScreens = [
 
 const servicesScreens = [
   appChats("services", "few&beside=services", servicesBig),
+  appChats("services-found", "few&beside=servers", servicesFound),
   appChats("services-log", "few&beside=services", servicesLog),
   {
     ...appChats("services-narrow", "few&beside=services", servicesLog),
@@ -884,6 +893,7 @@ const servicesScreens = [
     "src/desktop/workspace/ui/transcript/work-card.",
     "src/desktop/workspace/ui/transcript/run-app.",
     "src/desktop/workspace/ui/chat-views/chat-services.",
+    "src/desktop/workspace/ui/panes/use-services-beside.",
     "src/desktop/workspace/adapters/in-memory/sample-app-project.ts",
   ],
 }))

@@ -7,6 +7,8 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
 import { companionNamed, type CompanionRef } from "../../model/companion"
 import { quotableEnd } from "../../../../conversation"
+import { useOwnFolderHere } from "../use-keys-here"
+import { useToolWay } from "../use-tools-here"
 import type { ViewFrame } from "./view-frame"
 
 export function ChatServices({
@@ -26,6 +28,8 @@ export function ChatServices({
     (state) =>
       companionNamed(selectTranscript(state, sessionId)?.companions, companion)?.at,
   )
+  const isOn = useToolWay(sessionId, "services") !== "off"
+  const isHere = useOwnFolderHere(sessionId)
   const [isFull, setIsFull] = useState(false)
   return (
     <FocusView
@@ -55,6 +59,7 @@ export function ChatServices({
         source={here}
         sessionId={sessionId}
         at={at}
+        looks={isOn && isHere}
         onQuote={(log) => {
           const refusal = dispatch(
             addComposerQuote({ sessionId, quote: quotableEnd(log), comment: "" }),

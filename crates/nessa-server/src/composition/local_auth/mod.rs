@@ -159,6 +159,7 @@ use nessa_conversation_stores::infrastructure::{
 };
 use nessa_gateway_cloud::nessa_cloud::publish::Approvers;
 use nessa_gateway_cloud::ConnectedCloud;
+use nessa_gateway_services::BesideChats;
 #[cfg(all(test, unix))]
 use nessa_product_values::shapes::ApprovalMode as WireApprovalMode;
 #[cfg(unix)]
@@ -2832,7 +2833,7 @@ async fn conversations(
             permission_rules: Some(permission_memory.clone()),
             companion_views,
             lent_tools: lent_tools_names,
-            chat_services: project_tools.beside_chats(),
+            chat_services: BesideChats::of(project_tools.services.as_ref()),
             before_open,
             reply_styles: Some(channel_file.clone()),
             tools: Some(channel_file.clone()),

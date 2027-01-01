@@ -8,7 +8,9 @@ import { sampleDatabases } from "../../../databases/adapters/sample-databases"
 import { DatabasesProvider } from "../../../databases/ui/databases-context"
 import { sampleRequests } from "../../../requests/adapters/sample-requests"
 import { RequestsProvider } from "../../../requests/ui/requests-context"
-import { sampleServices } from "../../../services/testing"
+import type { ServicesSource } from "../../../services/application/ports"
+import type { FoundServers } from "../../../services/model/found-server"
+import { sampleFoundServers, sampleServices } from "../../../services/testing"
 import { ServicesContext } from "../../../services/ui/services-context"
 import { sampleTools } from "../../../tools/adapters/sample-tools"
 import type { ToolsSource } from "../../../tools/application/ports"
@@ -19,8 +21,9 @@ import {
   loadWorkspace,
   openSession,
 } from "../../adapters/store/commands"
+import type { Companion } from "../../model/companion"
 import { emptyTranscript, type TranscriptLease } from "../../model/transcript"
-import { fakeSource, settle, testStore } from "../../testing"
+import { fakeSource, settle, summary, testStore } from "../../testing"
 import { ComposerCompanions } from "./composer-companions"
 
 let root: Root
@@ -41,10 +44,30 @@ afterEach(async () => {
 
 const tools = (source: ToolsSource) => toolChoices(source, () => () => {})
 
+type Has = "database" | "requests" | "server" | "found" | "nothing"
+
+const sampleHas = (has: Has) =>
+  sampleServices(
+    has === "server" ? undefined : [],
+    undefined,
+    has === "found" ? { a: sampleFoundServers } : undefined,
+  )
+
+interface Beside {
+  lease?: TranscriptLease
+  services?: ServicesSource
+  companions?: readonly Companion[]
+  ways?: ToolsSource
+}
+
 async function shown(
-  has: "database" | "requests" | "server" | "nothing",
-  lease?: TranscriptLease,
-  ways: ToolsSource = sampleTools(),
+  has: Has,
+  {
+    lease,
+    services = sampleHas(has),
+    companions = [],
+    ways = sampleTools(),
+  }: Beside = {},
 ) {
   const source = fakeSource()
   const store = testStore(source)
@@ -54,13 +77,21 @@ async function shown(
   await store.dispatch(openSession({ sessionId: "a" }))
   source.emit({
     kind: "transcript",
-    transcript: { ...emptyTranscript("a"), revision: 100, ...(lease ? { lease } : {}) },
+    transcript: {
+      ...emptyTranscript("a"),
+      companions,
+      revision: 100,
+      ...(lease ? { lease } : {}),
+    },
   })
   await settle()
   const databases = sampleDatabases(has === "database" ? undefined : [])
   const requests = sampleRequests(has === "requests" ? undefined : [])
-  const asks = [vi.spyOn(databases, "ask"), vi.spyOn(requests, "find")]
-  const services = has === "server" ? sampleServices() : undefined
+  const asks = [
+    vi.spyOn(databases, "ask"),
+    vi.spyOn(requests, "find"),
+    vi.spyOn(services, "find"),
+  ]
   await act(async () => {
     root.render(
       <Provider store={store}>
@@ -77,13 +108,13 @@ async function shown(
     )
     await settle()
   })
-  return () => asks.some((ask) => ask.mock.calls.length > 0)
+  return { source, hasAsked: () => asks.some((ask) => ask.mock.calls.length > 0) }
 }
 
 const button = () => place.querySelector("[data-companion]")
 
-const simpleHasNone = async (has: "database" | "requests" | "server", key: string) => {
-  const hasAsked = await shown(has)
+const simpleHasNone = async (has: Has, key: string) => {
+  const { hasAsked } = await shown(has)
   expect(button()).toBeNull()
   expect(hasAsked()).toBe(false)
   await act(async () => {
@@ -95,9 +126,9 @@ const simpleHasNone = async (has: "database" | "requests" | "server", key: strin
   expect(button()).toBeNull()
 }
 
-const elsewhereHasNone = async (has: "database" | "requests") => {
+const elsewhereHasNone = async (has: Exclude<Has, "server">) => {
   changeFeatures({ kind: "mode", mode: "advanced" })
-  const hasAsked = await shown(has, { state: "live", environment: "ssh" })
+  const { hasAsked } = await shown(has, { lease: { state: "live", environment: "ssh" } })
   expect(button()).toBeNull()
   expect(hasAsked()).toBe(false)
 }
@@ -121,19 +152,16 @@ const advanced = () => changeFeatures({ kind: "mode", mode: "advanced" })
 
 it("[PROJTOOLS-003|test|always-with-nothing] has the button of a tool that is Always when there is nothing yet", async () => {
   advanced()
-  const hasAsked = await shown(
-    "nothing",
-    undefined,
-    sampleTools({}, { services: "always" }),
-  )
+  const ways = sampleTools({}, { services: "always" })
+  const { hasAsked } = await shown("nothing", { ways })
   expect(button()?.getAttribute("data-companion")).toBe("/services")
   expect(hasAsked()).toBe(true)
 })
 
 it("[PROJTOOLS-003|test|off-is-never-looked-for] has no button and asks nothing for tools that are Off", async () => {
   advanced()
-  const off = sampleTools({}, { database: "off", api: "off" })
-  const hasAsked = await shown("database", undefined, off)
+  const ways = sampleTools({}, { services: "off", database: "off", api: "off" })
+  const { hasAsked } = await shown("found", { ways })
   expect(button()).toBeNull()
   expect(hasAsked()).toBe(false)
 })
@@ -142,15 +170,56 @@ it("[PROJTOOLS-003|test|not-where-it-cannot-work] has no button of an Always too
   advanced()
   const ways = { services: "always", database: "always", api: "always" } as const
   const elsewhere = { state: "live", environment: "ssh" } as const
-  const hasAsked = await shown("database", elsewhere, sampleTools({}, ways))
+  const { hasAsked } = await shown("found", {
+    lease: elsewhere,
+    ways: sampleTools({}, ways),
+  })
   expect(button()).toBeNull()
   expect(hasAsked()).toBe(false)
 })
 
 it("[PROJTOOLS-003|test|not-read-yet] has no button and asks nothing while the choice can't be read", async () => {
   advanced()
-  const unread = { ...sampleTools(), read: () => Promise.reject(new Error("unread")) }
-  const hasAsked = await shown("database", undefined, unread)
+  const ways = { ...sampleTools(), read: () => Promise.reject(new Error("unread")) }
+  const { hasAsked } = await shown("found", { ways })
   expect(button()).toBeNull()
   expect(hasAsked()).toBe(false)
+})
+
+it("[FOUNDSERVER-010|test|found-only] [FOUNDSERVER-010|test|not-in-simple] has Services when only a server was found, and looks for none in Simple mode", () =>
+  simpleHasNone("found", "services"))
+
+it("[FOUNDSERVER-010|test|only-own-chats-here] looks for no server for a chat that works on another machine", () =>
+  elsewhereHasNone("found"))
+
+it("[FOUNDSERVER-010|test|made-during-the-chat] has Services when a turn ends and a server runs", async () => {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  const found: Record<string, FoundServers> = {}
+  const turn = (status: "running" | "idle", revision: number) =>
+    summary("a", "desktop", revision, status, { revision })
+  const services = sampleServices([], undefined, found)
+  const { source } = await shown("found", { services })
+  expect(button()).toBeNull()
+  found.a = sampleFoundServers
+  await act(async () => {
+    source.emit({ kind: "session", session: turn("running", 2) })
+    await settle()
+  })
+  expect(button()).toBeNull()
+  await act(async () => {
+    source.emit({ kind: "session", session: turn("idle", 3) })
+    await settle()
+  })
+  await vi.waitFor(() =>
+    expect(button()?.getAttribute("data-companion")).toBe("/services"),
+  )
+})
+
+it("has one Services button for a chat with its own and with others in its folder", async () => {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  const own = { appId: null, view: "services", title: "Services", status: "1 running" }
+  const { hasAsked } = await shown("found", { companions: [own] })
+  expect(button()?.getAttribute("aria-label")).toBe("Open Services, 1 running")
+  expect(hasAsked()).toBe(true)
+  expect(place.querySelector("[data-companions]")).toBeNull()
 })

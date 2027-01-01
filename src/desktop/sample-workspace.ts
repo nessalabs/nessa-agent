@@ -63,7 +63,10 @@ import { sampleCopies, sampleDatabases } from "./databases/adapters/sample-datab
 import type { DatabasesSource } from "./databases/application/ports"
 import { sampleRequests } from "./requests/adapters/sample-requests"
 import type { RequestsSource } from "./requests/application/ports"
-import { sampleServices } from "./services/adapters/in-memory/sample-services"
+import {
+  sampleFoundServers,
+  sampleServices,
+} from "./services/adapters/in-memory/sample-services"
 import type { ServicesSource } from "./services/application/ports"
 import type { SimulatorsSource } from "./simulators/application/ports"
 import {
@@ -143,6 +146,8 @@ export function sampleWorkspaceFor(search: string): SampleWorkspace {
   const isDeaf = asked.has("deaf")
   return (timers) => ({
     ...sampleParts(timers, scene, docs, moves, appProject, mac),
+    ...(asked.get("beside") === "services" ? { services: withServers() } : {}),
+    ...(asked.get("beside") === "servers" ? { services: withServers([]) } : {}),
     ...(asked.get("beside") === "database" ? { databases: sampleDatabases() } : {}),
     ...(asked.get("beside") === "copies" ? { databases: sampleCopies() } : {}),
     ...(asked.get("beside") === "tools"
@@ -153,6 +158,9 @@ export function sampleWorkspaceFor(search: string): SampleWorkspace {
     ...(says === null ? {} : { hearing: sampleHearing({ says, isDeaf }) }),
   })
 }
+
+const withServers = (own?: readonly []) =>
+  sampleServices(own, undefined, { "study-chat-1": sampleFoundServers })
 
 function sampleParts(
   { now, elapsed, after }: SampleTimers,

@@ -2,6 +2,7 @@
 
 use std::{
     ffi::OsString,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -12,12 +13,14 @@ use std::{
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::search_path::LaunchSearchPath;
 use nessa_contract_services::methods::{
-    ServicesGetLog, ServicesList, ServicesRemove, ServicesStart, ServicesStop,
+    ServicesGetLog, ServicesList, ServicesListFound, ServicesRemove, ServicesStart, ServicesStop,
 };
 use nessa_conversation_core::ConversationId;
+use nessa_found_servers_talk::{Answer, Question};
 use nessa_gateway_frame::testing::{ask, owner, person, Happened, Said};
 use nessa_gateway_frame::Caller;
-use nessa_gateway_services::{MayNot, MayOpenTerminals, ServicesArea};
+use nessa_gateway_readers::{FoldersOfChats, NoAnswer, NoFolder, Reader, Stop};
+use nessa_gateway_services::{FoundServers, MayNot, MayOpenTerminals, ServicesArea};
 use nessa_product_values::Method;
 use nessa_services::application::{Places, Services, StartRequest, Started};
 use nessa_services::domain::{Actor, ServiceCommand, ServiceName, State};
@@ -39,6 +42,41 @@ impl MayOpenTerminals for HerChats {
             true => Ok(()),
             false => Err(MayNot::NoSuchChat),
         }
+    }
+}
+
+struct HerFolder(PathBuf);
+
+#[async_trait]
+impl FoldersOfChats for HerFolder {
+    async fn folder_for_terminals(
+        &self,
+        _: &Caller,
+        _: &str,
+        _: &ConversationId,
+    ) -> Result<PathBuf, NoFolder> {
+        Ok(self.0.clone())
+    }
+}
+
+struct NeverLooks;
+
+#[async_trait]
+impl Reader<Question, Answer> for NeverLooks {
+    async fn read(&self, _: &Question, _: Stop) -> Result<Answer, NoAnswer> {
+        Err(NoAnswer::Broken)
+    }
+}
+
+struct LooksHere;
+
+#[async_trait]
+impl Reader<Question, Answer> for LooksHere {
+    async fn read(&self, question: &Question, _: Stop) -> Result<Answer, NoAnswer> {
+        let question = question.clone();
+        let looked = move || nessa_found_servers::answer(&question);
+        let answered = tokio::task::spawn_blocking(looked).await;
+        answered.map_err(|_| NoAnswer::Broken)
     }
 }
 
@@ -68,6 +106,10 @@ struct Desk {
 }
 
 async fn desk() -> Desk {
+    desk_that_looks(Arc::new(NeverLooks)).await
+}
+
+async fn desk_that_looks(looker: Arc<dyn Reader<Question, Answer>>) -> Desk {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().join("private");
     nessa_local_storage::create_directory(&root).unwrap();
@@ -90,9 +132,11 @@ async fn desk() -> Desk {
     .unwrap();
     let away = Arc::new(OneIsAway(AtomicBool::new(false)));
     services.attach(away.clone());
+    let found = Some(FoundServers::new(looker, u32::MAX));
+    let (chats, place) = (Arc::new(HerChats), HerFolder(folder.path().into()));
     Desk {
         away,
-        area: ServicesArea::new(Some(services.clone()), Arc::new(HerChats)),
+        area: ServicesArea::new(Some(services.clone()), chats, found, Arc::new(place)),
         folder,
         services,
     }
@@ -230,7 +274,7 @@ fn spec_services_005_plugin_refused() {
         .iter()
         .filter(|(name, _)| name.starts_with("services."))
         .collect();
-    assert_eq!(ours.len(), 5);
+    assert_eq!(ours.len(), 6);
     for (name, method) in ours {
         assert_eq!(method["right"], Value::Null, "{name}");
         assert_eq!(method["permission"], "terminals.manage", "{name}");
@@ -248,4 +292,63 @@ async fn spec_services_012_none_starts_again_for_a_chat_that_left() {
     let again = desk.ask::<ServicesStart>("ada", ask()).await;
     assert_eq!(refusal(again).1, "service_cannot_run_here");
     desk.ask::<ServicesRemove>("ada", ask()).await.unwrap();
+}
+
+const SERVES: &str = "NESSA_TEST_SERVES";
+
+#[test]
+fn serves() {
+    let Some(told) = std::env::var_os(SERVES) else {
+        return;
+    };
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    std::fs::write(told, server.local_addr().unwrap().port().to_string()).unwrap();
+    std::thread::sleep(Duration::from_secs(120));
+}
+
+async fn port_in(file: &Path) -> Value {
+    let said = async {
+        loop {
+            let port = std::fs::read_to_string(file).ok();
+            if let Some(port) = port.and_then(|port| port.parse::<u16>().ok()) {
+                return json!(port);
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let said = tokio::time::timeout(Duration::from_secs(20), said).await;
+    said.expect("it listens")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_foundserver_002_kept_left_out() {
+    let desk = desk_that_looks(Arc::new(LooksHere)).await;
+    let program = std::env::current_exe().unwrap().display().to_string();
+    let serving = format!("set -m; {SERVES}=kept '{program}' --exact serves & wait");
+    desk.runs(HERS, &serving).await;
+    port_in(&desk.folder.path().join("kept")).await;
+    let mut other = std::process::Command::new(std::env::current_exe().unwrap());
+    other.args(["--exact", "serves"]).env(SERVES, "other");
+    let mut other = other.current_dir(desk.folder.path()).spawn().unwrap();
+    let port = port_in(&desk.folder.path().join("other")).await;
+    let list = json!({ "sessionId": HERS });
+    let found = desk.ask::<ServicesListFound>("ada", list).await;
+    other.kill().unwrap();
+    other.wait().unwrap();
+    desk.end().await;
+    let found = found.unwrap();
+    assert_eq!(found["items"].as_array().unwrap().len(), 1, "{found}");
+    assert_eq!(found["items"][0]["port"], port);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_foundserver_004_own_services_go_on() {
+    let desk = desk().await;
+    desk.runs(HERS, "exec sleep 60").await;
+    let list = json!({ "sessionId": HERS });
+    let found = desk.ask::<ServicesListFound>("ada", list.clone()).await;
+    assert_eq!(refusal(found).1, "services_not_looked_for");
+    let own = desk.ask::<ServicesList>("ada", list).await.unwrap();
+    assert_eq!(own["items"][0]["name"], "web");
+    desk.end().await;
 }

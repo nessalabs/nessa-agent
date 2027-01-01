@@ -5,6 +5,7 @@ import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest"
 import { changeFeatures } from "../../../app-mode/adapters/app-mode-preference"
 import type { ServicesSource } from "../../../services/application/ports"
+import { noServers } from "../../../services/model/found-server"
 import { notRunning, troubleWords } from "../../../services/model/run-app"
 import type { Service, ServiceRefusal } from "../../../services/model/service"
 import { ServicesContext } from "../../../services/ui/services-context"
@@ -90,6 +91,7 @@ async function shown(services: readonly Service[] | null, withView = false) {
         : { ok: false, why: "unanswered" }
     },
     log: async () => ({ ok: false, why: "gone" }),
+    find: async () => ({ ok: true, value: noServers }),
     act: async (_, serviceId) => {
       here.started.push(serviceId)
       await here.held

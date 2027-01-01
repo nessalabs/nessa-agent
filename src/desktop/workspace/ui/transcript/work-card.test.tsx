@@ -8,6 +8,7 @@ import { selectIsAsking, selectLinkPreview } from "../../adapters/store/selector
 import { workspaceActions } from "../../adapters/store/slice"
 import { changeFeatures } from "../../../app-mode/adapters/app-mode-preference"
 import type { ServicesSource } from "../../../services/application/ports"
+import { noServers } from "../../../services/model/found-server"
 import type { ServiceState } from "../../../services/model/service"
 import { sampleTools } from "../../../tools/adapters/sample-tools"
 import { toolChoices } from "../../../tools/application/tool-choices"
@@ -458,6 +459,7 @@ async function withShop(isThere = true) {
   const inWindow = await shown(notAdded, 3, {
     list: async () => ({ ok: true, value: isThere ? [{ ...shop }] : [] }),
     log: async () => ({ ok: false, why: "gone" }),
+    find: async () => ({ ok: true, value: noServers }),
     act: async () => ({ ok: true, value: undefined }),
   })
   return { ...inWindow, shop }

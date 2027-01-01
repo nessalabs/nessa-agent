@@ -47,12 +47,12 @@ test("a shape read before connecting stands by itself, with no name in it", () =
   const earlyOf = (early) =>
     answerShapes(definitions, methods, { told: "Told" }, [], early).early
   assert.deepEqual(earlyOf(["AskParams.page"]), {
-    "AskParams.page": { type: ["string"], maxLength: 8 },
+    "AskParams.page": { type: "string", maxLength: 8 },
   })
   assert.deepEqual(earlyOf(["AskParams"]), {
     AskParams: {
-      type: ["object"],
-      properties: { page: { type: ["string"], maxLength: 8 } },
+      type: "object",
+      properties: { page: { type: "string", maxLength: 8 } },
     },
   })
   const twice = { ...definitions, Both: { $ref: "#/$defs/Page", maxLength: 4 } }

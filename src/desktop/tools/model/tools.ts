@@ -7,7 +7,7 @@ export const toolLooks: Readonly<
 > = {
   services: {
     name: "Services",
-    detail: "The servers an agent started.",
+    detail: "The servers an agent started, and others in its folder.",
   },
   keys: { name: "Keys", detail: "The keys an agent may use." },
   database: {

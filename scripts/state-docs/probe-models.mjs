@@ -143,6 +143,7 @@ import { probes as swarmDelivery } from "./probes/swarm-delivery.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
 import { probes as shareDialog } from "./probes/share-dialog.mjs"
 import { probes as projectServices } from "./probes/project-services.mjs"
+import { probes as foundServers } from "./probes/found-servers.mjs"
 import { probes as chatSecrets } from "./probes/chat-secrets.mjs"
 import { probes as sharedWithYou } from "./probes/shared-with-you.mjs"
 import { probes as libraryFeed } from "./probes/library-feed.mjs"
@@ -382,6 +383,7 @@ const probes = [
   ...teamOwners,
   ...shareDialog,
   ...projectServices,
+  ...foundServers,
   ...chatSecrets,
   ...sharedWithYou,
   ...libraryFeed,

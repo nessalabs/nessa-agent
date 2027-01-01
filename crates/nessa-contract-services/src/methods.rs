@@ -9,12 +9,14 @@ pub mod names {
     pub const SERVICES_STOP: &str = "services.stop";
     pub const SERVICES_REMOVE: &str = "services.remove";
     pub const SERVICES_GET_LOG: &str = "services.getLog";
+    pub const SERVICES_LIST_FOUND: &str = "services.listFound";
     pub const ALL: &[&str] = &[
         SERVICES_LIST,
         SERVICES_START,
         SERVICES_STOP,
         SERVICES_REMOVE,
         SERVICES_GET_LOG,
+        SERVICES_LIST_FOUND,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,6 +100,22 @@ impl ErrorCode for ServicesGetLogError {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServicesListFoundError {
+    SessionNotFound,
+    SessionWorksElsewhere,
+    ServicesNotLookedFor,
+}
+impl ErrorCode for ServicesListFoundError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionWorksElsewhere => "session_works_elsewhere",
+            Self::ServicesNotLookedFor => "services_not_looked_for",
+        }
+    }
+}
 pub struct ServicesList;
 impl Method for ServicesList {
     const NAME: &'static str = names::SERVICES_LIST;
@@ -152,4 +170,15 @@ impl Method for ServicesGetLog {
     type Params = shapes::ServicesGetLogParams;
     type Answer = shapes::ServicesGetLogResult;
     type Error = ServicesGetLogError;
+}
+pub struct ServicesListFound;
+impl Method for ServicesListFound {
+    const NAME: &'static str = names::SERVICES_LIST_FOUND;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("terminals.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ServicesListFoundParams;
+    type Answer = shapes::ServicesListFoundResult;
+    type Error = ServicesListFoundError;
 }

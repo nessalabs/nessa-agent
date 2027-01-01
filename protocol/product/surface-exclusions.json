@@ -117,6 +117,7 @@
   "services.stop": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
   "services.remove": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
   "services.getLog": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's.",
+  "services.listFound": "The person's own window, which looks again every few seconds while the page is open. An agent asks its own shell what holds a port.",
   "apiRequests.list": "The person's own window. An agent reads the files of its own session, and an agent with a command line could otherwise reach another session's.",
   "apiRequests.get": "The person's own window. An agent reads the files of its own session, and an agent with a command line could otherwise reach another session's.",
   "databases.list": "The person's own window. An agent has tools for the databases of its own session, and an agent with a command line could otherwise reach another session's.",
