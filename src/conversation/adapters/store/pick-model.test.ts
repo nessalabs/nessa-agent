@@ -7,7 +7,7 @@ import { heldWork } from "../../application/held-work"
 import { ModelChangeFailedError } from "../../application/ports"
 import { waitingMessageDue } from "../../application/queries/model-pick"
 import { textContent, type UserTurn } from "../../model"
-import { shownModel, takesImages } from "../../model/model-pick"
+import { pendingSwitch, shownModel, takesImages } from "../../model/model-pick"
 import { scenarioEffects } from "../scenario/effects"
 import {
   chooseModel,
@@ -117,10 +117,12 @@ it("[CHATCORE-004|test|same-chat] a pick stays in its chat and the next message 
   pick(ASTRA)
   expect(store.getState().conversation.conversations).toHaveLength(1)
   expect(shownModel(chat())).toEqual(ASTRA)
+  expect(pendingSwitch(chat())).toEqual({ from: FIRST, to: ASTRA })
   expect(gateway.requests).toEqual([])
   await say("go")
   expect(gateway.log).toEqual(["model gpt-6-astra", "go on gpt-6-astra"])
   expect(chat().stagedModel).toBeUndefined()
+  expect(pendingSwitch(chat())).toBeUndefined()
   expect(chat().modelAsked).toBeUndefined()
   expect(shownModel(chat())).toEqual(ASTRA)
   await say("more")

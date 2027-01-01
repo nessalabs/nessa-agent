@@ -21,17 +21,18 @@ import {
 import { ConversationNotification } from "./conversation-notification"
 
 const refusedCards = vi.hoisted(() => ({
-  shown: [] as { agent: string; recovery: boolean | undefined }[],
+  shown: [] as { refused: string; next: string | undefined }[],
   mounted: 0,
 }))
 vi.mock("../../onboarding/ui/selected-agent-setup", async () => {
   const React = await import("react")
   return {
-    SelectedAgentSetup: (props: { agent: string; recovery?: boolean }) => {
+    SelectedAgentSetup: () => null,
+    RefusedAgentSetup: (props: { refused: string; next: string | undefined }) => {
       React.useEffect(() => {
         refusedCards.mounted += 1
       }, [])
-      refusedCards.shown.push({ agent: props.agent, recovery: props.recovery })
+      refusedCards.shown.push({ refused: props.refused, next: props.next })
       return null
     },
   }
@@ -258,7 +259,7 @@ it("[KIROSI-006|test|panel] a refused message's card in the panel is the refused
   refusedCards.shown.length = 0
   refusedCards.mounted = 0
   await show(refusedAs(older.id))
-  expect(refusedCards.shown.at(-1)).toEqual({ agent: "claude", recovery: true })
+  expect(refusedCards.shown.at(-1)).toEqual({ refused: "claude", next: undefined })
   await show(refusedAs(older.id))
   expect(refusedCards.mounted).toBe(1)
   await show(refusedAs(`${older.id}-again`))
@@ -267,5 +268,5 @@ it("[KIROSI-006|test|panel] a refused message's card in the panel is the refused
     ...refusedAs(older.id),
     stagedModel: { agent: "codex", modelId: "gpt-6-astra" },
   })
-  expect(refusedCards.shown.at(-1)).toEqual({ agent: "codex", recovery: true })
+  expect(refusedCards.shown.at(-1)).toEqual({ refused: "claude", next: "codex" })
 })

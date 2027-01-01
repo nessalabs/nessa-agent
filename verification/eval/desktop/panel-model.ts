@@ -43,6 +43,10 @@ export async function picksAModelInThePanel(
     await panel
       .getByRole("button", { name: `Model: ${target.displayName}`, exact: true })
       .waitFor({ timeout: STEP_MS })
+    const pending = panel.locator("[data-pending-model-switch]")
+    const pendingText = await pending.innerText({ timeout: STEP_MS })
+    assert.ok(pendingText.includes(current.displayName), pendingText)
+    assert.ok(pendingText.includes(target.displayName), pendingText)
     assert.equal(await tabs.count(), openTabs, "a pick opens no tab")
     assert.equal(await runs(), current.modelId, "a pick alone changes nothing")
 
@@ -87,6 +91,7 @@ export async function picksAModelInThePanel(
       .getByText(`Ran on model: ${target.modelId}`)
       .first()
       .waitFor({ timeout: STEP_MS })
+    await pending.waitFor({ state: "detached", timeout: STEP_MS })
     assert.equal(await tabs.count(), openTabs)
   })
 }

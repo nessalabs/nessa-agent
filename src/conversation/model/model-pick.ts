@@ -1,4 +1,4 @@
-import type { ModelRequest, ModelSelection } from "../../chat-core"
+import { sameSelection, type ModelRequest, type ModelSelection } from "../../chat-core"
 import type { Conversation, Turn, UserTurn } from "./types"
 
 export interface TurnModel {
@@ -22,6 +22,18 @@ export function runsOn(
 export const shownModel = (
   chat: Pick<Conversation, "remote" | "selection" | "stagedModel">,
 ): ModelSelection | undefined => chat.stagedModel ?? runsOn(chat)
+
+export function pendingSwitch(
+  chat: Pick<
+    Conversation,
+    "remote" | "selection" | "stagedModel" | "modelAsked" | "serverConversationId"
+  >,
+): { from: ModelSelection; to: ModelSelection } | undefined {
+  const from = runsOn(chat)
+  const to = chat.stagedModel
+  if (!chat.serverConversationId || !from || !to || sameSelection(from, to)) return
+  return chat.modelAsked?.state === "asking" ? undefined : { from, to }
+}
 
 export const waitingTurns = (chat: Pick<Conversation, "turns">): UserTurn[] =>
   chat.turns.filter(

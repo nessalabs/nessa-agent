@@ -559,7 +559,7 @@ function Waiting({
     <span
       role="status"
       data-message-waiting=""
-      className="mt-1.5 flex items-center gap-1 self-end"
+      className="mt-1.5 flex min-h-5.5 items-center gap-1 self-end"
     >
       <ChatMessageReceipt className="mt-0">
         {isSwitching ? "Switching model" : receiptLabel("waiting")}

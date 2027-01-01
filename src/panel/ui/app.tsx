@@ -38,6 +38,8 @@ import {
   AGENT_HUES,
   ConversationNotification,
   PermissionQuestion,
+  PendingModelSwitch,
+  pendingSwitch,
   shownModel,
   takesImages,
   keepsWorking,
@@ -108,7 +110,7 @@ import { useHostDrop } from "./use-host-drop"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 
 import { approvalLabel, ComposerTray } from "./composer-tray"
-import { agentMark, ComposerModelPicker } from "./composer-model-picker"
+import { agentMark, ComposerModelPicker, modelName } from "./composer-model-picker"
 import { useBindCatalogFallback, useConversationChoices } from "./use-agent-choices"
 import { AttachmentDropZone } from "./attachment-drop-zone"
 import { AttachmentNotices, AttachmentReadingStatus } from "./attachment-notices"
@@ -198,6 +200,7 @@ export function App({
     : !chat.active.serverConversationId && selectedAgent && selectedModel
       ? { agent: selectedAgent.agent, model: selectedModel.modelId }
       : undefined
+  const switching = pendingSwitch(chat.active)
   const selectedApprovalMode =
     selection &&
     selection.agent === selectedAgent?.agent &&
@@ -797,6 +800,20 @@ export function App({
                     ask={ownerAsk}
                     submit={(askId, text) => chat.answer(askId, textContent(text))}
                   />
+                  {switching && choices ? (
+                    <PendingModelSwitch
+                      from={{
+                        agent: switching.from.agent,
+                        modelName:
+                          chat.active.remote?.runtime?.modelName ??
+                          modelName(choices.catalog, switching.from),
+                      }}
+                      to={{
+                        agent: switching.to.agent,
+                        modelName: modelName(choices.catalog, switching.to),
+                      }}
+                    />
+                  ) : null}
                 </>
               }
             />
