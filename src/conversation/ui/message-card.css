@@ -141,7 +141,7 @@
 }
 
 .message-card-ended {
-  margin-block-start: 4px;
+  margin-block-start: 10px;
   font-variant-numeric: normal;
   display: -webkit-box;
   overflow: hidden;
