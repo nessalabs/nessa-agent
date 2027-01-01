@@ -87,6 +87,7 @@ async function shown(
   await settle()
   const databases = sampleDatabases(has === "database" ? undefined : [])
   const requests = sampleRequests(has === "requests" ? undefined : [])
+  const choices = tools(ways)
   const asks = [
     vi.spyOn(databases, "ask"),
     vi.spyOn(requests, "find"),
@@ -95,7 +96,7 @@ async function shown(
   await act(async () => {
     root.render(
       <Provider store={store}>
-        <ToolsContext value={tools(ways)}>
+        <ToolsContext value={choices}>
           <ServicesContext value={services}>
             <DatabasesProvider value={databases}>
               <RequestsProvider value={requests}>
@@ -108,7 +109,11 @@ async function shown(
     )
     await settle()
   })
-  return { source, hasAsked: () => asks.some((ask) => ask.mock.calls.length > 0) }
+  return {
+    source,
+    choices,
+    hasAsked: () => asks.some((ask) => ask.mock.calls.length > 0),
+  }
 }
 
 const button = () => place.querySelector("[data-companion]")
@@ -213,6 +218,25 @@ it("[FOUNDSERVER-010|test|made-during-the-chat] has Services when a turn ends an
   await vi.waitFor(() =>
     expect(button()?.getAttribute("data-companion")).toBe("/services"),
   )
+})
+
+it("[SERVICES-010|test|not-in-simple] has a chat's own services in Advanced mode, and not in Simple mode or when they are Off", async () => {
+  const own = { appId: null, view: "services", title: "Services", status: "1 running" }
+  const ways = sampleTools()
+  const { choices } = await shown("nothing", { companions: [own], ways })
+  expect(button()).toBeNull()
+  await act(async () => {
+    changeFeatures({ kind: "mode", mode: "advanced" })
+    await settle()
+  })
+  await vi.waitFor(() =>
+    expect(button()?.getAttribute("data-companion")).toBe("/services"),
+  )
+  await act(async () => {
+    await choices.at("local", undefined).choose("services", "off")
+    await settle()
+  })
+  await vi.waitFor(() => expect(button()).toBeNull())
 })
 
 it("has one Services button for a chat with its own and with others in its folder", async () => {
