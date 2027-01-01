@@ -39,6 +39,14 @@ export default story(
       const card = preview.getByRole("dialog", { name: "Page element" })
       const mark = page.locator("nessa-point")
 
+      const picksAgain = () =>
+        waitFor(
+          () => shop.locator("[data-nessa-point]").count(),
+          (waiting) => waiting === 0,
+          abort,
+          `${engine}: the page to let go of the element before`,
+        )
+
       await page.getByRole("link", { name: "the shop" }).click()
       const { key } = await shownPage(page, SHOP, abort)
       const shop = pointedPage(page, key)
@@ -76,6 +84,7 @@ export default story(
         `${engine}: the page to be told its first element stays`,
       )
       await shownPage(page, SHOP, abort)
+      await picksAgain()
       await shop.getByRole("button", { name: "Undo" }).click({ force: true })
       await comment.waitFor()
       assert.match(
@@ -88,6 +97,7 @@ export default story(
       await shownPage(page, SHOP, abort)
       const form = shop.locator("form")
       const { width = 0 } = (await form.boundingBox()) ?? {}
+      await picksAgain()
       await form.click({ force: true, position: { x: width - 3, y: 3 } })
       await comment.waitFor()
       const details = card.locator("summary")

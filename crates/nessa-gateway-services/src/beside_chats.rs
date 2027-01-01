@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use nessa_conversation::application::{
     derived_id, ChatServices, CompanionWords, ConversationError, ConversationFuture,
@@ -12,6 +13,12 @@ use nessa_services::{
 use nessa_session_view::view::CompanionLends;
 
 pub struct BesideChats(pub Services);
+
+impl BesideChats {
+    pub fn of(services: Option<&Services>) -> Option<Arc<dyn ChatServices>> {
+        services.map(|services| Arc::new(Self(services.clone())) as _)
+    }
+}
 
 fn counted(count: usize, word: &str) -> String {
     format!("{count} {word}")
@@ -92,11 +99,8 @@ impl ChatServices for BesideChats {
     }
 }
 
-pub async fn keep_told(services: Services, chats: ConversationService) {
-    tokio::join!(
-        end_of_gone_chats(&services, &chats),
-        tell(&services, &chats)
-    );
+pub(crate) async fn keep_told(services: &Services, chats: &ConversationService) {
+    tokio::join!(end_of_gone_chats(services, chats), tell(services, chats));
 }
 
 async fn end_of_gone_chats(services: &Services, chats: &ConversationService) {

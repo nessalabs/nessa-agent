@@ -58,6 +58,7 @@ export default story(
     })
     await page.reload()
     await page.locator(".library-entry").first().waitFor()
+    await page.locator("[data-nessa-connecting]").waitFor({ state: "detached" })
 
     await owner.sessions.create({
       sessionId: chat,

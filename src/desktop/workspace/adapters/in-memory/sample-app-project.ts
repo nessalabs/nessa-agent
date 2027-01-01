@@ -31,6 +31,7 @@ const beside: Readonly<Record<string, readonly Companion[]>> = {
   database: [],
   copies: [],
   api: [],
+  servers: [],
   services: [
     {
       appId: null,

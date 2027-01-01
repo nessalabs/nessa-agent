@@ -8,6 +8,7 @@ use crate::{core::log_file, env::Environment};
 use nessa_apis::read_apis;
 use nessa_databases::read_database;
 use nessa_databases_talk::PROGRAM_WORD;
+use nessa_found_servers::find_servers;
 use nessa_gateway_cloud::nessa_cloud::shared_docs::{move_app_content, MOVING_COMMAND};
 use nessa_timer::clock;
 use nessa_workflows_keel::{run_workflow_script, SCRIPT_COMMAND};
@@ -40,6 +41,7 @@ fn run_protected() -> std::process::ExitCode {
         Some(MOVING_COMMAND) => return move_app_content(),
         Some(PROGRAM_WORD) => return read_database(),
         Some(nessa_apis_talk::PROGRAM_WORD) => return read_apis(),
+        Some(nessa_found_servers_talk::PROGRAM_WORD) => return find_servers(),
         Some(SCRIPT_COMMAND) => return run_workflow_script(),
         _ => {}
     }

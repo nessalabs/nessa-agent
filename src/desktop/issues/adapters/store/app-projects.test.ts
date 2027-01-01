@@ -18,6 +18,7 @@ import {
   newChatTab,
   pickChat,
   selectTab,
+  showApp,
   showLead,
   showProject,
 } from "./project-tabs-commands"
@@ -79,6 +80,17 @@ describe("[SPACE-006|unit] an app's own project opens as the app", () => {
     expect(tabsOf(places(), space).front).toBe("chat:mine")
     store.dispatch(openSession({ sessionId: "theirs" }))
     expect(places().shown).toEqual({ kind: "project", project: other })
+    expect(tabsOf(places(), space).tabs.map((tab) => tab.id)).toEqual(["chat:mine"])
+  })
+
+  it("[INSTAPP-003|unit] shows its page when it is opened from Settings, and keeps its tabs", async () => {
+    const { store, places, claim } = await window({ lead: "mine" })
+    claim()
+    store.dispatch(openSession({ sessionId: "mine" }))
+    store.dispatch(showProject(other))
+    store.dispatch(showApp("workflows"))
+    expect(places().shown).toEqual({ kind: "project", project: space })
+    expect(tabsOf(places(), space).front).toBe(leadTab)
     expect(tabsOf(places(), space).tabs.map((tab) => tab.id)).toEqual(["chat:mine"])
   })
 

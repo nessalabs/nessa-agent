@@ -85,6 +85,16 @@ test("a changed script runs its own tests, and formatting and lint configs run i
   assert.ok(commands("packages/nessa-client/src/index.ts").includes("client:typecheck"))
 })
 
+test("an evaluation story and the client it uses are checked with the evaluation types", () => {
+  for (const path of [
+    "verification/eval/desktop/small-window.ts",
+    "verification/eval/desktop/coherence-helpers/screens/small-window.mjs",
+    "packages/nessa-client/src/index.ts",
+  ])
+    assert.ok(commands(path).includes("eval:typecheck"), path)
+  assert.ok(!commands("src/desktop/app.tsx").includes("eval:typecheck"))
+})
+
 test("the committed-file check names ignored files and conflict markers only", () => {
   assert.deepEqual(
     pushedFileProblems({

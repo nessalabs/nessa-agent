@@ -142,7 +142,11 @@ export async function chatCardDownTheList(
   await words("pull", "Safari tests failed")
 
   const inside = await boxOf(page, `${CARD} [data-chat-card-row="pull"]`)
-  await page.mouse.move(inside.x + 40, inside.y + inside.height / 2, { steps: 12 })
+  const whole = await boxOf(page, CARD)
+  const row = await boxOf(page, anchor(LISTED[0]))
+  const level = Math.max(whole.y + 4, row.y + row.height / 2)
+  await page.mouse.move(inside.x + 40, level, { steps: 4 })
+  await page.mouse.move(inside.x + 40, inside.y + inside.height / 2, { steps: 4 })
   await page.waitForTimeout(WARM_MS)
   assert.deepEqual(
     await chatOf(page),

@@ -1482,6 +1482,32 @@ export const screens = [
       "src/dictation/ui/speak-button.",
     ],
   })),
+  ...["shown", "waiting", "failed"].map((state) => ({
+    name: `panel-drawing-${state}`,
+    page: "/tray-preview.html?drawing",
+    ready: "[data-slot='chat-bubble']",
+    size: { width: 420, height: 520 },
+    open: async (page) => {
+      if (state === "waiting") await page.route("**/screen-picture.*", () => {})
+      if (state === "failed")
+        await page.route("**/screen-picture.*", (route) => route.abort())
+      if (state !== "shown") await reloadedInTheme(page, "main")
+      const part = {
+        shown: "figure svg",
+        waiting: ".aspect-video",
+        failed: "[role=alert]",
+      }
+      await page.locator(`[data-slot='chat-bubble'] ${part[state]}`).waitFor()
+      await page.waitForTimeout(400)
+    },
+    sources: [
+      "src/panel/fixture/drawing-preview.tsx",
+      "src/panel/fixture/chat-preview.tsx",
+      "src/conversation/ui/written-screen.tsx",
+      "src/conversation/ui/screen-picture.tsx",
+      "src/conversation/ui/screen-picture-boundary.tsx",
+    ],
+  })),
   {
     name: "panel-work-list",
     page: "/tray-preview.html?work",

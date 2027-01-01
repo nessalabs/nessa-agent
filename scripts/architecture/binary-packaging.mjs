@@ -25,6 +25,8 @@ export const EXEMPT_BINARIES = Object.freeze({
     "Fake AWS CloudFormation server gated by the fake feature for tests; not shipped.",
   "nessa-fake-kms":
     "Fake AWS KMS server gated by the fake feature for tests; not shipped.",
+  "nessa-find-servers":
+    "The program that looks for servers alone, for its own tests; the shipped nessa runs it as `nessa find-servers`.",
   "nessa-local-sandbox-host":
     "Contract-test sandbox host binary gated by the contract-tests feature; not shipped.",
   "nessa-messages":

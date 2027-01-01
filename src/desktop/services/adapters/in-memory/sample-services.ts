@@ -1,4 +1,5 @@
 import type { ServicesSource } from "../../application/ports"
+import { noServers, type FoundServers } from "../../model/found-server"
 import type { Service } from "../../model/service"
 
 export const sampleServicesList: readonly Service[] = [
@@ -61,9 +62,18 @@ export const sampleServiceLog = [
   " POST /api/orders 201 in 63ms",
 ].join("\n")
 
+export const sampleFoundServers: FoundServers = {
+  items: [
+    { port: 5173, program: "node", folder: "apps/admin", onLocalhost: true },
+    { port: 8025, program: "mailpit", onLocalhost: true },
+  ],
+  hasMore: false,
+}
+
 export function sampleServices(
   start: readonly Service[] = sampleServicesList,
   text: string = sampleServiceLog,
+  found: Readonly<Record<string, FoundServers>> = {},
 ): ServicesSource {
   const changed = new Map(Object.entries(sampleServicesOf))
   const of = (sessionId: string) => changed.get(sessionId) ?? start
@@ -76,6 +86,11 @@ export function sampleServices(
         text,
         cut: false,
       },
+    }),
+    find: async (sessionId) => ({
+      ok: true,
+      value:
+        (Object.hasOwn(found, sessionId) ? found[sessionId] : undefined) ?? noServers,
     }),
     act: async (sessionId, serviceId, act) => {
       const services = of(sessionId)

@@ -3,6 +3,8 @@
 import type {
   ServicesGetLogParams,
   ServicesGetLogResult,
+  ServicesListFoundParams,
+  ServicesListFoundResult,
   ServicesListParams,
   ServicesListResult,
   ServicesRemoveParams,
@@ -49,6 +51,11 @@ export interface AreaMethods {
     result: ServicesGetLogResult
     errors: "session_not_found" | "service_not_found"
   }
+  "services.listFound": {
+    params: ServicesListFoundParams
+    result: ServicesListFoundResult
+    errors: "session_not_found" | "session_works_elsewhere" | "services_not_looked_for"
+  }
 }
 
 export const areaMethodNames = {
@@ -57,6 +64,7 @@ export const areaMethodNames = {
   ServicesStop: "services.stop",
   ServicesRemove: "services.remove",
   ServicesGetLog: "services.getLog",
+  ServicesListFound: "services.listFound",
 } as const
 export const areaReadyMethods = [
   "services.list",
@@ -64,6 +72,7 @@ export const areaReadyMethods = [
   "services.stop",
   "services.remove",
   "services.getLog",
+  "services.listFound",
 ] as const
 export const areaMethodGrants = {
   "services.list": "terminals.manage",
@@ -71,5 +80,6 @@ export const areaMethodGrants = {
   "services.stop": "terminals.manage",
   "services.remove": "terminals.manage",
   "services.getLog": "terminals.manage",
+  "services.listFound": "terminals.manage",
 } as const
 export const areaEventNames = {} as const

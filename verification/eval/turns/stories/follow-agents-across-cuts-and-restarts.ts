@@ -11,6 +11,7 @@ import type { PersonClient } from "../../src/index.ts"
 type Listed = Awaited<ReturnType<PersonClient["agents"]["list"]>>
 
 const STEPS = 12
+const RECONNECT = { maxAttempts: 60 }
 
 export default story(
   {
@@ -114,6 +115,7 @@ export default story(
         stopping.abort()
         await following
       },
+      RECONNECT,
     )
   },
 )

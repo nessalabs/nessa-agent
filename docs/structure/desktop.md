@@ -87,10 +87,12 @@ writing the full defaults on first launch is buying.
   `src/conversation/adapters/store/ask.ts` sends to it beside the person's draft
   ([rules](../../design/features/desktop/hold-to-ask.md)).
 - What an agent writes for the screen in its answer, and how a stroke is drawn, is one
-  module, `src/sketch/`: `model/written.ts` reads the lines, `model/ink.ts` gives the
-  path of a stroke. `src/panel/adapters/card-writing.ts` hands the lines of a running
-  turn to the card, `src/card/` draws them on the screen, and
-  `src/conversation/ui/written-screen.tsx` shows the small picture in a chat.
+  module, `src/sketch/`: `model/pieces.ts` finds the blocks in an answer,
+  `model/written.ts` reads their lines, `model/ink.ts` gives the path of a stroke.
+  `src/panel/adapters/card-writing.ts` hands the lines of a running turn to the
+  card, `src/card/` draws them on the screen, and
+  `src/conversation/ui/written-screen.tsx` shows the small picture in a chat,
+  `screen-picture.tsx`, which loads with the first answer that has one.
 - What macOS must allow the panel is one list, `src/panel/model/access.ts`. It
   decides when the list stands in for the chat, `src/panel/ui/use-panel-access.ts`
   asks macOS through `src/panel/adapters/panel-access.ts`, and
@@ -279,6 +281,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   are `src/desktop/services/`: `model/service-list.ts` owns which answer is shown and what
   was asked of each service, `adapters/gateway/services.ts` asks the gateway the chat
   runs on, and `workspace/ui/chat-views/chat-services.tsx` puts the list beside the chat.
+  `application/found-servers.ts` there owns what else was found in the chat's folder, for the page and for
+  the button of `workspace/ui/panes/use-services-beside.ts`.
   The databases (DATABASE) are `src/desktop/databases/`: `model/page.ts` owns which question
   the page is on and which answer still counts, `application/found-databases.ts` knows which
   chats have one, on `src/desktop/application/chat-looks.ts`, `adapters/databases-gateway.ts` asks the gateway, and

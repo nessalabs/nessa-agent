@@ -141,10 +141,10 @@ export function lineOf(
     : { words, isCommand: false }
 }
 
+export const localPage = (port: number) => `http://localhost:${port}/`
+
 export function pageOf({ state, port }: Service): string | undefined {
-  return state === "answering" && port !== undefined
-    ? `http://localhost:${port}/`
-    : undefined
+  return state === "answering" && port !== undefined ? localPage(port) : undefined
 }
 
 export const answeringPorts = (services: readonly Service[]): readonly number[] =>

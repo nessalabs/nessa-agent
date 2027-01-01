@@ -718,13 +718,17 @@ export function useWorkspaceWindow({
   const theme = defaultDesktopTheme
   const store = useWorkspaceStore()
   const chrome = useWorkspaceChrome(region)
-  const { showLibrary } = region
+  const { showLibrary, showApp } = region
   const libraryPlace = useMemo(
     () =>
       showLibrary ? (at?: LibraryOpening) => store.dispatch(showLibrary(at)) : undefined,
     [showLibrary, store],
   )
-  const sidebarView = useSidebarViewState(chrome.dockPanel, libraryPlace)
+  const appPlace = useMemo(
+    () => (showApp ? (appId: string) => store.dispatch(showApp(appId)) : undefined),
+    [showApp, store],
+  )
+  const sidebarView = useSidebarViewState(chrome.dockPanel, libraryPlace, appPlace)
   const { dispatch: sidebarViewDispatch } = sidebarView
   const leavePlaces = useCallback(
     () => sidebarViewDispatch({ type: "workspaceMoved" }),

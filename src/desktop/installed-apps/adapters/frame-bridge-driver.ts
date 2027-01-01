@@ -182,6 +182,9 @@ export function frameBridge(
         ended,
         yields: revoked && !isAttended(),
         unseen: revoked && !tabs.inFront(),
+        ...(news.type === "sessionRefused" && news.allowsNothing
+          ? { allowsNothing: true }
+          : {}),
       })
     }
     if (news.type !== "followTold") return dispatch(news)
