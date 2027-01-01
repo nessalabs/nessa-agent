@@ -1,6 +1,6 @@
 #![allow(clippy::disallowed_types)]
 
-use crate::lsof::{listeners, places};
+use super::lsof::{listeners, places};
 use crate::mine::{below, Program, Seen};
 use nix::unistd::{getsid, Pid};
 use std::collections::BTreeSet;

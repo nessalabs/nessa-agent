@@ -695,7 +695,7 @@ Servers that something else started in a chat's folder
 ([found servers](../../design/features/gateway/found-servers.md)) are looked for by a program
 that looks once, started through `nessa-gateway-readers`. `crates/nessa-found-servers-talk/`
 is what the two say to each other. `crates/nessa-found-servers/` is the program: `mine.rs`
-decides which listeners count, with no I/O, and `linux.rs` and `macos.rs` ask the system.
+decides which listeners count, with no I/O, and the modules in `platform` ask the system.
 `found.rs` in `nessa-gateway-services` answers `services.listFound`, with the list of
 [nessa-ports](https://github.com/nessalabs/nessa-ports) for the order of looks that overlap.
 

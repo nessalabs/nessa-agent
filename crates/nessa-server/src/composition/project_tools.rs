@@ -22,7 +22,7 @@ mod for_agents {
     use nessa_gateway_databases::infrastructure::by_this_program;
     use nessa_gateway_databases::DatabaseTools;
     use nessa_gateway_machines::agents::application::HostEnvironment;
-    use nessa_gateway_services::{keep_told, BesideChats, ServiceTools};
+    use nessa_gateway_services::ServiceTools;
 
     use super::super::{
         leader::Leader,
@@ -30,8 +30,7 @@ mod for_agents {
         mcp_servers::server_environment,
         startup_capture::StartupSearchPath,
     };
-    use super::{ProjectTools, Services};
-    use crate::conversation::application::ChatServices;
+    use super::ProjectTools;
     use crate::mcp_servers::application::BuiltInServer;
 
     impl ProjectTools {
@@ -52,36 +51,30 @@ mod for_agents {
             }
         }
 
-        pub(in crate::composition) fn beside_chats(&self) -> Option<Arc<dyn ChatServices>> {
-            let services = self.services.clone()?;
-            Some(Arc::new(BesideChats(services)))
-        }
-
         pub(in crate::composition) fn for_agents(&self) -> AgentsProjectTools {
-            let services = self.services.clone();
             AgentsProjectTools {
-                services: services.map(|kept| (ServiceTools::new(kept.clone()), kept)),
+                services: self.services.clone().map(ServiceTools::new),
                 databases: self.databases.clone().map(DatabaseTools::new),
             }
         }
     }
 
     pub(in crate::composition) struct AgentsProjectTools {
-        services: Option<(Arc<ServiceTools>, Services)>,
+        services: Option<Arc<ServiceTools>>,
         databases: Option<Arc<DatabaseTools>>,
     }
 
     impl AgentsProjectTools {
         pub(in crate::composition) fn built_in(&self) -> Vec<Arc<dyn BuiltInServer>> {
-            let services = self.services.iter().map(|(tools, _)| tools.clone() as _);
+            let services = self.services.iter().map(|tools| tools.clone() as _);
             let databases = self.databases.iter().map(|tools| tools.clone() as _);
             services.chain(databases).collect()
         }
 
         pub(in crate::composition) fn attach(self, chats: &ConversationService, leader: &Leader) {
-            if let Some((tools, services)) = self.services {
+            if let Some(tools) = self.services {
                 tools.attach(chats.clone());
-                let told = keep_told(services, chats.clone());
+                let told = tools.keep_told(chats.clone());
                 leader.scheduler().spawn("services", Box::pin(told));
             }
             if let Some(tools) = self.databases {

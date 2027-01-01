@@ -14,6 +14,7 @@ use serde_json::Value;
 use tokio::sync::watch;
 
 use crate::agent_tools::{self, answer, unavailable, AgentAsk, AgentTurn};
+use crate::beside_chats::keep_told;
 
 const SERVER_NAME: &str = "nessa-services";
 
@@ -42,6 +43,10 @@ impl ServiceTools {
     pub fn attach(&self, service: ConversationService) {
         self.services.attach(Arc::new(ChatPlaces(service.clone())));
         assert!(self.chats.set(service).is_ok(), "service wired once");
+    }
+
+    pub async fn keep_told(self: Arc<Self>, chats: ConversationService) {
+        keep_told(&self.services, &chats).await;
     }
 }
 

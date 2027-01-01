@@ -6,7 +6,7 @@ mod conversation_service;
 mod found;
 pub mod infrastructure;
 
-pub use beside_chats::{keep_told, BesideChats};
+pub use beside_chats::BesideChats;
 pub use conversation_service::ServiceTools;
 pub use found::FoundServers;
 
