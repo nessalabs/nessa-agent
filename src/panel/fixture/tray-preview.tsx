@@ -156,7 +156,7 @@ createRoot(element).render(
             approval={quiet ? undefined : { mode: "ask", modes, onChange: () => {} }}
           />
           <ChatComposerMarkdownEditor
-            placeholder={permission ? "Or say what to do instead" : "Ask me anything"}
+            placeholder="Ask me anything"
             aria-label="Message"
           />
           <ChatComposerAction

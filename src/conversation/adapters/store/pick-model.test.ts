@@ -320,7 +320,6 @@ it("[CHATCORE-005|test|never-waits] a spoken message takes the pick at rest and 
         id: "c0",
         content: textContent(text),
         besideDraft: true,
-        leavesAsks: true,
         neverWaits: true,
       }),
     )

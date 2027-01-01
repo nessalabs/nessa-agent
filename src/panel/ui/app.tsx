@@ -68,6 +68,7 @@ import { PanelAccessAsk } from "./access-ask"
 import { AccessView } from "./access-view"
 import { useAccessFocus } from "./use-access-focus"
 import { usePanelAccess } from "./use-panel-access"
+import { useHiddenPills, type OpenPillStorage } from "../adapters/hidden-pills"
 import type { PanelAccessPort } from "../adapters/panel-access"
 import { PANEL_ACCESS } from "../model/access"
 import { inFront, PanelOwnerScreening, useOwnerQuestion } from "./owner-ask"
@@ -148,6 +149,7 @@ export function App({
   onProviderSignIn,
   canSignInToProvider,
   speechNotices,
+  openPillStorage,
 }: {
   access?: PanelAccessPort | undefined
   attachmentResources: AttachmentResources
@@ -160,10 +162,12 @@ export function App({
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
   speechNotices?: SpeechNotices
+  openPillStorage: OpenPillStorage
 }) {
   const scheme = useColorScheme()
   const ground = scheme === "dark" ? "ink" : "paper"
   const [surface, toggleSurface] = useSurface()
+  const [hiddenPills, hidePill] = useHiddenPills(openPillStorage)
   const edge = useEdgeReveal()
   const chat = useConversation()
   const asks = useOwnerAsks()
@@ -832,6 +836,8 @@ export function App({
               conversation={chat.active}
               gatewayAvailable={chat.gatewayAvailable}
               chat={transcriptRegion}
+              hidden={hiddenPills}
+              onHide={hidePill}
               onOpenNessa={onOpenNessa}
               onReturnFocus={focusComposer}
             />
@@ -965,13 +971,7 @@ export function App({
                   pasteAttachmentMinLength={500}
                   onPasteAttachment={pasteAttachment}
                   onPasteFiles={(files) => void attachments.addFiles(files)}
-                  placeholder={
-                    asking
-                      ? "Or say what to do instead"
-                      : answersHere
-                        ? ANSWER_HINT
-                        : "Ask me anything"
-                  }
+                  placeholder={answersHere ? ANSWER_HINT : "Ask me anything"}
                   aria-label="Message"
                   maxHeight={240}
                 />
