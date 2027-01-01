@@ -18,7 +18,8 @@ import type { Companion } from "./companion"
 import type { ArtifactAsk } from "./artifacts"
 import type { RetryCaption } from "./retry"
 import type { AgentPlan } from "../../../conversation"
-import type { ModelControl, ModelAttempt, ModelSelection } from "./model-choice"
+import type { ModelAttempt, ModelIntent, ModelSelection } from "../../../chat-core"
+import type { ModelControl } from "./model-choice"
 import type { ModelRef } from "./workspace-index"
 import type { FailureDiagnostic } from "./failure"
 import type { SessionAccess } from "./access"
@@ -205,7 +206,7 @@ export interface TurnMessage {
   readonly followUpOf?: string
   readonly voiceGrantId?: string
   readonly selection?: ModelSelection
-  readonly selectionIntent?: "guard" | "pick" | "retry"
+  readonly selectionIntent?: ModelIntent
   readonly attempt?: ModelAttempt
   readonly queued?: true
   readonly defaultProfileRequestId?: string
