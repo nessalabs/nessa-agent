@@ -1,8 +1,9 @@
 import { mkdirSync, readFileSync } from "node:fs"
+import { makeNextBuild } from "./next-build.mjs"
 import { openMac, sleep, until } from "./mac.mjs"
 import { firstShown, following, prompts, readTimeline, startMarks } from "./timeline.mjs"
 
-const [hands, directory, label, app, former] = process.argv.slice(2)
+const [hands, directory, label, app] = process.argv.slice(2)
 mkdirSync(directory, { recursive: true })
 const mac = openMac(hands, directory)
 const note = (...said) => console.log(`[${label}]`, ...said.map((x) => (typeof x === "string" ? x : JSON.stringify(x))))
@@ -31,7 +32,7 @@ const quitAll = async () => {
 }
 try {
   mac.clear()
-  mac.install(former ?? app)
+  mac.install(app)
   let at = await started("first start")
   await sleep(5000)
   note("first prompts", prompts(events(), at))
@@ -57,10 +58,11 @@ try {
   at = await started("same build again")
   await sleep(10_000)
   note("same build prompts", prompts(events(), at))
-  if (former) {
+  {
     await quitAll()
     for (const { pid } of [...mac.panels(), ...mac.gateways()]) note("still there before the next build", pid)
     mac.install(app)
+    note("signatures", makeNextBuild("/Applications/Nessa.app"))
     at = await started("next build")
     const end = Date.now() + 40_000
     const met = new Set()
