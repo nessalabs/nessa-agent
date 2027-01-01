@@ -653,6 +653,15 @@ const companionSources = [
 ]
 
 const companionScreens = [
+  ...[
+    appChats("companion-button", "few&beside=one", chatWithCompanions),
+    appChats("companions-several", "few&beside=several", companionsListed),
+    appChats("companion-big", "few&beside=one", companionBig),
+    {
+      ...appChats("companion-narrow", "few&beside=several", companionInAdvanced),
+      size: { width: 800, height: 760 },
+    },
+  ].map((screen) => ({ ...screen, sources: companionSources })),
   {
     ...appChats("companion-button", "few&beside=one", async (page) => {
       await chatWithCompanions(page)
@@ -662,14 +671,7 @@ const companionScreens = [
     name: "settings-over-popup",
     sources: ["src/desktop/settings/ui/over-open-dialog."],
   },
-  appChats("companion-button", "few&beside=one", chatWithCompanions),
-  appChats("companions-several", "few&beside=several", companionsListed),
-  appChats("companion-big", "few&beside=one", companionBig),
-  {
-    ...appChats("companion-narrow", "few&beside=several", companionInAdvanced),
-    size: { width: 800, height: 760 },
-  },
-].map((screen) => ({ ...screen, sources: companionSources }))
+]
 
 async function keysBig(page) {
   await advancedMode(page)
