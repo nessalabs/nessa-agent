@@ -10,6 +10,7 @@ sources:
   - src/desktop/workspace/application/usecases/channel-creation.ts
   - src/desktop/workspace/model/channel-draft.ts
   - src/desktop/workspace/adapters/store/channel-commands.ts
+sourceRevision: "d8570f6f4f59d53c5cf2e858605a973d6baf9e94"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/create-a-channel.tla
