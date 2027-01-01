@@ -26,7 +26,7 @@ use std::{
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard},
     time::Duration,
 };
 
@@ -172,7 +172,7 @@ pub(super) struct Launchd {
     disabled_services: Arc<dyn DisabledServiceStatus>,
     configuration: Mutex<ServiceConfiguration>,
     home: PathBuf,
-    copies_attempted: Mutex<HashSet<String>>,
+    failed_copies: FailedCopies,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -246,16 +246,8 @@ impl Launchd {
             disabled_services,
             configuration: Mutex::new(configuration),
             home,
-            copies_attempted: Mutex::new(HashSet::new()),
+            failed_copies: FailedCopies::default(),
         }
-    }
-
-    fn note_copy_attempt(&self, fingerprint: &str) -> bool {
-        !self
-            .copies_attempted
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(fingerprint.to_owned())
     }
 
     fn service_configuration(&self) -> ServiceConfiguration {
@@ -854,7 +846,26 @@ fn artifact_presence(path: &Path) -> Result<bool, String> {
 enum RuntimeCopy {
     Published,
     FailedBefore,
-    NotTried,
+    NotMade,
+}
+
+#[derive(Clone, Default)]
+struct FailedCopies(Arc<Mutex<HashSet<String>>>);
+
+impl FailedCopies {
+    fn names(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn contains(&self, fingerprint: &str) -> bool {
+        self.names().contains(fingerprint)
+    }
+
+    fn insert(&self, fingerprint: &str) {
+        self.names().insert(fingerprint.to_owned());
+    }
 }
 
 fn prune_behind_ready(
@@ -869,7 +880,7 @@ fn prune_behind_ready(
     match copy {
         RuntimeCopy::Published => progress.gateway_serving(gateway),
         RuntimeCopy::FailedBefore => {}
-        RuntimeCopy::NotTried => return Ok(()),
+        RuntimeCopy::NotMade => return Ok(()),
     }
     prune_planned(progress, artifacts, retained, &running)?;
     clock.step("prune");
@@ -1271,6 +1282,7 @@ struct DeferredStage {
     source: PathBuf,
     installations: PathBuf,
     fingerprint: String,
+    failed_copies: FailedCopies,
     reporter: Option<DeferredStageReporter>,
     #[cfg(test)]
     pause: Option<Arc<StagePause>>,
@@ -1302,6 +1314,7 @@ impl HeldRegistration {
             installations,
             fingerprint,
             reporter: None,
+            failed_copies: FailedCopies::default(),
             pause: Some(pause),
         });
     }
@@ -1349,6 +1362,7 @@ fn publish_deferred(mut stage: DeferredStage, lock: Option<control::NamespaceLoc
             eprintln!("[nessa] Published gateway runtime {}", published.display());
         }
         Err(error) => {
+            stage.failed_copies.insert(&stage.fingerprint);
             eprintln!(
                 "[nessa] Could not publish gateway runtime {}: {error}",
                 stage.fingerprint
@@ -1549,10 +1563,10 @@ fn register(
         registration_runtime(published, keep_bundle, runtime, &planned_runtime);
     let copy = if published {
         RuntimeCopy::Published
-    } else if host.note_copy_attempt(&fingerprint) {
+    } else if host.failed_copies.contains(&fingerprint) {
         RuntimeCopy::FailedBefore
     } else {
-        RuntimeCopy::NotTried
+        RuntimeCopy::NotMade
     };
     let arguments = launch_settings(runtime_for_definition);
     let agents = home.join("Library/LaunchAgents");
@@ -1625,7 +1639,7 @@ fn register(
             )
             .map_err(RegisterFailure::Audit)?;
         if !unchanged {
-            return Err("Gateway stopped while Nessa was checking it".into());
+            return Err("Gateway changed or stopped answering while Nessa was checking it".into());
         }
     } else if published {
         run_planned_effect(
@@ -1656,6 +1670,7 @@ fn register(
         let source = runtime.to_path_buf();
         let stage_installations = installations.clone();
         let stage_fingerprint = fingerprint.clone();
+        let failed_copies = host.failed_copies.clone();
         let lock = label_lock.lock.take();
         let launch = DeferredStageLaunch::new(move |reporter| {
             spawn_deferred_publish(
@@ -1663,6 +1678,7 @@ fn register(
                     source,
                     installations: stage_installations,
                     fingerprint: stage_fingerprint,
+                    failed_copies,
                     reporter: Some(reporter),
                     #[cfg(test)]
                     pause: None,

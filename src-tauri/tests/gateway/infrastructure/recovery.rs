@@ -866,6 +866,7 @@ struct JournalProgress {
     target: ReconciliationTarget,
     refuse: Option<&'static str>,
     serving_after: Mutex<Option<usize>>,
+    makes_copies: bool,
 }
 
 impl JournalProgress {
@@ -894,6 +895,7 @@ impl JournalProgress {
             target: target.clone(),
             refuse,
             serving_after: Mutex::new(None),
+            makes_copies: false,
         }
     }
 
@@ -952,6 +954,18 @@ impl GatewayReconciliationProgress for JournalProgress {
     fn readiness_invalidated(&self) {}
     fn intent_admitted(&self, intent: GatewayReconciliationIntent) -> Result<(), GatewayError> {
         assert_eq!(intent.target(), &self.target);
+        Ok(())
+    }
+    fn begin_deferred_stage(
+        &self,
+        _: &str,
+        mut launch: DeferredStageLaunch,
+    ) -> Result<(), GatewayError> {
+        if self.makes_copies {
+            let (reporter, result) = DeferredStageReporter::pair();
+            launch.start(reporter);
+            assert!(result.recv().unwrap().is_err());
+        }
         Ok(())
     }
     fn gateway_serving(&self, gateway: &ReconciledGateway) {
@@ -1375,7 +1389,13 @@ impl Reopening {
     }
 
     fn register(&self) -> (Result<ReconciledGateway, GatewayError>, JournalProgress) {
-        let progress = JournalProgress::new(&self.target, None);
+        self.register_with(JournalProgress::new(&self.target, None))
+    }
+
+    fn register_with(
+        &self,
+        progress: JournalProgress,
+    ) -> (Result<ReconciledGateway, GatewayError>, JournalProgress) {
         let evidence = ReconciliationEvidence::new(
             ReconciliationCause::Startup,
             ReconciliationInitiator::DesktopHost,
@@ -1459,12 +1479,17 @@ fn spec_gwstart_004_only_a_healthy_service_of_this_build_keeps_the_bundle() {
 }
 
 #[test]
-fn spec_gwstart_005_old_copies_go_once_a_copy_attempt_has_failed() {
+fn spec_gwstart_005_old_copies_go_only_after_a_copy_was_made_and_failed() {
     let reopening = Reopening::new();
-    let (first, progress) = reopening.register();
-    first.unwrap();
-    assert_eq!(progress.written(), Vec::<String>::new());
-    assert!(reopening.old_copy().is_dir());
+    for makes_copies in [false, true] {
+        let (gateway, progress) = reopening.register_with(JournalProgress {
+            makes_copies,
+            ..JournalProgress::new(&reopening.target, None)
+        });
+        gateway.unwrap();
+        assert_eq!(progress.written(), Vec::<String>::new());
+        assert!(reopening.old_copy().is_dir());
+    }
 
     let (second, progress) = reopening.register();
     second.unwrap();
