@@ -55,5 +55,6 @@ Reading the list is O(saved) and one screen of it is O(shown). Finding changed l
 
 - `src/desktop/settings/definitions/adapters/definitions-gateway.test.ts`: DEFSPAGE-001, 005, 007 and 010.
 - `src/desktop/settings/definitions/model/*.test.ts`: DEFSPAGE-002 to 009.
-- `src/desktop/settings/definitions/ui/definitions-tab.test.tsx`: DEFSPAGE-001, 003, 006, 007 and 008 on the drawn page.
+- `src/desktop/settings/definitions/ui/definitions-tab.test.tsx`: DEFSPAGE-001, 003, 006, 007, 008 and 010 on the drawn page.
+- `src/desktop/dependencies.test.ts`: DEFSPAGE-010 after a switch of the active workspace.
 - `verification/eval/desktop/stories/agents-and-skills.ts` and `agents-and-skills-webkit.ts`: DEFSPAGE-011.

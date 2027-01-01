@@ -624,36 +624,27 @@ describe("the window's workspace", () => {
   it("spec_defspage_010_a_lost_save_is_repeated_on_its_own_gateway_after_a_switch", async () => {
     const local = fakeGateway()
     const remote = fakeGateway()
-    const sent: (string | undefined)[] = []
-    const answeredBy = (name: string) =>
-      answeringClient({
+    const asked: (readonly [string, string | undefined])[] = []
+    const keeping = (name: string) => {
+      const { calls } = answeringClient({
         "definitions.save": () => {
-          sent.push(name)
           throw losing()
         },
       })
-    const requests: (string | undefined)[] = []
-    const keeping = ({ calls }: ReturnType<typeof answeredBy>) => ({
-      ...calls,
-      definitions: {
-        ...calls.definitions,
-        save: (
-          params: Parameters<typeof calls.definitions.save>[0],
-          options?: { requestId?: string },
-        ) => {
-          requests.push(options?.requestId)
-          return calls.definitions.save(params)
-        },
-      },
-    })
+      const save: typeof calls.definitions.save = (params, options) => {
+        asked.push([name, options?.requestId])
+        return calls.definitions.save(params)
+      }
+      return { ...calls, definitions: { ...calls.definitions, save } }
+    }
     const { gatewayRegistry, activeWorkspace, definitionsOf } = createDesktopDependencies(
       {
         gateway: async () => ({
-          ...fixtureCalls(local.client, keeping(answeredBy("here"))),
+          ...fixtureCalls(local.client, keeping("here")),
         }),
         gatewayStore: { read: () => [], write: () => {} },
         connectRemote: async () => ({
-          ...fixtureCalls(remote.client, keeping(answeredBy("there"))),
+          ...fixtureCalls(remote.client, keeping("there")),
           productSession: { gatewayId: "cloud-1" },
         }),
       },
@@ -671,9 +662,12 @@ describe("the window's workspace", () => {
     await definitionsOf("cloud-1").save(ref, what, "draft")
     activeWorkspace.switchWorkspace(LOCAL_GATEWAY_ID)
     await definitionsOf("cloud-1").save(ref, what, "draft")
-    expect(sent).toEqual(["there", "there"])
-    expect(requests[0]).toBeDefined()
-    expect(requests[1]).toBe(requests[0])
+    const [[, requestId]] = asked
+    expect(requestId).toBeDefined()
+    expect(asked).toEqual([
+      ["there", requestId],
+      ["there", requestId],
+    ])
     gatewayRegistry.dispose()
   })
 
