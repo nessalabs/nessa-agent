@@ -40,7 +40,7 @@ export async function textBoxesHaveNoHandle(
   const long = await measured()
   assert.deepEqual(long, { resize: "none", height: empty.height, scrolls: true })
 
-  const below = await dialog.locator(".new-project-drop").evaluate((row) => {
+  const below = await dialog.locator(".new-project-options").evaluate((row) => {
     const bounds = row.getBoundingClientRect()
     const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.bottom - 2)
     return hit !== null && row.contains(hit)
