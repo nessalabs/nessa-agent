@@ -908,8 +908,7 @@ Nothing else in the directory is touched: only a name this host writes — a
 64-hex fingerprint, or `.staging-` and one — is ever a candidate, and each
 removal is re-checked against the filesystem for a real directory this user
 owns. A reconciliation that failed collects nothing, since its predecessor may
-still be running, and one whose own copy is about to be made for the
-first time leaves the collecting to a later registration. Once a copy has failed
+still be running, and one whose own copy is about to be made leaves the collecting to a later registration. Once a copy has failed
 in this process, the next registration collects before it tries again, so old
 versions cannot keep the disk full. A published version is renamed to a
 `.staging-` name before it is deleted, so a stopped removal never leaves half a
