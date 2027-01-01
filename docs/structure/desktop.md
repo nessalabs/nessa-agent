@@ -292,6 +292,12 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `application/found-requests.ts` knows which chats have some, also from the ports that
   `src/desktop/services` says answer, `adapters/requests-gateway.ts` asks the gateway, and
   `workspace/ui/chat-views/chat-requests.tsx` puts the page beside the chat.
+  Which of the four show (PROJTOOLS) is `src/desktop/tools/`:
+  `application/tool-choices.ts` is the window's one copy of what each gateway keeps, for a
+  project or for all, and asks one thing of a gateway at a time, so an older answer never
+  comes last. The buttons and the card an agent shows read it through
+  `workspace/ui/use-tools-here.ts`, the project's page through `tools/ui/`, and Settings through
+  `settings/adapters/environment-settings-gateway.ts`.
   The simulator (SIMVIEW) is `src/desktop/simulators/`:
   `model/phone-session.ts` owns which phone is shown and what was asked of it,
   `model/touch.ts` numbers the steps of a finger on it,

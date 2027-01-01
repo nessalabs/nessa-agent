@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react"
-import { openSettings } from "../../settings"
 import { Choice, Group, ItemRow } from "../../settings/ui/settings-controls"
 import { ReadFailure } from "../../teams"
 import { DesktopIcon } from "../../ui/icons"
@@ -11,7 +10,13 @@ import { useToolPicks } from "./use-tool-picks"
 const SAME = "same"
 const options = [{ id: SAME, label: "Same as Settings" }, ...toolWays] as const
 
-export function ProjectToolsPage({ at }: { at: ToolsAt }) {
+export function ProjectToolsPage({
+  at,
+  onSettings,
+}: {
+  at: ToolsAt
+  onSettings: () => void
+}) {
   const { tools, wayOf, pick, isUnkept } = useToolPicks(at)
   const [isUnread, setIsUnread] = useState(false)
   const [tries, setTries] = useState(0)
@@ -38,11 +43,7 @@ export function ProjectToolsPage({ at }: { at: ToolsAt }) {
         note={
           <>
             Settings has the usual choice for every project.{" "}
-            <button
-              type="button"
-              className="teams-text-button"
-              onClick={() => openSettings("tools")}
-            >
+            <button type="button" className="teams-text-button" onClick={onSettings}>
               Open
             </button>
           </>

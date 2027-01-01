@@ -6,6 +6,12 @@ interface Project {
   suggestion?: ToolSuggestion
 }
 
+export const sampleToolsAsk = {
+  viewId: "0123456789abcdef0123456789abcdef",
+  state: "open",
+  tools: ["services", "database"],
+} satisfies ToolSuggestion
+
 export function sampleTools(
   suggested: Readonly<Record<string, ToolSuggestion>> = {},
   ways: ToolWayChoices = {},

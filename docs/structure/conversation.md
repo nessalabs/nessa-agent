@@ -664,6 +664,13 @@ first line with words. `crates/nessa-artifacts-core/` decides what a write, a li
 chat's deletion do, and whether that line or the name is the title, with no I/O
 and Kani proofs. The rules are in the [artifact store feature](../../design/features/gateway/artifact-store.md).
 
+Which tools show beside a chat, and what an agent suggested for a project
+([tools](../../design/features/gateway/project-tools.md)), is the person's own.
+`crates/nessa-conversation-core/src/project_tools.rs` names the tools and their ways,
+`crates/nessa-conversation/src/application/service/creating/tools.rs` decides, and
+`channels/tools.rs` in `crates/nessa-conversation-stores/` keeps them. A built-in server asks it in
+`offered` for the tools of one chat, and again when a tool is called.
+
 A project's databases ([databases](../../design/features/gateway/project-databases.md)) are read by a
 program of its own. `crates/nessa-databases-core/` reads an address and writes what is asked as
 SQL, with no I/O. `crates/nessa-databases-talk/` is what the gateway and the program say to each

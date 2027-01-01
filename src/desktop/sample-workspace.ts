@@ -57,7 +57,7 @@ import { sampleCloud, sampleCloudScene } from "./cloud/adapters/in-memory/sample
 import { ChatFactsReads } from "./chat-card/adapters/chat-facts-reads"
 import { sampleChatFacts } from "./chat-card/adapters/in-memory/sample-chat-facts"
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
-import { sampleTools } from "./tools/adapters/sample-tools"
+import { sampleTools, sampleToolsAsk } from "./tools/adapters/sample-tools"
 import type { ToolsSource } from "./tools/application/ports"
 import { sampleCopies, sampleDatabases } from "./databases/adapters/sample-databases"
 import type { DatabasesSource } from "./databases/application/ports"
@@ -145,6 +145,9 @@ export function sampleWorkspaceFor(search: string): SampleWorkspace {
     ...sampleParts(timers, scene, docs, moves, appProject, mac),
     ...(asked.get("beside") === "database" ? { databases: sampleDatabases() } : {}),
     ...(asked.get("beside") === "copies" ? { databases: sampleCopies() } : {}),
+    ...(asked.get("beside") === "tools"
+      ? { tools: sampleTools({ [sampleAppProject]: sampleToolsAsk }) }
+      : {}),
     ...(asked.get("beside") === "api" ? { requests: sampleRequests() } : {}),
     ...(handed ? { handovers: handed(timers) } : {}),
     ...(says === null ? {} : { hearing: sampleHearing({ says, isDeaf }) }),

@@ -2,7 +2,7 @@ import { useId, useRef, useState } from "react"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { useFeature } from "../../../app-mode"
 import { IssueSourceSetting } from "../../../issues/ui/issue-source"
-import { useOffersTeams } from "../../../settings"
+import { openSettings, useOffersTeams } from "../../../settings"
 import { ReplyStyleControl } from "../../../settings/ui/reply-style-control"
 import { Group, SettingsGroupSurface } from "../../../settings/ui/settings-controls"
 import { useReplyStyleGateway } from "../../../settings/ui/settings-wiring"
@@ -167,7 +167,13 @@ export default function ChannelSettingsSheet({
           ) : page === "steps" ? (
             <WhoDoesWhatPage channelId={channelId} steps={stepAgents} />
           ) : page === "tools" && tools ? (
-            <ProjectToolsPage at={tools} />
+            <ProjectToolsPage
+              at={tools}
+              onSettings={() => {
+                onClose()
+                openSettings("tools")
+              }}
+            />
           ) : page === "access" ? (
             <ProjectAccessPage channelId={channelId} />
           ) : replyStyle ? (

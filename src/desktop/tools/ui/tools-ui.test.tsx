@@ -126,7 +126,9 @@ async function choose(tool: string, label: string) {
 
 it("[PROJTOOLS-008|test|a-project-page] has Same as Settings first, and shows a choice at once", async () => {
   const source = sampleTools()
-  await act(async () => root.render(<ProjectToolsPage at={inShop(source)} />))
+  await act(async () =>
+    root.render(<ProjectToolsPage onSettings={() => {}} at={inShop(source)} />),
+  )
   expect(shownWays()).toEqual(Array(4).fill("Same as Settings"))
   await choose("keys", "Off")
   expect(shownWays()).toEqual([
@@ -143,7 +145,12 @@ it("[PROJTOOLS-008|test|could-not-be-kept] shows what is kept and says so", asyn
   const source = sampleTools()
   const refuses = () => Promise.reject(new Error("away"))
   await act(async () =>
-    root.render(<ProjectToolsPage at={inShop({ ...source, choose: refuses })} />),
+    root.render(
+      <ProjectToolsPage
+        onSettings={() => {}}
+        at={inShop({ ...source, choose: refuses })}
+      />,
+    ),
   )
   await choose("keys", "Off")
   await vi.waitFor(() =>
@@ -159,7 +166,9 @@ it("says when the choices can't be read, and reads them again", async () => {
     .mockRejectedValueOnce(new Error("away"))
     .mockRejectedValueOnce(new Error("away"))
   await act(async () =>
-    root.render(<ProjectToolsPage at={inShop({ ...source, read })} />),
+    root.render(
+      <ProjectToolsPage onSettings={() => {}} at={inShop({ ...source, read })} />,
+    ),
   )
   expect(place.textContent).toContain("couldn’t read which tools show here")
   await press("Try again")

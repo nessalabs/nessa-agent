@@ -222,8 +222,8 @@ Later steps, each with a page of its own:
 - `person` A person starts one, for a project instead of a chat, with a key by its name.
 - `names` A steady address for each project and worktree instead of a port number.
 - `containers` The project's containers in the same list.
-- `tools` Which tools a project has: suggested once, always, off, or an app of the
-  person's own, and where they stand.
+- `tools` An app of the person's own instead of a tool, and where the tools stand. Which
+  tools a project has is [choosing which tools show](project-tools.md).
 - `keys` The names a project needs that have no value. [Named secrets](named-secrets.md)
   already keep the keys, and an agent uses one without seeing it.
 - Database, then API.

@@ -123,6 +123,17 @@ export const screens = [
     ],
   },
   {
+    name: "settings-tools",
+    page: "/settings-preview.html?view=environments-tools",
+    ready: '[data-setting="suggest-tools"] [role="switch"]',
+    size: { width: 1280, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/tools-tab.tsx",
+      "src/desktop/settings/model/pages/tools.ts",
+      "src/desktop/settings/fixture/environments-fixture.ts",
+    ],
+  },
+  {
     name: "settings-worktrees",
     page: "/settings-preview.html?view=environments-worktrees",
     ready: '[data-setting="share-disk-space"] [role="switch"]',
