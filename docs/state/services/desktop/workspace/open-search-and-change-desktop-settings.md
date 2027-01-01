@@ -12,6 +12,7 @@ sources:
   - "src/desktop/settings/ui/settings-surface.tsx"
   - "src/desktop/settings/ui/use-settings-surface.ts"
   - "src/desktop/settings/ui/settings-layout.tsx"
+  - "src/desktop/settings/ui/over-open-dialog.tsx"
   - "src/desktop/settings/ui/settings-masthead.tsx"
   - "src/desktop/settings/model/settings-catalogue.ts"
   - "src/desktop/settings/model/settings-shape.ts"
@@ -149,6 +150,11 @@ workspace's snapshot and switches between them. Its **Join a team** emits
 in front of Settings. A page asked for and not listed opens Teams when alone, and People
 in a team. Company is listed only when `enterprise.get` reports an enterprise of more
 than one organization. Checked by WORKSP-004 and WORKSP-005.
+
+A modal pop-up that is already open, such as a chat opened over a project, holds the
+whole window's pointer, scrolling and keyboard. Settings opened over one therefore takes its
+own place on the same stack (`OverOpenDialog`): it works at once, nothing pressed in it
+reaches the pop-up, and closing it hands the window back. Checked by SETPAGE-002.
 
 ## Further reading
 
