@@ -42,6 +42,7 @@ impl SessionCostReader for EgressSessionCosts {
             let mut cursor = None;
             let mut total = 0u64;
             let mut saw = false;
+            let mut complete = false;
             for _ in 0..32 {
                 let Ok(page) = self
                     .0
@@ -64,8 +65,14 @@ impl SessionCostReader for EgressSessionCosts {
                 }
                 match page.next {
                     Some(next) => cursor = Some(next),
-                    None => break,
+                    None => {
+                        complete = true;
+                        break;
+                    }
                 }
+            }
+            if !complete {
+                return Ok(None);
             }
             Ok(saw.then_some(total))
         })

@@ -5,7 +5,7 @@ use super::{
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_chat_ports::scorecard::{
     extract_session_tool_facts, groups_in, part_after, part_from, runs_for_group,
-    sections_for_calls,
+    sections_for_calls, SessionToolFacts,
 };
 use nessa_conversation_core::{scorecard::ScorecardAction, ConversationId};
 use std::collections::HashSet;
@@ -18,16 +18,9 @@ impl ConversationService {
         ask: ScorecardToolAsk,
         limit: u32,
     ) -> Result<Vec<ScorecardToolSection>, ConversationError> {
-        let _admission = self.admit().await?;
-        if limit == 0 || limit > 200 {
-            return Err(ConversationError::InvalidInput);
-        }
-        self.authorize_scorecard(&caller, &session_id, ScorecardAction::Tools, None)
+        let (facts, lim) = self
+            .authorized_tool_facts(&caller, &session_id, ScorecardAction::Tools, limit, true)
             .await?;
-        let snapshot = self.scorecard_snapshot(&session_id, &caller).await?;
-        let live_turn_ids = self.live_unfinished_turn_ids(&session_id, &caller).await;
-        let facts = extract_session_tool_facts(snapshot.as_ref(), &live_turn_ids);
-        let lim = usize::try_from(limit).unwrap_or(200);
         Ok(sections_for_calls(&facts.calls, &ask, lim))
     }
 
@@ -40,19 +33,23 @@ impl ConversationService {
         after: String,
         limit: u32,
     ) -> Result<ScorecardPart<ScorecardToolGroup>, ConversationError> {
-        let _admission = self.admit().await?;
-        if limit == 0 || limit > 200 || after.trim().is_empty() {
-            return Err(ConversationError::InvalidInput);
-        }
-        self.authorize_scorecard(&caller, &session_id, ScorecardAction::Tools, None)
+        let (facts, lim) = self
+            .authorized_tool_facts(
+                &caller,
+                &session_id,
+                ScorecardAction::Tools,
+                limit,
+                !after.trim().is_empty(),
+            )
             .await?;
-        let snapshot = self.scorecard_snapshot(&session_id, &caller).await?;
-        let live_turn_ids = self.live_unfinished_turn_ids(&session_id, &caller).await;
-        let facts = extract_session_tool_facts(snapshot.as_ref(), &live_turn_ids);
-        let groups = groups_in(&facts.calls, &ask, section);
-        let lim = usize::try_from(limit).unwrap_or(200);
-        part_after(groups, &after, lim, |g| g.key.as_str(), |g| g.key.clone())
-            .ok_or(ConversationError::ScorecardMoved)
+        part_after(
+            groups_in(&facts.calls, &ask, section),
+            &after,
+            lim,
+            |g| g.key.as_str(),
+            |g| g.key.clone(),
+        )
+        .ok_or(ConversationError::ScorecardMoved)
     }
 
     pub async fn scorecard_runs(
@@ -62,18 +59,21 @@ impl ConversationService {
         group_key: String,
         limit: u32,
     ) -> Result<ScorecardPart<ScorecardToolRun>, ConversationError> {
-        let _admission = self.admit().await?;
-        if limit == 0 || limit > 200 || group_key.trim().is_empty() {
-            return Err(ConversationError::InvalidInput);
-        }
-        self.authorize_scorecard(&caller, &session_id, ScorecardAction::Runs, None)
+        let (facts, lim) = self
+            .authorized_tool_facts(
+                &caller,
+                &session_id,
+                ScorecardAction::Runs,
+                limit,
+                !group_key.trim().is_empty(),
+            )
             .await?;
-        let snapshot = self.scorecard_snapshot(&session_id, &caller).await?;
-        let live_turn_ids = self.live_unfinished_turn_ids(&session_id, &caller).await;
-        let facts = extract_session_tool_facts(snapshot.as_ref(), &live_turn_ids);
-        let runs = runs_for_group(&facts.calls, &group_key);
-        let lim = usize::try_from(limit).unwrap_or(200);
-        Ok(part_from(runs, 0, lim, |r| r.id.clone()))
+        Ok(part_from(
+            runs_for_group(&facts.calls, &group_key),
+            0,
+            lim,
+            |r| r.id.clone(),
+        ))
     }
 
     pub async fn scorecard_more_runs(
@@ -84,19 +84,40 @@ impl ConversationService {
         after: String,
         limit: u32,
     ) -> Result<ScorecardPart<ScorecardToolRun>, ConversationError> {
+        let valid = !group_key.trim().is_empty() && !after.trim().is_empty();
+        let (facts, lim) = self
+            .authorized_tool_facts(&caller, &session_id, ScorecardAction::Runs, limit, valid)
+            .await?;
+        part_after(
+            runs_for_group(&facts.calls, &group_key),
+            &after,
+            lim,
+            |r| r.id.as_str(),
+            |r| r.id.clone(),
+        )
+        .ok_or(ConversationError::ScorecardMoved)
+    }
+
+    async fn authorized_tool_facts(
+        &self,
+        caller: &ConversationCaller,
+        session_id: &ConversationId,
+        action: ScorecardAction,
+        limit: u32,
+        valid_args: bool,
+    ) -> Result<(SessionToolFacts, usize), ConversationError> {
         let _admission = self.admit().await?;
-        if limit == 0 || limit > 200 || group_key.trim().is_empty() || after.trim().is_empty() {
+        if limit == 0 || limit > 200 || !valid_args {
             return Err(ConversationError::InvalidInput);
         }
-        self.authorize_scorecard(&caller, &session_id, ScorecardAction::Runs, None)
+        self.authorize_scorecard(caller, session_id, action, None)
             .await?;
-        let snapshot = self.scorecard_snapshot(&session_id, &caller).await?;
-        let live_turn_ids = self.live_unfinished_turn_ids(&session_id, &caller).await;
-        let facts = extract_session_tool_facts(snapshot.as_ref(), &live_turn_ids);
-        let runs = runs_for_group(&facts.calls, &group_key);
-        let lim = usize::try_from(limit).unwrap_or(200);
-        part_after(runs, &after, lim, |r| r.id.as_str(), |r| r.id.clone())
-            .ok_or(ConversationError::ScorecardMoved)
+        let snapshot = self.scorecard_snapshot(session_id, caller).await?;
+        let live_turn_ids = self.live_unfinished_turn_ids(session_id, caller).await;
+        Ok((
+            extract_session_tool_facts(snapshot.as_ref(), &live_turn_ids),
+            usize::try_from(limit).unwrap_or(200),
+        ))
     }
 
     pub(super) async fn scorecard_snapshot(

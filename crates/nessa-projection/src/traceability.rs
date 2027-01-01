@@ -18,6 +18,7 @@ use std::collections::{HashMap, HashSet};
 #[derive(Clone, Debug, Default)]
 struct PermissionRequestTiming {
     requested_at_ms: Option<u64>,
+    clipped_tool: String,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -97,6 +98,7 @@ impl ProjectionTraceability {
             (execution.to_owned(), permission.as_str().to_owned()),
             PermissionRequestTiming {
                 requested_at_ms: at,
+                clipped_tool: clipped_tool.clone(),
             },
         );
         let entry = self
@@ -129,20 +131,17 @@ impl ProjectionTraceability {
         let clipped_tool = clipped(tool_id.as_str(), 256);
         let perm_key = (execution.to_owned(), permission.as_str().to_owned());
         let tool_key = (execution.to_owned(), clipped_tool.clone());
-        let had_request = self.permission_requests.contains_key(&perm_key)
+        let removed_req = self.permission_requests.remove(&perm_key);
+        let had_request = removed_req.is_some()
             || self
                 .tool_approvals
                 .get(&tool_key)
                 .is_some_and(|state| state.first_requested_at_ms.is_some());
-        let requested_at = self
-            .permission_requests
-            .get(&perm_key)
-            .and_then(|req| req.requested_at_ms)
-            .or_else(|| {
-                self.tool_approvals
-                    .get(&tool_key)
-                    .and_then(|state| state.first_requested_at_ms)
-            });
+        let requested_at = removed_req.and_then(|req| req.requested_at_ms).or_else(|| {
+            self.tool_approvals
+                .get(&tool_key)
+                .and_then(|state| state.first_requested_at_ms)
+        });
 
         if *basis == PermissionAnswerBasis::Person {
             if let (Some(req_ms), Some(ans_ms)) = (requested_at, answered_at) {
@@ -180,6 +179,57 @@ impl ProjectionTraceability {
             }
         }
 
+        self.sync_message_counters(execution, message);
+    }
+
+    pub(crate) fn observe_permission_closed(
+        &mut self,
+        event: &ExecutionEvent,
+        message: &mut ConversationMessage,
+        tools: &mut [ConversationTool],
+        tool_rows: &HashMap<(String, String), usize>,
+    ) {
+        let (perm_id, fallback_tool, allowed) = match event.update() {
+            ExecutionUpdate::PermissionCancelled(record) => (
+                record.request().id().as_str(),
+                Some(clipped(record.request().tool_id().as_str(), 256)),
+                false,
+            ),
+            ExecutionUpdate::DeadlineAnswered { id, effect, .. } => {
+                (id.as_str(), None, *effect == PermissionEffect::Allow)
+            }
+            _ => return,
+        };
+        let execution = event.execution_id().as_str();
+        let closed_at = bounded_time(event.observed_at_ms());
+        let perm_key = (execution.to_owned(), perm_id.to_owned());
+        let Some(removed) = self.permission_requests.remove(&perm_key) else {
+            return;
+        };
+        let clipped_tool = fallback_tool.unwrap_or(removed.clipped_tool);
+        let tool_key = (execution.to_owned(), clipped_tool);
+        if let (Some(req_ms), Some(end_ms)) = (removed.requested_at_ms, closed_at) {
+            let wait = end_ms.saturating_sub(req_ms);
+            if wait > 0 {
+                let turn_wait = self
+                    .turn_human_wait_ms
+                    .entry(execution.to_owned())
+                    .or_default();
+                *turn_wait = turn_wait.saturating_add(wait);
+                let approval = self.tool_approvals.entry(tool_key.clone()).or_default();
+                approval.human_wait_ms = approval.human_wait_ms.saturating_add(wait);
+                if let Some(&pos) = tool_rows.get(&tool_key) {
+                    tools[pos].permission_wait_ms = Some(approval.human_wait_ms);
+                }
+            }
+            if allowed {
+                let approval = self.tool_approvals.entry(tool_key.clone()).or_default();
+                approval.post_approval_start_ms = Some(end_ms);
+                if let Some(&pos) = tool_rows.get(&tool_key) {
+                    tools[pos].started_at_ms = Some(end_ms);
+                }
+            }
+        }
         self.sync_message_counters(execution, message);
     }
 

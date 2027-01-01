@@ -822,17 +822,15 @@ impl MutationTarget for StopTarget {
             loop {
                 let error = match message.stop().await {
                     Ok(Stopped::Withdrawn) => {
-                        let snap = live.agent.session().snapshot().await;
                         service
-                            .record_turn_stopped(&id, turn.as_str(), &caller, snap.as_ref())
+                            .record_live_turn_stopped(&id, turn.as_str(), &caller, &live)
                             .await;
                         service.turns_ended(&id);
                         return Ok(MutationOutcome::Withdrawn);
                     }
                     Ok(Stopped::Cut) => {
-                        let snap = live.agent.session().snapshot().await;
                         service
-                            .record_turn_stopped(&id, turn.as_str(), &caller, snap.as_ref())
+                            .record_live_turn_stopped(&id, turn.as_str(), &caller, &live)
                             .await;
                         return Ok(MutationOutcome::Cancelled);
                     }
@@ -846,9 +844,8 @@ impl MutationTarget for StopTarget {
                     Ok(true) => return Ok(MutationOutcome::AlreadyFinal),
                     Ok(false) => match agent.recovery().decline(message.id()).await {
                         Ok(()) => {
-                            let snap = live.agent.session().snapshot().await;
                             service
-                                .record_turn_stopped(&id, turn.as_str(), &caller, snap.as_ref())
+                                .record_live_turn_stopped(&id, turn.as_str(), &caller, &live)
                                 .await;
                             service.turns_ended(&id);
                             return Ok(MutationOutcome::Withdrawn);

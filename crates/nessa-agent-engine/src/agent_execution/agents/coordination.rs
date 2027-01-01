@@ -57,6 +57,23 @@ impl Agent {
         }
         result
     }
+    pub(super) async fn validate_and_record_permission_answer(
+        &self,
+        admission: &WorkPermit,
+        resolution: &nessa_agent_ports::agent_execution::permissions::PermissionResolution,
+    ) -> Result<(), AgentError> {
+        self.validate_permission_receipt(admission, resolution.request(), resolution.input())
+            .await?;
+        if let Some(answered) = self
+            .inner
+            .manager
+            .record_permission_answered(resolution)
+            .await
+        {
+            self.publish(answered);
+        }
+        Ok(())
+    }
     pub(super) fn accept_preparation(&self) -> Result<AcceptedControl, AgentError> {
         self.inner.lifecycle.accept_preparation().map(Arc::new)
     }

@@ -499,7 +499,7 @@ impl Agent {
         WeakAgent(Arc::downgrade(&self.inner))
     }
     /// Tell everybody of a saved `event`. A review takes an answer from here on.
-    fn publish(&self, event: ExecutionEvent) {
+    pub(super) fn publish(&self, event: ExecutionEvent) {
         self.inner.lifecycle.publish(&event);
         self.inner.updates.send(event);
     }
@@ -2679,11 +2679,7 @@ impl Agent {
                             answer_failure(failure.into_error(), selection)
                         })?;
                     agent
-                        .validate_permission_receipt(
-                            &admission,
-                            resolution.request(),
-                            resolution.input(),
-                        )
+                        .validate_and_record_permission_answer(&admission, &resolution)
                         .await
                         .map_err(|error| {
                             answer_failure(error, PermissionSelectionState::Consumed)

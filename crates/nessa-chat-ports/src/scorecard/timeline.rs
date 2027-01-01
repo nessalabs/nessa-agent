@@ -18,7 +18,8 @@ use nessa_trace_core::timeline::{
 use std::collections::{HashMap, HashSet};
 
 pub fn sum_snapshot_usd_cost_micros(snapshot: &SessionSnapshot) -> Option<u64> {
-    let mut total = 0u64;
+    let mut banked_series = 0u64;
+    let mut current_series = 0u64;
     let mut saw = false;
     for inv in &snapshot.invocations {
         let Some(cost) = inv
@@ -33,11 +34,16 @@ pub fn sum_snapshot_usd_cost_micros(snapshot: &SessionSnapshot) -> Option<u64> {
             continue;
         }
         if let Some(micros) = parse_usd_to_micros(cost.amount()) {
+            if !saw || micros >= current_series {
+                current_series = micros;
+            } else {
+                banked_series = banked_series.saturating_add(current_series);
+                current_series = micros;
+            }
             saw = true;
-            total = total.saturating_add(micros);
         }
     }
-    saw.then_some(total)
+    saw.then_some(banked_series.saturating_add(current_series))
 }
 
 pub fn parse_usd_to_micros(amount: &str) -> Option<u64> {
@@ -252,10 +258,20 @@ fn collect_invocation_human_waits(
                 }
             }
             ExecutionUpdate::PermissionCancelled(record) => {
-                open_perms.remove(record.request().id().as_str());
+                if let Some((req_ms, label)) = open_perms.remove(record.request().id().as_str()) {
+                    if at > req_ms {
+                        windows.push(TimelineWindow::user_permission(req_ms, at));
+                        consider_wait(at - req_ms, &label);
+                    }
+                }
             }
             ExecutionUpdate::DeadlineAnswered { id, .. } => {
-                open_perms.remove(id.as_str());
+                if let Some((req_ms, label)) = open_perms.remove(id.as_str()) {
+                    if at > req_ms {
+                        windows.push(TimelineWindow::user_permission(req_ms, at));
+                        consider_wait(at - req_ms, &label);
+                    }
+                }
             }
             ExecutionUpdate::QuestionAsked { id, question } => {
                 let label = question

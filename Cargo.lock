@@ -6284,10 +6284,12 @@ name = "nessa-gateway-scorecard"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "nessa-agent-launch",
  "nessa-auth-ports",
  "nessa-contract-sessions",
  "nessa-conversation",
  "nessa-conversation-core",
+ "nessa-deployment-core",
  "nessa-gateway-frame",
  "nessa-model-egress",
  "nessa-product-values",

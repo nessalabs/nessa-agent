@@ -1593,11 +1593,24 @@ impl Projection {
                 self.view.permission_denials =
                     self.trace.total_permission_denials(&self.view.messages);
             }
-            ExecutionUpdate::PermissionCancelled(_)
-            | ExecutionUpdate::QuestionAnswered { .. }
+            ExecutionUpdate::PermissionCancelled(_) => {
+                self.trace.observe_permission_closed(
+                    event,
+                    &mut self.view.messages[index],
+                    &mut self.view.tools,
+                    &self.tool_rows,
+                );
+            }
+            ExecutionUpdate::QuestionAnswered { .. }
             | ExecutionUpdate::QuestionClosed { .. }
             | ExecutionUpdate::Plan(_) => {}
             ExecutionUpdate::DeadlineAnswered { .. } => {
+                self.trace.observe_permission_closed(
+                    event,
+                    &mut self.view.messages[index],
+                    &mut self.view.tools,
+                    &self.tool_rows,
+                );
                 if deadline_notice_shown {
                     self.view.messages[index].status = ConversationMessageStatus::Running;
                 }

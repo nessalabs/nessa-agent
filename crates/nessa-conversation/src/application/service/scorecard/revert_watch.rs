@@ -1,8 +1,6 @@
 use super::super::{ConversationFolder, ConversationService};
 use crate::application::FolderFileRefusal;
-use nessa_agent_ports::agent_execution::sessions::InvocationRecord;
 use nessa_changes::domain::{blob_id, BlobHasher, ObjectFormat, ObjectId};
-use nessa_chat_ports::scorecard::edited_relative_paths;
 use nessa_conversation_core::ConversationId;
 use std::{
     collections::{HashMap, VecDeque},
@@ -72,10 +70,11 @@ impl RevertWatch {
 }
 
 impl ConversationService {
+    #[cfg(test)]
     pub(in crate::application::service) async fn snapshot_non_worktree_turn_edits(
         &self,
         id: &ConversationId,
-        record: &InvocationRecord,
+        record: &nessa_agent_ports::agent_execution::sessions::InvocationRecord,
         turn_number: u32,
     ) {
         if self.uses_own_worktree_copy(id) {
@@ -84,13 +83,31 @@ impl ConversationService {
         let Ok(ConversationFolder::Folder(folder)) = self.conversation_folder(id).await else {
             return;
         };
-        let paths = edited_relative_paths(&folder, record);
+        let paths = nessa_chat_ports::scorecard::edited_relative_paths(&folder, record);
+        self.snapshot_non_worktree_turn_edit_paths(
+            id,
+            &folder,
+            record.request.execution_id.as_str(),
+            turn_number,
+            paths,
+        )
+        .await;
+    }
+
+    pub(in crate::application::service) async fn snapshot_non_worktree_turn_edit_paths(
+        &self,
+        id: &ConversationId,
+        folder: &Path,
+        turn_id: &str,
+        turn_number: u32,
+        paths: Vec<String>,
+    ) {
         if paths.is_empty() {
             return;
         }
         let mut files = Vec::with_capacity(paths.len());
         for rel in paths {
-            if let Some(state) = self.hash_folder_file(&folder, &rel).await {
+            if let Some(state) = self.hash_folder_file(folder, &rel).await {
                 files.push((rel, state));
             }
         }
@@ -98,7 +115,7 @@ impl ConversationService {
             self.inner.scorecard.revert_watch.store(
                 id.clone(),
                 TrackedTurnEdits {
-                    turn_id: record.request.execution_id.as_str().to_owned(),
+                    turn_id: turn_id.to_owned(),
                     turn_number,
                     files,
                 },
@@ -134,7 +151,7 @@ impl ConversationService {
         reverted
     }
 
-    fn uses_own_worktree_copy(&self, id: &ConversationId) -> bool {
+    pub(super) fn uses_own_worktree_copy(&self, id: &ConversationId) -> bool {
         let Some(copies) = self.inner.environment.working_copies() else {
             return false;
         };

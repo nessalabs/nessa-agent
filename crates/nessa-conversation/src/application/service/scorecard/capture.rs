@@ -5,11 +5,11 @@ use super::super::{
 use super::revert_watch::RevertedTurnFile;
 use crate::application::metadata_target::load_conversation;
 use nessa_agent_domain::agent_execution::executions::Initiator;
-use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_auth_ports::application::app_credential::is_app_principal;
 use nessa_chat_ports::scorecard::{
-    build_mid_turn_steer, build_question_override_steer, build_review_refusal_steer,
-    build_stopped_steer, clip_chars, non_empty_trimmed,
+    build_mid_turn_steer_from_context, build_question_override_steer, build_review_refusal_steer,
+    build_stopped_steer_from_context, clip_chars, extract_settled_turn_from_snapshot,
+    latest_active_turn_context, non_empty_trimmed, turn_context_for_id,
 };
 use nessa_conversation_core::ConversationId;
 use nessa_trace_core::steers::SteerOriginKind;
@@ -120,13 +120,14 @@ impl ConversationService {
         Some((org_id, owner_id, project_id, chat_title))
     }
 
+    #[cfg(test)]
     pub(in crate::application::service) async fn record_mid_turn_steer(
         &self,
         id: &ConversationId,
         execution_id: &str,
         words: &str,
         origin: (SteerOriginKind, Option<String>),
-        snapshot: Option<&SessionSnapshot>,
+        snapshot: Option<&nessa_agent_ports::agent_execution::sessions::SessionSnapshot>,
     ) {
         let Some(store) = self.scorecard_store().cloned() else {
             return;
@@ -134,7 +135,7 @@ impl ConversationService {
         let Some(ctx) = self.steer_context(id).await else {
             return;
         };
-        let steer = build_mid_turn_steer(
+        let steer = nessa_chat_ports::scorecard::build_mid_turn_steer(
             id,
             ctx,
             execution_id,
@@ -146,12 +147,13 @@ impl ConversationService {
         let _ = store.upsert_steer(&steer);
     }
 
+    #[cfg(test)]
     pub(in crate::application::service) async fn record_turn_stopped(
         &self,
         id: &ConversationId,
         stopped_turn_id: &str,
         caller: &ConversationCaller,
-        snapshot: Option<&SessionSnapshot>,
+        snapshot: Option<&nessa_agent_ports::agent_execution::sessions::SessionSnapshot>,
     ) {
         let Some(store) = self.scorecard_store().cloned() else {
             return;
@@ -160,7 +162,7 @@ impl ConversationService {
             return;
         };
         let origin = steer_origin_from_caller(&Initiator::Owner, caller);
-        let steer = build_stopped_steer(
+        let steer = nessa_chat_ports::scorecard::build_stopped_steer(
             id,
             ctx,
             stopped_turn_id,
@@ -296,13 +298,61 @@ impl ConversationService {
             .await;
         }
         if joined_running {
-            let snap = live.agent.session().snapshot().await;
             let resolved_origin = steer_origin_from_turn_origin(origin, initiator, caller);
-            self.record_mid_turn_steer(id, execution_id, words, resolved_origin, snap.as_ref())
-                .await;
+            if let Some(store) = self.scorecard_store().cloned() {
+                if let Some(ctx) = self.steer_context(id).await {
+                    let turn_ctx = live
+                        .agent
+                        .session()
+                        .read_snapshot(|snap| latest_active_turn_context(snap, Some(execution_id)))
+                        .await
+                        .flatten();
+                    let steer = build_mid_turn_steer_from_context(
+                        id,
+                        ctx,
+                        execution_id,
+                        words,
+                        resolved_origin,
+                        turn_ctx,
+                        self.inner.clock.unix_milliseconds(),
+                    );
+                    let _ = store.upsert_steer(&steer);
+                }
+            }
         } else {
             self.complete_stopped_steer_on_next_turn(id, words).await;
         }
+    }
+
+    pub(in crate::application::service) async fn record_live_turn_stopped(
+        &self,
+        id: &ConversationId,
+        stopped_turn_id: &str,
+        caller: &ConversationCaller,
+        live: &super::super::LiveConversation,
+    ) {
+        let Some(store) = self.scorecard_store().cloned() else {
+            return;
+        };
+        let Some(ctx) = self.steer_context(id).await else {
+            return;
+        };
+        let stop_ctx = live
+            .agent
+            .session()
+            .read_snapshot(|snap| turn_context_for_id(snap, stopped_turn_id))
+            .await
+            .flatten();
+        let origin = steer_origin_from_caller(&Initiator::Owner, caller);
+        let steer = build_stopped_steer_from_context(
+            id,
+            ctx,
+            stopped_turn_id,
+            origin,
+            stop_ctx,
+            self.inner.clock.unix_milliseconds(),
+        );
+        let _ = store.upsert_steer(&steer);
     }
 
     pub(in crate::application::service) async fn on_live_turn_settled_for_scorecard(
@@ -311,9 +361,57 @@ impl ConversationService {
         live: &super::super::LiveConversation,
         execution_id: &str,
     ) {
-        if let Some(snap) = live.agent.session().snapshot().await {
-            self.record_settled_turn_scorecard_effects(id, &snap, execution_id)
+        let folder = if self.uses_own_worktree_copy(id) {
+            None
+        } else {
+            match self.conversation_folder(id).await {
+                Ok(super::super::ConversationFolder::Folder(path)) => Some(path),
+                _ => None,
+            }
+        };
+        let store = self.scorecard_store().cloned();
+        let scope = if store.is_some() {
+            self.steer_context(id)
+                .await
+                .map(|(org_id, _, project_id, _)| (org_id, project_id))
+        } else {
+            None
+        };
+        if folder.is_none() && scope.is_none() {
+            return;
+        }
+        let now_ms = self.inner.clock.unix_milliseconds();
+        let folder_ref = folder.as_deref();
+        let scope_ref = scope.as_ref();
+        let extracted = live
+            .agent
+            .session()
+            .read_snapshot(|snap| {
+                extract_settled_turn_from_snapshot(
+                    id,
+                    folder_ref,
+                    scope_ref,
+                    snap,
+                    execution_id,
+                    now_ms,
+                )
+            })
+            .await
+            .flatten();
+        let Some((turn_number, paths, effects)) = extracted else {
+            return;
+        };
+        if let Some(dir) = folder_ref {
+            self.snapshot_non_worktree_turn_edit_paths(id, dir, execution_id, turn_number, paths)
                 .await;
+        }
+        if let (Some(store), Some((uses, steered_updates))) = (store, effects) {
+            for rule_use in uses {
+                let _ = store.upsert_rule_use(&rule_use);
+            }
+            for (steer_id, summary) in steered_updates {
+                let _ = store.update_steer_after_text(&steer_id, None, Some(&summary));
+            }
         }
     }
 }

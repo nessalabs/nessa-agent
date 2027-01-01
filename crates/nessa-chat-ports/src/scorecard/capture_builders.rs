@@ -293,11 +293,24 @@ pub fn build_mid_turn_steer(
     snapshot: Option<&SessionSnapshot>,
     at_ms: u64,
 ) -> StoredSteer {
+    let turn_ctx =
+        snapshot.and_then(|snap| super::latest_active_turn_context(snap, Some(execution_id)));
+    build_mid_turn_steer_from_context(id, ctx, execution_id, words, origin, turn_ctx, at_ms)
+}
+
+pub fn build_mid_turn_steer_from_context(
+    id: &ConversationId,
+    ctx: (String, String, String, String),
+    execution_id: &str,
+    words: &str,
+    origin: (SteerOriginKind, Option<String>),
+    turn_ctx: Option<(String, u64, String, Option<String>)>,
+    at_ms: u64,
+) -> StoredSteer {
     let (org_id, owner_id, project_id, chat_title) = ctx;
     let (origin_kind, origin_detail) = origin;
-    let (turn_id, turn_number, before_text, target_text) = snapshot
-        .and_then(|snap| super::latest_active_turn_context(snap, Some(execution_id)))
-        .unwrap_or_else(|| (execution_id.to_owned(), 1, "Working on turn".into(), None));
+    let (turn_id, turn_number, before_text, target_text) =
+        turn_ctx.unwrap_or_else(|| (execution_id.to_owned(), 1, "Working on turn".into(), None));
     StoredSteer {
         steer_id: format!("steer-mid-{id}:{execution_id}"),
         org_id,
@@ -328,11 +341,22 @@ pub fn build_stopped_steer(
     snapshot: Option<&SessionSnapshot>,
     at_ms: u64,
 ) -> StoredSteer {
+    let stop_ctx = snapshot.and_then(|snap| super::turn_context_for_id(snap, stopped_turn_id));
+    build_stopped_steer_from_context(id, ctx, stopped_turn_id, origin, stop_ctx, at_ms)
+}
+
+pub fn build_stopped_steer_from_context(
+    id: &ConversationId,
+    ctx: (String, String, String, String),
+    stopped_turn_id: &str,
+    origin: (SteerOriginKind, Option<String>),
+    stop_ctx: Option<(u64, String, Option<String>)>,
+    at_ms: u64,
+) -> StoredSteer {
     let (org_id, owner_id, project_id, chat_title) = ctx;
     let (origin_kind, origin_detail) = origin;
-    let (turn_number, before_text, target_text) = snapshot
-        .and_then(|snap| super::turn_context_for_id(snap, stopped_turn_id))
-        .unwrap_or_else(|| (1, "Running turn".into(), None));
+    let (turn_number, before_text, target_text) =
+        stop_ctx.unwrap_or_else(|| (1, "Running turn".into(), None));
     StoredSteer {
         steer_id: format!("steer-stop-{id}:{stopped_turn_id}"),
         org_id,
@@ -522,5 +546,102 @@ pub fn build_disk_revert_steer(
         at_ms: now_ms,
         sent_at_ms: None,
         evaluated_at_ms: None,
+    }
+}
+
+pub type ExtractedSettledTurn = (
+    u32,
+    Vec<String>,
+    Option<(Vec<StoredRuleUse>, Vec<(String, String)>)>,
+);
+
+pub fn extract_settled_turn_from_snapshot(
+    id: &ConversationId,
+    folder: Option<&std::path::Path>,
+    scope: Option<&(String, String)>,
+    snap: &SessionSnapshot,
+    execution_id: &str,
+    now_ms: u64,
+) -> Option<ExtractedSettledTurn> {
+    let (idx, record) = snap
+        .invocations
+        .iter()
+        .enumerate()
+        .find(|(_, r)| r.request.execution_id.as_str() == execution_id)?;
+    let turn_number = u32::try_from(idx + 1).unwrap_or(u32::MAX);
+    let paths = folder
+        .map(|dir| super::edited_relative_paths(dir, record))
+        .unwrap_or_default();
+    let effects = scope.map(|(org_id, project_id)| {
+        build_settled_turn_effects(
+            id,
+            (org_id.as_str(), project_id.as_str()),
+            snap,
+            record,
+            execution_id,
+            turn_number,
+            now_ms,
+        )
+    });
+    Some((turn_number, paths, effects))
+}
+
+pub struct ScorecardOverviewInputs<'a> {
+    pub snapshot: Option<&'a SessionSnapshot>,
+    pub tool_facts: &'a super::SessionToolFacts,
+    pub live_turn_ids: &'a std::collections::HashSet<String>,
+    pub waiting_tool: Option<String>,
+    pub waiting_question: Option<String>,
+    pub app_waits: &'a [super::ScorecardExternalWait],
+    pub decisions: &'a [nessa_session_view::view::OwnerDecision],
+    pub changes: Option<super::ScorecardChanges>,
+    pub cost_micros: Option<u64>,
+    pub store: Option<&'a dyn nessa_conversation_core::scorecard::ScorecardStore>,
+    pub org_id: &'a str,
+    pub conv_id: &'a str,
+    pub now_ms: u64,
+}
+
+pub fn assemble_scorecard_overview(
+    inputs: ScorecardOverviewInputs<'_>,
+) -> super::ScorecardOverview {
+    let (standing, tests) = super::resolve_standing_and_tests(
+        inputs.snapshot,
+        inputs.tool_facts,
+        inputs.live_turn_ids,
+        inputs.waiting_tool,
+        inputs.waiting_question,
+        inputs.changes.is_some(),
+    );
+    let (steers, rules) = match inputs.store {
+        Some(store) => {
+            let steer_count = store
+                .count_conversation_steers(inputs.org_id, inputs.conv_id)
+                .ok();
+            let uses = store
+                .list_conversation_rule_uses(inputs.org_id, inputs.conv_id)
+                .unwrap_or_default();
+            (steer_count, super::summarize_rule_uses(&uses))
+        }
+        None => (None, None),
+    };
+    let tool_calls = Some(u64::try_from(inputs.tool_facts.calls.len()).unwrap_or(u64::MAX));
+    let time = super::compute_session_time_spent(
+        inputs.snapshot,
+        &inputs.tool_facts.calls,
+        inputs.app_waits,
+        inputs.decisions,
+        inputs.live_turn_ids,
+        inputs.now_ms,
+    );
+    super::ScorecardOverview {
+        standing,
+        tests,
+        changes: inputs.changes,
+        rules,
+        steers,
+        tool_calls,
+        cost_micros: inputs.cost_micros,
+        time,
     }
 }

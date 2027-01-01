@@ -2691,7 +2691,7 @@ impl<P: AcpProfile> Worker<P> {
             )
             .await
         {
-            self.record_permission_trace_on_error(&resolution);
+            self.record_permission_trace(&resolution);
             let _ = reply.send(Err(ProviderOperationFailure::permission_answer(
                 error.error().clone(),
                 ProviderSessionState::CleanupRequired,
@@ -2731,7 +2731,7 @@ impl<P: AcpProfile> Worker<P> {
             .record_answer(resolution.clone(), delivery, correlation)
             .await
         {
-            self.record_permission_trace_on_error(&resolution);
+            self.record_permission_trace(&resolution);
             let failure = match delivery_failure {
                 Some(delivery_failure) => delivery_failure.combine(audit_failure).with_error(
                     AgentError::PermissionAnswerDeliveryAndAuditFailure {
@@ -2750,19 +2750,7 @@ impl<P: AcpProfile> Worker<P> {
             )));
             return Err(failure);
         }
-        if result.is_ok() {
-            if let Err(error) = self.emit(resolution.answered_event()) {
-                let failure = self.record_failure(OperationEffectPhase::EventDelivery, error);
-                let _ = reply.send(Err(ProviderOperationFailure::permission_answer(
-                    failure.error().clone(),
-                    ProviderSessionState::CleanupRequired,
-                    PermissionSelectionState::Consumed,
-                )));
-                return Err(failure);
-            }
-        } else {
-            self.record_permission_trace_on_error(&resolution);
-        }
+        self.record_permission_trace(&resolution);
         let _ = reply.send(result.clone().map(|()| resolution).map_err(|error| {
             ProviderOperationFailure::permission_answer(
                 error,
@@ -2776,7 +2764,7 @@ impl<P: AcpProfile> Worker<P> {
             _ => unreachable!("delivery failure and retained fact agree"),
         }
     }
-    fn record_permission_trace_on_error(&mut self, resolution: &PermissionResolution) {
+    fn record_permission_trace(&mut self, resolution: &PermissionResolution) {
         if let PermissionStateView::Answered { decision, .. } = resolution.request().state() {
             self.traces.permission(
                 self.trace_now(),

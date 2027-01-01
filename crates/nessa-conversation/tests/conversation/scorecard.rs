@@ -1779,3 +1779,224 @@ async fn completed_status_with_classified_failure_and_unchanged_diff_context_rep
         }
     );
 }
+
+#[tokio::test]
+async fn cancelled_and_deadline_permission_reviews_preserve_elapsed_human_wait() {
+    use nessa_agent_domain::agent_execution::{
+        permissions::{
+            PermissionCancellationReason, PermissionDecision, PermissionEffect, PermissionId,
+            PermissionOfferPolicy, PermissionOption, PermissionOptionId, PermissionOptions,
+            PermissionReviewDeadline, PermissionScope, PermissionToolClass,
+        },
+        tools::ToolObservation,
+    };
+    use nessa_agent_ports::agent_execution::{
+        executions::ExecutionController, permissions::CancellationOrigin, tools::ToolReviewInput,
+    };
+
+    let h = harness(None);
+    let chat_id = make_chat(&h, 98, "owner").await;
+
+    let exec = ExecutionId::new("t-cancel-wait").unwrap();
+    let perm_cancel_id = PermissionId::new("perm-cancel-1").unwrap();
+    let perm_deadline_id = PermissionId::new("perm-deadline-1").unwrap();
+    let input = ToolReviewInput {
+        name: "bash".into(),
+        arguments_json: "{}".into(),
+    };
+    let options = PermissionOptions::new(
+        vec![PermissionOption::new(
+            PermissionOptionId::new("allow").unwrap(),
+            "Allow once",
+            PermissionDecision::new(PermissionEffect::Allow, PermissionScope::request()),
+        )
+        .unwrap()],
+        &PermissionOfferPolicy::once_only(),
+    )
+    .unwrap();
+    let deadline = PermissionReviewDeadline::new(
+        PermissionToolClass::Other,
+        std::time::Duration::from_secs(30),
+        PermissionEffect::Deny,
+        "review timed out",
+    )
+    .unwrap();
+    let obs_cancel = ToolObservation::default().with_update(
+        ToolCallUpdate::new(
+            ToolCallId::new("tool-cancel-1").unwrap(),
+            Some("rm -rf build".into()),
+            Some(ToolKind::Execute),
+            Some(ToolStatus::Running),
+            None,
+            None,
+        )
+        .with_tool_name("bash"),
+    );
+    let obs_deadline = ToolObservation::default().with_update(
+        ToolCallUpdate::new(
+            ToolCallId::new("tool-deadline-1").unwrap(),
+            Some("deploy prod".into()),
+            Some(ToolKind::Execute),
+            Some(ToolStatus::Running),
+            None,
+            None,
+        )
+        .with_tool_name("deploy"),
+    );
+
+    let mut ctrl = ExecutionController::new(ExecutionSessionId::new("sess-cancel-wait").unwrap());
+    ctrl.begin_execution(exec.clone()).unwrap();
+    ctrl.request_permission(
+        &exec,
+        perm_cancel_id.clone(),
+        ToolCallUpdate::new(
+            ToolCallId::new("tool-cancel-1").unwrap(),
+            None,
+            None,
+            None,
+            None,
+            None,
+        ),
+        input.clone(),
+        options.clone(),
+        None,
+    )
+    .unwrap();
+    let cancelled = ctrl
+        .cancel_permission(
+            &exec,
+            &perm_cancel_id,
+            PermissionCancellationReason::provider_withdrawal(),
+            CancellationOrigin::Provider,
+        )
+        .unwrap()
+        .unwrap();
+
+    let inv = make_invocation(
+        "t-cancel-wait",
+        "Run build and deploy",
+        vec![],
+        1_000,
+        1_100,
+        6_000,
+        true,
+        vec![
+            ExecutionEvent::new(
+                exec.clone(),
+                ExecutionUpdate::PermissionRequested {
+                    id: perm_cancel_id,
+                    tool_id: ToolCallId::new("tool-cancel-1").unwrap(),
+                    observation: obs_cancel,
+                    input: input.clone(),
+                    options: options.clone(),
+                    deadline: None,
+                },
+            )
+            .with_observed_at_ms(1_200),
+            ExecutionEvent::new(
+                exec.clone(),
+                ExecutionUpdate::PermissionCancelled(cancelled),
+            )
+            .with_observed_at_ms(2_700),
+            ExecutionEvent::new(
+                exec.clone(),
+                ExecutionUpdate::PermissionRequested {
+                    id: perm_deadline_id.clone(),
+                    tool_id: ToolCallId::new("tool-deadline-1").unwrap(),
+                    observation: obs_deadline,
+                    input,
+                    options,
+                    deadline: Some(deadline.clone().promise(33_000).unwrap()),
+                },
+            )
+            .with_observed_at_ms(3_000),
+            ExecutionEvent::new(
+                exec,
+                ExecutionUpdate::DeadlineAnswered {
+                    id: perm_deadline_id,
+                    effect: PermissionEffect::Deny,
+                    reason: deadline.recorded_reason(),
+                },
+            )
+            .with_observed_at_ms(3_900),
+        ],
+        None,
+    );
+
+    h.snapshots
+        .lock()
+        .unwrap()
+        .insert(chat_id.to_string(), build_snapshot(&chat_id, vec![inv]));
+
+    let ov = h
+        .service
+        .scorecard_overview(caller("org", "owner", "ov-cancel-wait"), chat_id)
+        .await
+        .unwrap();
+    let spent = ov.time.expect("time present");
+    assert_eq!(spent.total_ms, 5_000);
+    assert_eq!(spent.waited_on_you_ms, 2_400);
+    assert_eq!(
+        spent.longest_wait,
+        Some(crate::application::ScorecardLongestWait {
+            ms: 1_500,
+            on: "bash".into(),
+        })
+    );
+
+    let cost_chat = make_chat(&h, 99, "owner").await;
+    let c1 = make_invocation(
+        "c-1",
+        "Turn 1",
+        vec![],
+        1_000,
+        1_100,
+        2_000,
+        false,
+        vec![],
+        Some("0.10"),
+    );
+    let c2 = make_invocation(
+        "c-2",
+        "Turn 2 cumulative in same provider session",
+        vec![],
+        3_000,
+        3_100,
+        4_000,
+        false,
+        vec![],
+        Some("0.25"),
+    );
+    h.snapshots.lock().unwrap().insert(
+        cost_chat.to_string(),
+        build_snapshot(&cost_chat, vec![c1.clone(), c2.clone()]),
+    );
+    let cost_ov = h
+        .service
+        .scorecard_overview(caller("org", "owner", "ov-cum-cost-1"), cost_chat.clone())
+        .await
+        .unwrap();
+    assert_eq!(cost_ov.cost_micros, Some(250_000));
+
+    let c3_after_restart = make_invocation(
+        "c-3",
+        "Turn 3 after provider restart resets cumulative counter",
+        vec![],
+        5_000,
+        5_100,
+        6_000,
+        false,
+        vec![],
+        Some("0.08"),
+    );
+    h.snapshots.lock().unwrap().insert(
+        cost_chat.to_string(),
+        build_snapshot(&cost_chat, vec![c1, c2, c3_after_restart]),
+    );
+    let cost_after_reset = h
+        .service
+        .scorecard_overview(caller("org", "owner", "ov-cum-cost-2"), cost_chat)
+        .await
+        .unwrap();
+    assert_eq!(cost_after_reset.cost_micros, Some(330_000));
+}

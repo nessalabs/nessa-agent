@@ -519,3 +519,114 @@ async fn scorecard_handlers_map_moved_cursor_and_door_refusals() {
     .unwrap_err();
     assert_eq!(eval_denied, ("not_allowed".to_owned(), Applied::No));
 }
+
+#[tokio::test]
+async fn egress_session_costs_sums_complete_pages_and_returns_none_when_page_cap_is_incomplete() {
+    use nessa_agent_launch::{
+        protocol::{OriginKind, Payer, PayerKind},
+        spec::EgressProvider,
+    };
+    use nessa_auth_ports::domain::OrganizationId;
+    use nessa_deployment_core::{Epoch, StoreIncarnation};
+    use nessa_gateway_scorecard::EgressSessionCosts;
+    use nessa_model_egress::{
+        application::{AccountsAt, EgressStoreError, RowPage, RowQuery, UsageRead},
+        domain::{CostMicros, LedgerOutcome, LedgerRow, RequestId, RunRef},
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct PagedUsage {
+        pages_before_end: Option<usize>,
+        calls: AtomicUsize,
+    }
+
+    fn sample_row(idx: u8, cost_micros: i64) -> LedgerRow {
+        LedgerRow {
+            request_id: RequestId::v7(1_000, [idx; 10]),
+            run: RunRef {
+                store: StoreIncarnation::parse("00000000-0000-4000-8000-000000000099").unwrap(),
+                conversation: CHAT.to_owned(),
+                turn: "turn-1".to_owned(),
+                run_epoch: Epoch::new(1).unwrap(),
+            },
+            provider_request_id: None,
+            organization: "org".to_owned(),
+            owning_group: "grp".to_owned(),
+            initiator: "person".to_owned(),
+            origin_kind: OriginKind::Person,
+            payer: Payer {
+                kind: PayerKind::Organization,
+                group: "org".to_owned(),
+                fallback: false,
+            },
+            provider: EgressProvider::Anthropic,
+            model: "claude-opus".to_owned(),
+            usage: None,
+            cost: CostMicros::new(cost_micros).unwrap(),
+            reserved: CostMicros::ZERO,
+            price_version: "v1".to_owned(),
+            outcome: LedgerOutcome::Settled,
+            admitted_at_ms: 1_000,
+            settled_at_ms: Some(2_000),
+        }
+    }
+
+    #[async_trait]
+    impl UsageRead for PagedUsage {
+        async fn rows(&self, _query: &RowQuery) -> Result<RowPage, EgressStoreError> {
+            let call = self.calls.fetch_add(1, Ordering::SeqCst);
+            let done = self.pages_before_end.is_some_and(|n| call + 1 >= n);
+            Ok(RowPage {
+                rows: vec![sample_row(u8::try_from(call).unwrap_or(0), 1_500)],
+                next: (!done).then(|| format!("cursor-{}", call + 1)),
+            })
+        }
+
+        async fn accounts(&self) -> Result<AccountsAt, EgressStoreError> {
+            Ok(AccountsAt {
+                now_ms: 0,
+                accounts: Vec::new(),
+            })
+        }
+
+        async fn spend(&self) -> Result<AccountsAt, EgressStoreError> {
+            Ok(AccountsAt {
+                now_ms: 0,
+                accounts: Vec::new(),
+            })
+        }
+    }
+
+    let org = OrganizationId::new("org").unwrap();
+    let chat = ConversationId::new(CHAT).unwrap();
+
+    let complete_reader = EgressSessionCosts(Arc::new(PagedUsage {
+        pages_before_end: Some(2),
+        calls: AtomicUsize::new(0),
+    }));
+    assert_eq!(
+        nessa_conversation::application::SessionCostReader::conversation_cost_micros(
+            &complete_reader,
+            &org,
+            &chat,
+        )
+        .await
+        .unwrap(),
+        Some(3_000)
+    );
+
+    let truncated_reader = EgressSessionCosts(Arc::new(PagedUsage {
+        pages_before_end: None,
+        calls: AtomicUsize::new(0),
+    }));
+    assert_eq!(
+        nessa_conversation::application::SessionCostReader::conversation_cost_micros(
+            &truncated_reader,
+            &org,
+            &chat,
+        )
+        .await
+        .unwrap(),
+        None
+    );
+}

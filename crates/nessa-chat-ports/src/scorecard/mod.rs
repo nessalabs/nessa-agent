@@ -1,3 +1,4 @@
+mod access_facts;
 mod capture_builders;
 mod rules_steers;
 mod timeline;
@@ -5,12 +6,19 @@ mod tool_extract;
 mod tools;
 mod types;
 
+pub use access_facts::{
+    build_session_scorecard_access_facts, map_scorecard_owner_parts, map_scorecard_send_place,
+    ScorecardCallerFacts, ScorecardSessionTargetFacts,
+};
+
 pub use capture_builders::{
-    build_ask_assumption_rule_uses, build_corrected_rule_uses, build_disk_revert_steer,
-    build_helper_cited_rule_uses, build_mid_turn_steer, build_plan_follow_up_steer,
-    build_question_override_steer, build_review_refusal_steer,
-    build_settled_ask_steer_and_correction, build_settled_turn_effects, build_stopped_steer,
-    build_worktree_undo_steer, clip_chars, non_empty_trimmed, steer_origin_from_decision_actor,
+    assemble_scorecard_overview, build_ask_assumption_rule_uses, build_corrected_rule_uses,
+    build_disk_revert_steer, build_helper_cited_rule_uses, build_mid_turn_steer,
+    build_mid_turn_steer_from_context, build_plan_follow_up_steer, build_question_override_steer,
+    build_review_refusal_steer, build_settled_ask_steer_and_correction, build_settled_turn_effects,
+    build_stopped_steer, build_stopped_steer_from_context, build_worktree_undo_steer, clip_chars,
+    extract_settled_turn_from_snapshot, non_empty_trimmed, steer_origin_from_decision_actor,
+    ScorecardOverviewInputs,
 };
 pub use rules_steers::{
     build_steer_ask_query, build_steer_send_prompt, derive_steer_conversation_id,

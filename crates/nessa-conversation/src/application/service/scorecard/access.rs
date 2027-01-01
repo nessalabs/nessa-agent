@@ -3,12 +3,15 @@ use crate::application::metadata_target::load_conversation;
 use crate::domain::{ChannelId, Conversation, ConversationRole};
 use nessa_auth_ports::{
     application::app_credential::is_app_principal,
-    domain::{Owner, OwnerRef, PrincipalId},
+    domain::{Owner, PrincipalId},
+};
+use nessa_chat_ports::scorecard::{
+    build_session_scorecard_access_facts, map_scorecard_owner_parts, ScorecardCallerFacts,
+    ScorecardSessionTargetFacts,
 };
 use nessa_conversation_core::{
     scorecard::{
-        ScorecardAccessFacts, ScorecardAction, ScorecardCallerKind, ScorecardOwnerKind,
-        ScorecardPolicyDecision, ScorecardSendPlace,
+        ScorecardAction, ScorecardCallerKind, ScorecardOwnerKind, ScorecardPolicyDecision,
     },
     ConversationId,
 };
@@ -41,48 +44,13 @@ impl ConversationService {
         let policy = self
             .scorecard_policy()
             .ok_or(ConversationError::MethodUnavailable)?;
-
-        let (
-            caller_id,
-            caller_kind,
-            member_groups,
-            grant_capabilities,
-            app_acts_for,
-            mut app_rights,
-            catalogue_owner_id,
-        ) = self.build_standalone_scorecard_caller_parts(caller).await?;
-
-        if app_rights.iter().any(|r| r == "projects.change.everywhere")
-            && !app_rights.iter().any(|r| r == "sessions.change.everywhere")
-        {
-            app_rights.push("sessions.change.everywhere".to_owned());
-        }
+        let (caller_facts, _) = self.resolve_scorecard_caller_facts(caller, None).await?;
+        let caller_facts = caller_facts.with_project_eval_rights();
+        let catalogue_owner_id = caller_facts.catalogue_owner_id.clone();
 
         match project_id {
             None | Some(ChannelId::DEFAULT) => {
-                let facts = ScorecardAccessFacts {
-                    caller_id,
-                    caller_organization: caller.organization_id.as_str().to_owned(),
-                    caller_app_namespace: "nessa".to_owned(),
-                    caller_kind,
-                    member_groups,
-                    grant_capabilities,
-                    grant_binding_owner: None,
-                    app_acts_for,
-                    app_rights,
-                    target_id: catalogue_owner_id.clone(),
-                    target_organization: caller.organization_id.as_str().to_owned(),
-                    target_app_namespace: "nessa".to_owned(),
-                    target_owner_kind: ScorecardOwnerKind::Person,
-                    target_owner_id: catalogue_owner_id.clone(),
-                    target_deleted: false,
-                    target_decision_helper: false,
-                    target_made_for: None,
-                    project_owner_kind: None,
-                    project_owner_id: None,
-                    send_place: Some(ScorecardSendPlace::Everywhere),
-                    catalogue_owner_id: Some(catalogue_owner_id.clone()),
-                };
+                let facts = caller_facts.into_personal_eval_access_facts();
                 match policy.evaluate(ScorecardAction::SendSteers, &facts) {
                     ScorecardPolicyDecision::Allow { .. } => {
                         Ok(AuthorizedSteerEvalScope::Personal {
@@ -106,30 +74,13 @@ impl ConversationService {
                     .get(&channel_id)
                     .await?
                     .ok_or(ConversationError::ChannelNotFound)?;
-                let (proj_owner_kind, proj_owner_id) = map_owner_parts(channel.owner());
-                let facts = ScorecardAccessFacts {
-                    caller_id,
-                    caller_organization: caller.organization_id.as_str().to_owned(),
-                    caller_app_namespace: "nessa".to_owned(),
-                    caller_kind,
-                    member_groups,
-                    grant_capabilities,
-                    grant_binding_owner: None,
-                    app_acts_for,
-                    app_rights,
-                    target_id: pid.to_owned(),
-                    target_organization: channel.owner().organization().as_str().to_owned(),
-                    target_app_namespace: "nessa".to_owned(),
-                    target_owner_kind: proj_owner_kind,
-                    target_owner_id: proj_owner_id.clone(),
-                    target_deleted: false,
-                    target_decision_helper: false,
-                    target_made_for: None,
-                    project_owner_kind: Some(proj_owner_kind),
-                    project_owner_id: Some(proj_owner_id),
-                    send_place: Some(ScorecardSendPlace::Project),
-                    catalogue_owner_id: Some(catalogue_owner_id),
-                };
+                let (proj_owner_kind, proj_owner_id) = map_scorecard_owner_parts(channel.owner());
+                let facts = caller_facts.into_project_eval_access_facts(
+                    pid,
+                    channel.owner().organization().as_str(),
+                    proj_owner_kind,
+                    proj_owner_id,
+                );
                 match policy.evaluate(ScorecardAction::SendSteers, &facts) {
                     ScorecardPolicyDecision::Allow { .. } => {
                         Ok(AuthorizedSteerEvalScope::Project {
@@ -163,64 +114,30 @@ impl ConversationService {
         }
 
         let project_id = self.project_id_of(session_id).await?;
-        let (target_owner_kind, target_owner_id) = map_owner_parts(record.owner());
-        let (proj_owner_kind, proj_owner_id) = self
+        let target_owner = map_scorecard_owner_parts(record.owner());
+        let project_owner = self
             .resolve_project_owner_parts(&record, &project_id)
             .await?;
-
-        let (
-            caller_id,
-            caller_kind,
-            member_groups,
-            grant_capabilities,
-            grant_binding_owner,
-            app_acts_for,
-            app_rights,
-            catalogue_owner_id,
-            visible_to_caller,
-        ) = self
-            .build_scorecard_caller_parts(caller, &record, &target_owner_id)
+        let (caller_facts, visible_to_caller) = self
+            .resolve_scorecard_caller_facts(caller, Some((&record, &target_owner.1)))
             .await?;
-
-        let (target_id, res_owner_kind, res_owner_id) = match action {
-            ScorecardAction::SteersProject => {
-                (project_id.clone(), proj_owner_kind, proj_owner_id.clone())
-            }
-            ScorecardAction::SteersEverywhere => (
-                catalogue_owner_id.clone(),
-                ScorecardOwnerKind::Person,
-                catalogue_owner_id.clone(),
-            ),
-            _ => (
-                session_id.to_string(),
-                target_owner_kind,
-                target_owner_id.clone(),
-            ),
-        };
-
-        let facts = ScorecardAccessFacts {
-            caller_id,
-            caller_organization: caller.organization_id.as_str().to_owned(),
-            caller_app_namespace: "nessa".to_owned(),
-            caller_kind,
-            member_groups,
-            grant_capabilities,
-            grant_binding_owner,
-            app_acts_for,
-            app_rights,
-            target_id,
-            target_organization: record.organization().as_str().to_owned(),
-            target_app_namespace: "nessa".to_owned(),
-            target_owner_kind: res_owner_kind,
-            target_owner_id: res_owner_id,
-            target_deleted: record.deletion().is_some(),
-            target_decision_helper: record.role() == ConversationRole::DecisionHelper,
-            target_made_for: record.made_for().map(|p| p.as_str().to_owned()),
-            project_owner_kind: Some(proj_owner_kind),
-            project_owner_id: Some(proj_owner_id),
-            send_place: send_place.map(map_send_place),
-            catalogue_owner_id: Some(catalogue_owner_id.clone()),
-        };
+        let catalogue_owner_id = caller_facts.catalogue_owner_id.clone();
+        let session_str = session_id.to_string();
+        let facts = build_session_scorecard_access_facts(
+            caller_facts,
+            ScorecardSessionTargetFacts {
+                action,
+                send_place,
+                session_id: &session_str,
+                project_id: &project_id,
+                target_organization: record.organization().as_str(),
+                target_owner,
+                project_owner,
+                target_deleted: record.deletion().is_some(),
+                target_decision_helper: record.role() == ConversationRole::DecisionHelper,
+                target_made_for: record.made_for().map(|p| p.as_str().to_owned()),
+            },
+        );
 
         match policy.evaluate(action, &facts) {
             ScorecardPolicyDecision::Allow { .. } => Ok(AuthorizedScorecardTarget {
@@ -249,154 +166,59 @@ impl ConversationService {
                 (self.channel_store(), ChannelId::new(project_id))
             {
                 if let Some(channel) = store.get(&channel_id).await? {
-                    return Ok(map_owner_parts(channel.owner()));
+                    return Ok(map_scorecard_owner_parts(channel.owner()));
                 }
             }
         }
-        Ok(map_owner_parts(record.owner()))
+        Ok(map_scorecard_owner_parts(record.owner()))
     }
 
-    #[allow(clippy::type_complexity)]
-    async fn build_standalone_scorecard_caller_parts(
+    async fn resolve_scorecard_caller_facts(
         &self,
         caller: &ConversationCaller,
-    ) -> Result<
-        (
-            String,
-            ScorecardCallerKind,
-            Vec<String>,
-            Vec<String>,
-            Option<String>,
-            Vec<String>,
-            String,
-        ),
-        ConversationError,
-    > {
+        target: Option<(&Conversation, &str)>,
+    ) -> Result<(ScorecardCallerFacts, bool), ConversationError> {
+        let org = caller.organization_id.as_str().to_owned();
         if caller.surface_id == GRANT_READER_SURFACE || caller.person.is_some() {
             let answerer = caller.answerer().as_str().to_owned();
-            return Ok((
-                answerer.clone(),
-                ScorecardCallerKind::GrantReader,
-                Vec::new(),
-                Vec::new(),
-                None,
-                Vec::new(),
-                answerer,
-            ));
-        }
-
-        if is_app_principal(&caller.principal_id) {
-            let reach =
-                self.writing_app(caller)?
-                    .ok_or(ConversationError::CapabilitiesRefused {
-                        policies: Vec::new(),
-                    })?;
-            let mut rights = Vec::new();
-            for held in reach.rights.iter() {
-                for inc in held.included() {
-                    let s = inc.as_str().to_owned();
-                    if !rights.contains(&s) {
-                        rights.push(s);
-                    }
+            let (caps, binding_owner, visible) = match target {
+                Some((record, conv_owner_id)) => {
+                    let may_read = caller.surface_id == GRANT_READER_SURFACE
+                        || self.shared_reader_may_read(record, caller).await;
+                    let caps = if may_read {
+                        vec!["read".to_owned()]
+                    } else {
+                        Vec::new()
+                    };
+                    (caps, may_read.then(|| conv_owner_id.to_owned()), may_read)
                 }
-            }
-            let groups = self.groups_of_person(&caller.organization_id, &reach.acts_for)?;
-            let acts_for = reach.acts_for.as_str().to_owned();
-            let app_id = format!("app:{}", reach.app.as_str());
-            return Ok((
-                app_id,
-                ScorecardCallerKind::App,
-                groups,
-                Vec::new(),
-                Some(acts_for.clone()),
-                rights,
-                acts_for,
-            ));
-        }
-
-        if let Some(source_conv) = caller
-            .surface_id
-            .strip_prefix("agent-turn:")
-            .and_then(|raw| ConversationId::new(raw).ok())
-        {
-            if let Some(source_record) =
-                load_conversation(self.inner.metadata.as_ref(), &source_conv).await?
-            {
-                if source_record.role() == ConversationRole::DecisionHelper {
-                    let pid = caller.principal_id.as_str().to_owned();
-                    return Ok((
-                        pid.clone(),
-                        ScorecardCallerKind::Helper,
-                        Vec::new(),
-                        Vec::new(),
-                        None,
-                        Vec::new(),
-                        pid,
-                    ));
-                }
-            }
-        }
-
-        let groups = self.groups_of_person(&caller.organization_id, &caller.principal_id)?;
-        let pid = caller.principal_id.as_str().to_owned();
-        Ok((
-            pid.clone(),
-            ScorecardCallerKind::Person,
-            groups,
-            Vec::new(),
-            None,
-            Vec::new(),
-            pid,
-        ))
-    }
-
-    #[allow(clippy::type_complexity)]
-    async fn build_scorecard_caller_parts(
-        &self,
-        caller: &ConversationCaller,
-        record: &Conversation,
-        conv_owner_id: &str,
-    ) -> Result<
-        (
-            String,
-            ScorecardCallerKind,
-            Vec<String>,
-            Vec<String>,
-            Option<String>,
-            Option<String>,
-            Vec<String>,
-            String,
-            bool,
-        ),
-        ConversationError,
-    > {
-        if caller.surface_id == GRANT_READER_SURFACE || caller.person.is_some() {
-            let answerer = caller.answerer().as_str().to_owned();
-            let may_read = caller.surface_id == GRANT_READER_SURFACE
-                || self.shared_reader_may_read(record, caller).await;
-            let caps = if may_read {
-                vec!["read".to_owned()]
-            } else {
-                Vec::new()
+                None => (Vec::new(), None, false),
             };
-            let binding_owner = may_read.then(|| conv_owner_id.to_owned());
             return Ok((
-                answerer.clone(),
-                ScorecardCallerKind::GrantReader,
-                Vec::new(),
-                caps,
-                binding_owner,
-                None,
-                Vec::new(),
-                answerer,
-                may_read,
+                ScorecardCallerFacts {
+                    caller_id: answerer.clone(),
+                    caller_organization: org,
+                    caller_kind: ScorecardCallerKind::GrantReader,
+                    member_groups: Vec::new(),
+                    grant_capabilities: caps,
+                    grant_binding_owner: binding_owner,
+                    app_acts_for: None,
+                    app_rights: Vec::new(),
+                    catalogue_owner_id: answerer,
+                },
+                visible,
             ));
         }
 
         if is_app_principal(&caller.principal_id) {
-            let reach = self
-                .writing_app(caller)?
-                .ok_or(ConversationError::NotFound)?;
+            let missing_err = if target.is_some() {
+                ConversationError::NotFound
+            } else {
+                ConversationError::CapabilitiesRefused {
+                    policies: Vec::new(),
+                }
+            };
+            let reach = self.writing_app(caller)?.ok_or(missing_err)?;
             let mut rights = Vec::new();
             for held in reach.rights.iter() {
                 for inc in held.included() {
@@ -409,19 +231,24 @@ impl ConversationService {
             let groups = self.groups_of_person(&caller.organization_id, &reach.acts_for)?;
             let acts_for = reach.acts_for.as_str().to_owned();
             let app_id = format!("app:{}", reach.app.as_str());
-            let owns_session = record.made_for().is_some_and(|m| m.as_str() == app_id)
-                && record.owner()
-                    == &Owner::person(caller.organization_id.clone(), reach.acts_for.clone());
+            let visible = target.is_some_and(|(record, _)| {
+                record.made_for().is_some_and(|m| m.as_str() == app_id)
+                    && record.owner()
+                        == &Owner::person(caller.organization_id.clone(), reach.acts_for.clone())
+            });
             return Ok((
-                app_id,
-                ScorecardCallerKind::App,
-                groups,
-                Vec::new(),
-                None,
-                Some(acts_for.clone()),
-                rights,
-                acts_for,
-                owns_session,
+                ScorecardCallerFacts {
+                    caller_id: app_id,
+                    caller_organization: org,
+                    caller_kind: ScorecardCallerKind::App,
+                    member_groups: groups,
+                    grant_capabilities: Vec::new(),
+                    grant_binding_owner: None,
+                    app_acts_for: Some(acts_for.clone()),
+                    app_rights: rights,
+                    catalogue_owner_id: acts_for,
+                },
+                visible,
             ));
         }
 
@@ -436,14 +263,17 @@ impl ConversationService {
                 if source_record.role() == ConversationRole::DecisionHelper {
                     let pid = caller.principal_id.as_str().to_owned();
                     return Ok((
-                        pid.clone(),
-                        ScorecardCallerKind::Helper,
-                        Vec::new(),
-                        Vec::new(),
-                        None,
-                        None,
-                        Vec::new(),
-                        pid,
+                        ScorecardCallerFacts {
+                            caller_id: pid.clone(),
+                            caller_organization: org,
+                            caller_kind: ScorecardCallerKind::Helper,
+                            member_groups: Vec::new(),
+                            grant_capabilities: Vec::new(),
+                            grant_binding_owner: None,
+                            app_acts_for: None,
+                            app_rights: Vec::new(),
+                            catalogue_owner_id: pid,
+                        },
                         true,
                     ));
                 }
@@ -452,17 +282,20 @@ impl ConversationService {
 
         let groups = self.groups_of_person(&caller.organization_id, &caller.principal_id)?;
         let pid = caller.principal_id.as_str().to_owned();
-        let may_read = self.access().admit(record, caller).is_ok();
+        let visible = target.is_some_and(|(record, _)| self.access().admit(record, caller).is_ok());
         Ok((
-            pid.clone(),
-            ScorecardCallerKind::Person,
-            groups,
-            Vec::new(),
-            None,
-            None,
-            Vec::new(),
-            pid,
-            may_read,
+            ScorecardCallerFacts {
+                caller_id: pid.clone(),
+                caller_organization: org,
+                caller_kind: ScorecardCallerKind::Person,
+                member_groups: groups,
+                grant_capabilities: Vec::new(),
+                grant_binding_owner: None,
+                app_acts_for: None,
+                app_rights: Vec::new(),
+                catalogue_owner_id: pid,
+            },
+            visible,
         ))
     }
 
@@ -502,20 +335,5 @@ impl ConversationService {
                     .collect()
             })
             .map_err(|_| ConversationError::Unavailable)
-    }
-}
-
-fn map_owner_parts(owner: &Owner) -> (ScorecardOwnerKind, String) {
-    match owner.subject() {
-        OwnerRef::Person(p) => (ScorecardOwnerKind::Person, p.as_str().to_owned()),
-        OwnerRef::Group(g) => (ScorecardOwnerKind::Group, g.as_str().to_owned()),
-    }
-}
-
-fn map_send_place(place: ScorecardSteerPlace) -> ScorecardSendPlace {
-    match place {
-        ScorecardSteerPlace::Chat => ScorecardSendPlace::Chat,
-        ScorecardSteerPlace::Project => ScorecardSendPlace::Project,
-        ScorecardSteerPlace::Everywhere => ScorecardSendPlace::Everywhere,
     }
 }

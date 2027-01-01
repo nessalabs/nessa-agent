@@ -2,11 +2,10 @@ use super::super::{sending::turn_origins::TurnOrigin, ConversationCaller, Conver
 use super::capture::{steer_origin_from_caller, steer_origin_from_turn_origin};
 use super::revert_watch::RevertedTurnFile;
 use nessa_agent_domain::agent_execution::executions::Initiator;
-use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_chat_ports::scorecard::{
     build_ask_assumption_rule_uses, build_corrected_rule_uses, build_disk_revert_steer,
     build_helper_cited_rule_uses, build_plan_follow_up_steer,
-    build_settled_ask_steer_and_correction, build_settled_turn_effects, build_worktree_undo_steer,
+    build_settled_ask_steer_and_correction, build_worktree_undo_steer,
 };
 use nessa_conversation_core::{scorecard::RuleUseRecordSource, ConversationId};
 use nessa_session_view::{domain::SettledAsk, view::OwnerAsk};
@@ -311,10 +310,11 @@ impl ConversationService {
         }
     }
 
+    #[cfg(test)]
     pub(in crate::application::service) async fn record_settled_turn_scorecard_effects(
         &self,
         id: &ConversationId,
-        snapshot: &SessionSnapshot,
+        snapshot: &nessa_agent_ports::agent_execution::sessions::SessionSnapshot,
         execution_id: &str,
     ) {
         let Some((idx, record)) = snapshot
@@ -336,7 +336,7 @@ impl ConversationService {
             return;
         };
         let now_ms = self.inner.clock.unix_milliseconds();
-        let (uses, steered_updates) = build_settled_turn_effects(
+        let (uses, steered_updates) = nessa_chat_ports::scorecard::build_settled_turn_effects(
             id,
             (&org_id, &project_id),
             snapshot,

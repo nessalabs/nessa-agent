@@ -5,8 +5,8 @@ use super::{
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_changes::application::ChangesRead;
 use nessa_chat_ports::scorecard::{
-    compute_session_time_spent, extract_session_tool_facts, fallback_changes,
-    resolve_standing_and_tests, sum_snapshot_usd_cost_micros, summarize_rule_uses,
+    assemble_scorecard_overview, extract_session_tool_facts, fallback_changes,
+    sum_snapshot_usd_cost_micros, ScorecardOverviewInputs,
 };
 use nessa_conversation_core::{scorecard::ScorecardAction, ConversationId};
 
@@ -29,29 +29,6 @@ impl ConversationService {
         let changes = self
             .resolve_scorecard_changes(&session_id, tool_facts.diff_totals)
             .await;
-        let (standing, tests) = resolve_standing_and_tests(
-            snapshot.as_ref(),
-            &tool_facts,
-            &live_turn_ids,
-            waiting_tool,
-            waiting_question,
-            changes.is_some(),
-        );
-
-        let org_str = target.record.organization().as_str();
-        let conv_str = session_id.to_string();
-        let (steers, rules) = match self.scorecard_store() {
-            Some(store) => {
-                let steer_count = store.count_conversation_steers(org_str, &conv_str).ok();
-                let uses = store
-                    .list_conversation_rule_uses(org_str, &conv_str)
-                    .unwrap_or_default();
-                (steer_count, summarize_rule_uses(&uses))
-            }
-            None => (None, None),
-        };
-
-        let tool_calls = Some(u64::try_from(tool_facts.calls.len()).unwrap_or(u64::MAX));
         let cost_micros = self
             .resolve_scorecard_cost_micros(
                 target.record.organization(),
@@ -66,25 +43,22 @@ impl ConversationService {
             .await
             .map(|d| d.decisions)
             .unwrap_or_default();
-        let time = compute_session_time_spent(
-            snapshot.as_ref(),
-            &tool_facts.calls,
-            &app_waits,
-            &decisions,
-            &live_turn_ids,
-            now_ms,
-        );
-
-        Ok(ScorecardOverview {
-            standing,
-            tests,
+        let conv_str = session_id.to_string();
+        Ok(assemble_scorecard_overview(ScorecardOverviewInputs {
+            snapshot: snapshot.as_ref(),
+            tool_facts: &tool_facts,
+            live_turn_ids: &live_turn_ids,
+            waiting_tool,
+            waiting_question,
+            app_waits: &app_waits,
+            decisions: &decisions,
             changes,
-            rules,
-            steers,
-            tool_calls,
             cost_micros,
-            time,
-        })
+            store: self.scorecard_store().map(|s| s.as_ref()),
+            org_id: target.record.organization().as_str(),
+            conv_id: &conv_str,
+            now_ms,
+        }))
     }
 
     async fn live_waiting_prompts(
@@ -92,68 +66,61 @@ impl ConversationService {
         id: &ConversationId,
         caller: &ConversationCaller,
     ) -> (Option<String>, Option<String>, Vec<ScorecardExternalWait>) {
+        let map_waits = |apps: &crate::application::service::AppReviews| {
+            apps.waits()
+                .into_iter()
+                .map(|w| ScorecardExternalWait {
+                    execution_id: w.execution_id,
+                    tool_name: w.tool_name,
+                    requested_at_ms: w.requested_at_ms,
+                    ended_at_ms: w.ended_at_ms,
+                })
+                .collect::<Vec<_>>()
+        };
         let mut waiting_tool = None;
         let mut waiting_question = None;
         let mut app_waits = Vec::new();
-
         if let Some(live) = self.live_now(id, caller).await.ok().flatten() {
-            app_waits = live
+            app_waits = map_waits(&live.app_reviews);
+            waiting_tool = live
                 .app_reviews
-                .waits()
+                .entries()
                 .into_iter()
-                .map(|w| ScorecardExternalWait {
-                    execution_id: w.execution_id,
-                    tool_name: w.tool_name,
-                    requested_at_ms: w.requested_at_ms,
-                    ended_at_ms: w.ended_at_ms,
+                .next()
+                .map(|e| e.tool_name)
+                .or_else(|| {
+                    live.permission(|_| true).and_then(|p| {
+                        p.waits().map(|waits| {
+                            let raw = waits.content.tool_name();
+                            if raw.trim().is_empty() {
+                                waits.content.title().unwrap_or("Permission").to_owned()
+                            } else {
+                                raw.to_owned()
+                            }
+                        })
+                    })
+                });
+            waiting_question = live.question(|_| true).and_then(|q| {
+                q.waits().map(|waits| {
+                    waits
+                        .question
+                        .questions()
+                        .first()
+                        .map_or_else(|| waits.question.message(), |f| f.prompt())
+                        .to_owned()
                 })
-                .collect();
-            if let Some(entry) = live.app_reviews.entries().into_iter().next() {
-                waiting_tool = Some(entry.tool_name);
-            }
-            if waiting_tool.is_none() {
-                if let Some(perm) = live.permission(|_| true) {
-                    if let Some(waits) = perm.waits() {
-                        let raw = waits.content.tool_name();
-                        let name = if raw.trim().is_empty() {
-                            waits.content.title().unwrap_or("Permission").to_owned()
-                        } else {
-                            raw.to_owned()
-                        };
-                        waiting_tool = Some(name);
-                    }
-                }
-            }
-            if let Some(q) = live.question(|_| true) {
-                if let Some(waits) = q.waits() {
-                    if let Some(first) = waits.question.questions().first() {
-                        waiting_question = Some(first.prompt().to_owned());
-                    } else {
-                        waiting_question = Some(waits.question.message().to_owned());
-                    }
-                }
-            }
+            });
         } else if let Some(apps) = self.inner.records.with(id, |kept| kept.apps.clone()) {
-            app_waits = apps
-                .waits()
-                .into_iter()
-                .map(|w| ScorecardExternalWait {
-                    execution_id: w.execution_id,
-                    tool_name: w.tool_name,
-                    requested_at_ms: w.requested_at_ms,
-                    ended_at_ms: w.ended_at_ms,
-                })
-                .collect();
+            app_waits = map_waits(&apps);
         }
-
         if waiting_question.is_none() {
             if let Ok(Some(summary)) = self.inner.summaries.load(id).await {
-                if let Some(ask) = summary.ask().filter(|a| a.shown_at_ms.is_some()) {
-                    waiting_question = Some(ask.question.clone());
-                }
+                waiting_question = summary
+                    .ask()
+                    .filter(|a| a.shown_at_ms.is_some())
+                    .map(|a| a.question.clone());
             }
         }
-
         (waiting_tool, waiting_question, app_waits)
     }
 
@@ -165,12 +132,10 @@ impl ConversationService {
         if let Ok(ConversationChanges::Read(ChangesRead::Ready(page))) =
             self.scorecard_git_changes(id).await
         {
-            let mut additions = 0u64;
-            let mut deletions = 0u64;
-            for file in page.listing.files() {
-                additions = additions.saturating_add(file.additions);
-                deletions = deletions.saturating_add(file.deletions);
-            }
+            let (additions, deletions) =
+                page.listing.files().iter().fold((0u64, 0u64), |(a, d), f| {
+                    (a.saturating_add(f.additions), d.saturating_add(f.deletions))
+                });
             return Some(ScorecardChanges {
                 additions,
                 deletions,
