@@ -44,7 +44,7 @@ Issue `#3268`.
   Required scenarios: every-video-extension-is-a-video
 - **CHATVIDEO-002**: A video an agent publishes plays in its card in the chat, with controls, and can be moved to any point. It never starts by itself. The card stays inside the transcript column and keeps its height while the video arrives.
   Required scenarios: published-video-plays-in-the-chat, published-video-plays-in-the-chat-in-webkit, a-video-does-not-start-by-itself
-- **CHATVIDEO-003**: A video larger than a picture the chat reads by itself (10 MiB) is read only once the person presses Play. It says that it is loading, keeps the keyboard's place, and then starts.
+- **CHATVIDEO-003**: A video larger than a picture the chat reads by itself (10 MiB) is read only once the person presses Play. It says that it is loading, keeps the keyboard's place, and then starts. It is loaded first and started after that: asked for both at once, WebKit on Linux at times refuses a video it can play.
   Required scenarios: a-large-video-waits-for-play, a-large-video-starts-after-play, a-large-video-starts-after-play-in-webkit, retry-keeps-the-keyboards-place
 - **CHATVIDEO-004**: A video the window cannot play says so in its card and can still be saved.
   Required scenarios: an-unplayable-video-says-so
