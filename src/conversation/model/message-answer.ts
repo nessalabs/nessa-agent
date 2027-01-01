@@ -16,24 +16,6 @@ const MOST_WORDS = 500
 const startsWith = (said: string, label: string) =>
   said.slice(0, label.length).toLowerCase() === label.toLowerCase()
 
-function namedChoice(options: readonly string[], text: string): number | undefined {
-  const said = text.trim()
-  const labels = options.map((option) => option.trim())
-  const exact = labels.findIndex(
-    (label) => said.length === label.length && startsWith(said, label),
-  )
-  if (exact >= 0) return exact
-  return labels.reduce<number | undefined>(
-    (best, label, index) =>
-      startsWith(said, label) &&
-      said.slice(label.length).startsWith(". ") &&
-      label.length >= (best === undefined ? 0 : (labels[best] ?? "").length)
-        ? index
-        : best,
-    undefined,
-  )
-}
-
 export function expectedAnswer(
   { askId, question, options }: AskedDecision,
   content: MessageContent,
@@ -47,8 +29,13 @@ export function expectedAnswer(
       !turn.notSent,
   )
   if (answeredAlready) return undefined
-  const picked = namedChoice(options, contentText(content))
-  return { askId, question, options, ...(picked === undefined ? {} : { picked }) }
+  const said = contentText(content).trim()
+  const inLowerCase = said.toLowerCase()
+  const labels = options.map((option) => option.trim())
+  const picked = labels.findIndex((label) => label.toLowerCase() === inLowerCase)
+  if (labels[picked] === said) return { askId, question, options, picked }
+  const mayName = labels.some((label) => inLowerCase.startsWith(label.toLowerCase()))
+  return mayName ? undefined : { askId, question, options }
 }
 
 export function messageAnswer(

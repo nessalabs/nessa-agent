@@ -376,7 +376,7 @@ it("[PANELASK-019|test|retry-keeps-what-it-answers] a refused answer sent again 
     }),
   )
   expect(turn()).toMatchObject({ answered: { ...asked, picked: 0 } })
-  store.dispatch(setDraft({ draft: textContent("Ship, but ask Bob first") }))
+  store.dispatch(setDraft({ draft: textContent("Ask Bob first") }))
   await store.dispatch(retryFailedTurn({ id: "c0", turnId: turn().id }))
   expect(turn()).toMatchObject({ answered: asked })
   expect(turn()).not.toHaveProperty("answered.picked")
