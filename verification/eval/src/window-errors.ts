@@ -1,6 +1,10 @@
 import type { Page, Request } from "playwright"
 
-const CUT_IMPORT = "Importing a module script failed"
+const CUT_IMPORT = "TypeError: Importing a module script failed."
+const CUT_IMPORTS: readonly string[] = [
+  CUT_IMPORT,
+  `[nessa] the host did not keep the window failure ${CUT_IMPORT}`,
+]
 
 function isFaviconUrl(url: string): boolean {
   try {
@@ -27,7 +31,7 @@ export function windowErrors(
   page.on("framenavigated", (frame) => {
     if (frame !== page.mainFrame() || leavingFrom === null) return
     const from = leavingFrom
-    errors = errors.filter((text, at) => at < from || !text.includes(CUT_IMPORT))
+    errors = errors.filter((text, at) => at < from || !CUT_IMPORTS.includes(text))
     leavingFrom = null
   })
   page.on("pageerror", (error) => add(error.message))

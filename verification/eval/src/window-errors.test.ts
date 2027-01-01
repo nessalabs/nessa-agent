@@ -6,6 +6,12 @@ import { windowErrors } from "./window-errors.ts"
 
 const CUT = "TypeError: Importing a module script failed."
 
+const logged = (text: string) => ({
+  type: () => "error",
+  location: () => ({ url: "" }),
+  text: () => text,
+})
+
 function fakePage() {
   const events = new EventEmitter()
   const main = {}
@@ -22,17 +28,14 @@ test("an import cut off by leaving the page is no error of the window", () => {
   const { events, main, errors, navigation } = fakePage()
   events.emit("request", navigation(main))
   events.emit("pageerror", new Error(CUT))
-  events.emit("console", {
-    type: () => "error",
-    location: () => ({ url: "" }),
-    text: () => "Live documents did not load Error: Live documents did not load",
-  })
+  events.emit(
+    "console",
+    logged(`[nessa] the host did not keep the window failure ${CUT}`),
+  )
+  events.emit("console", logged(`Live documents did not load ${CUT}`))
   events.emit("pageerror", new Error("something else"))
   events.emit("framenavigated", main)
-  assert.deepEqual(errors(), [
-    "Live documents did not load Error: Live documents did not load",
-    "something else",
-  ])
+  assert.deepEqual(errors(), [`Live documents did not load ${CUT}`, "something else"])
 })
 
 test("an import that fails on a page that stays is an error", () => {
