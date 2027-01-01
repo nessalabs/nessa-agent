@@ -6,6 +6,7 @@ import { agentsPage } from "./pages/agents"
 import { appearancePage } from "./pages/appearance"
 import { browserPage } from "./pages/browser"
 import { chatPage } from "./pages/chat"
+import { definitionsPage } from "./pages/definitions"
 import { devicesPage } from "./pages/devices"
 import { enterprisePage } from "./pages/enterprise"
 import { integrationsPage } from "./pages/integrations"
@@ -41,6 +42,7 @@ export const settingsCategories = [
   appearancePage,
   workspacePage,
   chatPage,
+  definitionsPage,
   pluginsPage,
   terminalPage,
   browserPage,

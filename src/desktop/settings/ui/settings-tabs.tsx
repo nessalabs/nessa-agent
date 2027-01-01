@@ -7,6 +7,7 @@ import { AgentRuntimesTab } from "./agent-runtimes-tab"
 import { AppearanceTab } from "./appearance-tab"
 import { BrowserTab } from "./browser-settings"
 import { ChatTab } from "./chat-tab"
+import { DefinitionsTab } from "../definitions/ui/definitions-tab"
 import { EnterpriseTab } from "../enterprise/ui/enterprise-tab"
 import { IntegrationsTab } from "./integrations-tab"
 import { DevicesTab } from "./devices-tab"
@@ -26,6 +27,7 @@ export const settingsCategoryPages: Record<SettingsCategoryId, ComponentType> = 
   appearance: AppearanceTab,
   workspace: WorkspaceTab,
   chat: ChatTab,
+  definitions: DefinitionsTab,
   plugins: PluginsTab,
   terminal: TerminalResumeRows,
   browser: BrowserTab,

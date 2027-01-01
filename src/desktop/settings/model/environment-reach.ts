@@ -6,6 +6,7 @@ const reaches = {
   appearance: "window",
   workspace: "window",
   chat: "every",
+  definitions: "one",
   plugins: "window",
   terminal: "window",
   browser: "window",

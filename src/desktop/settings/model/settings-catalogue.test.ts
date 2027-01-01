@@ -45,6 +45,7 @@ describe("the settings catalogue", () => {
       "appearance",
       "workspace",
       "chat",
+      "definitions",
       "plugins",
       "terminal",
       "browser",
@@ -212,6 +213,7 @@ describe("the settings catalogue", () => {
     ])
     expect(workspaceIds).toEqual([
       "chat",
+      "definitions",
       "plugins",
       "accounts",
       "agents",

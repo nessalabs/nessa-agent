@@ -1,5 +1,7 @@
+use nessa_agent_domain::mcp_skills::frontmatter_end;
+
 use super::agent::{skill_lines, Runs};
-use super::header::{quoted, replaced};
+use super::header::{name_word, quoted, replaced};
 use super::{Agent, Files, Invalid, Kind, Skill, Why, SKILL_FILE};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -8,11 +10,19 @@ pub struct Says {
     pub runs: Option<Runs>,
 }
 
-pub fn saying(kind: Kind, files: Files, says: Says) -> Result<Files, Invalid> {
+pub fn saying(kind: Kind, name: &str, files: Files, says: Says) -> Result<Files, Invalid> {
     let Says { description, runs } = says;
     if description.is_none() && runs.is_none() {
         return Ok(files);
     }
+    let files = match (&description, files.get(kind.file())) {
+        (Some(description), Some(text)) if frontmatter_end(text).is_none() => {
+            let (name, description) = (name_word(name), quoted(description));
+            let header = format!("---\nname: {name}\ndescription: {description}\n---\n\n");
+            files.with(kind.file(), header + text)?
+        }
+        _ => files,
+    };
     let (said, ran) = match kind {
         Kind::Agent => {
             let agent = Agent::of(&files)?;

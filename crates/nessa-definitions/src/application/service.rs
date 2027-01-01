@@ -191,7 +191,7 @@ impl Definitions {
             }
         };
         let files = Files::joined(before.as_ref(), pieces);
-        let files = files.and_then(|files| saying(id.kind, files, says));
+        let files = files.and_then(|files| saying(id.kind, id.name.as_str(), files, says));
         let files = files.map_err(ChangeProblem::Invalid)?;
         let digest = files.digest();
         let asked = said(&[&digest, &note, &seen_latest.to_string()]);

@@ -27,6 +27,12 @@ export const Views = matrix(
   page(({ view }) => `/settings-preview.html?view=${view}`, ready),
 )
 
+export const AgentsAndSkills = matrix(
+  { saved: ["some", "many", "empty", "failed"] },
+  page(({ saved }) => `/settings-preview.html?view=definitions&saved=${saved}`, ready),
+  { name: "Agents and skills" },
+)
+
 export const ClaudeRuntime = matrix(
   {
     claude: [
