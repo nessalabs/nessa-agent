@@ -377,7 +377,7 @@ it("[INSTAPP-003|test|home-app-opens-in-nessa] sets up an app with a sidebar pag
 
 it("[INSTAPP-003|test|home-app-opens-in-nessa] takes away the launcher of an app that opens in Nessa, unless it asks for something on the computer", async () => {
   const gateway = keeping()
-  for (const pluginId of ["notes", "home", "bell"])
+  for (const pluginId of ["notes", "home", "bell", "quiet", "unread"])
     gateway.installed_.set(pluginId, {
       pluginId,
       packageVersion: "1.0.0",
@@ -386,12 +386,20 @@ it("[INSTAPP-003|test|home-app-opens-in-nessa] takes away the launcher of an app
       commands: [],
     })
   host.installedAppGrants.mockImplementation(async (appId) => ({
-    requested: appId === "bell" ? ["notifications"] : [],
+    requested: appId === "home" ? [] : ["notifications"],
     granted: [],
   }))
+  gateway.read.mockImplementation(async (appId) => {
+    if (appId === "unread") throw new Error("not now")
+    const read = checked(appId, "2.0.0")
+    return {
+      ...read,
+      review: { ...read.review, desktop: appId === "bell" ? ["notifications"] : [] },
+    }
+  })
   draw(gateway)
   await settle()
-  expect(host.keepOnlyInstalledApps).toHaveBeenLastCalledWith(["notes", "bell"])
+  expect(host.keepOnlyInstalledApps).toHaveBeenLastCalledWith(["notes", "bell", "unread"])
 })
 
 it("keeps only the launchers of apps the gateway lists after each read", async () => {

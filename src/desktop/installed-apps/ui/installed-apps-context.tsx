@@ -124,14 +124,23 @@ async function placeHere(
   }
 }
 
+async function asksThisComputer(
+  gateway: InstalledAppsGateway,
+  appId: string,
+): Promise<boolean> {
+  if ((await installedAppGrants(appId)).requested.length === 0) return false
+  return (await gateway.read(appId)).review.desktop.length > 0
+}
+
 async function appsOfTheirOwn(
+  gateway: InstalledAppsGateway,
   apps: readonly InstalledPlugin[],
 ): Promise<readonly string[]> {
   const own = await Promise.all(
     apps.map(
-      async (app) =>
+      (app) =>
         !asksForSidebar(app.views) ||
-        (await installedAppGrants(app.pluginId)).requested.length > 0,
+        asksThisComputer(gateway, app.pluginId).catch(() => true),
     ),
   )
   return apps.filter((_, index) => own[index]).map((app) => app.pluginId)
@@ -204,7 +213,7 @@ export function InstalledAppsProvider({
         }
         setRead({ from: gateway, listing: { kind: "ready", apps } })
         if (canInstall) {
-          void appsOfTheirOwn(apps)
+          void appsOfTheirOwn(gateway, apps)
             .then((own) => {
               if (current === revision.current && since === changes.current)
                 return keepOnlyInstalledApps(own)
