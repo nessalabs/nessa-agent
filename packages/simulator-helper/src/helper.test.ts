@@ -517,6 +517,77 @@ it("[SIM-006|test|settled] waits until a phone that was just opened says its rea
   expect((await told(true, [closed])).time).toBeLessThan(2_200)
 })
 
+it("[SIM-020|test|first-fold] gets the hinge going when the phone opens, and asks a refused fold again", async () => {
+  const folds: { degrees: number; refuse: () => void; take: () => void }[] = []
+  let hingeDegrees = 30
+  const phone = () =>
+    new Simulator({
+      ...unused,
+      folds: true,
+      poses: { ...unused.poses, folding: (fold) => fold() },
+      get: async () => ({
+        status: 200,
+        body: { width: 1_398, height: 2_034, hingeDegrees },
+      }),
+      pasteboard: notAsked,
+      input: {
+        ...unused.input,
+        send: notAsked,
+        ready: async () => {},
+        fold: (degrees) =>
+          new Promise((take, failed) =>
+            folds.push({
+              degrees,
+              take,
+              refuse: () => failed(new NotDone("refused", "too slow")),
+            }),
+          ),
+      },
+      wait: async () => {},
+      now: () => 0,
+      run: "r",
+    })
+  const asked = () => folds.map(({ degrees }) => degrees)
+  const ready = { id: 1, ask: "ready", isTouchOff: false } as const
+  const fold = (degrees: number) => ({ id: 2, ask: "fold", degrees }) as const
+
+  const simulator = phone()
+  expect(await simulator.answer(ready)).toBeUndefined()
+  await vi.waitFor(() => expect(asked()).toEqual([30]))
+  hingeDegrees = 120
+  folds[0]!.refuse()
+  await vi.waitFor(() => expect(asked()).toEqual([30, 120]))
+  const opened = simulator.answer(fold(90))
+  await vi.waitFor(() => expect(asked()).toEqual([30, 120, 90]))
+  folds[1]!.refuse()
+  folds[2]!.refuse()
+  await vi.waitFor(() => expect(asked()).toEqual([30, 120, 90, 90]))
+  folds[3]!.take()
+  expect(await opened).toBeUndefined()
+  await simulator.answer(ready)
+  expect(asked()).toHaveLength(4)
+
+  const refused = simulator.answer(fold(10)).catch((error: unknown) => error)
+  for (const at of [4, 5, 6]) {
+    await vi.waitFor(() => expect(asked()).toHaveLength(at + 1))
+    folds[at]!.refuse()
+  }
+  expect(await refused).toMatchObject({ why: "refused" })
+  expect(asked().slice(4)).toEqual([10, 10, 10])
+  folds.length = 0
+
+  const cold = phone()
+  for (const opening of [1, 2]) {
+    await cold.answer(ready)
+    for (const at of [1, 2, 3]) {
+      await vi.waitFor(() => expect(asked()).toHaveLength(3 * (opening - 1) + at))
+      folds.at(-1)!.refuse()
+    }
+    await new Promise((done) => setTimeout(done))
+  }
+  expect(asked()).toHaveLength(6)
+})
+
 it("[SIM-007|test|slow-phone] a drag on a slow phone skips steps, on a quick one it skips none, and both end where they should", async () => {
   let time = 0
   let took = 200

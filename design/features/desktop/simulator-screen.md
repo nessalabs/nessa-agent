@@ -150,6 +150,9 @@ what the person is doing.
   Required scenarios: turns, as-held, touch-turned
 - **SIMVIEW-016** [test]: Screenshot puts a picture of the phone, upright as it is seen, into the chat's message box, and says that it did or why not. Nothing is sent by it.
   Required scenarios: added, refused
+- **SIMVIEW-027** [test]: A phone whose picture comes as single JPEGs, as the folding one's does, has each of them read away from the page, in a worker. Reading one takes longer than the page has between two of its own frames, so reading it on the page stops the fold, the glide and every press meanwhile. Where a worker can't be had or breaks, the page reads them itself. A closed picture reads nothing more.
+  Required scenarios: aside, here, closed, drawn
+
 - **SIMVIEW-022** [test]: Record films the phone until it is pressed again and puts the video into the chat's message box, as Screenshot does with a picture. The time runs in the top row, so the button stays where it was pressed. The phone stays whole in one frame when it turns or folds, with black around it. It ends by itself after 3 minutes, also while the window is hidden, and sooner when the video is as large as a message can carry, and what it has is kept when the view closes or the phone goes off. When it can't record, it says so. It has no sound, and shows neither the finger nor the agent's arrow.
   Required scenarios: added, refused, whole-phone, ends-by-itself, fits-a-message
 - **SIMVIEW-023** [test]: With Point at something, a click on the picture touches nothing. It puts what is there into the chat's message box as a quote: what it is, its words, what it holds and where it is, so the agent can find it. The smallest thing under the pointer is outlined and named in the top row, never the whole screen. The arrow keys go from thing to thing, return takes one and Escape leaves from wherever the focus is, with the view still open. A menu that is open takes Escape first. The screen is read again a second after each reading, and at once when the phone turns or folds. A click or return reads it once more and means what is there then, so a screen that just changed is never quoted as it was. Where nothing is known, the quote says the place. When a screen has more than the gateway tells, a thing found by a click is named with “or something in it” and the place of the click. It ends with one pick, the message box takes what is typed next, and nothing is sent by it.
@@ -212,6 +215,7 @@ what the person is doing.
 - SIMVIEW-015: `model/held.test.ts`, `model/fold.test.ts`, `model/picture-packet.test.ts` and `ui/simulator-view.test.tsx`.
 - SIMVIEW-016: `ui/simulator-view.test.tsx`.
 - SIMVIEW-010: `workspace/ui/chat-views/chat-simulator.test.tsx`.
+- SIMVIEW-027: `adapters/browser/still-reader.test.ts` and `adapters/browser/phone-picture.test.ts`.
 - SIMVIEW-022: `model/film.test.ts` and `ui/simulator-view.test.tsx`.
 - SIMVIEW-023: `model/things.test.ts`, `adapters/gateway/simulators.test.ts`, `ui/simulator-view.test.tsx` and `workspace/ui/chat-views/chat-simulator.test.tsx`.
 - SIMVIEW-019: `workspace/ui/chat-views/chat-corner.test.tsx` and `model/phones.test.ts`.

@@ -321,7 +321,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `model/fold.ts` places the halves of a phone that folds and finds what is under
   the pointer on them,
   `adapters/gateway/simulators.ts` asks the gateway, `adapters/browser/phone-picture.ts`
-  draws the live picture, and `workspace/ui/chat-views/chat-simulator.tsx` puts it
+  draws the live picture, whose JPEGs `adapters/browser/still-reader.ts` reads in a
+  worker, and `workspace/ui/chat-views/chat-simulator.tsx` puts it
   beside the chat.
   The tools it lends the chat's agent (LENT) are declared in
   `nessa-app-package/src/domain/lent_tool.rs` and called as the plugin by
