@@ -1313,7 +1313,7 @@ export function createDesktopDependencies(
     questionFlights: createQuestionFlights(),
     chatActs: {
       failed: (failure) => toasts.raise(chatActNote(failure)),
-      went: (act, sessionId) => toasts.resolve(chatActKey(act, sessionId)),
+      asked: (act, sessionId) => toasts.resolve(chatActKey(act, sessionId)),
     },
     widgets,
     subagents,

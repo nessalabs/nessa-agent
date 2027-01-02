@@ -470,7 +470,7 @@ export function keptFilter(
   }
 }
 
-export const silentChatActs: ChatActs = { failed: () => {}, went: () => {} }
+export const silentChatActs: ChatActs = { failed: () => {}, asked: () => {} }
 
 export const roomyGrid: PaneRoom = { width: 1100, height: 800, spare: 256 }
 

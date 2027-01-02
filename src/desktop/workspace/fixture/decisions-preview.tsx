@@ -243,7 +243,7 @@ function makeStore(): { readonly store: Store; readonly decisions: DecisionSourc
     measure: () => ({ width: 1100, height: 800, spare: 256 }),
     overviewFilter: { read: () => defaultFilter, write: () => {} },
     questionFlights: createQuestionFlights(),
-    chatActs: { failed: () => {}, went: () => {} },
+    chatActs: { failed: () => {}, asked: () => {} },
   })
   store.dispatch(
     workspaceActions.catalogListed({

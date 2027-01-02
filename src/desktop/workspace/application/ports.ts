@@ -531,7 +531,7 @@ export interface DraftKeeper {
 
 export interface ChatActs {
   failed(failure: ChatActFailure): void
-  went(act: ChatAct, sessionId: string): void
+  asked(act: ChatAct, sessionId: string): void
 }
 
 export interface WorkspaceDependencies {

@@ -35,7 +35,7 @@ async function ready(isWorking = true) {
     revision: 2,
     ...(isWorking ? { activity: { label: "Editing files", since: 0 } } : {}),
   })
-  const chatActs = { failed: vi.fn(), went: vi.fn() }
+  const chatActs = { failed: vi.fn(), asked: vi.fn() }
   const store = testStore(
     source,
     () => roomyGrid,
@@ -52,7 +52,7 @@ async function ready(isWorking = true) {
 }
 
 it.each(cases)(
-  "[TOAST-007|test|every-action-says-so] %s says it was refused, that no answer came, and that it went",
+  "[TOAST-007|test|every-action-says-so] %s says it was refused, that no answer came, and nothing when it went",
   async (act, method, command) => {
     for (const [reason, uncertain, outcome] of [
       ["not-ready", undefined, "refused"],
@@ -66,14 +66,28 @@ it.each(cases)(
       expect(chatActs.failed.mock.calls).toEqual([
         [{ act, sessionId: "a", title: "Session a", outcome, reason }],
       ])
-      expect(chatActs.went).not.toHaveBeenCalled()
+      expect(chatActs.asked.mock.calls).toEqual([[act, "a"]])
     }
     const { store, chatActs } = await ready()
     await store.dispatch<unknown>(command())
     expect(chatActs.failed).not.toHaveBeenCalled()
-    expect(chatActs.went).toHaveBeenCalledWith(act, "a")
+    expect(chatActs.asked.mock.calls).toEqual([[act, "a"]])
   },
 )
+
+it("[TOAST-007|test|two-at-once] an older fork that goes through leaves what a newer one said", async () => {
+  const { source, store, chatActs } = await ready()
+  const shown = new Set<string>()
+  chatActs.asked.mockImplementation((act: string) => void shown.delete(act))
+  chatActs.failed.mockImplementation(({ act }) => void shown.add(act))
+  source.hold("fork")
+  const older = store.dispatch(forkSession(who))
+  source.refuse("fork", "not-ready")
+  const newer = store.dispatch(forkSession(who))
+  await source.release("fork")
+  await Promise.all([older, newer])
+  expect(shown).toEqual(new Set(["fork"]))
+})
 
 it("[TOAST-007|test|said-once] what an agent asked for, and what its own place says, and a chat that is gone raise nothing", async () => {
   const { source, store, chatActs } = await ready()

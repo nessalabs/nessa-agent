@@ -1074,9 +1074,9 @@ function changeChat(
     const { act, sessionId } = asked
     const isSaidHere = asked.initiator === "person" && asked.saidBy !== "caller"
     const title = sessionOf(getState().workspace, sessionId)?.title ?? ""
+    if (isSaidHere) chatActs.asked(act, sessionId)
     try {
       await change()
-      chatActs.went(act, sessionId)
       return { outcome: "sent" }
     } catch (error) {
       const reason = failureReason(error)
