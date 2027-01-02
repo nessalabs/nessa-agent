@@ -46,7 +46,11 @@ it("[BASECHOICE-001|unit|newest-read-counts] holds the newest answer, in every o
       const rest = out.filter((each) => each !== step.ask)
       if (step.ends === "missed")
         return { read: branchesMissed(read, step.ask), out: rest, newest }
-      const branches = { items: [`b${step.ask}`], whole: true }
+      const branches = {
+        items: ["older"],
+        current: `b${step.ask}`,
+        whole: true,
+      }
       const isLate = step.ask <= read.answered
       return {
         read: branchesAnswered(read, step.ask, branches),

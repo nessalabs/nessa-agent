@@ -27,11 +27,6 @@ export interface BranchesRead {
 
 const neverRead: BranchesRead = { asked: 0, answered: 0 }
 
-export const ownWorktreeStart = ({
-  current,
-  items,
-}: Pick<ProjectBranches, "current" | "items">): string | undefined => current ?? items[0]
-
 export const branchesAsked = (read: BranchesRead = neverRead): BranchesRead => ({
   ...read,
   asked: read.asked + 1,
@@ -43,7 +38,7 @@ export function branchesAnswered(
   branches: ProjectBranches | null,
 ): BranchesRead {
   if (ask <= read.answered) return read
-  const start = branches ? ownWorktreeStart(branches) : undefined
+  const start = branches?.current
   return {
     asked: read.asked,
     answered: ask,

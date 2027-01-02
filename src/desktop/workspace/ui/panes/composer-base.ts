@@ -7,7 +7,7 @@ import {
   selectBaseFrom,
   selectBaseIsOpen,
   selectBaseProject,
-  selectBranchesRead,
+  selectProjectBranches,
 } from "../../adapters/store/selectors"
 
 export function useComposerBase(sessionId: string): ComposerBase | undefined {
@@ -18,11 +18,9 @@ export function useComposerBase(sessionId: string): ComposerBase | undefined {
   const asked = useWorkspaceSelector((state) => selectBaseProject(state, sessionId))
   const listing = useWorkspaceSelector((state) => state.workspace.channels)
   const project = offered || from !== undefined ? asked : undefined
-  const read = useWorkspaceSelector((state) =>
-    project === undefined ? undefined : selectBranchesRead(state, project),
+  const branches = useWorkspaceSelector((state) =>
+    project === undefined ? undefined : selectProjectBranches(state, project),
   )
-  const branches = read?.branches ?? undefined
-  const start = read?.start
 
   const ask = useCallback(() => {
     if (project !== undefined) void dispatch(readBranches(project))
@@ -34,7 +32,6 @@ export function useComposerBase(sessionId: string): ComposerBase | undefined {
     if (from === undefined && !branches?.items.length) return undefined
     return {
       from,
-      start,
       current: branches?.current,
       branches: branches?.items,
       whole: branches?.whole ?? false,
@@ -45,5 +42,5 @@ export function useComposerBase(sessionId: string): ComposerBase | undefined {
         ),
       onAsk: ask,
     }
-  }, [ask, branches, dispatch, from, isOpen, project, sessionId, start])
+  }, [ask, branches, dispatch, from, isOpen, project, sessionId])
 }

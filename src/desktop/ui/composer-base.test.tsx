@@ -37,7 +37,6 @@ async function shown(given: Partial<ComposerBase> | null) {
             ? undefined
             : {
                 from: undefined,
-                start: "main",
                 current: "main",
                 branches: ["main", "older"],
                 whole: true,

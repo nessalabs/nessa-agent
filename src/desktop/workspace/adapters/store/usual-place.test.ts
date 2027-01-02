@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { makeDesktopStore } from "../../../store"
 import type { ChannelSource, OutgoingMessage } from "../../application/ports"
 import { createQuestionFlights } from "../../application/question-flights"
-import { baseAfterRestart, type ProjectBranches } from "../../model/chat-base"
+import type { ProjectBranches } from "../../model/chat-base"
 import {
   fakeSource,
   keptFilter,
@@ -13,7 +13,13 @@ import {
   shown,
 } from "../../testing"
 import { chooseBase, readBranches } from "./base-commands"
-import { loadWorkspace, newSession, resendMessage, sendMessage } from "./commands"
+import {
+  loadWorkspace,
+  newSession,
+  resendMessage,
+  sendMessage,
+  sendOrKeep,
+} from "./commands"
 import { selectBaseFrom, selectBaseIsOpen } from "./selectors"
 import { workspaceActions } from "./slice"
 
@@ -51,7 +57,6 @@ async function newChat(branches: NonNullable<ChannelSource["branches"]>) {
     read: () => store.dispatch(readBranches("empty")),
     from: () => selectBaseFrom(store.getState(), sessionId),
     isOpen: () => selectBaseIsOpen(store.getState(), sessionId),
-    held: () => store.getState().workspace.baseChoices[sessionId],
     send: (text = "hello") =>
       store.dispatch(sendMessage({ initiator: "person", sessionId, text })),
     failed: () => outboxOf(store, sessionId)[0],
@@ -107,6 +112,7 @@ describe("the place new chats usually work in", () => {
   it.each([
     ["no repository", null],
     ["no branch yet", { items: [], whole: true }],
+    ["a folder on no branch", { items: ["older", "main"], whole: true }],
   ])(
     "[BASECHOICE-007|unit|where-it-does-not-apply] works in the folder of a project with %s",
     async (_what, branches) => {
@@ -171,7 +177,7 @@ describe("the place new chats usually work in", () => {
       if (!isUp) throw new Error("disconnected")
       return on("main")
     })
-    expect(await chat.send()).toBe("not-asked")
+    expect(await chat.send()).toBe("refused")
     expect(chat.bases()).toEqual([])
     expect(chat.failed()?.delivery).toMatchObject({
       state: "failed",
@@ -187,6 +193,60 @@ describe("the place new chats usually work in", () => {
     expect(chat.bases()).toEqual([{ branch: "main", ownCopy: true }])
   })
 
+  it("[BASECHOICE-008|unit|branches-not-read] leaves the text in one place when the branches can't be read", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    const chat = await newChat(() => Promise.reject(new Error("disconnected")))
+    chat.store.dispatch(sendOrKeep(chat.sessionId, "from a project page"))
+    await settle()
+    expect(chat.failed()?.delivery).toMatchObject({ state: "failed" })
+    const { composerText } = chat.store.getState().workspace
+    expect(composerText[chat.sessionId]).toBeUndefined()
+  })
+
+  it.each([
+    ["another read answered", false],
+    ["the setting changed", true],
+  ])(
+    "[BASECHOICE-008|unit|another-read-answers] sends the message when its own read fails but %s",
+    async (_what, changes) => {
+      vi.spyOn(console, "warn").mockImplementation(() => {})
+      const reads: { answer: (b: ProjectBranches) => void; fail: () => void }[] = []
+      const chat = await newChat(
+        () =>
+          new Promise((answer, reject) =>
+            reads.push({ answer, fail: () => reject(new Error("disconnected")) }),
+          ),
+      )
+      void chat.read()
+      const sent = chat.send()
+      await settle()
+      expect(reads).toHaveLength(2)
+      if (changes) chat.usually(false)
+      else reads[0]?.answer(on("main"))
+      reads[1]?.fail()
+      expect(await sent).toBe("sent")
+      expect(chat.bases()).toEqual([
+        changes ? undefined : { branch: "main", ownCopy: true },
+      ])
+    },
+  )
+
+  it("[BASECHOICE-008|unit|sent-in-order] sends two first messages in the order they were written", async () => {
+    const answers: ((branches: ProjectBranches) => void)[] = []
+    const chat = await newChat(() => new Promise((resolve) => answers.push(resolve)))
+    const sent = [chat.send("one"), chat.send("two")]
+    await settle()
+    void chat.read()
+    await settle()
+    expect(answers).toHaveLength(2)
+    answers[1]?.(on("main"))
+    await Promise.all([...sent, chat.send("three")])
+    const texts = chat.source.calls.flatMap(([method, message]) =>
+      method === "send" ? [(message as OutgoingMessage).text] : [],
+    )
+    expect(texts).toEqual(["one", "two", "three"])
+  })
+
   it("[BASECHOICE-008|unit|a-later-read-fails] goes on from the last branch it read", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {})
     let isUp = true
@@ -200,14 +260,5 @@ describe("the place new chats usually work in", () => {
     expect(chat.from()).toBe("main")
     await chat.send()
     expect(chat.bases()).toEqual([{ branch: "main", ownCopy: true }])
-  })
-
-  it("[BASECHOICE-008|unit|restart-before-it-was-asked] stays open after a restart while the branches were not read", async () => {
-    const chat = await newChat(() => new Promise(() => {}))
-    void chat.send()
-    await settle()
-    const held = chat.held()
-    expect(held).toMatchObject({ unread: true })
-    expect(baseAfterRestart(held, "empty", true)).toBe(held)
   })
 })

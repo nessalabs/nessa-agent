@@ -72,7 +72,7 @@ import {
   type WorkspaceState,
 } from "../../application/workspace-state"
 import { accessToStart } from "../../application/usecases/access"
-import { baseChoiceOf, projectToRead } from "../../application/usecases/chat-base"
+import { baseChoiceOf } from "../../application/usecases/chat-base"
 import {
   baseDiagnostic,
   baseOf,
@@ -80,7 +80,7 @@ import {
   refusesBase,
 } from "../../model/chat-base"
 import type { AccessMode } from "../../model/access"
-import { readBranches } from "./base-commands"
+import { usualPlaceFound } from "./base-commands"
 import type { WorkspaceCommand } from "./commands"
 import {
   profileBindingAnswered,
@@ -130,14 +130,6 @@ export function sendWaits(state: WorkspaceState, sessionId: string): boolean {
   )
 }
 
-function usualPlaceFound(sessionId: string): WorkspaceCommand<Promise<boolean>> {
-  return async (dispatch, getState) => {
-    const project = projectToRead(getState().workspace, sessionId)
-    if (project === undefined) return true
-    return (await dispatch(readBranches(project))) && dispatch(usualPlaceFound(sessionId))
-  }
-}
-
 function deliver(
   sessionId: string,
   message: TurnMessage,
@@ -163,7 +155,7 @@ function deliver(
           diagnostic: branchesUnread,
         }),
       )
-      return "not-asked"
+      return "refused"
     }
     const profile = profileTurnNow(state, sessionId)
     const profileStart = knownToSource(session) ? undefined : profile

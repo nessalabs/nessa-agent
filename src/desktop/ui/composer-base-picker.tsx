@@ -16,7 +16,6 @@ import { tooltip } from "./tooltip"
 
 export interface ComposerBase {
   readonly from: string | undefined
-  readonly start: string | undefined
   readonly current: string | undefined
   readonly branches: readonly string[] | undefined
   readonly whole: boolean
@@ -35,11 +34,11 @@ export function ComposerBasePicker({
   base: ComposerBase
   side: "top" | "bottom"
 }) {
-  const { from, start, current, branches, whole, open, onChange, onAsk } = base
+  const { from, current, branches, whole, open, onChange, onAsk } = base
   const own = from !== undefined
   const place = placeNames[own ? "own" : "folder"]
   const branch = own ? `from ${from}` : current && `on ${current}`
-  const startsFrom = from ?? start
+  const startsFrom = from ?? current ?? branches?.[0]
   return (
     <DropdownMenu onOpenChange={(next) => next && onAsk()}>
       <DropdownMenuTrigger asChild>

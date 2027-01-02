@@ -45,7 +45,7 @@ Sources, each quoted where a rule below rests on it:
 - **BASECHOICE-003**: All tries of a first message name the place that is shown. The place can't change while one is on its way, opens again only when the gateway refuses the place itself and no other message is on its way, and stays after no answer, also when a later try is refused.
   Required scenarios: held-while-asked, refused-opens-again, another-message-on-its-way, no-answer-keeps-the-place, closed-while-asked, project-joined
 
-- **BASECHOICE-004**: The place comes back with an unstarted chat after a restart. After a restart with any of its messages on the way, the place can't change, also when an earlier message was refused. A chat an older window sent a message for keeps the project's folder. A chat moved to another project before it starts goes back to that project's folder.
+- **BASECHOICE-004**: The place comes back with an unstarted chat after a restart. After a restart with any of its messages on the way, the place can't change, also when an earlier message was refused. A chat an older window sent a message for keeps the project's folder. A chat moved to another project before it starts goes back to the usual place in that project.
   Required scenarios: comes-back, second-message-on-its-way, failed-before-it-was-asked, kept-without-a-place, another-project
 
 - **BASECHOICE-005**: A refused place is named beside the message in a few words, the message stays, and it can be sent again from another place. When what an earlier try left is in the way of a chat in the project's folder, the words say that instead.
@@ -54,13 +54,13 @@ Sources, each quoted where a rule below rests on it:
 - **BASECHOICE-006**: In Simple mode a new chat's first message leaves the place to the gateway, which gives the chat its own worktree when nothing in the project is uncommitted (CHATBASE-010). The window shows no place, and says nothing about worktrees even when the message is refused because an earlier try is in the way. A worktree chosen before switching to Simple mode is still the one that is sent. All tries ask the same, also after switching modes or a restart, until the gateway refuses the place.
   Required scenarios: left-to-the-gateway, later-tries-ask-the-same, refused-asks-anew, asks-the-same-after-a-restart, simple-mode-in-the-window, open-edits-in-the-window
 
-- **BASECHOICE-007**: Settings, Chat, Worktrees has "New chats work in": Project folder, which it is until a person picks, or Own worktree. A new chat starts in that place, and an own worktree starts from the branch the project's folder is on. Until its first message, a chat nobody picked a place for follows the setting and that branch. A place picked for one chat stays and changes nothing for the others. The setting holds only while "Worktrees" is on, so never in Simple mode, and a project without a repository or a branch, or on an organization's gateway, uses its folder. Threads follow THREADBRANCH-003 and not this.
+- **BASECHOICE-007**: Settings, Chat, Worktrees has "New chats work in": Project folder, which it is until a person picks, or Own worktree. A new chat starts in that place, and an own worktree starts from the branch the project's folder is on. Until its first message, a chat nobody picked a place for follows the setting and that branch. A place picked for one chat stays and changes nothing for the others. The setting holds only while "Worktrees" is on, so never in Simple mode, and a chat works in the project's folder when that folder has no repository or is on no branch, as during a rebase, or is on an organization's gateway. Threads follow THREADBRANCH-003 and not this.
   Model rules: desktop-workspace-chat-base-choice#StartsInUsualPlace
   Required scenarios: the-setting, only-with-worktrees-on, starts-in-the-usual-place, a-pick-stays, follows-a-change, where-it-does-not-apply, usual-place-in-the-window
 
-- **BASECHOICE-008**: While own worktree is the usual place, a first message that is sent before the project's branches are read waits for them, wherever it was sent from. It never goes to the project's folder instead. When they can't be read, the message stays and says so, no chat is asked for, and sending it again reads them again. Branches read earlier are enough.
+- **BASECHOICE-008**: While own worktree is the usual place, a first message that is sent before the project's branches are read waits for them, wherever it was sent from. It never goes to the project's folder instead. When they can't be read, the message stays and says so, no chat is asked for, and sending it again reads them again. Branches read earlier, or by another read meanwhile, are enough. Messages sent while it waits go in the order they were written.
   Model rules: desktop-workspace-chat-base-choice#StartsInUsualPlace
-  Required scenarios: waits-for-the-branches, the-setting-changes-meanwhile, branches-not-read, a-later-read-fails, restart-before-it-was-asked
+  Required scenarios: waits-for-the-branches, the-setting-changes-meanwhile, branches-not-read, another-read-answers, sent-in-order, a-later-read-fails, restart-before-it-was-asked
 
 ## Waits
 
@@ -70,7 +70,8 @@ Sources, each quoted where a rule below rests on it:
 | The branches, for a first message | The setting, or the chat's project | The place is worked out again after the answer |
 | | The message is taken back | Nothing is sent |
 | | The app stops | The place is still open, and sending again reads the branches |
-| | The read fails | The message stays, with the reason |
+| | The read fails | The place is worked out again, and the message stays, with the reason, only if the branches are still needed |
+| | Another message is sent | It waits for the same read, and goes after the first |
 | The first message | The setting, the branch | The place that was asked for stays (BASECHOICE-003) |
 
 ## Plan
