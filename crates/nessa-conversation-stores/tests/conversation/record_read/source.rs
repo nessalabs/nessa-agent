@@ -31,7 +31,7 @@ impl Drop for DropCount {
 }
 
 #[tokio::test]
-async fn observed_worker_panic_fences_reads_and_survives_shutdown() {
+async fn a_panicked_record_read_fails_alone_and_is_reported_at_shutdown() {
     let directory = tempfile::tempdir().unwrap();
     let storage = Arc::new(RecordStorage::new(directory.path().join("sessions")).unwrap());
     storage.initialize().await.unwrap();
@@ -65,16 +65,19 @@ async fn observed_worker_panic_fences_reads_and_survives_shutdown() {
         .await;
     assert!(matches!(result, Err(RecordReadError::WorkerPanicked)));
     assert_eq!(permit.available_permits(), 1);
-    assert!(matches!(
-        source
-            .read(
-                admitted,
-                RecordReadOperation::Head,
-                RecordReadLease::new(())
-            )
-            .await,
-        Err(RecordReadError::WorkerPanicked)
-    ));
+    source.before_identity = None;
+    let later = source
+        .read(
+            admitted,
+            RecordReadOperation::Head,
+            RecordReadLease::new(()),
+        )
+        .await;
+    assert!(
+        matches!(&later, Ok(answer) if matches!(answer.value, RecordReadValue::Head { .. })),
+        "{:?}",
+        later.err()
+    );
     assert_eq!(
         source.shutdown().await,
         Err(RecordReadError::WorkerPanicked)

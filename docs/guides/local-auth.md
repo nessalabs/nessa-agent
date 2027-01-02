@@ -486,8 +486,10 @@ startup, and a backwards clock step costs one sign-in rather than refusing to
 open the store or leaving it unable to record a sign-out. A forged *expiry*
 remains possible; it grants nothing beyond what truncating the private journal
 already would.
-Storage failure rejects the transition and makes the store unavailable until
-restart; corrupt journals fail startup. Journal reads, writes, and flushes run on
+Storage failure rejects the transition. The next call replays the journal before it
+answers, so what the failed write left behind decides what holds, and a journal that
+cannot be read then keeps sign-in unavailable until it can. A paused leader refused
+by a newer one stays unavailable. Corrupt journals fail startup. Journal reads, writes, and flushes run on
 the server's blocking pool and browser authentication deadlines cover the complete
 storage and identity operation. The journal has a 64 MiB total bound, checked
 before replay and before every append. Reaching the bound fails further session

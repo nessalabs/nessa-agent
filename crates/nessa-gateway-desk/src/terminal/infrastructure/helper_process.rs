@@ -15,6 +15,9 @@ pub trait HelperChild: Send {
     fn kill(&mut self);
     fn wait(&mut self);
     fn attached(&mut self, _pid: u32) {}
+    fn is_awaited(&self, _peer: u32) -> bool {
+        true
+    }
     fn release(&mut self) {}
 }
 

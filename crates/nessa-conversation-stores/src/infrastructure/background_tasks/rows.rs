@@ -4,7 +4,15 @@ use nessa_data::local::rusqlite::{self, Row};
 
 pub(super) const SELECT: &str = "SELECT t.conversation, t.task, t.execution, t.tool_call, t.revision, t.retained, t.record, a.evidence FROM tasks t LEFT JOIN transitions a ON a.conversation = t.conversation AND a.task = t.task AND a.revision = 0";
 
-pub(super) struct StoredRow {
+pub(super) struct Unreadable;
+
+pub(super) fn read(row: &Row<'_>) -> rusqlite::Result<Result<BackgroundRecord, Unreadable>> {
+    Ok(StoredRow::read(row)
+        .map_err(|_| Unreadable)
+        .and_then(|stored| stored.decode().map_err(|_| Unreadable)))
+}
+
+struct StoredRow {
     conversation: String,
     task: String,
     execution: String,
@@ -15,7 +23,7 @@ pub(super) struct StoredRow {
     admission: Option<String>,
 }
 impl StoredRow {
-    pub(super) fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
+    fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             conversation: row.get(0)?,
             task: row.get(1)?,
@@ -27,7 +35,7 @@ impl StoredRow {
             admission: row.get(7)?,
         })
     }
-    pub(super) fn decode(self) -> Result<BackgroundRecord, BackgroundTaskError> {
+    fn decode(self) -> Result<BackgroundRecord, BackgroundTaskError> {
         let record = encoding::decode(&self.record)?;
         if record.source.conversation.to_string() != self.conversation
             || record.id.as_str() != self.task

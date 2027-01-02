@@ -62,6 +62,7 @@ mod groups;
 mod offers;
 mod org_rules;
 mod people;
+mod published;
 mod surfaces;
 mod windows;
 use windows::{
@@ -1589,21 +1590,6 @@ impl RegistryFile {
             .map_err(|_| LocalStoreError::Corrupt)?;
         file.sync_all()?;
         self.sync_registry_directory(parent)
-    }
-
-    fn publish_revision(&self, revision: u64) {
-        if let Ok(mut subscribers) = self.subscribers.lock() {
-            subscribers.retain(|subscriber| subscriber.send(revision).is_ok());
-        }
-    }
-
-    fn publish_snapshot(&self, registry: Registry) -> Result<(), LocalStoreError> {
-        let mut published = self.published.write().map_err(|_| {
-            self.healthy.store(false, Ordering::Release);
-            LocalStoreError::Corrupt
-        })?;
-        *published = Some(registry);
-        Ok(())
     }
 }
 

@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::domain::{NoticeAccess, NoticeId, ReviewNotice};
 
@@ -86,22 +85,12 @@ impl ReviewNotices {
         }
     }
 
-    pub(crate) fn leave(self: &Arc<Self>, within: Duration) {
-        let (done, finished) = mpsc::channel();
-        let notices = Arc::clone(self);
-        let spawned = std::thread::Builder::new()
-            .name("nessa-review-notices-leave".to_owned())
-            .spawn(move || {
-                let mut up = notices.lock();
-                up.leaving = true;
-                up.shown.clear();
-                if let Err(error) = notices.center.withdraw_all() {
-                    crate::host_log::warn(format!("review notices may still be up: {error}"));
-                }
-                let _ = done.send(());
-            });
-        if spawned.is_err() || finished.recv_timeout(within).is_err() {
-            crate::host_log::warn("review notices were not all taken back before leaving");
+    pub(crate) fn leave(&self) {
+        let mut up = self.lock();
+        up.leaving = true;
+        up.shown.clear();
+        if let Err(error) = self.center.withdraw_all() {
+            crate::host_log::warn(format!("review notices may still be up: {error}"));
         }
     }
 
@@ -280,7 +269,7 @@ mod tests {
     fn nothing_is_posted_once_the_app_is_leaving() {
         let (center, notices) = started();
         notices.sync(vec![notice("a")]);
-        notices.leave(Duration::from_secs(5));
+        notices.leave();
         notices.sync(vec![notice("b")]);
         assert_eq!(center.take(), ["post a Bash", "withdraw all"]);
     }

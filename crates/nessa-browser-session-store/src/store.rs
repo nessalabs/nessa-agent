@@ -4,13 +4,16 @@ use nessa_browser_sessions::{
     application::SessionStore,
     domain::value_objects::{BrowserSessionOrigin, BrowserSessionState, RemovalReason},
 };
-use nessa_data::{params, Dialect, SqlError, SqlSchema, SqlStore};
+use nessa_data::{params, SqlError, SqlSchema, SqlStore};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
 };
 use tokio::sync::Semaphore;
+
+mod replay;
+use replay::Standing;
 
 const MAX_JOURNAL_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_RECORD_BYTES: usize = 1_048_576;
@@ -191,7 +194,7 @@ struct State {
     journal: Option<SqlStore>,
     journal_bytes: u64,
     max_journal_bytes: u64,
-    healthy: bool,
+    standing: Standing,
 }
 
 #[derive(Debug)]
@@ -303,77 +306,7 @@ impl PersistentSessions {
         max_journal_bytes: u64,
         now: u64,
     ) -> Result<Self, JournalOpenError> {
-        use JournalOpenError::{Unavailable, Unreadable};
-        if max_journal_bytes == 0 {
-            return Err(Unavailable);
-        }
-        let rows: Vec<(u64, String)> = journal
-            .read(|tx| {
-                let length = match tx.dialect() {
-                    Dialect::Sqlite => "length(CAST(record AS BLOB))",
-                    Dialect::Postgres => "octet_length(record)",
-                };
-                let sizes = tx.query_one(
-                    &format!(
-                        "SELECT CAST(coalesce(sum({length} + 1), 0) AS BIGINT), \
-                         CAST(coalesce(max({length}), 0) AS BIGINT) FROM records"
-                    ),
-                    params![],
-                )?;
-                let (total, largest): (i64, i64) = (sizes.get(0)?, sizes.get(1)?);
-                if u64::try_from(total).map_or(true, |total| total > max_journal_bytes) {
-                    return Ok(Err("larger than a journal may grow"));
-                }
-                if !u64::try_from(largest).is_ok_and(record_fits) {
-                    return Ok(Err("holds a record longer than a record may be"));
-                }
-                tx.query(
-                    "SELECT sequence, record FROM records ORDER BY sequence",
-                    params![],
-                )?
-                .into_iter()
-                .map(|row| Ok((row.get::<u64>(0)?, row.get::<String>(1)?)))
-                .collect::<Result<Vec<_>, SqlError>>()
-                .map(Ok)
-            })
-            .map_err(JournalOpenError::from)?
-            .map_err(|problem| Unreadable {
-                line: None,
-                problem,
-            })?;
-        let mut state = State {
-            sessions: BTreeMap::new(),
-            login_replacements: BTreeMap::new(),
-            sequence: 0,
-            journal: None,
-            journal_bytes: 0,
-            max_journal_bytes,
-            healthy: true,
-        };
-        for (sequence, line) in rows {
-            let unreadable = |problem| Unreadable {
-                line: Some(sequence),
-                problem,
-            };
-            if !record_fits(line.len() as u64) {
-                return Err(unreadable("is longer than a record may be"));
-            }
-            state.journal_bytes += line.len() as u64 + 1;
-            if state.journal_bytes > max_journal_bytes {
-                return Err(Unreadable {
-                    line: None,
-                    problem: "larger than a journal may grow",
-                });
-            }
-            let record: StoredRecord =
-                serde_json::from_str(&line).map_err(|_| unreadable("is not a journal record"))?;
-            let record = Record::stored(sequence, record)
-                .map_err(|_| unreadable("holds a value that is not valid"))?;
-            state
-                .apply(&record)
-                .map_err(|_| unreadable("is not a legal next step"))?;
-        }
-        state.journal = Some(journal);
+        let mut state = State::replay(journal, max_journal_bytes)?;
         let swept: Vec<Change> = state
             .sessions
             .iter()
@@ -388,7 +321,7 @@ impl PersistentSessions {
             .collect();
         state.commit(now, swept).map_err(|error| match error {
             CommitError::Refused(problem) => JournalOpenError::SweepRefused { problem },
-            CommitError::Io => Unavailable,
+            CommitError::Io => JournalOpenError::Unavailable,
         })?;
         Ok(Self(
             Arc::new(Mutex::new(state)),
@@ -426,7 +359,7 @@ impl PersistentSessions {
                 journal: None,
                 journal_bytes: 0,
                 max_journal_bytes: u64::MAX,
-                healthy: true,
+                standing: Standing::Current,
             })),
             Arc::new(Semaphore::new(1)),
         )
@@ -445,10 +378,15 @@ impl PersistentSessions {
                 .map_err(|_| AccessError::Unavailable)?;
             nessa_telemetry::blocking(move || {
                 let _permit = permit;
-                let mut state = shared.lock().map_err(|_| AccessError::Unavailable)?;
-                if !state.healthy {
-                    return Err(AccessError::Unavailable);
-                }
+                let mut state = shared.lock().unwrap_or_else(|panicked| {
+                    shared.clear_poison();
+                    let mut state = panicked.into_inner();
+                    if state.standing == Standing::Current {
+                        state.standing = Standing::Unsettled;
+                    }
+                    state
+                });
+                state.settle()?;
                 operation(&mut state)
             })
             .await
@@ -638,7 +576,7 @@ impl State {
             journal: None,
             journal_bytes: self.journal_bytes,
             max_journal_bytes: self.max_journal_bytes,
-            healthy: true,
+            standing: Standing::Current,
         };
         proposed
             .apply(&record)
@@ -661,10 +599,13 @@ impl State {
                 )
             });
             if let Err(error) = appended {
-                if matches!(error, SqlError::Deposed) {
+                self.standing = if matches!(error, SqlError::Deposed) {
                     tracing::error!("browser session store: a newer leader holds the journal");
-                }
-                self.healthy = false;
+                    Standing::Deposed
+                } else {
+                    tracing::warn!(%error, "browser session store: a write failed");
+                    Standing::Unsettled
+                };
                 return Err(CommitError::Io);
             }
         }

@@ -8,8 +8,8 @@ mod sandbox;
 pub use sandbox::RoutedBackgroundTasks;
 
 use crate::application::background_tasks::{
-    BackgroundRecord, BackgroundRun, BackgroundStore, BackgroundTaskError, MAX_BACKGROUND_TASKS,
-    MAX_CONVERSATION_BACKGROUND_TASKS,
+    BackgroundCalls, BackgroundRecord, BackgroundRun, BackgroundStore, BackgroundTaskError,
+    MAX_BACKGROUND_TASKS, MAX_CONVERSATION_BACKGROUND_TASKS,
 };
 use crate::domain::{BackgroundTaskId, TaskInitiator};
 use nessa_conversation_core::ConversationId;
@@ -30,14 +30,16 @@ impl LocalBackgroundTasks {
         let connection = nessa_data::local::open(path, &Schema::new(include_str!("schema.sql"))?)?;
         {
             let mut statement = connection.prepare(rows::SELECT)?;
-            let stored = statement.query_map([], rows::StoredRow::read)?;
-            for row in stored {
-                row?.decode().map_err(|_| {
-                    OpenError::Damaged(
-                        "background task row disagrees with its indexed or admission evidence"
-                            .into(),
-                    )
-                })?;
+            let mut unreadable = 0_usize;
+            for row in statement.query_map([], rows::read)? {
+                unreadable += usize::from(row?.is_err());
+            }
+            if unreadable > 0 {
+                tracing::error!(
+                    unreadable,
+                    path = %path.display(),
+                    "saved background tasks cannot be read; they are kept as they are and not resumed"
+                );
             }
         }
         Ok(Self {
@@ -71,12 +73,12 @@ fn read(
         .query_row(
             &format!("{} WHERE t.conversation = ?1 AND t.task = ?2", rows::SELECT),
             params![conversation, task],
-            rows::StoredRow::read,
+            rows::read,
         )
         .optional()
         .map_err(failed)?
-        .map(rows::StoredRow::decode)
         .transpose()
+        .map_err(|_| BackgroundTaskError::Storage)
 }
 impl BackgroundStore for LocalBackgroundTasks {
     fn read(
@@ -123,10 +125,17 @@ impl BackgroundStore for LocalBackgroundTasks {
         self.run(move |db| {
             let transaction = db.transaction().map_err(failed)?;
             {
-                let mut statement = transaction.prepare(&format!("{} WHERE t.conversation = ?1", rows::SELECT)).map_err(failed)?;
-                let rows = statement.query_map([&conversation], rows::StoredRow::read).map_err(failed)?;
-                for row in rows {
-                    let record = row.map_err(failed)?.decode()?;
+                let retained: bool = transaction.query_row("SELECT EXISTS(SELECT 1 FROM tasks WHERE conversation = ?1 AND retained = 1)", [&conversation], |row| row.get(0)).map_err(failed)?;
+                if retained { return Err(BackgroundTaskError::CleanupUnverified); }
+                let mut tasks = transaction.prepare("SELECT task FROM tasks WHERE conversation = ?1").map_err(failed)?;
+                let tasks = tasks.query_map([&conversation], |row| row.get::<_, String>(0)).map_err(failed)?;
+                for task in tasks {
+                    let task = task.map_err(failed)?;
+                    let stored = transaction.query_row(&format!("{} WHERE t.conversation = ?1 AND t.task = ?2", rows::SELECT), params![conversation, task], rows::read).map_err(failed)?;
+                    let Ok(record) = stored else {
+                        transaction.execute("INSERT INTO transitions (conversation, task, revision, evidence) SELECT ?1, ?2, COALESCE(MAX(revision), 0) + 1, ?3 FROM transitions WHERE conversation = ?1 AND task = ?2", params![conversation, task, encoding::unreadable_erasure_evidence(&initiator)]).map_err(failed)?;
+                        continue;
+                    };
                     if record.lifecycle.retains_capacity() { return Err(BackgroundTaskError::CleanupUnverified); }
                     let revision = record.lifecycle.revision().checked_add(1).and_then(|r| i64::try_from(r).ok()).ok_or(BackgroundTaskError::Storage)?;
                     transaction.execute("INSERT INTO transitions (conversation, task, revision, evidence) VALUES (?1, ?2, ?3, ?4)", params![conversation, record.id.as_str(), revision, encoding::erasure_evidence(&record, &initiator)]).map_err(failed)?;
@@ -141,23 +150,22 @@ impl BackgroundStore for LocalBackgroundTasks {
             let mut statement = db
                 .prepare(&format!("{} WHERE t.retained = 1 LIMIT ?1", rows::SELECT))
                 .map_err(failed)?;
-            let rows = statement
-                .query_map([(MAX_BACKGROUND_TASKS + 1) as i64], rows::StoredRow::read)
+            let stored = statement
+                .query_map([(MAX_BACKGROUND_TASKS + 1) as i64], rows::read)
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
                 .map_err(failed)?;
-            let records = rows
-                .map(|row| row.map_err(failed)?.decode())
-                .collect::<Result<Vec<_>, _>>()?;
-            if records.len() > MAX_BACKGROUND_TASKS {
+            if stored.len() > MAX_BACKGROUND_TASKS {
                 return Err(BackgroundTaskError::Storage);
             }
-            Ok(records)
+            Ok(stored.into_iter().flatten().collect())
         })
     }
     fn for_calls(
         &self,
         conversation: &ConversationId,
         calls: Vec<(String, String)>,
-    ) -> BackgroundRun<'_, Result<Vec<BackgroundRecord>, BackgroundTaskError>> {
+    ) -> BackgroundRun<'_, Result<BackgroundCalls, BackgroundTaskError>> {
         let conversation = conversation.to_string();
         self.run(move |db| {
             let mut statement = db
@@ -166,20 +174,19 @@ impl BackgroundStore for LocalBackgroundTasks {
                     rows::SELECT
                 ))
                 .map_err(failed)?;
-            let mut records = Vec::new();
+            let mut found = BackgroundCalls::default();
             for (execution, call) in calls {
-                if let Some(value) = statement
-                    .query_row(
-                        params![conversation, execution, call],
-                        rows::StoredRow::read,
-                    )
+                match statement
+                    .query_row(params![conversation, execution, call], rows::read)
                     .optional()
                     .map_err(failed)?
                 {
-                    records.push(value.decode()?);
+                    Some(Ok(record)) => found.records.push(record),
+                    Some(Err(rows::Unreadable)) => found.unreadable.push((execution, call)),
+                    None => (),
                 }
             }
-            Ok(records)
+            Ok(found)
         })
     }
 }

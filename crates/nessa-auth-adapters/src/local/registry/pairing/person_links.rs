@@ -12,7 +12,7 @@ use nessa_auth_pairing::{
     },
     domain::pairing::{ConsentIntent, PairingError, PairingRecord},
 };
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 pub(in crate::local::registry) fn owner_principal(
     registry: &Registry,
@@ -105,6 +105,16 @@ impl RegistryFile {
         }
         *bound = Some(links.clone());
         links.reconcile(&evidence(current)?)
+    }
+
+    pub(in crate::local::registry) fn owe_person_links(&self) {
+        let links = self
+            .person_links
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(links) = links.as_ref() {
+            links.owe();
+        }
     }
 
     pub(in crate::local::registry) fn reconcile_person_links(

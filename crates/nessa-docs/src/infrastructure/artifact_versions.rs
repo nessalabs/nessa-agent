@@ -61,7 +61,7 @@ impl ArtifactVersions {
                     base: version.base,
                     by: match author.kind {
                         AuthorKind::Agent { .. } => WholeWriter::Agent,
-                        AuthorKind::Person | AuthorKind::Outside => WholeWriter::Person,
+                        AuthorKind::Person | AuthorKind::Outside { .. } => WholeWriter::Person,
                     },
                     replaced: Some(ArtifactReplacement::between(before.as_bytes(), new)),
                 }

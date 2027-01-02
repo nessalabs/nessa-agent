@@ -142,10 +142,14 @@ impl Outsider {
     }
 
     pub async fn points(&mut self, at: Option<Vec<u8>>) {
+        self.points_as(None, false, at).await;
+    }
+
+    pub async fn points_as(&mut self, name: Option<&str>, agent: bool, at: Option<Vec<u8>>) {
         let cursor = Cursor {
             writer: WriterId::new(self.writer),
-            name: None,
-            agent: false,
+            name: name.map(str::to_owned),
+            agent,
             at,
         };
         let content = written(&cursor.write());

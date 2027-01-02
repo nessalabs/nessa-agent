@@ -9,7 +9,7 @@ use nessa_cloud_contract::{
     LivePerson, LiveRefusal, Mode, Person, SavedContent,
 };
 use nessa_cloud_sealing::Entropy;
-use nessa_docs::application::{LiveEvents, LiveId, Outside, OutsidePresence, RoomCarry};
+use nessa_docs::application::{LiveDocs, LiveEvents, LiveId, Outside, OutsidePresence, RoomCarry};
 use nessa_docs::domain::{Caller, DocId, PersonId, WriterId};
 use nessa_shared_docs_core::waits::join_wait_ms;
 use nessa_sync::shared_log::application::{CarryProblem, Content, TurnedDown};
@@ -18,6 +18,7 @@ use nessa_timer::clock::{self, Instant};
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 pub(super) const ANSWER_WAIT: Duration = Duration::from_secs(30);
@@ -52,14 +53,56 @@ impl Room {
 }
 
 pub(super) struct Desk {
+    docs: Arc<LiveDocs>,
     pub(super) live: LiveId,
     pub(super) events: LiveEvents,
     pub(super) has_news: bool,
+    left: bool,
+}
+
+impl Desk {
+    pub(super) fn new(docs: Arc<LiveDocs>, live: LiveId, events: LiveEvents) -> Self {
+        Self {
+            docs,
+            live,
+            events,
+            has_news: true,
+            left: false,
+        }
+    }
+
+    pub(super) async fn leave(mut self) {
+        self.docs.leave(&self.live).await;
+        self.left = true;
+    }
+}
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        if self.left {
+            return;
+        }
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let docs = self.docs.clone();
+        let live = self.live.clone();
+        runtime.spawn(async move {
+            docs.leave(&live).await;
+        });
+    }
 }
 
 pub(super) struct Saving {
     pub(super) as_host: u64,
     pub(super) save: Pin<Box<dyn Future<Output = Kept<LiveMessageRequest>> + Send>>,
+}
+
+pub(super) struct ShownCursor {
+    person: PersonId,
+    writer: WriterId,
+    name: Option<String>,
+    agent: bool,
 }
 
 pub(super) struct Stay {
@@ -70,8 +113,8 @@ pub(super) struct Stay {
     pub(super) me: String,
     pub(super) host: Option<LiveHost>,
     pub(super) limits: LiveLimits,
-    pub(super) people: HashMap<String, Person>,
-    pub(super) shown: HashMap<String, (PersonId, WriterId)>,
+    pub(super) people: HashMap<String, LivePerson>,
+    pub(super) shown: HashMap<String, ShownCursor>,
     pub(super) cursors: BTreeMap<WriterId, Cursor>,
     pub(super) cursors_at: Option<Instant>,
     pub(super) go_on_at: Option<Instant>,
@@ -131,11 +174,11 @@ impl Stay {
     }
 
     fn come(&mut self, person: LivePerson) {
-        self.people.insert(person.connection, person.who);
+        self.people.insert(person.connection.clone(), person);
     }
 
     fn is_me(&self, by: &Person) -> bool {
-        self.people.get(&self.me) == Some(by)
+        self.people.get(&self.me).is_some_and(|me| &me.who == by)
     }
 }
 
@@ -186,6 +229,7 @@ impl Carrier {
             Err(then) => return then,
         };
         if !page.together {
+            desk.leave().await;
             return Then::Rest(Rest::Stopped);
         }
         self.stay(page, desk, status)
@@ -220,10 +264,16 @@ impl Carrier {
 
     async fn stay(&mut self, page: LivePage, desk: Desk, status: &Status) -> Kept<()> {
         let mut stay = self.join(&page.room, desk).await?;
+        let result = self.stay_in(&mut stay, status).await;
+        stay.desk.leave().await;
+        result
+    }
+
+    async fn stay_in(&mut self, stay: &mut Stay, status: &Status) -> Kept<()> {
         let first = clock::timeout(ANSWER_WAIT, stay.line.receive.recv()).await;
-        self.hear(&mut stay, first.ok().flatten()).await?;
+        self.hear(stay, first.ok().flatten()).await?;
         loop {
-            self.pump(&mut stay).await?;
+            self.pump(stay).await?;
             let in_step = self.room()?.carry.is_even() && !stay.desk.has_news;
             status.is_now(if in_step {
                 Carried::InStep
@@ -231,14 +281,14 @@ impl Carrier {
                 Carried::Behind
             });
             tokio::select! {
-                message = stay.line.receive.recv() => self.hear(&mut stay, message).await?,
-                event = stay.desk.events.next() => self.local(&mut stay, event).await?,
+                message = stay.line.receive.recv() => self.hear(stay, message).await?,
+                event = stay.desk.events.next() => self.local(stay, event).await?,
                 save = uploaded(&mut stay.saving) => {
                     stay.saving = None;
                     stay.tell(save?).await?;
                 }
                 () = until(stay.go_on_at) => stay.go_on_at = None,
-                () = until(stay.cursors_at) => Self::show_cursors(&mut stay),
+                () = until(stay.cursors_at) => Self::show_cursors(stay),
             }
         }
     }
@@ -453,23 +503,36 @@ impl Carrier {
     }
 
     async fn show(&mut self, stay: &mut Stay, from: String, content: &LiveContent) -> Kept<()> {
-        let Some(who) = stay.people.get(&from).map(outside_person) else {
+        let Some(person) = stay.people.get(&from) else {
             return Ok(());
         };
+        let who = outside_person(&person.who);
+        let fallback_name = trimmed_name(Some(person.name.as_str()));
+        let connection_agent = person.agent.is_some();
         let cursor = read(content).and_then(|cursor| Cursor::read(&cursor));
-        let Some(Cursor { writer, at, .. }) = cursor else {
+        let Some(Cursor {
+            writer,
+            name,
+            agent,
+            at,
+        }) = cursor
+        else {
             return Ok(());
         };
+        let name = trimmed_name(name.as_deref()).or(fallback_name);
+        let agent = agent || connection_agent;
         if stay
             .shown
             .get(&from)
-            .is_some_and(|(_, before)| *before != writer)
+            .is_some_and(|before| before.writer != writer)
         {
             self.hide(stay, &from).await?;
         }
         let shown = OutsidePresence {
             person: who.clone(),
             writer,
+            name: name.clone(),
+            agent,
             data: at,
         };
         if self
@@ -479,22 +542,38 @@ impl Carrier {
             .await
             .is_ok()
         {
-            stay.shown.insert(from, (who, writer));
+            stay.shown.insert(
+                from,
+                ShownCursor {
+                    person: who,
+                    writer,
+                    name,
+                    agent,
+                },
+            );
         }
         Ok(())
     }
 
     async fn hide(&mut self, stay: &mut Stay, connection: &str) -> Kept<()> {
-        if let Some((person, writer)) = stay.shown.remove(connection) {
+        if let Some(shown) = stay.shown.remove(connection) {
             let gone = OutsidePresence {
-                person,
-                writer,
+                person: shown.person,
+                writer: shown.writer,
+                name: shown.name,
+                agent: shown.agent,
                 data: None,
             };
             let _left = self.ports.docs.show_outside(&stay.desk.live, gone).await;
         }
         Ok(())
     }
+}
+
+fn trimmed_name(name: Option<&str>) -> Option<String> {
+    name.map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
 }
 
 async fn uploaded(saving: &mut Option<Saving>) -> Kept<LiveMessageRequest> {

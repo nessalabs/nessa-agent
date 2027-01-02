@@ -15,7 +15,7 @@ fn only_ours(window: &WebviewWindow) -> Result<(), String> {
         .or_else(|_| only_desktop(window))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn card_text_size(
     window: WebviewWindow,
     shell: State<'_, ShellDeps>,

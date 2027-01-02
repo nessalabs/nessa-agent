@@ -189,7 +189,7 @@ async fn background_store_capacity_and_failed_audit_never_partially_admit() {
 }
 
 #[tokio::test]
-async fn background_store_rejects_index_and_admission_disagreement_before_recovery() {
+async fn spec_storerec_001_an_entry_that_disagrees_with_its_index_is_kept_and_not_resumed() {
     for field in [
         "conversation",
         "task",
@@ -239,16 +239,155 @@ async fn background_store_rejects_index_and_admission_disagreement_before_recove
                     )]
                 )
                 .await,
-            Err(BackgroundTaskError::Storage),
+            Ok(BackgroundCalls {
+                records: vec![],
+                unreadable: vec![(
+                    first.source.execution.clone(),
+                    first.source.tool_call.clone()
+                )],
+            }),
             "{field}"
         );
+        let before = stored(&store);
         drop(store);
-        assert!(
-            matches!(
-                LocalBackgroundTasks::open(&path),
-                Err(OpenError::Damaged(_))
-            ),
-            "{field}"
+        let store = LocalBackgroundTasks::open(&path).unwrap();
+        assert_eq!(store.pending().await, Ok(vec![]), "{field}");
+        assert_eq!(stored(&store), before, "{field}");
+    }
+}
+
+fn stored(store: &LocalBackgroundTasks) -> Vec<(String, i64, Vec<u8>)> {
+    store
+        .connection
+        .lock()
+        .unwrap()
+        .prepare("SELECT task, retained, CAST(record AS BLOB) FROM tasks ORDER BY task")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+async fn finished(store: &LocalBackgroundTasks, id: &str) -> BackgroundRecord {
+    let first = record(id);
+    store.save(first.clone(), None).await.unwrap();
+    let ended = BackgroundRecord {
+        lifecycle: first.lifecycle.settle(outcome(), 200).unwrap(),
+        ..first
+    };
+    store.save(ended.clone(), Some(0)).await.unwrap();
+    let done = BackgroundRecord {
+        lifecycle: ended
+            .lifecycle
+            .finish_delivery(TaskDelivery::Delivered)
+            .unwrap(),
+        ..ended
+    };
+    store.save(done.clone(), Some(1)).await.unwrap();
+    done
+}
+
+const DAMAGE: [&str; 3] = [
+    "UPDATE tasks SET record = json_insert(record, '$.added_later', 1) WHERE task = 'old'",
+    "UPDATE tasks SET record = CAST(x'7bff' AS TEXT) WHERE task = 'old'",
+    "DELETE FROM transitions WHERE task = 'old' AND revision = 0",
+];
+
+#[tokio::test]
+async fn spec_storerec_001_one_unreadable_entry_keeps_neither_the_store_nor_the_others_shut() {
+    for damage in DAMAGE {
+        let directory = tempfile::tempdir().unwrap();
+        nessa_local_storage::create_directory(&directory.path().join("data")).unwrap();
+        let path = directory.path().join("data/tasks.sqlite3");
+        let store = LocalBackgroundTasks::open(&path).unwrap();
+        let good = finished(&store, "good").await;
+        let old = finished(&store, "old").await;
+        let running = record("running");
+        store.save(running.clone(), None).await.unwrap();
+        store
+            .connection
+            .lock()
+            .unwrap()
+            .execute_batch(damage)
+            .unwrap();
+        let before = stored(&store);
+        drop(store);
+
+        let store = LocalBackgroundTasks::open(&path).unwrap();
+        assert_eq!(store.pending().await, Ok(vec![running]), "{damage}");
+        assert_eq!(
+            store.read(&good.source.conversation, &good.id).await,
+            Ok(Some(good.clone())),
+            "{damage}"
+        );
+        assert_eq!(
+            store.read(&old.source.conversation, &old.id).await,
+            Err(BackgroundTaskError::Storage),
+            "{damage}"
+        );
+        assert_eq!(
+            store.save(record("old"), None).await,
+            Err(BackgroundTaskError::Storage),
+            "{damage}"
+        );
+        assert_eq!(stored(&store), before, "{damage}");
+        finished(&store, "new").await;
+    }
+}
+
+#[tokio::test]
+async fn spec_storerec_001_an_unreadable_entry_keeps_its_place_and_goes_only_with_its_chat() {
+    let directory = tempfile::tempdir().unwrap();
+    nessa_local_storage::create_directory(&directory.path().join("data")).unwrap();
+    let store = LocalBackgroundTasks::open(&directory.path().join("data/tasks.sqlite3")).unwrap();
+    for index in 0..MAX_CONVERSATION_BACKGROUND_TASKS {
+        store
+            .save(record(&format!("task-{index}")), None)
+            .await
+            .unwrap();
+    }
+    let sql = |text: &str| {
+        store
+            .connection
+            .lock()
+            .unwrap()
+            .execute_batch(text)
+            .unwrap()
+    };
+    sql("UPDATE tasks SET record = '{}'");
+    assert_eq!(
+        store.save(record("overflow"), None).await,
+        Err(BackgroundTaskError::Capacity)
+    );
+    let chat = record("task-0").source.conversation;
+    assert_eq!(
+        store.forget_conversation(&chat, actor()).await,
+        Err(BackgroundTaskError::CleanupUnverified)
+    );
+    assert_eq!(stored(&store).len(), MAX_CONVERSATION_BACKGROUND_TASKS);
+    sql("UPDATE tasks SET retained = 0");
+    store.forget_conversation(&chat, actor()).await.unwrap();
+    assert!(stored(&store).is_empty());
+    let evidence: Vec<String> = store
+        .connection
+        .lock()
+        .unwrap()
+        .prepare("SELECT evidence FROM transitions WHERE revision = 1")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(evidence.len(), MAX_CONVERSATION_BACKGROUND_TASKS);
+    for line in evidence {
+        let line: serde_json::Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(
+            line,
+            serde_json::json!({
+                "operation": "conversation_deleted", "before": "unreadable", "after": "erased",
+                "initiator": {"principal": "person", "surface": "panel", "action": "delete"},
+            })
         );
     }
 }
