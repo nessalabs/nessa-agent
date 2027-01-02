@@ -1,4 +1,4 @@
-import { seededSearch, css, selectorFor, longChatSpec } from "../shared.mjs"
+import { seededSearch, css, selectorFor, longChatSpec, reloadedInTheme } from "../shared.mjs"
 
 const openAsk = async (page) => {
   await page.getByText("release", { exact: true }).first().click()
@@ -18,6 +18,24 @@ export const screens = [
     sources: [
       "src/desktop/workspace/ui/panes/chat-ask.",
       "src/desktop/workspace/ui/decisions/answer-status.",
+    ],
+  },
+  {
+    name: "chat-ask-failed",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1000, height: 520 },
+    open: async (page) => {
+      await page.route("**/panes/chat-ask.tsx*", (route) => route.abort())
+      await reloadedInTheme(page, css.workspace)
+      await page.getByText("release", { exact: true }).first().click()
+      await page.getByText("Bump Tauri to 2.4").first().click()
+      await page.locator(".desktop-composer [data-surface-load]").waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      "src/desktop/workspace/ui/panes/use-chat-ask.tsx",
+      "src/desktop/workspace/ui/panes/conversation.css",
     ],
   },
   {
