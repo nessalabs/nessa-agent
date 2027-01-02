@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_conversation::application::{ConversationCaller, ConversationModelSelection};
 use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
@@ -10,7 +11,7 @@ use crate::stand_ins::offered_agent;
 
 use crate::door::Opened;
 use crate::refusals::NotRun;
-use crate::running::{HowItRuns, WaitingTurns};
+use crate::running::{HowItRuns, Pressed, WaitingTurns};
 
 #[async_trait]
 pub trait RunningHarness: Sync {
@@ -226,13 +227,21 @@ async fn waiting_turns_change_places_and_leave(harness: &dyn RunningHarness) {
     );
 }
 
+fn pressed(chat: Opened) -> Pressed {
+    Pressed {
+        chat,
+        started: Initiation::owner(),
+        offers_remember: true,
+    }
+}
+
 async fn a_turn_that_missed_nothing_is_not_asked_again(harness: &dyn RunningHarness) {
     let asking = Asking::new(harness, "missed").await;
     asking.ask(&["now"]).await;
     for turn in ["now", "never"] {
         let asked = harness
             .turns()
-            .ask_again(asking.by("again"), turn.to_owned());
+            .ask_again(pressed(asking.by("again")), turn.to_owned());
         assert_eq!(asked.await, refused(Code::InvalidRequest));
     }
 }
@@ -258,7 +267,10 @@ async fn every_answer(harness: &dyn RunningHarness, by: impl Fn() -> Opened) -> 
             .unwrap_err(),
         runs.start_fresh(by()).await.unwrap_err(),
         turns.reorder(by(), Vec::new()).await.unwrap_err(),
-        turns.ask_again(by(), "turn".to_owned()).await.unwrap_err(),
+        turns
+            .ask_again(pressed(by()), "turn".to_owned())
+            .await
+            .unwrap_err(),
         turns.remove(by(), "turn".to_owned()).await.unwrap_err(),
         turns.close(by()).await.unwrap_err(),
     ]

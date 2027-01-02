@@ -333,13 +333,13 @@ it("[PANELASK-010|test|when-ask-again-is-offered] offers one Ask again for every
         kind: "local_notice" as const,
         noticeKind: "deadline" as const,
         toolId: "",
-        noticeId: `${turnId}:${index}`,
+        noticeId: `${index}`,
         text: "Ran out of time",
         skipped: { toolId: `${index}`, toolName: "Bash" },
       })),
     },
   })
-  const older = missed("older", ["rm -rf /"])
+  const older = missed("older", ["ls", "rm -rf /"])
   const newest = missed("newest", ["npm test", "npm run lint"])
   const show = (
     ownerAsked: boolean,
@@ -381,6 +381,7 @@ it("[PANELASK-010|test|when-ask-again-is-offered] offers one Ask again for every
     )
   await show(false)
   expect(lines()).toEqual([
+    "Not answered: ls",
     "Not answered: rm -rf /",
     "Not answered: npm test",
     "Not answered: npm run lint·Ask again",

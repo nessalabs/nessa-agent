@@ -2,6 +2,7 @@ use super::super::{
     load_conversation, ConversationCaller, ConversationError, ConversationService, SubmissionMode,
     SubmitFailure, SubmittedMessage, Writer,
 };
+use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_agent_domain::agent_execution::prompts::MessageSender;
 use nessa_agent_ports::agent_execution::sessions::CommittedSession;
 use nessa_conversation_core::ConversationId;
@@ -13,6 +14,8 @@ impl ConversationService {
         &self,
         id: ConversationId,
         caller: ConversationCaller,
+        pressed_by: Initiation,
+        offers_remember: bool,
         turn: String,
     ) -> Result<(), ConversationError> {
         caller.actor()?;
@@ -42,7 +45,7 @@ impl ConversationService {
                     ..Default::default()
                 },
                 SubmissionMode::Queue,
-                Writer::Internal,
+                Writer::Pressed(pressed_by, offers_remember),
             )
             .await
             .map_err(SubmitFailure::into_error);

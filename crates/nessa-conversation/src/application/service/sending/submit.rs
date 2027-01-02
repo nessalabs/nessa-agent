@@ -1307,7 +1307,9 @@ pub(in crate::application::service) fn turn_standing(
 ) -> TurnStanding {
     if !writer.offers_remember() || !matches!(initiation.initiator(), Initiator::Owner) {
         TurnStanding::Other
-    } else if sent_by.is_some_and(|origin| owner_wrote(initiation.initiator(), origin)) {
+    } else if matches!(writer, Writer::Pressed(..))
+        || sent_by.is_some_and(|origin| owner_wrote(initiation.initiator(), origin))
+    {
         TurnStanding::OwnerPresent
     } else {
         TurnStanding::OwnerAway

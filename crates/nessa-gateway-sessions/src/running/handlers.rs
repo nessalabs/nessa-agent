@@ -22,8 +22,8 @@ use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::{ConversationModelChangeEffect, ConversationReorderOutcome};
 use nessa_types::agents::AgentId;
 
-use super::RunningArea;
-use crate::door::{open, NotOpened, Opened};
+use super::{Pressed, RunningArea};
+use crate::door::{command, open, NotOpened, Opened};
 use crate::refusals::refused;
 
 type Answer<M> = Result<<M as Method>::Answer, Refused<<M as Method>::Error>>;
@@ -235,8 +235,15 @@ impl Handle<ReviewsRetry> for RunningArea {
         params: ReviewsRetryParams,
     ) -> Changed<ReviewsRetryError> {
         let (chat, request) = (&params.session_id, params.request_id);
-        let chat = self.opened::<ReviewsRetry>(caller, chat, &request).await?;
-        let asked = self.turns.ask_again(chat, params.turn_id).await;
+        let asked = command::<ReviewsRetry>(self.door.as_ref(), caller, chat, &request)
+            .await
+            .map_err(NotOpened::told)?;
+        let by = Pressed {
+            chat: asked.chat,
+            started: asked.started,
+            offers_remember: self.standings.may_remember(caller).await,
+        };
+        let asked = self.turns.ask_again(by, params.turn_id).await;
         asked.map_err(refused)?;
         changed(request, true)
     }

@@ -1,17 +1,19 @@
 use std::sync::Arc;
 
+use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
 use nessa_agent_ports::agent_execution::permissions::PermissionSelectionState;
-use nessa_auth_ports::domain::PrincipalId;
+use nessa_auth_ports::application::ports::AccessError;
+use nessa_auth_ports::domain::{MembershipRole, PrincipalId};
 use nessa_contract_sessions::methods::{
     ReviewsRetry, SessionsClose, SessionsReorderTurns, SessionsResetSandbox, SessionsSetAgent,
     SessionsSetApprovalMode, SessionsSetModel, SessionsStartFresh, TurnsRemove,
 };
 use nessa_conversation::application::{error_code, ConversationCaller, ConversationError};
-use nessa_gateway_frame::testing::{owner, person};
+use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::{Handle, Refused};
 use nessa_gateway_sessions::stand_ins::{Asked, KeptRunning, RunningChat, StandInDoor};
-use nessa_gateway_sessions::{Beside, NoConversations, NotRun, RunningArea, Shut};
+use nessa_gateway_sessions::{Beside, NoConversations, NotRun, RunningArea, Shut, Standings};
 use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::{Applied, ErrorCode, Method};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
@@ -109,6 +111,16 @@ fn chat() -> ConversationId {
     ConversationId::new(CHAT).unwrap()
 }
 
+fn standings(role: Result<MembershipRole, AccessError>) -> Standings {
+    Standings {
+        access: Arc::new(match role {
+            Ok(role) => SignedIn::now("person", "org", role),
+            Err(error) => SignedIn::unreadable(error),
+        }),
+        clock: Arc::new(SignedIn::now("person", "org", MembershipRole::Admin)),
+    }
+}
+
 fn setup(door: StandInDoor) -> Setup {
     let (door, kept) = (Arc::new(door), Arc::new(KeptRunning::default()));
     let owner = acting("person", "make");
@@ -130,6 +142,7 @@ fn setup(door: StandInDoor) -> Setup {
             door: door.clone(),
             runs: kept.clone(),
             turns: kept.clone(),
+            standings: standings(Ok(MembershipRole::Admin)),
         },
         door,
         kept,
@@ -466,6 +479,7 @@ async fn spec_sessarea_012_no_running() {
         door: Arc::new(StandInDoor::default()),
         runs: none.clone(),
         turns: none,
+        standings: standings(Ok(MembershipRole::Admin)),
     };
     for method in METHODS {
         let refused = call(&area, method, CHAT).await.unwrap_err();
@@ -473,5 +487,19 @@ async fn spec_sessarea_012_no_running() {
             (refused.code, refused.applied),
             ("not_supported", Applied::No)
         );
+    }
+}
+
+#[tokio::test]
+async fn spec_panelask_020_a_question_asked_again_keeps_what_its_person_may_remember() {
+    for (role, offered) in [
+        (Ok(MembershipRole::Admin), true),
+        (Err(AccessError::Unavailable), false),
+    ] {
+        let mut setup = setup(StandInDoor::default());
+        setup.area.standings = standings(role);
+        call(&setup.area, "reviews.retry", CHAT).await.unwrap();
+        let pressed = setup.kept.chat(&chat()).unwrap().pressed;
+        assert_eq!(pressed, [(Initiation::owner(), offered)]);
     }
 }

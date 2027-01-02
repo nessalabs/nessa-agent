@@ -5,6 +5,7 @@ use crate::application::{
 use crate::conversation_test_support::{
     mode_fixture, mode_fixture_with_storage, ColdHistory, MemorySummaries, ProviderFactory,
 };
+use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_agent_domain::agent_execution::permissions::{
     DeadlineReason, PermissionDecision, PermissionEffect, PermissionId, PermissionOfferPolicy,
     PermissionOption, PermissionOptionId, PermissionOptions, PermissionReviewDeadline,
@@ -145,7 +146,13 @@ async fn run_the_tests(
 async fn spec_panelask_020_the_agent_is_asked_and_the_chat_shows_no_message() {
     let (service, provider, id) = a_chat(missed("call", "npm test")).await;
     service
-        .ask_again(id.clone(), caller(), "first".into())
+        .ask_again(
+            id.clone(),
+            caller(),
+            Initiation::owner(),
+            true,
+            "first".into(),
+        )
         .await
         .unwrap();
     let view = settled(&service, &id).await;
@@ -165,7 +172,15 @@ async fn spec_panelask_020_the_agent_is_asked_and_the_chat_shows_no_message() {
 #[tokio::test]
 async fn spec_panelask_020_pressing_twice_asks_once() {
     let (service, provider, id) = a_chat(missed("call", "npm test")).await;
-    let press = || service.ask_again(id.clone(), caller(), "first".into());
+    let press = || {
+        service.ask_again(
+            id.clone(),
+            caller(),
+            Initiation::owner(),
+            true,
+            "first".into(),
+        )
+    };
     let (one, two) = tokio::join!(press(), press());
     assert!(one.is_ok() && two.is_ok(), "{one:?} {two:?}");
     settled(&service, &id).await;
@@ -178,7 +193,9 @@ async fn spec_panelask_020_pressing_twice_asks_once() {
 async fn spec_panelask_020_only_a_missed_question_of_ones_own_chat_is_asked_again() {
     let (service, provider, id) = a_chat(Vec::new()).await;
     for turn in ["first", "never", ""] {
-        let refused = service.ask_again(id.clone(), caller(), turn.into()).await;
+        let refused = service
+            .ask_again(id.clone(), caller(), Initiation::owner(), true, turn.into())
+            .await;
         assert!(
             matches!(refused, Err(ConversationError::InvalidInput)),
             "{turn}: {refused:?}"
@@ -186,7 +203,13 @@ async fn spec_panelask_020_only_a_missed_question_of_ones_own_chat_is_asked_agai
     }
     let (other, _, missed) = a_chat(missed("call", "npm test")).await;
     let refused = other
-        .ask_again(missed, caller_of("another"), "first".into())
+        .ask_again(
+            missed,
+            caller_of("another"),
+            Initiation::owner(),
+            true,
+            "first".into(),
+        )
         .await;
     assert!(
         matches!(refused, Err(ConversationError::NotFound)),
@@ -212,7 +235,13 @@ async fn spec_panelask_020_a_long_chat_read_from_disk_is_asked_from_its_whole_hi
     service.close(id.clone(), caller()).await.unwrap();
     sessions.restart().await;
     service
-        .ask_again(id.clone(), caller(), "first".into())
+        .ask_again(
+            id.clone(),
+            caller(),
+            Initiation::owner(),
+            true,
+            "first".into(),
+        )
         .await
         .unwrap();
     assert!(sessions
@@ -244,7 +273,13 @@ async fn spec_panelask_020_a_turn_far_back_in_the_chat_is_still_asked_again() {
         settled(&service, &id).await;
     }
     service
-        .ask_again(id.clone(), caller(), "first".into())
+        .ask_again(
+            id.clone(),
+            caller(),
+            Initiation::owner(),
+            true,
+            "first".into(),
+        )
         .await
         .unwrap();
     settled(&service, &id).await;

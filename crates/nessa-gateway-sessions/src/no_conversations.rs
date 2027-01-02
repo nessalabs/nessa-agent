@@ -46,7 +46,7 @@ use crate::projects::{FitIcon, FolderCopies, KeptProjects, MadeProjects, NotDone
 use crate::reading::{ChatHistory, Pages};
 use crate::refusals::NotRun;
 use crate::reply_styles::{ReplyStyleChoices, StylesFailed};
-use crate::running::{HowItRuns, WaitingTurns};
+use crate::running::{HowItRuns, Pressed, WaitingTurns};
 use crate::sending::{Fork, LeftNote, NewChats, Notes, Progress, SentTurn, Turns};
 use crate::step_agents::{StepAgentChoices, StepsFailed};
 use crate::upkeep::ChatUpkeep;
@@ -344,7 +344,7 @@ impl WaitingTurns for NoConversations {
         Err(NOT_RUN)
     }
 
-    async fn ask_again(&self, _: Opened, _: String) -> Result<(), NotRun> {
+    async fn ask_again(&self, _: Pressed, _: String) -> Result<(), NotRun> {
         Err(NOT_RUN)
     }
 

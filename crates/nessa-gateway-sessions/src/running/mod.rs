@@ -5,6 +5,7 @@ pub(crate) use handlers::mode;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_contract_sessions::methods::{
     ReviewsRetry, SessionsClose, SessionsReorderTurns, SessionsResetSandbox, SessionsSetAgent,
     SessionsSetApprovalMode, SessionsSetModel, SessionsStartFresh, TurnsRemove,
@@ -17,6 +18,7 @@ use nessa_types::agents::AgentId;
 
 use crate::door::{ChatDoor, Opened};
 use crate::refusals::NotRun;
+use crate::standings::Standings;
 
 #[async_trait]
 pub trait HowItRuns: Send + Sync {
@@ -57,17 +59,25 @@ pub trait WaitingTurns: Send + Sync {
         turns: Vec<String>,
     ) -> Result<ConversationReorderOutcome, NotRun>;
 
-    async fn ask_again(&self, chat: Opened, turn: String) -> Result<(), NotRun>;
+    async fn ask_again(&self, by: Pressed, turn: String) -> Result<(), NotRun>;
 
     async fn remove(&self, chat: Opened, turn: String) -> Result<bool, NotRun>;
 
     async fn close(&self, chat: Opened) -> Result<(), NotRun>;
 }
 
+#[derive(Clone, Debug)]
+pub struct Pressed {
+    pub chat: Opened,
+    pub started: Initiation,
+    pub offers_remember: bool,
+}
+
 pub struct RunningArea {
     pub door: Arc<dyn ChatDoor>,
     pub runs: Arc<dyn HowItRuns>,
     pub turns: Arc<dyn WaitingTurns>,
+    pub standings: Standings,
 }
 
 impl RunningArea {

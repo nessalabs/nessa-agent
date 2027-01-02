@@ -10,7 +10,7 @@ use nessa_types::agents::AgentId;
 use super::not_run;
 use crate::door::Opened;
 use crate::refusals::NotRun;
-use crate::running::{HowItRuns, WaitingTurns};
+use crate::running::{HowItRuns, Pressed, WaitingTurns};
 
 pub struct ServiceRunning(pub ConversationService);
 
@@ -84,9 +84,15 @@ impl WaitingTurns for ServiceRunning {
             .map_err(not_run(names::SESSIONS_REORDER_TURNS))
     }
 
-    async fn ask_again(&self, chat: Opened, turn: String) -> Result<(), NotRun> {
+    async fn ask_again(&self, by: Pressed, turn: String) -> Result<(), NotRun> {
         self.0
-            .ask_again(chat.chat, chat.acting, turn)
+            .ask_again(
+                by.chat.chat,
+                by.chat.acting,
+                by.started,
+                by.offers_remember,
+                turn,
+            )
             .await
             .map_err(not_run(names::REVIEWS_RETRY))
     }
