@@ -12,9 +12,10 @@ import type { useViewsInSight } from "../../conversation/ui/use-views-in-sight"
 import { RootBoundary } from "../../startup/ui/root-boundary"
 import { makeStore } from "../../store"
 import { createAttachmentResources } from "../adapters/attachment-resources"
+import type { PanelAccessAsk } from "./access-ask"
 import { App } from "./app"
 
-const broken = vi.hoisted(() => ({ cards: false }))
+const broken = vi.hoisted(() => ({ cards: false, question: false }))
 
 vi.mock("../../conversation/ui/message-content", async (original) => {
   const real = await original<{ MessageContentView: typeof MessageContentView }>()
@@ -36,6 +37,15 @@ vi.mock("../../conversation/ui/use-views-in-sight", async (original) => {
     },
   }
 })
+vi.mock("./access-ask", async (original) => {
+  const real = await original<{ PanelAccessAsk: typeof PanelAccessAsk }>()
+  return {
+    PanelAccessAsk: (props: ComponentProps<typeof PanelAccessAsk>) => {
+      if (broken.question) throw new Error("This question cannot be drawn.")
+      return createElement(real.PanelAccessAsk, props)
+    },
+  }
+})
 
 class Observer {
   observe() {}
@@ -43,10 +53,11 @@ class Observer {
   disconnect() {}
 }
 
-it.each(["message", "card"])(
+it.each(["message", "card", "question"])(
   "[SAFETYNET-003|test|one-bad-%s] the panel stays around one it cannot draw",
   async (what) => {
     broken.cards = what === "card"
+    broken.question = what === "question"
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     vi.stubGlobal("ResizeObserver", Observer)
     vi.stubGlobal("IntersectionObserver", Observer)
@@ -100,7 +111,7 @@ it.each(["message", "card"])(
     await say("hello BOOM")
     const notes = [...host.querySelectorAll("[data-not-shown]")]
     expect(new Set(notes.map((each) => each.getAttribute("data-not-shown")))).toEqual(
-      new Set(what === "card" ? ["message", "card"] : ["message"]),
+      new Set(["message", what]),
     )
     expect(host.textContent).toContain("a healthy neighbour")
     expect(host.querySelector(".nessa-composer")).not.toBeNull()

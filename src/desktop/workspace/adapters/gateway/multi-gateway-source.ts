@@ -131,7 +131,11 @@ function offlineError(status: GatewayConnectionState): WorkspaceSourceError {
   if (status === "auth-refused") {
     return new WorkspaceSourceError("signed-out")
   }
-  return new WorkspaceSourceError("unavailable")
+  return notAsked()
+}
+
+function notAsked(): WorkspaceSourceError {
+  return new WorkspaceSourceError("unavailable", undefined, undefined, false)
 }
 
 export function multiGatewaySource(
@@ -208,7 +212,7 @@ export function multiGatewaySource(
   } {
     const gateway = backing.entry(gatewayId)
     if (!gateway) {
-      throw new WorkspaceSourceError("unavailable")
+      throw notAsked()
     }
     if (
       gateway.gatewayId !== LOCAL_GATEWAY_ID &&

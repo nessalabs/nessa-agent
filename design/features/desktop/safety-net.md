@@ -29,10 +29,10 @@ caught the failure. This feature is the nets inside it.
 
 - **SAFETYNET-001**: In the window, in each of its three layouts, a message that cannot be drawn is replaced by one line that says so, with "Try again". The messages around it, the composer and the sidebar stay. It is drawn again when the message changes or the person asks.
   Required scenarios: one-bad-message
-- **SAFETYNET-002**: In the window, in each of its three layouts, a chat that cannot be drawn is replaced within its pane. The sidebar stays, so another chat can be opened.
-  Required scenarios: one-bad-chat
-- **SAFETYNET-003**: In the panel, a message, a question or a card that cannot be drawn is replaced by one line that says so. The other messages and the message box stay.
-  Required scenarios: one-bad-message, one-bad-card
+- **SAFETYNET-002**: In the window, in each of its three layouts, a chat that cannot be drawn is replaced within its pane. The sidebar stays, so another chat can be opened. A layout that cannot be drawn is replaced alone, and a card that shows a chat under the pointer is left out.
+  Required scenarios: one-bad-chat, one-bad-layout
+- **SAFETYNET-003**: In the panel, a message, a question or a card that cannot be drawn is replaced by one line that says so. The other messages and the message box stay. So does the box when the chat itself, or what stands in its place, cannot be drawn.
+  Required scenarios: one-bad-message, one-bad-card, one-bad-question
 
 ## Plan
 

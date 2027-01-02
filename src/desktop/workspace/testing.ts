@@ -112,6 +112,7 @@ export interface FakeSource extends WorkspaceSource {
     method: Method,
     reason: WorkspaceFailureReason | undefined,
     diagnostic?: FailureDiagnostic,
+    uncertain?: boolean,
   ): void
   eraseChat(sessionId: string): void
   hold(method: Method): void
@@ -123,6 +124,7 @@ export interface FakeSource extends WorkspaceSource {
 export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
   const listeners = new Set<(update: WorkspaceUpdate) => void>()
   const refusals = new Map<Method, WorkspaceFailureReason>()
+  const uncertainties = new Map<Method, boolean | undefined>()
   const diagnostics = new Map<Method, FailureDiagnostic>()
   const held = new Map<Method, (() => void)[] | null>()
   const calls: unknown[][] = []
@@ -179,7 +181,12 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
     const settle = () => {
       const reason = refusals.get(method)
       if (reason)
-        throw new WorkspaceSourceError(reason, undefined, diagnostics.get(method))
+        throw new WorkspaceSourceError(
+          reason,
+          undefined,
+          diagnostics.get(method),
+          uncertainties.get(method),
+        )
       return value()
     }
     const waiting = held.get(method)
@@ -190,7 +197,8 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
   return {
     calls,
     transcripts,
-    refuse: (method, reason, diagnostic) => {
+    refuse: (method, reason, diagnostic, uncertain) => {
+      uncertainties.set(method, uncertain)
       if (reason) refusals.set(method, reason)
       else refusals.delete(method)
       if (reason && diagnostic) diagnostics.set(method, diagnostic)

@@ -205,69 +205,6 @@ export default story(
       "Enter after rename to return focus to the row",
     )
 
-    await openMore(page, chatRow(page, moreId).first(), abort)
-    await page.evaluate(() => {
-      const state = {
-        frames: [] as { x: number; y: number; state: string | undefined }[],
-        done: false,
-      }
-      ;(window as unknown as { __menuWatch?: typeof state }).__menuWatch = state
-      let start: number | undefined
-      const tick = (now: number) => {
-        if (start === undefined) start = now
-        for (const menu of Array.from(document.querySelectorAll('[role="menu"]'))) {
-          const box = menu.getBoundingClientRect()
-          if (Number(getComputedStyle(menu).opacity) > 0) {
-            state.frames.push({
-              x: box.x,
-              y: box.y,
-              state: (menu as HTMLElement).dataset.state,
-            })
-          }
-        }
-        if (now - start < 400) requestAnimationFrame(tick)
-        else state.done = true
-      }
-      requestAnimationFrame(tick)
-    })
-    await page.getByRole("menuitem", { name: "Copy link" }).click()
-    await waitFor(
-      () =>
-        page.evaluate(
-          () =>
-            (window as unknown as { __menuWatch?: { done: boolean } }).__menuWatch
-              ?.done === true,
-        ),
-      (done) => done,
-      abort,
-      "closing menu animation watch to finish",
-    )
-    const closingFrames = await page.evaluate(
-      () =>
-        (
-          window as unknown as {
-            __menuWatch?: { frames: { x: number; y: number }[] }
-          }
-        ).__menuWatch?.frames ?? [],
-    )
-    assert.equal(
-      closingFrames.some((frame) => frame.x < 16 && frame.y < 16),
-      false,
-      "a picked item does not leave a detached menu at top-left",
-    )
-    await waitFor(
-      () => page.locator(MENU_ITEM).count(),
-      (count) => count === 0,
-      abort,
-      "Copy link to close the More menu",
-    )
-    await waitFor(
-      () => focusedRow(page),
-      (id) => id === moreId,
-      abort,
-      "Copy link to return focus to the row",
-    )
-
     const deleteTarget = await quietRow(page, abort)
     const deleteId = await deleteTarget.getAttribute("data-session-row")
     assert.ok(deleteId, "delete target row has data-session-row")

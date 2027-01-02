@@ -296,9 +296,8 @@ export function messageTooLong(
 }
 
 function messageOutcome(reason: WorkspaceFailureReason, uncertain?: boolean) {
-  if (uncertain) return "unknown"
-  if (reason === "not-waiting") return "stale"
-  return uncertain === false ? "refused" : outcomeOf(reason)
+  if (!uncertain && reason === "not-waiting") return "stale"
+  return outcomeOf(reason, uncertain)
 }
 
 export function refuseStaleAnswer(
@@ -894,8 +893,11 @@ export function retryOpening({
 
 export type AnswerOutcome = "sent" | "refused" | "unknown" | "answering" | "not-asked"
 
-function outcomeOf(reason: WorkspaceFailureReason): "refused" | "unknown" {
-  return reason === "unavailable" ? "unknown" : "refused"
+function outcomeOf(
+  reason: WorkspaceFailureReason,
+  uncertain: boolean = reason === "unavailable",
+): "refused" | "unknown" {
+  return uncertain ? "unknown" : "refused"
 }
 
 function answer(
@@ -1078,9 +1080,15 @@ function changeChat(
       return { outcome: "sent" }
     } catch (error) {
       const reason = failureReason(error)
-      const outcome = outcomeOf(reason)
+      const outcome = outcomeOf(
+        reason,
+        error instanceof WorkspaceSourceError ? error.uncertain : undefined,
+      )
       console.warn("A chat action failed", act, sessionId, reason)
-      if (isSaidHere && !(act === "stop" && reason === "not-waiting"))
+      const isOver =
+        (act === "stop" && reason === "not-waiting") ||
+        (act === "delete" && !sessionOf(getState().workspace, sessionId))
+      if (isSaidHere && !isOver)
         chatActs.failed({ act, sessionId, title, outcome, reason })
       return { outcome, reason }
     }

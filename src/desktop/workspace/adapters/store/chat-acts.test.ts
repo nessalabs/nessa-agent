@@ -54,12 +54,14 @@ async function ready(isWorking = true) {
 it.each(cases)(
   "[TOAST-007|test|every-action-says-so] %s says it was refused, that no answer came, and that it went",
   async (act, method, command) => {
-    for (const [reason, outcome] of [
-      ["not-ready", "refused"],
-      ["unavailable", "unknown"],
+    for (const [reason, uncertain, outcome] of [
+      ["not-ready", undefined, "refused"],
+      ["unavailable", undefined, "unknown"],
+      ["unavailable", false, "refused"],
+      ["agent-unavailable", true, "unknown"],
     ] as const) {
       const { source, store, chatActs } = await ready()
-      source.refuse(method, reason)
+      source.refuse(method, reason, undefined, uncertain)
       await store.dispatch<unknown>(command())
       expect(chatActs.failed.mock.calls).toEqual([
         [{ act, sessionId: "a", title: "Session a", outcome, reason }],
@@ -73,12 +75,18 @@ it.each(cases)(
   },
 )
 
-it("[TOAST-007|test|said-once] what an agent asked for, and what its own place says, raise nothing", async () => {
+it("[TOAST-007|test|said-once] what an agent asked for, and what its own place says, and a chat that is gone raise nothing", async () => {
   const { source, store, chatActs } = await ready()
   source.refuse("archive", "not-ready")
   await store.dispatch(archiveSession({ sessionId: "a", initiator: "agent" }))
   source.refuse("delete", "not-ready")
   await store.dispatch(deleteSession({ ...who, saidBy: "caller" }))
+  source.hold("delete")
+  source.refuse("delete", "unavailable")
+  const deleting = store.dispatch(deleteSession(who))
+  source.eraseChat("a")
+  await source.release("delete")
+  expect(await deleting).toBe("unknown")
   expect(chatActs.failed).not.toHaveBeenCalled()
 })
 

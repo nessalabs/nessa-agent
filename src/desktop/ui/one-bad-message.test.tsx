@@ -13,10 +13,11 @@ import {
 import { emptyTranscript, type TurnMessage } from "../workspace/model/transcript"
 import { fakeSource, settle, testStore } from "../workspace/testing"
 import type { RichText } from "../workspace/ui/transcript/rich-text"
+import type { ThreeColumns } from "../workspace/ui/layouts/three-columns"
 import type { ChatTray } from "../workspace/ui/tray/chat-tray"
 import { DesktopWindow } from "./desktop-window"
 
-const broken = vi.hoisted(() => ({ tray: false, text: true }))
+const broken = vi.hoisted(() => ({ tray: false, text: true, layout: false }))
 
 vi.mock("../workspace/ui/transcript/rich-text", async (original) => {
   const real = await original<{ RichText: typeof RichText }>()
@@ -36,6 +37,15 @@ vi.mock("../workspace/ui/tray/chat-tray", async (original) => {
     ChatTray: (props: ComponentProps<typeof ChatTray>) => {
       if (broken.tray) throw new Error("This chat cannot be drawn.")
       return <real.ChatTray {...props} />
+    },
+  }
+})
+vi.mock("../workspace/ui/layouts/three-columns", async (original) => {
+  const real = await original<{ ThreeColumns: typeof ThreeColumns }>()
+  return {
+    ThreeColumns: (props: ComponentProps<typeof ThreeColumns>) => {
+      if (broken.layout) throw new Error("This layout cannot be drawn.")
+      return <real.ThreeColumns {...props} />
     },
   }
 })
@@ -70,6 +80,7 @@ afterEach(async () => {
   await act(async () => root.unmount())
   host.remove()
   broken.tray = false
+  broken.layout = false
   broken.text = true
   localStorage.clear()
 })
@@ -153,3 +164,12 @@ it.each(layouts)(
   },
   20_000,
 )
+
+it("[SAFETYNET-002|test|one-bad-layout] the window stays when a layout cannot be drawn", async () => {
+  broken.layout = true
+  await open("columns")
+  await eventually(() =>
+    expect(shown('[data-surface-load="crashed"]')?.textContent).toContain("Try again"),
+  )
+  expect(host.textContent).not.toContain("can’t start")
+}, 20_000)

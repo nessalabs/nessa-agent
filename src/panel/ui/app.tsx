@@ -649,20 +649,20 @@ export function App({
             ref={transcriptRegion}
             className="nessa-transcript-region relative flex min-h-0 flex-1 flex-col"
           >
-            {update.viewing && update.tab ? (
-              <UpdateTab tab={update.tab} onRetry={update.install} />
-            ) : messages === "viewing" ? (
-              <MessagesTab
-                onSelect={(target) => showConversation(() => chat.openRow(target))}
-                onNew={() => openTab()}
-              />
-            ) : keptPage ? (
-              <KeptPageTab page={keptPage} />
-            ) : asksAccess ? (
-              <AccessView ref={listRef} access={access} />
-            ) : (
-              <>
-                <ShownBoundary of={chat.active} what="chat">
+            <ShownBoundary of={chat.active} what="chat">
+              {update.viewing && update.tab ? (
+                <UpdateTab tab={update.tab} onRetry={update.install} />
+              ) : messages === "viewing" ? (
+                <MessagesTab
+                  onSelect={(target) => showConversation(() => chat.openRow(target))}
+                  onNew={() => openTab()}
+                />
+              ) : keptPage ? (
+                <KeptPageTab page={keptPage} />
+              ) : asksAccess ? (
+                <AccessView ref={listRef} access={access} />
+              ) : (
+                <>
                   <OpenNessa value={onOpenNessa}>
                     <Transcript
                       key={chat.active.id}
@@ -685,60 +685,60 @@ export function App({
                       ownerAsked={ownerAsk !== undefined}
                     />
                   </OpenNessa>
-                </ShownBoundary>
 
-                {attachments.viewed && (
-                  <Sheet
-                    className="nessa-detail-sheet"
-                    label={attachments.viewed.resource.name}
-                    onClose={attachments.close}
-                    onReturnFocus={focusComposer}
-                  >
-                    <SheetHandle />
-                    <SheetHeader>
-                      <SheetExpand />
-                      <SheetTitle>{attachments.viewed.resource.name}</SheetTitle>
-                      <SheetAction>Done</SheetAction>
-                    </SheetHeader>
-                    <SheetBody>
-                      <React.Suspense fallback={<p role="status">Loading preview…</p>}>
-                        <AttachmentPreview file={attachments.viewed} />
-                      </React.Suspense>
-                    </SheetBody>
-                  </Sheet>
-                )}
-                {!attachments.viewed && viewedPaste === null && quotes.passage && (
-                  <QuoteSheet
-                    passage={quotes.passage}
-                    onComment={quotes.comment}
-                    onRemove={quotes.removeViewed}
-                    onClose={quotes.close}
-                    onReturnFocus={focusComposer}
-                  />
-                )}
-                {!attachments.viewed &&
-                  viewedPaste?.conversationId === chat.active.id && (
+                  {attachments.viewed && (
                     <Sheet
                       className="nessa-detail-sheet"
-                      label="Pasted text"
-                      onClose={closePaste}
+                      label={attachments.viewed.resource.name}
+                      onClose={attachments.close}
                       onReturnFocus={focusComposer}
                     >
                       <SheetHandle />
                       <SheetHeader>
                         <SheetExpand />
-                        <SheetTitle>Pasted text</SheetTitle>
+                        <SheetTitle>{attachments.viewed.resource.name}</SheetTitle>
                         <SheetAction>Done</SheetAction>
                       </SheetHeader>
                       <SheetBody>
-                        <PastedMarkdown className="select-text min-w-0 [&_p]:whitespace-pre-wrap">
-                          {viewedPaste.text}
-                        </PastedMarkdown>
+                        <React.Suspense fallback={<p role="status">Loading preview…</p>}>
+                          <AttachmentPreview file={attachments.viewed} />
+                        </React.Suspense>
                       </SheetBody>
                     </Sheet>
                   )}
-              </>
-            )}
+                  {!attachments.viewed && viewedPaste === null && quotes.passage && (
+                    <QuoteSheet
+                      passage={quotes.passage}
+                      onComment={quotes.comment}
+                      onRemove={quotes.removeViewed}
+                      onClose={quotes.close}
+                      onReturnFocus={focusComposer}
+                    />
+                  )}
+                  {!attachments.viewed &&
+                    viewedPaste?.conversationId === chat.active.id && (
+                      <Sheet
+                        className="nessa-detail-sheet"
+                        label="Pasted text"
+                        onClose={closePaste}
+                        onReturnFocus={focusComposer}
+                      >
+                        <SheetHandle />
+                        <SheetHeader>
+                          <SheetExpand />
+                          <SheetTitle>Pasted text</SheetTitle>
+                          <SheetAction>Done</SheetAction>
+                        </SheetHeader>
+                        <SheetBody>
+                          <PastedMarkdown className="select-text min-w-0 [&_p]:whitespace-pre-wrap">
+                            {viewedPaste.text}
+                          </PastedMarkdown>
+                        </SheetBody>
+                      </Sheet>
+                    )}
+                </>
+              )}
+            </ShownBoundary>
           </div>
           {tabDetails && detailsConversation && (
             <ConversationDetails
@@ -866,26 +866,30 @@ export function App({
                   onEnd={focusComposer}
                 />
               </ShownBoundary>
-              <PanelAccessAsk
-                key={`access:${chat.active.id}`}
-                chat={chat.active.id}
-                ask={ownerAsk}
-                agent={agent}
-                drawn={drawn && permissions.total === 0}
-                submit={answerDecision}
-                raiseAccess={chat.raiseAccess}
-                access={
-                  chat.active.remote && !chat.active.remote.approvalModeChange
-                    ? chat.active.remote.approvalMode
-                    : undefined
-                }
-                underway={chat.active.remote?.approvalModeChange?.requestedMode}
-                revision={chat.active.revision}
-                working={generating || !!chat.active.remote?.running}
-                onEnd={focusComposer}
-              />
+              <ShownBoundary of={chat.active} what="question">
+                <PanelAccessAsk
+                  key={`access:${chat.active.id}`}
+                  chat={chat.active.id}
+                  ask={ownerAsk}
+                  agent={agent}
+                  drawn={drawn && permissions.total === 0}
+                  submit={answerDecision}
+                  raiseAccess={chat.raiseAccess}
+                  access={
+                    chat.active.remote && !chat.active.remote.approvalModeChange
+                      ? chat.active.remote.approvalMode
+                      : undefined
+                  }
+                  underway={chat.active.remote?.approvalModeChange?.requestedMode}
+                  revision={chat.active.revision}
+                  working={generating || !!chat.active.remote?.running}
+                  onEnd={focusComposer}
+                />
+              </ShownBoundary>
               {questioned && questions === decision ? (
-                <PanelOwnerScreening ask={ownerAsk} />
+                <ShownBoundary of={chat.active} what="question">
+                  <PanelOwnerScreening ask={ownerAsk} />
+                </ShownBoundary>
               ) : null}
               {questioned ? (
                 <ShownBoundary of={chat.active} what="question">

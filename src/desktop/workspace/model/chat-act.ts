@@ -68,7 +68,7 @@ function becauseOf({ outcome, reason }: ChatActFailure): string {
     case "not-supported":
       return "That isn’t possible in this chat."
     default:
-      return "It was turned down. Try again in a moment."
+      return "It can’t be done right now. Try again in a moment."
   }
 }
 

@@ -284,7 +284,7 @@ export const Transcript = React.memo(function Transcript({
                       />
                     </ShownBoundary>
                   )}
-                  <ShownBoundary of={row}>
+                  <ShownBoundary of={sourceTurn ?? row.key}>
                     {row.content.map((part) => (
                       <React.Fragment key={part.key}>
                         {part.work && (
