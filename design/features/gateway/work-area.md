@@ -188,8 +188,8 @@ counts the calls of each window in its socket and reads the name the same way.
 
 The `github.*` handlers share one lock for what changes the sign-in, so a sign-out
 that waited for a connect still knows which unlock admitted it. The live events of
-GitHub's webhooks stay in the gateway's `github_relay`; `nessa-server` puts them
-behind the port `LiveEvents` in `composition/github_live.rs`.
+GitHub's webhooks stay in the gateway's `github_relay`, which puts them
+behind the port `LiveEvents` in `infrastructure/relay_events.rs`.
 
 Merging a pull request and making an issue are use cases of `nessa-github-access`
 (`changes.rs`): they own the two records around the request to GitHub and the second
@@ -244,7 +244,7 @@ What still sits in `nessa-gateway`, and why:
   `crates/nessa-github-access/tests/sign_in/read_http.rs`, what a record keeps in
   `src/github/audit.rs`, and what GitHub's words on merging mean in
   `src/github/pull.rs`. What the real relay's refusals become is checked in
-  `crates/nessa-server/tests/composition/github_live.rs`, and that the relay refuses
+  `crates/nessa-gateway-work/tests/github_relay/relay_events.rs`, and that the relay refuses
   a choice of an earlier unlock in
   `crates/nessa-gateway/tests/product/socket/vault.rs`.
 - WORKAREA-002: `store_work_keeps_its_run_and_a_broken_one_is_lost` in
