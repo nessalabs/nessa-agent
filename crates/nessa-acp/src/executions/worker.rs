@@ -28,6 +28,10 @@ use super::{
     },
     prompt_content::{content_blocks, ImageBlocks},
     steering::{self, PendingSteering},
+    stops::{
+        log_policy_stop, refusal_outcome, takes_no_input, ExpiredStop, StopCleanup, StoppedPrompt,
+        TurnCancel,
+    },
     wire,
 };
 use nessa_agent_ports::agent_execution::agents::{
@@ -218,7 +222,7 @@ pub(crate) fn provider_failure_with(
     }
 }
 
-type ExecutionReply = oneshot::Sender<ProviderExecutionReply>;
+pub(super) type ExecutionReply = oneshot::Sender<ProviderExecutionReply>;
 type SteeringReply = oneshot::Sender<ProviderOperationResult<SteeringOutcome>>;
 enum DispatchReadiness {
     Ready,
@@ -245,56 +249,6 @@ fn interruption(readiness: &Result<DispatchReadiness, WorkerFailure>) -> Option<
         Ok(DispatchReadiness::Interrupted(error)) => Some(error),
         Err(failure) => Some(failure.error()),
     }
-}
-/// A prompt a refusal already stopped, still waiting for the provider's reply.
-///
-/// The execution reply stays here until that reply arrives or the shutdown grace
-/// expires. A later provider result for `prompt_id` is evidence, not a second
-/// outcome for that execution.
-struct StoppedPrompt {
-    prompt_id: i64,
-    execution_id: ExecutionId,
-    session_id: ExecutionSessionId,
-    reply: ExecutionReply,
-    kind: StopKind,
-}
-struct TurnCancel {
-    turn: ExecutionId,
-    ends_by: ClockInstant,
-}
-/// Why later prompts on this generation cannot run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum StopCleanup {
-    /// No stop has required cleanup.
-    None,
-    /// A configured refusal closed the session.
-    Policy,
-    /// An end-turn stop's provider missed the reply grace.
-    Deadline,
-    /// The agent may hold a steered message outside any turn this runtime
-    /// owns (MIDTURN-006). Nothing more is sent: the turn that runs ends,
-    /// reported cleanup-required, and the next prompt goes to a fresh process.
-    RestartOwed,
-}
-/// Whether nothing more may be sent to this agent, because a restart is owed
-/// or a stop closed the session.
-fn takes_no_input(cleanup: StopCleanup) -> bool {
-    cleanup != StopCleanup::None
-}
-fn refusal_outcome(kind: StopKind) -> RefusalOutcome {
-    match kind {
-        StopKind::EndTurn => RefusalOutcome::EndTurn,
-        StopKind::CloseSession => RefusalOutcome::CloseSession,
-    }
-}
-/// A stopped prompt whose caller was already told the grace expired.
-///
-/// The provider may still answer. That reply is a late result, not a prompt
-/// this worker is missing.
-struct ExpiredStop {
-    prompt_id: i64,
-    execution_id: ExecutionId,
-    session_id: ExecutionSessionId,
 }
 struct ActiveExecution {
     first_response_started: Option<ClockInstant>,
@@ -5299,29 +5253,6 @@ fn wait_for_deadline(clock: &dyn Clock, deadline: Option<ClockInstant>) -> Clock
         Some(deadline) => clock.sleep_until(deadline),
         None => Box::pin(std::future::pending()),
     }
-}
-
-/// The gateway log for a configured stop: the rule, its revision, and the tool.
-///
-/// The grantor stays on the audit record. Tool arguments are not logged.
-fn log_policy_stop(
-    session_id: &str,
-    execution_id: &str,
-    tool: &str,
-    rule: &ApprovalRuleReference,
-    kind: StopKind,
-    reason: ReviewDeclineReason,
-) {
-    tracing::warn!(
-        session_id,
-        execution_id,
-        tool,
-        rule_id = %rule.rule_id(),
-        revision = %rule.revision(),
-        ?reason,
-        ?kind,
-        "tool review declined and the execution stopped"
-    );
 }
 
 /// The first `admitted` commands in `queue`: what it held when the deadline
