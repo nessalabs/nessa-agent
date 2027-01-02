@@ -42,6 +42,7 @@ verification/eval/
   enterprise/       area A2
   issues/           area A3
   desktop/          area A4
+  mac-app/          no area: a program that uses an installed Nessa.app on a throwaway Mac
   clock-clean/      one empty file per crate whose time goes only through nessa_timer, named after the crate (a test holds it to the scanner)
 ```
 
