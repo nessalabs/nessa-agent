@@ -121,7 +121,7 @@ pub fn summon_accelerator(doc: &ShortcutsDocument) -> Option<&str> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn load_shortcuts(deps: State<'_, ShellDeps>) -> ShortcutsDocument {
     deps.shortcuts.load()
 }

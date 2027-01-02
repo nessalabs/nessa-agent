@@ -123,29 +123,30 @@ impl StageGate {
         }
     }
 
+    fn try_acquire_writers(&self) -> Result<bool, GatewayError> {
+        let mut held = self
+            .writers_held
+            .lock()
+            .map_err(|_| stage_gate_unavailable())?;
+        let is_free = !*held;
+        *held = true;
+        Ok(is_free)
+    }
+
     fn acquire_writers(
         &self,
         deadline: Option<Instant>,
         clock: &dyn MonotonicClock,
     ) -> Result<(), GatewayError> {
-        let deadline = deadline.unwrap_or_else(|| clock.now() + Duration::from_secs(120));
+        let deadline = deadline.unwrap_or_else(|| clock.now() + WRITERS_WAIT);
         loop {
-            let mut held = self
-                .writers_held
-                .lock()
-                .map_err(|_| stage_gate_unavailable())?;
-            if !*held {
-                *held = true;
+            if self.try_acquire_writers()? {
                 return Ok(());
             }
-            drop(held);
             if clock.now() >= deadline {
-                return Err(GatewayError::Registration(
-                    "Gateway lifecycle journal deadline passed while waiting for the writer gate"
-                        .into(),
-                ));
+                return Err(writers_waited_too_long());
             }
-            clock.wait(Duration::from_millis(50));
+            clock.wait(WRITERS_POLL);
         }
     }
 
@@ -154,6 +155,15 @@ impl StageGate {
             *held = false;
         }
     }
+}
+
+const WRITERS_WAIT: Duration = Duration::from_secs(120);
+const WRITERS_POLL: Duration = Duration::from_millis(50);
+
+fn writers_waited_too_long() -> GatewayError {
+    GatewayError::Registration(
+        "Gateway lifecycle journal deadline passed while waiting for the writer gate".into(),
+    )
 }
 
 fn stage_gate_unavailable() -> GatewayError {
@@ -1333,22 +1343,31 @@ impl FileJournalSession {
         domain_payload: LifecycleRecordPayload,
         payload: Value,
     ) -> Result<AuditDeliveryReceipt, JournalAppendError> {
-        let session_holds = self
-            .holds_writers
-            .lock()
-            .map_err(|_| {
-                GatewayError::Registration("Gateway lifecycle journal state is unavailable".into())
-            })
-            .map_err(JournalAppendError::Delivery)?;
-        if *session_holds {
-            return self.append_record(namespace, domain_payload, payload);
+        let deadline = self
+            .deadline
+            .unwrap_or_else(|| self.clock.now() + WRITERS_WAIT);
+        loop {
+            let session_holds = self
+                .holds_writers
+                .lock()
+                .map_err(|_| JournalAppendError::Delivery(stage_gate_unavailable()))?;
+            if *session_holds {
+                return self.append_record(namespace, domain_payload, payload);
+            }
+            drop(session_holds);
+            if self
+                .gate
+                .try_acquire_writers()
+                .map_err(JournalAppendError::Delivery)?
+            {
+                let _loan = YieldedWriters { gate: &self.gate };
+                return self.append_record(namespace, domain_payload, payload);
+            }
+            if self.clock.now() >= deadline {
+                return Err(JournalAppendError::Delivery(writers_waited_too_long()));
+            }
+            self.clock.wait(WRITERS_POLL);
         }
-        drop(session_holds);
-        self.gate
-            .acquire_writers(self.deadline, self.clock.as_ref())
-            .map_err(JournalAppendError::Delivery)?;
-        let _loan = YieldedWriters { gate: &self.gate };
-        self.append_record(namespace, domain_payload, payload)
     }
 
     fn append_record(
@@ -2795,30 +2814,88 @@ mod tests {
         );
     }
 
+    struct ParkingClock {
+        now: Instant,
+        waits: AtomicUsize,
+        release: Mutex<bool>,
+        parked: Condvar,
+    }
+
+    impl MonotonicClock for ParkingClock {
+        fn now(&self) -> Instant {
+            self.now
+        }
+
+        fn wait(&self, _duration: Duration) {
+            self.waits.fetch_add(1, Ordering::SeqCst);
+            let mut release = self.release.lock().expect("writer gate clock");
+            self.parked.notify_all();
+            while !*release {
+                release = self.parked.wait(release).expect("writer gate clock");
+            }
+        }
+    }
+
+    #[test]
+    fn spec_gwstart_008_a_join_goes_on_when_its_own_attempt_takes_the_writers_back() {
+        let clock = Arc::new(ParkingClock {
+            now: Instant::now(),
+            waits: AtomicUsize::new(0),
+            release: Mutex::new(false),
+            parked: Condvar::new(),
+        });
+        let temporary = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let audit = Arc::new(FileReconciliationAudit::new(
+            Some(temporary.path().join("Nessa")),
+            ServiceManager::Launchd,
+            clock.clone(),
+        ));
+        let attempt = reconciliation_attempt(0x621, ReconciliationCause::Startup);
+        let session = audit.clone().open(&attempt, None).unwrap();
+        let target = ReconciliationTarget::new(
+            "gui/501/so.nessa.gateway.prod".into(),
+            "a".repeat(64),
+            "b".repeat(64),
+        )
+        .unwrap();
+        session
+            .intent(&GatewayReconciliationIntent::new(attempt, target, None).unwrap())
+            .unwrap();
+        let joined = reconciliation_attempt(0x631, ReconciliationCause::Startup)
+            .origin()
+            .clone();
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let joining = Arc::clone(&session);
+        session
+            .while_lock_yielded(&mut || {
+                assert!(audit.gate.try_acquire_writers().unwrap());
+                let (joining, joined, done) = (joining.clone(), joined.clone(), done_tx.clone());
+                std::thread::spawn(move || {
+                    let _ = done.send(joining.joined(&joined));
+                });
+                let started = Instant::now();
+                while clock.waits.load(Ordering::SeqCst) == 0 {
+                    assert!(
+                        started.elapsed() < Duration::from_secs(2),
+                        "it never waited"
+                    );
+                    std::thread::yield_now();
+                }
+                audit.gate.release_writers();
+                Ok(())
+            })
+            .unwrap();
+        *clock.release.lock().unwrap() = true;
+        clock.parked.notify_all();
+
+        done_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("the join waited for its own attempt")
+            .expect("the join is recorded");
+    }
+
     #[test]
     fn a_yielded_session_waits_for_the_writer_gate_before_appending_a_joined_request() {
-        struct ParkingClock {
-            now: Instant,
-            waits: AtomicUsize,
-            release: Mutex<bool>,
-            parked: Condvar,
-        }
-
-        impl MonotonicClock for ParkingClock {
-            fn now(&self) -> Instant {
-                self.now
-            }
-
-            fn wait(&self, _duration: Duration) {
-                self.waits.fetch_add(1, Ordering::SeqCst);
-                let mut release = self.release.lock().expect("writer gate clock");
-                self.parked.notify_all();
-                while !*release {
-                    release = self.parked.wait(release).expect("writer gate clock");
-                }
-            }
-        }
-
         let clock = Arc::new(ParkingClock {
             now: Instant::now(),
             waits: AtomicUsize::new(0),

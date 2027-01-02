@@ -28,7 +28,7 @@ impl ModelTold for WindowTold {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn speech_model_read(
     window: WebviewWindow,
     deps: State<'_, SpeechDeps>,

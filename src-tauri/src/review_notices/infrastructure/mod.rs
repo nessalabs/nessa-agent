@@ -1,5 +1,4 @@
 mod commands;
-mod leave;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod opened;
 
@@ -9,7 +8,6 @@ pub(crate) use commands::{
     __tauri_command_name_review_notice_sync, review_notice_access, review_notice_ask,
     review_notice_sync,
 };
-pub(crate) use leave::leave_before_exit;
 #[cfg(target_os = "linux")]
 pub(crate) use nessa_desktop_notices::FreedesktopNotices;
 #[cfg(target_os = "macos")]

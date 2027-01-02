@@ -51,6 +51,13 @@ struct AttemptReceipt {
     settled: Condvar,
     journal: Mutex<JournalState>,
     journal_ready: Condvar,
+    closed_to_joins: Mutex<bool>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Joining {
+    Joined,
+    TooLate,
 }
 
 #[derive(Clone)]
@@ -136,7 +143,39 @@ impl AttemptReceipt {
             settled: Condvar::new(),
             journal: Mutex::new(JournalState::Pending),
             journal_ready: Condvar::new(),
+            closed_to_joins: Mutex::new(false),
         }
+    }
+
+    fn while_open(
+        &self,
+        join: impl FnOnce() -> Result<(), GatewayError>,
+    ) -> Result<Joining, GatewayError> {
+        let closed = self
+            .closed_to_joins
+            .lock()
+            .map_err(|_| state_unavailable())?;
+        if *closed {
+            return Ok(Joining::TooLate);
+        }
+        join().map(|()| Joining::Joined)
+    }
+
+    fn close_to_joins(&self) {
+        *self
+            .closed_to_joins
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = true;
+    }
+
+    fn wait_settled(&self) -> Result<(), GatewayError> {
+        self.settled
+            .wait_while(
+                self.state.lock().map_err(|_| state_unavailable())?,
+                |state| state.settlement.is_none(),
+            )
+            .map(|_| ())
+            .map_err(|_| state_unavailable())
     }
 
     fn publish_journal(
@@ -1115,11 +1154,12 @@ impl Gateway {
             #[cfg(test)]
             owner_launch_gate: self.owner_launch_gate.clone(),
         };
-        let admitted = tauri::async_runtime::spawn_blocking(move || {
-            let admitted = admit_request(&lifecycle, receipt)?;
+        let admitted = tauri::async_runtime::spawn_blocking(move || loop {
+            let admitted = admit_request(&lifecycle, receipt.clone())?;
             if admitted.start_owner {
                 #[cfg(test)]
                 executor.owner_launch_gate.pause_if_armed();
+                let executor = executor.clone();
                 let owner = admitted.receipt.clone();
                 let _owner =
                     tauri::async_runtime::spawn_blocking(move || execute_chain(&executor, owner));
@@ -1128,9 +1168,12 @@ impl Gateway {
                 publish(&startup_events, starting);
             }
             if let Some(joined) = &admitted.joined {
-                audit_attached(&admitted.receipt, joined)?;
+                if audit_attached(&admitted.receipt, joined)? == Joining::TooLate {
+                    admitted.receipt.wait_settled()?;
+                    continue;
+                }
             }
-            Ok::<_, GatewayError>(admitted)
+            return Ok::<_, GatewayError>(admitted);
         })
         .await
         .map_err(|error| GatewayError::Registration(error.to_string()))??;
@@ -1383,19 +1426,21 @@ fn evidence(
 fn audit_attached(
     receipt: &Arc<AttemptReceipt>,
     joined: &GatewayReconciliationRequest,
-) -> Result<(), GatewayError> {
+) -> Result<Joining, GatewayError> {
     let journal = receipt.wait_journal()?;
-    match catch_unwind(AssertUnwindSafe(|| journal.joined(joined))) {
-        Ok(Ok(())) => Ok(()),
-        Ok(Err(error)) => Err(GatewayError::Audit {
-            audit: error.to_string(),
-            physical: None,
-        }),
-        Err(_) => Err(GatewayError::Audit {
-            audit: "gateway reconciliation audit adapter panicked".into(),
-            physical: None,
-        }),
-    }
+    receipt.while_open(
+        || match catch_unwind(AssertUnwindSafe(|| journal.joined(joined))) {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(error)) => Err(GatewayError::Audit {
+                audit: error.to_string(),
+                physical: None,
+            }),
+            Err(_) => Err(GatewayError::Audit {
+                audit: "gateway reconciliation audit adapter panicked".into(),
+                physical: None,
+            }),
+        },
+    )
 }
 
 fn intent_delivery_report(
@@ -1721,6 +1766,7 @@ fn execute_attempt(
         GatewayReconciliationEffect::RejectedReport { error, .. } => (Err(error.clone()), false),
     };
     let base_report = intent_delivery_report(&delivery, base_report);
+    receipt.close_to_joins();
     let audit_result = catch_unwind(AssertUnwindSafe(|| {
         retry_outcome_delivery(|| journal.outcome(&audit_outcome))
     }));
