@@ -5656,7 +5656,8 @@
       "description": "Follow changes to project rules, proposals, or helper settings, told as a monotonic revision at once and each time an admitted change occurs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
       "properties": {
         "followId": {
-          "$ref": "#/$defs/FollowId"
+          "$ref": "#/$defs/FollowId",
+          "description": "The caller's name for this follow. Its changes and its end carry it."
         }
       },
       "required": ["followId"]
