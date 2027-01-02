@@ -1,9 +1,11 @@
 use crate::conversation::application::{
     ConversationService, SubmissionMode, SubmissionSettled, SubmittedMessage,
 };
+use nessa_deployment::application::each_run;
 use nessa_issues::application::{BriefRow, BriefState, IssuesService, LeadBriefs};
 use nessa_sdk::executions::Initiation;
 use nessa_session_view::{domain::ConversationId, view::ISSUES_SURFACE};
+use nessa_timer::again::contained;
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -102,7 +104,7 @@ impl IssueBriefs {
             return;
         }
         let relay = self.clone();
-        scheduler.spawn("issue_briefs", Box::pin(async move { relay.run().await }));
+        scheduler.keep("issue_briefs", each_run(relay, Self::run));
     }
 
     fn now() -> i64 {
@@ -127,7 +129,12 @@ impl IssueBriefs {
         };
         let taken = rows.len();
         for row in rows {
-            self.send(&row).await;
+            if let Err(crash) = contained(self.send(&row)).await {
+                tracing::error!(%crash, assignment = row.assignment.0, "sending an issue's brief crashed; it is sent later");
+                let now = Self::now();
+                let later = now + backoff(row.attempts);
+                let _ = self.briefs.defer_brief(row.assignment, later, now).await;
+            }
         }
         taken
     }

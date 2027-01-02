@@ -13,6 +13,7 @@ use nessa_publish::{
 };
 use nessa_publish_core::pace;
 use nessa_telemetry::Run;
+use nessa_timer::again::contained;
 use nessa_timer::clock::{self, Instant};
 use tokio::sync::watch;
 
@@ -144,7 +145,7 @@ impl Kept {
 }
 
 impl PagesFollow {
-    pub async fn run(self) {
+    pub async fn run(&self) {
         let mut written = self.docs.changes();
         let mut recorded = self.ledger.changes();
         let mut signed_in = self.signed_in.known_again();
@@ -179,7 +180,13 @@ impl PagesFollow {
         records.sort_by_key(|record| kept.tried.get(&record.page).copied());
         let mut is_done = true;
         for record in &records {
-            is_done &= self.keep_up(kept, record).await;
+            let kept_up = contained(self.keep_up(kept, record)).await;
+            is_done &= kept_up.unwrap_or_else(|crash| {
+                let page = record.page.as_str();
+                tracing::error!(%crash, page, "keeping a page up with its document crashed");
+                kept.fail(page);
+                false
+            });
         }
         Ok(is_done)
     }

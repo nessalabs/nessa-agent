@@ -6,6 +6,7 @@ use super::source_ports::{
 use crate::domain::{GithubRepo, ProjectId};
 use nessa_auth_ports::application::owner_moves::OwnersSteady;
 use nessa_auth_ports::domain::Owner;
+use nessa_timer::again::contained;
 use std::{
     collections::HashMap,
     future::Future,
@@ -431,6 +432,9 @@ impl IssueSources {
         if !self.autorun.load(std::sync::atomic::Ordering::SeqCst) {
             return;
         }
+        let Some(me) = self.me.upgrade() else {
+            return;
+        };
         let key = (owner, project);
         {
             let mut runners = self.runners.lock().unwrap_or_else(PoisonError::into_inner);
@@ -445,9 +449,6 @@ impl IssueSources {
                 }
             }
         }
-        let Some(me) = self.me.upgrade() else {
-            return;
-        };
         tokio::spawn(async move { me.runner(key).await });
     }
 
@@ -463,7 +464,14 @@ impl IssueSources {
             {
                 runner.reading = true;
             }
-            let report = self.run_once(owner.clone(), project.clone()).await;
+            let run = self.run_once(owner.clone(), project.clone());
+            let report = contained(run).await.unwrap_or_else(|crash| {
+                tracing::warn!(reason = %crash, "syncing an issue source crashed");
+                SyncReport {
+                    ended: Some(RunEnd::Unavailable),
+                    ..SyncReport::default()
+                }
+            });
             tracing::debug!(?report, "issue source synced");
             let mut runners = self.runners.lock().unwrap_or_else(PoisonError::into_inner);
             let again = runners.get_mut(&key).is_some_and(|runner| {

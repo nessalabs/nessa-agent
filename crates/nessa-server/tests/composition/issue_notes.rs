@@ -2,6 +2,9 @@ use super::*;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_issues::application::{IssueFuture, OpenLead, Reowed};
 use nessa_issues::domain::{CommentBody, IssueNumber};
+use nessa_issues::infrastructure::{
+    cedar::CedarIssuePolicyEvaluator, LocalIssueStore, SystemWallClock,
+};
 use std::sync::Mutex;
 
 fn row(body: &str) -> OutboxRow {
@@ -87,11 +90,15 @@ fn backoff_doubles_and_stops_at_five_minutes() {
 struct Leads {
     open: Mutex<Vec<(i64, String)>>,
     broken: bool,
+    due: Vec<OutboxRow>,
+    crashes_on: Option<EntryId>,
+    reowed: Mutex<Vec<EntryId>>,
+    deferred: Mutex<Vec<(EntryId, i64)>>,
 }
 
 impl NoteOutbox for Leads {
     fn due(&self, _: i64, _: usize) -> IssueFuture<'_, Vec<OutboxRow>> {
-        Box::pin(async { Ok(Vec::new()) })
+        Box::pin(async { Ok(self.due.clone()) })
     }
     fn left_before(&self, _: i64, _: usize) -> IssueFuture<'_, Vec<OutboxRow>> {
         Box::pin(async { Ok(Vec::new()) })
@@ -108,13 +115,16 @@ impl NoteOutbox for Leads {
     fn reopen(&self, _: EntryId, _: AssignmentId, _: i64) -> IssueFuture<'_, bool> {
         Box::pin(async { Ok(false) })
     }
-    fn reowe(&self, _: EntryId, _: i64) -> IssueFuture<'_, Reowed> {
+    fn reowe(&self, entry: EntryId, _: i64) -> IssueFuture<'_, Reowed> {
+        assert_ne!(self.crashes_on.as_ref(), Some(&entry));
+        self.reowed.lock().unwrap().push(entry);
         Box::pin(async { Ok(Reowed::Unchanged) })
     }
     fn settle(&self, _: EntryId, _: AssignmentId, _: OutboxState) -> IssueFuture<'_, bool> {
         Box::pin(async { Ok(false) })
     }
-    fn defer(&self, _: EntryId, _: i64, _: i64) -> IssueFuture<'_, ()> {
+    fn defer(&self, entry: EntryId, at: i64, now: i64) -> IssueFuture<'_, ()> {
+        self.deferred.lock().unwrap().push((entry, at - now));
         Box::pin(async { Ok(()) })
     }
     fn lead_open(&self, assignment: AssignmentId, thread: ThreadId) -> IssueFuture<'_, bool> {
@@ -174,4 +184,35 @@ async fn the_gate_allows_the_open_lead_withdraws_an_ended_one_and_leaves_others_
     };
     let verdicts = gate.check(&conversation, &[mark(2)]).await.unwrap();
     assert_eq!(verdicts, HostNoteVerdicts::default());
+}
+
+#[tokio::test]
+async fn spec_keptjob_005_a_note_that_crashes_is_put_off_and_the_next_is_done() {
+    let bad = OutboxRow {
+        state: OutboxState::Recall,
+        ..row("one")
+    };
+    let good = OutboxRow {
+        entry: EntryId::new("ent_0123456789abcdef0123456789abcde0").unwrap(),
+        ..bad.clone()
+    };
+    let outbox = Arc::new(Leads {
+        due: vec![bad.clone(), good.clone()],
+        crashes_on: Some(bad.entry.clone()),
+        ..Leads::default()
+    });
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let store = LocalIssueStore::open(&private.join("issues.sqlite3"));
+    let issues = Arc::new(IssuesService::new(
+        Arc::new(store.unwrap()),
+        Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
+        Arc::new(SystemWallClock),
+    ));
+    let notes = IssueNotes::new(outbox.clone(), issues);
+
+    assert_eq!(notes.pass().await, 2);
+    assert_eq!(*outbox.reowed.lock().unwrap(), [good.entry]);
+    assert_eq!(*outbox.deferred.lock().unwrap(), [(bad.entry, backoff(0))]);
 }

@@ -11,7 +11,7 @@ use crate::{
 use futures_util::{stream::FuturesUnordered, StreamExt};
 use nessa_away_core::{ChatEvent, ChatPlace, ChatStep, OnTheBox, Stands, Work};
 use nessa_contract_machines::shapes;
-use nessa_timer::clock;
+use nessa_timer::{again::contained, clock};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -99,7 +99,7 @@ impl Drop for Asked<'_> {
     }
 }
 
-pub(super) async fn keep_looking<Look: Future<Output = String>>(
+pub(super) async fn keep_looking<Look: Future<Output = ()>>(
     records: impl Fn() -> Vec<ChatRecord>,
     look_at: impl Fn(ChatRecord) -> Look,
     wakes: &Notify,
@@ -114,10 +114,13 @@ pub(super) async fn keep_looking<Look: Future<Output = String>>(
     loop {
         for record in looks.then(&records).into_iter().flatten() {
             if busy.insert(record.chat.clone()) {
-                let look = look_at(record);
+                let (chat, look) = (record.chat.clone(), look_at(record));
                 running.push(async {
                     let _slot = slots.acquire().await;
-                    look.await
+                    if let Err(crash) = contained(look).await {
+                        tracing::error!(%crash, chat, "a look at a chat crashed");
+                    }
+                    chat
                 });
             } else if is_woken {
                 again.insert(record.chat);
@@ -880,10 +883,7 @@ impl ChatMoves {
     }
 
     async fn keep_moving(&self) {
-        let look_at = |record: ChatRecord| async move {
-            self.looks_at(&record).await;
-            record.chat
-        };
+        let look_at = |record: ChatRecord| async move { self.looks_at(&record).await };
         let every = self.settings.look_every;
         keep_looking(|| self.records(), look_at, &self.wakes, every).await;
     }

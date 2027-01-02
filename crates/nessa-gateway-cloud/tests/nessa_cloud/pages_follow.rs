@@ -210,7 +210,7 @@ impl Followed {
             told,
             pages,
             page,
-            runs: tokio::spawn(follow.run()),
+            runs: tokio::spawn(async move { follow.run().await }),
             _folder: folder,
         }
     }

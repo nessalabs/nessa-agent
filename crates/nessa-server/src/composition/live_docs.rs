@@ -4,6 +4,7 @@ use crate::conversation::application::ConversationAccessPolicyEvaluator;
 use nessa_artifacts::application::ArtifactStore;
 use nessa_artifacts_s3::S3DocCheckpoints;
 use nessa_chat_artifacts::MAX_DOCUMENT_BYTES;
+use nessa_deployment::application::each_run;
 use nessa_docs::{
     application::{keep_cell_leases, keep_tended, CellWorker, DocCheckpoints, DocPorts, LiveDocs},
     domain::WorkerId,
@@ -67,23 +68,21 @@ pub(super) fn open(
     }
     let docs = Arc::new(docs);
     if let Some(worker) = worker {
-        let leases = Box::pin(keep_cell_leases(
-            docs.clone(),
-            worker,
-            CELL_LEASE_RENEW_EVERY,
-        ));
-        leader.scheduler().spawn("live_docs_cell_leases", leases);
+        leader.scheduler().keep(
+            "live_docs_cell_leases",
+            each_run((docs.clone(), worker), |(docs, worker)| {
+                keep_cell_leases(docs, worker, CELL_LEASE_RENEW_EVERY)
+            }),
+        );
     }
     leader
         .scheduler()
-        .spawn("live_docs", Box::pin(keep_tended(docs.clone())));
-    leader.scheduler().spawn(
+        .keep("live_docs", each_run(docs.clone(), keep_tended));
+    leader.scheduler().keep(
         "live_docs_removals",
-        Box::pin(follow_removals_with_reconcile(
-            docs.clone(),
-            store.removals(),
-            store.reconciliations(),
-        )),
+        each_run((docs.clone(), store.clone()), |(docs, store)| {
+            follow_removals_with_reconcile(docs, store.removals(), store.reconciliations())
+        }),
     );
     Some(docs)
 }

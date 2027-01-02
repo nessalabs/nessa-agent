@@ -15,7 +15,7 @@ use nessa_conversation_local::mcp_servers::infrastructure::{Relay, StandInOrigin
 use nessa_conversation_stores::infrastructure::{
     background_tasks::RoutedBackgroundTasks, CedarConversationAccessPolicy, OrgSandboxEnvironments,
 };
-use nessa_deployment::application::{Scheduler, DEFAULT_LEASE_TTL};
+use nessa_deployment::application::{each_run, Scheduler, DEFAULT_LEASE_TTL};
 use nessa_deployment::{CellId, DeploymentId};
 use nessa_gateway_host::env::{Environment, SandboxProviderConfig, SandboxTimingConfig, Stage};
 use nessa_model_egress::application::TokenMint;
@@ -367,17 +367,17 @@ impl LeaderSandboxes {
     }
 
     pub(crate) fn run(&self, scheduler: &Arc<dyn Scheduler>) {
-        let runs = self.runs.clone();
-        scheduler.spawn(
+        scheduler.keep(
             "sandbox_runs",
-            Box::pin(async move { runs.maintain().await }),
+            each_run(self.runs.clone(), |runs| async move {
+                runs.maintain().await;
+            }),
         );
-        let controller = self.controller.clone();
-        let hub = self.hub.clone();
         let sweep_every = self.sweep_every;
-        scheduler.spawn(
+        let sweeps = (self.controller.clone(), self.hub.clone());
+        scheduler.keep(
             "sandbox_sweep",
-            Box::pin(async move {
+            each_run(sweeps, move |(controller, hub)| async move {
                 let mut checks = SweepChecks::default();
                 loop {
                     let round = Run::of_work("sandbox_sweep");
@@ -393,9 +393,11 @@ impl LeaderSandboxes {
             }),
         );
         if let Some(service) = self.conversations.0.get().cloned() {
-            scheduler.spawn(
+            scheduler.keep(
                 "sandbox_changes",
-                Box::pin(async move { service.run_sandbox_changes().await }),
+                each_run(service, |service| async move {
+                    service.run_sandbox_changes().await;
+                }),
             );
         }
     }

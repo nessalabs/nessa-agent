@@ -125,7 +125,7 @@ async fn releasing_hands_the_lease_over_without_waiting() {
 async fn term_jobs_stop_when_the_term_ends() {
     let tasks = TermTasks::new();
     let (tick, mut ticks) = tokio::sync::mpsc::unbounded_channel();
-    tasks.spawn(
+    tasks.once(
         "loop",
         Box::pin(async move {
             loop {
@@ -137,7 +137,7 @@ async fn term_jobs_stop_when_the_term_ends() {
     ticks.recv().await.unwrap();
     assert_eq!(tasks.running(), 1);
     tasks.end();
-    tasks.spawn("late", Box::pin(async {}));
+    tasks.once("late", Box::pin(async {}));
     assert_eq!(tasks.running(), 0);
     tokio::time::sleep(Duration::from_secs(3)).await;
     while ticks.try_recv().is_ok() {}

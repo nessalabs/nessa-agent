@@ -96,7 +96,8 @@ impl PhoneSees for World {
 impl SendsAlerts for World {
     async fn send(&self, alert: PhoneAlert) -> Sent {
         self.sent.lock().unwrap().push(alert);
-        if let Some(arrives) = self.arrives.lock().unwrap().take() {
+        let arrives = self.arrives.lock().unwrap().take();
+        if let Some(arrives) = arrives {
             arrives();
         }
         let answer = self.answers.lock().unwrap().pop_front();
@@ -488,6 +489,17 @@ async fn spec_phonealerts_012_what_was_not_sent_is_tried_again_while_true() {
 }
 
 #[tokio::test]
+async fn spec_keptjob_005_a_crash_while_telling_waits_before_the_next_try() {
+    let mut stage = Stage::new();
+    stage.look(0).await;
+    *stage.world.arrives.lock().unwrap() = Some(Box::new(|| panic!("the answer can't be read")));
+    let one = waits(&[("a", "ask/1")]);
+    assert_eq!(stage.at(1_000, one.clone()).await, ["NeedsYou a/ask/1"]);
+    assert_eq!(stage.at(10_999, one.clone()).await, NOTHING);
+    assert_eq!(stage.at(11_000, one).await, ["NeedsYou a/ask/1"]);
+}
+
+#[tokio::test]
 async fn spec_phonealerts_008_what_came_while_connected_is_not_told_after_a_failed_send() {
     let mut stage = Stage::new();
     stage.at(0, Moment::default()).await;
@@ -574,7 +586,8 @@ async fn spec_phonealerts_007_a_change_is_looked_at_at_once_and_a_missed_one_wit
     let stage = Stage::new();
     let (change, changes) = tokio::sync::mpsc::unbounded_channel();
     let world = stage.world.clone();
-    let running = tokio::spawn(stage.tells.run(Box::new(Changes(changes))));
+    let mut tells = stage.tells;
+    let running = tokio::spawn(async move { tells.run(&mut Changes(changes)).await });
     let sent = || world.sent.lock().unwrap().len();
     let shows = |asked| *world.sees.lock().unwrap() = Some(waits(&[("a", asked)]));
     let moments = |ms| nessa_timer::clock::sleep(Duration::from_millis(ms));
