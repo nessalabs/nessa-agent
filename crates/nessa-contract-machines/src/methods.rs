@@ -3376,6 +3376,7 @@ pub enum SimulatorsRepairError {
     SimulatorNotFound,
     SimulatorOff,
     SimulatorStopped,
+    SimulatorTouchOff,
     SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
 }
 impl ErrorCode for SimulatorsRepairError {
@@ -3385,6 +3386,7 @@ impl ErrorCode for SimulatorsRepairError {
             Self::SimulatorNotFound => "simulator_not_found",
             Self::SimulatorOff => "simulator_off",
             Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorTouchOff => "simulator_touch_off",
             Self::SimulatorsNotReady(_) => "simulators_not_ready",
         }
     }

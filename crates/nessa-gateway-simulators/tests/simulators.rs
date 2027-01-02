@@ -128,7 +128,7 @@ impl Helpers for Pretend {
         None
     }
 
-    async fn open(&self, _: &SimulatorId) -> Result<Box<dyn Helper>, String> {
+    async fn open(&self, _: &SimulatorId, _: bool) -> Result<Box<dyn Helper>, String> {
         Ok(Box::new(self.clone()))
     }
 }

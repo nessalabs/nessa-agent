@@ -43,6 +43,14 @@ impl SimulatorError {
             perhaps_done: true,
         }
     }
+
+    pub(super) fn after_a_change(self) -> Self {
+        match self {
+            Self::TouchOff { .. } => Self::TouchOff { perhaps_done: true },
+            Self::Failed { words, .. } => Self::perhaps(words),
+            other => other,
+        }
+    }
 }
 
 #[async_trait]
@@ -71,7 +79,7 @@ pub enum HelperFailure {
 #[async_trait]
 pub trait Helpers: Send + Sync + 'static {
     async fn missing(&self) -> Option<Missing>;
-    async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, String>;
+    async fn open(&self, id: &SimulatorId, folds: bool) -> Result<Box<dyn Helper>, String>;
 }
 
 #[async_trait]

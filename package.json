@@ -19,7 +19,7 @@
     "format:check": "prettier --check src scripts packages verification eslint.config.js prettier.config.js",
     "lint": "eslint src packages verification && eslint -c scripts/eslint/inherited-lookups.config.mjs scripts && node scripts/source-comments.mjs check",
     "lint:rules": "node --test scripts/eslint/*.test.mjs",
-    "scripts:test": "node --test scripts/*.test.mjs scripts/workspaces/*.test.mjs scripts/subagent-contracts/*.test.mjs scripts/process-cleanup/*.test.mjs scripts/visual-review/*.test.mjs",
+    "scripts:test": "node --test scripts/*.test.mjs scripts/workspaces/*.test.mjs scripts/subagent-contracts/*.test.mjs scripts/process-cleanup/*.test.mjs scripts/visual-review/*.test.mjs verification/eval/mac-app/*.test.mjs",
     "scripts:cloud:test": "node --test scripts/cloud/startup.test.mjs",
     "aws:mock": "node --test verification/eval/enterprise/aws-emulator/suite.e2e.ts",
     "scripts:ui-tooling:test": "node --test scripts/ensure-nessa-ui.test.mjs scripts/nessa-ui-paths.test.mjs",

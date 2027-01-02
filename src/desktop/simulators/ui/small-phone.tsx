@@ -98,6 +98,7 @@ function PhonePicture({
           picture={picture}
           roll={roll}
           fold={seen}
+          leafDots={size.across}
         />
       </div>
     ),

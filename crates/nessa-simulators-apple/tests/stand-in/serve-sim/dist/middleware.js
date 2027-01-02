@@ -101,10 +101,12 @@ export function simMiddleware({ basePath, device, authToken }) {
   const watching = new Set()
   let real = 0
   let bending
+  let looked = 0
   const isInner = () => Boolean(world().folds) && (now.hinge ?? 0) >= 90
   const config = () => {
     const { width, height, orientation, folds } = { ...world(), ...now }
     if (!folds) return { width, height, orientation }
+    if (looked < (world().unsure ?? 0)) return { width: 1398, height: 2034 }
     const hinge = now.hinge ?? 0
     const inner = isInner()
     return {
@@ -139,6 +141,11 @@ export function simMiddleware({ basePath, device, authToken }) {
   }
   const told = (kind, message) =>
     Buffer.concat([Buffer.from([kind]), Buffer.from(JSON.stringify(message))])
+  const look = (say) => {
+    say(200, config())
+    looked += 1
+    if (world().looks) note({ looked: true })
+  }
   const tellAll = () => {
     for (const line of lines) line.send(told(0x82, config()))
   }
@@ -149,7 +156,10 @@ export function simMiddleware({ basePath, device, authToken }) {
     }
     if (!knows(asked)) return say(401, { error: "unauthorized" })
     const { screen, nodes, folds, front, dies, hangs, noPicture, blind } = world()
-    if (asked.url === `${helper}/config`) return say(200, config())
+    if (asked.url === `${helper}/config`)
+      return world().deaf === process.pid
+        ? say(500, { error: "no answer" })
+        : look(say)
     if (asked.url === `${helper}/ax/snapshot?all=1`) {
       if (hangs) return
       if (dies) process.exit(1)

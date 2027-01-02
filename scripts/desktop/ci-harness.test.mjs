@@ -991,7 +991,7 @@ test("the frontend job owns top-level script and verification-script tests, and 
 
   assert.equal(
     root.scripts["scripts:test"],
-    "node --test scripts/*.test.mjs scripts/workspaces/*.test.mjs scripts/subagent-contracts/*.test.mjs scripts/process-cleanup/*.test.mjs scripts/visual-review/*.test.mjs",
+    "node --test scripts/*.test.mjs scripts/workspaces/*.test.mjs scripts/subagent-contracts/*.test.mjs scripts/process-cleanup/*.test.mjs scripts/visual-review/*.test.mjs verification/eval/mac-app/*.test.mjs",
   )
   assert.equal(
     root.scripts["frontend:static"],

@@ -109,14 +109,14 @@ struct Device {
     device_type_identifier: Option<String>,
 }
 
-struct Ended {
+pub(crate) struct Ended {
     code: Option<i32>,
     stdout: Vec<u8>,
     words: String,
 }
 
 impl Ended {
-    fn well(self) -> Result<Self, SimulatorError> {
+    pub(crate) fn well(self) -> Result<Self, SimulatorError> {
         match (self.code, self.words.is_empty()) {
             (Some(0), _) => Ok(self),
             (_, false) => Err(SimulatorError::failed(self.words)),
@@ -196,7 +196,7 @@ impl Xcrun {
         self.run(&[&["simctl"], args].concat(), time).await
     }
 
-    async fn run(&self, args: &[&str], time: Duration) -> Result<Ended, SimulatorError> {
+    pub(crate) async fn run(&self, args: &[&str], time: Duration) -> Result<Ended, SimulatorError> {
         let child = self.begin(args).await?;
         match clock::timeout(time, child.wait_with_output()).await {
             Ok(Ok(output)) => Ok(Ended {
