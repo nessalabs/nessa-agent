@@ -390,6 +390,10 @@ export function ArtifactDocument({
   )
   const loadedText = useRef<string | undefined>(undefined)
   const loadedBaseRef = useRef<ArtifactBase | undefined>(undefined)
+  const committedVersion = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    committedVersion.current = undefined
+  }, [gatewayId, artifactId])
 
   const mounted = useRef(true)
   useEffect(() => {
@@ -403,12 +407,13 @@ export function ArtifactDocument({
     loadedBaseRef.current = base
   }, [])
   const edit = useCallback(
-    (next: string, base: ArtifactBase | undefined) => {
+    (next: string) => {
       if (live) {
         setLiveText(next)
         return
       }
       loadedText.current = next
+      const base = loadedBaseRef.current
       if (!drafts || !base || !editing) return
       drafts.edit(key, base, next)
     },
@@ -419,12 +424,15 @@ export function ArtifactDocument({
       if (!drafts) return
       if (!again && !live && editing && editor.current) {
         const latest = editor.current.getMarkdown()
-        if (latest !== loadedText.current)
-          edit(latest, loadedBaseRef.current ?? shownBase)
+        if (latest !== loadedText.current) {
+          loadedBaseRef.current ??= shownBase
+          edit(latest)
+        }
       }
       const outcome = await drafts.commit(key, cause)
       if (!mounted.current) return
       if (outcome.kind === "committed") {
+        committedVersion.current = outcome.version
         reread()
         setRefusal(undefined)
         if (cause === "done") onChoices({ mode: "viewing" })
@@ -454,6 +462,20 @@ export function ArtifactDocument({
     loadedBaseRef.current = draftBase(draft)
     editor.current?.replaceMarkdown?.(draft.text)
   }, [editing, draft])
+
+  useEffect(() => {
+    if (live || editing || shownText === undefined) return
+    if (
+      committedVersion.current !== undefined &&
+      (heldVersion === undefined || heldVersion.version < committedVersion.current)
+    )
+      return
+    committedVersion.current = undefined
+    loadedBaseRef.current = shownBase
+    if (loadedText.current === undefined || loadedText.current === shownText) return
+    loadedText.current = shownText
+    editor.current?.replaceMarkdown?.(shownText)
+  }, [live, editing, heldVersion, shownText, shownBase])
 
   const readHeld = useReadHeldFile(artifactHolder(key))
   const placeInNewest = useCallback(
@@ -849,13 +871,7 @@ export function ArtifactDocument({
         />
       ) : kind === "document" || shownText === undefined ? (
         <MarkdownArtifact
-          key={
-            live
-              ? `live:${openedAt.current}`
-              : editing
-                ? "edit"
-                : `view:${heldVersion?.digest}`
-          }
+          key={live ? `live:${openedAt.current}` : `plain:${gatewayId}:${artifactId}`}
           text={shownText ?? ""}
           base={shownBase}
           session={live?.session}
@@ -1088,7 +1104,7 @@ function MarkdownArtifact({
   editing: boolean
   editor: RefObject<Editor | null>
   onOpenLink: (url: string) => void
-  onChange: (text: string, base: ArtifactBase | undefined) => void
+  onChange: (text: string) => void
   onLoaded: (text: string, base: ArtifactBase | undefined) => void
   onComment: (draft: CommentDraft) => void
   asksOffered: boolean
@@ -1188,7 +1204,7 @@ function MarkdownArtifact({
     className: "artifact-document",
     readOnly: !editing,
     outlineWriter: writtenBy,
-    onMarkdownChange: (next: string) => onChange(next, loadedBase),
+    onMarkdownChange: (next: string) => onChange(next),
     onOpenLink: (href: string) => {
       try {
         const url = new URL(href)

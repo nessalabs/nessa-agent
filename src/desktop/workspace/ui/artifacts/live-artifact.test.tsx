@@ -98,11 +98,12 @@ vi.mock("@nessa-ui/react/lazy/document-editor", () => ({
     editors.plainWrite = setText
     useImperativeHandle(ref, () => ({
       getMarkdown: () => text,
+      replaceMarkdown: (next: string) => setText(next),
       getSelectionSource: () => editors.selected,
       getSourceDomRange: () => undefined,
     }))
     return (
-      <div data-editor="plain" data-read-only={readOnly}>
+      <div data-editor="plain" data-read-only={readOnly} data-text={text}>
         mine
         {toolbarEnd}
       </div>
@@ -981,4 +982,101 @@ it("[OUTLINE-003|test|newer-version-still-loading] stops naming the agent when a
   await act(async () => void artifacts.publish(key, "# Mine\n", "person"))
   expect(editor()?.editor).toBe("live")
   expect(editor()?.writer).toBeUndefined()
+})
+
+it("keeps the non-live editor mounted and preserves scroll position across Edit and Done toggles", async () => {
+  const { artifacts, press } = await shown({ live: false, mode: "viewing" })
+  const scroller = host.querySelector<HTMLDivElement>(".artifact-markdown")
+  const editorBefore = host.querySelector<HTMLElement>("[data-editor='plain']")
+  if (!scroller || !editorBefore) throw new Error("expected scroller and plain editor")
+  expect(editorBefore.dataset.readOnly).toBe("true")
+
+  scroller.scrollTop = 320
+  await press("edit")
+  expect(host.querySelector(".artifact-markdown")).toBe(scroller)
+  expect(host.querySelector("[data-editor='plain']")).toBe(editorBefore)
+  expect(editorBefore.dataset.readOnly).toBe("false")
+  expect(scroller.scrollTop).toBe(320)
+
+  await press("edit")
+  expect(host.querySelector(".artifact-markdown")).toBe(scroller)
+  expect(host.querySelector("[data-editor='plain']")).toBe(editorBefore)
+  expect(editorBefore.dataset.readOnly).toBe("true")
+  expect(scroller.scrollTop).toBe(320)
+
+  await act(async () => void artifacts.publish(key, "# Updated by agent\n", "agent"))
+  await act(async () => {})
+  expect(host.querySelector("[data-editor='plain']")).toBe(editorBefore)
+  expect(editorBefore.dataset.text).toBe("# Updated by agent\n")
+})
+
+it("repositions SelectionActions on scroll and DOM mutations and dismisses when scrolled out of view", async () => {
+  const scheduled: FrameRequestCallback[] = []
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    scheduled.push(cb)
+    return scheduled.length
+  })
+  const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {})
+  try {
+    await shown({ live: false, mode: "viewing" })
+    const scroller = host.querySelector<HTMLDivElement>(".artifact-markdown")
+    const editorEl = host.querySelector<HTMLElement>("[data-editor='plain']")
+    if (!scroller || !editorEl?.firstChild)
+      throw new Error("expected scroller and editor text")
+
+    let rangeTop = 180
+    let rangeBottom = 200
+    vi.spyOn(scroller, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, 100, 600, 300),
+    )
+    const range = document.createRange()
+    range.selectNodeContents(editorEl.firstChild)
+    vi.spyOn(range, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(120, rangeTop, 80, rangeBottom - rangeTop),
+    )
+    const selection = window.getSelection()
+    if (!selection) throw new Error("expected selection")
+    selection.removeAllRanges()
+    selection.addRange(range)
+
+    await act(async () => {
+      document.dispatchEvent(new Event("pointerup", { bubbles: true }))
+    })
+    const pill = () => host.querySelector<HTMLElement>(".artifact-selection-actions")
+    expect(pill()?.style.top).toBe("80px")
+
+    rangeTop = 130
+    rangeBottom = 150
+    scroller.scrollTop = 50
+    await act(async () => {
+      scroller.dispatchEvent(new Event("scroll"))
+      scheduled.splice(0).forEach((cb) => cb(0))
+    })
+    expect(pill()?.dataset.below).toBe("true")
+    expect(pill()?.style.top).toBe("100px")
+
+    rangeTop = 220
+    rangeBottom = 240
+    await act(async () => {
+      const marker = document.createElement("span")
+      marker.textContent = "remote"
+      editorEl.append(marker)
+      await Promise.resolve()
+      scheduled.splice(0).forEach((cb) => cb(0))
+    })
+    expect(pill()?.dataset.below).toBeUndefined()
+    expect(pill()?.style.top).toBe("170px")
+
+    rangeTop = 60
+    rangeBottom = 80
+    await act(async () => {
+      scroller.dispatchEvent(new Event("scroll"))
+      scheduled.splice(0).forEach((cb) => cb(0))
+    })
+    expect(pill()).toBeNull()
+  } finally {
+    window.getSelection()?.removeAllRanges()
+    raf.mockRestore()
+    caf.mockRestore()
+  }
 })

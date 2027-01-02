@@ -177,7 +177,10 @@ async fn log_contract(log: impl DocLog + 'static) {
     assert_eq!((copied.head, copied.copied, copied.version), (3, 3, 6));
     assert_eq!(copied.changes, kept());
     let from_outside = Author {
-        kind: AuthorKind::Outside,
+        kind: AuthorKind::Outside {
+            name: None,
+            agent: false,
+        },
         ..person("mia")
     };
     log.write(&doc, copied.session, change(4, from_outside.clone()))

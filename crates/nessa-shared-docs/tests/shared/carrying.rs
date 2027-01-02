@@ -7,6 +7,7 @@ use nessa_docs_core::edits::{Splice, TextEdit};
 use nessa_shared_docs::application::Carried;
 use nessa_shared_docs::stand_ins::{Fault, LeavesOut};
 use nessa_timer::clock;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Semaphore;
@@ -162,7 +163,7 @@ async fn spec_shareddoc_006_outside_person_is_the_author() {
         LiveEvent::Changed { by, .. } => by.as_ref(),
         _ => None,
     });
-    assert_eq!(by.unwrap().kind, AuthorKind::Outside);
+    assert!(matches!(by.unwrap().kind, AuthorKind::Outside { .. }));
     assert_eq!(by.unwrap().person, PersonId::new("nessa-account:zoe"));
 }
 
@@ -359,11 +360,94 @@ async fn spec_shareddoc_005_cursors_leave_with_the_connection() {
     world.live.remove(PAGE, "zoe");
     world.live.cut(&world.room);
     world.in_step().await;
-    world.docs.tick().await;
     let gone = ana.hears().await;
     assert!(gone
         .iter()
         .any(|event| matches!(event, LiveEvent::Presence { data: None, .. })));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_005_outside_cursor_preserves_name_and_agent() {
+    let world = World::shared(Mode::Private, "one").await;
+    let mut ana = world.window().await;
+    let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+    world.in_step().await;
+
+    zoe.points_as(Some("Zoe Chen"), false, Some(vec![1])).await;
+    world.in_step().await;
+    let seen = ana.hears().await;
+    let kind = seen.iter().find_map(|event| match event {
+        LiveEvent::Presence { by, here: true, .. } => Some(by.kind.clone()),
+        _ => None,
+    });
+    assert_eq!(
+        kind,
+        Some(AuthorKind::Outside {
+            name: Some("Zoe Chen".into()),
+            agent: false,
+        })
+    );
+
+    zoe.points_as(Some("Helper"), true, Some(vec![2])).await;
+    world.in_step().await;
+    let seen = ana.hears().await;
+    let kind = seen.iter().find_map(|event| match event {
+        LiveEvent::Presence { by, here: true, .. } => Some(by.kind.clone()),
+        _ => None,
+    });
+    assert_eq!(
+        kind,
+        Some(AuthorKind::Outside {
+            name: Some("Helper".into()),
+            agent: true,
+        })
+    );
+
+    zoe.points_as(None, false, Some(vec![3])).await;
+    world.in_step().await;
+    let seen = ana.hears().await;
+    let kind = seen.iter().find_map(|event| match event {
+        LiveEvent::Presence { by, here: true, .. } => Some(by.kind.clone()),
+        _ => None,
+    });
+    assert_eq!(
+        kind,
+        Some(AuthorKind::Outside {
+            name: Some("zoe".into()),
+            agent: false,
+        })
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_005_outside_cursors_clear_on_carrier_teardown() {
+    let world = World::shared(Mode::Private, "one").await;
+    let mut ana = world.window().await;
+    let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+    world.in_step().await;
+
+    zoe.points_as(Some("Zoe"), false, Some(vec![7])).await;
+    world.in_step().await;
+    let seen = ana.hears().await;
+    assert!(seen
+        .iter()
+        .any(|event| matches!(event, LiveEvent::Presence { here: true, .. })));
+
+    let stopped = world
+        .carrying
+        .leave_others(&HashSet::new(), world.carrying.settles());
+    assert_eq!(stopped, vec![PAGE.to_owned()]);
+    clock::sleep(Duration::from_millis(10)).await;
+
+    let gone = ana.hears().await;
+    assert!(gone.iter().any(|event| matches!(
+        event,
+        LiveEvent::Presence {
+            here: false,
+            data: None,
+            ..
+        }
+    )));
 }
 
 #[tokio::test(start_paused = true)]
