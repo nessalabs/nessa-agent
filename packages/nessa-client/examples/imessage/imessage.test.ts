@@ -183,6 +183,27 @@ describe("the iMessage page", () => {
     expect(found()).toEqual(["found", "mia"])
   })
 
+  it("[MESSAGES-016|test|found-however-old] asks again after a look that came while it was asking", async () => {
+    const { mac, desk } = aMac()
+    const settled = () => new Promise((done) => setTimeout(done))
+    await desk.load()
+    let fail = () => {}
+    mac.searchesLate = new Promise((_, no) => {
+      fail = () => no(new Error("late"))
+    })
+    desk.search("sam")
+    mac.access = { missing: "full_disk_access" }
+    await desk.load()
+    mac.access = {}
+    await desk.load()
+    const late = fail
+    mac.searchesLate = undefined
+    late()
+    await settled()
+    expect(mac.searched).toEqual(["sam", "sam"])
+    expect(desk.state().found).toMatchObject({ kind: "found", words: "sam" })
+  })
+
   it("[MESSAGES-016|test|earlier-messages] puts earlier messages before the ones shown", async () => {
     const { mac, desk } = aMac()
     await desk.load()

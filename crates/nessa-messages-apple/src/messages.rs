@@ -187,7 +187,15 @@ impl Open {
                 || (!part.is_empty() && bare(&address.to_lowercase()).contains(&part))
                 || called.iter().any(|contact| contact.has(address))
         };
-        let titled = |chat: &KnownChat| chat.title.to_lowercase().contains(&wanted);
+        let titled = |chat: &KnownChat| {
+            let of_members = chat.title.is_empty() && wanted.contains(',');
+            let name = if of_members {
+                &self.name_of(chat)
+            } else {
+                &chat.title
+            };
+            name.to_lowercase().contains(&wanted)
+        };
         let about = self.chats.iter();
         about
             .filter(|chat| titled(chat) || chat.addresses.iter().any(fits))

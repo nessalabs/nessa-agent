@@ -56,6 +56,7 @@ export function openDesk(nessa: {
   let look = 0
   let turn = 0
   let wanted = ""
+  let ask = 0
   let searching = false
 
   const now = (next: DeskState) => {
@@ -119,21 +120,22 @@ export function openDesk(nessa: {
   async function find() {
     if (searching) return
     searching = true
-    let asked: string
+    let mine: number
     do {
-      asked = wanted
+      mine = ask
+      const words = wanted
       const got = await messages
-        .listTalks({ text: asked, limit: 100 })
+        .listTalks({ text: words, limit: 100 })
         .catch(() => undefined)
       const { shown, found } = state
-      if (shown.kind !== "talks" || !found || asked !== wanted) continue
+      if (shown.kind !== "talks" || !found || mine !== ask) continue
       now({
         ...state,
         found: got
-          ? { words: asked, kind: "found", talks: got.items, complete: got.complete }
+          ? { words, kind: "found", talks: got.items, complete: got.complete }
           : { ...found, kind: "failed" },
       })
-    } while (wanted && asked !== wanted)
+    } while (wanted && mine !== ask)
     searching = false
   }
 
@@ -146,6 +148,7 @@ export function openDesk(nessa: {
       const talks = [...listed, ...older].filter((one) => isAbout(one, wanted))
       now({ ...state, found: { words: wanted, kind: "looking", talks, complete: true } })
     }
+    ask += 1
     void find()
   }
 

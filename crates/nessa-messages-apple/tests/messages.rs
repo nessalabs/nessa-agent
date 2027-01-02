@@ -351,6 +351,12 @@ fn spec_messages_002_words_find_talks_however_old_they_are() {
     known.said("old", known.mia_chat, None, "2019-01-02 10:00", "hi");
     known.said("trip", known.trip, None, "2020-01-02 10:00", "hi");
     known.said("new", known.satish_chat, None, "2026-12-30 12:00", "hi");
+    let far = known.mac.handle("+442079460958");
+    let far = known.mac.chat("any;-;+442079460958", "", &[far]);
+    known.said("far", far, None, "2018-01-02 10:00", "hi");
+    let both = [known.mia, known.satish];
+    let both = known.mac.chat("any;+;chat90", "", &both);
+    known.said("both", both, None, "2017-01-02 10:00", "hi");
     let about = |words: &str, most: usize| {
         let (chats, complete) = known.read().chats(Some(words), false, most).unwrap();
         let names: Vec<_> = chats.into_iter().map(|chat| chat.name).collect();
@@ -358,11 +364,14 @@ fn spec_messages_002_words_find_talks_however_old_they_are() {
     };
     let all = |names: &[&str]| (names.iter().map(|&one| one.to_owned()).collect(), true);
     let (satish, trip, mia) = ("Satish Kumar", "Ski trip", "Mia Chen");
-    assert_eq!(about("chen MIA", 10), all(&[trip, mia]));
+    let untitled = "Mia Chen, Satish Kumar";
+    assert_eq!(about("chen MIA", 10), all(&[trip, mia, untitled]));
+    assert_eq!(about("mia chen, SAT", 10), all(&[untitled]));
+    assert_eq!(about("020 7946 0958", 10), all(&["+442079460958"]));
     assert_eq!(about("mia", 1), (vec![trip.to_owned()], false));
     assert_eq!(about("SKI", 10), all(&[trip]));
-    assert_eq!(about("604-555 01", 10), all(&[satish, trip]));
-    assert_eq!(about("778 555 0110", 10), all(&[trip, mia]));
+    assert_eq!(about("604-555 01", 10), all(&[satish, trip, untitled]));
+    assert_eq!(about("778 555 0110", 10), all(&[trip, mia, untitled]));
     for nobody in ["nobody", "()", "example.com"] {
         assert_eq!(about(nobody, 10), all(&[]), "{nobody}");
     }
