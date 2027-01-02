@@ -161,4 +161,21 @@ export const probes = [
         `  /\\ steer' = 0 /\\ UNCHANGED owed`,
       ),
   },
+  ...both({
+    name: "End an unanswered stop without closing the agent",
+    claude: ["NoFold"],
+    codex: ["NoFold"],
+    mutate: (spec) =>
+      spec.replace(
+        `  /\\ nAsk' = FALSE /\\ steered' = FALSE /\\ owed' = FALSE
+  /\\ aAsk' = FALSE /\\ aTurn' = 0 /\\ aKind' = "none" /\\ aInputs' = {} /\\ aCancelled' = FALSE
+  /\\ aLater' = {} /\\ aReply' = <<>> /\\ out' = <<>>
+  /\\ UNCHANGED <<join, steer, ran, leaked, folded>>`,
+        `  /\\ out = <<>> /\\ aReply = <<>> /\\ steer = 0 /\\ aCancelled /\\ aInputs = {cur} /\\ aLater = {}
+  /\\ \\A m \\in Msgs \\ {cur} : st[m] \\in {"Unsent", "Queued"}
+  /\\ nAsk' = FALSE /\\ steered' = FALSE
+  /\\ UNCHANGED adapterVars
+  /\\ UNCHANGED <<join, steer, owed, out, ran, leaked, folded>>`,
+      ),
+  }),
 ]

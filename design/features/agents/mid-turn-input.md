@@ -69,6 +69,17 @@ own that no prompt answer ever ends. The statechart and model are
   | inside a named message | the turn's message, that whole agent message, the joined message, the rest |
   | after all output so far | the turn's message, the answer so far, the joined message; later output goes below |
 
+- **MIDTURN-010** [model]: Stop ends the turn even when the agent never answers the cancel. The agent has the shutdown grace, counted from the first stop of that turn, to end it. After that the binding closes the adapter, the turn ends cancelled, and the next message opens it again. The same wait holds for a refusal that the agent ends its turn for, such as Codex's `cancel`, and for a stop by a review's deadline.
+  Model rules: sdk-mid-turn-input#NoFold, sdk-mid-turn-input#NothingStranded, sdk-mid-turn-input-codex#NoFold
+  Required scenarios: a-stop-the-agent-never-answers-closes-it-and-the-next-message-runs, a-chosen-codex-cancel-that-is-never-answered-closes-the-agent, stop-ends-a-frozen-agents-turn
+
+  | Agent's answer | Second Stop | What happens |
+  | --- | --- | --- |
+  | within the grace | any | the turn ends as answered, the agent stays |
+  | none | none | at the end of the grace the agent is closed, the turn is cancelled |
+  | none | within the grace | the same moment; the wait does not start again |
+  | none | the person closes the chat first | the close wins with its own grace and its own cause |
+
 ## Review decisions
 
 - Round 1 (independent review, 2026-12-07): four blockers, all from one
