@@ -35,7 +35,7 @@ export async function handedWindow(
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
-    chatActs: { failed: () => {}, went: () => {} },
+    chatActs: { failed: () => {}, asked: () => {} },
     handovers: {
       current: () => [],
       read,
