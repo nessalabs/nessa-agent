@@ -328,12 +328,6 @@
   padding-right: calc(var(--desktop-gutter) + 1px + var(--project-corner-gap) - 8px);
 }
 
-.workspace-window:has(.project-page[data-stripless])
-  .workspace-titlebar-extra
-  .issues-add {
-  border-radius: calc(var(--radius-lg) - 1px - var(--project-corner-gap));
-}
-
 .workspace[data-panes-alone]
   .project-page[data-stripless]
   [data-split-corner]

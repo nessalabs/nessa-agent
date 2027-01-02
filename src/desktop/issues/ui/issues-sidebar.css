@@ -353,6 +353,7 @@
 .issues-add {
   flex: none;
   gap: 6px;
+  font-weight: 600;
 }
 
 .workspace-sidebar .issues-side .issues-side-row[data-state="open"] {
