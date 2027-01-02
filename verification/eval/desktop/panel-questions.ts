@@ -213,21 +213,23 @@ export async function asksAgainAfterAMissedQuestion(
   await context.world.server.restart()
   await inThePanel(context, browser, "Missed question chat", async (chat) => {
     const { client, agent, conversationId, panel, type } = chat
+    const link = `https://example.com/app/results/kw/${"vancouver".repeat(12)}`
+    const script = `python3 - <<'PY'\nimport urllib.request\nprint(urllib.request.urlopen('${link}'))\nPY`
     await agent.queueTurn({
-      steps: [asksToRun("npm test", "Tests ran.", "Tests skipped."), { do: "end" }],
+      steps: [asksToRun(script, "Tests ran.", "Tests skipped."), { do: "end" }],
     })
-    await type("run the tests")
+    await type(`run the tests for ${link}`)
     await panel.locator(".question-dock").waitFor({ timeout: STEP_MS })
     const skipped = panel.locator("[data-skipped-question]")
     await skipped.waitFor({ timeout: STEP_MS })
     assert.match(
       (await skipped.innerText()).replace(/\s+/g, " "),
-      /^Not answered: npm test/,
+      /^Not answered: python3 - /,
     )
     await panel.locator(".question-dock").waitFor({ state: "detached", timeout: STEP_MS })
 
     await agent.queueTurn({
-      steps: [asksToRun("npm test", "Tests ran.", "Tests skipped."), { do: "end" }],
+      steps: [asksToRun(script, "Tests ran.", "Tests skipped."), { do: "end" }],
     })
     const again = skipped.getByRole("button", { name: "Ask again" })
     await again.click({ timeout: STEP_MS })
@@ -235,10 +237,18 @@ export async function asksAgainAfterAMissedQuestion(
     await panel.getByText("Tests ran.").first().waitFor({ timeout: STEP_MS })
     assert.equal(await again.count(), 0, "an older missed question offers nothing")
     const { messages } = await client.sessions.get({ sessionId: conversationId })
-    assert.match(
-      messages.at(-1)?.userText ?? "",
-      /^I missed this question: Run this command\? npm test/,
+    assert.equal(
+      messages.at(-1)?.userText,
+      "I missed this question: Run this command?\nPlease ask me again.",
     )
+    const bubble = panel.locator('[data-slot="chat-bubble"]').filter({ hasText: link })
+    const [edge, linkEdge] = await Promise.all(
+      [bubble, bubble.getByRole("link")].map((each) =>
+        each.evaluate((element) => element.getBoundingClientRect().right),
+      ),
+    )
+    assert.ok(edge !== undefined && linkEdge !== undefined)
+    assert.ok(linkEdge <= edge, "a long link stays inside its bubble")
   })
 }
 

@@ -12,6 +12,7 @@ export interface MissedCall {
 }
 
 const LONGEST_ASKED = 300
+const LONGEST_REPEATED = 80
 
 const short = (words: string) =>
   words.length <= LONGEST_ASKED ? words : `${words.slice(0, LONGEST_ASKED - 1)}…`
@@ -35,21 +36,36 @@ function asked({ skipped, argumentsJson }: MissedCall, agent: string) {
     agent,
   )
   const about = command ?? (detail === undefined ? undefined : spoken(detail))
-  const question = [spoken(title), about].filter((part) => part !== undefined).join(" ")
-  return { question: short(oneLine(question)), command }
+  return { title: spoken(title), about: about?.trim(), command }
 }
+
+const joined = (...parts: readonly (string | undefined)[]) =>
+  oneLine(parts.filter((part) => part !== undefined).join(" "))
 
 export function skippedLine(call: MissedCall, agent: string): string {
-  const { question, command } = asked(call, agent)
-  return `Not answered: ${command === undefined ? question : short(oneLine(command))}`
+  const { title, about, command } = asked(call, agent)
+  return `Not answered: ${short(command === undefined ? joined(title, about) : oneLine(command))}`
 }
 
+const readsInAMessage = (about: string | undefined) =>
+  about !== undefined &&
+  about.length <= LONGEST_REPEATED &&
+  !about.includes("\n") &&
+  !about.includes("://")
+
 export function askAgainWords(calls: readonly MissedCall[], agent: string): string {
-  const questions = [
-    ...new Set(
-      calls.map((call) => asked(call, agent).question.replace(/[\u2068\u2069]/g, "")),
-    ),
-  ]
+  const missed = new Map<string, Set<string>>()
+  for (const call of calls) {
+    const { title, about } = asked(call, agent)
+    const said = joined(title, readsInAMessage(about) ? about : undefined).replace(
+      /[\u2068\u2069]/g,
+      "",
+    )
+    missed.set(said, (missed.get(said) ?? new Set()).add(joined(title, about)))
+  }
+  const questions = [...missed].map(([said, { size }]) =>
+    size === 1 ? said : `${said} (${size} different ones)`,
+  )
   return questions.length === 1
     ? `I missed this question: ${questions[0]}\nPlease ask me again.`
     : `I missed these questions:\n${questions.map((question) => `- ${question}`).join("\n")}\nPlease ask me again.`

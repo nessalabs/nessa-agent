@@ -36,6 +36,28 @@ it("[PANELASK-010|test|says-what-was-missed] sends every missed question once, i
   )
 })
 
+it("[PANELASK-010|test|says-what-was-missed] leaves a script, a link and anything long out of the words, and counts what then reads the same", () => {
+  const bash = (command: string) => call("Bash", JSON.stringify({ command }))
+  const script = bash(
+    "python3 - <<'PY'\nimport urllib.request\nfor u in ['https://example.com/a']: print(u)\nPY",
+  )
+  const plainAsk = "I missed this question: Run this command?\nPlease ask me again."
+  for (const missed of [
+    script,
+    bash("ls\npwd"),
+    bash("curl https://example.com"),
+    bash("x".repeat(81)),
+  ])
+    expect(askAgainWords([missed, missed], "Claude")).toBe(plainAsk)
+  expect(askAgainWords([bash("x".repeat(80))], "Claude")).toContain("x".repeat(80))
+  expect(askAgainWords([script, bash("ls\npwd"), script], "Claude")).toBe(
+    "I missed this question: Run this command? (2 different ones)\nPlease ask me again.",
+  )
+  expect(askAgainWords([script, bash("git push")], "Claude")).toBe(
+    "I missed these questions:\n- Run this command?\n- Run this command? git push\nPlease ask me again.",
+  )
+})
+
 it("[PANELASK-010|test|when-ask-again-is-offered] is offered only on the newest turn, with nothing waiting and a gateway that answers", () => {
   for (const newest of [true, false])
     for (const waiting of [0, 1])

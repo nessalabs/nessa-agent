@@ -436,7 +436,7 @@ const AssistantPartRow = React.memo(function AssistantPartRow({
 }) {
   return (
     <ChatMessage tone="received" animateIn={animateMount}>
-      <ChatBubble>
+      <ChatBubble className="wrap-anywhere">
         <WithScreens text={text} isWriting={streaming} words={agentWords} />
       </ChatBubble>
     </ChatMessage>
@@ -483,7 +483,7 @@ const TurnRow = React.memo(function TurnRow({
       tone={turn.from === "user" ? "sent" : "received"}
       animateIn={animateMount}
     >
-      <ChatBubble>
+      <ChatBubble className="wrap-anywhere">
         {turn.from === "user" ? (
           <>
             {turn.agent ? (
