@@ -83,6 +83,12 @@ export default story(
         "the box to be on its way out",
       )
       assert.equal(cloud.machines().length, 2)
+      await waitFor(
+        () => row.allInnerTexts(),
+        (texts) => texts.some((text) => /didn’t answer clearly/.test(text)),
+        soon(),
+        "the window to say that the cloud gave no answer",
+      )
       cloud.trouble("away", false)
       cloud.trouble("slow-removals", true)
       await closeSettings(page, abort)
