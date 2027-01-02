@@ -20,6 +20,8 @@ use tokio::{
 type Opened = event_stream::Runtime<RecordStore>;
 
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
+const RELEASE_WAIT: Duration = Duration::from_secs(1);
+const RELEASE_CHECK: Duration = Duration::from_millis(5);
 const UNTIL_CLOSED: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 
 #[derive(Clone)]
@@ -203,15 +205,23 @@ impl Shared {
         }
     }
 
+    /// A runtime that faulted while it closed answers before it lets go of the
+    /// file, so a file still in use is tried again until `RELEASE_WAIT` ends.
     async fn open_again(&self) -> Result<Opened> {
         let held = || Error::RuntimeFaulted("the stopped record store still holds its file".into());
         if matches!(self.end(self.close_wait).await, Ok(report) if !report.closed) {
             return Err(held());
         }
         self.location.still_there()?;
-        match open_store(&self.location, &self.saves, &self.config).await {
-            Err(Error::StoreInUse) => Err(held()),
-            answer => answer,
+        let release_by = nessa_timer::clock::now() + RELEASE_WAIT;
+        loop {
+            match open_store(&self.location, &self.saves, &self.config).await {
+                Err(Error::StoreInUse) if nessa_timer::clock::now() < release_by => {
+                    nessa_timer::clock::sleep(RELEASE_CHECK).await;
+                }
+                Err(Error::StoreInUse) => return Err(held()),
+                answer => return answer,
+            }
         }
     }
 
