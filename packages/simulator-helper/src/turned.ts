@@ -53,7 +53,7 @@ export function poseOf(screen: Screen): Pose | undefined {
 }
 
 const homeBarFrom = 0.93
-const edges = { left: 1, top: 2, bottom: 3, right: 4 } as const
+export const edges = { left: 1, top: 2, bottom: 3, right: 4 } as const
 
 export function edgeOf(screen: Screen, { y }: Spot): number | undefined {
   if (y < homeBarFrom) return undefined

@@ -9,7 +9,7 @@ import {
 import { useElapsed, useVisibilityPoll } from "../../../clock"
 import type { Film, PhonePicture, PictureSize } from "../application/ports"
 import { frameTurn, sideOf } from "../model/fold"
-import { heldUpright, type Held } from "../model/held"
+import type { Held } from "../model/held"
 import type { Phone } from "../model/phones"
 import {
   newPicture,
@@ -17,20 +17,15 @@ import {
   waitOf,
   type PictureState,
 } from "../model/picture-retry"
-import {
-  facePainter,
-  type FacePainter,
-  type FoldFaces,
-} from "../adapters/browser/fold-faces"
+import { foldScreens, type FoldScreens } from "../adapters/browser/fold-screens"
 import type { SimulatorsHere } from "./simulators-context"
 
 export interface LivePicture {
   readonly canvas: RefObject<HTMLCanvasElement | null>
-  readonly faces: RefObject<FoldFaces>
-  readonly painter: FacePainter
+  readonly screens: FoldScreens
   readonly state: PictureState
   readonly size: PictureSize | undefined
-  readonly held: Held
+  readonly held: Held | undefined
   readonly again: () => void
   readonly photo: (turn: number) => Promise<Blob | undefined>
   readonly film: (turn: number, onFull: () => void) => Film | undefined
@@ -46,15 +41,14 @@ export function usePicture({
   onEnded: () => void
 }): LivePicture {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const faces = useRef<FoldFaces>({ outside: null, left: null, right: null })
   const drawn = useRef<PhonePicture>(undefined)
   const [state, tell] = useReducer(pictureState, newPicture)
   const [size, setSize] = useState<PictureSize>()
-  const [held, setHeld] = useState(heldUpright)
+  const [held, setHeld] = useState<Held>()
   const latest = useRef({ onEnded, model })
   latest.current = { onEnded, model }
   const elapsed = useElapsed()
-  const [painter] = useState(() => facePainter(faces.current, elapsed))
+  const [screens] = useState(() => foldScreens(elapsed))
   useEffect(() => {
     const from = canvas.current
     if (!from) return
@@ -65,7 +59,7 @@ export function usePicture({
       onSize: setSize,
       onPainted: (painted) => {
         const folding = latest.current.model
-        if (folding?.folds) painter.paint(from, sideOf(painted, folding))
+        if (folding?.folds) screens.paint(from, sideOf(painted, folding))
       },
     })
     drawn.current = picture
@@ -92,15 +86,7 @@ export function usePicture({
       open.close()
       picture.close()
     }
-  }, [source, draw, phoneId, state.round, elapsed, painter])
-  const isFolding = model?.folds === true
-  useEffect(() => {
-    const face = faces.current.left
-    if (!isFolding || !face || typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(painter.sized)
-    observer.observe(face)
-    return () => observer.disconnect()
-  }, [isFolding, painter])
+  }, [source, draw, phoneId, state.round, elapsed, screens])
   useVisibilityPoll({
     enabled: state.is === "waiting",
     intervalMs: waitOf(state),
@@ -113,5 +99,5 @@ export function usePicture({
       drawn.current?.film(turn, latest.current.model?.folds === true, onFull),
     [],
   )
-  return { canvas, faces, painter, state, size, held, again, photo, film }
+  return { canvas, screens, state, size, held, again, photo, film }
 }

@@ -3,7 +3,7 @@ use std::{path::PathBuf, sync::Arc};
 use nessa_simulators::application::{Audit, Simulators};
 
 use crate::{
-    AppleInstaller, MakeArchives, Models, NodeHelpers, ProgramEnv, ServeSim, Xcode, Xcrun,
+    AppleInstaller, MakeArchives, Models, NodeHelpers, OwnHand, ProgramEnv, ServeSim, Xcode, Xcrun,
     POWER_TIME, SETTLE_TIME, START_SCREEN_TIME,
 };
 
@@ -41,6 +41,10 @@ impl OnThisMac {
             serve_sim: at,
             folder: self.folder.join("helper"),
             env,
+            own_hand: OwnHand {
+                xcrun: xcrun.clone(),
+                folder: self.folder.join("hand"),
+            },
         };
         let installer = AppleInstaller {
             xcrun: xcrun.clone(),

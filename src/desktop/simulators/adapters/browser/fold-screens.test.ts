@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { facePainter, type FoldFaces } from "./fold-faces"
+import { foldScreens } from "./fold-screens"
 
 const shown = new WeakMap<HTMLCanvasElement, number>()
 const lit = (light: number) => {
@@ -27,58 +27,60 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 function phone() {
-  const faces: FoldFaces = { outside: lit(0), left: lit(0), right: lit(0) }
-  const painter = facePainter(faces, () => now)
+  const screens = foldScreens(() => now)
   const paint = (side: "outside" | "inside", ...lights: number[]) => {
-    for (const light of lights) painter.paint(lit(light), side)
+    for (const light of lights) screens.paint(lit(light), side)
   }
-  const seen = () =>
-    [faces.outside, faces.left, faces.right].map((face) => face && shown.get(face))
-  return { painter, paint, seen, faces }
+  const light = (side: "outside" | "inside") => {
+    const screen = screens.of(side)
+    return screen && shown.get(screen)
+  }
+  const seen = () => [light("outside"), light("inside")]
+  return { screens, paint, seen }
 }
 
 it("[SIMVIEW-014|test|keeps-its-picture] shows no fade while the phone bends, neither of the screen that goes out nor of the one that comes on", () => {
-  const { painter, paint, seen } = phone()
+  const { screens, paint, seen } = phone()
   paint("outside", 240)
-  painter.rest(false)
+  screens.rest(false)
   paint("outside", 230, 150, 40, 0)
   paint("inside", 0, 90, 200)
-  expect(seen()).toEqual([230, 200, 200])
+  expect(seen()).toEqual([230, 200])
   paint("inside", 120, 0)
   paint("outside", 0, 100, 241)
-  expect(seen()).toEqual([241, 200, 200])
+  expect(seen()).toEqual([241, 200])
 })
 
 it("[SIMVIEW-014|test|keeps-its-picture] shows a screen that really is dark after a moment, and the newest picture at rest", () => {
-  const { painter, paint, seen } = phone()
+  const { screens, paint, seen } = phone()
   paint("outside", 240)
-  painter.rest(false)
+  screens.rest(false)
   paint("outside", 30)
   expect(seen()[0]).toBe(240)
   now = 800
   paint("outside", 30)
   expect(seen()[0]).toBe(30)
-  painter.rest(true)
+  screens.rest(true)
   paint("outside", 200)
-  painter.rest(false)
+  screens.rest(false)
   paint("outside", 20)
   expect(seen()[0]).toBe(200)
-  painter.rest(true)
+  screens.rest(true)
   expect(seen()[0]).toBe(20)
   paint("outside", 10)
   expect(seen()[0]).toBe(10)
 })
 
 it("[SIMVIEW-014|test|keeps-its-picture] shows a dark screen after a moment also when no newer picture comes", () => {
-  const { painter, paint, seen } = phone()
+  const { screens, paint, seen } = phone()
   paint("outside", 240)
-  painter.rest(false)
+  screens.rest(false)
   paint("outside", 20)
   now = 600
-  painter.look()
+  screens.look()
   expect(seen()[0]).toBe(240)
   now = 800
-  painter.look()
+  screens.look()
   expect(seen()[0]).toBe(20)
   for (const light of [31, 26, 80]) {
     paint("outside", light)
@@ -86,21 +88,23 @@ it("[SIMVIEW-014|test|keeps-its-picture] shows a dark screen after a moment also
   }
 })
 
-it("[SIMVIEW-014|test|sharp] draws each half as large as it is seen, and again when that changes", () => {
-  const { painter, faces } = phone()
-  let wide = 134
-  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(() => wide)
-  vi.stubGlobal("devicePixelRatio", 2)
+it("[SIMVIEW-014|test|sharp] draws a screen as large as it is seen, and tells each time it changed", () => {
+  const { screens } = phone()
+  const told: string[] = []
+  const ends = screens.onShown((side) => void told.push(side))
   const from = lit(240)
   from.width = 2_853
   from.height = 2_007
-  painter.paint(from, "inside")
-  expect([faces.left?.width, faces.left?.height]).toEqual([268, 377])
-  wide = 402
-  painter.sized()
-  expect([faces.right?.width, faces.right?.height]).toEqual([804, 1_131])
-  wide = 2_000
-  painter.sized()
-  expect([faces.left?.width, faces.left?.height]).toEqual([1_427, 2_007])
-  vi.unstubAllGlobals()
+  screens.seenAs(377)
+  screens.paint(from, "inside")
+  const size = () => [screens.of("inside")?.width, screens.of("inside")?.height]
+  expect(size()).toEqual([536, 377])
+  screens.seenAs(1_131)
+  expect(size()).toEqual([1_608, 1_131])
+  screens.seenAs(5_000)
+  expect(size()).toEqual([2_853, 2_007])
+  expect(told).toEqual(["inside", "inside", "inside"])
+  ends()
+  screens.seenAs(500)
+  expect(told).toHaveLength(3)
 })
