@@ -279,14 +279,16 @@ await step("panel", async () => {
   const { settings, card } = both
   facts.card.settingsMs = settings.at - from
   facts.card.afterSettingsMs = card.at - settings.at
-  facts.card.words = [
-    ...new Set(
-      mac
-        .words(card.pid)
-        .map(({ text }) => text)
-        .filter((text) => /^drag /i.test(text)),
-    ),
-  ]
+  const told = () =>
+    mac
+      .words(card.pid)
+      .map(({ text }) => text)
+      .filter((text) => /^drag /i.test(text))
+  const words = await until(() => {
+    const now = told()
+    return now.length > 0 ? now : undefined
+  }, 5000)
+  facts.card.words = [...new Set(words)]
   await sleep(1500)
   show("drag-card")
   const places = [settings.id, card.id].map((id) => lastPlace(events(), id))
