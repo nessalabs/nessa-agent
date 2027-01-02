@@ -408,15 +408,13 @@ impl Shared {
             "Nessa Panel crashed: {how}. Starting it again in {} s",
             pause.as_secs()
         ));
-        let links_before = self.generation.load(Ordering::SeqCst);
         nessa_timer::clock::sleep(pause).await;
         let _turn = self.connecting.lock().await;
         let is_the_latest = self
             .launched()
             .as_ref()
             .is_some_and(|latest| latest.is(panel));
-        let another_linked = self.generation.load(Ordering::SeqCst) != links_before;
-        if self.connected() || another_linked || !is_the_latest {
+        if self.connected() || !is_the_latest {
             return;
         }
         if !self.is_still_on_disk() {
@@ -542,6 +540,7 @@ impl Shared {
     }
 
     async fn open(self: &Arc<Self>, link: &LinkFile, build: Build) -> std::io::Result<Opened> {
+        let ended_before = self.launched().clone().filter(|panel| !panel.running());
         let stream = self.ports.network.dial(link.port).await?;
         let mut reader = stream.reader;
         let mut writer = stream.writer;
@@ -583,6 +582,9 @@ impl Shared {
             }
             Welcome::OtherVersion => return Ok(Opened::OtherVersion),
             Welcome::Accepted => {}
+        }
+        if let Some(ended) = ended_before {
+            self.launched().take_if(|latest| latest.is(&ended));
         }
 
         let replaced = self.replacing().take();
