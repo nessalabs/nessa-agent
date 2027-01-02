@@ -7,8 +7,8 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::app_link::infrastructure::socket;
 use crate::app_link::{
-    proof, proven, Build, Challenge, Hello, LaunchedApp, LinkFile, LinkPorts, NessaState,
-    PanelAnswer, PanelAsk, Peer, Proof, RelaunchWhy, Role, ToNessa, ToPanel, Welcome,
+    proof, proven, Build, Challenge, Ending, Hello, LaunchedApp, LinkFile, LinkPorts, NessaState,
+    PanelAnswer, PanelAsk, Peer, Proof, RelaunchWhy, Restarts, Role, ToNessa, ToPanel, Welcome,
 };
 use crate::host_log;
 
@@ -85,7 +85,8 @@ struct Shared {
     peer: Peer,
     connection: Mutex<Option<Connection>>,
     connecting: tokio::sync::Mutex<()>,
-    launched: Mutex<Option<Box<dyn LaunchedApp>>>,
+    launched: Mutex<Option<LaunchedApp>>,
+    restarts: Mutex<Restarts>,
     generation: AtomicU64,
     pending: Mutex<HashMap<u64, Pending>>,
     next_ask: AtomicU64,
@@ -120,6 +121,7 @@ impl NessaLink {
                 connection: Mutex::new(None),
                 connecting: tokio::sync::Mutex::new(()),
                 launched: Mutex::new(None),
+                restarts: Mutex::new(Restarts::default()),
                 generation: AtomicU64::new(0),
                 pending: Mutex::new(HashMap::new()),
                 next_ask: AtomicU64::new(0),
@@ -354,15 +356,57 @@ impl Shared {
         }
     }
 
-    fn launch_unless_running(&self) -> std::io::Result<()> {
-        let mut launched = self
-            .launched
+    fn launched(&self) -> MutexGuard<'_, Option<LaunchedApp>> {
+        self.launched
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !launched.as_ref().is_some_and(|panel| panel.running()) {
-            *launched = Some(self.ports.launcher.launch(Role::Panel)?);
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn launch_unless_running(self: &Arc<Self>) -> std::io::Result<()> {
+        let mut launched = self.launched();
+        if !launched.as_ref().is_some_and(LaunchedApp::running) {
+            let panel = self.ports.launcher.launch(Role::Panel)?;
+            let shared = Arc::downgrade(self);
+            let followed = panel.clone();
+            tokio::spawn(async move {
+                let Some(ending) = followed.ending().await else {
+                    return;
+                };
+                if let Some(shared) = shared.upgrade() {
+                    shared.panel_ended(ending).await;
+                }
+            });
+            *launched = Some(panel);
         }
         Ok(())
+    }
+
+    async fn panel_ended(self: Arc<Self>, ending: Ending) {
+        let how = ending.how();
+        if !ending.crashed() {
+            host_log::info(format!("Nessa Panel ended: {how}"));
+            return;
+        }
+        let pause = self
+            .restarts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .next(nessa_timer::clock::now());
+        let Some(pause) = pause else {
+            host_log::warn(format!(
+                "Nessa Panel crashed: {how}. It crashed too often and is not started again by itself"
+            ));
+            return;
+        };
+        host_log::warn(format!(
+            "Nessa Panel crashed: {how}. Starting it again in {} s",
+            pause.as_secs()
+        ));
+        nessa_timer::clock::sleep(pause).await;
+        match self.ready(Reach::Start).await {
+            Ok(()) => host_log::info("Nessa Panel is back after a crash"),
+            Err(reason) => host_log::warn(format!("Nessa Panel is not back yet: {reason}")),
+        }
     }
 
     async fn connect(self: &Arc<Self>, reach: Reach) -> Result<(), String> {
@@ -438,6 +482,9 @@ impl Shared {
                     Ok(Opened::Leaving { showing }) => self.replace(showing),
                     Err(_) => {}
                 }
+            }
+            if attempt > 0 && self.launched().as_ref().is_some_and(LaunchedApp::crashed) {
+                return Err("Nessa Panel crashed while it started".to_owned().into());
             }
             let starts = reach == Reach::Start || self.replacing().is_some();
             if starts && attempt % LAUNCH_EVERY == 0 {

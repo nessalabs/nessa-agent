@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use tokio::io::{AsyncBufRead, AsyncWrite};
 
-use super::{Build, LinkFile, Role};
+use super::{Build, LaunchedApp, LinkFile, Role};
 
 pub type Pending<'a, T> = Pin<Box<dyn Future<Output = io::Result<T>> + Send + 'a>>;
 
@@ -15,13 +15,9 @@ pub struct LinkStream {
     pub writer: Box<dyn AsyncWrite + Unpin + Send>,
 }
 
-pub trait LaunchedApp: Send + Sync {
-    fn running(&self) -> bool;
-}
-
 pub trait AppLauncher: Send + Sync {
     fn executable(&self, to: Role) -> Option<PathBuf>;
-    fn launch(&self, to: Role) -> io::Result<Box<dyn LaunchedApp>>;
+    fn launch(&self, to: Role) -> io::Result<LaunchedApp>;
 }
 
 pub trait LinkFiles: Send + Sync {

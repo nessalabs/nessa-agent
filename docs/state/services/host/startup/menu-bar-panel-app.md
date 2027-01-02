@@ -17,6 +17,7 @@ sources:
   - "src-tauri/src/app_link/infrastructure/disk.rs"
   - "src-tauri/src/app_link/ports.rs"
   - "src-tauri/src/app_link/mod.rs"
+  - "src-tauri/src/app_link/ending.rs"
   - "src-tauri/src/app_link/replica.rs"
   - "src-tauri/src/gateway/infrastructure/commands.rs"
   - "src-tauri/src/updater.rs"
@@ -132,9 +133,15 @@ another only once it is up, so panels that start together all stay. A panel
 that needs longer than those few seconds is linked by the look for the link
 file described next. While it runs,
 Nessa also looks for the link file every two seconds without launching
-anything, so a panel that restarted, crashed or was opened at login links up
-without Nessa being reopened. Quitting Nessa Panel is therefore not undone by
-Nessa.
+anything, so a panel that restarted or was opened at login links up without
+Nessa being reopened. Quitting Nessa Panel is therefore not undone by Nessa.
+
+Nessa follows the panel it started until that process ends, and writes how it
+ended to the log. Only a crash is undone: a signal nobody sends to end an app,
+or a fault the program stopped on. Nessa then starts the panel again after 1, 5
+and 30 seconds, at most three times in ten minutes, without opening it
+(`app_link/ending.rs`). The model's `LaunchPanel` covers this start like any
+other, since it may happen whenever no panel runs.
 
 ## Whose access it is
 

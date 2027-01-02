@@ -2,14 +2,12 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::process::{Command, ExitStatus, Stdio};
 
 #[cfg(target_os = "macos")]
 use crate::app_link::Lineage;
 use crate::app_link::{
-    bundle_macos_opens, other_executables, AppLauncher, LaunchedApp, Role, LAUNCHED_BY_NESSA,
+    bundle_macos_opens, other_executables, AppLauncher, How, LaunchedApp, Role, LAUNCHED_BY_NESSA,
     OPENED_BY_MACOS,
 };
 
@@ -28,15 +26,7 @@ impl SpawnedApp {
     }
 }
 
-struct HandedToMacos;
-
-impl LaunchedApp for HandedToMacos {
-    fn running(&self) -> bool {
-        false
-    }
-}
-
-fn open_through_macos(bundle: &Path) -> io::Result<Box<dyn LaunchedApp>> {
+fn open_through_macos(bundle: &Path) -> io::Result<LaunchedApp> {
     let output = Command::new(OPEN)
         .arg("-n")
         .arg(bundle)
@@ -44,7 +34,7 @@ fn open_through_macos(bundle: &Path) -> io::Result<Box<dyn LaunchedApp>> {
         .stdin(Stdio::null())
         .output()?;
     if output.status.success() {
-        Ok(Box::new(HandedToMacos))
+        Ok(LaunchedApp::not_followed())
     } else {
         let said = String::from_utf8_lossy(&output.stderr);
         Err(io::Error::other(format!(
@@ -99,14 +89,12 @@ fn responsible_for(process: u32) -> Option<u32> {
         .filter(|responsible| *responsible > 0)
 }
 
-struct SpawnedProcess {
-    ended: Arc<AtomicBool>,
-}
-
-impl LaunchedApp for SpawnedProcess {
-    fn running(&self) -> bool {
-        !self.ended.load(Ordering::SeqCst)
+fn how_it_ended(status: ExitStatus) -> How {
+    #[cfg(unix)]
+    if let Some(signal) = std::os::unix::process::ExitStatusExt::signal(&status) {
+        return How::Signal(signal);
     }
+    status.code().map_or(How::Unknown, How::Code)
 }
 
 impl AppLauncher for SpawnedApp {
@@ -123,7 +111,7 @@ impl AppLauncher for SpawnedApp {
             .cloned()
     }
 
-    fn launch(&self, to: Role) -> io::Result<Box<dyn LaunchedApp>> {
+    fn launch(&self, to: Role) -> io::Result<LaunchedApp> {
         let executable = self
             .executable(to)
             .filter(|candidate| candidate.is_file())
@@ -145,13 +133,12 @@ impl AppLauncher for SpawnedApp {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
-        let ended = Arc::new(AtomicBool::new(false));
-        let reaped = ended.clone();
+        let (teller, launched) = LaunchedApp::followed();
         std::thread::spawn(move || {
-            let _ = child.wait();
-            reaped.store(true, Ordering::SeqCst);
+            let how = child.wait().map_or(How::Unknown, how_it_ended);
+            teller.ended(how);
         });
-        Ok(Box::new(SpawnedProcess { ended }))
+        Ok(launched)
     }
 }
 
@@ -161,6 +148,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::app_link::Ending;
 
     #[tokio::test]
     async fn a_launched_app_is_running_until_its_process_ends() {
@@ -188,5 +176,26 @@ mod tests {
         })
         .await
         .expect("the ended process is noticed");
+    }
+    #[tokio::test]
+    async fn spec_panelapp_015_a_launched_app_says_how_it_ended() {
+        for (script, how) in [
+            ("exit 0", How::Code(0)),
+            ("exit 101", How::Code(101)),
+            ("kill -ABRT $$", How::Signal(libc::SIGABRT)),
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            let launcher = SpawnedApp::new(Some(root.path().join("nessa-app")), Role::Nessa);
+            let panel = launcher.executable(Role::Panel).unwrap();
+            std::fs::create_dir_all(panel.parent().unwrap()).unwrap();
+            std::fs::write(&panel, format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(&panel, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+            let launched = launcher.launch(Role::Panel).unwrap();
+            let ending =
+                nessa_timer::clock::timeout(Duration::from_secs(10), launched.ending()).await;
+
+            assert_eq!(ending.expect("it ends").map(Ending::how), Some(how));
+        }
     }
 }

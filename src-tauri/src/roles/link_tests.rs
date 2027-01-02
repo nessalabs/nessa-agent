@@ -11,9 +11,9 @@ use super::nessa_side::{NessaHost, NessaLink, Reach, Replacing};
 use super::panel_side::{PanelHost, PanelLink};
 use crate::app_link::infrastructure::socket::{read_line, write_line};
 use crate::app_link::{
-    proof, proven, AppLauncher, Applied, Build, Challenge, Hello, LaunchedApp, LinkFile, LinkFiles,
-    LinkListener, LinkNetwork, LinkPorts, LinkStream, NessaState, PanelAnswer, PanelAsk, Peer,
-    Proof, RelaunchWhy, Role, StartedBy, ToNessa, ToPanel, TrayRect, Welcome,
+    proof, proven, AppLauncher, Applied, Build, Challenge, EndingTeller, Hello, How, LaunchedApp,
+    LinkFile, LinkFiles, LinkListener, LinkNetwork, LinkPorts, LinkStream, NessaState, PanelAnswer,
+    PanelAsk, Peer, Proof, RelaunchWhy, Role, StartedBy, ToNessa, ToPanel, TrayRect, Welcome,
 };
 use crate::updater::Downloaded;
 
@@ -77,6 +77,7 @@ impl LinkFiles for Files {
 struct Network {
     listener: Mutex<Option<mpsc::UnboundedSender<LinkStream>>>,
     dials: AtomicU32,
+    refuses: Arc<AtomicU32>,
 }
 
 fn pair() -> (LinkStream, LinkStream) {
@@ -110,11 +111,18 @@ impl LinkNetwork for Network {
     fn listen(&self) -> crate::app_link::Pending<'_, Box<dyn LinkListener>> {
         let (sender, receiver) = mpsc::unbounded_channel();
         *self.listener.lock().unwrap() = Some(sender);
-        Box::pin(async move { Ok(Box::new(Listener(receiver)) as Box<dyn LinkListener>) })
+        let listener = Listener {
+            streams: receiver,
+            refuses: self.refuses.clone(),
+        };
+        Box::pin(async move { Ok(Box::new(listener) as Box<dyn LinkListener>) })
     }
 }
 
-struct Listener(mpsc::UnboundedReceiver<LinkStream>);
+struct Listener {
+    streams: mpsc::UnboundedReceiver<LinkStream>,
+    refuses: Arc<AtomicU32>,
+}
 
 impl LinkListener for Listener {
     fn port(&self) -> u16 {
@@ -123,10 +131,19 @@ impl LinkListener for Listener {
 
     fn accept(&mut self) -> crate::app_link::Pending<'_, LinkStream> {
         Box::pin(async move {
-            self.0
-                .recv()
-                .await
-                .ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))
+            let refused = self
+                .refuses
+                .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                    left.checked_sub(1)
+                })
+                .is_ok();
+            if refused {
+                return Err(io::Error::other("too many open files"));
+            }
+            match self.streams.recv().await {
+                Some(stream) => Ok(stream),
+                None => std::future::pending().await,
+            }
         })
     }
 }
@@ -136,15 +153,20 @@ type LaunchHook = Box<dyn Fn() + Send + Sync>;
 #[derive(Default)]
 struct Launcher {
     launches: AtomicU32,
-    ended: Arc<AtomicBool>,
+    ends_at_once: Mutex<Option<How>>,
+    running: Mutex<Vec<EndingTeller>>,
     on_launch: Mutex<Option<LaunchHook>>,
 }
 
-struct LaunchedPanel(Arc<AtomicBool>);
+impl Launcher {
+    fn launches(&self) -> u32 {
+        self.launches.load(Ordering::SeqCst)
+    }
 
-impl LaunchedApp for LaunchedPanel {
-    fn running(&self) -> bool {
-        !self.0.load(Ordering::SeqCst)
+    fn end(&self, how: How) {
+        for running in self.running.lock().unwrap().drain(..) {
+            running.ended(how);
+        }
     }
 }
 
@@ -153,12 +175,17 @@ impl AppLauncher for Launcher {
         Some(PathBuf::from("/Nessa Panel"))
     }
 
-    fn launch(&self, _to: Role) -> io::Result<Box<dyn LaunchedApp>> {
+    fn launch(&self, _to: Role) -> io::Result<LaunchedApp> {
         self.launches.fetch_add(1, Ordering::SeqCst);
         if let Some(hook) = self.on_launch.lock().unwrap().as_ref() {
             hook();
         }
-        Ok(Box::new(LaunchedPanel(self.ended.clone())))
+        let (teller, launched) = LaunchedApp::followed();
+        match *self.ends_at_once.lock().unwrap() {
+            Some(how) => teller.ended(how),
+            None => self.running.lock().unwrap().push(teller),
+        }
+        Ok(launched)
     }
 }
 
@@ -424,13 +451,72 @@ async fn a_panel_that_is_slow_to_start_is_launched_once() {
 #[tokio::test(start_paused = true)]
 async fn a_launched_panel_that_ended_is_launched_again() {
     let world = Arc::new(World::new());
-    world.launcher.ended.store(true, Ordering::SeqCst);
+    *world.launcher.ends_at_once.lock().unwrap() = Some(How::Code(0));
     let (nessa, _) = world.nessa("1.0.0", 0);
 
     let outcome = nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT).await;
 
     assert!(outcome.is_err());
     assert_eq!(world.launcher.launches.load(Ordering::SeqCst), 6);
+}
+
+#[tokio::test]
+async fn spec_panelapp_015_a_crashed_panel_is_started_again_and_links() {
+    let world = Arc::new(World::new());
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    nessa.ensure();
+    eventually(|| world.launcher.launches() == 1).await;
+    let _launched = launch_answering_panels(&world);
+
+    world.launcher.end(How::Signal(6));
+
+    eventually(|| world.launcher.launches() == 2).await;
+    let answer = nessa.ask(Reach::IfRunning, PanelAsk::TrayRect, WAIT).await;
+    assert!(answer.is_ok(), "{answer:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_panelapp_015_a_panel_that_was_quit_stays_away() {
+    let world = Arc::new(World::new());
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    let _ = nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT).await;
+
+    for how in [How::Code(0), How::Signal(15), How::Signal(9)] {
+        world.launcher.end(how);
+        nessa_timer::clock::sleep(Duration::from_secs(120)).await;
+    }
+
+    assert_eq!(world.launcher.launches(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_panelapp_015_a_panel_that_always_crashes_is_started_three_more_times() {
+    let world = Arc::new(World::new());
+    *world.launcher.ends_at_once.lock().unwrap() = Some(How::Signal(11));
+    let (nessa, _) = world.nessa("1.0.0", 0);
+
+    let asked = nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT).await;
+    nessa_timer::clock::sleep(Duration::from_secs(600)).await;
+
+    assert_eq!(
+        asked,
+        Err("Nessa Panel crashed while it started".to_owned())
+    );
+    assert_eq!(world.launcher.launches(), 4);
+}
+
+#[tokio::test]
+async fn spec_panelapp_016_a_panel_that_could_not_take_a_connection_takes_the_next() {
+    let world = World::new();
+    world.network.refuses.store(3, Ordering::SeqCst);
+    let (panel, panel_host) = world.panel(ON_DISK);
+    world.listening().await;
+    answer_tray_asks(panel.clone(), panel_host.clone());
+    let (nessa, _) = world.nessa("1.0.0", 0);
+
+    let answer = nessa.ask(Reach::IfRunning, PanelAsk::TrayRect, WAIT).await;
+
+    assert!(answer.is_ok(), "{answer:?}");
 }
 
 #[tokio::test]

@@ -1,9 +1,11 @@
+mod ending;
 pub mod infrastructure;
 mod ports;
 mod replica;
 
+pub use ending::{Ending, EndingTeller, How, LaunchedApp, Restarts};
 pub use ports::{
-    AppLauncher, LaunchedApp, LinkFiles, LinkListener, LinkNetwork, LinkPorts, LinkStream, Pending,
+    AppLauncher, LinkFiles, LinkListener, LinkNetwork, LinkPorts, LinkStream, Pending,
 };
 pub use replica::{Applied, Replica};
 

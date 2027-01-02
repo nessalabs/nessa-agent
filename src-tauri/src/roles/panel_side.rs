@@ -24,6 +24,9 @@ const NESSA_CLOSED: &str =
 
 const INSTALL_GRACE: Duration = Duration::from_secs(30);
 
+const FIRST_PAUSE: Duration = Duration::from_millis(100);
+const LONGEST_PAUSE: Duration = Duration::from_secs(5);
+
 pub trait PanelHost: Send + Sync {
     fn applied(&self, applied: Applied);
     fn asked(&self, generation: u64, id: u64, ask: PanelAsk);
@@ -344,8 +347,24 @@ impl Shared {
             .published
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(link);
+        let mut pause = FIRST_PAUSE;
         loop {
-            let stream = listener.accept().await?;
+            let stream = match listener.accept().await {
+                Ok(stream) => {
+                    pause = FIRST_PAUSE;
+                    stream
+                }
+                Err(error) => {
+                    if pause == FIRST_PAUSE {
+                        host_log::warn(format!(
+                            "Nessa Panel could not take a connection and keeps trying: {error}"
+                        ));
+                    }
+                    nessa_timer::clock::sleep(pause).await;
+                    pause = (pause * 2).min(LONGEST_PAUSE);
+                    continue;
+                }
+            };
             let shared = self.clone();
             let token = token.clone();
             let gateway_home = gateway_home.clone();
