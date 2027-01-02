@@ -463,7 +463,7 @@ fn author_columns(author: Option<&Author>) -> [Option<String>; 5] {
     let (kind, lease, turn) = match &author.kind {
         AuthorKind::Person => ("person", None, None),
         AuthorKind::Agent { lease, turn } => ("agent", Some(lease.clone()), turn.clone()),
-        AuthorKind::Outside => ("outside", None, None),
+        AuthorKind::Outside { .. } => ("outside", None, None),
     };
     [
         Some(kind.into()),
@@ -488,7 +488,7 @@ fn read_author(row: &Row, first: usize) -> Result<Option<Author>, Failure> {
             let kind = match (kind.as_str(), lease, turn) {
                 ("person", None, None) => AuthorKind::Person,
                 ("agent", Some(lease), turn) => AuthorKind::Agent { lease, turn },
-                ("outside", None, None) => AuthorKind::Outside,
+                ("outside", None, None) => AuthorKind::outside(),
                 _ => return Err(corrupt("an author of no known kind")),
             };
             (kind, person, surface)

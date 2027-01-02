@@ -122,10 +122,10 @@ fn part_bytes(body: &InvokeBody, most: usize) -> Result<Vec<u8>, FileNotSaved> {
 
 fn logged<T>(outcome: Result<T, FileNotSaved>) -> Result<T, FileNotSaved> {
     if let Err(refusal) = &outcome {
-        eprintln!(
-            "[nessa] a file was not saved ({:?}): {}",
+        crate::host_log::warn(format!(
+            "a file was not saved ({:?}): {}",
             refusal.reason, refusal.detail
-        );
+        ));
     }
     outcome
 }

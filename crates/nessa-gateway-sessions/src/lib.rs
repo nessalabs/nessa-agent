@@ -63,7 +63,7 @@ pub use projects::{
 pub use reading::{Between, ChatHistory, ChatViews, Pages, ReadingArea, Unread};
 pub use refusals::{Beside, NotRun};
 pub use reply_styles::{ReplyStyleArea, ReplyStyleChoices, StylesFailed};
-pub use running::{HowItRuns, RunningArea, WaitingTurns};
+pub use running::{HowItRuns, Pressed, RunningArea, WaitingTurns};
 pub use sending::{
     Fork, LeftNote, NewChats, Notes, Progress, ReplyTimes, SavedStartDoor, SendingArea, SentTurn,
     Turns,

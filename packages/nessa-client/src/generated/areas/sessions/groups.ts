@@ -10,6 +10,7 @@ export const areaProductGroups = {
     listAll: "sessions.listAll",
     send: "sessions.send",
     steer: "sessions.steer",
+    retryReview: "reviews.retry",
     removeTurn: "turns.remove",
     stopTurn: "turns.stop",
     getReceipt: "sessions.getReceipt",

@@ -18,6 +18,7 @@ sources:
   - src/conversation/ui/access-question.tsx
   - src/conversation/model/skipped-ask.ts
   - src/conversation/ui/skipped-question.tsx
+  - src/conversation/adapters/store/ask-again.ts
   - src/conversation/ui/question-dock.tsx
   - src/conversation/adapters/store/slice.ts
   - src/conversation/adapters/store/control-turns.ts
@@ -66,7 +67,7 @@ answer has ended, as in the window.
 | What the question says | `askWords` in `permission-words.ts` | one sentence, a detail, a command, and every argument and the tool's name under Details |
 | Which choices are offered | `askChoices` in `permission-choices.ts` | Allow, Not now, and lasting choices only where their label says what they cover |
 | That an answer is on its way | one line of turns per chat in `control-turns.ts`, shown as `controlPending` | the buttons wait; a send stops the turn before its next answer and waits for its end |
-| What a question nobody answered was about | the gateway, as `skipped` on the deadline's notice | one line in the chat; Ask again sends the person's own message, so it takes the same way as typed words |
+| What a question nobody answered was about | the gateway, as `skipped` on the deadline's notice | one line in the chat; Ask again names the turn in `reviews.retry`, and the gateway tells the agent what was missed in an input of Nessa's own, once per turn, which the chat shows as no message |
 | The typed words | the draft, then the turn `sendDraft` makes | a refused send puts them back in the draft |
 
 ```mermaid

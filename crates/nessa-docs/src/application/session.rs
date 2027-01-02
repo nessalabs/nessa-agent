@@ -64,7 +64,10 @@ fn kept_text(text: &str) -> &str {
 
 fn from_outside(person: &PersonId) -> Author {
     Author {
-        kind: AuthorKind::Outside,
+        kind: AuthorKind::Outside {
+            name: None,
+            agent: false,
+        },
         person: person.clone(),
         surface: OUTSIDE_SURFACE.into(),
     }
@@ -692,7 +695,14 @@ impl Session {
         shown: OutsidePresence,
     ) -> Result<(), DocRefusal> {
         let shown = ShownOutside {
-            author: from_outside(&shown.person),
+            author: Author {
+                kind: AuthorKind::Outside {
+                    name: shown.name,
+                    agent: shown.agent,
+                },
+                person: shown.person,
+                surface: OUTSIDE_SURFACE.into(),
+            },
             writer: shown.writer,
             data: shown.data,
         };

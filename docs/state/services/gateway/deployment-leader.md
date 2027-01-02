@@ -256,8 +256,10 @@ the adapter's business. Every adapter keeps these rules, checked by
 `Scheduler` runs the leader's boot sweeps and loops (retries, scheduled
 messages, parking, auto picks). Only a leader schedules, and every job ends
 with its term, so no loop outlives the epoch it decided under; a job handed in
-after the term ended never runs. In a process the adapter is a set of tasks
-(`TermTasks`); a serverless adapter would use alarms.
+after the term ended never runs. A job is one of two kinds: `spawn` runs it once,
+and `keep` starts it again when it crashes, a little later each time
+([kept jobs](../../../../design/features/gateway/kept-jobs.md)). In a process the
+adapter is a set of tasks (`TermTasks`); a serverless adapter would use alarms.
 
 ### The Postgres adapter
 

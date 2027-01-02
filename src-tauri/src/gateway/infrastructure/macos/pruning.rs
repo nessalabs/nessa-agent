@@ -183,7 +183,9 @@ pub(super) fn removable_runtime_names(
 ) -> Result<Vec<String>, String> {
     let listing = LabelDirectory::at(installations).list()?;
     for skipped in listing.passed_over {
-        eprintln!("[nessa] Staged runtime entry was preserved during planned pruning: {skipped:?}");
+        crate::host_log::info(format!(
+            "Staged runtime entry was preserved during planned pruning: {skipped:?}"
+        ));
     }
     Ok(listing
         .names

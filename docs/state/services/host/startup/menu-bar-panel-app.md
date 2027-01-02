@@ -3,7 +3,7 @@ id: "host-startup-menu-bar-panel-app"
 title: "run the menu-bar panel as its own app"
 kind: "statechart"
 status: "implemented"
-sourceRevision: "a804d84b79f77f666189811c3587b98ab37118d2"
+sourceRevision: "84b75c47426dff7a62a2b667fb04ed82abdfb946"
 summary: "Nessa is a regular app with a Dock icon; the floating panel is a
   separate menu-bar-only app inside Nessa.app that Nessa starts and keeps
   current."
@@ -17,6 +17,7 @@ sources:
   - "src-tauri/src/app_link/infrastructure/disk.rs"
   - "src-tauri/src/app_link/ports.rs"
   - "src-tauri/src/app_link/mod.rs"
+  - "src-tauri/src/app_link/ending.rs"
   - "src-tauri/src/app_link/replica.rs"
   - "src-tauri/src/gateway/infrastructure/commands.rs"
   - "src-tauri/src/updater.rs"
@@ -132,9 +133,15 @@ another only once it is up, so panels that start together all stay. A panel
 that needs longer than those few seconds is linked by the look for the link
 file described next. While it runs,
 Nessa also looks for the link file every two seconds without launching
-anything, so a panel that restarted, crashed or was opened at login links up
-without Nessa being reopened. Quitting Nessa Panel is therefore not undone by
-Nessa.
+anything, so a panel that restarted or was opened at login links up without
+Nessa being reopened. Quitting Nessa Panel is therefore not undone by Nessa.
+
+Nessa follows the panel it started until that process ends, and writes how it
+ended to the log. Only a crash is undone: a signal nobody sends to end an app,
+or a fault the program stopped on. Nessa then starts the panel again after 1, 5
+and 30 seconds, at most three times in ten minutes, without opening it
+(`app_link/ending.rs`). The model's `LaunchPanel` covers this start like any
+other, since it may happen whenever no panel runs.
 
 ## Whose access it is
 

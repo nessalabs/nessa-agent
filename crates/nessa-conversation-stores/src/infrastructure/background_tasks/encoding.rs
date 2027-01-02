@@ -322,3 +322,10 @@ pub(super) fn erasure_evidence(record: &BackgroundRecord, actor: &TaskInitiator)
         "cleanupVerified":record.lifecycle.outcome().is_some_and(|o| o.cleanup_verified),
     }).to_string()
 }
+pub(super) fn unreadable_erasure_evidence(actor: &TaskInitiator) -> String {
+    serde_json::json!({
+        "operation":"conversation_deleted", "before":"unreadable", "after":"erased",
+        "initiator":Initiator::encode(actor),
+    })
+    .to_string()
+}

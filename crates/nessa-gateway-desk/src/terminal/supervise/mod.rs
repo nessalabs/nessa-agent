@@ -1,8 +1,12 @@
 mod dispatch;
+#[cfg(test)]
+#[path = "../../../tests/terminal/helper_life.rs"]
+mod life_tests;
 mod lifecycle;
 mod mailbox;
 #[cfg(test)]
 mod tests;
+mod watch;
 
 use super::infrastructure::{HelperChild, HelperSpawner, KeptHelper, SystemHelper};
 use super::ipc::{HelperMessage, InventoryHook, InventorySession};
@@ -14,11 +18,14 @@ use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
+use watch::Watch;
 
 const OPEN_WAIT: Duration = Duration::from_secs(5);
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
-const EARLY_BACKOFF: Duration = Duration::from_millis(200);
+const LONGEST_EARLY_WAIT: Duration = Duration::from_secs(5);
+const KEPT_CONNECT_WAIT: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(20);
+const LOOK_EVERY: Duration = Duration::from_millis(250);
 const DATA_QUEUE: usize = 256;
 const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -77,7 +84,8 @@ struct State {
     protocol: u64,
     reached_ready: bool,
     link_dead: bool,
-    wedged: bool,
+    watch: Watch,
+    delivering: bool,
     pinned: bool,
     replay_attaches: bool,
     inventory_complete: bool,
@@ -97,10 +105,27 @@ struct State {
 impl State {
     fn replace_link(&mut self) {
         self.link = self.link.wrapping_add(1);
+        self.link_dead = false;
+        self.pinned = false;
+        self.inventory_complete = false;
+        self.delivering = false;
+        self.watch.linked();
         self.closing.retain(|_, queued| {
             queued.retain(|entry| entry.wait.is_some());
             !queued.is_empty()
         });
+    }
+
+    fn stopping(&self) -> bool {
+        matches!(self.phase, Phase::Stopping | Phase::Stopped)
+    }
+
+    fn enter(&mut self, phase: Phase) -> bool {
+        if self.stopping() {
+            return false;
+        }
+        self.phase = phase;
+        true
     }
 
     fn end_session(&mut self, id: &str) -> Option<Arc<dyn EngineEvents>> {
@@ -208,7 +233,8 @@ impl SupervisedEngine {
                 protocol: 0,
                 reached_ready: false,
                 link_dead: false,
-                wedged: false,
+                watch: Watch::new(),
+                delivering: false,
                 pinned: false,
                 replay_attaches: false,
                 inventory_complete: false,
@@ -455,8 +481,7 @@ impl TerminalEngine for SupervisedEngine {
         {
             let mut state = self.supervisor.lock();
             if state.phase == Phase::Starting && state.pinned && state.inventory_complete {
-                state.phase = Phase::Ready;
-                state.reached_ready = true;
+                state.reached_ready = state.enter(Phase::Ready);
             }
         }
         self.supervisor.changed.notify_all();

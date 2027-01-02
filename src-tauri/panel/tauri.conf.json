@@ -25,6 +25,7 @@
         "height": 900,
         "minWidth": 420,
         "minHeight": 320,
+        "acceptFirstMouse": true,
         "resizable": true,
         "transparent": true,
         "decorations": false,

@@ -61,7 +61,8 @@ const DEFAULT_FILTER: &str = concat!(
     "nessa_telemetry=warn,",
     "nessa_timer=off,",
     "nessa_types=off,",
-    "nessa_vault=off",
+    "nessa_vault=off,",
+    "shepherd_app::service=warn",
 );
 
 pub fn init() {
@@ -190,6 +191,22 @@ mod tests {
         assert!(log.contains("a new crate started"), "{log}");
         assert!(!log.contains("a new crate mumbled"), "{log}");
         assert!(!log.contains("another crate failed"), "{log}");
+    }
+
+    #[test]
+    fn spec_termlife_003_the_log_says_why_a_kept_program_failed() {
+        let captured = Captured::default();
+        let writer = captured.clone();
+        tracing::subscriber::with_default(
+            subscriber(move || writer.clone(), false, default_filter()),
+            || {
+                tracing::warn!(target: "shepherd_app::service", reason = "No such file", "service run failed");
+                tracing::info!(target: "shepherd_app::service", "service started");
+            },
+        );
+        let log = captured.text();
+        assert!(log.contains("No such file"), "{log}");
+        assert!(!log.contains("service started"), "{log}");
     }
 
     #[test]

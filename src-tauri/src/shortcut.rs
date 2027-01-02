@@ -7,7 +7,7 @@ pub fn register(app: &AppHandle, accelerator: &str) {
     let shortcut: Shortcut = match accelerator.parse() {
         Ok(shortcut) => shortcut,
         Err(error) => {
-            eprintln!("[nessa] {accelerator:?} is not a usable shortcut: {error}");
+            crate::host_log::warn(format!("{accelerator:?} is not a usable shortcut: {error}"));
             return;
         }
     };
@@ -23,6 +23,6 @@ pub fn register(app: &AppHandle, accelerator: &str) {
         });
 
     if let Err(error) = registered {
-        eprintln!("[nessa] could not register {accelerator:?}: {error}");
+        crate::host_log::warn(format!("could not register {accelerator:?}: {error}"));
     }
 }

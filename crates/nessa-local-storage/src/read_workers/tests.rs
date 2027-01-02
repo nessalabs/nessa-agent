@@ -31,7 +31,7 @@ impl TestReadGate {
 }
 
 #[tokio::test]
-async fn reported_worker_panic_fences_reads_and_retains_other_work() {
+async fn spec_storerec_003_a_panicked_read_fails_alone() {
     let workers = ReadWorkers::new();
     let gate = Arc::new(TestReadGate {
         entered: Notify::new(),
@@ -58,6 +58,10 @@ async fn reported_worker_panic_fences_reads_and_retains_other_work() {
             attempted.fetch_add(1, Ordering::SeqCst);
         })
         .await;
+    assert_eq!(result, Err(ReadWorkerError::WorkerPanicked));
+    assert_eq!(admission, Ok(()));
+    assert_eq!(next, Ok(()));
+    assert_eq!(executions.load(Ordering::SeqCst), 1);
     let mut drain = Box::pin(workers.shutdown());
     let pending =
         std::future::poll_fn(|cx| Poll::Ready(matches!(drain.as_mut().poll(cx), Poll::Pending)))
@@ -71,10 +75,10 @@ async fn reported_worker_panic_fences_reads_and_retains_other_work() {
     gate.release();
     let shutdown = replacement.await;
     live.await.unwrap().unwrap();
-    assert_eq!(result, Err(ReadWorkerError::WorkerPanicked));
-    assert_eq!(admission, Err(ReadWorkerError::WorkerPanicked));
-    assert_eq!(next, Err(ReadWorkerError::WorkerPanicked));
-    assert_eq!(executions.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        workers.run("read-after-shutdown", || ()).await,
+        Err(ReadWorkerError::Unavailable)
+    );
     assert!(
         pending && replacement_pending,
         "cancelled shutdown retains the live physical join"
@@ -86,7 +90,7 @@ async fn reported_worker_panic_fences_reads_and_retains_other_work() {
     );
 }
 
-async fn cancelled_read_panic_fences_without_reaping(result_panics: bool) {
+async fn cancelled_read_panic_is_reported_at_shutdown(result_panics: bool) {
     struct ReadResult(bool);
     impl Drop for ReadResult {
         fn drop(&mut self) {
@@ -125,9 +129,8 @@ async fn cancelled_read_panic_fences_without_reaping(result_panics: bool) {
     })
     .await
     .unwrap();
-    let admission = workers.admit();
+    assert_eq!(workers.run("read-after-panic", || ()).await, Ok(()));
     let shutdown = workers.shutdown().await;
-    assert_eq!(admission, Err(ReadWorkerError::WorkerPanicked));
     assert_eq!(shutdown, Err(ReadWorkerError::WorkerPanicked));
     assert_eq!(
         workers.shutdown().await,
@@ -136,12 +139,12 @@ async fn cancelled_read_panic_fences_without_reaping(result_panics: bool) {
 }
 
 #[tokio::test]
-async fn cancelled_read_waiter_panic_fences_without_reaping() {
-    cancelled_read_panic_fences_without_reaping(false).await;
+async fn cancelled_read_waiter_panic_is_reported_at_shutdown() {
+    cancelled_read_panic_is_reported_at_shutdown(false).await;
 }
 #[tokio::test]
-async fn cancelled_read_result_drop_panic_fences_without_reaping() {
-    cancelled_read_panic_fences_without_reaping(true).await;
+async fn cancelled_read_result_drop_panic_is_reported_at_shutdown() {
+    cancelled_read_panic_is_reported_at_shutdown(true).await;
 }
 
 #[tokio::test]

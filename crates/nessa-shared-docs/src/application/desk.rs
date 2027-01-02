@@ -27,14 +27,12 @@ impl Carrier {
             .join_unseen(&self.shared.doc, owner, have.as_deref())
             .await
             .map_err(after_doc)?;
+        let desk = Desk::new(self.ports.docs.clone(), joined.live, joined.events);
         if !joined.can_write {
+            desk.leave().await;
             return Err(Then::Rest(Rest::NotAllowed));
         }
-        Ok(Desk {
-            live: joined.live,
-            events: joined.events,
-            has_news: true,
-        })
+        Ok(desk)
     }
 
     pub(super) async fn carry_in(

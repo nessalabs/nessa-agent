@@ -104,6 +104,7 @@ export function openMac(hands, directory) {
       const ran = run(hands, ["read", String(pid)])
       return ran.ok ? readTimeline(ran.out) : []
     },
+    front: () => Number(run(hands, ["front"]).out) || undefined,
     press: (pid, role, words) => run(hands, ["press", String(pid), role, words]).ok,
     click: ({ x, y }) => run(hands, ["click", String(x), String(y)]).ok,
     sweep: (pid, points, ms) =>
@@ -114,7 +115,7 @@ export function openMac(hands, directory) {
     closeSystemSettings: () =>
       run("osascript", ["-e", 'tell application "System Settings" to quit']),
     quit: () => run("osascript", ["-e", 'tell application "Nessa" to quit']),
-    kill: (pid) => processes.signal(pid, "SIGKILL"),
+    kill: (pid, how = "SIGKILL") => processes.signal(pid, how),
     freshKeychain() {
       const keychain = join(directory, "walk.keychain-db")
       rmSync(keychain, { force: true })

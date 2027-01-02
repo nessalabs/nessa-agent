@@ -44,6 +44,14 @@ function worstOf(results) {
   }
 }
 
+function nessaInFront(starts) {
+  if (starts.some((start) => start?.panelInFront === true))
+    return broken("the panel took the place in front, so typing did not reach Nessa")
+  return starts.every((start) => start?.panelInFront === false)
+    ? works("the panel left Nessa in front")
+    : unknown("the app in front was not seen")
+}
+
 const PROMPTS = "the questions of macOS were not counted"
 
 export const CHECKS = {
@@ -70,7 +78,7 @@ export const CHECKS = {
           ),
         ])
       : unknown("the vault was not made, so the next build had no key to ask for"),
-  startup: ({ first, again, next }) =>
+  startup: ({ first, second, again, next }) =>
     worstOf([
       within(
         first?.windowMs,
@@ -85,6 +93,7 @@ export const CHECKS = {
         "ready after an update",
         "Nessa never said it was ready",
       ),
+      nessaInFront([second, next]),
     ]),
   reconnect: ({ reconnect }) => {
     if (reconnect?.lost !== undefined && reconnect.back === undefined)
@@ -107,6 +116,22 @@ export const CHECKS = {
     return windows === 1 && panels === 1 && gateways === 1 && dock.length === 1
       ? works(note)
       : broken(note)
+  },
+  "panel-crash": ({ panelCrash }) => {
+    if (panelCrash === undefined) return unknown("the panel was not made to crash")
+    if (panelCrash.back === undefined)
+      return broken("the panel did not come back within 15 s after a crash")
+    return worstOf([
+      works(`the panel was back ${seconds(panelCrash.back)} after a crash`),
+      panelCrash.said?.some((line) => line.includes("Nessa Panel crashed: signal"))
+        ? works("the log says how it ended")
+        : broken("the log does not say that it crashed"),
+      panelCrash.stayedAway === undefined
+        ? unknown("it was not ended on purpose afterwards")
+        : panelCrash.stayedAway
+          ? works("it stayed away when it was ended on purpose")
+          : broken("it came back although it was ended on purpose"),
+    ])
   },
   quits: ({ quit }) => {
     if (quit === undefined) return unknown("Nessa was not quit")

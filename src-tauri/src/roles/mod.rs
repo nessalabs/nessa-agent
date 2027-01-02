@@ -129,7 +129,6 @@ pub fn nessa_ready(app: &AppHandle, deps: &HostComposition, settings: &Settings,
     } else {
         tracing::info!(target: "nessa.launch", "gateway startup skipped");
     }
-    platform::current().configure_app(app, true);
     app.manage(SetupOnScreen::default());
     app.manage(SetupsRecorded::default());
     let session = crate::app_link::infrastructure::socket::new_session().unwrap_or_else(|error| {
@@ -175,7 +174,6 @@ pub fn panel_ready(
         app.exit(0);
         return;
     }
-    platform::current().configure_app(app, false);
     let own = link.own_build(links.own_executable.as_deref());
     app.manage(link);
     let tray_present = match tray::create(app, &deps.shell) {
@@ -191,7 +189,7 @@ pub fn panel_ready(
     }
     if let Some(window) = app.get_webview_window(panel::MAIN_WINDOW) {
         bind_panel(app, &window);
-        if platform::current().opens_on_launch() {
+        if platform::current().opens_on_launch() && launch != Launch::AfterACrash {
             if let Err(error) = panel::show(&window, settings) {
                 host_log::warn(format!("could not open the panel on launch: {error}"));
             }
@@ -228,7 +226,7 @@ pub fn ensure_panel(app: &AppHandle) {
 
 pub fn received(app: &AppHandle, role: Role, arguments: Vec<String>) {
     match crate::app_link::read_arguments(role, &arguments) {
-        Ok(Launch::ByNessa) => {}
+        Ok(Launch::ByNessa | Launch::AfterACrash) => {}
         Ok(Launch::Plain) => reopened(app, role),
         Err(error) => host_log::warn(format!("ignored a second launch: {error}")),
     }

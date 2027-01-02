@@ -56,6 +56,12 @@ owns the chart and the TLA+ model.
   Check: `cargo test -p nessa-app panelapp_012`, `held-work.test.ts` and `panel-use.test.ts`.
 - **PANELAPP-013**: A Nessa in a bundle is started and restarted through macOS (`open`), which passes its environment on. When macOS would not count what Nessa starts as Nessa's, because another process started it, Nessa opens itself again that way once, unless it runs in a terminal. When macOS does not open it, that is logged with what macOS said.
   Check: `cargo test -p nessa-app panelapp_013`.
+- **PANELAPP-014**: On macOS the panel tells the system that it has no place in the Dock before it starts running, so the Dock never lists it, and its window takes the first click on it even while another window is in use. When the panel starts it leaves the window in use in front.
+  Check: `one-icon`, `startup` and `access-drag` of the [Mac walk](../tooling/mac-app-walk.md).
+- **PANELAPP-015**: Nessa keeps how the panel it started ended and writes it to the log. A panel that crashed is started again after 1, 5 and then 30 seconds, three times within ten minutes; after that it waits for the person to ask for the panel or for Nessa to start. A crash is a signal nobody sends to end an app, or a fault the program stopped on. A panel that left by itself, was quit, or was ended from outside stays away. It comes back in the menu bar and does not open itself, also on Linux, where a panel otherwise opens as it starts. A panel that crashes while it starts is not started again within the same try. A restart that waits is dropped when another panel was started or linked meanwhile, or when the app on disk was replaced.
+  Check: `cargo test -p nessa-app panelapp_015`.
+- **PANELAPP-016**: When the panel cannot take a connection, it writes that once, waits a little longer each time up to five seconds, and takes the next one, so Nessa can still reach it.
+  Check: `cargo test -p nessa-app panelapp_016`.
 
 ## Plan
 
@@ -177,6 +183,6 @@ Info.plist, so starting it would run a panel under Nessa's identifier.
 ## Verification
 
 - Model rules checked by the state-models job's negative controls in `scripts/state-docs/probes/menu-bar-panel-app.mjs`.
-- Link coordinator tests with substitute ports in `src-tauri/src/roles/link_tests.rs`, and adapter tests in `src-tauri/src/app_link/infrastructure/socket.rs` and `src-tauri/src/app_link/infrastructure/disk.rs`.
+- Link coordinator tests with substitute ports in `src-tauri/src/roles/link_tests.rs`, and adapter tests in `src-tauri/src/app_link/ending.rs`, `src-tauri/src/app_link/infrastructure/process.rs`, `src-tauri/src/app_link/infrastructure/socket.rs` and `src-tauri/src/app_link/infrastructure/disk.rs`.
 - Rust tests in `src-tauri/tests/app_link/app_link.rs`, `src-tauri/src/desktop_window.rs`, `src-tauri/src/settings.rs` and `src-tauri/src/settings/storage.rs`.
 - Script tests in `scripts/desktop/panel-bundle.test.mjs`, `scripts/desktop/verify-macos-bundle.test.mjs` and `scripts/desktop/config.test.mjs`.

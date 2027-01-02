@@ -29,6 +29,7 @@ use nessa_agent_ports::agent_execution::commands::{
 };
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_auth_ports::application::ports::Clock;
+use nessa_timer::again::contained;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -1542,7 +1543,7 @@ impl ConversationService {
         let mut held = 0_usize;
         for row in rows {
             claimed += 1;
-            match self.deliver_scheduled(store.clone(), row).await {
+            match self.deliver_contained(&store, row).await {
                 DeliveredStep::Held => held += 1,
                 DeliveredStep::Quiet => {}
             }
@@ -1650,10 +1651,31 @@ impl ConversationService {
         }
     }
 
+    async fn deliver_contained(
+        &self,
+        store: &Arc<dyn ScheduledMessageStore>,
+        row: ScheduledMessage,
+    ) -> DeliveredStep {
+        match contained(self.deliver_scheduled(store.clone(), &row)).await {
+            Ok(step) => step,
+            Err(reason) => {
+                let wait = self.note_uncommitted_submit(&row);
+                tracing::warn!(
+                    execution_id = %row.execution_id,
+                    %reason,
+                    retry_ms = wait,
+                    "a scheduled delivery crashed; it is tried again"
+                );
+                let _ = store.release_submit(&row.execution_id).await;
+                DeliveredStep::Held
+            }
+        }
+    }
+
     async fn deliver_scheduled(
         &self,
         store: Arc<dyn ScheduledMessageStore>,
-        row: ScheduledMessage,
+        row: &ScheduledMessage,
     ) -> DeliveredStep {
         let Ok(id) = ConversationId::new(&row.conversation) else {
             return DeliveredStep::Quiet;
@@ -1679,7 +1701,7 @@ impl ConversationService {
         let enabled = match store.preference().await {
             Ok(reading) => reading.enabled,
             Err(_) => {
-                self.note_uncommitted_submit(&row);
+                self.note_uncommitted_submit(row);
                 return DeliveredStep::Held;
             }
         };
@@ -1687,17 +1709,17 @@ impl ConversationService {
             Ok(Some(status)) => status == "submitting",
             Ok(None) => false,
             Err(_) => {
-                self.note_uncommitted_submit(&row);
+                self.note_uncommitted_submit(row);
                 return DeliveredStep::Held;
             }
         };
         if !submitting
             && self
-                .recover_scheduled_selection(SelectionHeld::of_permit(&selection), &id, &row)
+                .recover_scheduled_selection(SelectionHeld::of_permit(&selection), &id, row)
                 .await
                 .is_err()
         {
-            self.note_uncommitted_submit(&row);
+            self.note_uncommitted_submit(row);
             return DeliveredStep::Held;
         }
         if enabled
@@ -1721,7 +1743,7 @@ impl ConversationService {
             Ok(true) => {}
             Ok(false) => return DeliveredStep::Quiet,
             Err(error) => {
-                let wait = self.note_uncommitted_submit(&row);
+                let wait = self.note_uncommitted_submit(row);
                 tracing::warn!(
                     execution_id = %row.execution_id,
                     %error,
@@ -1733,7 +1755,7 @@ impl ConversationService {
         }
         let lease_until = now.saturating_add(FENCE_LEASE_MS);
         let held = self
-            .finish_fenced_submit(store.clone(), id, &row, lease_until, selection)
+            .finish_fenced_submit(store.clone(), id, row, lease_until, selection)
             .await;
         let _ = store.release_submit(&row.execution_id).await;
         if held {
@@ -2406,53 +2428,11 @@ fn schedule_caller(row: &ScheduledMessage) -> Result<ConversationCaller, Convers
     })
 }
 
-fn settled_outcome(
-    error: &nessa_agent_ports::agent_execution::commands::MutationFailure<ConversationError>,
-) -> Option<(ScheduleSettlement, &'static str)> {
-    use nessa_agent_ports::agent_execution::commands::MutationFailure;
-    if matches!(error, MutationFailure::Interrupted(_)) {
-        return Some((
-            ScheduleSettlement::Unconfirmed,
-            ContinuationCause::SubmissionInterrupted.as_str(),
-        ));
-    }
-    let MutationFailure::Target(error) = error else {
-        return None;
-    };
-    match error.cause() {
-        ConversationError::Deleted => Some((ScheduleSettlement::Refused, "deleted")),
-        ConversationError::NotFound => Some((ScheduleSettlement::Refused, "not_found")),
-        ConversationError::Revoked | ConversationError::RevokedAfterSave => {
-            Some((ScheduleSettlement::Refused, "revoked"))
-        }
-        ConversationError::UnavailableAfterSave => {
-            Some((ScheduleSettlement::Refused, "unavailable"))
-        }
-        ConversationError::ModelNotOfferedByProvider => {
-            Some((ScheduleSettlement::Refused, "model_not_offered_by_provider"))
-        }
-        _ => None,
-    }
-}
+#[path = "scheduled_messages_helpers.rs"]
+mod helpers;
 
-pub fn initiation_fields(initiation: &Initiation) -> (String, Option<String>, Option<u64>, bool) {
-    match initiation.initiator() {
-        Initiator::Owner => ("owner".into(), None, None, false),
-        Initiator::Grant(grant) => (
-            "grant".into(),
-            Some(grant.grant().to_owned()),
-            Some(grant.policy_revision()),
-            initiation.tools() == ToolChecking::Checked,
-        ),
-        Initiator::Shared(person) => (
-            "shared".into(),
-            Some(person.person().to_owned()),
-            None,
-            true,
-        ),
-        Initiator::Agent(_) => ("agent".into(), None, None, false),
-    }
-}
+pub use helpers::initiation_fields;
+use helpers::settled_outcome;
 
 #[cfg(test)]
 #[path = "../../../../tests/conversation/scheduled_messages.rs"]

@@ -16,19 +16,12 @@
     },
     "ShortcutScope": {
       "type": "string",
-      "enum": [
-        "global",
-        "focused"
-      ],
+      "enum": ["global", "focused"],
       "description": "Contexts in which a shortcut binding applies."
     },
     "ShortcutSurface": {
       "type": "string",
-      "enum": [
-        "desktop",
-        "browser",
-        "*"
-      ],
+      "enum": ["desktop", "browser", "*"],
       "description": "Surface selectors for server-owned keyboard bindings."
     },
     "ShortcutArgs": {
@@ -51,12 +44,7 @@
     "ShortcutBinding": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "keys",
-        "action",
-        "scope",
-        "surface"
-      ],
+      "required": ["keys", "action", "scope", "surface"],
       "properties": {
         "keys": {
           "type": "string",
@@ -85,10 +73,7 @@
     "ShortcutsDocument": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "version",
-        "bindings"
-      ],
+      "required": ["version", "bindings"],
       "properties": {
         "version": {
           "type": "integer",

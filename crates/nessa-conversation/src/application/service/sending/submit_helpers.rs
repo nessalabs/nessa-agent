@@ -8,9 +8,10 @@ pub(in crate::application::service) fn turn_standing(
     initiation: &Initiation,
     sent_by: Option<&TurnOrigin>,
 ) -> TurnStanding {
+    let wrote = sent_by.is_some_and(|origin| owner_wrote(initiation.initiator(), origin));
     if !writer.offers_remember() || !matches!(initiation.initiator(), Initiator::Owner) {
         TurnStanding::Other
-    } else if sent_by.is_some_and(|origin| owner_wrote(initiation.initiator(), origin)) {
+    } else if wrote || matches!(writer, Writer::Pressed(..)) {
         TurnStanding::OwnerPresent
     } else {
         TurnStanding::OwnerAway

@@ -270,7 +270,7 @@ async fn cancelled_open_read_keeps_shared_capacity_and_actual_drain_while_releas
 }
 
 #[tokio::test]
-async fn physical_source_panic_is_retained_by_the_shared_worker_and_drain() {
+async fn a_panicked_source_read_fails_alone_and_is_reported_at_shutdown() {
     let root = tempfile::tempdir().unwrap();
     let store = open(root.path());
     let hold = hold_for("org", CONVERSATION, b"bytes", b"bytes");
@@ -288,8 +288,23 @@ async fn physical_source_panic_is_retained_by_the_shared_worker_and_drain() {
         store
             .manifest(hold.organization_id(), hold.conversation_id(), request.id())
             .await,
-        Err(ArtifactReadError::WorkerPanicked)
+        Ok(Some(ArtifactState::Live(hold.stored().clone())))
     );
+    assert!(store
+        .chunk(hold.organization_id(), hold.conversation_id(), &request)
+        .await
+        .is_ok());
+    *store.files.before_source_sync.lock().unwrap() =
+        Some(Box::new(|| panic!("panic while the store is held")));
+    for expected in [Err(ArtifactReadError::WorkerPanicked), Ok(1)] {
+        assert_eq!(
+            store
+                .chunk(hold.organization_id(), hold.conversation_id(), &request)
+                .await
+                .map(|bytes| bytes.as_bytes().len()),
+            expected
+        );
+    }
     assert_eq!(
         store.shutdown().await,
         Err(ArtifactReadError::WorkerPanicked)
@@ -367,7 +382,7 @@ async fn a_physically_blocked_manifest_owns_the_same_nonwaiting_source_slot() {
     let locked = {
         let files = store.files.clone();
         std::thread::spawn(move || {
-            let _changes = files.lock().unwrap();
+            let _changes = files.lock();
             let _ = started.send(());
             let _ = resume.recv();
         })

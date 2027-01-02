@@ -63,6 +63,7 @@ mod paths;
 mod record;
 mod record_changes;
 mod record_lifecycle;
+mod record_runtime;
 mod record_source;
 mod record_streams;
 mod record_writer;

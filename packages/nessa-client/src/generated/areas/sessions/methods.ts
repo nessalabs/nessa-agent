@@ -87,6 +87,7 @@ import type {
   ReviewsCancelParams,
   ReviewsReadParams,
   ReviewsReadResult,
+  ReviewsRetryParams,
   SessionCommandReceipt,
   SessionCreateResult,
   SessionEarlier,
@@ -382,6 +383,62 @@ export interface AreaMethods {
   "sessions.steer": {
     params: Omit<SessionSendParams, "requestId">
     result: SessionReceipt
+    requestId: true
+    errors:
+      | "session_not_found"
+      | "session_deleted"
+      | "capabilities_refused"
+      | "session_unreadable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "session_limit_reached"
+      | "session_closed"
+      | "session_setup_changed"
+      | "audit_unavailable"
+      | "context_not_restored"
+      | "agent_not_configured"
+      | "agent_unsupported"
+      | "agent_unavailable"
+      | "agent_sign_in_required"
+      | "agent_startup_deadline"
+      | "agent_exited"
+      | "agent_operation_failed"
+      | "sandbox_unavailable"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "approval_mode_uncertain"
+      | "model_change_uncertain"
+      | "submission_unresolved"
+      | "steering_unconfirmed"
+      | "revoked"
+      | "revoked_after_save"
+      | "unavailable_after_save"
+      | "share_comment_only"
+      | "stale_permission"
+      | "ask_not_settled"
+      | "selection_changed"
+      | "turn_running"
+      | "approval_mode_not_applied"
+      | "model_change_not_applied"
+      | "profile_required"
+      | "profile_not_usable"
+      | "owner_required"
+      | "model_account_missing"
+      | "drive_policy_unenforceable"
+      | "plugin_limit_reached"
+      | "image_input_unsupported"
+      | "attachment_not_found"
+      | "attachment_unavailable"
+      | "comment_target_gone"
+      | "note_limit_reached"
+      | "output_limit_reached"
+  }
+  "reviews.retry": {
+    params: Omit<ReviewsRetryParams, "requestId">
+    result: SessionMutationResult
     requestId: true
     errors:
       | "session_not_found"
@@ -1648,6 +1705,7 @@ export const areaMethodNames = {
   SessionsListAll: "sessions.listAll",
   SessionsSend: "sessions.send",
   SessionsSteer: "sessions.steer",
+  ReviewsRetry: "reviews.retry",
   TurnsRemove: "turns.remove",
   TurnsStop: "turns.stop",
   SessionsGetReceipt: "sessions.getReceipt",
@@ -1757,6 +1815,7 @@ export const areaReadyMethods = [
   "sessions.listAll",
   "sessions.send",
   "sessions.steer",
+  "reviews.retry",
   "turns.remove",
   "turns.stop",
   "sessions.getReceipt",
@@ -1866,6 +1925,7 @@ export const areaMethodGrants = {
   "sessions.listAll": "sessions.read",
   "sessions.send": "sessions.change",
   "sessions.steer": "sessions.change",
+  "reviews.retry": "sessions.change",
   "turns.remove": "sessions.change",
   "turns.stop": "sessions.change",
   "sessions.getReceipt": "sessions.read",

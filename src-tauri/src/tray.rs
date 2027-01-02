@@ -69,7 +69,7 @@ pub fn create(app: &AppHandle, deps: &ShellDeps) -> tauri::Result<()> {
                         let _ = item.0.set_checked(stop_agents);
                     }
                 }
-                Err(error) => eprintln!("[nessa] could not save settings: {error}"),
+                Err(error) => crate::host_log::warn(format!("could not save settings: {error}")),
             },
             #[cfg(debug_assertions)]
             SHOW_SETUP_ITEM => roles::tell_nessa(app, ToNessa::RestartSetup),
@@ -90,7 +90,7 @@ pub fn create(app: &AppHandle, deps: &ShellDeps) -> tauri::Result<()> {
     match Image::from_bytes(TRAY_ICON) {
         Ok(icon) => builder = builder.icon(icon),
         Err(error) => {
-            eprintln!("[nessa] falling back to the app icon in the tray: {error}");
+            crate::host_log::warn(format!("falling back to the app icon in the tray: {error}"));
             if let Some(icon) = app.default_window_icon() {
                 builder = builder.icon(icon.clone());
             }

@@ -47,7 +47,25 @@ async function step(name, act) {
   }
 }
 
+async function typeIn(pid, field, text) {
+  const spot = mac
+    .words(pid)
+    .find((one) => one.role === "AXTextField" && one.text === field)
+  if (!spot) throw new Error(`there is no field ${field}`)
+  mac.click(spot)
+  await sleep(600)
+  mac.click(spot)
+  await sleep(200)
+  mac.keys(`keystroke "${text}"`)
+}
+
 async function start() {
+  if (mac.nessa().length > 0) {
+    mac.quit()
+    if (!(await until(() => mac.nessa().length === 0, 15_000)))
+      throw new Error("the Nessa before this one still runs")
+    await sleep(2000)
+  }
   const before = startMarks(mac.log()).length
   const at = mac.open()
   const marks = () => startMarks(mac.log()).slice(before)
@@ -57,8 +75,19 @@ async function start() {
     30_000,
   )
   const ready = marks().find(({ mark }) => mark === "gateway_ready")
-  return { at, windowMs: window && window.at - at, readyMs: ready?.ms }
+  await sleep(2000)
+  const front = mac.front()
+  note("in front", front, "Nessa Panel", mac.panels())
+  return {
+    at,
+    windowMs: window && window.at - at,
+    readyMs: ready?.ms,
+    panelInFront: front && mac.panels().some(({ pid }) => pid === front),
+  }
 }
+
+const linesAbout = (log) =>
+  log.split("\n").filter((line) => /Nessa Panel (crashed|ended|is back)/.test(line))
 
 const running = () => ({
   windows: mac.nessa().length,
@@ -114,9 +143,8 @@ await step("vault", async () => {
   const { at } = facts.second
   const [{ pid }] = mac.nessa()
   if (!named(await page(pid), "Create vault")) await sleep(3000)
-  mac.keys(`keystroke "${PASSWORD}"`)
-  mac.keys("key code 48")
-  mac.keys(`keystroke "${PASSWORD}"`)
+  await typeIn(pid, "Password", PASSWORD)
+  await typeIn(pid, "Password again", PASSWORD)
   await sleep(500)
   mac.keys("key code 36")
   const code = await until(
@@ -166,10 +194,17 @@ await step("next-build", async () => {
         const words = agent ? mac.words(agent) : []
         met.set(prompt.id, words.map(({ text }) => text).join(" "))
         show(`prompt-${met.size}`)
+        const label = words.find(({ text }) => text.startsWith("Password"))
+        const deny = named(words, "Deny")
+        if (label && deny) mac.click({ x: deny.x, y: label.y })
+        await sleep(300)
         mac.keys(`keystroke "${KEYCHAIN_PASSWORD}"`)
         if (agent && !mac.press(agent, "AXButton", "Always Allow"))
           mac.keys("key code 36")
-        await sleep(1000)
+        const isGone = () => lastPlace(events(), prompt.id) === undefined
+        const answered = (await until(isGone, 5000)) === true
+        note("prompt", met.size, answered ? "answered" : "still open")
+        show(`prompt-${met.size}-after`)
       }
       await sleep(300)
     }
@@ -179,11 +214,10 @@ await step("next-build", async () => {
   await answer(10_000)
   show("next-build")
   dump("next", mac.words(pid))
-  mac.keys(`keystroke "${PASSWORD}"`)
+  await typeIn(pid, "Password", PASSWORD)
   mac.keys("key code 36")
   await answer(15_000)
   show("next-build-unlocked")
-  facts.next.prompts = counted(facts.next, met.size, 1)
   facts.next.asked = [...met.values()]
 })
 
@@ -279,14 +313,16 @@ await step("panel", async () => {
   const { settings, card } = both
   facts.card.settingsMs = settings.at - from
   facts.card.afterSettingsMs = card.at - settings.at
-  facts.card.words = [
-    ...new Set(
-      mac
-        .words(card.pid)
-        .map(({ text }) => text)
-        .filter((text) => /^drag /i.test(text)),
-    ),
-  ]
+  const told = () =>
+    mac
+      .words(card.pid)
+      .map(({ text }) => text)
+      .filter((text) => /^drag /i.test(text))
+  const words = await until(() => {
+    const now = told()
+    return now.length > 0 ? now : undefined
+  }, 5000)
+  facts.card.words = [...new Set(words)]
   await sleep(1500)
   show("drag-card")
   const places = [settings.id, card.id].map((id) => lastPlace(events(), id))
@@ -299,6 +335,33 @@ await step("panel", async () => {
   show("drag-card-after")
 })
 
+await step("panel-crash", async () => {
+  const [panel] = mac.panels()
+  if (!panel) throw new Error("no panel runs")
+  const before = mac.log().length
+  const from = Date.now()
+  mac.kill(panel.pid, "SIGABRT")
+  const back = await until(
+    () => mac.panels().find(({ pid }) => pid !== panel.pid),
+    15_000,
+  )
+  const ms = back ? Date.now() - from : undefined
+  await until(() => /back after a crash/.test(mac.log().slice(before)), 10_000)
+  facts.panelCrash = { back: ms, said: linesAbout(mac.log().slice(before)) }
+  if (!back) throw new Error("the panel did not come back")
+  mac.kill(back.pid, "SIGTERM")
+  await until(() => mac.panels().length === 0, 5000)
+  await sleep(8000)
+  facts.panelCrash.stayedAway = mac.panels().length === 0
+  note("panel lines", linesAbout(mac.log().slice(before)))
+})
+
+await step("every-question", () => {
+  const asked = prompts(events(), facts.next.at)
+  const isOpen = asked.some(({ id }) => lastPlace(events(), id) !== undefined)
+  facts.next.prompts =
+    isOpen && asked.length < 2 ? undefined : counted(facts.next, asked.length, 1)
+})
 await step("quit", quit)
 mac.close()
 note("FACTS", facts)

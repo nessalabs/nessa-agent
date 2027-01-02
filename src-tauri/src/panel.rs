@@ -132,7 +132,7 @@ fn record_and_announce(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn retry_setup_record(
     window: WebviewWindow,
     app: AppHandle,
@@ -243,7 +243,7 @@ fn set_onboarding(settings: &dyn SettingsStore, onboarding: Onboarding) -> io::R
         .map(|_| ())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn chosen_agent(
     window: WebviewWindow,
     deps: State<'_, ShellDeps>,

@@ -4,6 +4,7 @@ use std::io::{self, Read, Write};
 
 pub const MAX_FRAME_BYTES: usize = 64 * 1024;
 pub const MAX_SOCKET_PATH: usize = 100;
+pub const SPOKEN: &str = "ping";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Envelope {
@@ -22,6 +23,8 @@ pub enum HelperMessage {
         done: bool,
     },
     Shutdown,
+    Ping,
+    Pong,
     Open {
         id: String,
         spec: Box<StartSpec>,
@@ -158,7 +161,11 @@ pub fn session_id(message: &HelperMessage) -> Option<&str> {
         | HelperMessage::ResumeClear { id, .. }
         | HelperMessage::ResumeCleared { id, .. }
         | HelperMessage::Fail { id } => Some(id),
-        HelperMessage::Ready | HelperMessage::Inventory { .. } | HelperMessage::Shutdown => None,
+        HelperMessage::Ready
+        | HelperMessage::Inventory { .. }
+        | HelperMessage::Shutdown
+        | HelperMessage::Ping
+        | HelperMessage::Pong => None,
     }
 }
 

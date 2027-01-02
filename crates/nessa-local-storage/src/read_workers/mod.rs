@@ -22,24 +22,22 @@ struct ReadWorkerState {
 impl ReadWorkerState {
     fn admit(&self) -> Result<(), ReadWorkerError> {
         if self.closed {
-            Err(self.failure.unwrap_or(ReadWorkerError::Unavailable))
+            Err(ReadWorkerError::Unavailable)
         } else {
             Ok(())
         }
     }
-    fn reap_finished(&mut self) -> Result<(), ReadWorkerError> {
+    fn reap_finished(&mut self) {
         let mut index = 0;
         while index < self.joins.len() {
             if self.joins[index].is_finished() {
                 if self.joins.swap_remove(index).join().is_err() {
                     self.failure = Some(ReadWorkerError::WorkerPanicked);
-                    self.closed = true;
                 }
             } else {
                 index += 1;
             }
         }
-        self.admit()
     }
 }
 impl ReadWorkers {
@@ -60,9 +58,7 @@ impl ReadWorkers {
         self.state.lock().unwrap().closed
     }
     pub fn worker_panicked(&self) {
-        let mut state = self.state.lock().unwrap();
-        state.failure = Some(ReadWorkerError::WorkerPanicked);
-        state.closed = true;
+        self.state.lock().unwrap().failure = Some(ReadWorkerError::WorkerPanicked);
     }
     pub async fn run<T: Send + 'static>(
         self: &Arc<Self>,
@@ -73,7 +69,7 @@ impl ReadWorkers {
         {
             let mut state = self.state.lock().unwrap();
             state.admit()?;
-            state.reap_finished()?;
+            state.reap_finished();
             let owner = self.clone();
             let join = Builder::new()
                 .name(name.into())

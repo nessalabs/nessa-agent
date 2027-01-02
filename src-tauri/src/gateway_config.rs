@@ -6,7 +6,7 @@ use crate::composition::GatewayDeps;
 use crate::platform::Host;
 use crate::window_policy::{require_window_label, DESKTOP_ONLY};
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_gateway_config(
     window: WebviewWindow,
     deps: State<'_, GatewayDeps>,

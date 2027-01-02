@@ -60,7 +60,7 @@ pub async fn bind(socket: &std::path::Path) -> io::Result<BoundRelay> {
     })
 }
 
-pub async fn listen(stand_ins: Arc<Relay>, relay: BoundRelay) {
+pub async fn listen(stand_ins: Arc<Relay>, relay: Arc<BoundRelay>) {
     listen_bounded(
         stand_ins,
         relay,
@@ -71,15 +71,20 @@ pub async fn listen(stand_ins: Arc<Relay>, relay: BoundRelay) {
 }
 
 pub async fn listen_until(stand_ins: Arc<Relay>, relay: BoundRelay, stop: oneshot::Receiver<()>) {
-    listen_bounded(stand_ins, relay, MAX_RELAY_CONNECTIONS, async move {
-        let _ = stop.await;
-    })
+    listen_bounded(
+        stand_ins,
+        Arc::new(relay),
+        MAX_RELAY_CONNECTIONS,
+        async move {
+            let _ = stop.await;
+        },
+    )
     .await;
 }
 
 async fn listen_bounded(
     stand_ins: Arc<Relay>,
-    relay: BoundRelay,
+    relay: Arc<BoundRelay>,
     max_connections: usize,
     stop: impl Future<Output = ()>,
 ) {

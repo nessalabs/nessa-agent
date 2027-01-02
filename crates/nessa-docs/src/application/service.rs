@@ -66,6 +66,8 @@ impl Outside {
 pub struct OutsidePresence {
     pub person: PersonId,
     pub writer: WriterId,
+    pub name: Option<String>,
+    pub agent: bool,
     pub data: Option<Vec<u8>>,
 }
 

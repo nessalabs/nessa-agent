@@ -166,7 +166,7 @@ impl AttachmentArtifacts for LocalAttachmentStore {
                         return Err(ArtifactReadError::InvalidRequest);
                     }
                     let file = {
-                        let _changes = files.lock().map_err(storage_error)?;
+                        let _changes = files.lock();
                         let record = files
                             .read_record(&hold_path(&organization, &conversation, &stored))
                             .map_err(storage_error)?;
@@ -199,7 +199,7 @@ impl AttachmentArtifacts for LocalAttachmentStore {
         let (organization, conversation, id) =
             (organization.clone(), conversation.clone(), id.clone());
         Box::pin(self.source.run(self.files.clone(), move |files| {
-            let _changes = files.lock().map_err(storage_error)?;
+            let _changes = files.lock();
             let Some(record) = files.source_record(&organization, &conversation, &id)? else {
                 return Ok(None);
             };
@@ -239,7 +239,7 @@ impl AttachmentArtifacts for LocalAttachmentStore {
                 return Err(ArtifactReadError::InvalidRequest);
             }
             let file = {
-                let _changes = files.lock().map_err(storage_error)?;
+                let _changes = files.lock();
                 let record = files
                     .source_record(&organization, &conversation, range.id())?
                     .ok_or(ArtifactReadError::Missing)?;

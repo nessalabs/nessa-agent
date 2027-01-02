@@ -17,7 +17,7 @@ mod window_list;
 use std::{process::Command, thread};
 
 use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
-use tauri::{AppHandle, WebviewWindow};
+use tauri::{App, WebviewWindow};
 
 use crate::host::PanelSize;
 use crate::platform::{Host, TrackpadTap};
@@ -30,15 +30,12 @@ pub(crate) use window_list::{app_window, app_windows, window_number, ListedWindo
 pub struct Macos;
 
 impl Host for Macos {
-    fn configure_app(&self, app: &AppHandle, in_dock: bool) {
-        let policy = if in_dock {
+    fn configure_app(&self, app: &mut App, in_dock: bool) {
+        app.set_activation_policy(if in_dock {
             tauri::ActivationPolicy::Regular
         } else {
             tauri::ActivationPolicy::Accessory
-        };
-        if let Err(error) = app.set_activation_policy(policy) {
-            eprintln!("[nessa] could not set the activation policy: {error}");
-        }
+        });
     }
 
     fn place_overlay(&self, window: &WebviewWindow) {
@@ -97,7 +94,9 @@ impl Host for Macos {
         let handle = match window.ns_window() {
             Ok(handle) => handle,
             Err(error) => {
-                eprintln!("[nessa] could not float a window beside fullscreen apps: {error}");
+                crate::host_log::warn(format!(
+                    "could not float a window beside fullscreen apps: {error}"
+                ));
                 return;
             }
         };
@@ -131,7 +130,9 @@ impl Host for Macos {
                     let native = unsafe { &*handle.cast::<NSWindow>() };
                     native.orderFrontRegardless();
                 }
-                Err(error) => eprintln!("[nessa] could not show a window quietly: {error}"),
+                Err(error) => {
+                    crate::host_log::warn(format!("could not show a window quietly: {error}"))
+                }
             })
             .map_err(|error| error.to_string())
     }
@@ -140,7 +141,9 @@ impl Host for Macos {
         let handle = match window.ns_window() {
             Ok(handle) => handle,
             Err(error) => {
-                eprintln!("[nessa] could not configure fullscreen Space visibility: {error}");
+                crate::host_log::warn(format!(
+                    "could not configure fullscreen Space visibility: {error}"
+                ));
                 return;
             }
         };

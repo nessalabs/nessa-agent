@@ -2078,6 +2078,15 @@ export interface SessionSendParams {
   /** Refuse a new send or steer with selection_changed if this selection no longer matches. */
   ifSelection?: SessionExpectedSelection
 }
+/** Ask again the permission questions of one turn that nobody answered in time. Nessa tells the agent which ones and the chat shows no message. Asking again for the same turn is one request. */
+export interface ReviewsRetryParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The turn whose questions ran out of time. A turn with none is refused. */
+  turnId: string
+}
 /** Remove an input that has not dispatched. */
 export interface TurnsRemoveParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */

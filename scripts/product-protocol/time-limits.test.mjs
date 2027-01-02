@@ -61,6 +61,7 @@ test("[CONTRACT-022|test|a-limit-with-an-owner-is-named] a limit somebody else o
     "sessions.create",
     "sessions.send",
     "sessions.steer",
+    "reviews.retry",
     "turns.remove",
     "turns.stop",
     "sessions.addNote",

@@ -54,7 +54,7 @@ async fn spec_lent_005_an_agent_is_opened_with_a_pass_the_gateways_socket_takes(
     let chat = SessionId::new("6f0c1c8e-7c0b-4c58-9b3a-1f0e6f1b2c3d").unwrap();
     let (opened, grant) = agents.stand_ins.opened(Some(&chat));
     let environment = opened.agent_environment().to_vec();
-    let listening = tokio::spawn(listen(composed.relay, composed.listener));
+    let listening = tokio::spawn(listen(composed.relay, Arc::new(composed.listener)));
     let shell = ShellPass::read(|name| {
         let found = environment.iter().find(|(given, _)| given == name);
         found.map(|(_, value)| value.clone())

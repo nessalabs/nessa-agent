@@ -159,7 +159,7 @@ pub(crate) fn ask_not_sent(
     panel::show(&main, &shell.settings.load()).map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn ask_keys(
     window: WebviewWindow,
     shell: State<'_, ShellDeps>,

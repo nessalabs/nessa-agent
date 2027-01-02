@@ -717,6 +717,13 @@ export function gatewayEffects(
         throw controlFailure(error, answerOutcome)
       }
     },
+    async askAgain(conversationId, turnId) {
+      try {
+        await sessions().retryReview({ sessionId: conversationId, turnId })
+      } catch (error) {
+        throw controlFailure(error)
+      }
+    },
     async pressTimer(conversationId, press) {
       try {
         await sessions().pressTimer({ sessionId: conversationId, ...press })

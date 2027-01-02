@@ -215,17 +215,70 @@ async fn spec_shareddoc_005_who_is_shown_from_outside() {
         app: AppNamespace::DEFAULT,
     };
     let carrier = world.docs.join_unseen(&doc, ana, None).await.unwrap();
-    for (person, kind) in [("nessa-account:zoe", "invited"), ("nessa-guest:1", "guest")] {
+    let cases = [
+        (
+            "nessa-account:zoe",
+            Some("Zoe"),
+            false,
+            "invited",
+            "Zoe",
+            1 << 31,
+        ),
+        (
+            "nessa-guest:1",
+            Some("Mia"),
+            false,
+            "guest",
+            "Mia",
+            (1 << 31) + 1,
+        ),
+        (
+            "nessa-account:bot",
+            Some("Helper"),
+            true,
+            "agent",
+            "Helper",
+            (1 << 31) + 2,
+        ),
+        (
+            "nessa-account:anon-bot",
+            Some("   "),
+            true,
+            "agent",
+            "Agent",
+            (1 << 31) + 3,
+        ),
+        (
+            "nessa-guest:2",
+            None,
+            false,
+            "guest",
+            "Someone",
+            (1 << 31) + 4,
+        ),
+        (
+            "nessa-account:unnamed",
+            Some(""),
+            false,
+            "invited",
+            "Someone",
+            (1 << 31) + 5,
+        ),
+    ];
+    for (person, name, agent, kind, expected_name, writer) in cases {
         let shown = OutsidePresence {
             person: PersonId::new(person),
-            writer: WriterId::new(1 << 31),
+            writer: WriterId::new(writer),
+            name: name.map(str::to_owned),
+            agent,
             data: Some(vec![1]),
         };
         let docs = &world.docs;
         docs.show_outside(&carrier.live, shown).await.unwrap();
-        let (name, payload) = ben.told().await;
-        assert_eq!(name, "docs.presenceChanged");
+        let (event_name, payload) = ben.told().await;
+        assert_eq!(event_name, "docs.presenceChanged");
         assert_eq!(payload["by"]["kind"], kind);
+        assert_eq!(payload["by"]["name"], expected_name);
         assert_eq!(payload["by"]["person"], person);
         assert_eq!(payload["here"], Value::Bool(true));
     }

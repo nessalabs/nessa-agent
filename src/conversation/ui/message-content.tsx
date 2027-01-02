@@ -138,7 +138,7 @@ export function MessageContentView({
       ) : null}
       {document.source.trim() ? (
         <AgentMessageMarkdown
-          className="text-inherit [&_p]:whitespace-pre-wrap [&_a]:text-inherit [&_blockquote]:text-inherit [&_th]:text-foreground [&_code]:text-foreground"
+          className="break-words text-inherit [&_p]:whitespace-pre-wrap [&_a]:text-inherit [&_blockquote]:text-inherit [&_th]:text-foreground [&_code]:text-foreground"
           remarkPlugins={[document.plugin]}
           components={{
             span: ({ node, children, ...props }) => {

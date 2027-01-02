@@ -10,7 +10,7 @@ use nessa_contract_sessions::shapes::{
     SessionsForkParams, SessionsGetNoteParams, SessionsGetReceiptParams, SessionsSetProfileParams,
     TurnsStopParams,
 };
-use nessa_conversation::application::{RequestedConversation, RulePrincipal, SubmissionMode};
+use nessa_conversation::application::{RequestedConversation, SubmissionMode};
 use nessa_conversation::domain::ProfileId;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::SessionMutationResult;
@@ -60,10 +60,6 @@ impl SendingArea {
         saved.may_start(caller, call).await
     }
 
-    async fn may_remember(&self, caller: &Caller) -> bool {
-        matches!(self.standings.of(caller).await, Ok(RulePrincipal::Owner))
-    }
-
     async fn submit<M: Method>(
         &self,
         caller: &Caller,
@@ -81,7 +77,7 @@ impl SendingArea {
         let queued =
             matches!(mode, SubmissionMode::Queue).then(|| self.times.asked_now(&by.chat.chat, &id));
         let turn = SentTurn {
-            offers_remember: self.may_remember(caller).await,
+            offers_remember: self.standings.may_remember(caller).await,
             message: message::sent(params, caller.client(), caller.connection().number())
                 .map_err(malformed)?,
             id,

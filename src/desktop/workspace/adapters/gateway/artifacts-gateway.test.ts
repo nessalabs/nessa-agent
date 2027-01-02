@@ -318,4 +318,54 @@ describe("an artifact's newest version through the gateway adapter", () => {
       expect(answer).toEqual({ kind: "refused", refusal: "unavailable" })
     },
   )
+
+  it("saves an empty document revision as a single newline so server 1-byte validation accepts it", async () => {
+    const uploaded: { readonly size: number; readonly text: string }[] = []
+    const { calls, asked } = answeringClient({
+      "attachments.beginUpload": (params) => ({
+        requestId: params.requestId,
+        state: "upload_required",
+        ticket: "a".repeat(64),
+        expiresAtMs: 60_000,
+        digest: null,
+        mediaType: null,
+        size: null,
+      }),
+      "artifacts.addVersion": (params) => ({
+        requestId: params.requestId,
+        artifactId: reportId,
+        version: 2,
+        revision: 9,
+      }),
+    })
+    const source = artifactsGateway(
+      async () => ({
+        ...calls,
+        files: {
+          upload: async ({ ticket, mediaType, bytes }) => {
+            expect(ticket).toBe("a".repeat(64))
+            uploaded.push({ size: bytes.size, text: await bytes.text() })
+            const sent = asked[0]?.params as { digest: string }
+            return {
+              digest: sent.digest,
+              mediaType,
+              size: bytes.size,
+            }
+          },
+        },
+      }),
+      async () => {},
+    )
+    const answer = await source.revise(key, {
+      requestId: "req-empty",
+      baseVersion: 1,
+      mimeType: "text/markdown",
+      text: "",
+      replace: false,
+    })
+    expect(answer).toEqual({ kind: "committed", version: 2, change: 9 })
+    expect(uploaded).toEqual([{ size: 1, text: "\n" }])
+    expect(asked[0]?.params).toMatchObject({ size: 1 })
+    expect(asked[1]?.params).toMatchObject({ upload: { size: 1 } })
+  })
 })

@@ -24,7 +24,7 @@ use std::{
     fs,
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 use uuid::Uuid;
 
@@ -208,10 +208,8 @@ impl Files {
         }
     }
 
-    fn lock(&self) -> io::Result<MutexGuard<'_, ()>> {
-        self.changes
-            .lock()
-            .map_err(|_| io::Error::other("attachment store lock poisoned"))
+    fn lock(&self) -> MutexGuard<'_, ()> {
+        self.changes.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn read_record(&self, relative: &Path) -> io::Result<Option<HoldRecord>> {
@@ -407,7 +405,7 @@ impl Files {
     }
 
     fn keep(&self, file: PrivateTempFile, hold: &Hold) -> io::Result<Kept> {
-        let _changes = self.lock()?;
+        let _changes = self.lock();
         let existing = self.read_record(&path_of(hold))?;
         if let Some(record) = &existing {
             if matches!(&record.state, RecordState::Retired { .. }) {
@@ -472,7 +470,7 @@ impl Files {
     }
 
     fn confirm(&self, hold: &Hold, claim: &HoldClaim) -> io::Result<Confirmation> {
-        let _changes = self.lock()?;
+        let _changes = self.lock();
         if self
             .read_record(&archive_path(hold, claim.as_str()))?
             .is_some()
@@ -500,7 +498,7 @@ impl Files {
     }
 
     fn discard(&self, hold: &Hold, claim: &HoldClaim, cause: RevertCause) -> io::Result<Discard> {
-        let _changes = self.lock()?;
+        let _changes = self.lock();
         match self.read_record(&path_of(hold))? {
             Some(record)
                 if record.generation == claim.as_str()
@@ -541,7 +539,7 @@ impl Files {
         scope: ReleaseScope<'_>,
         evidence: &ReleaseEvidence,
     ) -> io::Result<ReleaseReport> {
-        let _changes = self.lock()?;
+        let _changes = self.lock();
         let mut report = ReleaseReport::default();
         let only_path = match scope {
             ReleaseScope::Only(target) => Some(hold_path(organization_id, conversation_id, target)),
@@ -649,7 +647,7 @@ impl AttachmentStore for LocalAttachmentStore {
             stored.clone(),
         );
         Box::pin(self.blocking(move |files| {
-            let _changes = files.lock()?;
+            let _changes = files.lock();
             match files.read_record(&hold_path(&organization_id, &conversation_id, &stored))? {
                 Some(record)
                     if record.state == RecordState::Kept
@@ -676,7 +674,7 @@ impl AttachmentStore for LocalAttachmentStore {
             uploaded.clone(),
         );
         Box::pin(self.blocking(move |files| {
-            let _changes = files.lock()?;
+            let _changes = files.lock();
             for (path, record) in files.conversation_records(&organization_id, &conversation_id)? {
                 match record {
                     Ok(HoldRecord {
@@ -760,7 +758,7 @@ impl AttachmentStore for LocalAttachmentStore {
     ) -> PortFuture<'_, Option<Vec<u8>>, StoreUnavailable> {
         Box::pin(self.blocking(move |files| {
             let file = {
-                let _changes = files.lock()?;
+                let _changes = files.lock();
                 not_found(open_beneath(
                     &files.root,
                     &blob_path(digest),

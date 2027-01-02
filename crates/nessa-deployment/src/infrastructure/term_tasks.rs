@@ -125,7 +125,8 @@ impl Drop for TermTasks {
 #[cfg(test)]
 mod tests {
     use super::TermTasks;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use crate::application::{each_run, Scheduler};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -215,5 +216,70 @@ mod tests {
         assert_eq!(second.await.unwrap(), 0);
         assert!(completed.load(Ordering::SeqCst));
         assert_eq!(tasks.running(), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_keptjob_001_a_kept_job_runs_again_beside_the_others() {
+        let tasks = TermTasks::new();
+        let rounds = Arc::new(AtomicUsize::new(0));
+        let once = Arc::new(AtomicUsize::new(0));
+        let counted = once.clone();
+        tasks.spawn(
+            "once",
+            Box::pin(async move {
+                counted.fetch_add(1, Ordering::SeqCst);
+                panic!("this one is not kept");
+            }),
+        );
+        tasks.keep(
+            "kept",
+            each_run(rounds.clone(), |rounds| async move {
+                loop {
+                    let round = rounds.fetch_add(1, Ordering::SeqCst);
+                    assert!(round != 2, "one bad row");
+                    nessa_timer::clock::sleep(Duration::from_millis(10)).await;
+                }
+            }),
+        );
+        nessa_timer::clock::sleep(Duration::from_secs(5)).await;
+        assert!(rounds.load(Ordering::SeqCst) > 100);
+        assert_eq!(once.load(Ordering::SeqCst), 1);
+        assert_eq!(tasks.running(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_keptjob_003_the_end_of_the_term_ends_a_kept_job() {
+        let tasks = TermTasks::new();
+        let runs = Arc::new(AtomicUsize::new(0));
+        let crashing = || {
+            each_run(runs.clone(), |runs| async move {
+                runs.fetch_add(1, Ordering::SeqCst);
+                panic!("always");
+            })
+        };
+        tasks.keep("crashing", crashing());
+        nessa_timer::clock::sleep(Duration::from_millis(500)).await;
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        tasks.end();
+        tasks.keep("too_late", crashing());
+        nessa_timer::clock::sleep(Duration::from_secs(300)).await;
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert_eq!(tasks.running(), 0);
+    }
+
+    #[tokio::test]
+    async fn spec_keptjob_003_a_kept_job_that_ends_by_itself_stays_ended() {
+        let tasks = TermTasks::new();
+        let runs = Arc::new(AtomicUsize::new(0));
+        tasks.keep(
+            "ending",
+            each_run(runs.clone(), |runs| async move {
+                runs.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
+        while tasks.running() > 0 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
     }
 }
