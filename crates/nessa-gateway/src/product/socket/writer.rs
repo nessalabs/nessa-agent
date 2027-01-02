@@ -25,6 +25,7 @@ use crate::conversation::application::RecordReadLease;
 use crate::product::event_sequence::EventSequence;
 use crate::product::following::{Deliveries, FollowFrame};
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
+use crate::product::provider_board::Ready;
 use crate::product::refusals::nothing_done;
 use crate::product::state::note_limit;
 use crate::timer::clock;
@@ -68,7 +69,7 @@ pub(super) struct QueuedResponse {
 }
 
 pub(super) enum WireResponse {
-    Board(Box<crate::product::provider_board::Ticket>),
+    Board(Box<Ready>),
     Ordinary(Box<OutgoingMessage>),
     Record {
         text: String,
@@ -378,8 +379,8 @@ pub(super) async fn send_queued<S: Sink<Message> + Unpin>(
     message: WireResponse,
 ) -> Result<(), ()> {
     match message {
-        WireResponse::Board(ticket) => {
-            let (message, _guards) = ticket.deliver().await;
+        WireResponse::Board(ready) => {
+            let (message, _guards) = ready.admitted(write_timeout).await;
             send(write_timeout, socket, message).await
         }
         WireResponse::Ordinary(message) => send(write_timeout, socket, *message).await,
