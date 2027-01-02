@@ -53,7 +53,7 @@ impl Library for NobodysMac {
         Err(NONE)
     }
 
-    fn chats(&self, _: bool, _: usize) -> Result<(Vec<Chat>, bool), Refused> {
+    fn chats(&self, _: Option<&str>, _: bool, _: usize) -> Result<(Vec<Chat>, bool), Refused> {
         Err(NONE)
     }
 
@@ -71,7 +71,7 @@ mod tests {
         let library = NobodysMac;
         assert_eq!(library.missing(), Ok(Some(Missing::Mac)));
         assert_eq!(library.people("mia", 5), Err(NONE));
-        assert_eq!(library.chats(false, 5), Err(NONE));
+        assert_eq!(library.chats(None, false, 5), Err(NONE));
         assert_eq!(library.messages(&Which::default()), Err(NONE));
     }
 }

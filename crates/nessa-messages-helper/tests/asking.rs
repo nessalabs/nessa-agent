@@ -48,7 +48,10 @@ fn spec_messages_015_the_app_answers_as_reading_in_the_server_does() {
     assert!(matches!(app.missing(), Ok(Some(_))));
     assert_eq!(app.missing(), itself.missing());
     assert_eq!(app.people("mia", 5), itself.people("mia", 5));
-    assert_eq!(app.chats(true, 5), itself.chats(true, 5));
+    assert_eq!(
+        app.chats(Some("mia"), true, 5),
+        itself.chats(Some("mia"), true, 5)
+    );
     let which = Which {
         most: 5,
         ..Which::default()
