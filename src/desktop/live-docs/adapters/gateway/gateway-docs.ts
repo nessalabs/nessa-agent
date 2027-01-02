@@ -89,12 +89,19 @@ export function gatewayDocs({
     presence: async (liveId, at) => {
       await cloud.setDocPresence({ liveId, data: toBase64(at ?? new Uint8Array()) })
     },
-    saveVersion: async (liveId) => (await cloud.saveDocVersion({ liveId })).version,
+    saveVersion: (liveId) => saveDocVersion(cloud, liveId),
     leave: async (liveId) => {
       await cloud.leaveDoc({ liveId })
     },
     follow: (listener) => docs.follow(listener),
   }
+}
+
+export async function saveDocVersion(
+  cloud: Pick<DocClient["cloud"], "saveDocVersion">,
+  liveId: string,
+): Promise<number> {
+  return (await cloud.saveDocVersion({ liveId })).version
 }
 
 export function docsConnection(client: DocClient): DocsConnection {

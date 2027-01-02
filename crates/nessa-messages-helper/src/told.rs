@@ -10,11 +10,23 @@ use super::MOST_ASKED;
 #[derive(Debug, Deserialize, Serialize)]
 pub enum Ask {
     Missing,
-    People { words: String, most: usize },
-    Behind { address: String },
-    Chats { unread: bool, most: usize },
+    People {
+        words: String,
+        most: usize,
+    },
+    Behind {
+        address: String,
+    },
+    Chats {
+        words: Option<String>,
+        unread: bool,
+        most: usize,
+    },
     Messages(Which),
-    Send { to: String, text: String },
+    Send {
+        to: String,
+        text: String,
+    },
 }
 
 #[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -38,7 +50,11 @@ pub fn answer(
         Ask::Missing => Answer::Missing(library.missing()),
         Ask::People { words, most } => Answer::People(library.people(&words, most)),
         Ask::Behind { address } => Answer::Behind(library.behind(&address)),
-        Ask::Chats { unread, most } => Answer::Chats(library.chats(unread, most)),
+        Ask::Chats {
+            words,
+            unread,
+            most,
+        } => Answer::Chats(library.chats(words.as_deref(), unread, most)),
         Ask::Messages(which) => Answer::Messages(library.messages(&which)),
         Ask::Send { to, text } => Answer::Sent(sender.send(&to, &text)),
     };
@@ -125,7 +141,13 @@ mod tests {
             })
         }
 
-        fn chats(&self, _: bool, _: usize) -> Result<(Vec<Chat>, bool), Refused> {
+        fn chats(
+            &self,
+            words: Option<&str>,
+            unread: bool,
+            most: usize,
+        ) -> Result<(Vec<Chat>, bool), Refused> {
+            assert_eq!((words, unread, most), (Some("mia"), true, 3));
             Err(Refused::NotReady(Missing::Messages))
         }
 
@@ -170,8 +192,12 @@ mod tests {
             text: "On my way 🚲".to_owned(),
         });
         assert_eq!(sent, Answer::Sent(Outcome::NotSent(NotSent::NotAllowed)));
-        let chats = told(&Ask::Chats { unread: true, most });
-        assert_eq!(chats, Answer::Chats(Pretend.chats(true, 3)));
+        let chats = told(&Ask::Chats {
+            words: Some("mia".to_owned()),
+            unread: true,
+            most,
+        });
+        assert_eq!(chats, Answer::Chats(Pretend.chats(Some("mia"), true, 3)));
         let messages = told(&Ask::Messages(asked()));
         assert_eq!(messages, Answer::Messages(Pretend.messages(&asked())));
     }

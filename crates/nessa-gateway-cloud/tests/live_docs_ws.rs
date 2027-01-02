@@ -938,3 +938,257 @@ async fn cross_pod_enforces_earlier_proof_expiry_pre_upgrade_and_mid_session() {
     server_a.abort();
     server_b.abort();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sql_ticket_redemptions_sqlite_enforces_single_use_and_prunes_expired() {
+    use nessa_data::{Epoch, SqlStore};
+    use nessa_gateway_cloud::live_docs::{
+        SqlTicketRedemptions, TicketRedemptions, TICKET_REDEMPTIONS_SCHEMA,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let db_dir = dir.path().join("db");
+    std::fs::create_dir(&db_dir).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&db_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let path = db_dir.join("tickets.sqlite3");
+    let store = SqlStore::sqlite(&path, TICKET_REDEMPTIONS_SCHEMA, Epoch::new(1).unwrap()).unwrap();
+    let redemptions = Arc::new(SqlTicketRedemptions::new(store));
+    let secret = b"shared-sqlite-ticket-secret-32b!";
+    let pod_a = BinaryDocTickets::with_secret(secret, redemptions.clone());
+    let pod_b = BinaryDocTickets::with_secret(secret, redemptions.clone());
+
+    let ticket = pod_a.mint(owner("alice")).unwrap();
+    let (redeemed_owner, _) = pod_b.take(&ticket).await.expect("pod B should redeem");
+    assert_eq!(redeemed_owner.principal.as_str(), "alice");
+    assert!(
+        pod_a.take(&ticket).await.is_none(),
+        "pod A replay must be rejected"
+    );
+    assert!(
+        pod_b.take(&ticket).await.is_none(),
+        "pod B replay must be rejected"
+    );
+
+    let expired_nonce = Uuid::new_v4();
+    assert!(!redemptions.consume(expired_nonce, 1_000, 1_000).await);
+    let active_nonce = Uuid::new_v4();
+    let base_exp = 1_000_000u64;
+    assert!(
+        redemptions
+            .consume(active_nonce, base_exp, base_exp - 10_000)
+            .await
+    );
+    assert!(
+        !redemptions
+            .consume(active_nonce, base_exp, base_exp - 5_000)
+            .await
+    );
+
+    for _ in 0..64 {
+        let _ = redemptions
+            .consume(Uuid::new_v4(), base_exp + 120_000, base_exp + 60_000)
+            .await;
+    }
+    assert!(
+        !redemptions
+            .consume(active_nonce, base_exp, base_exp - 1)
+            .await,
+        "nonce within prune grace window must still reject clock-skewed replay"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sql_ticket_redemptions_postgres_prevents_cross_pod_replay() {
+    use nessa_data::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
+    use nessa_gateway_cloud::live_docs::{SqlTicketRedemptions, TICKET_REDEMPTIONS_SCHEMA};
+
+    let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {
+        eprintln!("NESSA_POSTGRES_URL is not set; Postgres ticket redemptions contract skipped");
+        return;
+    };
+    let namespace = format!("live_doc_tickets_{}", Uuid::new_v4().simple());
+    let (store_a, store_b) = tokio::task::spawn_blocking(move || {
+        let db = BlockingDatabase::open(&url, PoolOptions::default()).unwrap();
+        let target = PostgresTarget {
+            database: db,
+            schema: namespace,
+        };
+        let a =
+            SqlStore::postgres(&target, TICKET_REDEMPTIONS_SCHEMA, Epoch::new(1).unwrap()).unwrap();
+        let b =
+            SqlStore::postgres(&target, TICKET_REDEMPTIONS_SCHEMA, Epoch::new(1).unwrap()).unwrap();
+        (a, b)
+    })
+    .await
+    .unwrap();
+
+    let secret = b"shared-postgres-ticket-secret32!";
+    let pod_a = Arc::new(BinaryDocTickets::with_secret(
+        secret,
+        Arc::new(SqlTicketRedemptions::new(store_a)),
+    ));
+    let pod_b = Arc::new(BinaryDocTickets::with_secret(
+        secret,
+        Arc::new(SqlTicketRedemptions::new(store_b)),
+    ));
+
+    let ticket = pod_a.mint(owner("alice")).unwrap();
+    let (redeemed_owner, _) = pod_b
+        .take(&ticket)
+        .await
+        .expect("pod B must redeem ticket minted by pod A");
+    assert_eq!(redeemed_owner.principal.as_str(), "alice");
+    assert!(
+        pod_a.take(&ticket).await.is_none(),
+        "pod A must reject replay of ticket already redeemed by pod B"
+    );
+
+    let raced_ticket = pod_a.mint(owner("bob")).unwrap();
+    let mut handles = Vec::new();
+    for idx in 0..8 {
+        let pod = if idx % 2 == 0 {
+            pod_a.clone()
+        } else {
+            pod_b.clone()
+        };
+        let raced = raced_ticket.clone();
+        handles.push(tokio::spawn(
+            async move { pod.take(&raced).await.is_some() },
+        ));
+    }
+    let mut winners = 0usize;
+    for handle in handles {
+        if handle.await.unwrap() {
+            winners += 1;
+        }
+    }
+    assert_eq!(winners, 1, "exactly one pod may redeem a ticket under race");
+}
+
+#[tokio::test]
+async fn ticket_endpoint_handles_cors_preflight_and_headers_for_allowed_and_refused_origins() {
+    use axum::body::Body;
+    use axum::http::{header, Method, Request};
+    use tower::ServiceExt;
+
+    let (docs, _, _) = setup_docs("hello");
+    let hub = DocHub::new(docs, None);
+    let tickets = Arc::new(BinaryDocTickets::new());
+    let auth = BinaryWsAuth {
+        verifier: Arc::new(TestVerifier {
+            credential_id: CredentialId::new("cred-1").unwrap(),
+            expires_at: None,
+        }),
+        access: Arc::new(TestAccess {
+            snapshot: Mutex::new(sample_snapshot(None)),
+        }),
+        policy: Arc::new(TestPolicy {
+            allow_read: AtomicBool::new(true),
+            allow_change: AtomicBool::new(true),
+        }),
+        clock: Arc::new(TestClock(AtomicU64::new(100))),
+        audience: AudienceId::new("gateway").unwrap(),
+        gateway: gateway_resource(),
+        library: Arc::new(TestLibrary(AtomicBool::new(true))),
+        revisions: None,
+        closing: None,
+        recheck_interval: Duration::from_secs(5),
+    };
+    let app = binary_ws_router(
+        hub,
+        tickets,
+        Some(auth),
+        ServedOrigin::Loopback,
+        Duration::from_secs(5),
+    );
+
+    let allowed_origin = "http://localhost:1420";
+    let preflight = Request::builder()
+        .method(Method::OPTIONS)
+        .uri(LIVE_DOCS_TICKET_PATH)
+        .header(header::ORIGIN, allowed_origin)
+        .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+        .header(header::ACCESS_CONTROL_REQUEST_HEADERS, "authorization")
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(preflight).await.unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        res.headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .and_then(|v| v.to_str().ok()),
+        Some(allowed_origin)
+    );
+    assert_eq!(
+        res.headers()
+            .get(header::ACCESS_CONTROL_ALLOW_CREDENTIALS)
+            .and_then(|v| v.to_str().ok()),
+        Some("true")
+    );
+    assert_eq!(
+        res.headers()
+            .get(header::ACCESS_CONTROL_ALLOW_METHODS)
+            .and_then(|v| v.to_str().ok()),
+        Some("POST, OPTIONS")
+    );
+    assert_eq!(
+        res.headers()
+            .get(header::ACCESS_CONTROL_ALLOW_HEADERS)
+            .and_then(|v| v.to_str().ok()),
+        Some("authorization, content-type")
+    );
+    assert_eq!(
+        res.headers()
+            .get(header::VARY)
+            .and_then(|v| v.to_str().ok()),
+        Some("origin")
+    );
+
+    let post_req = Request::builder()
+        .method(Method::POST)
+        .uri(LIVE_DOCS_TICKET_PATH)
+        .header(header::ORIGIN, allowed_origin)
+        .header(header::AUTHORIZATION, "Bearer valid-token")
+        .body(Body::empty())
+        .unwrap();
+    let post_res = app.clone().oneshot(post_req).await.unwrap();
+    assert_eq!(post_res.status(), StatusCode::OK);
+    assert_eq!(
+        post_res
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .and_then(|v| v.to_str().ok()),
+        Some(allowed_origin)
+    );
+    assert_eq!(
+        post_res
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_CREDENTIALS)
+            .and_then(|v| v.to_str().ok()),
+        Some("true")
+    );
+    assert_eq!(
+        post_res
+            .headers()
+            .get(header::VARY)
+            .and_then(|v| v.to_str().ok()),
+        Some("origin")
+    );
+
+    let refused_preflight = Request::builder()
+        .method(Method::OPTIONS)
+        .uri(LIVE_DOCS_TICKET_PATH)
+        .header(header::ORIGIN, "https://evil.example")
+        .body(Body::empty())
+        .unwrap();
+    let refused_res = app.oneshot(refused_preflight).await.unwrap();
+    assert_eq!(refused_res.status(), StatusCode::FORBIDDEN);
+    assert!(refused_res
+        .headers()
+        .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+        .is_none());
+}

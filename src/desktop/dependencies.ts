@@ -20,6 +20,7 @@ import {
   gatewayStandings,
   loadedLiveDocs,
   notSavedNote,
+  type BinaryWsEndpoint,
   type DocClient,
 } from "./live-docs"
 import { gatewayCloudDevices } from "./cloud/adapters/gateway/cloud-devices"
@@ -398,6 +399,7 @@ export function createDesktopDependencies(
     activeWorkspaceStore?: ActiveWorkspaceStore
     connectRemote?: RemoteClientConnector
     sshHostOps?: Pick<SshHostsPorts, "forwards" | "run" | "open">
+    binaryWs?: (gatewayId: string) => Promise<BinaryWsEndpoint | undefined>
     mockAgents?: boolean
   } = {},
 ): DesktopDependencies {
@@ -826,9 +828,31 @@ export function createDesktopDependencies(
       })
     : undefined
   const liveDocs = source
-    ? loadedLiveDocs(async () =>
-        (await liveDocsCode.request()).windowLiveDocs({
+    ? loadedLiveDocs(async () => {
+        const mod = await liveDocsCode.request()
+        return mod.windowLiveDocs({
           client: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
+          binaryWs:
+            options.binaryWs ??
+            (async (gatewayId) => {
+              if (!mod.isBinaryWsEnabled(page)) return undefined
+              const known = gatewayRegistry
+                ?.list()
+                .find((each) => each.gatewayId === gatewayId)
+              const isLocal = known?.isLocal ?? gatewayId === LOCAL_GATEWAY_ID
+              const sessionUrl = ((await clientOf(gatewayId)) as WindowGatewayClient)
+                .sessionUrl
+              const rawUrl = (isLocal ? options.ownGatewayUrl : known?.url) ?? sessionUrl
+              const bearerToken = await mod.resolveBinaryWsToken({
+                isLocal,
+                gatewayId,
+                sessionUrl,
+                wsUrl: mod.binaryWsUrlOf(rawUrl),
+                bridged: options.bridged,
+                registryToken: (id) => gatewayRegistry?.bearerToken?.(id),
+              })
+              return mod.mintBinaryWsEndpoint({ rawUrl, bearerToken, after })
+            }),
           gateways: docGateways,
           after,
           now,
@@ -837,8 +861,8 @@ export function createDesktopDependencies(
             new Promise<void>((seen) =>
               toasts.raise({ ...notSavedNote("", lost), seen }),
             ),
-        }),
-      )
+        })
+      })
     : samples?.liveDocs
   const installedApps = source
     ? lazyAsyncGateway<InstalledAppsGateway>(() =>

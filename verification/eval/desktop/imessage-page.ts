@@ -9,6 +9,7 @@ import { madeUpMac } from "./text-messages.ts"
 const APP = "imessage"
 const MIA = { first: "Mia", last: "Chen", number: "+16045550142" }
 const SAM = "+17785550117"
+const LONG_AGO = "+14165550199"
 const LOVED = 2000
 const TAKEN_BACK = 3000
 const ago = (minutes: number) => new Date(Date.UTC(2026, 11, 30, 17) - minutes * 60_000)
@@ -23,7 +24,15 @@ export async function imessagePageActs(
   engine: "chromium" | "webkit",
   { world, people, abort }: CheckContext,
 ): Promise<void> {
+  const others = Array.from({ length: 110 }, (_, at) => ({
+    id: `other-${at}`,
+    text: "Hello",
+    at: ago(1000 + at),
+    number: `+1250555${String(1000 + at)}`,
+  }))
   const mac = madeUpMac(MIA, [
+    { id: "o1", text: "Happy new year", at: ago(900_000), number: LONG_AGO },
+    ...others,
     { id: "s1", text: "The parcel is here", at: ago(300), number: SAM, unread: true },
     { id: "m1", text: "Dinner on Friday?", at: ago(200) },
     { id: "m2", text: "Yes, at seven", at: ago(20), fromMe: true },
@@ -91,11 +100,32 @@ export async function imessagePageActs(
     assert.match(await row(SAM).innerText(), /The parcel is here/)
 
     const search = app.getByRole("searchbox", { name: "Search conversations" })
-    await search.fill("0117")
+    const look = () =>
+      search.evaluate((field) => {
+        const box = field.parentElement
+        return {
+          focused: document.activeElement === field && document.hasFocus(),
+          ring: box ? getComputedStyle(box).boxShadow : "none",
+        }
+      })
+    assert.deepEqual(await look(), { focused: false, ring: "none" })
+    await search.click()
+    const active = await look()
+    assert.ok(active.focused && active.ring !== "none", "the search box shows the click")
+    await search.pressSequentially("0117")
     await row(MIA.number).waitFor({ state: "detached" })
     assert.equal(await row(SAM).count(), 1)
     await search.fill("")
     await row(MIA.number).waitFor()
+    assert.equal(await row(LONG_AGO).count(), 0, "the list ends before the oldest talk")
+    await search.fill("416 555")
+    await row(LONG_AGO).click()
+    await app.locator('[data-message="o1"]').waitFor()
+    assert.equal(await app.locator(".talk h1").innerText(), LONG_AGO)
+    await row(LONG_AGO).waitFor()
+    await search.fill("")
+    await row(MIA.number).click()
+    await mine.waitFor()
 
     mac.say({ id: "m4", text: "", at: ago(5), reacts: { type: TAKEN_BACK, to: "m2" } })
     mac.say({ id: "m5", text: "See you there", at: ago(4) })

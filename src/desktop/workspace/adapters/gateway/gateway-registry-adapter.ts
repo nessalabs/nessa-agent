@@ -248,6 +248,7 @@ export interface DesktopGatewayRegistry extends GatewayRegistryPort {
   ): () => void
   onTopologyChange(listener: () => void): () => void
   localIdentity(): Promise<string | undefined>
+  bearerToken?(gatewayId: string): string | undefined
 }
 
 export function createGatewayRegistry(
@@ -1177,6 +1178,12 @@ export function createGatewayRegistry(
       return () => {
         topologyListeners.delete(listener)
       }
+    },
+
+    bearerToken(gatewayId: string) {
+      const stored = credentialOf(gatewayId)
+      if (!stored) return undefined
+      return hostedTokensOf(stored)?.token ?? stored
     },
   }
 

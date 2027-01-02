@@ -1,0 +1,69 @@
+name: Multi-cell S3 and Postgres
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  multi-cell-s3:
+    name: Floci S3, Postgres 16, and live-docs edge shard ring
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+      floci:
+        image: hectorvent/floci:latest
+        ports:
+          - 4566:4566
+    env:
+      NESSA_FLOCI_ENDPOINT: http://127.0.0.1:4566
+      NESSA_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: local-auth
+          save-if: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Wait for Floci S3 endpoint
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 30); do
+            if curl -s -o /dev/null http://127.0.0.1:4566/; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Floci endpoint did not become reachable on 127.0.0.1:4566" >&2
+          exit 1
+      - name: Run nessa-artifacts-s3 against Floci S3 and Postgres 16
+        run: cargo test -p nessa-artifacts-s3
+      - name: Run cross-pod ticket redemption contract on Postgres 16
+        if: ${{ !cancelled() }}
+        run: cargo test -p nessa-gateway-cloud --test live_docs_ws sql_ticket_redemptions
+      - name: Run Cloudflare live-docs edge shard ring tests
+        if: ${{ !cancelled() }}
+        run: node --test deploy/cloudflare/live-docs-edge/src/shard-ring.test.mjs
