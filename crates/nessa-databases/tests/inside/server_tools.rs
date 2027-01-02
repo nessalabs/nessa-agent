@@ -32,8 +32,11 @@ fn spec_serverdata_001_in_a_container() {
 async fn carries() -> Result<(), crate::Refusal> {
     let folder = tempfile::tempdir().unwrap();
     let docker = folder.path().join("docker");
-    fs::write(&docker, DOCKER).unwrap();
-    fs::set_permissions(&docker, fs::Permissions::from_mode(0o700)).unwrap();
+    let text = folder.path().join("docker.text");
+    fs::write(&text, DOCKER).unwrap();
+    fs::set_permissions(&text, fs::Permissions::from_mode(0o700)).unwrap();
+    let copies = Run::new("/bin/cp").args([&text, &docker]);
+    assert!(ProgramsHere.said(copies).await.is_some());
     let address = Address::read("postgres://me:secret@localhost:5433/shop").unwrap();
     let tools = container(&ProgramsHere, &address, &docker).await.unwrap();
     assert!(matches!(&tools, Tools::Container { id, .. } if id == "a1b2"));
