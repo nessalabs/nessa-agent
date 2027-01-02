@@ -18,6 +18,11 @@ use serde_json::Value;
 const PROFILE: &str = "browser";
 const MAX_SCRIPT_BYTES: usize = 256 * 1024;
 
+enum Stopped {
+    Late,
+    Refused(&'static str),
+}
+
 #[derive(Clone)]
 pub(super) struct TabFacts {
     pub live: bool,
@@ -649,8 +654,16 @@ impl AgentDesk {
         if fact.private || self.noted_private(ask.tab) {
             return Decision::Line(refused_read(&ask.id, &ask.request, "incognito"));
         }
-        if let Some(line) = self.gate(&ask, arrival, fact.live) {
-            return Decision::Line(line);
+        if let Err(stopped) = self.gate(&ask, arrival, fact.live) {
+            return Decision::Line(match stopped {
+                Stopped::Late => read_line(
+                    &ask.id,
+                    &WireRead::Unconfirmed {
+                        request: ask.request,
+                    },
+                ),
+                Stopped::Refused(code) => refused_read(&ask.id, &ask.request, code),
+            });
         }
         let Some(site) = fact.site else {
             return Decision::Line(refused_read(&ask.id, &ask.request, "site_changed"));
@@ -704,8 +717,16 @@ impl AgentDesk {
         if fact.private || self.noted_private(ask.tab) {
             return Decision::Line(shot_refused(&ask, "incognito"));
         }
-        if let Some(line) = self.gate(&ask, arrival, fact.live) {
-            return Decision::Line(shot_refused(&ask, line_code(&line)));
+        if let Err(stopped) = self.gate(&ask, arrival, fact.live) {
+            return Decision::Line(match stopped {
+                Stopped::Late => screenshot_line(
+                    &ask.id,
+                    &ShotWire::Unconfirmed {
+                        request: ask.request,
+                    },
+                ),
+                Stopped::Refused(code) => shot_refused(&ask, code),
+            });
         }
         let Some(site) = fact.site.filter(|site| site.same_origin(&ask.site)) else {
             return Decision::Line(shot_refused(&ask, "site_changed"));
@@ -728,10 +749,10 @@ impl AgentDesk {
         Decision::Shoot { key, ticket }
     }
 
-    fn gate(&self, ask: &HostAsk, arrival: Arrival, live: bool) -> Option<String> {
+    fn gate(&self, ask: &HostAsk, arrival: Arrival, live: bool) -> Result<(), Stopped> {
         let (access, revision) = self.access();
         if access == nessa_browser_contracts::AgentAccessMode::Off {
-            return Some(refused_read(&ask.id, &ask.request, "browser_off"));
+            return Err(Stopped::Refused("browser_off"));
         }
         let timed = TimedCall::new(
             ask.request.clone(),
@@ -755,22 +776,15 @@ impl AgentDesk {
         let known = self.listed(ask.tab).then_some(view);
         match admission_tab(&timed, known.as_ref(), false) {
             nessa_browser_contracts::Admission::Proceed => {}
-            nessa_browser_contracts::Admission::Expired => {
-                return Some(read_line(
-                    &ask.id,
-                    &WireRead::Unconfirmed {
-                        request: ask.request.clone(),
-                    },
-                ));
-            }
+            nessa_browser_contracts::Admission::Expired => return Err(Stopped::Late),
             nessa_browser_contracts::Admission::Refuse(reason) => {
-                return Some(refused_read(&ask.id, &ask.request, refusal_name(reason)));
+                return Err(Stopped::Refused(refusal_name(reason)));
             }
         }
         if !self.permits(&ask.site) {
-            return Some(refused_read(&ask.id, &ask.request, "host_denied"));
+            return Err(Stopped::Refused("host_denied"));
         }
-        None
+        Ok(())
     }
 
     fn listed(&self, tab: TabId) -> bool {
@@ -938,27 +952,6 @@ fn shot_refused(ask: &HostAsk, code: &str) -> String {
             code: code.to_owned(),
         },
     )
-}
-
-fn line_code(line: &str) -> &'static str {
-    let value: Value = serde_json::from_str(line).unwrap_or(Value::Null);
-    match value.get("reason").and_then(Value::as_str) {
-        Some("browser_off") => "browser_off",
-        Some("host_denied") => "host_denied",
-        Some("document_mismatch") => "document_mismatch",
-        Some("tab_not_live") => "tab_not_live",
-        Some("revision_not_applied") => "revision_not_applied",
-        Some("unknown_tab") => "unknown_tab",
-        Some("site_changed") => "site_changed",
-        Some("incognito") => "incognito",
-        _ => {
-            if value.get("outcome").and_then(Value::as_str) == Some("unconfirmed") {
-                "unconfirmed"
-            } else {
-                "browser_refused"
-            }
-        }
-    }
 }
 
 fn read_from_outcome(
@@ -1966,11 +1959,13 @@ mod tests {
             assert!(line.contains(r#""outcome":"unconfirmed""#), "{line}");
             assert!(line.contains(r#""ran":false"#), "{line}");
         }
-        let Decision::Line(line) = desk.handle(&read_ask(None, "read-late"), late, live_wiki)
-        else {
-            panic!("a late read reads nothing");
-        };
-        assert!(line.contains("unconfirmed"), "{line}");
+        let read = read_ask(None, "read-late");
+        for request in [read.clone(), read.replace(r#""read""#, r#""screenshot""#)] {
+            let Decision::Line(line) = desk.handle(&request, late, live_wiki) else {
+                panic!("a late read reads nothing: {request}");
+            };
+            assert!(line.contains(r#""outcome":"unconfirmed""#), "{line}");
+        }
     }
 
     #[test]
