@@ -4,7 +4,7 @@ title: Step through what needs you and answer it
 kind: statechart
 status: implemented
 parent: desktop-workspace
-sourceRevision: "46490ba619988081c14448a335ccf1e9fee986de"
+sourceRevision: "6f6f36759a14747a6c21bab6d13baf2476a234b3"
 summary: The Needs you viewer steps through the decisions waiting on the person,
   one in front at a time; an answer is the person's own message in the asking
   chat, at most one goes to a chat at once, an answered ask is never offered
