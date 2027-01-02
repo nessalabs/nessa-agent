@@ -1,7 +1,9 @@
 mod credentials;
+mod relay_events;
 mod sqlite;
 mod transport;
 pub use credentials::ConnectedGithubCredentials;
+pub use relay_events::RelayEvents;
 pub use sqlite::SqliteRelayStore;
 pub use transport::{relay_configuration, HttpRelaySource, RelayConfiguration};
 

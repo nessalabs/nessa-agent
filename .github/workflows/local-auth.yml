@@ -1264,7 +1264,10 @@ jobs:
       fail-fast: false
       matrix:
         part: [1, 2]
-    runs-on: macos-latest
+    # Half 2 of a run on main can use our own Mac: the repository variable
+    # MAC_RUNNER holds its label, and without it every half runs on GitHub's.
+    # Pull requests never ask for it. docs/guides/own-mac-runner.md.
+    runs-on: ${{ github.ref == 'refs/heads/main' && matrix.part == 2 && vars.MAC_RUNNER || 'macos-latest' }}
     # The step bounds below, 75 and 60, and a few minutes of setup.
     timeout-minutes: 145
     steps:

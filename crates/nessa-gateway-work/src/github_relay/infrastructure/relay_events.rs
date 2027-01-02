@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use crate::github::{LiveChoice, LiveEvents, LiveNow, LiveUnread, NotChosen};
+use crate::github_relay::application::LiveEvents as Relay;
+use crate::github_relay::domain::Failure;
 use async_trait::async_trait;
-use nessa_gateway_work::github::{LiveChoice, LiveEvents, LiveNow, LiveUnread, NotChosen};
-use nessa_gateway_work::github_relay::application::LiveEvents as Relay;
-use nessa_gateway_work::github_relay::domain::Failure;
 
-pub(super) struct RelayEvents(pub(super) Arc<Relay>);
+pub struct RelayEvents(pub Arc<Relay>);
 
 #[async_trait]
 impl LiveEvents for RelayEvents {
@@ -57,5 +57,5 @@ fn not_chosen(failure: Failure) -> NotChosen {
 }
 
 #[cfg(test)]
-#[path = "../../tests/composition/github_live.rs"]
+#[path = "../../../tests/github_relay/relay_events.rs"]
 mod tests;

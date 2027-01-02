@@ -1,8 +1,7 @@
 use std::{path::Path, sync::Arc};
 
-use super::github_live::RelayEvents;
 use super::local_auth::{conversation_root, SystemClock};
-use crate::github_relay::application::LiveEvents as Relay;
+use crate::github_relay::{application::LiveEvents as Relay, infrastructure::RelayEvents};
 use crate::timer::TokioTimer;
 use nessa_gateway_work::github::{DurableGithubAudit, Github, GithubTokenVault, LiveEvents};
 use nessa_github_access::GithubConnections;

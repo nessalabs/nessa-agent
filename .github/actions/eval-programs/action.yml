@@ -14,12 +14,24 @@ inputs:
 runs:
   using: composite
   steps:
+    - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+    # The cache is here and not in eval-world behind an input. rust-cache reads
+    # save-if again when the job ends, and a save-if that used an action's input
+    # was true at the start and saved nothing at the end (run 53257963811).
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      if: inputs.rust-cache != 'cold'
+      with:
+        shared-key: eval-programs
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+        # A cancelled job would otherwise save whatever it had built, and a
+        # cache is never replaced under the same key. That left every eval job
+        # restoring an empty 2 KB cache and compiling cold (run 53141555948).
+        cache-on-failure: false
     - uses: ./.github/actions/eval-world
       with:
-        rust-cache: ${{ inputs.rust-cache }}
+        rust-cache: cold
         eval-binary: true
         browsers: none
-        save-cache: "true"
     - uses: ./.github/actions/eval-fixtures
     - name: Pack the programs
       shell: bash

@@ -4,7 +4,7 @@ import test from "node:test"
 import { fileURLToPath } from "node:url"
 
 const SAVES = {
-  ".github/actions/eval-world/action.yml": ["eval-programs"],
+  ".github/actions/eval-programs/action.yml": ["eval-programs"],
   ".github/workflows/local-auth.yml": [
     "windows-compile",
     "linux-desktop",
@@ -63,16 +63,17 @@ test("a job that saves no Rust cache reads one that another job saves", () => {
 })
 
 test("only a finished eval-programs build saves their cache", () => {
-  const world = read(".github/actions/eval-world/action.yml")
-  assert.match(world, /^ {8}cache-on-failure: false$/m)
-  assert.match(
-    world.slice(world.indexOf("  save-cache:"), world.indexOf("\nruns:")),
-    /^ {4}default: "false"$/m,
+  const programs = read(".github/actions/eval-programs/action.yml")
+  assert.match(programs, /^ {8}cache-on-failure: false$/m)
+  assert.ok(
+    programs.indexOf("Swatinem/rust-cache@") <
+      programs.indexOf("uses: ./.github/actions/eval-world"),
   )
-  assert.match(
-    read(".github/actions/eval-programs/action.yml"),
-    /^ {8}save-cache: "true"$/m,
-  )
-  for (const path of files.filter((file) => file.includes("/workflows/")))
-    assert.doesNotMatch(read(path), /^ *save-cache:/m)
+  assert.match(programs, /^ {8}rust-cache: cold$/m)
+})
+
+test("whether a cache is saved never depends on an action's input", () => {
+  for (const path of files)
+    for (const { text } of cacheSteps(path))
+      assert.doesNotMatch(text.match(/^ +save-if: .*$/m)[0], /inputs\./, path)
 })

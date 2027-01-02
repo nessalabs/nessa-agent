@@ -641,8 +641,10 @@ async fn spec_artstore_037_relative_position_comment_anchors_roundtrip() {
             "{}",
             world.kind
         );
+        let rewritten = VersionText::Text(b"goodbye".to_vec());
+        assert!(!outdated(&read.threads[0], 2, &rewritten), "{}", world.kind);
         assert!(
-            !outdated(&read.threads[0], 2, &VersionText::Unanchorable),
+            outdated(&read.threads[0], 2, &VersionText::Unanchorable),
             "{}",
             world.kind
         );

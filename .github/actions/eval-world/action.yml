@@ -28,13 +28,6 @@ inputs:
     description: The browsers to install, for a job that opens only one, or none.
     required: false
     default: chromium webkit
-  save-cache:
-    description: >-
-      true saves the shared Rust cache from main. Only eval-programs sets it,
-      because the first save under a key is kept until Cargo.lock changes and
-      it is the one job that builds everything.
-    required: false
-    default: "false"
 
 runs:
   using: composite
@@ -44,11 +37,7 @@ runs:
       if: inputs.rust-cache != 'cold'
       with:
         shared-key: eval-programs
-        save-if: ${{ github.ref == 'refs/heads/main' && inputs.save-cache == 'true' }}
-        # A cancelled job would otherwise save whatever it had built, and a
-        # cache is never replaced under the same key. That left every eval job
-        # restoring an empty 2 KB cache and compiling cold (run 53141555948).
-        cache-on-failure: false
+        save-if: false
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: 24
