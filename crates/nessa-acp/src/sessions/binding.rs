@@ -2,7 +2,7 @@ use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
 
 use super::super::{
     executions::{
-        event_queue::{EventQueueBudget, EventReceiver},
+        event_queue::EventQueueBudget,
         prompt_content::{
             encoded_image_bytes, fits_one_frame, read_images, ImageBlocks, IMAGE_READ_TIMEOUT,
         },
@@ -11,7 +11,11 @@ use super::super::{
     },
     profile::AcpProfile,
 };
-use super::{cleanup::ProcessCleanup, AcpConfig, StandInGrant};
+use super::{
+    cleanup::ProcessCleanup,
+    events::{EventStream, Events},
+    AcpConfig, StandInGrant,
+};
 use nessa_agent_domain::agent_execution::permissions::{
     PermissionAuthority, PermissionAuthorityError, PermissionId,
 };
@@ -92,7 +96,7 @@ pub(crate) async fn open<P: AcpProfile + Clone + Sync>(
     };
     let profile = profile.for_open(&config);
     let (operation_capabilities, _) = watch::channel(ProviderOperationCapabilities::default());
-    let factory = WorkerFactory {
+    let factory = Arc::new(WorkerFactory {
         event_budget: EventQueueBudget::with_clock(arrival_clock),
         operation_capabilities,
         permission_authority: PermissionAuthoritySource::default(),
@@ -108,13 +112,16 @@ pub(crate) async fn open<P: AcpProfile + Clone + Sync>(
         hold_remembered_allows: Arc::new(AtomicBool::new(false)),
         traces,
         _stand_in_grant: stand_in_grant,
-    };
+    });
     let cause = if factory.session_key.is_some() {
         NativeHooksLaunchCause::Open
     } else {
         NativeHooksLaunchCause::DirectOpen
     };
-    let (mut generation, initial_events) = factory.start(restore, cause)?;
+    let (mut generation, initial_events) = factory
+        .clone()
+        .start_off_the_workers(restore, cause)
+        .await?;
     let (ready, stop_selected) = generation.ready_during_open(&mut open_control).await;
     let session_id = match ready {
         Ok(id) => id,
@@ -200,6 +207,21 @@ struct WorkerFactory<P> {
     _stand_in_grant: Option<StandInGrant>,
 }
 impl<P: AcpProfile + Clone> WorkerFactory<P> {
+    async fn start_off_the_workers(
+        self: Arc<Self>,
+        restore: Option<ExecutionSessionId>,
+        cause: NativeHooksLaunchCause,
+    ) -> Result<(Generation, EventStream), ProviderOpenError> {
+        let span = tracing::Span::current();
+        let starting =
+            tokio::task::spawn_blocking(move || span.in_scope(|| self.start(restore, cause)));
+        starting.await.unwrap_or_else(|ended| {
+            if ended.is_panic() {
+                std::panic::resume_unwind(ended.into_panic());
+            }
+            Err(ProviderOpenError::no_resources(AgentError::Closed))
+        })
+    }
     fn start(
         &self,
         restore: Option<ExecutionSessionId>,
@@ -346,15 +368,15 @@ impl<P: AcpProfile + Clone> WorkerFactory<P> {
 }
 
 #[derive(Default, PartialEq, Eq)]
-enum FailureDelivery {
+pub(super) enum FailureDelivery {
     #[default]
     Unreported,
     Reported,
     Retired,
 }
 #[derive(Default)]
-struct GenerationObservations {
-    delivery: FailureDelivery,
+pub(super) struct GenerationObservations {
+    pub(super) delivery: FailureDelivery,
     operation_failure: Option<AgentError>,
 }
 
@@ -574,7 +596,7 @@ fn in_flight_image_bytes(config: &AcpConfig) -> usize {
 
 struct AcpSession<P> {
     id: ExecutionSessionId,
-    factory: WorkerFactory<P>,
+    factory: Arc<WorkerFactory<P>>,
     generation: Mutex<Generation>,
     control: ControlMutex<Control>,
     close_activity: watch::Sender<()>,
@@ -1438,70 +1460,6 @@ pub(crate) struct Completion {
     pub cleanup: CleanupReport,
     pub failure: Option<AgentError>,
     pub failure_cause: ObservationFailureCause,
-}
-
-struct EventStream {
-    receiver: EventReceiver,
-    completion: watch::Receiver<Option<Completion>>,
-    exhausted: bool,
-    observations: Arc<ControlMutex<GenerationObservations>>,
-}
-impl EventStream {
-    async fn next(&mut self) -> Result<Option<ExecutionEvent>, ObservationFailure> {
-        if self.exhausted {
-            return Ok(None);
-        }
-        if let Some(event) = self.receiver.recv().await {
-            return Ok(Some(event));
-        }
-        self.exhausted = true;
-        match self.completion.borrow().as_ref() {
-            Some(Completion {
-                failure: Some(error),
-                failure_cause,
-                ..
-            }) => {
-                let mut observations = self
-                    .observations
-                    .lock()
-                    .expect("generation observation lock");
-                if observations.delivery == FailureDelivery::Retired {
-                    Ok(None)
-                } else {
-                    observations.delivery = FailureDelivery::Reported;
-                    Err(ObservationFailure::new(error.clone(), *failure_cause))
-                }
-            }
-            Some(_) => Ok(None),
-            None => Err(ObservationFailure::new(
-                AgentError::CleanupUncertain,
-                ObservationFailureCause::ExecutionFailed,
-            )),
-        }
-    }
-}
-/// One public reader drains each process generation in order. A previously
-/// exhausted reader becomes usable again after execute restores the session.
-struct Events {
-    current: Option<EventStream>,
-    queued: mpsc::Receiver<EventStream>,
-}
-impl ExecutionEventStream for Events {
-    fn next(&mut self) -> ProviderObservationFuture<'_> {
-        Box::pin(async move {
-            loop {
-                if let Some(current) = &mut self.current {
-                    if let Some(event) = current.next().await? {
-                        return Ok(Some(event));
-                    }
-                }
-                match self.queued.try_recv() {
-                    Ok(next) => self.current = Some(next),
-                    Err(_) => return Ok(None),
-                }
-            }
-        })
-    }
 }
 
 #[cfg(test)]
