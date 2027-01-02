@@ -1,13 +1,13 @@
 import { expect, it } from "vitest"
 import { isOn, isShut, type Side } from "./fold"
 import {
-  aroundPhone,
   extentOf,
   foldSpace,
   isPartSeen,
   leafOf,
   parts,
   placeOnFold,
+  round,
   thick,
 } from "./fold-space"
 import { moved, inOrder, sized, spotOf, spotUnder, swung } from "./matrix"
@@ -62,24 +62,32 @@ it("[SIMVIEW-014|test|own-shape] shows a screen only from its front", () => {
 })
 
 it("[SIMVIEW-014|test|bends] keeps the whole phone in the middle of its box at every angle and while it turns", () => {
-  for (const roll of [0, 30, 45, 70, 90]) {
-    const over = roll % 90 === 0 ? 0 : aroundPhone / 2
+  const along = Array.from({ length: 7 }, (_, step) => (step / 12) * Math.PI)
+  const edge = [
+    { x: 0, y: leaf.high / 2 },
+    ...along.map((angle) => ({
+      x: 1 - round * (1 - Math.cos(angle)),
+      y: leaf.high / 2 - round * (1 - Math.sin(angle)),
+    })),
+  ]
+  for (const roll of [0, 15, 30, 45, 60, 75, 90])
     for (let degrees = 0; degrees <= 180; degrees += 4) {
       const { left, right } = spaceAt(degrees, roll)
       const corners = [-1, 1].flatMap((end) =>
-        [0, -thick].flatMap((z) => [
-          spotOf(right, 1, (end * leaf.high) / 2, z),
-          spotOf(left, -1, (end * leaf.high) / 2, z),
-        ]),
+        [0, -thick].flatMap((z) =>
+          edge.flatMap(({ x, y }) => [
+            spotOf(right, x, end * y, z),
+            spotOf(left, -x, end * y, z),
+          ]),
+        ),
       )
       const most = Math.max(...corners.map(({ x, y }) => Math.hypot(x, y)))
       expect(most).toBeLessThan(Math.hypot(box.width, box.height) / 2)
       for (const { x, y } of corners) {
-        expect(Math.abs(x)).toBeLessThanOrEqual(box.width / 2 + over + 0.01)
-        expect(Math.abs(y)).toBeLessThanOrEqual(box.height / 2 + over + 0.01)
+        expect(Math.abs(x)).toBeLessThanOrEqual(box.width / 2 + 0.01)
+        expect(Math.abs(y)).toBeLessThanOrEqual(box.height / 2 + 0.01)
       }
     }
-  }
 })
 
 it("[SIMVIEW-014|test|own-shape] is a little wider than one half when closed, for its hinge, and two halves when open", () => {

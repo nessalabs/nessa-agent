@@ -106,11 +106,13 @@ export interface Box {
   readonly height: number
 }
 
-export const aroundPhone = 72
-
-const turnedIn = ({ wide, tall }: Extent, roll: number): Extent => {
+const turnedIn = ({ wide, tall }: Extent, roll: number, corner: number): Extent => {
   const [along, across] = [Math.abs(Math.cos(roll)), Math.abs(Math.sin(roll))]
-  return { wide: wide * along + tall * across, tall: wide * across + tall * along }
+  const [flatWide, flatTall] = [wide - corner * 2, tall - corner * 2]
+  return {
+    wide: flatWide * along + flatTall * across + corner * 2,
+    tall: flatWide * across + flatTall * along + corner * 2,
+  }
 }
 
 const fitted = ({ width, height }: Box, { wide, tall }: Extent) =>
@@ -141,14 +143,14 @@ export function foldSpace({
   const { right, left, ...extent } = posed(degrees, leaf)
   const turn = (roll / 180) * Math.PI
   const lying = Math.sin(turn) ** 2
-  const turned = turnedIn(extent, turn)
+  const turned = turnedIn(extent, turn, round * Math.max(0, degrees / 90 - 1))
   const across =
     dots ??
     Math.min(
       fitted(box, extent) * (1 - lying) +
         fitted({ width: box.height, height: box.width }, extent) * lying,
-      (box.width + aroundPhone) / turned.wide,
-      (box.height + aroundPhone) / turned.tall,
+      box.width / turned.wide,
+      box.height / turned.tall,
     )
   const shown = inOrder(rolled(roll), sized(across, across, across))
   const { yaw, raise } = bentAt(degrees)

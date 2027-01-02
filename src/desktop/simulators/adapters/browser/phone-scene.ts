@@ -310,8 +310,9 @@ export function openPhoneScene(host: HTMLElement): PhoneScene | undefined {
     gl.uniform2f(shadow.of("stage"), width, height)
     gl.uniform1f(shadow.of("dots"), space.dots)
     const grownOf = (leafPlace: Matrix) => {
-      const [near, far] = [0, 1].map((x) => spotOf(leafPlace, x, 0, -thick / 2).x)
-      const wide = Math.abs((far ?? 0) - (near ?? 0)) / space.dots
+      const near = spotOf(leafPlace, 0, 0, -thick / 2)
+      const far = spotOf(leafPlace, 1, 0, -thick / 2)
+      const wide = Math.hypot(far.x - near.x, far.y - near.y) / space.dots
       return round * Math.min(1, wide)
     }
     const fromHinge = Math.min(1, Math.max(0, 2 - degrees / 45))
