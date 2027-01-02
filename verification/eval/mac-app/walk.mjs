@@ -1,22 +1,21 @@
 import { mkdirSync, readFileSync } from "node:fs"
-import { openMac, sleep, until } from "./mac.mjs"
+import { INSTALLED, KEYCHAIN_PASSWORD, openMac, sleep, until } from "./mac.mjs"
+import { judge } from "./judge.mjs"
 import { makeNextBuild } from "./next-build.mjs"
 import { firstShown, following, prompts, readTimeline, startMarks } from "./timeline.mjs"
 
-const PASSWORD = "maple-orbit-7391"
-const INSTALLED = "/Applications/Nessa.app"
-const [hands, directory, label, archive] = process.argv.slice(2)
+const PASSWORD = "739164"
+const [hands, directory, app] = process.argv.slice(2)
 mkdirSync(directory, { recursive: true })
 const mac = openMac(hands, directory)
 const facts = {}
 const note = (...said) =>
   console.log(
-    `[${label}]`,
     ...said.map((part) => (typeof part === "string" ? part : JSON.stringify(part))),
   )
 const show = (name) => {
   const at = mac.picture(name)
-  if (at) console.log(`IMAGE ${label}-${name} ${readFileSync(at).toString("base64")}`)
+  if (at) console.log(`IMAGE ${name} ${readFileSync(at).toString("base64")}`)
 }
 const events = () => readTimeline(mac.timeline())
 const named = (words, name) =>
@@ -60,10 +59,11 @@ const reconnecting = ({ role, text }) =>
 await step("first-start", async () => {
   mac.clear()
   mac.freshKeychain()
-  mac.install(archive)
+  mac.install(app)
   facts.first = await start()
   await sleep(5000)
   facts.first.prompts = prompts(events(), facts.first.at).length
+  note("first windows", events().filter(({ event }) => event === "shown"))
   show("first-start")
   await quit()
   mac.skipSetup()
@@ -79,9 +79,19 @@ await step("vault", async () => {
   mac.keys(`keystroke "${PASSWORD}"`)
   await sleep(500)
   mac.keys("key code 36")
-  const made = await until(() => !named(mac.words(pid), "Create vault"), 15_000)
+  const code = await until(
+    () => mac.words(pid).find(({ text }) => /^([A-Z0-9]{4}[- ]){6}[A-Z0-9]{4}$/.test(text))?.text,
+    15_000,
+  )
+  if (code === undefined) throw new Error("no recovery code was shown")
+  mac.press(pid, "AXButton", "saved it")
+  await sleep(1000)
+  mac.keys(`keystroke "${code}"`)
+  await sleep(500)
+  mac.keys("key code 36")
+  await until(() => !named(mac.words(pid), "Show it again"), 15_000)
   await until(() => mac.keychain().length > 0, 5000)
-  facts.vaultKey = made === true && mac.keychain().length > 0
+  facts.vaultKey = mac.keychain().length > 0
   show("vault-made")
   dump("vault", mac.words(pid))
   note("keychain", mac.keychain(), "prompts", prompts(events(), at))
@@ -98,24 +108,36 @@ await step("same-build", async () => {
 })
 
 await step("next-build", async () => {
-  mac.install(archive)
+  mac.install(app)
   makeNextBuild(INSTALLED)
   facts.next = await start()
   const met = new Map()
-  const end = Date.now() + 30_000
-  while (Date.now() < end) {
-    for (const prompt of prompts(events(), facts.next.at)) {
-      if (met.has(prompt.id)) continue
-      const agent = mac.pid("SecurityAgent")
-      const words = agent ? mac.words(agent) : []
-      met.set(prompt.id, words.map(({ text }) => text).join(" "))
-      note("prompt", prompt, met.get(prompt.id))
-      show(`prompt-${met.size}`)
-      if (agent) mac.press(agent, "AXButton", "Deny")
-      await sleep(700)
+  const answer = async (ms) => {
+    const end = Date.now() + ms
+    while (Date.now() < end) {
+      for (const prompt of prompts(events(), facts.next.at)) {
+        if (met.has(prompt.id)) continue
+        await sleep(500)
+        const agent = mac.pid("SecurityAgent")
+        const words = agent ? mac.words(agent) : []
+        met.set(prompt.id, words.map(({ text }) => text).join(" "))
+        show(`prompt-${met.size}`)
+        mac.keys(`keystroke "${KEYCHAIN_PASSWORD}"`)
+        if (agent && !mac.press(agent, "AXButton", "Always Allow")) mac.keys("key code 36")
+        await sleep(1000)
+      }
+      await sleep(300)
     }
-    await sleep(300)
   }
+  const [{ pid }] = mac.nessa()
+  await page(pid)
+  await answer(10_000)
+  show("next-build")
+  dump("next", mac.words(pid))
+  mac.keys(`keystroke "${PASSWORD}"`)
+  mac.keys("key code 36")
+  await answer(15_000)
+  show("next-build-unlocked")
   facts.next.prompts = met.size
   facts.next.asked = [...met.values()]
 })
@@ -154,7 +176,7 @@ await step("reconnect", async () => {
   show("reconnected")
 })
 
-await step("one-nessa", async () => {
+await step("one-nessa", () => {
   facts.running = {
     windows: mac.nessa().length,
     panels: mac.panels().length,
@@ -167,48 +189,61 @@ await step("one-nessa", async () => {
 })
 
 await step("panel", async () => {
+  mac.warmSystemSettings()
+  await sleep(8000)
+  mac.closeSystemSettings()
   const [{ pid }] = mac.panels()
-  const extra = mac.words(pid).find(({ role, text, x }) => role === "AXMenuBarItem" && text === "" && x > 300)
-  note("tray", extra)
-  const opened = Date.now()
-  mac.click(extra)
+  const icon = mac
+    .words(pid)
+    .find(({ role, text, x }) => role === "AXMenuBarItem" && text === "" && x > 300)
+  if (!icon) throw new Error("the panel has no icon in the menu bar")
+  mac.click(icon)
   await page(pid)
-  facts.panel = { readMs: Date.now() - opened }
   await sleep(1500)
   show("panel")
   dump("panel", mac.words(pid))
   const allow = named(mac.words(pid), "Allow Screen Recording")
   if (!allow) throw new Error("the panel does not offer Allow Screen Recording")
-  const settingsUp = (from) =>
-    until(() => events().some(({ at, event, owner }) => at >= from && event === "shown" && owner !== "Window Server"), 3000)
-  let pressed = Date.now()
-  mac.click(allow)
-  facts.panel.firstClick = (await settingsUp(pressed)) === true
-  if (!facts.panel.firstClick) {
-    show("first-click")
-    pressed = Date.now()
-    mac.click(allow)
+  const seen = (from) => {
+    const shown = events().filter(({ at, event }) => at >= from && event === "shown")
+    const settings = shown.find(({ owner, width }) => owner === "System Settings" && width > 300)
+    const card = shown.find(({ owner }) => /^Nessa/.test(owner))
+    return settings && card ? { settings, card } : undefined
   }
-  await sleep(9000)
+  let from
+  let both
+  let pressed = 0
+  while (both === undefined && pressed < 2) {
+    pressed += 1
+    from = Date.now()
+    mac.click(allow)
+    const pressedAt = from
+    both = await until(() => seen(pressedAt), 15_000)
+    if (both === undefined) show(`pressed-${pressed}`)
+  }
+  facts.card = { pressed }
+  if (both === undefined) throw new Error("no card came")
+  const { settings, card } = both
+  facts.card.settingsMs = settings.at - from
+  facts.card.afterSettingsMs = card.at - settings.at
+  facts.card.words = mac
+    .words(card.pid)
+    .filter(({ text }) => /^drag /i.test(text))
+    .map(({ text }) => text)
+  await sleep(1500)
   show("drag-card")
-  const shown = events().filter(
-    ({ at, event, owner }) => at >= pressed && event === "shown" && owner !== "Window Server",
-  )
-  note("after Allow", shown.map((event) => ({ ...event, after: event.at - pressed })))
-  for (const { pid: one } of [...mac.nessa(), ...mac.panels()])
-    dump(`card-${one}`, mac.words(one).filter(({ depth }) => depth < 12))
-  const settings = mac.pid("System Settings")
-  const from = Date.now()
-  note("moved", mac.sweep(settings, 120, 3000))
+  const swept = Date.now()
+  mac.sweep(settings.pid, 120, 3000)
   await sleep(600)
-  const all = events()
-  const leader = all.findLast(({ owner, width }) => owner === "System Settings" && width > 300)
-  for (const card of shown.filter(({ owner }) => /^Nessa/.test(owner)))
-    note("following", card, following(all, leader?.id, card.id, from, Date.now()))
-  note("moves", all.filter(({ at, event }) => at >= from && event === "moved").slice(0, 12))
-  show("end")
+  facts.card.follows = following(events(), settings.id, card.id, swept, Date.now())
+  show("drag-card-after")
 })
 
 await step("quit", quit)
 mac.close()
 note("FACTS", facts)
+const results = judge(facts)
+note("RESULTS", results)
+for (const [check, { result, note: why }] of Object.entries(results))
+  console.log(`${result.padEnd(8)} ${check}: ${why}`)
+process.exitCode = Object.values(results).some(({ result }) => result === "broken") ? 1 : 0

@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - run: cp -R verification/mac-app /tmp/ && git checkout -q ${{ matrix.commit }} && mkdir -p verification && cp -R /tmp/mac-app verification/
+      - run: cp -R verification/eval /tmp/eval && git checkout -q ${{ matrix.commit }} && rm -rf verification/eval && cp -R /tmp/eval verification/eval
       - id: kept
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -58,5 +58,7 @@ jobs:
         with:
           path: out/Nessa.app.tar.gz
           key: mac-app-try-${{ matrix.commit }}
-      - run: swiftc -O verification/mac-app/hands.swift -o hands
-      - run: node verification/mac-app/walk.mjs "$PWD/hands" "$PWD/seen" ${{ matrix.commit }} "$PWD/out/Nessa.app.tar.gz"
+      - run: |
+          tar -xzf out/Nessa.app.tar.gz -C "$RUNNER_TEMP"
+          swiftc -O verification/eval/mac-app/hands.swift -o "$RUNNER_TEMP/hands"
+          node verification/eval/mac-app/walk.mjs "$RUNNER_TEMP/hands" "$RUNNER_TEMP/seen" "$RUNNER_TEMP/Nessa.app"

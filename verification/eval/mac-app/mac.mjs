@@ -1,22 +1,21 @@
-import { spawn, spawnSync } from "node:child_process"
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { systemProcesses } from "../src/process.ts"
 
-const APP = "/Applications/Nessa.app"
+export const INSTALLED = "/Applications/Nessa.app"
+export const KEYCHAIN_PASSWORD = "walk"
 const SUPPORT = join(homedir(), "Library/Application Support/so.nessa.app")
 const LOG = join(homedir(), ".nessa/logs/host.log")
 
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 
-export function run(command, args, options = {}) {
-  const ran = spawnSync(command, args, {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-    timeout: 60_000,
-    ...options,
-  })
-  return { ok: ran.status === 0, out: ran.stdout ?? "", err: ran.stderr ?? "" }
+const TAG = "nessa-mac-walk"
+const processes = systemProcesses()
+
+export function run(command, args) {
+  const { status, stdout, stderr } = processes.run(command, args, process.env, TAG)
+  return { ok: status === 0, out: stdout, err: stderr }
 }
 
 export async function until(look, ms, every = 100) {
@@ -29,14 +28,25 @@ export async function until(look, ms, every = 100) {
   }
 }
 
+export function isThrowaway(platform, env) {
+  return platform === "darwin" && env.RUNNER_ENVIRONMENT === "github-hosted"
+}
+
 export function openMac(hands, directory) {
+  if (!isThrowaway(process.platform, process.env))
+    throw new Error(
+      "this walk replaces the installed Nessa, its data and the default keychain, so it runs only on a Mac that GitHub throws away afterwards",
+    )
   const timeline = join(directory, "windows.jsonl")
   rmSync(timeline, { force: true })
-  const watcher = spawn("/bin/sh", ["-c", `exec "$0" watch 16 > "$1"`, hands, timeline], {
-    stdio: "ignore",
+  const watcher = processes.spawn({
+    command: "/bin/sh",
+    args: ["-c", `exec "$0" watch 16 > "$1"`, hands, timeline],
+    env: process.env,
+    tag: TAG,
   })
   let pictures = 0
-  const processes = () =>
+  const listed = () =>
     run("ps", ["-axo", "pid=,ppid=,command="])
       .out.split("\n")
       .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
@@ -47,14 +57,14 @@ export function openMac(hands, directory) {
         command,
       }))
   const named = (ending) =>
-    processes().filter(({ command }) => command.split(" --")[0].endsWith(ending))
+    listed().filter(({ command }) => command.split(" --")[0].endsWith(ending))
   return {
-    close: () => watcher.kill(),
+    close: () => processes.signal(watcher.pid, "SIGTERM"),
     timeline: () => (existsSync(timeline) ? readFileSync(timeline, "utf8") : ""),
-    install(archive) {
-      rmSync(APP, { recursive: true, force: true })
-      const unpacked = run("tar", ["-C", "/Applications", "-xzf", archive])
-      if (!unpacked.ok) throw new Error(`could not unpack ${archive}: ${unpacked.err}`)
+    install(app) {
+      rmSync(INSTALLED, { recursive: true, force: true })
+      const copied = run("ditto", [app, INSTALLED])
+      if (!copied.ok) throw new Error(`could not install ${app}: ${copied.err}`)
     },
     clear() {
       for (const path of [
@@ -73,14 +83,12 @@ export function openMac(hands, directory) {
     log: () => (existsSync(LOG) ? readFileSync(LOG, "utf8") : ""),
     open() {
       const at = Date.now()
-      run("open", [APP])
+      run("open", [INSTALLED])
       return at
     },
     nessa: () => named("Nessa.app/Contents/MacOS/Nessa"),
     panels: () => named("Nessa Panel.app/Contents/MacOS/Nessa Panel"),
-    gateways: () => processes().filter(({ command }) => command.includes("/nessa server")),
-    ours: () =>
-      processes().filter(({ command }) => /\/(Nessa|nessa)[^/]*( |$)/.test(command)),
+    gateways: () => listed().filter(({ command }) => command.includes("/nessa server")),
     pid: (name) => Number(run("pgrep", ["-x", name]).out.split("\n")[0]) || undefined,
     words: (pid) =>
       run(hands, ["read", String(pid)])
@@ -92,15 +100,18 @@ export function openMac(hands, directory) {
     sweep: (pid, points, ms) =>
       run(hands, ["sweep", String(pid), String(points), String(ms)]).ok,
     keys: (script) => run("osascript", ["-e", `tell application "System Events" to ${script}`]),
+    warmSystemSettings: () => run("open", ["-g", "-a", "System Settings"]),
+    closeSystemSettings: () =>
+      run("osascript", ["-e", 'tell application "System Settings" to quit']),
     quit: () => run("osascript", ["-e", 'tell application "Nessa" to quit']),
-    kill: (pid) => process.kill(pid, "SIGKILL"),
+    kill: (pid) => processes.signal(pid, "SIGKILL"),
     freshKeychain() {
       const keychain = join(directory, "walk.keychain-db")
       rmSync(keychain, { force: true })
       for (const args of [
-        ["create-keychain", "-p", "walk", keychain],
+        ["create-keychain", "-p", KEYCHAIN_PASSWORD, keychain],
         ["set-keychain-settings", keychain],
-        ["unlock-keychain", "-p", "walk", keychain],
+        ["unlock-keychain", "-p", KEYCHAIN_PASSWORD, keychain],
         ["list-keychains", "-d", "user", "-s", keychain],
         ["default-keychain", "-d", "user", "-s", keychain],
       ]) {

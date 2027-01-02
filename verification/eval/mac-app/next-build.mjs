@@ -1,19 +1,19 @@
-import { spawnSync } from "node:child_process"
 import { readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { runtimeFingerprint } from "../../scripts/desktop/runtime-fingerprint.mjs"
+import { runtimeFingerprint } from "../../../scripts/desktop/runtime-fingerprint.mjs"
+import { run } from "./mac.mjs"
 
-function run(command, args) {
-  const ran = spawnSync(command, args, { encoding: "utf8" })
-  if (ran.status !== 0) throw new Error(`${command} ${args.join(" ")}: ${ran.stderr}`)
-  return ran.stdout + ran.stderr
+function must(command, args) {
+  const ran = run(command, args)
+  if (!ran.ok) throw new Error(`${command} ${args.join(" ")}: ${ran.err}`)
+  return ran.out + ran.err
 }
 
-export const signature = (path) =>
-  /^CDHash=(\w+)$/m.exec(run("codesign", ["-d", "-vvv", path]))?.[1]
+const signature = (path) =>
+  /^CDHash=(\w+)$/m.exec(must("codesign", ["-d", "-vvv", path]))?.[1]
 
 const resign = (path, more = []) =>
-  run("codesign", [
+  must("codesign", [
     "--force",
     "--sign",
     "-",
@@ -31,7 +31,7 @@ function bundles(directory) {
 }
 
 function renumber(app) {
-  run("/usr/libexec/PlistBuddy", [
+  must("/usr/libexec/PlistBuddy", [
     "-c",
     "Set :CFBundleVersion 999",
     join(app, "Contents/Info.plist"),
@@ -45,7 +45,7 @@ export function makeNextBuild(app) {
     .map((name) => join(runtime, name))
     .find((path) => /\/nessa$/.test(path))
   const before = [app, gateway].map(signature)
-  const pages = /Page size=4096/.test(run("codesign", ["-d", "-vvv", gateway])) ? "16384" : "4096"
+  const pages = /Page size=4096/.test(must("codesign", ["-d", "-vvv", gateway])) ? "16384" : "4096"
   resign(gateway, ["--pagesize", pages])
   for (const nested of bundles(app)) renumber(nested)
   const manifest = join(runtime, "manifest.json")

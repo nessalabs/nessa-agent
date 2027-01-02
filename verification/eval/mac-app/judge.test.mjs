@@ -1,0 +1,76 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { CHECKS, judge } from "./judge.mjs"
+
+const good = {
+  vaultKey: true,
+  first: { windowMs: 2900, readyMs: 4700, prompts: 0 },
+  again: { windowMs: 500, readyMs: 1900, prompts: 0 },
+  next: { windowMs: 500, readyMs: 4300, prompts: 1 },
+  reconnect: { server: 900, lost: 200, back: 2100 },
+  running: { windows: 1, panels: 1, gateways: 1 },
+  dock: ["Nessa"],
+  card: { pressed: 1, afterSettingsMs: 150, words: ["Drag Nessa into the list above"], follows: { typical: 2, worst: 9, end: 0 } },
+}
+const result = (check, change) => judge({ ...good, ...change })[check].result
+
+test("a good walk works everywhere", () => {
+  for (const check of Object.keys(CHECKS)) assert.equal(result(check, {}), "works", check)
+})
+
+test("a walk that saw nothing never counts as working", () => {
+  for (const [check, { result: said }] of Object.entries(judge({})))
+    assert.equal(said, "unknown", check)
+})
+
+test("three questions after an update are broken, and so is one at any other start", () => {
+  assert.equal(result("prompts-update", { next: { prompts: 3 } }), "broken")
+  assert.equal(result("prompts-update", { again: { prompts: 1 } }), "broken")
+  assert.equal(result("prompts-update", { first: undefined }), "unknown")
+})
+
+test("an update without a vault key proves nothing about questions", () => {
+  assert.equal(result("prompts-update", { vaultKey: false }), "unknown")
+})
+
+test("a slow start is broken even when another start was not measured", () => {
+  assert.equal(result("startup", { again: { windowMs: 31_000 } }), "broken")
+  assert.equal(result("startup", { first: undefined, again: { windowMs: 31_000 } }), "broken")
+  assert.equal(result("startup", { first: undefined }), "unknown")
+})
+
+test("a connection that stays away or comes back late is broken", () => {
+  assert.equal(result("reconnect", { reconnect: { server: 900, lost: 100 } }), "broken")
+  assert.equal(result("reconnect", { reconnect: { server: 900, lost: 100, back: 12_000 } }), "broken")
+  assert.equal(result("reconnect", { reconnect: { server: 900 } }), "works")
+  assert.equal(result("reconnect", { reconnect: { lost: 100, back: 200 } }), "unknown")
+})
+
+test("a second panel or an old server left behind is broken", () => {
+  assert.equal(result("one-icon", { running: { windows: 1, panels: 2, gateways: 1 } }), "broken")
+  assert.equal(result("one-icon", { running: { windows: 1, panels: 1, gateways: 2 } }), "broken")
+})
+
+test("a second Nessa in the Dock is broken", () => {
+  assert.equal(result("one-icon", { dock: ["Nessa", "Nessa Panel"] }), "broken")
+  assert.equal(result("one-icon", { dock: [] }), "broken")
+  assert.equal(result("one-icon", { dock: undefined }), "unknown")
+})
+
+test("a card that needs two presses, comes late, trails or lands wrong is broken", () => {
+  const card = (change) => result("access-drag", { card: { ...good.card, ...change } })
+  assert.equal(card({ pressed: 2 }), "broken")
+  assert.equal(card({ afterSettingsMs: 3000 }), "broken")
+  assert.equal(card({ follows: { typical: 60, worst: 90, end: 0 } }), "broken")
+  assert.equal(card({ follows: { typical: 2, worst: 9, end: 30 } }), "broken")
+  assert.equal(card({ follows: undefined }), "unknown")
+})
+
+test("a card that comes before System Settings is broken, and so is one that names a helper", () => {
+  const card = (change) => ({ card: { ...good.card, ...change } })
+  assert.equal(result("access-drag", card({ afterSettingsMs: -3800 })), "broken")
+  assert.equal(result("access-drag", card({ afterSettingsMs: undefined })), "unknown")
+  const helper = ["Drag Nessa Messages into the list above"]
+  assert.equal(result("access-name", card({ words: helper })), "broken")
+  assert.equal(result("access-name", card({ words: [] })), "unknown")
+})
