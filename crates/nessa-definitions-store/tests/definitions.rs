@@ -3,12 +3,12 @@ use std::sync::Arc;
 
 use nessa_data::local::rusqlite::{params, Connection};
 use nessa_definitions::application::{
-    By, ChangeProblem, Definitions, Done, KeptTurn, Loaded, Numbers, Outcome, Save, StartProblem,
-    Turn, TurnsAsked, Used, MAX_DEFINITIONS,
+    By, ChangeProblem, Definitions, Done, FileProblem, KeptTurn, Loaded, Numbers, Outcome, Save,
+    StartProblem, Turn, TurnsAsked, Used, MAX_DEFINITIONS,
 };
 use nessa_definitions::domain::{
-    DefinitionId, Exact, Files, Kind, Name, Owner, Refusal, SkillRef, AGENT_FILE, MAX_VERSIONS,
-    SKILL_FILE,
+    DefinitionId, Exact, Files, Kind, Look, Name, Owner, Piece, Refusal, Runs, Says, SkillRef,
+    AGENT_FILE, MAX_VERSIONS, SKILL_FILE,
 };
 use nessa_definitions_store::{CedarDefinitionPolicy, SqlDefinitions};
 use tempfile::TempDir;
@@ -65,6 +65,18 @@ fn agent(name: &str) -> DefinitionId {
     }
 }
 
+fn pieces(files: &Files) -> Vec<Piece> {
+    let files = files.iter();
+    files
+        .map(|(path, text)| Piece {
+            path: path.into(),
+            text: Some(text.into()),
+            start: 0,
+            end: 0,
+        })
+        .collect()
+}
+
 fn text(id: &DefinitionId, header: &str, body: &str) -> Files {
     let path = match id.kind {
         Kind::Agent => AGENT_FILE,
@@ -95,7 +107,9 @@ impl Kept {
         files: Files,
     ) -> Result<Done, ChangeProblem> {
         let save = Save {
-            files,
+            pieces: pieces(&files),
+            base: None,
+            says: Says::default(),
             note: format!("by {request}"),
             seen_latest,
         };
@@ -154,6 +168,14 @@ async fn spec_defs_001_a_version_changed_on_disk_is_not_served() {
     .unwrap();
     let read = kept.definitions.read(&owner("dana"), &review, None).await;
     assert!(matches!(read, Err(ChangeProblem::Unavailable(_))));
+    let lead = agent("lead");
+    let one = text(&lead, "model: before\n", "x");
+    kept.save_with(&lead, "2", 0, one).await.unwrap();
+    raw.execute_batch("UPDATE versions SET files = replace(files, 'before', 'after')")
+        .unwrap();
+    let dana = owner("dana");
+    let list = kept.definitions.list(&dana, Kind::Agent, None, 5);
+    assert_eq!(list.await.unwrap().rows[0].runs, None);
 }
 
 #[tokio::test]
@@ -393,7 +415,7 @@ async fn spec_defs_011_one_more_than_the_most_is_refused() {
     let raw = Connection::open(file(&kept.folder)).unwrap();
     for number in 1..MAX_DEFINITIONS {
         raw.execute(
-            "INSERT INTO definitions VALUES ('acme', 'dana', 'agent', ?1, 1, 1, 1, 0)",
+            "INSERT INTO definitions VALUES ('acme', 'dana', 'agent', ?1, 1, 1, 1, 0, NULL)",
             [format!("a{number}")],
         )
         .unwrap();
@@ -563,20 +585,20 @@ async fn spec_defs_014_a_skill_is_read_in_its_version_with_its_other_files_named
         let dana = dana.clone();
         async move {
             definitions
-                .load(&dana, &exact("review", version), path)
+                .load(&dana, &exact("review", version), path, 0)
                 .await
                 .unwrap()
         }
     };
-    let Loaded::File { text, others } = load(1, SKILL_FILE).await else {
+    let Loaded::File { part, others } = load(1, SKILL_FILE).await else {
         panic!("no instructions")
     };
-    assert!(text.ends_with("one\n"));
+    assert!(part.text.ends_with("one\n"));
     assert_eq!(others, ["notes/more.md"]);
-    let Loaded::File { text, .. } = load(2, "notes/more.md").await else {
+    let Loaded::File { part, .. } = load(2, "notes/more.md").await else {
         panic!("no second file")
     };
-    assert_eq!(text, "More two");
+    assert_eq!(part.text, "More two");
     let missing = load(1, "../secret").await;
     assert_eq!(
         missing,
@@ -718,7 +740,11 @@ async fn spec_defs_017_a_store_from_before_the_numbers_opens_and_keeps_what_it_h
     let kept = with_a_reviewer().await;
     let raw = Connection::open(file(&kept.folder)).unwrap();
     raw.execute_batch(
-        "DROP TABLE turn_uses; DROP TABLE turns; DROP TABLE skill_loads; PRAGMA user_version = 1;",
+        "DROP TABLE turn_uses; DROP TABLE turns; DROP TABLE skill_loads;
+         ALTER TABLE definitions DROP COLUMN look;
+         ALTER TABLE changes DROP COLUMN was_look; ALTER TABLE changes DROP COLUMN look;
+         ALTER TABLE changes DROP COLUMN came_from;
+         PRAGMA user_version = 1;",
     )
     .unwrap();
     drop(raw);
@@ -756,4 +782,159 @@ async fn spec_defs_013_a_text_over_the_limit_is_not_told() {
     assert_eq!(told, Err(StartProblem::TooMuch));
     let told = kept.definitions.told(&dana, None, &skills[..31]).await;
     assert!(told.is_ok());
+}
+
+#[tokio::test]
+async fn spec_defs_020_a_store_from_before_the_looks_opens_and_keeps_what_it_had() {
+    let kept = with_a_reviewer().await;
+    let raw = Connection::open(file(&kept.folder)).unwrap();
+    raw.execute_batch(
+        "ALTER TABLE definitions DROP COLUMN look;
+         ALTER TABLE changes DROP COLUMN was_look; ALTER TABLE changes DROP COLUMN look;
+         ALTER TABLE changes DROP COLUMN came_from;
+         PRAGMA user_version = 2;",
+    )
+    .unwrap();
+    drop(raw);
+    let folder = kept.folder;
+    drop(kept.definitions);
+    let kept = opened(folder);
+    assert_eq!(kept.body(&skill("review"), Some(2)).await, "two");
+    let look = Look::new("coral", "book").unwrap();
+    let (dana, review, by) = (owner("dana"), skill("review"), by("look"));
+    let set = kept.definitions.set_look(&dana, &review, &by, look);
+    set.await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_defs_020_a_look_makes_no_version_and_leaves_a_record() {
+    let kept = kept();
+    let (dana, review) = (owner("dana"), skill("review"));
+    let set = |request: &'static str, color: &'static str| {
+        let (kept, dana, review) = (&kept, &dana, &review);
+        async move {
+            let look = Look::new(color, "book").unwrap();
+            let by = by(request);
+            kept.definitions.set_look(dana, review, &by, look).await
+        }
+    };
+    assert_eq!(set("0", "coral").await, Err(ChangeProblem::NotFound));
+    kept.save(&review, "1", 0, "one").await.unwrap();
+    let first = set("2", "coral").await.unwrap();
+    assert_eq!((first.version, first.versions.latest()), (1, 1));
+    set("3", "teal").await.unwrap();
+    assert_eq!(set("2", "coral").await.unwrap(), first);
+    assert_eq!(set("2", "teal").await, Err(ChangeProblem::RequestReused));
+    kept.save(&review, "4", 1, "two").await.unwrap();
+    let fifth = by("5");
+    let used = kept.definitions.use_version(&dana, &review, &fifth, 2, 1);
+    used.await.unwrap();
+    let sixth = by("6");
+    let away = kept.definitions.put_away(&dana, &review, &sixth, true);
+    away.await.unwrap();
+    let refused = set("7", "sky").await;
+    assert_eq!(refused, Err(ChangeProblem::Refused(Refusal::Archived)));
+    let list = kept.definitions.list(&dana, Kind::Skill, None, 5);
+    let look = list.await.unwrap().rows[0].look.clone();
+    assert_eq!(look, Look::new("teal", "book"));
+
+    let raw = Connection::open(file(&kept.folder)).unwrap();
+    let mut statement = raw
+        .prepare("SELECT was_look, look FROM changes WHERE asked = 'look' ORDER BY number")
+        .unwrap();
+    let noted = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+    let noted: Vec<(Option<String>, String)> = noted.unwrap().map(Result::unwrap).collect();
+    let coral = || "coral book".to_owned();
+    assert_eq!(
+        noted,
+        [(None, coral()), (Some(coral()), "teal book".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn spec_defs_018_a_long_file_is_changed_from_the_version_it_was_read_in() {
+    let kept = kept();
+    let (dana, review) = (owner("dana"), skill("review"));
+    let long = "x".repeat(200_000);
+    let text = format!("---\nname: review\ndescription: d\n---\n{long}one\n");
+    let whole = Files::new([(SKILL_FILE.to_owned(), text)]).unwrap();
+    kept.save_with(&review, "1", 0, whole).await.unwrap();
+    kept.save(&review, "2", 1, "two").await.unwrap();
+    let read = kept.definitions.read(&dana, &review, Some(1)).await;
+    let before = read.unwrap().saved.files.get(SKILL_FILE).unwrap().len();
+    let save = |base| Save {
+        pieces: vec![Piece {
+            path: SKILL_FILE.into(),
+            text: Some("three".into()),
+            start: before - 4,
+            end: 1,
+        }],
+        base,
+        says: Says {
+            description: Some("Long".into()),
+            runs: None,
+        },
+        note: String::new(),
+        seen_latest: 2,
+    };
+    let third = by("3");
+    let refused = kept.definitions.save(&dana, &review, &third, save(Some(9)));
+    let missing = Err(ChangeProblem::Refused(Refusal::NoSuchVersion));
+    assert_eq!(refused.await, missing);
+    let fourth = by("4");
+    let refused = kept.definitions.save(&dana, &review, &fourth, save(None));
+    assert!(matches!(refused.await, Err(ChangeProblem::Invalid(_))));
+    let fifth = by("5");
+    let saved = kept.definitions.save(&dana, &review, &fifth, save(Some(1)));
+    assert_eq!(saved.await.unwrap().version, 3);
+    assert_eq!(kept.body(&review, Some(3)).await, format!("{long}three"));
+    let read = kept.definitions.read(&dana, &review, Some(3)).await;
+    assert_eq!(read.unwrap().description, "Long");
+
+    let part = |from| {
+        let read = kept
+            .definitions
+            .read_file(&dana, &review, 3, SKILL_FILE, from, 50_000);
+        async move { read.await.unwrap() }
+    };
+    let (mut text, mut from) = (String::new(), Some(0));
+    while let Some(at) = from {
+        let read = part(at).await;
+        text.push_str(&read.part.text);
+        from = read.part.next;
+    }
+    assert_eq!(text.lines().last(), Some(format!("{long}three").as_str()));
+    let missing = kept.definitions.read_file(&dana, &review, 3, "no.md", 0, 9);
+    assert_eq!(missing.await, Err(FileProblem::NoSuchFile));
+    let missing = kept.definitions.read_file(&dana, &review, 4, "no.md", 0, 9);
+    let version = ChangeProblem::Refused(Refusal::NoSuchVersion);
+    assert_eq!(missing.await, Err(FileProblem::Version(version)));
+    let other = skill("other");
+    let missing = kept.definitions.read_file(&dana, &other, 1, "no.md", 0, 9);
+    let version = ChangeProblem::NotFound;
+    assert_eq!(missing.await, Err(FileProblem::Version(version)));
+}
+
+#[tokio::test]
+async fn spec_defs_019_the_list_says_what_runs_and_how_often() {
+    let kept = with_a_reviewer().await;
+    let dana = owner("dana");
+    for name in ["1", "2"] {
+        let used = Used {
+            agent: Some(exact("reviewer", 1)),
+            skills: vec![exact("review", 2)],
+        };
+        let ended = kept
+            .definitions
+            .ended(&dana, used, turn("a", name, Outcome::Finished));
+        ended.await.unwrap();
+    }
+    let listed = |kind| kept.definitions.list(&dana, kind, None, 9);
+    let agent = listed(Kind::Agent).await.unwrap().rows.remove(0);
+    let read = kept.definitions.read(&dana, &agent.id, None).await.unwrap();
+    assert_eq!((agent.turns, &agent.runs), (2, &read.runs));
+    assert!(!agent.runs.unwrap().skills.is_empty());
+    let skills = listed(Kind::Skill).await.unwrap().rows;
+    let review = skills.iter().find(|one| one.id == skill("review")).unwrap();
+    assert_eq!((review.turns, &review.runs), (2, &None::<Runs>));
 }

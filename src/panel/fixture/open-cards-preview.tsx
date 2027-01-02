@@ -1,4 +1,4 @@
-import { useRef, type ComponentProps } from "react"
+import { useRef, useState, type ComponentProps } from "react"
 import { Provider } from "react-redux"
 import { OpenCards, Transcript, writtenContent, type AgentView } from "../../conversation"
 import { makeStore } from "../../store"
@@ -36,7 +36,7 @@ const message = (viewId: string, to: string, text: string): AgentView => ({
   message: { to, text },
   actions: [
     { id: "send", label: "Send", answer: "Send it." },
-    { id: "drop", label: "Don’t send", answer: "Don’t send it." },
+    { id: "cancel", label: "Cancel", answer: "Don’t send it." },
   ],
   fallback: text,
 })
@@ -111,6 +111,7 @@ export function OpenCardsPreview({ name }: { name: string }) {
     views: [],
   }
   const conversation = chat(views, queued)
+  const [hidden, setHidden] = useState<readonly string[]>([])
   return (
     <Provider store={store}>
       <div className="flex h-[calc(100vh-5.25rem)] flex-col">
@@ -133,6 +134,8 @@ export function OpenCardsPreview({ name }: { name: string }) {
           conversation={conversation}
           gatewayAvailable
           chat={region}
+          hidden={hidden}
+          onHide={(mark) => setHidden((marks) => [...marks, mark])}
           onReturnFocus={() => {}}
         />
       </div>

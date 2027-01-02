@@ -143,8 +143,8 @@ fn splice(src: &str, range: &Range<usize>, with: &str) -> String {
 /// What the table did to one mutant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
-    /// These rows decided differently than on the original.
-    Caught(Vec<String>),
+    /// This row, the first that did, decided differently than on the original.
+    Caught(String),
     /// Every row decided as on the original.
     Survived,
     /// The mutant did not build; it tells nothing about the table.
@@ -372,16 +372,10 @@ pub fn check<E, Err: fmt::Debug, T, D: PartialEq + fmt::Debug>(
             let verdict = match build(&mutant.source) {
                 Err(error) => Verdict::Invalid(format!("{error:?}")),
                 Ok(evaluator) => {
-                    let caught: Vec<String> = rows
+                    let caught = rows
                         .iter()
-                        .filter(|row| decide(&evaluator, row) != row.expected)
-                        .map(|row| row.name.clone())
-                        .collect();
-                    if caught.is_empty() {
-                        Verdict::Survived
-                    } else {
-                        Verdict::Caught(caught)
-                    }
+                        .find(|row| decide(&evaluator, row) != row.expected);
+                    caught.map_or(Verdict::Survived, |row| Verdict::Caught(row.name.clone()))
                 }
             };
             Outcome { mutant, verdict }

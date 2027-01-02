@@ -148,7 +148,7 @@ async fn spec_handover_014_another_record_version_is_refused() {
     let whole = std::fs::read(&file).unwrap();
     let len = u32::from_be_bytes(whole[..4].try_into().unwrap()) as usize;
     let opening = String::from_utf8(whole[4..4 + len].to_vec()).unwrap();
-    let older = opening.replace("\"schemaVersion\":7", "\"schemaVersion\":6");
+    let older = opening.replace("\"schemaVersion\":8", "\"schemaVersion\":7");
     assert_ne!(older, opening);
     for (unit, is_taken) in [(older, false), (opening, true)] {
         let mark = HistoryMark::default().and(unit.as_bytes());

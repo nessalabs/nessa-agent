@@ -166,6 +166,22 @@ describe("what a bounded view says about history it did not draw", () => {
 })
 
 describe("a conversation view as a transcript", () => {
+  it("[WINASK-007|test|answer-comes-with-the-message] keeps what a message answered", () => {
+    const answered = {
+      askId: "f".repeat(32),
+      question: "Ship it?",
+      options: ["Ship", "Hold"],
+      picked: 1,
+    }
+    const transcript = transcriptFrom(
+      view("c", { messages: [turn({ userText: "Hold", answered })] }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    expect(transcript.messages[0]).toMatchObject({ role: "user", answered })
+  })
+
   it("takes the plan the gateway gives and draws no step for a plan call", () => {
     const plan = {
       version: "e1/p1",
@@ -2171,6 +2187,7 @@ describe("a list row as a summary", () => {
       context,
     )
     expect(said.runningSince).toBe(6_000)
+    expect(said.runningSinceOnGateway).toBe(5_000)
     expect(said.plan).toEqual(plan)
     const settled = summaryFrom(row("a", { plan }), context)
     expect(settled.runningSince).toBeUndefined()

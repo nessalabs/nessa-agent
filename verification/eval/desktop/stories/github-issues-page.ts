@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
-import { startPreviewServer } from "../../enterprise/preview-server.ts"
+import { FIRST_PAGE_MS, startPreviewServer } from "../../enterprise/preview-server.ts"
 import { gateway, story } from "../../src/index.ts"
 
 const PAGE = "/github-issues-preview.html"
@@ -46,7 +46,7 @@ export default story(
           try {
             const page = await context.newPage()
             page.setDefaultTimeout(STEP_MS)
-            await page.goto(new URL(PAGE, preview.url).href, { timeout: 45_000 })
+            await page.goto(new URL(PAGE, preview.url).href, { timeout: FIRST_PAGE_MS })
             await page.getByText("Open the rest on GitHub").waitFor()
             await page.getByText("Fix the hero image on small screens").click()
             await page.locator(DIAGRAM).waitFor()

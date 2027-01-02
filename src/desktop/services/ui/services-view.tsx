@@ -2,27 +2,67 @@ import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import type { ServicesSource } from "../application/ports"
-import { isOver, mayStop, summaryOf } from "../model/service"
+import { isOver, mayStop, summaryOf, type ServiceRefusal } from "../model/service"
+import { FoundRows } from "./found-rows"
 import { ServiceRow } from "./service-row"
+import { useFoundServers } from "./use-found-servers"
 import { useServices } from "./use-services"
 import "./services-view.css"
 
-export function ServicesView({
+const unreadWords = (why: ServiceRefusal | undefined) =>
+  why === "denied"
+    ? "You need permission to use terminals in this project."
+    : why === "not_offered"
+      ? "Services are off on this computer. Restarting Nessa may bring them back."
+      : "Nessa didn’t get an answer."
+
+interface ServicesViewProps {
+  readonly source: ServicesSource
+  readonly sessionId: string
+  readonly at: string | undefined
+  readonly looks?: boolean
+  readonly onQuote: (text: string) => void
+}
+
+export function ServicesView(props: ServicesViewProps) {
+  return <ServicesOfChat key={props.sessionId} {...props} />
+}
+
+function ServicesOfChat({
   source,
   sessionId,
   at,
+  looks = false,
   onQuote,
-}: {
-  source: ServicesSource
-  sessionId: string
-  at: string | undefined
-  onQuote: (text: string) => void
-}) {
+}: ServicesViewProps) {
   const { list, read, act } = useServices({ source, sessionId, at })
+  const { found, look } = useFoundServers(source, sessionId, looks)
   const [open, setOpen] = useState<string>()
   const { services, unread, acts, refused } = list
-  if (services === undefined)
-    return unread === undefined ? (
+  const others = found ? <FoundRows found={found} onLook={() => void look()} /> : null
+  const hasOthers = found !== undefined && found.items.length > 0
+  const isLooking =
+    services === undefined
+      ? unread === undefined
+      : services.length === 0 && looks && found === undefined
+  if (services === undefined && !isLooking && hasOthers)
+    return (
+      <div className="services-page">
+        <div className="services-list">
+          <p className="services-stale services-unread" role="alert">
+            Can’t show the chat’s own services. {unreadWords(unread)}{" "}
+            {unread !== "denied" && (
+              <button type="button" onClick={() => void read()}>
+                Try again
+              </button>
+            )}
+          </p>
+          {others}
+        </div>
+      </div>
+    )
+  if (services === undefined || isLooking)
+    return isLooking ? (
       <div className="services-page services-none" aria-busy="true">
         <p className="services-looking" role="status">
           Looking
@@ -32,13 +72,7 @@ export function ServicesView({
       <div className="services-page services-none" role="alert">
         <EmptyState
           title="Can’t show the services"
-          description={
-            unread === "denied"
-              ? "You need permission to use terminals in this project."
-              : unread === "not_offered"
-                ? "Services are off on this computer. Restarting Nessa may bring them back."
-                : "Nessa didn’t get an answer."
-          }
+          description={unreadWords(unread)}
           action={
             unread === "denied" ? undefined : (
               <Button
@@ -54,12 +88,36 @@ export function ServicesView({
         />
       </div>
     )
+  if (services.length === 0 && hasOthers)
+    return (
+      <div className="services-page">
+        <div className="services-list">{others}</div>
+      </div>
+    )
   if (services.length === 0)
     return (
       <div className="services-page services-none" role="status">
         <EmptyState
           title="No services"
-          description="When the agent starts a server, it shows here."
+          description={
+            found?.couldNotLook
+              ? "Nessa couldn’t look for other servers in this folder."
+              : looks
+                ? "Servers that run in this chat’s folder show here."
+                : "When the agent starts a server, it shows here."
+          }
+          action={
+            found?.couldNotLook ? (
+              <Button
+                type="button"
+                variant="tinted"
+                size="sm"
+                onClick={() => void look()}
+              >
+                Try again
+              </Button>
+            ) : undefined
+          }
         />
       </div>
     )
@@ -120,6 +178,7 @@ export function ServicesView({
             />
           ))}
         </ul>
+        {others}
       </div>
     </div>
   )

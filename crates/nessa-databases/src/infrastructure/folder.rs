@@ -1,18 +1,16 @@
 use crate::part::{on_the_wire, ROOM_FOR_THE_REST};
 use crate::{Database, Engine, Found, MAX_ANSWER_BYTES, MOST_DATABASES};
-use nessa_databases_core::{addresses, Address};
+use nessa_databases_core::{addresses, is_env, is_named_as_sqlite, Address, Known, SQLITE_START};
 use nessa_databases_talk::{is_a_name, MAX_SOURCE_CHARS};
-use nessa_folder_reader::{files, text};
+use nessa_folder_reader::{files, is_among_nessas_own, text};
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
-const DEEP: usize = 1;
+const DEEP: usize = 3;
 const AROUND_A_DATABASE: usize = 90;
 const MOST_ENV_BYTES: u64 = 64 * 1024;
-const SQLITE_START: &[u8; 16] = b"SQLite format 3\0";
-const SQLITE_ENDINGS: [&str; 4] = ["db", "sqlite", "sqlite3", "db3"];
-const EXAMPLES: [&str; 4] = ["example", "sample", "template", "dist"];
 
 pub(crate) enum Source {
     Postgres(Address),
@@ -20,7 +18,9 @@ pub(crate) enum Source {
 }
 
 pub(crate) fn find(folder: &Path) -> Found {
-    let (paths, was_all) = files(folder, DEEP, |name| is_env(name) || has_ending(name));
+    let (paths, was_all) = files(folder, DEEP, |name| {
+        is_env(name) || is_named_as_sqlite(name)
+    });
     let mut found: Vec<Database> = Vec::new();
     for path in paths {
         let name = path.rsplit('/').next().unwrap_or(&path);
@@ -76,6 +76,9 @@ pub(crate) fn open(folder: &Path, source: &str) -> Option<(Database, Source)> {
         return None;
     }
     if is_env(path.rsplit('/').next()?) {
+        if is_among_nessas_own(folder, path) {
+            return None;
+        }
         let (_, address) = env_file(folder, path)
             .into_iter()
             .find(|(name, _)| Some(name.as_str()) == variable)?;
@@ -83,6 +86,11 @@ pub(crate) fn open(folder: &Path, source: &str) -> Option<(Database, Source)> {
     }
     let file = inside(folder, source)?;
     is_sqlite(folder, source).then(|| (of_file(source), Source::Sqlite(file)))
+}
+
+pub(crate) fn file_inside(folder: &Path, source: &str) -> Option<PathBuf> {
+    let name = source.rsplit('/').next()?;
+    inside(&folder.canonicalize().ok()?, source).filter(|_| is_named_as_sqlite(name))
 }
 
 fn fits(one: &Database) -> bool {
@@ -113,22 +121,22 @@ fn of_file(path: &str) -> Database {
     }
 }
 
-fn is_env(name: &str) -> bool {
-    name == ".env"
-        || name
-            .strip_prefix(".env.")
-            .is_some_and(|rest| !rest.split('.').any(|part| EXAMPLES.contains(&part)))
-}
-
-fn env_file(folder: &Path, path: &str) -> Vec<(String, Address)> {
-    text(folder, path, MOST_ENV_BYTES)
-        .map(|text| addresses(&text))
-        .unwrap_or_default()
-}
-
-fn has_ending(path: &str) -> bool {
-    path.rsplit_once('.')
-        .is_some_and(|(_, ending)| SQLITE_ENDINGS.contains(&ending))
+fn env_file(folder: &Path, path: &str) -> BTreeMap<String, Address> {
+    let Some(read) = text(folder, path, MOST_ENV_BYTES) else {
+        return BTreeMap::new();
+    };
+    let within = path.rfind('/').map_or("", |at| &path[..=at]);
+    let beside = fs::read_dir(folder.join(within)).into_iter().flatten();
+    let names = beside.flatten().map(|one| one.file_name());
+    let names = names.filter_map(|name| name.into_string().ok());
+    let mut names: Vec<_> = names.filter(|name| is_env(name)).collect();
+    names.sort();
+    let texts = names
+        .iter()
+        .filter_map(|name| text(folder, &format!("{within}{name}"), MOST_ENV_BYTES));
+    let mut known = Known::default().with_servers();
+    known.learn(&texts.collect::<Vec<_>>());
+    addresses(&read, &known)
 }
 
 fn is_sqlite(folder: &Path, path: &str) -> bool {
@@ -137,13 +145,16 @@ fn is_sqlite(folder: &Path, path: &str) -> bool {
         File::open(file)
             .is_ok_and(|mut file| file.read_exact(&mut start).is_ok() && start == *SQLITE_START)
     };
-    has_ending(path) && inside(folder, path).is_some_and(starts_right)
+    is_named_as_sqlite(path) && inside(folder, path).is_some_and(starts_right)
 }
 
 fn inside(folder: &Path, path: &str) -> Option<PathBuf> {
     let parts: Vec<_> = Path::new(path).components().collect();
     let is_plain = |part: &Component<'_>| matches!(part, Component::Normal(_));
-    if parts.is_empty() || parts.len() > 2 || !parts.iter().all(is_plain) {
+    if parts.is_empty() || parts.len() > DEEP + 1 || !parts.iter().all(is_plain) {
+        return None;
+    }
+    if is_among_nessas_own(folder, path) {
         return None;
     }
     let mut at = folder.to_path_buf();

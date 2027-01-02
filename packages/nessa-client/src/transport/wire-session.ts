@@ -46,7 +46,6 @@ function boundedTimeout(configuredMs: number, deadline?: RequestDeadline): numbe
 const REPLACING_EVENTS: ReadonlySet<string> = new Set([
   ProductEvent.ReviewsWaitingChanged,
   ProductEvent.PairingsWaitingChanged,
-  ProductEvent.WindowAgentTabsChanged,
 ])
 
 const LARGE_ANSWERS: ReadonlySet<string> = new Set([

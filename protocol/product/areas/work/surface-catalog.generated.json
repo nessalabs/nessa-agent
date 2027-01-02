@@ -767,6 +767,13 @@
       "destructive": false
     },
     {
+      "name": "definitions.readFile",
+      "params": "DefinitionsReadFileParams",
+      "grant": "agents.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "definitions.listVersions",
       "params": "DefinitionsListVersionsParams",
       "grant": "agents.read",
@@ -812,6 +819,27 @@
       "name": "definitions.setArchived",
       "params": "DefinitionsSetArchivedParams",
       "grant": "agents.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "definitions.setLook",
+      "params": "DefinitionsSetLookParams",
+      "grant": "agents.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "definitions.listFound",
+      "params": "DefinitionsListFoundParams",
+      "grant": "agents.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "definitions.addFound",
+      "params": "DefinitionsAddFoundParams",
+      "grant": "agents.manage",
       "readOnly": false,
       "destructive": false
     }

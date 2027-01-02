@@ -1,6 +1,5 @@
 import { chatLooks, type ChatLook } from "../../application/chat-looks"
 import type { Question, Told } from "../model/page"
-import { readyToSend } from "./sendable"
 import type { PortsOf, RequestsSource } from "./ports"
 
 export interface FoundRequests {
@@ -50,8 +49,9 @@ export function foundRequests(
     ask: async (sessionId, project, question) => {
       if (question.about === "find") return chat(sessionId).look()
       if (question.about === "text") return read(sessionId, question.id)
-      const checked = readyToSend(question.text)
-      if ("not" in checked) return notSent(false)
+      const checking = await import("./sendable").catch(() => undefined)
+      const checked = checking?.readyToSend(question.text)
+      if (!checked || "not" in checked) return notSent(false)
       try {
         const answer = await source.send(sessionId, project, checked.ready)
         return answer.ok

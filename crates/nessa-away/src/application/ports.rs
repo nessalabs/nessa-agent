@@ -1,10 +1,11 @@
 use crate::domain::{
     AwayError, AwayEvent, AwayRecord, KnownMachine, LentKey, OwnCopy, RemovedCopy, SavedWork,
-    Setup, SetupAnswer,
+    ServerCopy, Setup, SetupAnswer, WhyMissing,
 };
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_away_core::{Stands, Work};
+use nessa_databases_talk::Secret;
 use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
@@ -159,9 +160,15 @@ pub struct Merge<'a> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dividers {
+    pub widths: Vec<usize>,
+    pub marks: Vec<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Combined {
     Tree(String),
-    Conflict(Vec<String>),
+    Conflict { tree: String, files: Vec<String> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -194,6 +201,18 @@ pub trait CarriesWork: Send + Sync {
         other: &str,
     ) -> Result<Option<String>, AwayError>;
     async fn combine(&self, project: &Path, merge: Merge<'_>) -> Result<Combined, AwayError>;
+    async fn marked(
+        &self,
+        folder: &Path,
+        saved: Option<&str>,
+        sides: [&str; 2],
+    ) -> Result<Vec<String>, AwayError>;
+    async fn dividers(
+        &self,
+        folder: &Path,
+        commit: &str,
+        sides: [&str; 2],
+    ) -> Result<Dividers, AwayError>;
     async fn commit(
         &self,
         project: &Path,
@@ -226,6 +245,8 @@ pub struct Filling {
 #[async_trait]
 pub trait KeepsRemoved: Send + Sync {
     async fn frees(&self, folder: &Path) -> Result<u64, AwayError>;
+    async fn last_change_ms(&self, folder: &Path) -> Result<u64, AwayError>;
+    async fn has_one_of(&self, folder: &Path, others: Vec<PathBuf>) -> Result<bool, AwayError>;
     async fn cannot_be_saved(&self, folder: &Path) -> Result<Option<HeldWork>, AwayError>;
     async fn save_whole(
         &self,
@@ -248,14 +269,52 @@ pub trait KeepsRemoved: Send + Sync {
         &self,
         project: &Path,
         folder: &Path,
+        lands: &Path,
         saved: &SavedWork,
     ) -> Result<(), AwayError>;
     async fn drop_saved(&self, project: &Path, name: &str) -> Result<(), AwayError>;
     async fn clear(&self, project: &Path, folder: &Path) -> Result<(), AwayError>;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FoundDatabase {
+    pub path: String,
+    pub stays_away: Option<WhyMissing>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FoundServer {
+    pub source: String,
+    pub host: String,
+    pub port: String,
+    pub name: String,
+    pub copy: Option<String>,
+    pub address: Option<Secret>,
+}
+
 #[async_trait]
-pub trait Worktrees: CarriesWork + KeepsRemoved {
+pub trait FillsDatabases: Send + Sync {
+    async fn servers_named(
+        &self,
+        project: &Path,
+        folder: &Path,
+        lands: &Path,
+    ) -> Result<Vec<FoundServer>, AwayError>;
+    fn address_of_server(&self, copy: &ServerCopy) -> Option<Secret>;
+    async fn databases_missing(
+        &self,
+        project: &Path,
+        folder: &Path,
+        lands: &Path,
+        paths: &[String],
+    ) -> Result<Vec<FoundDatabase>, AwayError>;
+    async fn makes_room(&self, folder: &Path) -> Result<PathBuf, WhyMissing>;
+    async fn put_database(&self, made: &Path, folder: &Path, path: &str) -> Result<(), WhyMissing>;
+    async fn clears_room(&self, room: &Path) -> Result<(), AwayError>;
+}
+
+#[async_trait]
+pub trait Worktrees: CarriesWork + KeepsRemoved + FillsDatabases {
     async fn holds(&self, project: &Path, branch: &str) -> Result<Holds, AwayError>;
     async fn is_free(&self, project: &Path, folder: &Path, branch: &str)
         -> Result<bool, AwayError>;
@@ -317,7 +376,7 @@ pub trait CopyRecords: Send + Sync {
     fn remove_removed(&self, chat: &str) -> Result<(), AwayError>;
 }
 
-pub trait SharingChoice: Send + Sync {
+pub trait SavedChoice: Send + Sync {
     fn read(&self) -> Result<Option<bool>, AwayError>;
     fn save(&self, is_on: bool) -> Result<(), AwayError>;
 }
@@ -381,6 +440,7 @@ pub enum ThreadStands {
 #[async_trait]
 pub trait Threads: Send + Sync {
     async fn stands(&self, thread: &str) -> Result<ThreadStands, AwayError>;
+    async fn folders_lent(&self) -> Result<Vec<PathBuf>, AwayError>;
 }
 
 pub trait Told: Send + Sync {

@@ -44,6 +44,11 @@ export function repository(owner: string) {
       git("commit", "-qm", "more")
     },
     deleteBranch: (name: string) => git("branch", "-D", name),
+    publish: (remote: string) => {
+      git("init", "-q", "--bare", remote)
+      git("remote", "add", "origin", remote)
+      git("push", "-qu", "origin", "main")
+    },
     remove: () => rmSync(folder, { recursive: true, force: true }),
   }
 }

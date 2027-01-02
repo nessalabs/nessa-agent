@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use nessa_definitions::application::Definitions;
 use nessa_definitions::application::{By, Save};
-use nessa_definitions::domain::{DefinitionId, Files, Kind, Name, Owner, SKILL_FILE};
+use nessa_definitions::domain::{DefinitionId, Kind, Name, Owner, Piece, Says, SKILL_FILE};
 use nessa_definitions_store::{CedarDefinitionPolicy, SqlDefinitions};
 
 pub const EVERYONE: (&str, &str) = ("org", "person");
@@ -21,7 +21,14 @@ pub async fn save(definitions: &Definitions, kind: Kind, name: &str, file: &str,
         request: format!("save {name}"),
     };
     let save = Save {
-        files: Files::new([(file.to_owned(), text.to_owned())]).unwrap(),
+        pieces: vec![Piece {
+            path: file.to_owned(),
+            text: Some(text.to_owned()),
+            start: 0,
+            end: 0,
+        }],
+        base: None,
+        says: Says::default(),
         note: String::new(),
         seen_latest: 0,
     };

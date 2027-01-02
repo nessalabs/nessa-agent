@@ -1,5 +1,8 @@
 use async_trait::async_trait;
-use nessa_aws::s3::{S3Bucket, S3Error};
+use nessa_aws::{
+    s3::{S3Bucket, S3Error},
+    AwsCredentials,
+};
 use nessa_docs::{
     application::DocCheckpoints,
     domain::{
@@ -8,11 +11,18 @@ use nessa_docs::{
     },
 };
 use nessa_docs_core::binary_sync::MAX_FRAME_PAYLOAD;
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 const DEFAULT_CHECKPOINT_PREFIX: &str = "checkpoints";
 const DEFAULT_CONCURRENT: usize = 32;
+const S3_CALL_TIMEOUT: Duration = Duration::from_secs(30);
+
+fn read_trimmed(read: &impl Fn(&str) -> Option<String>, name: &str) -> Option<String> {
+    read(name)
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+}
 
 #[derive(Clone)]
 pub struct S3DocCheckpoints {
@@ -55,6 +65,32 @@ impl S3DocCheckpoints {
     pub fn with_concurrency(mut self, max_concurrent: usize) -> Self {
         self.in_flight = Arc::new(Semaphore::new(max_concurrent.max(1)));
         self
+    }
+
+    pub fn from_env_vars(
+        read: impl Fn(&str) -> Option<String>,
+        credentials: impl FnOnce() -> Result<Arc<dyn AwsCredentials>, String>,
+    ) -> Result<Option<Self>, String> {
+        let Some(bucket) = read_trimmed(&read, "NESSA_ARTIFACT_BUCKET") else {
+            return Ok(None);
+        };
+        let Some(region) = read_trimmed(&read, "NESSA_ARTIFACT_REGION") else {
+            return Err("NESSA_ARTIFACT_REGION is not set".into());
+        };
+        let endpoint = read_trimmed(&read, "NESSA_ARTIFACT_ENDPOINT")
+            .or_else(|| read_trimmed(&read, "AWS_ENDPOINT_URL"));
+        let keys = credentials()?;
+        let s3 = S3Bucket::new(&bucket, &region, endpoint.as_deref(), keys, S3_CALL_TIMEOUT)
+            .map_err(|error| error.to_string())?;
+        let prefix = match read_trimmed(&read, "NESSA_ARTIFACT_PREFIX")
+            .as_deref()
+            .map(|value| value.trim_matches('/'))
+            .filter(|value| !value.is_empty())
+        {
+            Some(base) => format!("{base}/{DEFAULT_CHECKPOINT_PREFIX}"),
+            None => DEFAULT_CHECKPOINT_PREFIX.to_owned(),
+        };
+        Ok(Some(Self::with_prefix(Arc::new(s3), prefix)))
     }
 
     pub fn key_for(&self, doc: &DocId, seq: u64) -> Result<String, CheckpointError> {
@@ -151,5 +187,51 @@ impl DocCheckpoints for S3DocCheckpoints {
             deleted += 1;
         }
         Ok(deleted)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_aws::{AwsKeys, SecretValue, StaticKeys};
+
+    fn test_keys() -> Result<Arc<dyn AwsCredentials>, String> {
+        Ok(Arc::new(StaticKeys(AwsKeys {
+            access_key: "test".into(),
+            secret_key: SecretValue::new("test"),
+            session_token: None,
+            expires_at_ms: None,
+        })))
+    }
+
+    #[test]
+    fn from_env_vars_validates_bucket_region_and_prefix() {
+        assert!(S3DocCheckpoints::from_env_vars(|_| None, test_keys)
+            .unwrap()
+            .is_none());
+        assert!(S3DocCheckpoints::from_env_vars(
+            |name| match name {
+                "NESSA_ARTIFACT_BUCKET" => Some("bucket".into()),
+                _ => None,
+            },
+            test_keys,
+        )
+        .is_err());
+        let configured = S3DocCheckpoints::from_env_vars(
+            |name| match name {
+                "NESSA_ARTIFACT_BUCKET" => Some("bucket".into()),
+                "NESSA_ARTIFACT_REGION" => Some("us-east-1".into()),
+                "NESSA_ARTIFACT_PREFIX" => Some("tenant/blobs".into()),
+                "NESSA_ARTIFACT_ENDPOINT" => Some("http://127.0.0.1:4566".into()),
+                _ => None,
+            },
+            test_keys,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            configured.key_for(&DocId::new("doc-1"), 7).unwrap(),
+            "tenant/blobs/checkpoints/doc-1/c00000000000000000007.yrs"
+        );
     }
 }

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use nessa_messages::{
-    same_address, Address, Chat, File, From, Library, Message, Missing, Moment, Part, Person,
-    Reaction, ReactionKind, Refused, Time, Which,
+    same_address, Address, Behind, Chat, File, From, Library, Message, Missing, Moment, Part,
+    Person, Reaction, ReactionKind, Refused, Time, Which,
 };
 use rusqlite::types::Value;
 use rusqlite::{params_from_iter, Connection, OpenFlags, OptionalExtension, Row, Statement};
@@ -36,17 +36,20 @@ impl OnThisMac {
         self.home.join("Library/Messages/chat.db")
     }
 
+    fn contacts(&self) -> Result<Contacts, String> {
+        Contacts::read(&self.home.join("Library/Application Support/AddressBook"))
+    }
+
     fn open(&self) -> Result<Open, Refused> {
         if let Some(missing) = self.missing()? {
             return Err(Refused::NotReady(missing));
         }
         let database = open(&self.database()).map_err(failed)?;
         database.execute_batch("begin").map_err(failed)?;
-        let contacts = Contacts::read(&self.home.join("Library/Application Support/AddressBook"))
-            .unwrap_or_else(|error| {
-                tracing::warn!(%error, "Contacts could not be read; messages are told by number");
-                Contacts::default()
-            });
+        let contacts = self.contacts().unwrap_or_else(|error| {
+            tracing::warn!(%error, "Contacts could not be read; messages are told by number");
+            Contacts::default()
+        });
         let chats = chats(&database).map_err(failed)?;
         Ok(Open {
             home: self.home.clone(),
@@ -157,8 +160,7 @@ impl Open {
         let titled = who.to_lowercase();
         let called: Vec<_> = self
             .contacts
-            .0
-            .iter()
+            .named()
             .filter(|one| one.is_called(who))
             .collect();
         rows(&|chat| {
@@ -205,7 +207,7 @@ impl Open {
         let mut found: Vec<Person> = Vec::new();
         for address in self.chats.iter().flat_map(|chat| &chat.addresses) {
             let fits = same_address(address, &words) || address.to_lowercase().contains(&words);
-            let known = self.contacts.0.iter().any(|contact| contact.has(address))
+            let known = self.contacts.named().any(|contact| contact.has(address))
                 || found.iter().any(|one| one.name == *address);
             if fits && !known {
                 found.push(Person {
@@ -315,6 +317,16 @@ const FILES: &str = "select a.transfer_name, a.filename from attachment a
     join message_attachment_join j on j.attachment_id = a.ROWID
     where j.message_id = ?1 order by a.ROWID";
 
+const TOLD: &str = "m.item_type = 0
+    and coalesce(m.associated_message_type, 0) not between 3000 and 3999
+    and (coalesce(m.associated_message_type, 0) not between 2000 and 2999
+      or not exists (select 1 from message back
+        where back.associated_message_guid = m.associated_message_guid
+          and back.associated_message_type = m.associated_message_type + 1000
+          and back.is_from_me = m.is_from_me
+          and (m.is_from_me or back.handle_id is m.handle_id)
+          and (back.date, back.ROWID) > (m.date, m.ROWID)))";
+
 impl Open {
     fn files(&self, files: &mut Statement<'_>, message: i64) -> rusqlite::Result<Vec<File>> {
         let files = files.query_map([message], |row| {
@@ -378,12 +390,12 @@ fn message_by_row(database: &Connection) -> rusqlite::Result<Statement<'_>> {
 
 fn query(open: &Open, which: &Which) -> Result<Query, Refused> {
     let mut query = Query {
-        text: "select m.ROWID as row, m.guid as id, j.chat_id as chat
+        text: format!(
+            "select m.ROWID as row, m.guid as id, j.chat_id as chat
              from message m
              join chat_message_join j on j.message_id = m.ROWID
-             where m.item_type = 0
-               and coalesce(m.associated_message_type, 0) not between 3000 and 3999"
-            .to_owned(),
+             where {TOLD}"
+        ),
         given: Vec::new(),
     };
     if let Some(who) = &which.with {
@@ -492,7 +504,7 @@ impl Library for OnThisMac {
 
     fn people(&self, words: &str, most: usize) -> Result<(Vec<Person>, bool), Refused> {
         let open = self.open()?;
-        let contacts = open.contacts.0.iter();
+        let contacts = open.contacts.named();
         let contacts = contacts.filter(|contact| contact.is_called(words) || contact.has(words));
         let contacts = contacts.map(|contact| Person {
             name: contact.name.clone(),
@@ -515,6 +527,13 @@ impl Library for OnThisMac {
         Ok((people, complete))
     }
 
+    fn behind(&self, address: &str) -> Result<Behind, Refused> {
+        if let Some(missing) = self.missing()? {
+            return Err(Refused::NotReady(missing));
+        }
+        Ok(self.contacts().map_err(Refused::Failed)?.behind(address))
+    }
+
     fn chats(&self, only_unread: bool, most: usize) -> Result<(Vec<Chat>, bool), Refused> {
         let open = self.open()?;
         let unread = unread(&open.database).map_err(failed)?;
@@ -523,7 +542,27 @@ impl Library for OnThisMac {
         let mut kept: Vec<_> = kept.filter(|chat| !only_unread || of(chat) > 0).collect();
         kept.sort_by_key(|chat| std::cmp::Reverse(chat.last));
         let (kept, complete) = first(kept, most);
+        let mut newest = open
+            .database
+            .prepare(&format!(
+                "select m.ROWID from chat_message_join j
+                 join message m on m.ROWID = j.message_id
+                 where j.chat_id = ?1 and {TOLD}
+                 order by j.message_date desc, m.ROWID desc limit 1"
+            ))
+            .map_err(failed)?;
+        let mut by_row = message_by_row(&open.database).map_err(failed)?;
+        let mut files = open.database.prepare(FILES).map_err(failed)?;
         let told = kept.into_iter().map(|chat| {
+            let row = newest.query_row([chat.row], |row| row.get::<_, i64>(0));
+            let newest = row.optional()?.and_then(|row| {
+                by_row
+                    .query_row([row], |row| open.message(chat.row, row, &mut files))
+                    .inspect_err(|error| {
+                        tracing::warn!(%error, "a talk's last message could not be read");
+                    })
+                    .ok()
+            });
             let people = chat.addresses.iter().map(|address| {
                 let name = open.contacts.name_of(address).map(str::to_owned);
                 (address.clone(), name)
@@ -535,6 +574,7 @@ impl Library for OnThisMac {
                 people: people.collect(),
                 unread: of(chat),
                 last: chat.last.map(|last| open.moment(last)).transpose()?,
+                newest,
             })
         });
         let told = told.collect::<rusqlite::Result<_>>().map_err(failed)?;

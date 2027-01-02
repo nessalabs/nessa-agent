@@ -3,7 +3,8 @@
 use crate::agent_execution::ExecutionError;
 
 /// What the host lets the agent use during one turn and not in every turn,
-/// said to the agent in a sentence or two.
+/// said to the agent in a few sentences, with what the person had before them
+/// from the host when they asked.
 ///
 /// It is about the moment the turn is given: the host is asked for it then,
 /// and it is never saved with the message.
@@ -11,7 +12,7 @@ use crate::agent_execution::ExecutionError;
 pub struct TurnOffer(Box<str>);
 impl TurnOffer {
     /// Most UTF-8 bytes of one offer.
-    pub const MAX_BYTES: usize = 512;
+    pub const MAX_BYTES: usize = 4_096;
 
     /// The offer that says `text`, on one line: a control character becomes a
     /// space.

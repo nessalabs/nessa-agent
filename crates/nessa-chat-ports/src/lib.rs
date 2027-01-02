@@ -2,11 +2,10 @@
 #![forbid(unsafe_code)]
 
 mod folder_files;
+mod linked;
 
-pub use folder_files::{
-    artifact_kind, media_type_for, ArtifactKind, FileChunks, FolderFile, FolderFileRefusal,
-    FolderFiles, FolderPath, PublishFuture, MARKDOWN_MEDIA_TYPE,
-};
+pub use folder_files::*;
+pub use linked::{LinkedChatArtifact, ReadLinkedArtifact};
 
 use async_trait::async_trait;
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
@@ -297,6 +296,7 @@ fn validate_app_artifact(
 ) -> Result<(ArtifactName, MediaType), ChatPortError> {
     let name = ArtifactName::new(name.to_owned()).map_err(|_| ChatPortError::InvalidInput)?;
     if !APP_ARTIFACT_TYPES.contains(&media_type)
+        || name.as_str().ends_with(INVESTIGATION_SUFFIX)
         || content.is_empty()
         || content.len() > MAX_APP_ARTIFACT_BYTES
     {
@@ -418,23 +418,6 @@ pub trait ChatFacts: Send + Sync {
     fn writing_app(&self, caller: &ChatCaller) -> Result<Option<WritingApp>, ChatPortError>;
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LinkedChatArtifact {
-    pub id: ArtifactId,
-    pub name: String,
-    pub media_type: String,
-    pub version: u32,
-    pub size: u64,
-    pub digest: Sha256Digest,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReadLinkedArtifact {
-    pub name: String,
-    pub version: u32,
-    pub bytes: Vec<u8>,
-}
-
 #[async_trait]
 pub trait ChatParts: Send + Sync {
     async fn owner_changed(&self, event: &OwnerChanged) -> Result<(), ChatPortError>;
@@ -453,6 +436,11 @@ pub trait ChatParts: Send + Sync {
         &self,
         conversation: &ConversationId,
     ) -> Result<Vec<LinkedChatArtifact>, ChatPortError>;
+
+    async fn digests_shown(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<Vec<Sha256Digest>, ChatPortError>;
 
     async fn read_linked_artifact(
         &self,
@@ -535,6 +523,13 @@ impl ChatParts for DisabledChatParts {
         &self,
         _conversation: &ConversationId,
     ) -> Result<Vec<LinkedChatArtifact>, ChatPortError> {
+        Ok(Vec::new())
+    }
+
+    async fn digests_shown(
+        &self,
+        _conversation: &ConversationId,
+    ) -> Result<Vec<Sha256Digest>, ChatPortError> {
         Ok(Vec::new())
     }
 

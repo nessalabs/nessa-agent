@@ -1,108 +1,137 @@
-import type { CSSProperties, ReactNode, RefObject } from "react"
-import type { FoldFaces } from "../adapters/browser/fold-faces"
-import { bentAt, eyeAway, isShut, leafOf, type Side } from "../model/fold"
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+} from "react"
+import type { FoldScreens } from "../adapters/browser/fold-screens"
+import { openPhoneScene, type PhoneScene } from "../adapters/browser/phone-scene"
+import { isShut, type Side } from "../model/fold"
+import {
+  faceBox,
+  innerRound,
+  isPartSeen,
+  partIsOf,
+  parts,
+  round,
+} from "../model/fold-space"
+import { dims } from "../model/glide"
 import { isLying } from "../model/held"
-import type { PhoneModel } from "../model/phones"
+import type { FoldPlace } from "./use-fold-space"
+import { useGlide } from "./use-glide"
 
-type Style = CSSProperties & Record<`--${string}`, number | string>
+const aroundPhone = 72
 
-const shadeAt = (degrees: number) =>
-  0.34 * (1 - Math.abs(Math.cos((degrees * Math.PI) / 180)))
+type Style = CSSProperties & Record<`--${string}`, string | number>
 
-function Face({
-  part,
-  shade,
-  canvas,
+export function FoldBody({
+  place: { ref, box, leaf, space },
+  degrees,
+  side,
+  isAtRest = false,
+  screens,
   children,
 }: {
-  part: keyof FoldFaces
-  shade: number
-  canvas: (canvas: HTMLCanvasElement | null) => void
+  place: FoldPlace
+  degrees: number
+  side: Side
+  isAtRest?: boolean
+  screens?: FoldScreens
   children?: ReactNode
 }) {
+  const isBentShut = isShut(degrees)
+  const lit = isAtRest && isBentShut === (side === "outside") ? side : undefined
+  const outside = useGlide(lit === "inside" ? 0 : 1, dims)
+  const inside = useGlide(lit === "outside" ? 0 : 1, dims)
+  const host = useRef<HTMLDivElement>(null)
+  const scene = useRef<PhoneScene>(undefined)
+  useLayoutEffect(() => {
+    if (!host.current) return
+    const opened = openPhoneScene(host.current)
+    scene.current = opened
+    const show = (each: Side) => {
+      const picture = screens?.of(each)
+      if (picture) opened?.picture(each, picture)
+    }
+    show("outside")
+    show("inside")
+    const ends = screens?.onShown(show)
+    return () => {
+      ends?.()
+      opened?.close()
+      scene.current = undefined
+    }
+  }, [screens])
+  useLayoutEffect(() => {
+    if (box.width === 0) return
+    scene.current?.pose({
+      space,
+      leaf,
+      degrees,
+      width: box.width + aroundPhone * 2,
+      height: box.height + aroundPhone * 2,
+      glow: { outside, inside },
+    })
+  }, [screens, space, leaf, degrees, box, outside, inside])
+  useEffect(
+    () => screens?.seenAs(space.dots * (leaf.high - leaf.rim * 2) * devicePixelRatio),
+    [screens, space.dots, leaf],
+  )
+  const style: Style = {
+    "--fold-leaf": `${space.dots}px`,
+    "--fold-high": `${space.dots * leaf.high}px`,
+    "--fold-rim": `${space.dots * leaf.rim}px`,
+    "--fold-round": `${space.dots * round}px`,
+    "--fold-inner-round": `${space.dots * innerRound}px`,
+  }
   return (
-    <div className="fold-face" data-part={part}>
-      <div className="fold-glass">
-        <div className="fold-screen">
-          <canvas ref={canvas} className="phone-picture" aria-hidden="true" />
-          <div className="fold-over">{children}</div>
+    <div
+      ref={ref}
+      className="phone-fold"
+      data-bent={isBentShut ? "shut" : "spread"}
+      data-lit={lit}
+      style={style}
+    >
+      <div
+        ref={host}
+        className="fold-scene"
+        aria-hidden="true"
+        style={{ inset: -aroundPhone }}
+      />
+      {parts.map((part) => (
+        <div
+          key={part}
+          className="fold-face"
+          data-part={part}
+          hidden={!isPartSeen(degrees, part)}
+          style={{ transform: `matrix3d(${faceBox(space, leaf, part).join()})` }}
+        >
+          <div className="fold-screen">
+            <div className="fold-over">{partIsOf(part) === side ? children : null}</div>
+          </div>
         </div>
-      </div>
-      <span className="fold-shade" style={{ opacity: shade }} />
+      ))}
     </div>
   )
 }
 
-export function FoldBody({
-  model,
-  degrees,
-  roll,
-  side,
-  isAtRest = false,
-  faces,
-  leaf,
+export function UponFold({
+  place: { space, leaf },
   children,
 }: {
-  model: PhoneModel
-  degrees: number
-  roll: number
-  side: Side
-  isAtRest?: boolean
-  faces?: RefObject<FoldFaces>
-  leaf?: RefObject<HTMLDivElement | null>
+  place: FoldPlace
   children: ReactNode
 }) {
-  const { yaw, raise, shift, wide } = bentAt(degrees)
-  const isBentShut = isShut(degrees)
-  const isLitSeen = isBentShut === (side === "outside")
-  const { shape, rim, rimHigh } = leafOf(model)
+  const [wide, high] = [space.dots, space.dots * leaf.high]
+  const isOnSide = isLying(Math.round(space.roll / 90) * 90)
   const style: Style = {
-    "--fold-shape": shape,
-    "--fold-rim": rim,
-    "--fold-rim-high": rimHigh,
-    "--fold-wide": wide,
-    "--fold-eye": eyeAway,
-    "--phone-lying": isLying(roll) ? 1 : 0,
-    "--phone-roll": `${roll}deg`,
+    "--upon-wide": `${isOnSide ? high : wide}px`,
+    "--upon-high": `${isOnSide ? wide : high}px`,
   }
-  const take = (part: keyof FoldFaces) => (canvas: HTMLCanvasElement | null) => {
-    if (faces) faces.current[part] = canvas
-  }
-  const on = (part: keyof FoldFaces) =>
-    (part === "outside") === (side === "outside") ? children : null
   return (
-    <div
-      className="phone-fold"
-      data-bent={isBentShut ? "shut" : "spread"}
-      data-lit={isAtRest && isLitSeen ? side : undefined}
-      style={style}
-    >
-      <span className="fold-shadow" />
-      <div
-        className="fold-turner"
-        style={{
-          transform: `translateX(calc(var(--fold-leaf) * ${shift})) rotateY(${yaw}deg)`,
-        }}
-      >
-        <div className="fold-leaf" data-leaf="right">
-          <Face part="right" shade={shadeAt(yaw)} canvas={take("right")}>
-            {on("right")}
-          </Face>
-        </div>
-        <div
-          ref={leaf}
-          className="fold-leaf"
-          data-leaf="left"
-          style={{ transform: `rotateY(${raise}deg)` }}
-        >
-          <Face part="left" shade={shadeAt(raise + yaw)} canvas={take("left")}>
-            {on("left")}
-          </Face>
-          <Face part="outside" shade={shadeAt(raise + yaw)} canvas={take("outside")}>
-            {on("outside")}
-          </Face>
-        </div>
-      </div>
+    <div className="phone-upon" style={style}>
+      {children}
     </div>
   )
 }

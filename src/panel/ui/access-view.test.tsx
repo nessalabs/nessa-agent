@@ -54,9 +54,10 @@ function mac(missing: readonly Permission[], returns = false) {
     status: vi.fn(
       async (permission: Permission) => statuses.get(permission) ?? "unreadable",
     ),
-    open: vi.fn(
-      async (permission: Permission) => statuses.get(permission) ?? "unreadable",
-    ),
+    open: vi.fn(async (permission: Permission) => ({
+      status: statuses.get(permission) ?? "unreadable",
+      attempt: null,
+    })),
     onView: vi.fn(async (handler: (view: GuideView | null) => void) => {
       tell = handler
       return () => {}
@@ -74,8 +75,7 @@ const dropped = (permission: Permission): GuideView => ({
   permission,
   stage: "dropped",
   target: "hidden",
-  card: null,
-  targetArea: null,
+  isPlaced: true,
 })
 
 function Panel({

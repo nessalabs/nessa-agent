@@ -23,6 +23,7 @@ import {
   channelPage,
   folderPiece,
   replyStyles,
+  projectTools,
   stepAgents,
 } from "./answers/projects.js"
 import { previewTicket, terminal, terminalResumeState } from "./answers/terminals.js"
@@ -186,6 +187,10 @@ export const answerRules: AnswerRules = {
   "projects.listRules": projectRules,
   "replyStyles.get": replyStyles,
   "replyStyles.set": replyStyles,
+  "projectTools.get": projectTools,
+  "projectTools.set": projectTools,
+  "projectTools.setSuggestions": projectTools,
+  "projectTools.answerSuggestion": projectTools,
   "stepAgents.get": stepAgents,
   "stepAgents.set": stepAgents,
 

@@ -2,12 +2,12 @@ import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
+import { cargoTargetDirectory } from "../cargo-target.mjs"
 import { bundleArchitecture, includesBundle } from "./bundle-architecture.mjs"
 import { verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
 import { runtimeExecutables, verifyRuntimeLayout } from "./runtime-layout.mjs"
 import { verifyTerminalAutomation } from "./terminal-automation.mjs"
 import { signingIdentity, signingProblems } from "./runtime-signing.mjs"
-import { MESSAGES_BUNDLE, MESSAGES_EXECUTABLE } from "./messages-bundle.mjs"
 import { PANEL_BUNDLE, PANEL_EXECUTABLE } from "./panel-bundle.mjs"
 
 export function verifyMacosBundle({
@@ -27,16 +27,10 @@ export function verifyMacosBundle({
   if (!existsSync(resolve(app, "Contents/MacOS/nessa-app-host")))
     throw new Error(`${app} does not hold Contents/MacOS/nessa-app-host`)
   const panel = verifyPanelHelper(app)
-  verifyMessagesHelper(app)
 
   run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", app], {
     stdio: "inherit",
   })
-  run(
-    "codesign",
-    ["--verify", "--strict", "--verbose=2", resolve(runtime, MESSAGES_BUNDLE)],
-    { stdio: "inherit" },
-  )
   verifyTerminalAutomation(app, run)
   verifyTerminalAutomation(panel, run)
 
@@ -52,7 +46,7 @@ export function verifyMacosBundle({
     })
 
   if (signedForReal) {
-    const staged = [...Object.values(runtimeExecutables("darwin")), MESSAGES_BUNDLE]
+    const staged = Object.values(runtimeExecutables("darwin"))
     const problems = staged.flatMap((name) => {
       const shown = runCapture(
         "codesign",
@@ -108,27 +102,13 @@ export function verifyPanelHelper(app, read = (path) => readFileSync(path, "utf8
   return helper
 }
 
-export function verifyMessagesHelper(app) {
-  const helper = resolve(app, "Contents/Resources/runtime", MESSAGES_BUNDLE, "Contents")
-  if (!existsSync(resolve(helper, "MacOS", MESSAGES_EXECUTABLE)))
-    throw new Error(`${app} does not hold ${MESSAGES_BUNDLE} with its executable`)
-  const plist = readFileSync(resolve(helper, "Info.plist"), "utf8")
-  if (!plist.includes("<string>so.nessa.app.messages</string>"))
-    throw new Error(`${MESSAGES_BUNDLE} does not carry its own bundle identifier`)
-}
-
 function main() {
   const root = resolve(import.meta.dirname, "../..")
-  const metadata = JSON.parse(
-    execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
-      cwd: root,
-      encoding: "utf8",
-    }),
-  )
+  const targetDirectory = cargoTargetDirectory(root)
   const target = process.env.NESSA_BUILD_TARGET
   const release = target
-    ? resolve(metadata.target_directory, target, "release")
-    : resolve(metadata.target_directory, "release")
+    ? resolve(targetDirectory, target, "release")
+    : resolve(targetDirectory, "release")
   const app = resolve(release, "bundle/macos/Nessa.app")
   const config = JSON.parse(readFileSync(resolve(root, "src-tauri/tauri.conf.json")))
   verifyMacosBundle({ app, release, config })

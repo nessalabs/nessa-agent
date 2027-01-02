@@ -3,11 +3,25 @@ import type { PullAsk } from "./pull-checks"
 import { clockOnClient, type TimerFacts, type ViewClock } from "./view-timer"
 import type { Weather } from "./weather"
 
-export type AgentViewAction = { id: string; label: string; answer: string }
+export type AgentViewAction = {
+  id: string
+  label: string
+  answer: string
+  sends?: boolean
+}
 
-export type MessageDraft = { to: string; subject?: string; text: string }
+export type MessageDraft = {
+  to: string
+  address?: string
+  subject?: string
+  text: string
+}
+
+export type ToolName = "services" | "keys" | "database" | "api"
 
 export type KeyAsk = { name: string; service: string; why: string }
+
+export type ToolsAsk = { names: ToolName[]; why: string }
 
 export type PageFile = { name: string; version: number; digest: string; size: number }
 
@@ -31,7 +45,16 @@ export type AgentView = {
   state: "open" | "answered" | "ended"
   pressed?: string
   words?: string
-  kind: "message" | "timer" | "key" | "page" | "checks" | "figure" | "weather" | "flight"
+  kind:
+    | "message"
+    | "timer"
+    | "key"
+    | "page"
+    | "checks"
+    | "figure"
+    | "weather"
+    | "flight"
+    | "tools"
   message?: MessageDraft
   timer?: TimerFacts
   clock?: ViewClock
@@ -39,6 +62,7 @@ export type AgentView = {
   page?: PageAsk
   checks?: PullAsk
   figure?: FigureFacts
+  tools?: ToolsAsk
   weather?: Weather
   flight?: Flight
   actions?: AgentViewAction[]
@@ -71,6 +95,7 @@ export const pressOn = (view: AgentView, action: string, words?: string): ViewPr
   ...(words === undefined ? {} : { words }),
 })
 
+export const CANCEL_MESSAGE = "cancel"
 export const KEY_READY = "ready"
 export const KEY_NOT_NOW = "not_now"
 
@@ -93,6 +118,25 @@ export function pressOnItsWay(
 
 export const pressedLabel = (view: AgentView): string | undefined =>
   view.actions?.find((action) => action.id === view.pressed)?.label
+
+export const isTextMessage = (view: AgentView): boolean =>
+  view.actions?.some(({ sends }) => sends === true) === true
+
+const chosenIn = (view: AgentView) =>
+  view.actions?.find((action) => action.id === view.pressed)
+
+export const wentOut = (view: AgentView): boolean =>
+  view.state !== "open" && chosenIn(view)?.sends === true
+
+export function endedDetail(view: AgentView, text: string): string {
+  const chosen = chosenIn(view)
+  if (chosen?.sends) return view.words ?? text
+  if (!chosen) return view.words ?? text
+  if (view.kind === "message" && chosen.id === CANCEL_MESSAGE) return "Not sent"
+  return view.words === undefined
+    ? `You chose ${chosen.label}`
+    : `You chose ${chosen.label}: “${view.words}”`
+}
 
 export function sameAgentViews(
   a: readonly AgentView[] | undefined,
@@ -117,6 +161,7 @@ const viewCalls: ReadonlySet<string> = new Set([
   "nessa-agents/show_view",
   "nessa-agents/set_timer",
   "nessa-agents/show_number",
+  "nessa-agents/suggest_tools",
   "nessa-secrets/ask_for_secret",
 ])
 

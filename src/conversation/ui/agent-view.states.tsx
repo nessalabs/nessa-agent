@@ -9,7 +9,7 @@ import type { CheckRun, PullFacts, PullRead } from "../model/pull-checks"
 import type { ViewClock } from "../model/view-timer"
 import { AgentViewCard } from "./agent-view"
 import { MessageEditsProvider } from "./message-edits"
-import { PullChecksProvider } from "./pull-checks-card"
+import { PullChecksProvider } from "./pull-checks-context"
 import { AgentPagesProvider, type PageFrame } from "./use-live-page"
 
 export default {
@@ -27,10 +27,6 @@ const drafts = {
     subject: "Broken lift on the third floor",
     text: "Hello,\n\nThe lift has been stuck since Monday. Could somebody look at it this week?\n\nThanks,\nSam",
   },
-  "Long buttons": {
-    to: "Priya",
-    text: "Running about 10 minutes late, sorry!",
-  },
   "Long words": {
     to: "#announcements-for-the-whole-northern-region-and-its-partners in Slack",
     text: `${"https://northwind.example/a/very/long/address/without/a/break".repeat(3)}\n${"Every line counts. ".repeat(60)}`,
@@ -39,8 +35,7 @@ const drafts = {
 
 const actions = [
   { id: "send", label: "Send", answer: "Send it." },
-  { id: "shorter", label: "Shorter", answer: "Make it shorter." },
-  { id: "drop", label: "Don’t send", answer: "Don’t send it." },
+  { id: "cancel", label: "Cancel", answer: "Don’t send it." },
 ]
 
 const longActions = [
@@ -93,7 +88,7 @@ export const MessageDraft = matrix(
       words: shown.words,
       kind: "message",
       message: drafts[draft],
-      actions: draft === "Long buttons" ? longActions : actions,
+      actions,
       fallback: "A message is ready.",
     }
     const [edits] = useState(() => {

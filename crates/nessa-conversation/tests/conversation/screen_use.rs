@@ -7,8 +7,8 @@ use crate::application::{
 };
 use nessa_workspace_windows::{
     Click, ClickBy, ClickFound, ClickKind, Drawing, DrawingStep, DrawnColor, DrawnGuess, DrawnKind,
-    DrawnPart, GuessWay, Mark, MarkKind, ScreenAction, ScreenAnswer, ScreenEnd, ScreenField,
-    ScreenPicture, ScreenSpot, ScreenTold,
+    DrawnPart, GuessWay, Mark, MarkKind, ScreenAction, ScreenAnswer, ScreenArea, ScreenEnd,
+    ScreenField, ScreenPicture, ScreenSpot, ScreenTold,
 };
 
 struct Tools;
@@ -51,6 +51,8 @@ fn asked_from(connection: u64) -> SubmittedMessage {
         screen: Some(SubmittedScreen {
             app: "Mail".into(),
             reach: ScreenReach::All,
+            shown: None,
+            missed: Vec::new(),
             connection,
         }),
         ..message("make it six")
@@ -517,10 +519,15 @@ async fn spec_onscreen_035_a_picture_is_given_to_the_agent_once_and_then_let_go_
     let _release = hold_message(service, provider, chat, "ask", from_the_panel()).await;
     let bytes = b"a picture".to_vec();
     let kept = fixture.keep(&bytes, "image/jpeg", "screen.jpg");
+    let safe = Some(ScreenArea {
+        from: ScreenSpot { x: 0, y: 40 },
+        to: ScreenSpot { x: 700, y: 930 },
+    });
     let picture = |size: u64| ScreenPicture {
         digest: kept.digest().to_string(),
         media_type: "image/jpeg".into(),
         size,
+        safe,
     };
     let size = bytes.len() as u64;
     let answers = [
@@ -544,8 +551,16 @@ async fn spec_onscreen_035_a_picture_is_given_to_the_agent_once_and_then_let_go_
             }
         );
         match (used, seen) {
-            (Ok(ScreenUsed::Looked { media_type, bytes }), Some(seen)) => {
+            (
+                Ok(ScreenUsed::Looked {
+                    media_type,
+                    bytes,
+                    safe: told,
+                }),
+                Some(seen),
+            ) => {
                 assert_eq!((media_type.as_str(), bytes), ("image/jpeg", seen));
+                assert_eq!(told, safe);
             }
             (Err(ScreenUseError::Refused("not_pictured")), None) => {}
             (used, _) => panic!("{used:?}"),
@@ -600,6 +615,7 @@ async fn spec_onscreen_035_a_picture_nobody_waits_for_any_more_is_let_go_of_too(
             digest: kept.digest().to_string(),
             media_type: "image/jpeg".into(),
             size: 9,
+            safe: None,
         })
     };
     let is_kept = || !fixture.attachments.files.lock().unwrap().is_empty();

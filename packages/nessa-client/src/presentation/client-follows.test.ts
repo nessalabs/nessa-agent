@@ -1,3 +1,4 @@
+import "../protocol/product-shapes-at-once.js"
 import { describe, expect, it } from "vitest"
 import { clientFollows } from "./client-follows.js"
 import type { IssueCard } from "../generated/product.js"
@@ -345,5 +346,19 @@ it("follows the kept pages, and throws what it cannot read (CHATVIEW-027)", asyn
   expect((await first).value).toMatchObject({ changes: [{ pages: [page] }] })
   const next = kept.next()
   connection.say("changed", { followId: "f1", change: { pages: [{ title: "Tempo" }] } })
+  await expect(next).rejects.toThrow()
+})
+
+it("follows browser agent tabs, and throws what it cannot read", async () => {
+  const { connection, follower } = followed()
+  const agentTabs = clientFollows(follower).window.followAgentTabs()
+  const first = agentTabs.next()
+  expect(connection.sends).toMatchObject([
+    { method: "window.followAgentTabs", params: { followId: "f1" } },
+  ])
+  connection.say("changed", { followId: "f1", change: { tabs: ["web:1", "web:2"] } })
+  expect((await first).value).toMatchObject({ changes: [{ tabs: ["web:1", "web:2"] }] })
+  const next = agentTabs.next()
+  connection.say("changed", { followId: "f1", change: { tabs: [42] } })
   await expect(next).rejects.toThrow()
 })

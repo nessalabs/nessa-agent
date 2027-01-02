@@ -24,6 +24,9 @@ impl DeviceKeyStore for SecretDeviceKeys {
             .write(key.to_bytes().as_ref())
             .map_err(|_| Failure::DeviceKeyUnavailable)
     }
+    fn asks_the_person(&self) -> bool {
+        self.0.asks_the_person()
+    }
 }
 
 #[cfg(test)]

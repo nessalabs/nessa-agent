@@ -53,6 +53,41 @@ fn a_refusing_or_damaged_entry_is_never_an_empty_one() {
     assert!(matches!(keys.load(), Err(Failure::DeviceKeyUnavailable)));
 }
 
+struct AsksFirst;
+impl SecretStore for AsksFirst {
+    fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>, SecretUnavailable> {
+        panic!("a question about the key store put a dialog in front of the person")
+    }
+    fn write(&self, _: &[u8]) -> Result<(), SecretUnavailable> {
+        Ok(())
+    }
+    fn delete(&self) -> Result<(), SecretUnavailable> {
+        Ok(())
+    }
+    fn asks_the_person(&self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn asking_whether_a_short_password_works_never_reads_a_key_that_asks_the_person() {
+    use nessa_vault::{application::Repository, infrastructure::EncryptedFileVault};
+    struct Now;
+    impl nessa_vault::application::ObservationClock for Now {
+        fn unix_millis(&self) -> Result<u64, Failure> {
+            Ok(1)
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let vault =
+        EncryptedFileVault::new(root.path().join("vault"), Arc::new(nessa_timer::OsEntropy))
+            .with_recovery(
+                Arc::new(SecretDeviceKeys::new(Arc::new(AsksFirst))),
+                Arc::new(Now),
+            );
+    assert!(vault.keeps_device_keys());
+}
+
 #[test]
 #[ignore = "writes and deletes a disposable native OS credential"]
 fn native_store_keeps_one_key() {

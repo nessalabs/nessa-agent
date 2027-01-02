@@ -1194,7 +1194,8 @@
       "area": "machines",
       "client": "messages.getAccess",
       "permission": "messages.manage",
-      "right": "messages.read.everywhere"
+      "right": "messages.read.everywhere",
+      "calledBy": ["imessage"]
     },
     "messages.findPeople": {
       "area": "machines",
@@ -1202,17 +1203,31 @@
       "permission": "messages.manage",
       "right": "messages.read.everywhere"
     },
+    "messages.getPerson": {
+      "area": "machines",
+      "client": "messages.getPerson",
+      "permission": "messages.manage",
+      "right": "messages.read.everywhere"
+    },
     "messages.listTalks": {
       "area": "machines",
       "client": "messages.listTalks",
       "permission": "messages.manage",
-      "right": "messages.read.everywhere"
+      "right": "messages.read.everywhere",
+      "calledBy": ["imessage"]
     },
     "messages.list": {
       "area": "machines",
       "client": "messages.list",
       "permission": "messages.manage",
-      "right": "messages.read.everywhere"
+      "right": "messages.read.everywhere",
+      "calledBy": ["imessage"]
+    },
+    "messages.send": {
+      "area": "machines",
+      "client": "messages.send",
+      "permission": "messages.manage",
+      "right": null
     }
   },
   "events": {

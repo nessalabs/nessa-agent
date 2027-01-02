@@ -127,6 +127,7 @@ export const areaProductGroups = {
   definitions: {
     list: "definitions.list",
     get: "definitions.get",
+    readFile: "definitions.readFile",
     listVersions: "definitions.listVersions",
     listNumbers: "definitions.listNumbers",
     listTurns: "definitions.listTurns",
@@ -134,6 +135,9 @@ export const areaProductGroups = {
     save: "definitions.save",
     setInUse: "definitions.setInUse",
     setArchived: "definitions.setArchived",
+    setLook: "definitions.setLook",
+    listFound: "definitions.listFound",
+    addFound: "definitions.addFound",
   },
 } as const
 export const areaPluginGroups = {

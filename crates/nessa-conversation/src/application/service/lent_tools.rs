@@ -51,10 +51,13 @@ impl ConversationService {
             return Ok(None);
         }
         let standing = self.standing_companions(id).await?;
-        if standing.is_empty() || !self.inner.environment.starts_agents_here(id)? {
+        let everywhere = self.lend_everywhere(id).await?;
+        if (standing.is_empty() && everywhere.is_empty())
+            || !self.inner.environment.starts_agents_here(id)?
+        {
             return Ok(None);
         }
-        let names = tools.names(&standing).await?;
+        let names = tools.names(&standing, &everywhere).await?;
         Ok(told_lent_tools(tools.command(), &names))
     }
 }

@@ -51,12 +51,9 @@ const annotations = new Set([
 
 export const namedByClient = [
   "CloudLimitDetails",
-  "SessionExpectedSelection",
   "SessionPermission",
   "SessionQuestion",
   "SessionSelectionErrorDetails",
-  "CopiesFindParams",
-  "LocalPagesRequestParams",
   "McpRemoteErrorDetails",
   "McpServersAuditUnavailableDetails",
   "McpServersConfigTooLargeDetails",
@@ -64,9 +61,25 @@ export const namedByClient = [
   "McpServersRevisionConflictDetails",
   "McpServersStorageUnavailableDetails",
   "NotAllowedDetails",
-  "PageFirst",
-  "InvitesCreateParams",
   "PublishingPausedDetails",
+]
+
+export const shapesReadEarly = [
+  "CopiesFindParams.artifactIds",
+  "InvitesCreateParams.displayName",
+  "InvitesCreateParams.email",
+  "LocalPageHeader.name",
+  "LocalPageHeader.value",
+  "LocalPagesRequestParams.body",
+  "LocalPagesRequestParams.headers",
+  "LocalPagesRequestParams.path",
+  "PageFirst.name",
+  "OwnerAsk.askId",
+  "OwnerDecisionOutcome.reason",
+  "OwnerDecisionOutcome.text",
+  "Project.projectId",
+  "SessionExpectedSelection",
+  "SessionViewPress",
 ]
 
 const types = new Set(["object", "array", "string", "integer", "boolean", "null"])
@@ -89,7 +102,41 @@ function names(method, value) {
   return list
 }
 
-export function answerShapes(definitions, methods, events, named = namedByClient) {
+function withoutNames(node, shapes) {
+  if (Array.isArray(node)) return node.map((child) => withoutNames(child, shapes))
+  if (node === null || typeof node !== "object") return node
+  const { $ref, ...own } = node
+  const named = $ref === undefined ? {} : withoutNames(shapes[$ref], shapes)
+  for (const key of Object.keys(own))
+    if (Object.hasOwn(named, key))
+      refuse($ref, `${key} is said here and where it is named`)
+  return {
+    ...named,
+    ...Object.fromEntries(
+      Object.entries(own).map(([key, value]) => [key, withoutNames(value, shapes)]),
+    ),
+  }
+}
+
+function earlyShapes(shapes, early) {
+  return Object.fromEntries(
+    early.map((named) => {
+      const [name, field] = named.split(".")
+      const shape = Object.hasOwn(shapes, name) ? shapes[name] : undefined
+      const node = field === undefined ? shape : shape?.properties?.[field]
+      if (node === undefined) refuse(named, "the schema does not have it")
+      return [named, withoutNames(node, shapes)]
+    }),
+  )
+}
+
+export function answerShapes(
+  definitions,
+  methods,
+  events,
+  named = namedByClient,
+  early = [],
+) {
   const methodResults = {}
   for (const [method, spec] of Object.entries(methods))
     methodResults[method] = names(method, spec.result)
@@ -148,7 +195,7 @@ export function answerShapes(definitions, methods, events, named = namedByClient
         const list = Array.isArray(value) ? value : [value]
         if (list.length === 0 || list.some((type) => !types.has(type)))
           refuse(where, `unsupported type ${JSON.stringify(value)}`)
-        kept[key] = list
+        kept[key] = list.length === 1 ? list[0] : list
       } else if (key === "additionalProperties") {
         if (value !== false) refuse(where, "additionalProperties must be false")
         kept[key] = value
@@ -199,6 +246,7 @@ export function answerShapes(definitions, methods, events, named = namedByClient
     methodResults,
     methodChanges,
     eventPayloads,
+    early: earlyShapes(shapes, early),
     shapes: Object.fromEntries([...reached].sort().map((name) => [name, shapes[name]])),
   }
 }

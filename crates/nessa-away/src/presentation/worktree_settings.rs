@@ -1,6 +1,6 @@
 use super::handovers::is_request;
 use crate::{
-    application::{DiskSharing, NotAnswered, Setups},
+    application::{GatewayChoice, NotAnswered, Setups},
     domain::{AwayError, SetupAnswer},
 };
 use async_trait::async_trait;
@@ -21,8 +21,10 @@ use std::{path::Path, sync::Arc};
 
 const MOST_LISTED: usize = 1_000;
 
+#[derive(Clone)]
 pub struct WorktreeSettingsArea {
-    pub sharing: Arc<DiskSharing>,
+    pub sharing: Arc<GatewayChoice>,
+    pub clearing: Arc<GatewayChoice>,
     pub setups: Arc<Setups>,
 }
 
@@ -52,6 +54,7 @@ impl WorktreeSettingsArea {
     fn settings(&self) -> Result<WorktreeSettings, AwayError> {
         Ok(WorktreeSettings {
             share_disk_space: self.sharing.is_on()?,
+            clear_old_worktrees: self.clearing.is_on()?,
         })
     }
 }
@@ -76,15 +79,27 @@ impl Handle<WorktreesSetSettings> for WorktreeSettingsArea {
         params: WorktreeSettingsChange,
     ) -> Result<WorktreeSettings, Refused<WorktreesSetSettingsError>> {
         is_request(&params.request_id)?;
-        let wanted = params.share_disk_space;
-        let changed = self.sharing.change(wanted, caller.principal().as_str());
-        changed.map_err(|error| match self.sharing.is_on() {
-            Ok(is_on) if is_on != wanted => Refused::Shared(unavailable(&error)),
-            _ => Refused::UnknownShared(unavailable(&error)),
-        })?;
-        Ok(WorktreeSettings {
-            share_disk_space: wanted,
-        })
+        let who = caller.principal().as_str();
+        let mut has_changed = false;
+        for (choice, wanted) in [
+            (&self.sharing, params.share_disk_space),
+            (&self.clearing, params.clear_old_worktrees),
+        ] {
+            let Some(wanted) = wanted else {
+                continue;
+            };
+            choice
+                .change(wanted, who)
+                .map_err(|error| match choice.is_on() {
+                    Ok(is_on) if is_on != wanted && !has_changed => {
+                        Refused::Shared(unavailable(&error))
+                    }
+                    _ => Refused::UnknownShared(unavailable(&error)),
+                })?;
+            has_changed = true;
+        }
+        self.settings()
+            .map_err(|error| Refused::UnknownShared(unavailable(&error)))
     }
 }
 

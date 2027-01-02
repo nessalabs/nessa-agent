@@ -1,6 +1,7 @@
 /* eslint-disable */
 /* Generated from protocol/product/manifest.json. Do not edit. */
 import type {
+  AgentTabsFollowed,
   BookmarksChangeParams,
   BookmarksChangeResult,
   BookmarksFollowParams,
@@ -50,6 +51,7 @@ import type {
   WindowAnswerScreenResult,
   WindowArrangeParams,
   WindowClosePaneParams,
+  WindowFollowAgentTabsParams,
   WindowOpenTabParams,
   WindowOpenTabResult,
   WindowPublishBrowserPagesParams,
@@ -322,6 +324,12 @@ export interface AreaMethods {
     requestId: true
     errors: never
   }
+  "window.followAgentTabs": {
+    params: WindowFollowAgentTabsParams
+    result: EmptyResult
+    change: AgentTabsFollowed
+    errors: "follow_limit_reached"
+  }
 }
 
 export const areaMethodNames = {
@@ -369,6 +377,7 @@ export const areaMethodNames = {
   RemindersFollow: "reminders.follow",
   RemindersSet: "reminders.set",
   RemindersDelete: "reminders.delete",
+  WindowFollowAgentTabs: "window.followAgentTabs",
 } as const
 export const areaReadyMethods = [
   "connection.get",
@@ -414,6 +423,7 @@ export const areaReadyMethods = [
   "reminders.follow",
   "reminders.set",
   "reminders.delete",
+  "window.followAgentTabs",
 ] as const
 export const areaMethodGrants = {
   "connection.authenticate": null,
@@ -460,4 +470,14 @@ export const areaMethodGrants = {
   "reminders.follow": "window.read",
   "reminders.set": "window.change",
   "reminders.delete": "window.change",
+  "window.followAgentTabs": "window.read",
+} as const
+export const areaEventNames = {
+  FollowsChanged: "follows.changed",
+  FollowsEnded: "follows.ended",
+  WindowAsked: "window.asked",
+  WindowScreenAsked: "window.screenAsked",
+  WindowScreenEnded: "window.screenEnded",
+  TerminalsOutputAdded: "terminals.outputAdded",
+  TerminalsListChanged: "terminals.listChanged",
 } as const

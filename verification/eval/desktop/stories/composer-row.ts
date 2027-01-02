@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { advancedMode, gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
 import { pickAccessMode } from "../../turns/pages/chat.ts"
+import { fullAccessLeavesNothingRed } from "../pages/full-access-shade.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 
 const PANE = "[data-pane-key]"
@@ -188,22 +189,30 @@ export default story(
       "the chat to keep its end in sight while a paragraph is written",
     )
     await field.fill("")
-    const narrowed = new Set<string | undefined>()
+    await waitFor(
+      boxes,
+      (row) => row.shape === "line",
+      abort,
+      "the emptied composer to go back to one line",
+    )
     for (const width of [1000, 760, 640, 560, 480, 420, 380]) {
       await page.setViewportSize({ width, height: 700 })
-      const at = await waitFor(
+      await waitFor(
         () =>
-          form.evaluate((element) => ({
-            shape: (element as HTMLElement).dataset.shape,
-            field: element.querySelector("[data-composer-field]")?.clientWidth ?? 0,
-          })),
-        (now) => now.shape === "rows" || now.field >= 120,
+          form.evaluate((element) => {
+            const line = element.querySelector<HTMLElement>("[data-composer-field]")
+            return {
+              shape: (element as HTMLElement).dataset.shape,
+              room: element.clientWidth,
+              field: line?.clientWidth ?? 0,
+              draft: line?.textContent ?? "",
+            }
+          }),
+        (now) => now.shape === "line" && now.field >= 120,
         abort,
-        `a usable field in a window ${width} px wide`,
+        `the model to leave the line its room in a window ${width} px wide`,
       )
-      narrowed.add(at.shape)
     }
-    assert.deepEqual([...narrowed], ["line"], "the model leaves the line its room")
     if (view) await page.setViewportSize(view)
 
     await modelChip.click()
@@ -241,28 +250,8 @@ export default story(
       "Escape to close model picker",
     )
 
-    const seat = dock.locator(".desktop-composer-seat")
-    await pickAccessMode(page, dock, "full", abort)
-    await waitFor(
-      () => seat.getAttribute("data-rising"),
-      (rising) => rising === "",
-      abort,
-      "the shade to rise when full access is turned on",
-    )
-    await waitFor(
-      () => seat.getAttribute("data-rising"),
-      (rising) => rising === null,
-      abort,
-      "the shade to settle",
-    )
-    assert.equal(await seat.getAttribute("data-full-access"), "")
+    await fullAccessLeavesNothingRed(page, dock, abort)
     await pickAccessMode(page, dock, "ask", abort)
-    await waitFor(
-      () => seat.getAttribute("data-full-access"),
-      (full) => full === null,
-      abort,
-      "the red line to leave with full access",
-    )
 
     const originalViewport = page.viewportSize()
     const beforeKeys = await page

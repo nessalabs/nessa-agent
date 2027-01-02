@@ -38,6 +38,12 @@
       "client": "services.getLog",
       "permission": "terminals.manage",
       "right": null
+    },
+    "services.listFound": {
+      "area": "services",
+      "client": "services.listFound",
+      "permission": "terminals.manage",
+      "right": null
     }
   },
   "events": {}

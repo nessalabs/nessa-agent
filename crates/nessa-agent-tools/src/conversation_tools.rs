@@ -43,7 +43,7 @@ use nessa_conversation_core::decision_helper::{
 };
 use nessa_conversation_core::project_rules::{MAX_RULE_SOURCE_LABEL_BYTES, MAX_RULE_TEXT_BYTES};
 use nessa_conversation_core::ConversationId;
-use nessa_mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer};
+use nessa_mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer, OfferedFuture};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::{
     RaisedAccess, MAX_ASK_ASSUMPTIONS, MAX_ASK_CHOICES, MAX_ASK_DETAILS, MAX_ASK_JSON_BYTES,
@@ -157,7 +157,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## Explaining a change\n\
 - Call `read_changes` for what changed in this conversation's repository and its version, then `set_change_guide` with that version to write the guide a reviewer reads. On `revision_moved`, read the changes again.\n\n\
 ## Keeping your plan\n\
-- Call `update_plan` with every step and its status (pending, in_progress, done, failed, skipped) when work takes more than a couple of steps, and again whenever a step starts, finishes, fails or is dropped. It shows above the chat's composer. Keep dropped steps as skipped with a note, and use it instead of your own todo tool.\n\n\
+- Call `update_plan` with every step and its status (pending, in_progress, done, failed, skipped) when work is long enough for the person to follow along, such as a change to a project or a piece of research, and again whenever a step starts, finishes, fails or is dropped. It shows above the chat's composer. Keep dropped steps as skipped with a note, and use it instead of your own todo tool.\n\n\
 ## Showing a card the person can press\n\
 - Call `show_view` for something the person will look at again or answer with one press, such as a message you wrote for somebody. Its buttons send you the answers you gave them. Change it with the viewId and revision you were given, and end it once it is settled. Say everything else in words.\n\
 - When what the person asked comes down to one number, show it with `show_number`: the number, what it is, when it holds and who says so. The card of a finished plan turns into it.\n\n\
@@ -168,15 +168,16 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## Showing the person your work\n\
 - In a chat that shows only what its agent posts, `post_message` is what the person reads; anywhere else just reply.\n\
 - Use `whoami` to inspect your current chat, model and subagents. Read earlier messages with `read_transcript`, search words and tool activity with `search_transcript`, and fetch a referenced upload with `read_attachment`. Follow next or nextOffset until absent. Forks carry earlier text only.\n\
-- Call `publish_file` with a file's path to show the person a file you made; its description says which files. It appears in the chat as a card and in Outputs. Change a markdown or HTML document with `edit_artifact` and its artifactId, never by publishing a new file over it: that is refused unless you mean to replace all of it. Read one with `read_artifact`; `list_artifacts` finds the chat's artifacts in a later turn. When the person asks about an artifact, the message names it, its version and any passage they selected or comment they asked from: read it, change it with `edit_artifact`, and answer a comment with `reply_to_artifact_comment` (`list_artifact_comments` shows the threads); pass the thread's commentId to `edit_artifact` for a change made for it.\n\n\
-- When the person asks to publish or share an HTML page or a markdown document on the web, or to update its published page, call `publish_page` with its artifactId. They see a card and answer it; never say it is published before the tool answers, and give them the url it answers.\n\n\
+- Call `publish_file` with a file's path to show the person a file you made; its description says which files, and how to start a document with its outline. It appears in the chat as a card and in Outputs. Change a markdown or HTML document with `edit_artifact` and its artifactId, never by publishing a new file over it: that is refused unless you mean to replace all of it. Read one with `read_artifact`; `list_artifacts` finds the chat's artifacts in a later turn. When the person asks about an artifact, the message names it, its version and any passage they selected or comment they asked from: read it, change it with `edit_artifact`, and answer a comment with `reply_to_artifact_comment` (`list_artifact_comments` shows the threads); pass the thread's commentId to `edit_artifact` for a change made for it.\n\n\
+- When the person asks to publish or share an HTML page or a markdown document on the web, or to update its published page, call `publish_page` with its artifactId. They see a card and answer it; never say it is published before the tool answers, and give them the url it answers.\n\
+- When you are asked why something broke, is slow or is wrong, show the work with `show_investigation`: start it with the question before you look, then give it what you find, with the exact words from the logs and the files they are in. The person watches it beside the chat.\n\n\
 ## A folder shared with you\n\
 - In a turn started by someone a computer's owner shared one folder with, only `directory_list`, `directory_read` and `directory_write` work, and only inside that folder. Each write asks the folder's owner first.\n\n\
 ## A thread on another machine\n\
 - Pass `where: \"new\"` with `access` auto or full when work is heavy, long or should not touch this computer. Its files go there and come back with every turn, to the branch and folder the answer names under `where`. The project's `.env` and other secret files go along if the project's own ignore rules name them; what changes in them there comes into the thread's folder, not into the project.\n\
 - Commit or review its work in that folder, then merge the branch. Close the thread when it is done: that deletes its machine. The number of such machines is limited; past it the answer is `place_refused`.\n\n\
 ## Concurrency limits\n\
-- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment`, `update_plan`, `show_view`, `set_timer`, `show_number` and `post_message`; it cannot start threads or `subscribe`. In the chat that leads a project it can also `send_message` to the project's other threads, as its own words and without `attach`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
+- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `list_artifacts`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment`, `show_investigation`, `update_plan`, `show_view`, `set_timer`, `show_number` and `post_message`; it cannot start threads or `subscribe`. In the chat that leads a project it can also `send_message` to the project's other threads, as its own words and without `attach`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
                     ),
                 ],
             }])
@@ -515,7 +516,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": PUBLISH_FILE_TOOL,
-                "description": "Show the person a file you made, in this conversation's Outputs, where they can open it. Use it for a deliverable they should see (a report, a plan, a page, an image, a video, an export), not for every file you touch. Give its path, relative to this conversation's folder or absolute inside it; a path or link that leads outside the folder is refused (outside_folder). A regular file of 1 byte to 64 MiB (too_large, empty, not_a_file, not_found). It is shown under its file name, or under name if you give one. Its type comes from the file's own extension, never from name: write a document as .md, a page as .html and a Nessa dashboard as .dashboard.json so it opens as one, and a video as .mp4 (H.264 with yuv420p, AAC sound), which plays right in the chat: when the person asks to be shown or explained something, such as what a pull request changes, a short video can be the answer; a file with no known extension is shown as a download. Publishing the same name again makes its next version, which Outputs shows. A markdown or HTML document is changed with edit_artifact; publishing over one replaces all of it and needs artifactId, baseVersion (its newest version) and replace: true (replace_required, stale_version), and is recorded as a replacement. Answers artifactId, version, the name, digest, size and media type.",
+                "description": "Show the person a file you made, in this conversation's Outputs, where they can open it. Use it for a deliverable they should see (a report, a plan, a page, an image, a video, an export), not for every file you touch. Give its path, relative to this conversation's folder or absolute inside it; a path or link that leads outside the folder is refused (outside_folder). A regular file of 1 byte to 64 MiB (too_large, empty, not_a_file, not_found). It is shown under its file name, or under name if you give one. Its type comes from the file's own extension, never from name: write a document as .md, a page as .html and a Nessa dashboard as .dashboard.json so it opens as one, and a video as .mp4 (H.264 with yuv420p, AAC sound), which plays right in the chat: when the person asks to be shown or explained something, such as what a pull request changes, a short video can be the answer; a file with no known extension is shown as a download. Publish a document with several sections as soon as you know its headings: a .md file with only its title, as one # line, and a ## line for each section. They see an outline that you fill in. Then put each section's text under its heading with edit_artifact, from top to bottom: replace the heading's line, with the line break that ends it, by that line and the text. The file itself stays the outline, so read it with read_artifact. Change headings as your findings ask, and before your turn ends fill in or remove each empty one. Publish a short note, or a document you already have whole, at once. Publishing the same name again makes its next version, which Outputs shows; the name of an investigation is refused (name_of_investigation), since show_investigation updates it. A markdown or HTML document is changed with edit_artifact; publishing over one replaces all of it and needs artifactId, baseVersion (its newest version) and replace: true (replace_required, stale_version), and is recorded as a replacement. Answers artifactId, version, the name, digest, size and media type.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -595,11 +596,23 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         .chain(super::screen_tools::definitions())
         .chain(super::change_tools::definitions())
         .chain(super::artifact_tools::definitions())
+        .chain([super::investigation_tool::definition()])
         .chain(super::page_tools::definitions())
         .chain(self.transcript_tools.iter().cloned())
         .chain(super::browser_tools::definitions())
         .map(shown_from_the_start)
         .collect()
+    }
+    fn offered(&self, session: &SessionId) -> OfferedFuture {
+        let (service, mut tools) = (self.service.get().cloned(), self.tools());
+        let chat = ConversationId::new(session.as_str());
+        Box::pin(async move {
+            if let (Some(service), Ok(chat)) = (service, chat) {
+                let told = service.tools_to_tell(&chat).await;
+                tools.extend(super::suggest_tools::definition(&told.to_suggest));
+            }
+            tools
+        })
     }
     fn call(
         &self,
@@ -634,6 +647,11 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 }
             } else if super::view_tool::is_view_tool(&tool) {
                 match super::view_tool::run(service, source, call, tool, arguments, stop).await {
+                    Ok(value) => answer(value),
+                    Err(code) => failed(&code),
+                }
+            } else if super::suggest_tools::is_suggest_tool(&tool) {
+                match super::suggest_tools::run(service, source, call, arguments, stop).await {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
                 }
@@ -682,6 +700,15 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
+                }
+            } else if super::investigation_tool::is_investigation_tool(&tool) {
+                match super::investigation_tool::run(
+                    service, artifacts, source, call, arguments, stop,
+                )
+                .await
+                {
+                    Ok(value) => answer(value),
+                    Err(refusal) => failed_value(refusal),
                 }
             } else if tool == PUBLISH_PAGE_TOOL {
                 match super::page_tools::run(service, source, call, arguments, stop).await {

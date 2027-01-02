@@ -1,8 +1,10 @@
-import { useId, useLayoutEffect, useRef, type KeyboardEvent } from "react"
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react"
 import { Check, ChevronLeft, ChevronRight } from "lucide-react"
 import { fieldSettled, givenTo, type AskedField } from "../model/question-deck"
 import { LoadingDock } from "./question-dock"
 import type { QuestionAsks } from "./use-question-asks"
+import { optionNamed, shownLetter } from "../model/option-letter"
+import "./option-letter.css"
 import "./question-dock.css"
 import "./ask-card.css"
 
@@ -11,10 +13,14 @@ const BEHIND = 2
 
 export function AskCard({
   asks,
+  named,
+  corner,
   gatewayAvailable,
   onEnd,
 }: {
   asks: QuestionAsks
+  named?: string
+  corner?: ReactNode
   gatewayAvailable: boolean
   onEnd: () => void
 }) {
@@ -39,6 +45,8 @@ export function AskCard({
       message={front.message}
       fields={front.questions}
       field={field}
+      named={named}
+      corner={corner}
       onEnd={onEnd}
     />
   )
@@ -72,8 +80,12 @@ function AskedCard({
   message,
   fields,
   field,
+  named,
+  corner,
   onEnd,
 }: {
+  named: string | undefined
+  corner: ReactNode
   asks: QuestionAsks
   message: string
   fields: readonly AskedField[]
@@ -103,6 +115,8 @@ function AskedCard({
           id={id}
           asks={asks}
           field={field}
+          named={named}
+          corner={corner}
           message={several && deck.at > 0 ? field.prompt : message}
           skip={several && field.required ? "Skip all" : "Skip"}
           onLeave={onEnd}
@@ -166,10 +180,14 @@ function Face({
   id,
   asks,
   field,
+  named,
+  corner,
   message,
   skip,
   onLeave,
 }: {
+  named: string | undefined
+  corner: ReactNode
   id: string
   asks: QuestionAsks
   field: AskedField
@@ -189,6 +207,15 @@ function Face({
     }
   }, [])
   const onKey = (event: KeyboardEvent, value: string) => {
+    const lettered =
+      event.metaKey || event.ctrlKey || event.altKey
+        ? undefined
+        : optionNamed(field.options, event.key)
+    if (lettered) {
+      event.preventDefault()
+      if (!event.repeat) turn({ kind: "pick", value: lettered.value })
+      return
+    }
     if (event.key !== "Enter" && !(event.key === " " && event.repeat)) return
     event.preventDefault()
     if (event.key === "Enter" && !event.repeat) turn({ kind: "enter", focused: value })
@@ -204,14 +231,17 @@ function Face({
         <p id={`${id}-title`} className="question-dock-title" role="status">
           {field.prompt}
         </p>
-        <button
-          type="button"
-          className="ask-card-skip"
-          aria-disabled={!ready}
-          onClick={() => turn({ kind: "skip" })}
-        >
-          {skip}
-        </button>
+        {corner}
+        {asks.skips ? (
+          <button
+            type="button"
+            className="ask-card-skip"
+            aria-disabled={!ready}
+            onClick={() => turn({ kind: "skip" })}
+          >
+            {skip}
+          </button>
+        ) : null}
       </div>
       {lines.map((line) => (
         <p key={line} className="question-dock-detail">
@@ -219,27 +249,40 @@ function Face({
         </p>
       ))}
       <div className="question-dock-body ask-card-options">
-        {field.options.map((option) => (
+        {field.options.map((option, index) => (
           <button
             key={option.value}
             type="button"
             className="ask-card-option"
             aria-pressed={values.includes(option.value)}
             aria-disabled={!ready}
+            data-named={named === option.value || undefined}
             onKeyDown={(event) => onKey(event, option.value)}
             onClick={(event) => {
               turn({ kind: "pick", value: option.value })
               if (event.detail > 0) onLeave()
             }}
           >
+            <kbd className="option-letter">{shownLetter(field.options, index)}</kbd>
             <span>
               <b>{option.label}</b>
+              {asks.recommended === option.value ? (
+                <>
+                  {" "}
+                  <em>Recommended</em>
+                </>
+              ) : null}
               {option.description ? <small>{option.description}</small> : null}
             </span>
             <Check aria-hidden="true" />
           </button>
         ))}
       </div>
+      {asks.failure ? (
+        <p role="alert" className="question-dock-detail ask-card-failure">
+          {asks.failure}
+        </p>
+      ) : null}
       {ownWords ? (
         <div className="ask-card-words">
           <p>You wrote: {ownWords}</p>

@@ -12,7 +12,9 @@ export {
   UNNAMED_PERSON,
 } from "./model"
 export { ConversationNotification } from "./ui/conversation-notification"
+export { PendingModelSwitch } from "./ui/pending-model-switch"
 export { OpenCards } from "./ui/open-cards"
+export { withHidden } from "./model/open-views"
 export { ConversationList } from "./ui/conversation-list"
 export { commandErrorCleared } from "./adapters/store/history"
 export { Transcript } from "./ui/transcript"
@@ -21,13 +23,24 @@ export {
   agentDocumentImage,
   agentMarkdownElements,
 } from "./ui/agent-markdown"
+export { WithScreens } from "./ui/written-screen"
 export { AgentMessageMarkdown } from "./ui/agent-message-markdown"
 export { agentFileRenderers } from "./ui/agent-file-renderers"
 export { UsageLimitCard } from "./ui/usage-limit-card"
-export { AgentViewCard } from "./ui/agent-view"
+export { AgentViewCard, loadFactCards } from "./ui/agent-view"
+export { TextMessagesIcon } from "./ui/text-messages-icon"
 export { stackWhenCrowded } from "./ui/view-actions"
 export { AnsweredCard } from "./ui/answered-card"
 export type { AnsweredAsk } from "./model/answered-ask"
+export {
+  expectedAnswer,
+  messageAnswer,
+  type AskedDecision,
+  type EarlierMessage,
+  type MessageAnswered,
+} from "./model/message-answer"
+export { ANSWER_HINT, letterAt, optionLetter, optionNamed } from "./model/option-letter"
+export { askedDecision, ownerQuestion } from "./model/owner-question"
 export { KeyAskCard } from "./ui/key-ask"
 export { MessageEditsProvider, useArrival, usePressedTurns } from "./ui/message-edits"
 export { OpenNessa } from "./ui/open-nessa"
@@ -37,6 +50,7 @@ export {
   KEY_READY,
   waitsForKey,
   type KeyAsk,
+  type ToolsAsk,
   isPlanCall,
   NESSA_AGENT_TOOLS,
   pressOn,
@@ -50,7 +64,7 @@ export {
   type ViewClock,
   type ViewPress,
 } from "./model"
-export { OwnerAskCard, OwnerAskScreening } from "./ui/owner-ask-card"
+export { OwnerAskScreening } from "./ui/owner-ask-screening"
 export {
   AccessRequestCard,
   AccessRequestHost,
@@ -190,7 +204,14 @@ export {
   type PageLeft,
   type PageReader,
 } from "./ui/use-live-page"
-export { PullChecksProvider, type ReadsPullChecks } from "./ui/pull-checks-card"
+export { TextMessagesProvider } from "./ui/text-messages-provider"
+export type { TextMessages } from "./application/text-messages"
+export { createPeople } from "./application/people"
+export { createSendings } from "./application/sendings"
+export type { KnownPerson } from "./model/recipient"
+export type { SendingEnded } from "./model/sending"
+export { textMessagesThrough } from "./adapters/gateway/text-messages"
+export { PullChecksProvider, type ReadsPullChecks } from "./ui/pull-checks-context"
 export { createPullChecks, type PullChecks } from "./application/pull-checks"
 export { readPull } from "./adapters/gateway/pull-checks"
 export { pullFreshMs, type PullRead } from "./model/pull-checks"
@@ -210,6 +231,7 @@ export {
 } from "./application/live-page"
 export { createMessageEdits, type MessageEdits } from "./application/message-edits"
 export { isFollowedInChat } from "./model/followed"
+export { isRunningTurn, type AssistantTurn } from "./model"
 export { answerAsk, sendAsk, sendReply, type AskPicture } from "./adapters/store/ask"
 export {
   conversationTabSnapshot,
@@ -232,9 +254,10 @@ export {
 } from "./ui/use-quoted-words"
 
 export { keepsWorking } from "./application/queries/keeps-working"
+export { takesAccessPick } from "./application/queries/access-pick"
+export { pendingSwitch, shownModel, takesImages } from "./model/model-pick"
+export { shownAccess } from "./model/held-access"
 export { waitsForAnswer } from "./application/queries/waits-for-answer"
-export { AskCard } from "./ui/ask-card"
-export { useQuestionAsks } from "./ui/use-question-asks"
 
 export { ClipboardProvider, SendFailure, useClipboardWrite } from "./ui/send-failure"
 

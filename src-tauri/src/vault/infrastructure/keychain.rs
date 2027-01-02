@@ -1,12 +1,9 @@
 use crate::vault::application::biometrics::{BiometricFailure, BiometricStore};
 use block2::RcBlock;
+use nessa_keychain::quiet::{self, Refusal};
 use objc2::runtime::Bool;
 use objc2_foundation::{NSError, NSString};
 use objc2_local_authentication::{LAContext, LAError, LAPolicy};
-use security_framework::{
-    item::{ItemClass, ItemSearchOptions},
-    passwords::{delete_generic_password, get_generic_password, set_generic_password},
-};
 use std::sync::mpsc;
 use zeroize::Zeroizing;
 
@@ -23,6 +20,17 @@ impl TouchIdKeychain {
     pub fn new(account: String) -> Self {
         Self { account }
     }
+
+    fn copy(&self) -> Result<Zeroizing<Vec<u8>>, BiometricFailure> {
+        match quiet::read(SERVICE, &self.account) {
+            Ok(Some(secret)) => Ok(secret),
+            Ok(None) | Err(Refusal::AnotherBuild) => Err(BiometricFailure::Missing),
+            Err(Refusal::Unavailable(code)) => {
+                tracing::warn!(code, "the keychain did not give the kept passphrase");
+                Err(BiometricFailure::Unavailable)
+            }
+        }
+    }
 }
 
 impl BiometricStore for TouchIdKeychain {
@@ -32,14 +40,7 @@ impl BiometricStore for TouchIdKeychain {
     }
 
     fn saved(&self) -> bool {
-        ItemSearchOptions::new()
-            .class(ItemClass::generic_password())
-            .service(SERVICE)
-            .account(&self.account)
-            .load_attributes(true)
-            .limit(1)
-            .search()
-            .is_ok_and(|found| !found.is_empty())
+        self.copy().is_ok()
     }
 
     fn save(&self, passphrase: &str) -> Result<(), BiometricFailure> {
@@ -48,14 +49,11 @@ impl BiometricStore for TouchIdKeychain {
             .map_err(|_| BiometricFailure::Unavailable)?;
         let state = domain_state(&context).ok_or(BiometricFailure::Unavailable)?;
         let secret = encode(&state, passphrase)?;
-        set_generic_password(SERVICE, &self.account, &secret)
-            .map_err(|_| BiometricFailure::Unavailable)
+        quiet::keep(SERVICE, &self.account, &secret).map_err(|_| BiometricFailure::Unavailable)
     }
 
     fn release(&self) -> Result<Zeroizing<String>, BiometricFailure> {
-        if !self.saved() {
-            return Err(BiometricFailure::Missing);
-        }
+        self.copy()?;
         let context = unsafe { LAContext::new() };
         unsafe { context.setLocalizedFallbackTitle(Some(&NSString::from_str(FALLBACK))) };
         let (answer, answered) = mpsc::sync_channel(1);
@@ -94,10 +92,7 @@ impl BiometricStore for TouchIdKeychain {
             .recv()
             .map_err(|_| BiometricFailure::Unavailable)??;
         let now = domain_state(&context);
-        let secret = Zeroizing::new(
-            get_generic_password(SERVICE, &self.account)
-                .map_err(|_| BiometricFailure::Unavailable)?,
-        );
+        let secret = self.copy()?;
         let Some((state, passphrase)) = decode(&secret) else {
             return Err(BiometricFailure::Missing);
         };
@@ -108,7 +103,7 @@ impl BiometricStore for TouchIdKeychain {
     }
 
     fn forget(&self) {
-        let _ = delete_generic_password(SERVICE, &self.account);
+        let _ = quiet::forget(SERVICE, &self.account);
     }
 }
 

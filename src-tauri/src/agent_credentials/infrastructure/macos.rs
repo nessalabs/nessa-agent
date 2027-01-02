@@ -1,6 +1,7 @@
 use nessa_agent_credentials::{
     AgentCredential, AgentCredentialKind, CredentialAgent, CredentialNamespace,
 };
+use nessa_keychain::quiet::with_dialogs;
 use security_framework::passwords::set_generic_password;
 
 use crate::agent_credentials::{
@@ -47,11 +48,13 @@ impl AgentCredentialStore for LocalAgentCredentialStore {
         if self.target_for(target.agent())? != *target {
             return Err(CredentialStoreFailure::Invalid);
         }
-        set_generic_password(
-            target.service(),
-            target.account(),
-            credential.expose().as_bytes(),
-        )
+        with_dialogs(|| {
+            set_generic_password(
+                target.service(),
+                target.account(),
+                credential.expose().as_bytes(),
+            )
+        })
         .map_err(|_| CredentialStoreFailure::Unavailable)
     }
 }

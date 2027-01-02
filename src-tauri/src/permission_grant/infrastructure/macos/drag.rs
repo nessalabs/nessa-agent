@@ -14,10 +14,10 @@ use objc2_foundation::{
 };
 use tauri::{AppHandle, Manager};
 
-use super::main_thread::primary_height;
-use crate::permission_grant::application::{DragFailure, DragListener, DragPicture, GuideDrag};
+use crate::permission_grant::application::{DragFailure, DragListener, GuideDrag};
 use crate::permission_grant::infrastructure::surface::GUIDE_LABEL;
-use nessa_permission_grant_core::Point;
+use crate::platform::primary_height;
+use nessa_permission_grant_core::{DragPicture, Point};
 
 const ICON_SIZE: f64 = 64.0;
 
@@ -104,7 +104,7 @@ impl GuideDrag for NativeDrag {
         listener: Box<dyn DragListener>,
         picture: Option<&DragPicture>,
     ) -> Result<(), DragFailure> {
-        let bundle = self.bundle.as_ref().ok_or(DragFailure::NoAppBundle)?;
+        let bundle = self.bundle.as_deref().ok_or(DragFailure::NoAppBundle)?;
         let path = bundle.to_str().ok_or(DragFailure::NoAppBundle)?;
         let marker = MainThreadMarker::new().ok_or(DragFailure::NoGuideWindow)?;
         let window = self
@@ -179,19 +179,19 @@ fn picture_image(
     held: NSPoint,
     flipped: bool,
 ) -> Option<(Retained<NSImage>, NSRect)> {
-    let data = NSData::with_bytes(&picture.png);
+    let data = NSData::with_bytes(picture.png());
     let image = NSImage::initWithData(NSImage::alloc(), &data)?;
-    image.setSize(NSSize::new(picture.width, picture.height));
+    image.setSize(NSSize::new(picture.width(), picture.height()));
     let frame = NSRect::new(
         NSPoint::new(
-            held.x - picture.grab.x,
+            held.x - picture.grab().x,
             if flipped {
-                held.y - picture.grab.y
+                held.y - picture.grab().y
             } else {
-                held.y - (picture.height - picture.grab.y)
+                held.y - (picture.height() - picture.grab().y)
             },
         ),
-        NSSize::new(picture.width, picture.height),
+        NSSize::new(picture.width(), picture.height()),
     );
     Some((image, frame))
 }

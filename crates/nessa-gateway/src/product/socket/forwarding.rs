@@ -4,8 +4,6 @@ use std::time::Duration;
 
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
-use nessa_contract_desk::events::WINDOW_AGENT_TABS_CHANGED;
-use nessa_contract_desk::shapes::BrowserAgentChanged;
 use nessa_contract_sessions::shapes::{
     PermissionReviewNotice, PermissionReviewWaiting, RuleChanged,
 };
@@ -20,104 +18,6 @@ use crate::conversation::application::{
 };
 use crate::product::read_access::ReviewNoticeVisibility;
 use crate::product::state::ProductRouteState;
-
-pub(super) async fn forward_browser_agent(
-    mut feed: crate::conversation::application::BrowserAgentFeed,
-    send: mpsc::Sender<QueuedResponse>,
-    slots: Arc<Semaphore>,
-) {
-    let _reset = BrowserAgentReset {
-        send: send.clone(),
-        slots: Arc::clone(&slots),
-    };
-    if !send_browser_snapshot(&feed, &send, &slots).await {
-        return;
-    }
-    loop {
-        match feed.recv().await {
-            Ok(signal) => {
-                if !send_browser_signal(&signal, &send, &slots).await {
-                    break;
-                }
-            }
-            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                if !send_browser_snapshot(&feed, &send, &slots).await {
-                    break;
-                }
-            }
-            Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-        }
-    }
-}
-
-pub(super) async fn send_browser_snapshot(
-    feed: &crate::conversation::application::BrowserAgentFeed,
-    send: &mpsc::Sender<QueuedResponse>,
-    slots: &Arc<Semaphore>,
-) -> bool {
-    for signal in feed.snapshot() {
-        if !send_browser_signal(&signal, send, slots).await {
-            return false;
-        }
-    }
-    true
-}
-
-pub(super) async fn send_browser_signal(
-    signal: &crate::conversation::application::BrowserAgentSignal,
-    send: &mpsc::Sender<QueuedResponse>,
-    slots: &Arc<Semaphore>,
-) -> bool {
-    let Ok(permit) = slots.clone().acquire_owned().await else {
-        return false;
-    };
-    let queued = QueuedResponse {
-        message: WireResponse::Pushed {
-            name: WINDOW_AGENT_TABS_CHANGED,
-            payload: agent_tabs(BrowserAgentChanged {
-                tab: signal.tab.clone(),
-                active: signal.active,
-                reset: signal.reset,
-                tabs: signal.tabs.clone(),
-            }),
-        },
-        _slot: Arc::new(permit),
-        _record_work: None,
-        _mount: None,
-    };
-    send.send(queued).await.is_ok()
-}
-
-fn agent_tabs(changed: BrowserAgentChanged) -> Box<serde_json::Value> {
-    Box::new(serde_json::to_value(changed).expect("strings and flags are always JSON"))
-}
-
-pub(super) struct BrowserAgentReset {
-    pub(super) send: mpsc::Sender<QueuedResponse>,
-    pub(super) slots: Arc<Semaphore>,
-}
-
-impl Drop for BrowserAgentReset {
-    fn drop(&mut self) {
-        let Ok(permit) = self.slots.clone().try_acquire_owned() else {
-            return;
-        };
-        let _ = self.send.try_send(QueuedResponse {
-            message: WireResponse::Pushed {
-                name: WINDOW_AGENT_TABS_CHANGED,
-                payload: agent_tabs(BrowserAgentChanged {
-                    tab: String::new(),
-                    active: false,
-                    reset: true,
-                    tabs: Vec::new(),
-                }),
-            },
-            _slot: Arc::new(permit),
-            _record_work: None,
-            _mount: None,
-        });
-    }
-}
 
 pub(super) const PAIRING_WAITING_EXPIRY_FLOOR_MS: u64 = 1_000;
 

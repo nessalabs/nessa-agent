@@ -64,6 +64,11 @@ export interface ComposerVoice {
   readonly start: () => void
 }
 
+export interface ComposerAsk {
+  readonly card: ReactNode
+  readonly onEnter?: () => void
+}
+
 export function Composer({
   images: attached,
   quotes,
@@ -89,6 +94,8 @@ export function Composer({
   settings = true,
   profile,
   companions,
+  ask,
+  onPress,
 }: {
   page: boolean
   onPageChange?: (page: boolean) => void
@@ -114,8 +121,12 @@ export function Composer({
   settings?: boolean
   profile?: ComposerProfile
   companions?: ReactNode
+  ask?: ComposerAsk
+  onPress?: () => void
 }) {
   const draft = text
+  const onAskEnter = ask?.onEnter
+  const isAsked = onAskEnter !== undefined
   const onSend = unsendable ? undefined : offeredSend
   const formRef = useRef<HTMLFormElement>(null)
   const field = () => formRef.current?.querySelector<HTMLElement>(composerFieldSelector)
@@ -162,7 +173,9 @@ export function Composer({
   const latest = useRef({ onSend, empty, draft })
   latest.current = { onSend, empty, draft }
   const send = () => {
+    if (empty && onAskEnter) return onAskEnter()
     if (!onSend || empty) return
+    onPress?.()
     if (profile && !profile.shown && !profile.sendsUnshown) {
       profile.onAsk(() => {
         const now = latest.current
@@ -229,18 +242,16 @@ export function Composer({
       <ComposerSpoken notes={notes} />
       <div
         className="desktop-composer-seat"
-        data-full-access={
-          settings && !profile && access?.value === "full-access" ? "" : undefined
-        }
-        data-rising={rising ? "" : undefined}
+        data-rising={settings && !profile && rising ? "" : undefined}
       >
         <form
           ref={formRef}
           className="desktop-composer"
           data-shape={shape}
-          data-running={onStop ? "" : undefined}
+          data-running={onStop && !isAsked ? "" : undefined}
+          data-asks={isAsked ? "" : undefined}
           data-empty={
-            !live && draft === "" && images.length === 0 && quoteCount === 0
+            !isAsked && !live && draft === "" && images.length === 0 && quoteCount === 0
               ? ""
               : undefined
           }
@@ -265,6 +276,7 @@ export function Composer({
             event.stopPropagation()
           }}
         >
+          {ask?.card}
           <div
             className="desktop-composer-body"
             onMouseDown={(event) => {
@@ -357,7 +369,7 @@ export function Composer({
                     }}
                   />
                 ) : null}
-                {onStop ? (
+                {onStop && (!isAsked || empty) ? (
                   <button
                     key="stop"
                     type="button"

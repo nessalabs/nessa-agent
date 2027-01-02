@@ -239,7 +239,11 @@ export interface HostCommands {
     result: unknown
     role: "both"
   }
-  permission_grant_close: { args: undefined; result: void; role: "both" }
+  permission_grant_close: {
+    args: { attempt: number | null }
+    result: void
+    role: "both"
+  }
   permission_guide_drag: {
     args: { picture: GuideDragPicture | null }
     result: void
@@ -264,6 +268,8 @@ export interface HostCommands {
   call_pill_drag: { args: undefined; result: void; role: "nessa" }
   ask_keys: { args: undefined; result: string | null; role: "nessa" }
   set_ask_keys: { args: { keys: string }; result: void; role: "nessa" }
+  card_text_size: { args: undefined; result: number | null; role: "both" }
+  set_card_text_size: { args: { size: number }; result: void; role: "both" }
   ask_said: { args: { id: number; words: string }; result: boolean; role: "panel" }
   ask_bar_done: { args: undefined; result: void; role: "panel" }
   ask_next: { args: undefined; result: HostAsk | null; role: "panel" }
@@ -278,6 +284,16 @@ export interface HostCommands {
   screen_look: {
     args: { turn: string; near: HostPoint }
     result: ArrayBuffer
+    role: "panel"
+  }
+  screen_safe: {
+    args: { turn: string; near: HostPoint }
+    result: { from: HostPoint; to: HostPoint } | null
+    role: "panel"
+  }
+  screen_is_one: {
+    args: { one: HostPoint; other: HostPoint }
+    result: boolean
     role: "panel"
   }
   screen_carry: { args: { from: string; to: string }; result: void; role: "panel" }
@@ -317,7 +333,7 @@ export interface HostCommands {
   }
   screen_click_ended: { args: { click: number }; result: HostClickEnd; role: "panel" }
   card_click: { args: { number: number; isYes: boolean }; result: void; role: "panel" }
-  card_draw: { args: { card: HostCardGiven | null }; result: void; role: "panel" }
+  card_draw: { args: { card: HostCardGiven | null }; result: HostDrawn; role: "panel" }
   card_takes_clicks: { args: undefined; result: boolean; role: "panel" }
   card_now: { args: undefined; result: HostCard | null; role: "panel" }
   card_sized: {
@@ -433,10 +449,12 @@ export interface HostSize {
 }
 
 export interface HostMark {
-  readonly kind: ScreenMarkKind
+  readonly kind: ScreenMarkKind | "line"
   readonly from: HostPoint
   readonly to: HostPoint
   readonly label: string | null
+  readonly path: readonly HostPoint[]
+  readonly color: string | null
 }
 
 type Fixed<T> = T extends object ? { readonly [K in keyof T]: Fixed<T[K]> } : T
@@ -458,7 +476,11 @@ export interface HostClickCount {
   readonly keys: "soon" | "taken" | "none"
 }
 
-export type HostCard = CardWith<HostClickFace & { readonly count: HostClickCount }>
+export type HostDrawn = "shown" | "moved" | "on_panel"
+
+export type HostCard = CardWith<HostClickFace & { readonly count: HostClickCount }> & {
+  readonly textSize: number
+}
 export type HostCardGiven = CardWith<HostClickFace>
 
 interface CardWith<Click> {
@@ -473,6 +495,9 @@ interface CardWith<Click> {
         readonly kind: "line"
         readonly text: string
         readonly copy: string | null
+        readonly choices: readonly { readonly label: string; readonly means: string }[]
+        readonly picked: string | null
+        readonly isWriting: boolean
         readonly drawing: HostDrawing | null
         readonly trips: HostTrips | null
         readonly step: number
@@ -496,6 +521,7 @@ interface CardWith<Click> {
 export interface HostCardPlace {
   readonly corner: HostPoint
   readonly tip: HostPoint | null
+  readonly mouse: HostPoint | null
   readonly marks: readonly {
     readonly from: HostPoint
     readonly to: HostPoint
@@ -504,6 +530,8 @@ export interface HostCardPlace {
   }[]
   readonly isLeft: boolean
   readonly isAbove: boolean
+  readonly isTipLeft: boolean
+  readonly isTipAbove: boolean
 }
 
 export type HostCardTold =

@@ -14,6 +14,7 @@ import {
   SettingsHost,
   useSettingsOpening,
 } from "./settings-view"
+import { Dialog } from "@nessa-ui/react/dialog"
 import { desktopEventBus } from "../../adapters/desktop-event-bus"
 import { LaunchSourcesProvider } from "./settings-wiring"
 import { testStore } from "../../workspace/testing"
@@ -118,6 +119,48 @@ const resize = (width: number) =>
     Object.defineProperty(window, "innerWidth", { value: width, configurable: true })
     window.dispatchEvent(new Event("resize"))
   })
+
+function FromDialog({ closing }: { closing: boolean }) {
+  const [dialog, setDialog] = useState(true)
+  return (
+    <>
+      <Dialog open={dialog} title="Share">
+        <button
+          type="button"
+          data-to-settings
+          onClick={() => {
+            if (closing) setDialog(false)
+            openSettings()
+          }}
+        >
+          All settings
+        </button>
+      </Dialog>
+      <Opening />
+    </>
+  )
+}
+
+const settingsLayer = () => document.querySelector(".settings-over-dialog-layer")
+
+describe("Settings over an open dialog", () => {
+  it.each([
+    { closing: false, layered: true },
+    { closing: true, layered: false },
+  ])(
+    "takes the window over only from a dialog that stays (closing: $closing)",
+    async ({ closing, layered }) => {
+      await mount(1440, <FromDialog closing={closing} />)
+      await act(async () =>
+        document.querySelector<HTMLElement>("[data-to-settings]")?.click(),
+      )
+      expect(settings()).not.toBeNull()
+      expect(settingsLayer() !== null).toBe(layered)
+      expect(settings()?.contains(document.activeElement)).toBe(true)
+      expect(settings()?.closest('[data-slot="dialog-body"]')).toBeNull()
+    },
+  )
+})
 
 describe("Settings over the window", () => {
   it("hands focus back to what opened it when it closes", async () => {
@@ -242,10 +285,6 @@ describe("Advanced", () => {
         ["ssh-hosts", "true"],
         ["teams", "true"],
         ["step-agents", "true"],
-        ["services", "true"],
-        ["keys", "true"],
-        ["database", "true"],
-        ["api", "true"],
         ["own-worktree", "true"],
         ["branch-names", "true"],
       ])

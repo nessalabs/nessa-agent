@@ -7,7 +7,10 @@ import type { MessageContent } from "./content"
 import type { PublishedFile } from "./held-files"
 import type { Note } from "./notes"
 import type { AnsweredAsk } from "./answered-ask"
+import type { AskedDecision, MessageAnswered } from "./message-answer"
 import type { SkippedAsk } from "./skipped-ask"
+import type { ModelSelection } from "../../chat-core"
+import type { ModelAsked, TurnModel } from "./model-pick"
 import type { UsageLimitNotice } from "./usage-limit"
 
 export type ConversationTranscriptState =
@@ -62,6 +65,15 @@ export type ConversationLease = {
 }
 
 export type ApprovalMode = "ask" | "auto" | "full"
+export interface PendingModelChange {
+  readonly requestId: string
+  readonly requestedModel: string
+  readonly status: "changing" | "recovery_required"
+}
+export interface HeldAccess {
+  readonly mode: ApprovalMode
+  readonly from: ApprovalMode
+}
 export type ApprovalModeChoice = {
   id: ApprovalMode
   name: string
@@ -138,7 +150,7 @@ export type ReadFailure =
   | "unavailable"
 
 export type Receipt =
-  "sending" | "accepted" | "queued" | "unknown" | "failed" | "delivered"
+  "waiting" | "sending" | "accepted" | "queued" | "unknown" | "failed" | "delivered"
 
 export interface SubmissionDiagnostic {
   readonly message: string
@@ -159,6 +171,9 @@ export type UserTurn = {
   actionId?: string
   answersAsk?: string
   press?: ViewPress
+  model?: TurnModel
+  sentWhileAsked?: AskedDecision
+  answered?: MessageAnswered
   observedInput?: string | null
   mode?: "queued" | "steering"
   notSent?: { readonly words?: string }
@@ -217,6 +232,10 @@ type ConversationState = {
   readRequest?: string
   cancellationStatus?: "cancelling" | "cancelled"
   controlPending?: boolean
+  accessHeld?: HeldAccess
+  stagedModel?: ModelSelection
+  modelAsked?: ModelAsked
+  modelBusyAt?: string
   remote?: {
     latestInputId?: string
     agent: string
@@ -235,6 +254,7 @@ type ConversationState = {
       requestedMode: ApprovalMode
       status: string
     }
+    modelChange?: PendingModelChange
     running: boolean
     reviewsWaiting: { reviewId: string; toolName: string; failed: boolean }[]
     permissions: PermissionAsk[]

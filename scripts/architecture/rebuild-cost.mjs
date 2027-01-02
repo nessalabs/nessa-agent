@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { workspaceMetadata } from "../cargo-target.mjs"
 import { isForTests } from "./test-features.mjs"
 
 const STILL_EMPTY = 100
@@ -176,13 +176,7 @@ if (invoked) {
     }
     wanted.push(args[i])
   }
-  const metadata = JSON.parse(
-    execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
-      cwd: root,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    }),
-  )
+  const metadata = workspaceMetadata(root)
   const costs = rebuildCosts(metadata.packages, crateSizes(metadata.packages))
   const budgetsPath = join(root, REBUILD_BUDGETS)
   const budgets = JSON.parse(readFileSync(budgetsPath, "utf8"))

@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
+import { workspaceMetadata } from "./cargo-target.mjs"
 import { loadProductProtocol } from "./product-protocol/load-product.mjs"
 import {
   hasImmediateDesktopCfg,
@@ -24,6 +25,7 @@ import {
 } from "./architecture/policy-engine.mjs"
 import { composerBudgetViolations } from "./architecture/composer-budget.mjs"
 import { wholeWorkspaceViolations } from "./architecture/whole-workspace.mjs"
+import { chatCoreViolations } from "./architecture/chat-core-boundary.mjs"
 import { conversationImportAllowed } from "./architecture/conversation-boundary.mjs"
 import { importedPaths } from "./architecture/imported-paths.mjs"
 import { splitPanesBoundaryViolations } from "./architecture/split-panes-boundary.mjs"
@@ -168,12 +170,7 @@ function rustFiles(directory) {
   return files
 }
 
-const metadata = JSON.parse(
-  execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
-    cwd: root,
-    encoding: "utf8",
-  }),
-)
+const metadata = workspaceMetadata(root)
 const rustRoots = workspaceRustSourceRoots(root, metadata)
 const rustSources = new Map()
 for (const rustRoot of rustRoots) {
@@ -252,6 +249,9 @@ for (const file of walk(src)) {
   }
   const isTest = /\.test\.tsx?$/.test(path)
   for (const violation of cloudAddressViolations(path, text, isTest)) {
+    fail(file, violation)
+  }
+  for (const violation of chatCoreViolations(path, imports)) {
     fail(file, violation)
   }
   if (!/\.(test\.tsx?|states\.tsx)$|\/testing\//.test(path)) {

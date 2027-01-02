@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react"
-import { createRoot, type Root } from "react-dom/client"
+import type { Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { preloadReplyMarkdown } from "@nessa-ui/react/reply-markdown"
@@ -11,6 +11,7 @@ import type { Message as MessageValue } from "../../model/transcript"
 import { fakeSource, settle, summary, testIndex, testStore } from "../../testing"
 import { WrittenIn } from "./chat-pill"
 import { AgentProse } from "./rich-text"
+import { clockedRoot } from "./testing/clocked-root"
 import { Message } from "./message"
 import { ToolSteps } from "./tool-steps"
 
@@ -23,7 +24,7 @@ beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   host = document.createElement("div")
   document.body.append(host)
-  root = createRoot(host)
+  root = clockedRoot(host)
 })
 
 afterEach(async () => {

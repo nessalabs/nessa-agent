@@ -1153,6 +1153,7 @@
         "simulator_not_found",
         "simulator_off",
         "simulator_stopped",
+        "simulator_touch_off",
         "simulators_not_ready"
       ],
       "changes": true,
@@ -1451,6 +1452,12 @@
       "repeat": "safe",
       "answeredWithin": 30
     },
+    "messages.getPerson": {
+      "errors": ["messages_failed", "messages_not_ready"],
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": 30
+    },
     "messages.listTalks": {
       "errors": ["messages_failed", "messages_not_ready"],
       "changes": false,
@@ -1462,6 +1469,15 @@
       "changes": false,
       "repeat": "safe",
       "answeredWithin": 30
+    },
+    "messages.send": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-messages-store/tests/sends.rs::spec_messages_019_one_request_is_sent_once_also_after_a_restart"
+      ],
+      "answeredWithin": 80,
+      "errors": ["messages_not_sent"]
     }
   },
   "errorDetails": {
@@ -1507,6 +1523,10 @@
     },
     "messages_failed": {
       "shape": "MessagesFailedDetails",
+      "always": true
+    },
+    "messages_not_sent": {
+      "shape": "MessagesNotSentDetails",
       "always": true
     }
   },

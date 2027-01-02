@@ -11,7 +11,13 @@ import "./owner-ask.css"
 import { AutoPickLine } from "../chrome/auto-pick"
 import { entry } from "../../application/workspace-state"
 
-export function OwnerAsk({ sessionId }: { sessionId: string }) {
+export function OwnerAsk({
+  sessionId,
+  onBox = false,
+}: {
+  sessionId: string
+  onBox?: boolean
+}) {
   const dispatch = useWorkspaceDispatch()
   const ask = useWorkspaceSelector((state) => selectSession(state, sessionId)?.ask)
   const working = useWorkspaceSelector((state) => selectAtWork(state, sessionId))
@@ -60,7 +66,9 @@ export function OwnerAsk({ sessionId }: { sessionId: string }) {
         }
         answer={answer}
       />
-      {ask && !ask.access ? <DecisionPointer sessionId={sessionId} ask={ask} /> : null}
+      {ask && !ask.access && (!onBox || isScreeningAsk(ask)) ? (
+        <DecisionPointer sessionId={sessionId} ask={ask} />
+      ) : null}
     </>
   )
 }

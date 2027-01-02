@@ -35,6 +35,7 @@ fn sample_message(execution_id: &str, parts: Vec<ConversationPart>) -> Conversat
         turn_facts: None,
         plan: None,
         press: None,
+        answered: None,
         views: Vec::new(),
     }
 }

@@ -1,5 +1,9 @@
 use super::{
-    git_failed, is_folder, put_beside, same_files::are_same, sizes::bytes_that_go_with,
+    git_failed,
+    ignored_files::without,
+    is_folder, put_secret,
+    same_files::are_same,
+    sizes::{bytes_that_go_with, has_one_of, last_change_ms},
     unless_absent, words, worktree, GitWorktrees,
 };
 use crate::{
@@ -10,7 +14,7 @@ use async_trait::async_trait;
 use std::{
     ffi::OsStr,
     os::unix::{ffi::OsStrExt, fs::PermissionsExt},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 fn saved_as(name: &str) -> String {
@@ -107,7 +111,8 @@ impl GitWorktrees {
     }
 
     async fn staged_in(&self, folder: &Path) -> Result<Vec<u8>, AwayError> {
-        let lists = words(["ls-files", "-z", "--stage"]);
+        let mut lists = words(["ls-files", "-z", "--stage", "--", ":/"]);
+        lists.extend(without(&self.what_does_not_count(folder).await?));
         self.told(None, folder, &lists, &[]).await
     }
 
@@ -118,8 +123,12 @@ impl GitWorktrees {
             "--cached",
             "--others",
             "--exclude-standard",
+            "--",
         ];
-        self.told(None, folder, &words(lists), &[]).await
+        let mut lists = words(lists);
+        lists.push(":/".into());
+        lists.extend(without(&self.what_does_not_count(folder).await?));
+        self.told(None, folder, &lists, &[]).await
     }
 }
 
@@ -128,6 +137,21 @@ impl KeepsRemoved for GitWorktrees {
     async fn frees(&self, folder: &Path) -> Result<u64, AwayError> {
         let folder = folder.to_owned();
         tokio::task::spawn_blocking(move || bytes_that_go_with(&folder))
+            .await
+            .map_err(git_failed)?
+            .map_err(|error| AwayError::Files(error.to_string()))
+    }
+
+    async fn has_one_of(&self, folder: &Path, others: Vec<PathBuf>) -> Result<bool, AwayError> {
+        let folder = folder.to_owned();
+        tokio::task::spawn_blocking(move || has_one_of(&folder, &others))
+            .await
+            .map_err(|error| AwayError::Files(error.to_string()))
+    }
+
+    async fn last_change_ms(&self, folder: &Path) -> Result<u64, AwayError> {
+        let folder = folder.to_owned();
+        tokio::task::spawn_blocking(move || last_change_ms(&folder))
             .await
             .map_err(git_failed)?
             .map_err(|error| AwayError::Files(error.to_string()))
@@ -153,6 +177,7 @@ impl KeepsRemoved for GitWorktrees {
         let branch = self.branch_there(folder).await?;
         let scratch = tempfile::tempdir().map_err(git_failed)?;
         let index = self.index_in(folder, scratch.path()).await?;
+        self.unstages(folder, Some(&index)).await?;
         let staged = self
             .run(folder, Some(&index), words(["write-tree"]))
             .await?;
@@ -229,6 +254,7 @@ impl KeepsRemoved for GitWorktrees {
         &self,
         project: &Path,
         folder: &Path,
+        lands: &Path,
         saved: &SavedWork,
     ) -> Result<(), AwayError> {
         self.builds(project, folder, saved).await?;
@@ -241,8 +267,9 @@ impl KeepsRemoved for GitWorktrees {
                     .await?;
             }
         }
-        for path in self.secrets_missing(project, folder).await? {
-            if let Err(error) = put_beside(project, folder, &path) {
+        let secrets = self.secrets_missing(project, folder).await?;
+        for path in &secrets {
+            if let Err(error) = put_secret(project, folder, lands, (path, &secrets)) {
                 tracing::warn!(%error, path, "a file git ignores did not come back");
             }
         }

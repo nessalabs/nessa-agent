@@ -1459,6 +1459,26 @@ pub struct NamedFileNudgeAuditRecord {
     pub observed_at_ms: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardText {
+    NotOut,
+    Going,
+    Out { these_words: bool },
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextOnCard {
+    pub card: String,
+    pub address: String,
+    pub words: String,
+}
+
+pub trait CardTexts: Send + Sync {
+    fn forget<'a>(&'a self, chat: &'a ConversationId) -> ConversationFuture<'a, ()>;
+    fn stood<'a>(&'a self, text: &'a TextOnCard) -> ConversationFuture<'a, CardText>;
+}
+
 pub trait NamedFileNudgeAudit: Send + Sync {
     fn record(&self, record: NamedFileNudgeAuditRecord) -> ConversationFuture<'_, ()>;
     fn decided(&self, conversation: &ConversationId, settled: &str)

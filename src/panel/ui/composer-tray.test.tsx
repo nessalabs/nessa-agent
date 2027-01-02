@@ -395,6 +395,18 @@ it("leaves the mode alone when the confirmation is cancelled or escaped", () => 
   expect(container.querySelector("[role=radiogroup]")).not.toBeNull()
 })
 
+it("does not turn full access on while another change is on its way", () => {
+  const choice = approval()
+  render({ approval: choice })
+  click(plus())
+  click(row("Tool approval"))
+  click(row("Full"))
+  render({ approval: { ...choice, disabled: true } })
+  expect(row("Turn on").disabled).toBe(true)
+  click(row("Turn on"))
+  expect(choice.onChange).not.toHaveBeenCalled()
+})
+
 it("does not ask when leaving full access for a safer mode", () => {
   const choice = approval({ mode: "full" })
   render({ approval: choice })

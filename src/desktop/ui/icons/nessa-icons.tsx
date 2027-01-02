@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react"
 import { agentCursor } from "./agent-cursor"
 import { commentBubble } from "./comment-bubble"
+import { textMessages } from "./text-messages"
 import type { DesktopIconComponent, DesktopIconFamily } from "./icon-contract"
 
 const microphone = (
@@ -368,6 +369,7 @@ export const nessaIcons: DesktopIconFamily = {
       <path d="M11.88 4.77 4.53 12.12a2.35 2.35 0 0 0 0 3.35 2.35 2.35 0 0 0 3.35 0L15.23 8.12M6.98 9.67h6.7" />
     </>,
   ),
+  textMessages,
   folderAdd: drawn(
     <>
       {folder}
@@ -453,6 +455,14 @@ export const nessaIcons: DesktopIconFamily = {
     </>,
   ),
 
+  tools: drawn(
+    <>
+      <rect x="4" y="4" width="5" height="5" rx="1.5" />
+      <rect x="11" y="4" width="5" height="5" rx="1.5" />
+      <rect x="4" y="11" width="5" height="5" rx="1.5" />
+      <path d="M13.5 11v5M11 13.5h5" />
+    </>,
+  ),
   preferences: drawn(
     <>
       <path d="M4 7h5.5M13.5 7H16M4 13h2.5M10.5 13H16" />
@@ -733,6 +743,12 @@ export const nessaIcons: DesktopIconFamily = {
     <>
       {square}
       <path d="M7 13.25v-2.5M10 13.25v-6M13 13.25v-4" />
+    </>,
+  ),
+  investigationKind: drawn(
+    <>
+      <circle cx="9" cy="9" r="5" />
+      <path d="M12.75 12.75l3.5 3.5M7 9.1l1.4 1.4 2.6-2.9" />
     </>,
   ),
   textKind: drawn(<path d="M4.5 5.5h11M4.5 8.5h11M4.5 11.5h11M4.5 14.5h6.5" />),

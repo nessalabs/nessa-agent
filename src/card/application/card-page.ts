@@ -1,9 +1,7 @@
+import { nextTextSize, TEXT_SIZES } from "../../sketch"
 import type { HostDrawing, HostMark, HostTrips } from "../../host"
 
-export interface Point {
-  readonly x: number
-  readonly y: number
-}
+export type Point = HostMark["from"]
 
 export interface CardChoice {
   readonly label: string
@@ -34,6 +32,9 @@ export type CardFace =
       readonly kind: "line"
       readonly text: string
       readonly copy: string | null
+      readonly choices: readonly CardChoice[]
+      readonly picked: string | null
+      readonly isWriting: boolean
       readonly drawing: HostDrawing | null
       readonly trips: HostTrips | null
       readonly step: number
@@ -48,10 +49,7 @@ export type CardFace =
       readonly isFailed: boolean
     }
 
-export interface PageMark {
-  readonly kind: HostMark["kind"]
-  readonly label: string | null
-}
+export type PageMark = HostMark
 
 export interface Size {
   readonly width: number
@@ -72,16 +70,21 @@ export interface PutMark {
 
 export interface PageCard {
   readonly number: number
+  readonly at: Point | null
   readonly marks: readonly PageMark[]
+  readonly textSize: number
   readonly face: CardFace
 }
 
 export interface CardPlace {
   readonly corner: Point
   readonly tip: Point | null
+  readonly mouse: Point | null
   readonly marks: readonly PutMark[]
   readonly isLeft: boolean
   readonly isAbove: boolean
+  readonly isTipLeft: boolean
+  readonly isTipAbove: boolean
 }
 
 export interface CardPageHost {
@@ -96,6 +99,7 @@ export interface CardPageHost {
   takeKeys(number: number): Promise<boolean>
   reply(number: number, words: string): Promise<void>
   holdKeys(): Promise<string | null>
+  resizeText(size: number): Promise<void>
 }
 
 export interface CardPageShown {
@@ -135,6 +139,8 @@ export function cardPage(host: CardPageHost) {
   const listeners = new Set<() => void>()
   let shown = nothing
   let hasHeard = false
+  let asked: { readonly size: number } | null = null
+  let saved = Promise.resolve()
 
   const set = (next: Partial<CardPageShown>) => {
     shown = { ...shown, ...next }
@@ -145,6 +151,7 @@ export function cardPage(host: CardPageHost) {
   const isStill = (number: number) => shown.card?.number === number && !shown.isLeaving
 
   function draw(card: PageCard | null): void {
+    if (!card || !isStill(card.number)) asked = null
     if (!card) {
       if (shown.card) set({ isLeaving: true, mouse: null })
       return
@@ -205,6 +212,19 @@ export function cardPage(host: CardPageHost) {
       }),
     reply: (number: number, words: string) =>
       void host.reply(number, words).catch(wrong("take the reply")),
+    resizeText(isAtMost: boolean): void {
+      if (!shown.card || shown.isLeaving) return
+      const from = asked?.size ?? shown.card.textSize
+      const { size } = isAtMost ? TEXT_SIZES[0] : nextTextSize(from)
+      const mine = { size }
+      asked = mine
+      saved = saved
+        .then(() => host.resizeText(size))
+        .catch(wrong("change the size of its text"))
+        .then(() => {
+          if (asked === mine) asked = null
+        })
+    },
     copy(number: number): void {
       void host
         .copy(number)

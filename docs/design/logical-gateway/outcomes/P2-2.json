@@ -1119,7 +1119,8 @@
     "item": "The databases of a person's own project, read by `nessa-databases` **[new]**",
     "sites": [
       "crates/nessa-databases/src/infrastructure/file.rs",
-      "crates/nessa-databases/src/infrastructure/server.rs"
+      "crates/nessa-databases/src/infrastructure/server.rs",
+      "crates/nessa-databases/src/infrastructure/server_copy.rs"
     ],
     "parts": [
       {
@@ -1127,7 +1128,7 @@
       }
     ],
     "text": "Not gateway state",
-    "note": "They are the project's, and the gateway keeps nothing of them. A program of its own reads one for one question, only for reading, and ends (#3344)."
+    "note": "They are the project's, and the gateway keeps nothing of them. A program of its own reads one for one question, only for reading, and ends (#3344). It also makes and drops a chat's own copy on the same server, for a chat whose own copy of the project is on this computer (#3432)."
   },
   {
     "id": "S20",
@@ -1350,8 +1351,11 @@
   },
   {
     "id": "A56",
-    "item": "What was last written down about a chat's own copy that could not go (in memory, `OwnCopies.told`)",
-    "sites": ["crates/nessa-away/src/application/own_copies.rs"],
+    "item": "What was last written down about a chat's own copy that could not go or its database on a server (in memory, `OwnCopies.told` and `ServerCopies.stay`)",
+    "sites": [
+      "crates/nessa-away/src/application/own_copies.rs",
+      "crates/nessa-away/src/application/server_copies.rs"
+    ],
     "parts": [
       {
         "outcome": "disabled"
@@ -1406,5 +1410,24 @@
     ],
     "text": "Disabled hosted",
     "note": "They are the person's own Mac's. A hosted gateway has none, so `messages.getAccess` says that this is no Mac."
+  },
+  {
+    "id": "A59",
+    "item": "`Deciding`, one lock for each message card with a press, a send or an agent's change under way",
+    "sites": ["crates/nessa-conversation/src/application/service/wiring.rs"],
+    "parts": [{ "outcome": "disabled" }],
+    "text": "Disabled hosted",
+    "note": "It orders what happens to one card beside the record of S44, which only the person's own Mac keeps. A lock is gone once nothing uses it."
+  },
+  {
+    "id": "S44",
+    "item": "`sent-messages.sqlite3` `SentMessages` (every text a person sent from a card: to which number, the words, and how it ended, until its chat is deleted)",
+    "sites": [
+      "crates/nessa-messages-store/src/lib.rs",
+      "crates/nessa-server/src/composition/text_messages.rs"
+    ],
+    "parts": [{ "outcome": "disabled" }],
+    "text": "Disabled hosted",
+    "note": "It keeps a text from going out twice, on the person's own Mac that sends it. A hosted gateway sends none and answers that it is not that computer. A Postgres adapter behind the same `Orders` port would lift this."
   }
 ]

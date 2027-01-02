@@ -512,19 +512,20 @@ fn every_setting_and_level_is_listed_once() {
         Setting::McpServers => 4,
         Setting::ChannelCoordinator => 5,
         Setting::OwnBranches => 6,
-        Setting::ChannelPlacement => 7,
-        Setting::Devices => 8,
-        Setting::CloudRuntime => 9,
-        Setting::VoiceKey => 10,
-        Setting::GitHub => 11,
-        Setting::Credentials => 12,
-        Setting::McpSignIn => 13,
-        Setting::Access => 14,
-        Setting::PermissionRules => 15,
-        Setting::AppTrust => 16,
-        Setting::Shares => 17,
-        Setting::Linking => 18,
-        Setting::AgentHooks => 19,
+        Setting::ToolWays => 7,
+        Setting::ChannelPlacement => 8,
+        Setting::Devices => 9,
+        Setting::CloudRuntime => 10,
+        Setting::VoiceKey => 11,
+        Setting::GitHub => 12,
+        Setting::Credentials => 13,
+        Setting::McpSignIn => 14,
+        Setting::Access => 15,
+        Setting::PermissionRules => 16,
+        Setting::AppTrust => 17,
+        Setting::Shares => 18,
+        Setting::Linking => 19,
+        Setting::AgentHooks => 20,
     };
     for (at, setting) in Setting::ALL.into_iter().enumerate() {
         assert_eq!(place(setting), at, "{}", setting.as_str());
@@ -1506,6 +1507,37 @@ fn spec_companion_003_a_view_is_shown_while_its_app_may_change_the_chat() {
     assert!(may(&made, "org", "app", Some(&own[..])));
     assert!(!may(&made, "org", "another", Some(&own[..])));
     assert!(!may(&made, "org", "app", Some(&reads[..])));
+}
+
+#[test]
+fn spec_lent_013_a_plugin_lends_everywhere_only_in_its_persons_own_unshared_chats() {
+    let policy = policy();
+    let may = |chat: &Conversation, org: &str, acts_for: Option<&str>, shared| {
+        let (org, app) = (organization(org), principal("app"));
+        let acts_for = acts_for.map(principal);
+        let mut ask = AccessAsk::person(AccessAction::AppLend, chat, &org, &app);
+        ask.request.app_acts_for = acts_for.as_ref();
+        ask.request.shared = shared;
+        let decision = policy.evaluate(&ask);
+        assert_ne!(decision, AccessDecision::Deny(AccessDenial::Unavailable));
+        allowed(&decision)
+    };
+    let (owner, unshared) = (Some("owner"), Some(false));
+    let persons = conversation("org", "owner", false);
+    assert!(may(&persons, "org", owner, unshared));
+    assert!(!may(&persons, "org", owner, Some(true)));
+    assert!(!may(&persons, "org", owner, None));
+    assert!(!may(&persons, "org", Some("another"), unshared));
+    assert!(!may(&persons, "org", None, unshared));
+    assert!(!may(&persons, "other", owner, unshared));
+    let deleted = conversation("org", "owner", true);
+    assert!(!may(&deleted, "org", owner, unshared));
+    let made_for = |app: &str| {
+        let persons = conversation("org", "owner", false);
+        persons.in_project_made_for(Some(principal(app)))
+    };
+    assert!(may(&made_for("app"), "org", owner, unshared));
+    assert!(!may(&made_for("another"), "org", owner, unshared));
 }
 
 #[test]

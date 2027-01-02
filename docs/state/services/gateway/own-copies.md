@@ -11,15 +11,15 @@ sources:
   - crates/nessa-away/src/infrastructure/worktrees.rs
   - crates/nessa-away/src/infrastructure/copy_records.rs
   - design/features/gateway/chat-base.md
-sourceRevision: "3e4d5684ab0f0e2613c54f552f8188efe00ca3b6"
+sourceRevision: "284e09f26cd985f026cce6456cefc2c73b9413cd"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/OwnCopies.tla
   config: tla/services/gateway/OwnCopies.cfg
 modelCheck:
-  sourceRevision: "3e4d5684ab0f0e2613c54f552f8188efe00ca3b6"
+  sourceRevision: "284e09f26cd985f026cce6456cefc2c73b9413cd"
   checker: tlc-1.7.4
-  date: 2026-12-31T00:18:13.382Z
+  date: 2026-12-31T23:56:50.032Z
   config: tla/services/gateway/OwnCopies.cfg
   modelDigest: 8a4dc03a9bde3b1b30f53f5c3530c7318b3ea1c39d50bba272e698d0a710f859
   states: 79
@@ -69,9 +69,10 @@ A folder holds work when one of these is true:
 A commit that was replaced, by an amend for example, or that was left behind by going
 back to a branch, doesn't count. Git keeps it for a while but shows it nowhere.
 
-Nessa never ends `Kept` by itself. A person can go on working in the folder, so it doesn't go
-when they commit. The record goes once the folder has, or when a person removes it in
-Settings. [Removed worktrees](removed-copies.md) says how that saves the work first. A folder Nessa can't look at,
+A person can go on working in the folder of a `Kept` one, so it doesn't go when they commit. The
+record goes once the folder has, when a person removes it in Settings, or when nothing in it
+[changed for a week](old-worktrees.md). [Removed worktrees](removed-copies.md) says how that saves
+the work first. A folder Nessa can't look at,
 such as one without permission, counts as still there.
 
 The branch stays when the chat was deleted. When Nessa doesn't know the chat, the
@@ -86,7 +87,7 @@ The rules it has to keep are in
 | --- | --- |
 | `NothingLost` | Nessa never removes a folder that holds work, or a branch with commits that nothing else has. |
 | `NeverForgotten` | A folder that is still there always has its record. |
-| `KeptStays` | Nessa never removes a kept folder, only a person does. |
+| `KeptStays` | The step that removes unused copies never takes a kept one. [Clearing up](old-worktrees.md) and a person do, after saving it. |
 | `UnusedCopyGoes` | A copy whose chat is gone always has a step that ends it or marks it as kept. |
 
 ## Order

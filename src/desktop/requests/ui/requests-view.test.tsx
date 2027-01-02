@@ -10,6 +10,7 @@ import {
 import { foundRequests } from "../application/found-requests"
 import type { PortsOf, RequestsSource } from "../application/ports"
 import type { SendRefusal } from "../model/request"
+import type { Turn } from "../../ui/use-chat-look"
 import { RequestsView } from "./requests-view"
 import { useRequestsPage } from "./use-requests-page"
 
@@ -36,15 +37,15 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-type Shown = { source: RequestsSource; ports?: PortsOf; isWorking?: boolean; at?: string }
+type Shown = { source: RequestsSource; ports?: PortsOf; turn?: Turn; at?: string }
 
-function Page({ source, ports, isWorking = false, at }: Shown) {
+function Page({ source, ports, turn = 1, at }: Shown) {
   const [found] = useState(() => foundRequests(source, ports))
   const { page, did } = useRequestsPage({
     source: found,
     sessionId: "chat",
     project: "project",
-    isWorking,
+    turn,
     servicesAt: at,
   })
   return <RequestsView page={page} did={did} />
@@ -203,10 +204,10 @@ it("[APITEST-009|test|each-state] keeps the text when the file changes, until th
       },
     }),
   }
-  await show({ source, isWorking: true })
+  await show({ source, turn: "working" })
   await vi.waitFor(() => expect(field("Address").value).toBe(":1"))
   mark = "2"
-  await show({ source, isWorking: false })
+  await show({ source, turn: 2 })
   await says("The file has changed.")
   expect(field("Address").value).toBe(":1")
   await press("Use the file’s")
@@ -242,10 +243,20 @@ it("[APITEST-009|test|made-during-the-chat] looks again when the agent’s turn 
   const now = but({
     find: (chat) => source.find(chat),
   })
-  await show({ source: now, isWorking: true })
+  await show({ source: now, turn: "working" })
   await says("No requests yet")
   source = all
-  await show({ source: now, isWorking: false })
+  await show({ source: now, turn: 2 })
+  await says("Newest orders")
+})
+
+it("[APITEST-009|test|made-in-a-turn-not-seen] looks again after a turn the window only saw the end of", async () => {
+  let source = sampleRequests([])
+  const now = but({ find: (chat) => source.find(chat) })
+  await show({ source: now, turn: 1 })
+  await says("No requests yet")
+  source = all
+  await show({ source: now, turn: 2 })
   await says("Newest orders")
 })
 

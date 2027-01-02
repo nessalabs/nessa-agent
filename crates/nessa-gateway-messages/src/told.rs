@@ -1,11 +1,13 @@
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use nessa_contract_machines::shapes::{
-    MessageAddress, MessageEntries, MessageEntry, MessageFile, MessageMember, MessageMoment,
-    MessagePeople, MessagePerson, MessageReaction, MessageReactionKind, MessageTalk, MessageTalks,
-    MessagesMissing,
+    MessageAddress, MessageContact, MessageEntries, MessageEntry, MessageFile, MessageMember,
+    MessageMoment, MessagePeople, MessagePerson, MessagePicture, MessagePictureKind,
+    MessageReaction, MessageReactionKind, MessageTalk, MessageTalks, MessagesMissing,
 };
 use nessa_gateway_frame::fit;
 use nessa_messages::{
-    Address, Chat, File, From, Message, Missing, Moment, Part, Person, Reaction, ReactionKind,
+    Address, Behind, Chat, File, From, Message, Missing, Moment, Part, Person, Picture,
+    PictureKind, Reaction, ReactionKind,
 };
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use serde::Serialize;
@@ -13,11 +15,31 @@ use serde::Serialize;
 use super::MOST_LISTED;
 
 const MOST_OF_ONE: usize = 50;
+const MOST_NAMES: usize = 5;
 const LONGEST_NAME: usize = 256;
+const LONGEST_GLIMPSE: usize = 200;
 const LONGEST_TEXT: usize = 16_384;
 const TEXT_ROOM: usize = 32_768;
 const ROOM_OF_LIST: usize = 16_384;
 const _: () = assert!(TEXT_ROOM + ROOM_OF_LIST + 8_192 < LISTED_ROOM_BYTES);
+const PICTURE_ROOM: usize = LISTED_ROOM_BYTES - MOST_NAMES * (LONGEST_NAME * 6 + 8) - 128;
+
+pub(super) fn contact(Behind { names, picture }: Behind) -> MessageContact {
+    let complete = names.len() <= MOST_NAMES;
+    let names = names.into_iter().take(MOST_NAMES);
+    let picture = picture.map(|Picture { kind, bytes }| MessagePicture {
+        kind: match kind {
+            PictureKind::Jpeg => MessagePictureKind::Jpeg,
+            PictureKind::Png => MessagePictureKind::Png,
+        },
+        data: STANDARD.encode(bytes),
+    });
+    MessageContact {
+        complete,
+        names: names.map(|name| cut(name, LONGEST_NAME)).collect(),
+        picture: picture.filter(|picture| picture.data.len() <= PICTURE_ROOM),
+    }
+}
 
 pub(super) fn cut(text: String, most: usize) -> String {
     match text.char_indices().nth(most) {
@@ -115,7 +137,22 @@ fn chat(chat: Chat) -> MessageTalk {
         more_people,
         unread: chat.unread,
         last: chat.last.map(moment),
+        newest: chat.newest.map(|newest| shortly(message(newest))),
     }
+}
+
+fn shortly(mut entry: MessageEntry) -> MessageEntry {
+    let whole = entry.text.len();
+    entry.text = cut(entry.text, LONGEST_GLIMPSE);
+    if entry.text.len() < whole {
+        entry.cut = Some(true);
+    }
+    let left_out = entry.files.len().saturating_sub(1) as u64;
+    if left_out > 0 {
+        entry.files.truncate(1);
+        entry.more_files = Some(entry.more_files.unwrap_or_default() + left_out);
+    }
+    entry
 }
 
 pub(super) fn chats((chats, all): (Vec<Chat>, bool)) -> MessageTalks {

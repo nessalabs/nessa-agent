@@ -3,11 +3,16 @@ import { cardPage, type CardPlace, type PageCard } from "./card-page"
 
 const line = (number: number, copy: string | null = null): PageCard => ({
   number,
+  at: null,
   marks: [],
+  textSize: 14,
   face: {
     kind: "line",
     text: "Here",
     copy,
+    choices: [],
+    picked: null,
+    isWriting: false,
     drawing: null,
     trips: null,
     step: 0,
@@ -18,8 +23,11 @@ const line = (number: number, copy: string | null = null): PageCard => ({
 const place = (x: number): CardPlace => ({
   corner: { x, y: 0 },
   tip: null,
+  mouse: null,
   marks: [],
   isLeft: false,
+  isTipLeft: false,
+  isTipAbove: false,
   isAbove: false,
 })
 const size = { card: { width: 10, height: 10 }, labels: [] }
@@ -38,6 +46,7 @@ function bench(now: PageCard | null = null) {
     takeKeys: vi.fn(async () => true),
     reply: vi.fn(async () => {}),
     holdKeys: vi.fn(async (): Promise<string | null> => "control-option"),
+    resizeText: vi.fn(async (_: number) => {}),
   }
   return { host, waiting, page: cardPage(host) }
 }
@@ -128,4 +137,48 @@ it("[ONSCREEN-022|test|keys-to-hold] a card that asks says which keys to hold, a
     expect(page.snapshot().holdKeys).toBe(signs)
   }
   expect(host.holdKeys).toHaveBeenCalledTimes(3)
+})
+
+it("[ONSCREEN-047|test|a-press-asks-for-the-next] a press on Aa asks for the next size, and the card shows what it is told", async () => {
+  const { host, page } = bench()
+  const asks = async (isAtMost = false) => {
+    page.resizeText(isAtMost)
+    await settle()
+    return host.resizeText.mock.lastCall?.[0]
+  }
+  expect(await asks()).toBeUndefined()
+  page.draw(line(1))
+  expect(await asks()).toBe(16)
+  expect(page.snapshot().card?.textSize).toBe(14)
+  page.draw({ ...line(1), textSize: 28 })
+  expect(await asks()).toBe(13)
+  page.draw({ ...line(1), textSize: 19 })
+  expect(await asks(true)).toBe(13)
+  page.draw(null)
+  await asks()
+  expect(host.resizeText).toHaveBeenCalledTimes(3)
+})
+
+it("[ONSCREEN-047|test|press-after-press] presses build on each other and are saved in order, and one that failed doesn't count", async () => {
+  const { host, page } = bench()
+  let save = () => {}
+  host.resizeText.mockReturnValueOnce(new Promise((done) => (save = done)))
+  page.draw(line(1))
+  page.resizeText(false)
+  page.resizeText(false)
+  page.draw({ ...line(1), textSize: 16 })
+  page.resizeText(false)
+  await settle()
+  expect(host.resizeText.mock.calls).toEqual([[16]])
+  save()
+  await settle()
+  expect(host.resizeText.mock.calls).toEqual([[16], [19], [23]])
+  page.draw({ ...line(1), textSize: 23 })
+
+  host.resizeText.mockRejectedValueOnce(new Error("no room"))
+  page.resizeText(false)
+  await settle()
+  page.resizeText(false)
+  await settle()
+  expect(host.resizeText.mock.calls.slice(3)).toEqual([[28], [28]])
 })

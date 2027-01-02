@@ -11,6 +11,10 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 use super::application::{AskScreen, Asks, BarTold, ScreenCamera};
+#[cfg(not(target_os = "macos"))]
+use super::application::{PictureOf, Takes};
+#[cfg(not(target_os = "macos"))]
+use super::domain::NoPicture;
 use super::domain::{AskKeys, Modifiers};
 use crate::card::application::Cards;
 #[cfg(not(target_os = "macos"))]
@@ -146,8 +150,8 @@ fn camera() -> Arc<dyn ScreenCamera> {
         fn pointer(&self) -> Option<Point> {
             None
         }
-        fn take(&self, _: Option<Point>) -> super::application::Takes {
-            Box::pin(async { Err(super::domain::NoPicture::Failed) })
+        fn take(&self, _: Option<Point>, _: PictureOf) -> Takes {
+            Box::pin(async { Err(NoPicture::Failed) })
         }
     }
     Arc::new(NoCamera)
@@ -165,7 +169,7 @@ pub fn asks(app: &AppHandle, settings: Arc<dyn SettingsStore>) -> AskDeps {
         finder(fields.clone()),
         AskKeys::Off,
     );
-    let cards = Arc::new(cards(app, fields.clone()));
+    let cards = Arc::new(cards(app, fields.clone(), settings.clone()));
     let clicks = clicking::clicks(app, fields.clone(), cards.clone());
     AskDeps {
         settings,
@@ -176,11 +180,14 @@ pub fn asks(app: &AppHandle, settings: Arc<dyn SettingsStore>) -> AskDeps {
     }
 }
 
-pub fn keys_may_have_changed(app: &AppHandle) {
+pub fn settings_may_have_changed(app: &AppHandle) {
     if let Some(deps) = app.try_state::<AskDeps>() {
         match deps.settings.load_panel() {
-            Ok(panel) => deps.asks.use_keys(panel.asks_with()),
-            Err(error) => host_log::warn(format!("the keys held to ask stay as they are: {error}")),
+            Ok(panel) => {
+                deps.asks.use_keys(panel.asks_with());
+                deps.cards.text_resized();
+            }
+            Err(error) => host_log::warn(format!("the panel's settings stay as they are: {error}")),
         }
     }
 }
@@ -255,7 +262,7 @@ pub fn watch(app: &AppHandle, deps: AskDeps) {
         }
     }
     make_quiet(app, &deps.cards);
-    keys_may_have_changed(app);
+    settings_may_have_changed(app);
     if let Err(error) = watch_keys(app.clone(), deps) {
         host_log::warn(format!("holding keys to ask is off: {error}"));
     }

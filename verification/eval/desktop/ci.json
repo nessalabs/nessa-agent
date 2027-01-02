@@ -1,7 +1,7 @@
 {
   "area": "desktop",
   "budgetMinutes": {
-    "pr": 25,
+    "pr": 30,
     "merge": 25,
     "full": 40,
     "chaos": 60,
@@ -37,7 +37,7 @@
         "world.window.host",
         "artifacts.listVersions"
       ],
-      "shards": 4
+      "shards": 6
     },
     "full": {
       "profile": "default",
@@ -50,7 +50,7 @@
         "artifacts.listVersions"
       ],
       "engines": ["chromium", "webkit"],
-      "shards": 2
+      "shards": 3
     },
     "chaos": {
       "profile": "brutal",

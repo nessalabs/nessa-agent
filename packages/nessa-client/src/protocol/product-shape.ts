@@ -1,12 +1,11 @@
 import { bounds } from "../generated/product.js"
-import {
-  productEventPayloads,
-  productMethodChanges,
-  productMethodResults,
-  productShapeSources,
-  type ProductShapeKeyword,
-  type ProductShapeName,
-  type ProductShapeNode,
+import { sharedRefusals } from "../generated/product-methods.js"
+import { codesListed } from "../domain/method-rules.js"
+import type * as ProductShapes from "../generated/product-shapes.js"
+import type {
+  ProductShapeKeyword,
+  ProductShapeName,
+  ProductShapeNode,
 } from "../generated/product-shapes.js"
 import { decimal, validPositiveReadEpoch } from "./passive-read-validate.js"
 import { wellFormedText } from "./unicode.js"
@@ -18,11 +17,24 @@ void everyKeywordRead
 const UTF8 = new TextEncoder()
 const parsedShapes = new Map<ProductShapeName, ProductShapeNode>()
 
+let held: typeof ProductShapes | undefined
+
+export function holdProductShapes(shapes: typeof ProductShapes): void {
+  held = shapes
+}
+
+function shapes(): typeof ProductShapes {
+  if (held === undefined)
+    throw new Error("An answer was read before the client loaded what answers look like")
+  return held
+}
+
 export function productShape(name: ProductShapeName): ProductShapeNode {
   return shapeOf(name) as ProductShapeNode
 }
 
 function shapeOf(name: string): ProductShapeNode | undefined {
+  const { productShapeSources } = shapes()
   if (!Object.hasOwn(productShapeSources, name)) return undefined
   const shapeName = name as ProductShapeName
   let parsed = parsedShapes.get(shapeName)
@@ -81,8 +93,8 @@ export function mismatch(
     if (inner !== undefined) return inner
   }
   const type = typeOf(value)
-  if (node.type !== undefined && !node.type.includes(type as never))
-    return `${at}: expected ${node.type.join(" or ")}, got ${type}`
+  const types = node.type === undefined ? [type] : [node.type].flat()
+  if (!types.includes(type)) return `${at}: expected ${types.join(" or ")}, got ${type}`
   if (node.const !== undefined && canonical(value) !== canonical(node.const))
     return `${at}: expected ${JSON.stringify(node.const)}`
   if (
@@ -185,12 +197,12 @@ export function brokenAnswer(
 function fitting(
   name: string,
   answer: unknown,
-  shapes: readonly string[] | null | undefined,
+  named: readonly string[] | null | undefined,
 ) {
-  if (!shapes) return answer
+  if (!named) return answer
   const value: unknown = structuredClone(answer)
   const misses: string[] = []
-  for (const shape of shapes) {
+  for (const shape of named) {
     const target = shapeOf(shape)
     const miss =
       target === undefined ? `unknown schema ${shape}` : mismatch(value, target, shape)
@@ -199,6 +211,9 @@ function fitting(
   }
   throw brokenAnswer(name, misses.join("; "))
 }
+
+export const fitsShape = (value: unknown, node: ProductShapeNode): boolean =>
+  mismatch(value, node, "value") === undefined
 
 export function fitsProductShape(value: unknown, shape: ProductShapeName): boolean {
   const target = shapeOf(shape)
@@ -214,16 +229,20 @@ export function checkedShape(
 }
 
 export function fittingAnswer(method: string, value: unknown): unknown {
-  return fitting(method, value, productMethodResults[method])
+  return fitting(method, value, shapes().productMethodResults[method])
 }
 
 export function checkedChange(
-  method: keyof typeof productMethodChanges,
+  method: keyof typeof ProductShapes.productMethodChanges,
   value: unknown,
 ): unknown {
-  return fitting(method, value, [productMethodChanges[method]])
+  return fitting(method, value, [shapes().productMethodChanges[method]])
 }
 
 export function checkedEvent(event: string, payload: unknown): unknown {
-  return fitting(event, payload, productEventPayloads[event])
+  return fitting(event, payload, shapes().productEventPayloads[event])
+}
+
+export function productListsCode(method: string, code: string): boolean {
+  return codesListed(shapes().productMethodErrors, sharedRefusals)(method, code)
 }

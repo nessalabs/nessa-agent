@@ -1,10 +1,10 @@
-use crate::support::*;
+use crate::{chat_work::press, databases::Reader, support::*};
 use async_trait::async_trait;
 use nessa_away::presentation::WorktreeSettingsArea;
 use nessa_away::{
     application::{
-        AskForStart, NotAnswered, NotDone, OwnCopies, Ran, RanTo, RunsCommands, SetupRecords,
-        SetupView, Setups, StartsFrom, ThreadStands, WorkDone,
+        AskForStart, NotAnswered, NotDone, NotSetBack, OwnCopies, Ran, RanTo, RunsCommands,
+        SetupRecords, SetupView, Setups, StartsFrom, ThreadStands, WorkDone,
     },
     domain::{
         can_be_commands, cause_of, commands_for, files_that_say, AwayError, OwnCopy, SetupCause,
@@ -13,6 +13,7 @@ use nessa_away::{
     infrastructure::{FileCopyRecords, FileSetupRecords, GitWorktrees},
 };
 use nessa_contract_machines::methods::{WorktreesListSetups, WorktreesSetSetup};
+use nessa_databases_talk::SqliteFiles;
 use nessa_gateway_frame::testing::{ask, owner, person, Happened};
 use nessa_timer::clock;
 use serde_json::json;
@@ -312,14 +313,14 @@ async fn spec_threadbranch_002_the_project_of_a_thread_of_a_thread() {
     assert_eq!(setting.runner.commands(), [PNPM]);
 
     std::fs::write(below.folder.join("more.txt"), "more\n").unwrap();
-    setting.own.add_work(OTHER, "owner").await.unwrap();
+    setting.own.add_work(OTHER, &press("owner")).await.unwrap();
     assert!(first.folder.join("more.txt").exists());
 
     let gone = first.folder.to_str().unwrap();
     git(&first.project, &["worktree", "remove", "--force", gone]);
     std::fs::write(below.folder.join("last.txt"), "last\n").unwrap();
     assert!(setting.own.start_of_work(OTHER).await.unwrap().is_some());
-    setting.own.add_work(OTHER, "owner").await.unwrap();
+    setting.own.add_work(OTHER, &press("owner")).await.unwrap();
     let added = format!("{}:last.txt", first.branch);
     assert_eq!(git(&first.project, &["show", &added]), "last");
 }
@@ -414,11 +415,71 @@ async fn spec_wtsetup_005_work_waits_for_it() {
     clock::timeout(SOON, setting.runner.started.notified())
         .await
         .unwrap();
-    let added = setting.own.add_work(OTHER, "owner").await;
+    let added = setting.own.add_work(OTHER, &press("owner")).await;
     assert!(matches!(added, Err(NotDone::SetupRuns)), "{added:?}");
     setting.setups.end(OTHER).await.unwrap();
-    let added = setting.own.add_work(OTHER, "owner").await;
+    let added = setting.own.add_work(OTHER, &press("owner")).await;
     assert_eq!(added.unwrap(), WorkDone::NothingNew);
+}
+
+#[tokio::test]
+async fn spec_owndata_006_not_while_its_setup_runs() {
+    let setting = Setting::with(&["pnpm-lock.yaml"]);
+    let first = setting.chat(CHAT).await;
+    setting.answers(&first, &[PNPM], true).await;
+    *setting.runner.holds.lock().unwrap() = true;
+    setting.chat(OTHER).await;
+    let started = clock::timeout(SOON, setting.runner.started.notified());
+    started.await.unwrap();
+    let back = || {
+        setting
+            .own
+            .set_back_database(OTHER, "dev.db", true, ("owner", "one"))
+    };
+    assert_eq!(back().await, Err(NotSetBack::SetupRuns));
+    setting.setups.end(OTHER).await.unwrap();
+    assert_eq!(back().await, Err(NotSetBack::NoCopy));
+}
+
+#[tokio::test]
+async fn spec_owndata_006_no_setup_starts_meanwhile() {
+    let setting = Setting::with(&["pnpm-lock.yaml"]);
+    std::fs::write(setting.world.project.join("dev.db"), "the project's").unwrap();
+    std::fs::write(setting.world.project.join(".gitignore"), "*.db\n").unwrap();
+    git(&setting.world.project, &["add", "-A"]);
+    git(
+        &setting.world.project,
+        &["commit", "-qm", "Ignore databases"],
+    );
+    let reader = Arc::new(Reader::default());
+    *reader.files.lock().unwrap() = Some(SqliteFiles {
+        paths: vec!["dev.db".into()],
+        is_all: true,
+    });
+    setting.own.bind_databases(reader.clone());
+    let first = setting.chat(OTHER).await;
+    setting.answers(&first, &[PNPM], true).await;
+    setting.runner.ends([failed(1, "no")]);
+    let copy = setting.chat(CHAT).await;
+    let ended = setting.ended(CHAT).await;
+    assert_eq!(setting.runner.commands().len(), 1, "{ended:?}");
+
+    let (setups, runner) = (setting.setups.clone(), setting.runner.clone());
+    let ran = Arc::new(Mutex::new(None));
+    let (sees, theirs) = (ran.clone(), copy.clone());
+    *reader.meanwhile.lock().unwrap() = Some(Box::new(move || {
+        let tries = async move { setups.try_again(&theirs, "owner").await };
+        *sees.lock().unwrap() = Some((tokio::spawn(tries), runner));
+    }));
+    let back = setting
+        .own
+        .set_back_database(CHAT, "dev.db", true, ("owner", "one"));
+    back.await.unwrap();
+    let (tries, runner) = ran.lock().unwrap().take().unwrap();
+    assert_eq!(runner.commands().len(), 1);
+    tries.await.unwrap().unwrap();
+    setting.ended(CHAT).await;
+    assert_eq!(runner.commands().len(), 2);
 }
 
 #[tokio::test]
@@ -777,6 +838,7 @@ async fn spec_wtsetup_008_the_list_over_the_gateway() {
     setting.answers(&first, &[PNPM], true).await;
     let area = WorktreeSettingsArea {
         sharing: sharing_in(&setting.root),
+        clearing: clearing_in(&setting.root),
         setups: setting.setups.clone(),
     };
     let ada = owner(person("ada", "org"));

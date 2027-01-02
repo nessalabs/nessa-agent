@@ -34,6 +34,7 @@ use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, MAX_PA
 use nessa_timer::clock::{timeout_at, Instant};
 use uuid::Uuid;
 
+use super::sign_in_steps::{SignInStep, SignInSteps};
 use super::standing::{admission_code, close_reason, current_identity, outside_admits, Standing};
 use super::writer::{close_session, send, send_error};
 use crate::product::app_session::SignInRefused;
@@ -113,6 +114,7 @@ where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
     P: SessionProof<S>,
 {
+    let mut steps = SignInSteps::start();
     let deadline = clock::now() + state.settings.handshake_timeout();
     let nonce = Uuid::new_v4().to_string();
     let challenge_expires_at = state
@@ -139,12 +141,13 @@ where
         send(state.settings.write_timeout(), socket, challenge)
             .await
             .map_err(|_| (String::new(), "busy"))?;
-        receive_authentication(socket, state, &nonce, deadline, proof).await
+        receive_authentication(socket, state, &nonce, deadline, proof, &mut steps).await
     })
     .await;
     let (request_id, entered, handshake) = match authenticated {
         Ok(Ok(value)) => value,
         Ok(Err((request_id, code))) => {
+            steps.reach(SignInStep::Client);
             if code != "handshake_timeout" {
                 let _ = send_error(state.settings.write_timeout(), socket, &request_id, code).await;
             }
@@ -153,6 +156,7 @@ where
             return None;
         }
         Err(_) => {
+            steps.reach(SignInStep::Client);
             close_session(
                 state.settings.write_timeout(),
                 socket,
@@ -162,11 +166,13 @@ where
             return None;
         }
     };
+    steps.reach(SignInStep::Record);
     let (session, journal) = match entered {
         Entered::Person(session) => {
             match SocketJournal::enter(state, SessionKind::Person, session.clone()).await {
                 Ok(journal) => (session, journal),
                 Err(error) => {
+                    steps.reach(SignInStep::Client);
                     close_session(state.settings.write_timeout(), socket, close_reason(error))
                         .await;
                     return None;
@@ -181,11 +187,13 @@ where
                 {
                     Ok(journal) => journal,
                     Err(error) => {
+                        steps.reach(SignInStep::Client);
                         close_session(state.settings.write_timeout(), socket, close_reason(error))
                             .await;
                         return None;
                     }
                 };
+            steps.finish();
             return Some(SignedIn::App {
                 app,
                 request_id,
@@ -195,13 +203,16 @@ where
         }
     };
     let journal = Arc::new(journal);
+    steps.reach(SignInStep::Standing);
     let (session, standing) = match current_identity(state, &session).await {
         Ok(current) => current,
         Err(error) => {
+            steps.reach(SignInStep::Client);
             close_session(state.settings.write_timeout(), socket, close_reason(error)).await;
             return None;
         }
     };
+    steps.finish();
     Some(SignedIn::Session(Box::new(SignedInSession {
         request_id,
         session,
@@ -316,6 +327,7 @@ async fn receive_authentication<S, P>(
     nonce: &str,
     deadline: Instant,
     proof: &P,
+    steps: &mut SignInSteps,
 ) -> Result<(String, Entered, RecordedHandshake), (String, &'static str)>
 where
     S: Stream<Item = Result<Message, Error>> + Unpin,
@@ -324,6 +336,7 @@ where
     let Some(Ok(Message::Text(text))) = socket.next().await else {
         return Err((String::new(), "not_signed_in"));
     };
+    steps.reach(SignInStep::Credential);
     if clock::now() >= deadline {
         return Err((String::new(), "handshake_timeout"));
     }

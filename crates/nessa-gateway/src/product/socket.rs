@@ -43,14 +43,13 @@ mod forwarding;
 mod passive_reads;
 mod replies;
 mod sign_in;
+mod sign_in_steps;
 mod standing;
 mod writer;
 
 use self::app_mounts::{reserve_app_mount, MountCap};
 pub(super) use self::app_writer::{AnswerRoom, AppWriter};
-use self::forwarding::{
-    forward_browser_agent, forward_pairing_waiting, forward_review_notices, forward_rule_changes,
-};
+use self::forwarding::{forward_pairing_waiting, forward_review_notices, forward_rule_changes};
 use self::passive_reads::dispatch_passive_read;
 use self::replies::correlatable_invalid_request;
 pub(super) use self::replies::{
@@ -253,19 +252,6 @@ async fn serve_authenticated<S>(
         ));
     }
     let mut forwarders = tokio::task::JoinSet::new();
-    if let Some(feed) = state
-        .conversation
-        .service
-        .as_ref()
-        .filter(|_| !is_outside(&session))
-        .and_then(|service| service.subscribe_browser_agent())
-    {
-        forwarders.spawn(forward_browser_agent(
-            feed,
-            ordinary_send.clone(),
-            Arc::clone(&ordinary_slots),
-        ));
-    }
     if let Some(commands) = state
         .linking
         .commands

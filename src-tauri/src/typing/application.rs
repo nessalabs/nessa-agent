@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::domain::{shown, spot, words, Cannot, Look, Shown};
+use crate::card::domain::Sight;
 use crate::clicking::application::Turns;
 use crate::clicking::domain::Kind;
 
@@ -41,15 +42,10 @@ pub struct Front {
     pub field: Result<Arc<dyn Field>, Cannot>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Seen {
-    pub app: String,
-    pub process: i32,
-}
-
 pub trait Mac: Send + Sync {
     fn front(&self) -> Option<Front>;
-    fn seen(&self) -> Option<Seen>;
+    fn seen_app(&self) -> Option<String>;
+    fn sight(&self) -> Sight;
     fn front_process(&self) -> Option<i32>;
     fn runs(&self, process: i32) -> bool;
     fn presses(&self) -> u32;
@@ -87,18 +83,18 @@ pub enum Typed {
 struct Turn {
     id: String,
     front: Option<Front>,
-    pictured: Option<i32>,
+    pictured: Vec<Sight>,
     latest: Option<(u64, Look)>,
     strictest: Kind,
     has_clicked: bool,
 }
 
 impl Turn {
-    fn new(id: &str, front: Option<Front>) -> Self {
+    fn new(id: &str, front: Option<Front>, pictured: Vec<Sight>) -> Self {
         Self {
             id: id.to_owned(),
-            pictured: front.as_ref().map(|front| front.process),
             front,
+            pictured,
             latest: None,
             strictest: Kind::Asked,
             has_clicked: false,
@@ -109,6 +105,7 @@ impl Turn {
 struct Asked {
     ask: u64,
     front: Option<Front>,
+    sight: Sight,
 }
 
 struct Stuck {
@@ -177,6 +174,10 @@ impl Fields {
     }
 
     pub fn find(&self, ask: u64, presses: u32, still_held: &dyn Fn() -> bool) {
+        let sight = Sight {
+            shows_panel: false,
+            ..self.mac.sight()
+        };
         let mut first = self.mac.front();
         let has_moved = self.mac.presses() != presses;
         if let Some(front) = first.as_mut().filter(|_| has_moved) {
@@ -184,7 +185,12 @@ impl Fields {
         }
         let process = first.as_ref().map(|front| front.process);
         let found = first.as_ref().is_some_and(|front| front.field.is_ok());
-        keep(&mut held(&self.desk).asks, Asked { ask, front: first });
+        let asked = Asked {
+            ask,
+            front: first,
+            sight,
+        };
+        keep(&mut held(&self.desk).asks, asked);
         if found || has_moved {
             return;
         }
@@ -226,42 +232,46 @@ impl Fields {
         let Some(at) = desk.asks.iter().position(|asked| asked.ask == ask) else {
             return;
         };
-        let front = desk.asks.remove(at).and_then(|asked| asked.front);
-        let Some(front) = front else { return };
+        let Some(Asked {
+            front: Some(front),
+            sight,
+            ..
+        }) = desk.asks.remove(at)
+        else {
+            return;
+        };
         desk.turns.retain(|each| each.id != turn);
-        keep(&mut desk.turns, Turn::new(turn, Some(front)));
+        keep(&mut desk.turns, Turn::new(turn, Some(front), vec![sight]));
     }
 
     pub fn open(&self, turn: &str) -> Option<String> {
-        let Seen { app, .. } = self.mac.seen()?;
+        let app = self.mac.seen_app()?;
         let mut desk = held(&self.desk);
         desk.turns.retain(|each| each.id != turn);
-        keep(&mut desk.turns, Turn::new(turn, None));
+        keep(&mut desk.turns, Turn::new(turn, None, Vec::new()));
         Some(app)
     }
 
-    pub fn looks(&self, turn: &str) -> Result<Option<i32>, Cannot> {
-        let seen = self.mac.seen().map(|seen| seen.process);
-        let desk = held(&self.desk);
-        let is_open = desk.turns.iter().any(|each| each.id == turn);
-        is_open.then_some(seen).ok_or(Cannot::Over)
+    pub fn looks(&self, turn: &str) -> Result<Sight, Cannot> {
+        let sight = self.mac.sight();
+        self.runs(turn).then_some(sight).ok_or(Cannot::Over)
     }
 
-    pub fn saw(&self, turn: &str, process: Option<i32>) {
+    pub fn saw(&self, turn: &str, before: Sight, after: Sight) {
         let mut desk = held(&self.desk);
         if let Some(turn) = desk.turns.iter_mut().find(|each| each.id == turn) {
-            turn.pictured = process;
+            turn.pictured = vec![before, after];
         }
     }
 
-    pub fn pictured(&self, turn: &str) -> Option<i32> {
+    pub fn pictured(&self, turn: &str) -> Vec<Sight> {
         let desk = held(&self.desk);
-        let turn = desk.turns.iter().find(|each| each.id == turn)?;
-        turn.pictured
+        let turn = desk.turns.iter().find(|each| each.id == turn);
+        turn.map(|turn| turn.pictured.clone()).unwrap_or_default()
     }
 
-    pub fn is_seen(&self, process: i32) -> bool {
-        self.mac.seen().is_some_and(|seen| seen.process == process)
+    pub fn sight(&self) -> Sight {
+        self.mac.sight()
     }
 
     pub fn carry(&self, from: &str, to: &str) {

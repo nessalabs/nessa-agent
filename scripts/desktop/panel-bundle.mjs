@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "no
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
+import { DEVELOPMENT_IDENTITY } from "./development-identity.mjs"
 import { signingArguments, signingIdentity } from "./runtime-signing.mjs"
 
 export const PANEL_BUNDLE = "Nessa Panel.app"
@@ -16,11 +17,11 @@ export function panelPlistKeys(plist) {
   return body[1].trim()
 }
 
-export function appInfoPlist({ config, executable, extraKeys }) {
+export function panelInfoPlist({ config, extraKeys }) {
   const entries = [
     ["CFBundleDevelopmentRegion", "en"],
     ["CFBundleDisplayName", config.productName],
-    ["CFBundleExecutable", executable],
+    ["CFBundleExecutable", PANEL_EXECUTABLE],
     ["CFBundleIconFile", "icon.icns"],
     ["CFBundleIdentifier", config.identifier],
     ["CFBundleInfoDictionaryVersion", "6.0"],
@@ -46,44 +47,11 @@ export function appInfoPlist({ config, executable, extraKeys }) {
   ].join("\n")
 }
 
-export const panelInfoPlist = ({ config, extraKeys }) =>
-  appInfoPlist({ config, executable: PANEL_EXECUTABLE, extraKeys })
-
 function escapeXml(value) {
   return String(value)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-}
-
-export function stageApp({
-  bundle,
-  executable,
-  binary,
-  plist,
-  tauri,
-  entitlements,
-  hardened,
-  environment,
-  run,
-}) {
-  rmSync(bundle, { recursive: true, force: true })
-  mkdirSync(join(bundle, "Contents/MacOS"), { recursive: true })
-  mkdirSync(join(bundle, "Contents/Resources"), { recursive: true })
-  copyFileSync(binary, join(bundle, "Contents/MacOS", executable))
-  copyFileSync(
-    join(tauri, "icons/icon.icns"),
-    join(bundle, "Contents/Resources/icon.icns"),
-  )
-  writeFileSync(join(bundle, "Contents/Info.plist"), plist)
-  const identity =
-    signingIdentity(environment.APPLE_SIGNING_IDENTITY) ??
-    signingIdentity(environment.NESSA_RUNTIME_SIGNING_IDENTITY)
-  run("codesign", signingArguments(bundle, { identity, entitlements, hardened }), {
-    stdio: "inherit",
-  })
-  process.stdout.write(`→ ${executable} assembled at ${bundle}\n`)
-  return bundle
 }
 
 export function panelConfig(tauri, read = (path) => readFileSync(path, "utf8")) {
@@ -150,19 +118,39 @@ export function assemblePanelBundle({
   const tauri = join(root, "src-tauri")
   const config = panelConfig(tauri)
   const bundle = stagedPanelBundle(environment, root)
-  return stageApp({
-    bundle,
-    executable: PANEL_EXECUTABLE,
-    binary: panelBinaryPath({ targetDirectory, target, debug }),
-    plist: panelInfoPlist({
+  rmSync(bundle, { recursive: true, force: true })
+  mkdirSync(join(bundle, "Contents/MacOS"), { recursive: true })
+  mkdirSync(join(bundle, "Contents/Resources"), { recursive: true })
+  copyFileSync(
+    panelBinaryPath({ targetDirectory, target, debug }),
+    join(bundle, "Contents/MacOS", PANEL_EXECUTABLE),
+  )
+  copyFileSync(
+    join(tauri, "icons/icon.icns"),
+    join(bundle, "Contents/Resources/icon.icns"),
+  )
+  writeFileSync(
+    join(bundle, "Contents/Info.plist"),
+    panelInfoPlist({
       config,
       extraKeys: panelPlistKeys(readFileSync(join(tauri, "panel/Info.plist"), "utf8")),
     }),
-    tauri,
-    entitlements: join(tauri, "Entitlements.plist"),
-    environment,
-    run,
-  })
+  )
+
+  const identity =
+    signingIdentity(environment.APPLE_SIGNING_IDENTITY) ??
+    signingIdentity(environment.NESSA_RUNTIME_SIGNING_IDENTITY)
+  run(
+    "codesign",
+    signingArguments(bundle, {
+      identity,
+      development: environment[DEVELOPMENT_IDENTITY],
+      entitlements: join(tauri, "Entitlements.plist"),
+    }),
+    { stdio: "inherit" },
+  )
+  process.stdout.write(`→ ${PANEL_BUNDLE} assembled at ${bundle}\n`)
+  return bundle
 }
 
 const invoked = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href

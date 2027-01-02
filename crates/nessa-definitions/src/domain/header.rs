@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
-use nessa_agent_domain::mcp_skills::{parse_frontmatter, FrontmatterValue, McpSkillError};
+use nessa_agent_domain::mcp_skills::{
+    frontmatter_end, parse_frontmatter, FrontmatterValue, McpSkillError,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Why {
@@ -55,27 +57,11 @@ pub(super) type Fields = BTreeMap<String, FrontmatterValue>;
 impl Header {
     pub fn split(file: &str, text: &str) -> Result<Self, Invalid> {
         let unreadable = || Invalid::file(file, Why::Unreadable);
-        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-        let text = text.replace("\r\n", "\n");
-        let rest = text.strip_prefix("---\n").ok_or_else(unreadable)?;
+        let end = frontmatter_end(text).ok_or_else(unreadable)?;
         let mut entries: Vec<Entry> = Vec::new();
-        let mut read = 0;
-        for line in rest.split_inclusive('\n') {
-            read += line.len();
-            let bare = line.trim_end_matches('\n');
-            if bare == "---" {
-                return Ok(Self {
-                    entries,
-                    body: rest[read..].trim_start_matches('\n').to_owned(),
-                });
-            }
-            let begins = bare
-                .chars()
-                .next()
-                .is_some_and(|first| !first.is_whitespace() && first != '#' && first != '-');
-            if begins {
-                let key = bare.split(':').next().unwrap_or_default().trim();
-                let key = key.trim_matches(|quote| quote == '"' || quote == '\'');
+        for line in inner_lines(&text[..end]) {
+            let bare = line.trim_end_matches(['\r', '\n']);
+            if let Some(key) = key_of(bare) {
                 if entries.iter().any(|entry| entry.key == key) {
                     return Err(Invalid::field(file, key, Why::Twice));
                 }
@@ -90,7 +76,11 @@ impl Header {
                 return Err(unreadable());
             }
         }
-        Err(unreadable())
+        let body = text[end..].replace("\r\n", "\n");
+        Ok(Self {
+            entries,
+            body: body.trim_start_matches('\n').to_owned(),
+        })
     }
 
     pub fn fields(&self, file: &str, known: impl Fn(&str) -> bool) -> Result<Fields, Invalid> {
@@ -98,6 +88,57 @@ impl Header {
         let raw: String = known.map(|entry| entry.raw.as_str()).collect();
         read(file, &format!("---\n{raw}---\n"))
     }
+}
+
+fn inner_lines(header: &str) -> impl Iterator<Item = &str> {
+    let lines: Vec<&str> = header.split_inclusive('\n').skip(1).collect();
+    let inner = lines.len().saturating_sub(1);
+    lines.into_iter().take(inner)
+}
+
+fn key_of(line: &str) -> Option<&str> {
+    let first = line.chars().next()?;
+    let begins = !first.is_whitespace() && first != '#' && first != '-';
+    begins.then(|| {
+        let key = line.split(':').next().unwrap_or_default().trim();
+        key.trim_matches(|quote| quote == '"' || quote == '\'')
+    })
+}
+
+pub fn body_at(text: &str) -> usize {
+    let Some(at) = frontmatter_end(text) else {
+        return 0;
+    };
+    let rest = &text[at..];
+    at + (rest.len() - rest.trim_start_matches(['\r', '\n']).len())
+}
+
+pub(super) fn replaced(text: &str, key: &str, lines: Option<&str>) -> String {
+    let end = frontmatter_end(text).unwrap_or_default();
+    let first = text[..end].find('\n').map_or(end, |at| at + 1);
+    let mut at = first;
+    let mut span = None;
+    for line in inner_lines(&text[..end]) {
+        let bare = line.trim_end_matches(['\r', '\n']);
+        let next = at + line.len();
+        match (key_of(bare), &mut span) {
+            (Some(found), None) if found == key => span = Some(at..next),
+            (Some(_), Some(_)) => break,
+            (None, Some(span)) if !bare.trim().is_empty() && !bare.starts_with('#') => {
+                span.end = next;
+            }
+            _ => {}
+        }
+        at = next;
+    }
+    let span = span.unwrap_or(at..at);
+    let lines = lines.unwrap_or_default();
+    let lines = if text[..first].ends_with("\r\n") {
+        lines.replace('\n', "\r\n")
+    } else {
+        lines.to_owned()
+    };
+    format!("{}{lines}{}", &text[..span.start], &text[span.end..])
 }
 
 pub(super) fn read(file: &str, text: &str) -> Result<Fields, Invalid> {

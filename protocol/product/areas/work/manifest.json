@@ -799,6 +799,12 @@
       "lane": "requests",
       "result": "DefinitionsGetResult"
     },
+    "definitions.readFile": {
+      "params": "DefinitionsReadFileParams",
+      "grant": "agents.read",
+      "lane": "requests",
+      "result": "DefinitionsReadFileResult"
+    },
     "definitions.listVersions": {
       "params": "DefinitionsListVersionsParams",
       "grant": "agents.read",
@@ -838,6 +844,24 @@
     "definitions.setArchived": {
       "params": "DefinitionsSetArchivedParams",
       "grant": "agents.change",
+      "lane": "requests",
+      "result": "DefinitionChanged"
+    },
+    "definitions.setLook": {
+      "params": "DefinitionsSetLookParams",
+      "grant": "agents.change",
+      "lane": "requests",
+      "result": "DefinitionChanged"
+    },
+    "definitions.listFound": {
+      "params": "DefinitionsListFoundParams",
+      "grant": "agents.manage",
+      "lane": "requests",
+      "result": "DefinitionsListFoundResult"
+    },
+    "definitions.addFound": {
+      "params": "DefinitionsAddFoundParams",
+      "grant": "agents.manage",
       "lane": "requests",
       "result": "DefinitionChanged"
     }

@@ -33,10 +33,13 @@ import type {
   ArtifactsRenameParams,
   ArtifactsResolveCommentParams,
   DefinitionChanged,
+  DefinitionsAddFoundParams,
   DefinitionsConvertParams,
   DefinitionsConvertResult,
   DefinitionsGetParams,
   DefinitionsGetResult,
+  DefinitionsListFoundParams,
+  DefinitionsListFoundResult,
   DefinitionsListNumbersParams,
   DefinitionsListNumbersResult,
   DefinitionsListParams,
@@ -45,9 +48,12 @@ import type {
   DefinitionsListTurnsResult,
   DefinitionsListVersionsParams,
   DefinitionsListVersionsResult,
+  DefinitionsReadFileParams,
+  DefinitionsReadFileResult,
   DefinitionsSaveParams,
   DefinitionsSetArchivedParams,
   DefinitionsSetInUseParams,
+  DefinitionsSetLookParams,
   FolderChangeResult,
   FoldersCreateParams,
   FoldersDeleteParams,
@@ -1257,6 +1263,14 @@ export interface AreaMethods {
     result: DefinitionsGetResult
     errors: "definition_not_found" | "definition_version_not_found"
   }
+  "definitions.readFile": {
+    params: DefinitionsReadFileParams
+    result: DefinitionsReadFileResult
+    errors:
+      | "definition_not_found"
+      | "definition_version_not_found"
+      | "definition_file_not_found"
+  }
   "definitions.listVersions": {
     params: DefinitionsListVersionsParams
     result: DefinitionsListVersionsResult
@@ -1283,6 +1297,7 @@ export interface AreaMethods {
     requestId: true
     errors:
       | "definition_not_found"
+      | "definition_version_not_found"
       | "definition_skill_not_found"
       | "definition_invalid"
       | "definition_changed"
@@ -1305,6 +1320,30 @@ export interface AreaMethods {
     result: DefinitionChanged
     requestId: true
     errors: "definition_not_found"
+  }
+  "definitions.setLook": {
+    params: Omit<DefinitionsSetLookParams, "requestId">
+    result: DefinitionChanged
+    requestId: true
+    errors: "definition_not_found" | "definition_archived"
+  }
+  "definitions.listFound": {
+    params: DefinitionsListFoundParams
+    result: DefinitionsListFoundResult
+    errors: never
+  }
+  "definitions.addFound": {
+    params: Omit<DefinitionsAddFoundParams, "requestId">
+    result: DefinitionChanged
+    requestId: true
+    errors:
+      | "definition_not_found"
+      | "definition_skill_not_found"
+      | "definition_invalid"
+      | "definition_changed"
+      | "definition_archived"
+      | "definitions_full"
+      | "definition_versions_full"
   }
 }
 
@@ -1431,6 +1470,7 @@ export const areaMethodNames = {
   WorkflowRunsRetry: "workflowRuns.retry",
   DefinitionsList: "definitions.list",
   DefinitionsGet: "definitions.get",
+  DefinitionsReadFile: "definitions.readFile",
   DefinitionsListVersions: "definitions.listVersions",
   DefinitionsListNumbers: "definitions.listNumbers",
   DefinitionsListTurns: "definitions.listTurns",
@@ -1438,6 +1478,9 @@ export const areaMethodNames = {
   DefinitionsSave: "definitions.save",
   DefinitionsSetInUse: "definitions.setInUse",
   DefinitionsSetArchived: "definitions.setArchived",
+  DefinitionsSetLook: "definitions.setLook",
+  DefinitionsListFound: "definitions.listFound",
+  DefinitionsAddFound: "definitions.addFound",
 } as const
 export const areaReadyMethods = [
   "issueProviders.closeIssue",
@@ -1562,6 +1605,7 @@ export const areaReadyMethods = [
   "workflowRuns.retry",
   "definitions.list",
   "definitions.get",
+  "definitions.readFile",
   "definitions.listVersions",
   "definitions.listNumbers",
   "definitions.listTurns",
@@ -1569,6 +1613,9 @@ export const areaReadyMethods = [
   "definitions.save",
   "definitions.setInUse",
   "definitions.setArchived",
+  "definitions.setLook",
+  "definitions.listFound",
+  "definitions.addFound",
 ] as const
 export const areaMethodGrants = {
   "issueProviders.closeIssue": "issues.change",
@@ -1693,6 +1740,7 @@ export const areaMethodGrants = {
   "workflowRuns.retry": "workflows.change",
   "definitions.list": "agents.read",
   "definitions.get": "agents.read",
+  "definitions.readFile": "agents.read",
   "definitions.listVersions": "agents.read",
   "definitions.listNumbers": "agents.read",
   "definitions.listTurns": "agents.read",
@@ -1700,4 +1748,8 @@ export const areaMethodGrants = {
   "definitions.save": "agents.change",
   "definitions.setInUse": "agents.change",
   "definitions.setArchived": "agents.change",
+  "definitions.setLook": "agents.change",
+  "definitions.listFound": "agents.manage",
+  "definitions.addFound": "agents.manage",
 } as const
+export const areaEventNames = {} as const

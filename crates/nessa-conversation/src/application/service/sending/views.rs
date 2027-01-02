@@ -1,14 +1,21 @@
 use super::super::{to_its_end, ConversationService, LiveConversation};
 use crate::application::agent_tools::derived_id;
-use crate::application::{AgentToolSource, ConversationError};
-use nessa_agent_domain::agent_execution::prompts::{ArtifactId, UserMessage, ViewId, ViewPress};
+use crate::application::{
+    AgentToolSource, CardText, ConversationCaller, ConversationError, TextOnCard,
+};
+use nessa_agent_domain::agent_execution::prompts::{
+    ArtifactId, UserMessage, ViewId, ViewPress, ViewVersion,
+};
 use nessa_agent_domain::agent_execution::sessions::{
     ViewBody, ViewIntent, ViewRecord, ViewRefused,
 };
 use nessa_agent_ports::agent_execution::sessions::{SessionSnapshot, ViewRecordError};
+use nessa_projection::sent_by;
 use nessa_session_view::agent_view::{
-    self, is_page, PageAsk, PageFile, ViewContent, MAX_PAGE_BYTES,
+    self, is_page, PageAsk, PageFile, ViewAction, ViewContent, ViewKind, MAX_PAGE_BYTES,
 };
+use nessa_session_view::domain::ConversationId;
+use tokio::sync::OwnedMutexGuard;
 
 #[derive(Debug)]
 pub enum ViewWriteError {
@@ -19,6 +26,8 @@ pub enum ViewWriteError {
     Changed(u32),
     Ended,
     TimerStays,
+    ToolsStay,
+    BeingSent,
     PageUnknown,
     PageKind,
     PageTooLarge,
@@ -34,6 +43,8 @@ impl ViewWriteError {
             Self::Changed(_) => "view_changed",
             Self::Ended => "view_ended",
             Self::TimerStays => "view_timer_stays",
+            Self::ToolsStay => "view_tools_stay",
+            Self::BeingSent => "view_being_sent",
             Self::PageUnknown => "page_not_found",
             Self::PageKind => "page_not_html",
             Self::PageTooLarge => "page_too_large",
@@ -74,7 +85,10 @@ const _: () = assert!(
     "a press carries any words a card may show"
 );
 
-fn view_of_call(source: &AgentToolSource, call: &str) -> ViewId {
+pub(in crate::application::service) fn view_of_call(
+    source: &AgentToolSource,
+    call: &str,
+) -> ViewId {
     let id = derived_id(&(
         source.source.to_string(),
         source.execution.as_str(),
@@ -82,6 +96,11 @@ fn view_of_call(source: &AgentToolSource, call: &str) -> ViewId {
         "view",
     ));
     ViewId::read(&id.replace('-', "")).expect("a derived id is 32 hexadecimal digits")
+}
+
+fn suggests(body: &ViewBody) -> bool {
+    serde_json::from_str::<ViewContent>(body.as_str())
+        .is_ok_and(|content| content.kind == ViewKind::Tools)
 }
 
 fn timer_facts(body: &ViewBody) -> Option<agent_view::TimerFacts> {
@@ -102,6 +121,117 @@ fn page_asked(body: &ViewBody) -> Option<ViewContent> {
 }
 
 impl ConversationService {
+    pub(super) async fn take_press(
+        &self,
+        live: &LiveConversation,
+        message: &UserMessage,
+    ) -> Result<Option<OwnedMutexGuard<()>>, ConversationError> {
+        let Some(press) = message.press() else {
+            return Ok(None);
+        };
+        let read = |snapshot: &SessionSnapshot| {
+            let (content, action) = pressed(snapshot, press)?;
+            message
+                .text()
+                .is_some_and(|text| text.as_str() == action.answer.as_str())
+                .then_some(())
+                .ok_or(ConversationError::InvalidInput)?;
+            Ok((
+                text_on(snapshot, &content, press.view(), press.words()),
+                action.sends,
+            ))
+        };
+        let session = live.agent.session();
+        let first = session.read_snapshot(read).await;
+        if first
+            .unwrap_or(Err(ConversationError::Unavailable))?
+            .0
+            .is_none()
+        {
+            return Ok(None);
+        }
+        let deciding = self.inner.sending.cards.deciding.on(press.view()).await;
+        let read = session.read_snapshot(read).await;
+        let (text, sends) = read.unwrap_or(Err(ConversationError::Unavailable))?;
+        let Some(text) = text else {
+            return Ok(None);
+        };
+        match (self.stood(&text).await?, sends) {
+            (CardText::Out { these_words: true }, true)
+            | (CardText::NotOut | CardText::Unknown, false) => Ok(Some(deciding)),
+            (CardText::NotOut | CardText::Unknown, true) => Err(ConversationError::InvalidInput),
+            (CardText::Going | CardText::Out { .. }, _) => Err(ConversationError::ViewChanged),
+        }
+    }
+
+    pub(in crate::application::service) async fn forget_sent_texts(
+        &self,
+        chat: &ConversationId,
+    ) -> Result<(), ConversationError> {
+        match &self.inner.sending.cards.texts {
+            Some(texts) => texts.forget(chat).await,
+            None => Ok(()),
+        }
+    }
+
+    async fn stood(&self, text: &TextOnCard) -> Result<CardText, ConversationError> {
+        match &self.inner.sending.cards.texts {
+            Some(texts) => texts.stood(text).await,
+            None => Ok(CardText::NotOut),
+        }
+    }
+
+    pub async fn send_from_card<T, Begun: std::future::Future<Output = T>>(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+        (view, version, words): (ViewId, ViewVersion, String),
+        begin: impl FnOnce(TextOnCard) -> Begun,
+    ) -> Result<T, ConversationError> {
+        let _admission = self.admit().await?;
+        self.admits_sender(&id, &caller).await?;
+        self.prepare_restored_history(&id).await?;
+        let (_owner, live) = self.resolve_opening(&id, &caller, true).await?;
+        let _deciding = self.inner.sending.cards.deciding.on(view).await;
+        let read = |snapshot: &SessionSnapshot| {
+            let content = content_of(snapshot, view).ok_or(ConversationError::ViewChanged)?;
+            let sends = content.actions.iter().find(|action| action.sends);
+            let sends = sends.ok_or(ConversationError::InvalidInput)?;
+            let press = ViewPress::new(view, version, &sends.id)
+                .and_then(|press| press.showing(Some(&words)))
+                .map_err(|_| ConversationError::InvalidInput)?;
+            let (content, _) = pressed(snapshot, &press)?;
+            text_on(snapshot, &content, view, Some(&words)).ok_or(ConversationError::InvalidInput)
+        };
+        let text = live.agent.session().read_snapshot(read).await;
+        Ok(begin(text.unwrap_or(Err(ConversationError::Unavailable))?).await)
+    }
+
+    async fn agent_may_write(
+        &self,
+        live: &LiveConversation,
+        view: ViewId,
+    ) -> Result<Option<OwnedMutexGuard<()>>, ViewWriteError> {
+        let read = |snapshot: &SessionSnapshot| {
+            let content = content_of(snapshot, view)?;
+            let heard = sent_by(&content, snapshot.last_presses().remove(&view)).is_some();
+            text_on(snapshot, &content, view, None).filter(|_| !heard)
+        };
+        let session = live.agent.session();
+        if session.read_snapshot(read).await.flatten().is_none() {
+            return Ok(None);
+        }
+        let deciding = self.inner.sending.cards.deciding.on(view).await;
+        let Some(text) = session.read_snapshot(read).await.flatten() else {
+            return Ok(None);
+        };
+        match self.stood(&text).await {
+            Ok(CardText::NotOut | CardText::Unknown) => Ok(Some(deciding)),
+            Ok(CardText::Going | CardText::Out { .. }) => Err(ViewWriteError::BeingSent),
+            Err(_) => Err(ViewWriteError::Unavailable),
+        }
+    }
+
     pub async fn agent_record_view(
         &self,
         source: &AgentToolSource,
@@ -200,7 +330,7 @@ impl ConversationService {
         ViewBody::new(encoded).map_err(|_| ViewWriteError::PageUnknown)
     }
 
-    async fn record_view(
+    pub(in crate::application::service) async fn record_view(
         &self,
         source: &AgentToolSource,
         call: &str,
@@ -225,6 +355,9 @@ impl ConversationService {
         let is_timer = shown
             .as_ref()
             .is_some_and(|record| timer_facts(&record.body).is_some());
+        if shown.as_ref().is_some_and(|record| suggests(&record.body)) {
+            return Err(ViewWriteError::ToolsStay);
+        }
         let started = match (&write, shown, asked) {
             (ViewWrite::Show(_), _, Some(facts)) => {
                 let view = view_of_call(source, call);
@@ -239,6 +372,12 @@ impl ConversationService {
                 return Ok(record);
             }
             _ => None,
+        };
+        let _deciding = match &write {
+            ViewWrite::Show(_) => None,
+            ViewWrite::Change { view, .. } | ViewWrite::End { view, .. } => {
+                self.agent_may_write(&live, *view).await?
+            }
         };
         let intent = match write {
             ViewWrite::Show(body) => ViewIntent::Show {
@@ -271,26 +410,42 @@ impl ConversationService {
     }
 }
 
-pub(super) fn check_press(
+fn content_of(snapshot: &SessionSnapshot, view: ViewId) -> Option<ViewContent> {
+    let body = &snapshot.view(view)?.body;
+    agent_view::checked(serde_json::from_str(body.as_str()).ok()?).ok()
+}
+
+fn pressed(
     snapshot: &SessionSnapshot,
-    message: &UserMessage,
-) -> Result<(), ConversationError> {
-    let Some(press) = message.press() else {
-        return Ok(());
-    };
+    press: &ViewPress,
+) -> Result<(ViewContent, ViewAction), ConversationError> {
     snapshot
         .admit_press(press)
         .map_err(|_| ConversationError::ViewChanged)?;
-    let answers = snapshot
-        .view(press.view())
-        .and_then(|record| serde_json::from_str(record.body.as_str()).ok())
-        .and_then(|body| agent_view::checked(body).ok())
-        .filter(|content| press.words().is_none_or(|words| content.may_show(words)))
-        .and_then(|content| Some(content.action(press.action())?.answer.clone()))
-        .is_some_and(|answer| {
-            message
-                .text()
-                .is_some_and(|text| text.as_str() == answer.as_str())
-        });
-    answers.then_some(()).ok_or(ConversationError::InvalidInput)
+    let content = content_of(snapshot, press.view()).ok_or(ConversationError::InvalidInput)?;
+    let last = snapshot.last_presses().remove(&press.view());
+    if sent_by(&content, last).is_some() {
+        return Err(ConversationError::ViewChanged);
+    }
+    let action = content
+        .action(press.action())
+        .filter(|_| press.words().is_none_or(|words| content.may_show(words)))
+        .cloned()
+        .ok_or(ConversationError::InvalidInput)?;
+    Ok((content, action))
+}
+
+fn text_on(
+    snapshot: &SessionSnapshot,
+    content: &ViewContent,
+    view: ViewId,
+    words: Option<&str>,
+) -> Option<TextOnCard> {
+    content.actions.iter().find(|action| action.sends)?;
+    let message = content.message.as_ref()?;
+    Some(TextOnCard {
+        card: format!("{view}:{}", snapshot.view(view)?.written_at()),
+        address: message.address.clone()?,
+        words: words.unwrap_or(&message.text).to_owned(),
+    })
 }

@@ -340,6 +340,9 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
             "read_artifact" => {
                 parse::<super::super::artifact_tools::ReadArtifact>(arguments).map(|_| ())
             }
+            "show_investigation" => {
+                super::super::investigation_tool::checked(arguments).map(|_| ())
+            }
             "list_artifacts" => {
                 parse::<super::super::artifact_tools::ListArtifacts>(arguments).map(|_| ())
             }
@@ -390,7 +393,7 @@ fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_va
                 let part = json!({"name": "a", "kind": "box", "color": "ink", "points": points});
                 json!({"parts": [part], "steps": [{}]})
             }
-            "viewId" => json!("0123456789abcdef0123456789abcdef"),
+            "viewId" | "artifactId" => json!("0123456789abcdef0123456789abcdef"),
             "trips" => json!({
                 "title": "a",
                 "rows": [{"line": "2", "color": "#ee352e", "text": "a"}],
@@ -874,6 +877,7 @@ fn tool_schemas_and_parsing_expose_no_source_authority_or_permission_bypass() {
             "edit_artifact",
             "list_artifact_comments",
             "reply_to_artifact_comment",
+            "show_investigation",
             "publish_page",
             "whoami",
             "read_transcript",
@@ -950,6 +954,22 @@ fn spec_chatvideo_006_agent_told_of_video() {
     assert!(told.contains("a video as .mp4 (H.264 with yuv420p, AAC sound)"));
     assert!(told.contains("plays right in the chat"));
     assert!(told.contains("asks to be shown or explained something"));
+}
+
+#[test]
+fn spec_outline_001_agent_told_how_to_write_an_outline() {
+    let tools = ConversationTools::new(std::sync::Arc::new(
+        nessa_types::agents::AgentRegistry::compiled(),
+    ))
+    .tools();
+    let publish = tools
+        .iter()
+        .find(|tool| tool["name"] == PUBLISH_FILE_TOOL)
+        .unwrap();
+    let told = publish["description"].as_str().unwrap();
+    assert!(told.contains("a ## line for each section"));
+    assert!(told.contains("under its heading with edit_artifact, from top to bottom"));
+    assert!(told.chars().count() <= 2_048, "Claude cuts what is longer");
 }
 
 #[test]

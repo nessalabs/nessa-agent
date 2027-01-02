@@ -24,7 +24,7 @@
 \* the execution id nudge-{settled execution}, and the person's inputs.
 \* Another path of the same reply goes into the same one nudge (up to 4
 \* names), so one path stands for the nudge. A file already shown is not
-\* asked about: one whose bytes are the newest version of any artifact the
+\* asked about: one whose bytes are any version of any artifact the
 \* conversation publishes, read under the submission lock from
 \* published_files, so a reply that mentions an unchanged, shown file makes
 \* no nudge.
@@ -55,7 +55,7 @@ vars == <<mode, origin, outcome, question, kind, pub, inFlight, pubName,
 \*   "custom" another name.
 \* otherSame: the chain published another file whose artifact name is the
 \*   named file's name.
-\* shown: the file's bytes are the newest version of an artifact the
+\* shown: the file's bytes are a version of an artifact the
 \*   conversation publishes (published by any chain, under any name).
 \* found: how the path became a candidate. "named": the final reply names
 \*   it; "created": a completed write tool of the chain reported it with
@@ -219,7 +219,7 @@ Check ==
 \* nudge-{settled execution}; else queued.
 QueueNoPerson == ~person
 QueueSameLease == ~lease
-\* The file's bytes are not the newest version of any published artifact.
+\* The file's bytes are not any version of any published artifact.
 QueueNotShown == ~shown
 Held == queued
 

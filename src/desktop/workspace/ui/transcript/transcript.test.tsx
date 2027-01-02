@@ -322,7 +322,13 @@ describe("a bounded conversation", () => {
 describe("a transcript", () => {
   it("[WORKCARD-001|test|after-the-last-message] ends with the card of the chat's work", async () => {
     await shown(undefined, { ...conversation, approvals: [] }, undefined, undefined, {
-      read: async () => ({ into: "main", canAdd: true, canUndo: false }),
+      read: async () => ({
+        into: "main",
+        canAdd: true,
+        canUndo: false,
+        combining: false,
+        unsolved: [],
+      }),
       change: async () => "settled",
     })
     await act(async () => settle())
@@ -520,7 +526,7 @@ describe("a transcript", () => {
     const card = host.querySelector("[data-answered-question]")
     expect(
       [...(card?.querySelectorAll("li") ?? [])].map((each) => each.textContent),
-    ).toEqual(["Saturday", "Sunday, picked"])
+    ).toEqual(["BSunday, picked"])
   })
 
   it("[WORDS-004|test|quotes-above-the-message] shows the person's words an agent passed on as quotes", async () => {

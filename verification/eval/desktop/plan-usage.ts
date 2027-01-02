@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import type { CheckContext, WindowEngine } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
-import { startPreviewServer } from "../enterprise/preview-server.ts"
+import { FIRST_PAGE_MS, startPreviewServer } from "../enterprise/preview-server.ts"
 
 const PREVIEW = "/settings-preview.html?view=accounts&directory=listed&cloud=limits-usage"
 const FIGURE = "[data-usage-figure]"
@@ -73,10 +73,10 @@ export async function planUsageInWindow(
         const errors: string[] = []
         page.on("pageerror", (error) => errors.push(error.message))
         const url = new URL(PREVIEW, preview.url).href
-        await page.goto(`${url}&cloudWeather=slow`, { timeout: 45_000 })
+        await page.goto(`${url}&cloudWeather=slow`, { timeout: FIRST_PAGE_MS })
         await placesHold(page, abort)
 
-        await page.goto(url, { timeout: 45_000 })
+        await page.goto(url, { timeout: FIRST_PAGE_MS })
         const row = page.locator('[data-setting="nessa-cloud"]')
         await waitFor(
           () => row.innerText(),
@@ -112,9 +112,18 @@ export async function planUsageInWindow(
         )
 
         await page.setViewportSize({ width: NARROW_PX, height: 900 })
-        const edge = await cardRight(page)
-        for (const { id, right } of await figures(page))
-          assert.ok(right <= edge, `${id} ends at ${right}, past the card's ${edge}`)
+        await waitFor(
+          async () => {
+            const edge = await cardRight(page)
+            const all = await figures(page)
+            return all
+              .filter(({ right }) => right > edge)
+              .map(({ id, right }) => `${id} ends at ${right}, past the card's ${edge}`)
+          },
+          (past) => past.length === 0,
+          within(abort),
+          "every figure to fit the narrow card",
+        )
         const spill = await page.evaluate(
           () => document.documentElement.scrollWidth - innerWidth,
         )

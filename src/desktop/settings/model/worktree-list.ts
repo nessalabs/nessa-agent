@@ -8,9 +8,11 @@ export type Restoral = "done" | "not_removed" | "no_project" | "folder_taken"
 export interface Worktree {
   readonly sessionId: string
   readonly project: string
+  readonly branch: string
   readonly folder: string
   readonly stands: "used" | "kept" | "removed"
   readonly removedAtMs?: number
+  readonly goesAtMs?: number
 }
 
 export interface WorktreeContents {
@@ -21,6 +23,35 @@ export interface WorktreeContents {
 export interface Worktrees {
   readonly all: readonly Worktree[]
   readonly areMore: boolean
+}
+
+export interface ProjectPlace {
+  readonly id: string
+  readonly folder?: string
+  projectOf(sessionId: string): string | undefined
+}
+
+const holds = (root: string, folder: string): boolean => {
+  const inner = folder.slice(root.length)
+  return folder.startsWith(root) && (inner === "" || inner.startsWith("/"))
+}
+
+const plain = (path: string): string =>
+  (/^([A-Za-z]:|\\\\)/.test(path) ? path.replaceAll("\\", "/") : path).replace(
+    /(?<=.)\/$/,
+    "",
+  )
+
+export function ofProject(
+  { all, areMore }: Worktrees,
+  { id, folder, projectOf }: ProjectPlace,
+): Worktrees {
+  const isIts = ({ sessionId, project }: Worktree) => {
+    const known = projectOf(sessionId)
+    if (known !== undefined) return known === id
+    return folder !== undefined && holds(plain(project), plain(folder))
+  }
+  return { all: all.filter(isIts), areMore }
 }
 
 export const MOST_REMOVED_SHOWN = 10
@@ -56,11 +87,31 @@ export function grouped({ all }: Worktrees, areAllShown = false) {
 
 const keptWhy = "Its chat was deleted"
 
-export function keptWords(contents: WorktreeContents | "unread" | undefined): string {
+const dayWords = (atMs: number, language?: string): string =>
+  new Intl.DateTimeFormat(language, { day: "numeric", month: "short" }).format(atMs)
+
+export function keptWords(
+  contents: WorktreeContents | "unread" | undefined,
+  goesAtMs?: number,
+  language?: string,
+): string {
   if (contents === undefined || contents === "unread") return keptWhy
   const why = contents.heldBy ? heldWords[contents.heldBy] : keptWhy
   const size = contents.freesBytes === undefined ? undefined : bytes(contents.freesBytes)
-  return [why, size].filter(Boolean).join(" · ")
+  const isGoing = goesAtMs !== undefined && !contents.heldBy
+  const when = isGoing ? `goes after ${dayWords(goesAtMs, language)}` : undefined
+  return [why, size, when].filter(Boolean).join(" · ")
+}
+
+export function usedRowWords(
+  branch: string | undefined,
+  contents: WorktreeContents | "unread" | undefined,
+): string {
+  const size =
+    contents === undefined || contents === "unread" ? undefined : contents.freesBytes
+  return [branch, size === undefined ? undefined : bytes(size)]
+    .filter(Boolean)
+    .join(" · ")
 }
 
 export function usedWords(
@@ -79,6 +130,5 @@ export function usedWords(
 
 export function removedWords(atMs: number | undefined, language?: string): string {
   if (atMs === undefined) return "Removed"
-  const day = new Intl.DateTimeFormat(language, { day: "numeric", month: "short" })
-  return `Removed ${day.format(atMs)}`
+  return `Removed ${dayWords(atMs, language)}`
 }

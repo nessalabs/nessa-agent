@@ -214,7 +214,7 @@ async function sidebarBackMidSplit(page: Page, surface: string) {
     document.documentElement.setAttribute("data-watching-split", "")
     while (Math.abs(read().sidebarRight - rest.sidebarRight) < 4) await nextFrame()
     find('[aria-controls="workspace-sidebar"]').click()
-    const frames = [read()]
+    const frames: ReturnType<typeof read>[] = []
     const away = () => Math.abs(read().sidebarRight - rest.sidebarRight) > 1
     do {
       await nextFrame()
@@ -242,6 +242,9 @@ async function sidebarBackMidSplit(page: Page, surface: string) {
   )
 }
 
+const FILLED_IN_MS = 400
+const LONGEST_FILLING_IN_MS = 15_000
+
 async function atRest(page: Page, abort: AbortSignal, what: string): Promise<void> {
   await waitFor(
     () =>
@@ -254,6 +257,32 @@ async function atRest(page: Page, abort: AbortSignal, what: string): Promise<voi
     (changing) => !changing,
     abort,
     `${what}, its panes drawn`,
+  )
+  await page.evaluate(
+    ({ quietMs, longestMs }) =>
+      new Promise<void>((filledIn, neverStill) => {
+        const done = () => {
+          observer.disconnect()
+          clearTimeout(limit)
+          filledIn()
+        }
+        const limit = setTimeout(() => {
+          observer.disconnect()
+          clearTimeout(timer)
+          neverStill(new Error(`the page still changes after ${longestMs}ms`))
+        }, longestMs)
+        let timer = setTimeout(done, quietMs)
+        const observer = new MutationObserver(() => {
+          clearTimeout(timer)
+          timer = setTimeout(done, quietMs)
+        })
+        observer.observe(document.body, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        })
+      }),
+    { quietMs: FILLED_IN_MS, longestMs: LONGEST_FILLING_IN_MS },
   )
   await motionSettled(page, abort, what)
 }

@@ -277,6 +277,11 @@
         "crates/nessa-reminders-store/tests/reminders.rs::spec_reminders_004_a_repeat_is_answered_and_not_made_again"
       ],
       "errors": []
+    },
+    "window.followAgentTabs": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached"]
     }
   },
   "errorDetails": {

@@ -96,10 +96,16 @@ import { probes as awayPlace } from "./probes/away-place.mjs"
 import { probes as ownCopies } from "./probes/own-copies.mjs"
 import { probes as placeByItself } from "./probes/place-by-itself.mjs"
 import { probes as threadPlaces } from "./probes/thread-places.mjs"
+import { probes as projectTools } from "./probes/project-tools.mjs"
 import { probes as removedCopies } from "./probes/removed-copies.mjs"
+import { probes as oldWorktrees } from "./probes/old-worktrees.mjs"
 import { probes as sharedFiles } from "./probes/shared-files.mjs"
 import { probes as worktreeSetup } from "./probes/worktree-setup.mjs"
 import { probes as chatWork } from "./probes/chat-work.mjs"
+import { probes as chatWorkCombine } from "./probes/chat-work-combine.mjs"
+import { probes as worktreeDatabases } from "./probes/worktree-databases.mjs"
+import { probes as setBackDatabase } from "./probes/set-back-database.mjs"
+import { probes as worktreeServerDatabases } from "./probes/worktree-server-databases.mjs"
 import { probes as chatBaseChoice } from "./probes/chat-base-choice.mjs"
 import { probes as chatWorkCard } from "./probes/chat-work-card.mjs"
 import { probes as runApp } from "./probes/run-app.mjs"
@@ -137,6 +143,7 @@ import { probes as swarmDelivery } from "./probes/swarm-delivery.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
 import { probes as shareDialog } from "./probes/share-dialog.mjs"
 import { probes as projectServices } from "./probes/project-services.mjs"
+import { probes as foundServers } from "./probes/found-servers.mjs"
 import { probes as chatSecrets } from "./probes/chat-secrets.mjs"
 import { probes as sharedWithYou } from "./probes/shared-with-you.mjs"
 import { probes as libraryFeed } from "./probes/library-feed.mjs"
@@ -185,6 +192,7 @@ import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
 import { probes as decisionSettlement } from "./probes/decision-settlement.mjs"
 import { probes as agentView } from "./probes/agent-view.mjs"
+import { probes as cardText } from "./probes/card-text.mjs"
 import { probes as typeWhereAsked } from "./probes/type-where-asked.mjs"
 import { probes as clickWhenAsked } from "./probes/click-when-asked.mjs"
 import { probes as viewTimer } from "./probes/view-timer.mjs"
@@ -327,10 +335,16 @@ const probes = [
   ...ownCopies,
   ...placeByItself,
   ...threadPlaces,
+  ...projectTools,
   ...removedCopies,
+  ...oldWorktrees,
   ...sharedFiles,
   ...worktreeSetup,
   ...chatWork,
+  ...chatWorkCombine,
+  ...worktreeDatabases,
+  ...setBackDatabase,
+  ...worktreeServerDatabases,
   ...chatBaseChoice,
   ...chatWorkCard,
   ...runApp,
@@ -369,6 +383,7 @@ const probes = [
   ...teamOwners,
   ...shareDialog,
   ...projectServices,
+  ...foundServers,
   ...chatSecrets,
   ...sharedWithYou,
   ...libraryFeed,
@@ -417,6 +432,7 @@ const probes = [
   ...costLimits,
   ...decisionSettlement,
   ...agentView,
+  ...cardText,
   ...typeWhereAsked,
   ...clickWhenAsked,
   ...viewTimer,

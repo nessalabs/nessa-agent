@@ -16,7 +16,7 @@
   padding: 8px 14px 16px;
 }
 
-.services-list > ul {
+.services-list ul {
   margin: 4px 0 0;
   padding: 0;
   list-style: none;
@@ -33,6 +33,14 @@
   font-size: var(--desktop-text-callout);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+}
+
+ul + .services-found {
+  margin-block-start: 20px;
+}
+
+h3.services-summary {
+  margin: 0;
 }
 
 .services-looking {
@@ -65,6 +73,10 @@
   padding-inline-start: 2px;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
+}
+
+.services-unread {
+  margin-block: 8px 12px;
 }
 
 .services-stale > button {
@@ -102,6 +114,23 @@
   text-align: start;
 }
 
+.service-found {
+  gap: 12px;
+  padding-block: 6px;
+  padding-inline-start: 2px;
+  box-sizing: border-box;
+}
+
+.service-found .service-words {
+  flex: 1;
+}
+
+.service-line.service-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-wrap: nowrap;
+}
+
 .service-open:focus-visible,
 .service-log pre:focus-visible,
 .services-stale > button:focus-visible {
@@ -109,7 +138,7 @@
   outline-offset: 1px;
 }
 
-.service-mark {
+.service-status-mark {
   width: 7px;
   height: 7px;
   box-sizing: border-box;
@@ -121,15 +150,15 @@
     opacity var(--desktop-base) ease;
 }
 
-.service-mark[data-mark="waiting"] {
+.service-status-mark[data-mark="waiting"] {
   background: var(--desktop-faint);
 }
 
-.service-mark[data-mark="bad"] {
+.service-status-mark[data-mark="bad"] {
   background: var(--destructive);
 }
 
-.service-mark[data-mark="off"] {
+.service-status-mark[data-mark="off"] {
   border: 1.5px solid var(--desktop-faint);
   background: none;
 }
@@ -169,6 +198,15 @@
   font-size: var(--desktop-text-body);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+}
+
+ul + .services-found .service-port.service-port {
+  margin-inline-end: 34px;
+}
+
+.service-port-only {
+  padding-inline: 12px;
+  color: var(--desktop-muted);
 }
 
 .service-log {

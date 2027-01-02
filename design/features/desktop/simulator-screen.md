@@ -15,6 +15,13 @@ in a chat: "would be nice if we also had the ability to show in our threads usin
 simulator or later browser use to see it like this initially in the thread", "no need
 for minimize button. I see the cross works fine".
 
+2027-01-01: "i shoulnd thave to click on fix touch to fix tuch", "the phone 3d shape
+also doesn't look good", "we can make the taps appear a bit subtle". The same day:
+"when we first start, we check that if the touch is good or not ... we don't show the
+screen until we are sure that it works", "you can have a placeholder screen", and "not
+just touch, but like everything else, like what we need to run, like we check those and
+then, have a starting screen".
+
 Issues: [#2978](https://github.com/nessalabs/nessa-agent/issues/2978), [#3313](https://github.com/nessalabs/nessa-agent/issues/3313).
 
 The calls are in [simulators](../gateway/simulators.md) and
@@ -35,8 +42,21 @@ The calls are in [simulators](../gateway/simulators.md) and
 - **Start gets what is small by itself.** A phone and the helper are installed on
   the way. iOS is several gigabytes, so that is a button of its own.
 - **What Nessa can't install has a link and is noticed when it is there.**
-- **A phone that is on is not ready without the helper.** It gets the helper by itself, as
-  Start does. Until then it says "Getting it ready", never that a picture broke.
+- **A phone is shown once it can be used.** Opening it does everything in one go: it
+  installs what is missing, turns the phone on, mends touch if another program switched it
+  off, and waits for the helper to answer. Until then one starting screen stands on the
+  phone and says what is happening. So the person never meets a phone that is half ready,
+  and there is nothing to press to mend one.
+- **Losing touch later is not seen, or the same as opening.** Nessa goes on with
+  [its own hand](../gateway/simulators.md#decisions), so mostly nothing is seen of it. On a
+  phone that doesn't take that hand, the starting screen comes back by itself and the phone
+  after it. Only when touch is taken again and again without one working
+  press in between does it stop and say so, because each time closes the open apps.
+- **A folding phone is one solid.** Its metal, glass and shadow are drawn together from one
+  geometry, and the same numbers place the finger, the arrow and the outline over it and
+  say what is under the pointer. Stacked page layers were tried first. Safari's engine
+  shows the far side of a turned layer that holds a live picture, mirrored, and the edges
+  between layers never closed.
 - **The finger is told as it moves.** While one step is on its way only the newest place
   waits, so a slow phone is never behind.
 - **The picture is drawn by the window, not by a player.** Each packet is waited
@@ -69,10 +89,16 @@ what the person is doing.
 | Start is pressed, and the phone or helper is missing | It is installed first, then the phone starts |
 | Start is pressed, and something Nessa can't get by itself is missing | The screen shows that, and Start is forgotten |
 | A phone is on, and its helper is missing | The helper is installed by itself. If that fails, it says why and offers Start |
+| A phone is on, but was not checked from here yet | It is checked and mended first. Its picture is asked for after that |
+| Another phone is put beside the chat while one is checked by itself | The one beside the chat is shown and checked |
+| The phone goes off while it is checked | The screen offers Start, and a late answer changes nothing |
 | The finger moves while the last step is on its way | Only its newest place is sent next |
 | A step of a finger is refused | The rest of that finger is left out |
 | The view closes with a finger down | The phone lifts it after 3 seconds |
-| Touch is switched off by Apple | It says so with a Repair button until a touch works again. Home still works and doesn't take it away |
+| Touch is switched off, and the phone takes Nessa's own hand | Every touch goes on, and nothing is shown of it |
+| A touch or key is refused because touch is switched off | The phone is checked and mended again, with "Bringing touch back" on it. What was refused isn't sent again |
+| That happens a third time with no working touch between | It stops, says that another app keeps switching touch off, and offers Start |
+| The phone is mended while it was bent or turned | The starting screen stands on it as it was, and it comes back so |
 | The picture is broken and something was refused | What is said is about the picture |
 | The view closes while the phone starts | The phone starts anyway. It stands beside the chat once the view is open again |
 | The view closes while the helper is still installed | The install goes on, and Start is pressed again after it |
@@ -102,7 +128,7 @@ what the person is doing.
   Required scenarios: which-one, picked, placed-late, chat-first, not-put, closed-first
 - **SIMVIEW-006** [test]: The live picture fills the phone in its own shape. One that breaks is opened again after 1, 2 and 4 seconds, and then only when asked. It is closed with the view, with the phone, and before another is opened.
   Required scenarios: drawn, opened-again, gives-up, words, closed
-- **SIMVIEW-007** [test]: A press on the picture puts a finger down at that place, moves it as the pointer moves, and lifts it with the press. A finger that rests is told each second. The pointer is a hand, and a round mark shows where the finger is and where it was lifted. Letters go to the phone as presses of their keys, pasted text as a paste, delete and return as their keys. They reach it in the order they were made, one at a time.
+- **SIMVIEW-007** [test]: A press on the picture puts a finger down at that place, moves it as the pointer moves, and lifts it with the press. A finger that rests is told each second. The pointer is a hand, and a soft round mark without an edge shows where the finger is and where it was lifted. Letters go to the phone as presses of their keys, pasted text as a paste, delete and return as their keys. They reach it in the order they were made, one at a time.
   Required scenarios: spot, follows, latest-place, finger-stays, letters-together, in-order, held-key, pasted, by-keys, within-limits
 - **SIMVIEW-008** [test]: Home, Lock, Rotate, Screenshot, Record and Point at something are under the phone. Turning it off is in the phone's menu, and takes it from the chat.
   Required scenarios: buttons, turned-off, late-answer, another-picked
@@ -112,11 +138,15 @@ what the person is doing.
   Required scenarios: tap, tap-item, drag, leaves, not-the-past, other-tools, no-motion
 - **SIMVIEW-011** [eval]: The chat's agent takes a picture of the phone and taps it from its shell, its arrow shows where, and it only looks once the person says so.
   Required scenarios: agent-uses-the-phone
-- **SIMVIEW-013** [test]: When touch is switched off on a phone, the screen says so, that a repair closes its open apps, and offers Repair. It stays until a touch works or the repair is done, also when something else goes wrong meanwhile.
-  Required scenarios: repair, stays
-- **SIMVIEW-014** [test]: A phone that folds is drawn as its two halves around the hinge, each in its own shape, and bends as far as the phone says it is open. Closed, Book and Open bend it there, a slider bends it anywhere and says how far in percent. While it moves the screen shows what was asked. It shows what the phone says once the phone has stayed there half a second, was refused, or said nothing for 4 seconds. A press lands on what is under the pointer at every angle, and only on the screen that is lit and seen. iOS decides which screen is lit, not the angle: when the lit one still faces away a moment after the bend has settled and the slider is let go, the phone turns to it, though never when closed or flat, and the percent stays what the phone says. The other screen goes dark then. iOS fades a screen out before it leaves it and in when it comes, so while the phone bends a picture much darker than the one shown is not drawn, for 0.8 seconds at most. A phone that doesn't fold has none of this. Each half is drawn as large as it is seen, so its text can be read when it is tilted and small.
-  Required scenarios: own-shape, bends, slides, latest-angle, touch-lands, lit-side, keeps-its-picture, asks, refused, only-folding, sharp
-- **SIMVIEW-015** [test]: Rotate turns the phone a quarter, one way round. The phone is drawn as it is held, and touches are said as the person sees it.
+- **SIMVIEW-013** [test]: When touch is switched off on a phone that is shown and its inputs are refused, the phone is mended by itself and shown again, with no press. After three losses with no working touch between, it stops, says that another app keeps switching touch off, and offers Start.
+  Required scenarios: by-itself, gives-up
+- **SIMVIEW-024** [test]: A phone's picture is asked for and shown only once everything it needs was found to work: the phone is on, its helper is installed and answers, and touch is taken. Until then, and until the first picture, a starting screen stands on the phone in its own shape and says in a few words what is happening, and after a while that it can take longer. What fails is said in plain words, with Start. The small view in a chat shows the picture of a phone that is on without this, because it takes no touch.
+  Required scenarios: checked-first, says-so, not-ready
+- **SIMVIEW-025** [eval]: A person starts a phone whose touch another program switched off, and their first tap lands. Touch is switched off again while the phone is shown, and it comes back with nothing pressed. On a phone that takes Nessa's own hand, every tap lands and the phone stays on the screen.
+  Required scenarios: touch-comes-back, touch-comes-back-webkit, touch-goes-on, touch-goes-on-webkit
+- **SIMVIEW-014** [test]: A phone that folds is drawn as one solid of two halves around the hinge, in its own shape, and bends as far as the phone says it is open. Only the faces turned to the person are drawn. Closed, Book and Open bend it there, a slider bends it anywhere and says how far in percent. A press on a button or on the slider's line bends it smoothly, a drag follows the hand, and with reduced motion it is there at once. Only the button that was pressed looks chosen while it moves. While it moves the screen shows what was asked. It shows what the phone says once the phone has stayed there half a second, was refused, or said nothing for 4 seconds. A press lands on what is under the pointer at every angle, and only on the screen that is lit and seen. iOS decides which screen is lit, not the angle: when the lit one still faces away a moment after the bend has settled and the slider is let go, the phone turns to it, though never when closed or flat, and the percent stays what the phone says. The other screen goes dark then. iOS fades a screen out before it leaves it and in when it comes, so while the phone bends a picture much darker than the one shown is not drawn, for 0.8 seconds at most. A phone that doesn't fold has none of this. Each half is drawn as large as it is seen, so its text can be read when it is tilted and small.
+  Required scenarios: own-shape, bends, slides, latest-angle, touch-lands, lit-side, keeps-its-picture, asks, refused, only-folding, sharp, glides
+- **SIMVIEW-015** [test]: Rotate turns the phone a quarter, one way round. The phone is drawn as it is held, also while it is off, and touches are said as the person sees it.
   Required scenarios: turns, as-held, touch-turned
 - **SIMVIEW-016** [test]: Screenshot puts a picture of the phone, upright as it is seen, into the chat's message box, and says that it did or why not. Nothing is sent by it.
   Required scenarios: added, refused
@@ -134,8 +164,8 @@ what the person is doing.
   Required scenarios: opens, hidden
 - **SIMVIEW-021** [eval]: A person sees the phone in the chat after closing the big view, sees where the agent taps, opens the big view from it, hides it, and has it back after opening the phone from the message box.
   Required scenarios: person-watches-in-the-chat
-- **SIMVIEW-017** [eval]: A person opens a folding phone from a chat, taps its outer screen, bends it open, taps the inner one, turns it, puts a picture and a video of it in the message, sends them, and sees the video play.
-  Required scenarios: person-folds-the-phone
+- **SIMVIEW-017** [eval]: A person opens a folding phone from a chat, taps its outer screen, bends it open, taps the inner one, turns it, puts a picture and a video of it in the message, sends them, and sees the video play. In WebKit the check leaves the video out.
+  Required scenarios: person-folds-the-phone, folds-webkit
 
 ## Who owns what
 
@@ -150,7 +180,10 @@ what the person is doing.
 | How far a phone is open and how it is held | the phone, told with its picture |
 | What was asked of the hinge until the phone answers | `src/desktop/simulators/ui/use-fold.ts` |
 | Which side of the phone is seen once the bend has settled | `src/desktop/simulators/ui/use-seen-fold.ts` |
-| Where the halves are drawn, and what is under the pointer | `src/desktop/simulators/model/fold.ts` |
+| Where each face is, and what is under the pointer | `src/desktop/simulators/model/fold-space.ts` |
+| The shape of the metal and its edges | `src/desktop/simulators/model/phone-solid.ts` |
+| Whether a phone that is on was checked from here | `src/desktop/simulators/model/phone-session.ts` |
+| Whether touch is switched off, and mending it | the gateway, by `simulators.repair` |
 | What is being recorded, and for how long | `src/desktop/simulators/ui/use-film.ts`, with the limits in `model/film.ts` |
 | What is on the screen | the phone, by `simulators.getScreen` |
 | What is pointed at | `src/desktop/simulators/ui/use-pointing.ts`, with `model/things.ts` |
@@ -170,10 +203,12 @@ what the person is doing.
 - SIMVIEW-008: `ui/simulator-view.test.tsx` and `chat-views.test.tsx`.
 - SIMVIEW-009: `verification/eval/desktop/stories/simulator-beside-a-chat.ts`, with a stand-in for Apple's programs.
 - SIMVIEW-018: `model/look.test.ts`, `adapters/gateway/simulators.test.ts` and `ui/simulator-view.test.tsx`.
-- SIMVIEW-017: `verification/eval/desktop/stories/simulator-that-folds.ts`, with the same stand-in.
+- SIMVIEW-017: `verification/eval/desktop/stories/simulator-that-folds.ts` and `simulator-that-folds-webkit.ts`, with the same stand-in.
+- SIMVIEW-024: `model/phone-session.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-025: `verification/eval/desktop/stories/simulator-touch-taken.ts`, `simulator-touch-goes-on.ts` and the `-webkit` story of each, with the same stand-in.
 - SIMVIEW-012: `model/agent-touch.test.ts`, `ui/simulator-view.test.tsx` and `workspace/ui/chat-views/chat-simulator.test.tsx`.
 - SIMVIEW-013: `model/phone-session.test.ts` and `ui/simulator-view.test.tsx`.
-- SIMVIEW-014: `model/fold.test.ts`, `adapters/browser/fold-faces.test.ts`, `model/phone-inputs.test.ts`, `adapters/gateway/simulators.test.ts` and `ui/simulator-view.test.tsx`.
+- SIMVIEW-014: `model/fold.test.ts`, `model/fold-space.test.ts`, `model/phone-solid.test.ts`, `model/glide.test.ts`, `adapters/browser/fold-screens.test.ts`, `model/phone-inputs.test.ts`, `adapters/gateway/simulators.test.ts` and `ui/simulator-view.test.tsx`.
 - SIMVIEW-015: `model/held.test.ts`, `model/fold.test.ts`, `model/picture-packet.test.ts` and `ui/simulator-view.test.tsx`.
 - SIMVIEW-016: `ui/simulator-view.test.tsx`.
 - SIMVIEW-010: `workspace/ui/chat-views/chat-simulator.test.tsx`.

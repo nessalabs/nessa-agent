@@ -1,4 +1,4 @@
-import { bentAt, leafOf } from "./fold"
+import { extentOf, leafOf, round } from "./fold-space"
 import { isLying } from "./held"
 import { hasHomeButton, isTablet, shapeOf, type Phone } from "./phones"
 
@@ -29,10 +29,15 @@ function heightAt(across: number, { width, height }: Shape): number {
 function upright(phone: Phone, degrees: number, shown?: Shape): SmallSize {
   const { model } = phone
   if (model?.folds) {
-    const { shape } = leafOf(model)
-    const leaf = Math.round(foldHigh * shape)
-    const width = leaf * bentAt(degrees).wide
-    return { width, height: leaf / shape, across: leaf, round: leaf * 0.13 }
+    const leaf = leafOf(model)
+    const across = Math.round(foldHigh / leaf.high)
+    const { wide } = extentOf(degrees, leaf)
+    return {
+      width: across * wide,
+      height: across * leaf.high,
+      across,
+      round: across * round,
+    }
   }
   const isWide = isTablet(phone)
   const edge = isWide ? tabletWide : phoneWide

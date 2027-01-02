@@ -22,8 +22,33 @@ export function appSignsIn(review: PluginReview): boolean {
   return review.server !== undefined && review.requestedCapabilities.length > 0
 }
 
+export function appLendsToEveryChat(review: PluginReview): boolean {
+  return review.tools.some((tool) => tool.everywhere)
+}
+
 export async function appMayRun(appId: string): Promise<boolean> {
   return (await installedAppGrants(appId)).granted.includes("localCode")
+}
+
+function issuedOrNothingAsked(
+  gateway: HandingGateway,
+  appId: string,
+  digest: string,
+  requestId: () => string,
+) {
+  return gateway.issueCredential(appId, requestId(), digest).catch((cause: unknown) => {
+    if (refusalCode(cause) === "plugin_requests_nothing") return undefined
+    throw cause
+  })
+}
+
+async function signInWithoutServer(
+  gateway: HandingGateway,
+  review: PluginReview,
+  requestId: () => string,
+): Promise<void> {
+  if (!review.server && appLendsToEveryChat(review))
+    await issuedOrNothingAsked(gateway, review.pluginId, review.digest, requestId)
 }
 
 export interface StandaloneAppRunner {
@@ -101,12 +126,7 @@ export function createStandaloneAppRunner(): StandaloneAppRunner {
     requestId: () => string,
   ): Promise<void> {
     gateway.ensureLive?.()
-    const issued = await gateway
-      .issueCredential(appId, requestId(), digest)
-      .catch((cause: unknown) => {
-        if (refusalCode(cause) === "plugin_requests_nothing") return undefined
-        throw cause
-      })
+    const issued = await issuedOrNothingAsked(gateway, appId, digest, requestId)
     const running = await runsNow(appId)
     gateway.ensureLive?.()
     if (issued) {
@@ -147,9 +167,10 @@ export function createStandaloneAppRunner(): StandaloneAppRunner {
     requestId: () => string,
   ): Promise<boolean> {
     return inTurn(appId, async () => {
+      const { package: pkg, review } = await gateway.read(appId)
+      await signInWithoutServer(gateway, review, requestId)
       if (!(await appMayRun(appId))) return
       await runsNow(appId)
-      const { package: pkg, review } = await gateway.read(appId)
       if (appSignsIn(review))
         await issueAndHand(gateway, appId, pkg, review.digest, requestId)
     }).then(
@@ -164,9 +185,10 @@ export function createStandaloneAppRunner(): StandaloneAppRunner {
     review: PluginReview,
     requestId: () => string,
   ): Promise<void> {
-    if (!appSignsIn(review)) return
     const { pluginId: appId, digest } = review
     try {
+      await signInWithoutServer(gateway, review, requestId)
+      if (!appSignsIn(review)) return
       if (await appMayRun(appId))
         await handAppCredential(gateway, appId, pkg, digest, requestId)
     } catch (cause) {

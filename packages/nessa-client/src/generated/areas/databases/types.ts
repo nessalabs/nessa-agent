@@ -1,6 +1,6 @@
 /* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
-/** Why nothing was read from a database. session_not_found: the caller has no such session. session_works_elsewhere: it has no folder on this computer. database_gone: it is not there any more. database_is_another: the project names another one there now. database_elsewhere: it is on another computer. database_table_not_found: it has no such table. database_query_refused: it refused the query, and message says why. database_too_slow: it took too long. database_unreachable: nothing answers there. database_sign_in_refused: it refused the project's sign-in. database_not_answered: the reader ended without an answer. database_question_replaced: the same view asked something newer. databases_busy: too many are read at once. */
+/** Why nothing was read from a database, or why one wasn't set back. session_not_found: the caller has no such session. session_works_elsewhere: it has no folder on this computer. database_gone: it is not there any more. database_is_another: the project names another one there now. database_elsewhere: it is on another computer. database_table_not_found: it has no such table. database_query_refused: it refused the query, and message says why. database_too_slow: it took too long. database_unreachable: nothing answers there. database_sign_in_refused: it refused the project's sign-in. database_not_answered: the reader ended without an answer. database_question_replaced: the same view asked something newer. databases_busy: too many are read at once. session_is_working: its agent works, or its worktree is still being set up. database_copy_not_found: the session has no copy of it to set back. database_there_now: a missing copy was asked for, and the session has made a database there itself. database_not_ignored: Git doesn't ignore it, so a copy would be added with the session's work. database_in_use: another program kept it locked. database_too_large: it is larger than Nessa copies. database_no_room: the disk is full. */
 export const DatabaseErrorCode = {
   SessionNotFound: "session_not_found",
   SessionWorksElsewhere: "session_works_elsewhere",
@@ -15,6 +15,13 @@ export const DatabaseErrorCode = {
   DatabaseNotAnswered: "database_not_answered",
   DatabaseQuestionReplaced: "database_question_replaced",
   DatabasesBusy: "databases_busy",
+  SessionIsWorking: "session_is_working",
+  DatabaseCopyNotFound: "database_copy_not_found",
+  DatabaseThereNow: "database_there_now",
+  DatabaseNotIgnored: "database_not_ignored",
+  DatabaseInUse: "database_in_use",
+  DatabaseTooLarge: "database_too_large",
+  DatabaseNoRoom: "database_no_room",
 } as const
 export type DatabaseErrorCode = (typeof DatabaseErrorCode)[keyof typeof DatabaseErrorCode]
 /** Why a database refused a query. */
@@ -101,6 +108,43 @@ export interface DatabaseOrder {
   /** Largest first. */
   isDown: boolean
 }
+/** Why a worktree has no copy of a database of its project. in_use: another program kept it locked. too_large: it is larger than Nessa copies. too_slow: copying took too long. no_room: the disk was full. not_ignored: Git doesn't ignore it. not_looked_for: it is in a place where Nessa doesn't look. address: a .env file names the project's data in a way Nessa can't change, so an ignored file was left out, and a committed one stays as it is. failed: it could not be read. server_off: its server could not be reached. not_allowed: its user can't sign in there, or may not make databases. no_program: others are using it, and pg_dump for its version is not here. shared: it is on another computer, so everyone who uses it shares it. */
+export const DatabaseCopyMissing = {
+  InUse: "in_use",
+  TooLarge: "too_large",
+  TooSlow: "too_slow",
+  NoRoom: "no_room",
+  NotIgnored: "not_ignored",
+  NotLookedFor: "not_looked_for",
+  Address: "address",
+  Failed: "failed",
+  ServerOff: "server_off",
+  NotAllowed: "not_allowed",
+  NoProgram: "no_program",
+  Shared: "shared",
+} as const
+export type DatabaseCopyMissing =
+  (typeof DatabaseCopyMissing)[keyof typeof DatabaseCopyMissing]
+/** How one of the project's databases stands in the session's own worktree. */
+export interface DatabaseCopy {
+  /** The file, from the worktree's folder. Names it in databases.setBack. For a database on a server, its host, port and name in the project. */
+  path: string
+  /** The file as Database.source names it, from the session's folder. Left out when it is outside that folder. */
+  source?: string
+  /** For a database on a server of this computer: its name there as the session's worktree has it, also when there is no copy. Database.name says the same. */
+  name?: string
+  /** Why there is no copy. Left out when there is one. */
+  missing?: DatabaseCopyMissing
+  /** Whether it can be set back to what the project has, or tried again when it is missing. */
+  canSetBack: boolean
+}
+/** The project's databases in the session's own worktree. */
+export interface DatabaseCopies {
+  /** The missing ones first. */
+  items: DatabaseCopy[]
+  /** There may be more: Nessa couldn't look at all of the project, or there are more than an answer holds. */
+  hasMore: boolean
+}
 /** Find the databases of a session's project (databases.list): the ones that .env files in its folder name, and SQLite files. Admitted as opening a terminal in its project is. */
 export interface DatabasesListParams {
   /** The session whose folder has the database. */
@@ -112,6 +156,8 @@ export interface DatabasesListResult {
   items: Database[]
   /** There are more than an answer holds. */
   hasMore: boolean
+  /** How the project's databases stand in the session's own worktree. Left out when it works in the project's folder. */
+  copies?: DatabaseCopies
 }
 /** List the tables of a database (databases.listTables). Admitted as opening a terminal in the session's project is. */
 export interface DatabasesListTablesParams {
@@ -165,3 +211,16 @@ export interface DatabasesListRowsResult {
   /** The query that was read, without what Nessa puts around it. */
   sql: string
 }
+/** Put what the project's database has now in place of the session's own copy, or make that copy when it is missing (databases.setBack). What the session changed in it is gone. Refused while its agent works. Admitted as opening a terminal in its project is. */
+export interface DatabasesSetBackParams {
+  /** Stable action identifier retained for retries of one logical command. A repeat of one that may have been done is answered and not done again. */
+  requestId: string
+  /** The session whose worktree has the copy. */
+  sessionId: string
+  /** DatabaseCopy.path. */
+  path: string
+  /** Whether the person agreed to lose what is there now. Without it only a missing copy is made. */
+  replaces: boolean
+}
+/** The copy has what the project has now, and the agent will be told (databases.setBack). */
+export interface DatabasesSetBackResult {}

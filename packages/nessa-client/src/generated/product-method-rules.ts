@@ -17,7 +17,7 @@ export {
   type ProductTimeLimit,
 } from "./areas/shared/method-rules.js"
 
-/** A method missing here changes something, may happen twice when repeated and takes no request id. Its errors are not listed yet, and it has the ordinary time. */
+/** A method missing here changes something, may happen twice when repeated and takes no request id. It has the ordinary time. */
 export const productMethodRules: { readonly [method: string]: ProductMethodRule } = {
   ...peopleMethodRules,
   ...machinesMethodRules,

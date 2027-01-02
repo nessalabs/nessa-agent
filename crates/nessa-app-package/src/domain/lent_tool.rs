@@ -3,11 +3,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use nessa_types::hidden_text::hidden_character;
 
 use super::static_package::PackageError;
-use super::view::MAX_VIEWS;
+use super::view::{AppView, MAX_VIEWS};
 
 pub const MAX_TOOLS: usize = 16;
-pub const MAX_PACKAGE_TOOLS: usize = 64;
-const _: () = assert!(MAX_PACKAGE_TOOLS == MAX_TOOLS * MAX_VIEWS);
+pub const MAX_PACKAGE_TOOLS: usize = 80;
+const _: () = assert!(MAX_PACKAGE_TOOLS == MAX_TOOLS * (MAX_VIEWS + 1));
 pub const MAX_TOOL_INPUTS: usize = 16;
 pub const MAX_TOOL_NAME_BYTES: usize = 32;
 pub const MAX_TOOL_DESCRIPTION_CHARS: usize = 400;
@@ -213,6 +213,22 @@ pub(crate) fn validate_tools(
             }
         })
         .collect()
+}
+
+pub(crate) fn validate_tools_everywhere(
+    declared: Option<Vec<ToolDeclaration>>,
+    views: &[AppView],
+) -> Result<Vec<LentTool>, PackageError> {
+    let Some(declared) = declared else {
+        return Ok(Vec::new());
+    };
+    let of_views = views.iter().flat_map(AppView::tools);
+    let mut names = of_views.map(|tool| tool.name.clone()).collect();
+    let tools = validate_tools(declared, &mut names)?;
+    if tools.iter().any(LentTool::needs_place) {
+        return Err(PackageError::InvalidTools);
+    }
+    Ok(tools)
 }
 
 fn validated(tool: ToolDeclaration) -> Option<LentTool> {

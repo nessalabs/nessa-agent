@@ -1,4 +1,4 @@
-# An app asks the person for a folder, a model or an account
+# An app asks the person for a folder, a model, an account or access
 
 ## User intent
 
@@ -21,7 +21,8 @@ Issue: [#2951](https://github.com/nessalabs/nessa-agent/issues/2951).
 | The folder window (`src/desktop/folder-picker/`) | Shows the folders of the computers this window is connected to, and answers with one |
 | The composer's model picker (`src/desktop/ui/catalogue-model-picker.tsx`) | The one list of models, with stars and thinking levels |
 | Connecting an account (`src/desktop/settings/ui/connect-account.tsx`) | Signs in to Boat, or takes a Modal or Lambda key, with the dialogs Settings uses |
-| `pick`, on the page's `nessa` | A page asks for one of the three and is told what the person chose, or null |
+| [The permission guide](../host/permission-grant.md) | Opens the list in System Settings and has the person drag the app into it |
+| `pick`, on the page's `nessa` | A page asks for one of the four and is told what the person chose, or null |
 
 A page draws none of them. It never learns what else was in the list, only the choice.
 
@@ -37,6 +38,11 @@ A page draws none of them. It never learns what else was in the list, only the c
   account is still the gateway's to decide, such as `compute.change.everywhere`.
 - **One that is connected already is answered at once**, so a page can ask before it
   goes on without looking first.
+- **Access on the Mac follows a right.** A page names what it needs, and Nessa asks
+  only while the plugin has a right that can’t be used without it. So a page
+  never asks for access that has nothing to do with it, and it is asked for once, by
+  what needs it. Rejected: asking by itself after a plugin is added, because only the
+  plugin's server knows whether something is missing.
 - **Only a press asks.** As with [a tab](app-tabs.md), each press in the page lets
   it ask once. This is about the person's attention, so the window owns it.
 - **The window makes no new folder before it has a name.** New folder shows a row
@@ -91,6 +97,8 @@ stateDiagram-v2
   Required scenarios: page-left
 - **APPPICK-007**: A page may ask for an account at Boat, Modal or Lambda. Nessa answers with the service when it is connected already. Otherwise it opens its own dialog to sign in or take a key, and answers once that is done, or null when the person closes it. A locked vault is unlocked first. An account that can't be read says why in the dialog and can be asked again. Closing the dialog during a browser sign-in cancels that sign-in. The page is never told a key.
   Required scenarios: connected-already, connects-here, closed-is-null, locked-first, cannot-be-read, unknown-service
+- **APPPICK-010** [test]: A page of a plugin that may read text messages may ask for access to them. The Mac app answers at once when macOS allows it already. Otherwise it opens the guide and answers when macOS allows it, or null once the guide is gone without that. Without that right, off the Mac app, or where there is nothing to let in, it is refused `unavailable`, and the page says how to do it by hand.
+  Required scenarios: allowed-already, told-when-allowed, closed-is-null, cannot-ask, not-its-right
 - **APPPICK-004**: The folder window starts at the folder it was given, else at home. It chooses the folder pressed last, and never a file. During a search it chooses only a folder that was found.
   Required scenarios: starts-at-home, never-a-file, by-keyboard, only-what-is-found
 - **APPPICK-005**: A new folder appears where its name belongs, is made once it is named, and is then the chosen one. Escape makes nothing. A refused name stays to be changed, with the reason beside it. One whose answer was lost is asked for again as the same request, so it is made once.

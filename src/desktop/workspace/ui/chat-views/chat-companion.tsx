@@ -11,6 +11,7 @@ import {
   isRequests,
   isServices,
   simulatorView,
+  toolOf,
   type CompanionRef,
 } from "../../model/companion"
 import { DatabasesContext } from "../../../databases/ui/databases-context"
@@ -20,6 +21,9 @@ import { SecretsContext } from "../../../secrets"
 import { SimulatorsContext } from "../../../simulators/ui/simulators-context"
 import { useAppContent } from "../app-content"
 import { sharedHere } from "../share-people"
+import { useToolsOfChat } from "../use-tools-here"
+import { toolLooks } from "../../../tools/model/tools"
+import { useToolsAt } from "../../../tools/ui/tools-context"
 import { useKeysHere, useOwnFolderHere } from "../use-keys-here"
 import { ChatDatabase } from "./chat-database"
 import { ChatKeys } from "./chat-keys"
@@ -45,6 +49,10 @@ export function ChatCompanion(props: {
   const requests = useContext(RequestsContext)
   const isHere = useOwnFolderHere(props.sessionId)
   const { appId, view } = props.companion
+  const tool = toolOf(props.companion)
+  const ways = useToolsAt(useToolsOfChat(props.sessionId))?.effective
+  if (tool && (ways?.[tool] ?? "off") === "off")
+    return <CompanionPage {...props} turnedOff={toolLooks[tool].name} />
   if (databases && isHere && isDatabase(props.companion))
     return <ChatDatabase {...props} here={databases.source} />
   if (requests && isHere && isRequests(props.companion))
@@ -64,10 +72,12 @@ function CompanionPage({
   sessionId,
   companion,
   frame,
+  turnedOff,
 }: {
   sessionId: string
   companion: CompanionRef
   frame: ViewFrame
+  turnedOff?: string
 }) {
   const content = useAppContent()
   const chat = useWorkspaceSelector((state) => selectSession(state, sessionId)?.title)
@@ -76,7 +86,7 @@ function CompanionPage({
   )
   const [last, setLast] = useState(standing)
   if (standing && standing !== last) setLast(standing)
-  const title = standing?.title ?? last?.title ?? "Closed"
+  const title = turnedOff ?? standing?.title ?? last?.title ?? "Closed"
   const { refused, remove, onCloseAutoFocus } = useRemoveCompanion({
     sessionId,
     companion,
@@ -105,7 +115,7 @@ function CompanionPage({
           ) : null}
           <span className="artifact-toolbar-spacer" />
           <RemoveFromChat
-            standing={standing !== undefined}
+            standing={standing !== undefined && !turnedOff}
             refused={refused}
             onRemove={remove}
           />
@@ -126,9 +136,9 @@ function CompanionPage({
       ) : (
         <div className="chat-companion-page chat-companion-closed" role="status">
           <EmptyState
-            title={standing ? `Can’t show ${title}` : `${title} was closed`}
+            title={standing && !turnedOff ? `Can’t show ${title}` : `${title} was closed`}
             description={
-              standing
+              standing && !turnedOff
                 ? "Update Nessa to open it here."
                 : "It’s no longer beside this chat."
             }

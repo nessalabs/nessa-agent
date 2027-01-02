@@ -1,0 +1,40 @@
+import { Component, type ErrorInfo, type ReactNode } from "react"
+import { Button } from "@nessa-ui/react/button"
+
+interface Props {
+  name: string
+  onAgain: () => void
+  children: ReactNode
+}
+
+export class LatePartBoundary extends Component<Props, { failed: boolean }> {
+  override state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  override componentDidCatch(error: unknown, info: ErrorInfo) {
+    console.error(`[nessa] a ${this.props.name} in the chat is not shown`, error, info)
+  }
+
+  private readonly again = () => {
+    this.props.onAgain()
+    this.setState({ failed: false })
+  }
+
+  override render() {
+    if (!this.state.failed) return this.props.children
+    return (
+      <div
+        role="alert"
+        className="nessa-text-2 flex items-center gap-2 text-muted-foreground"
+      >
+        Couldn’t show this {this.props.name}
+        <Button variant="tinted" size="24" onClick={this.again}>
+          <span className="nessa-text-2">Try again</span>
+        </Button>
+      </div>
+    )
+  }
+}

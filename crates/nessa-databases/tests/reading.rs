@@ -191,8 +191,13 @@ fn spec_database_001_env_files_and_sqlite_files() {
     put(at, "web/.env", "DATABASE_URL=postgres://localhost:5433/web");
     put(
         at,
-        "web/deep/.env",
+        "apps/web/deep/app/.env",
         "DATABASE_URL=postgres://localhost/deep",
+    );
+    put(
+        at,
+        "apps/web/api/.env",
+        "DATABASE_URL=postgres://localhost/api",
     );
     put(
         at,
@@ -217,10 +222,32 @@ fn spec_database_001_env_files_and_sqlite_files() {
             ("dev.sqlite", "dev.sqlite", true),
             ("prisma/dev.db", "dev.db", true),
             ("web/.env#DATABASE_URL", "web", true),
+            ("apps/web/api/.env#DATABASE_URL", "api", true),
         ]
     );
     let told = serde_json::to_string(&found).expect("json");
     assert!(!told.contains("ada") && !told.contains("hunter2"), "{told}");
+}
+
+#[test]
+fn spec_serverdata_007_read_as_it_was_copied() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    put(at, "web/.env", "DB_PORT=5433");
+    let local =
+        "A=postgres://localhost:${DB_PORT}/shop\nB=jdbc:postgresql://localhost/${NONE:-java}\nC=$A";
+    put(at, "web/.env.local", local);
+    let found = find(at);
+    let said = found
+        .iter()
+        .map(|one| (one.source.as_str(), one.name.as_str(), one.port));
+    assert_eq!(
+        said.collect::<Vec<_>>(),
+        [
+            ("web/.env.local#A", "shop", Some(5433)),
+            ("web/.env.local#B", "java", Some(5432)),
+        ]
+    );
 }
 
 #[cfg(unix)]
@@ -272,6 +299,60 @@ fn spec_database_001_link_out_of_the_folder() {
             },
             "{source}"
         );
+    }
+}
+
+#[test]
+fn spec_database_011_nessas_own_data() {
+    let folder = tempfile::tempdir().expect("folder");
+    let at = folder.path();
+    let kept = at.join("before#2/dot-nessa");
+    for below in ["auth", "conversations", "workspaces/default"] {
+        fs::create_dir_all(kept.join(below)).expect("folder");
+    }
+    sqlite(&kept, "bookmarks.sqlite3", SMALL);
+    sqlite(&kept, "auth/secrets.sqlite3", SMALL);
+    sqlite(&kept, "conversations/issues.sqlite3", SMALL);
+    sqlite(&kept, "workspaces/default/shop.db", SMALL);
+    put(&kept, ".env", "DATABASE_URL=postgres://localhost/kept");
+    for other in ["app/auth", "app/conversations", "only/auth"] {
+        fs::create_dir_all(at.join(other)).expect("folder");
+    }
+    sqlite(at, "app/auth/users.db", SMALL);
+    sqlite(at, "app/conversations/chats.db", SMALL);
+    sqlite(at, "only/auth/secrets.sqlite3", SMALL);
+    assert_eq!(
+        found(at),
+        (
+            vec![
+                "users.db".into(),
+                "chats.db".into(),
+                "secrets.sqlite3".into()
+            ],
+            false
+        )
+    );
+    assert_eq!(found(&kept), (vec![], false));
+    let workspace = kept.join("workspaces/default");
+    assert_eq!(found(&workspace), (vec!["shop.db".into()], false));
+
+    let gone = |folder: &Path, source: &str| {
+        let mut database = find(at).remove(0);
+        database.source = source.into();
+        let told = answer(&Question::Tables {
+            folder: folder.display().to_string(),
+            database,
+        });
+        let refusal = Refusal::Gone;
+        assert_eq!(told, Answer::Refused { refusal }, "{source}");
+    };
+    for source in [
+        "bookmarks.sqlite3",
+        "auth/secrets.sqlite3",
+        ".env#DATABASE_URL",
+    ] {
+        gone(at, &format!("before#2/dot-nessa/{source}"));
+        gone(&kept, source);
     }
 }
 
@@ -349,15 +430,19 @@ fn an_address_that_names_no_database_is_left_out() {
 fn spec_database_005_too_deep_to_be_listed() {
     let folder = tempfile::tempdir().expect("folder");
     let at = folder.path();
-    put(at, "a/.env", "DATABASE_URL=postgres://localhost:5432/shop");
+    put(
+        at,
+        "a/b/c/.env",
+        "DATABASE_URL=postgres://localhost:5432/shop",
+    );
     let mut database = find(at).remove(0);
     put(
         at,
-        "a/b/.env",
+        "a/b/c/d/.env",
         "DATABASE_URL=postgres://localhost:5432/shop",
     );
     assert_eq!(find(at).len(), 1);
-    database.source = "a/b/.env#DATABASE_URL".into();
+    database.source = "a/b/c/d/.env#DATABASE_URL".into();
     assert_eq!(
         answer(&Question::Tables {
             folder: at.display().to_string(),

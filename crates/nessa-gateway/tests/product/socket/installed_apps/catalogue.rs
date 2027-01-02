@@ -76,14 +76,16 @@ fn listed(entries: &[Value]) -> Vec<(String, String)> {
 }
 
 fn with_shipped(team: &[&str]) -> Vec<(String, String)> {
-    ["experiments", "student-workspace", "workflows"]
+    let mut listed: Vec<_> = ["experiments", "imessage", "student-workspace", "workflows"]
         .iter()
         .map(|app| ((*app).to_owned(), "nessa".to_owned()))
         .chain(
             team.iter()
                 .map(|app| ((*app).to_owned(), "team".to_owned())),
         )
-        .collect()
+        .collect();
+    listed.sort();
+    listed
 }
 
 #[test]
@@ -121,7 +123,7 @@ async fn spec_plugin_018_shipped_is_made_by_nessa() {
     let (state, session, _kept, _folder) = admin().await;
     let entries = catalogue(&state, &session).await;
     assert_eq!(listed(&entries), with_shipped(&[]));
-    let shipped = &entries[1];
+    let shipped = &entries[2];
     assert_eq!(shipped["name"], json!(SHIPPED[0].name));
     assert_eq!(shipped["description"], json!(SHIPPED[0].description));
     assert_eq!(shipped["digest"], json!(SHIPPED[0].digest));
@@ -197,7 +199,8 @@ async fn spec_plugin_018_approval_keeps_bytes_and_the_catalogue_offers_them() {
             .package_version()
             .to_string()
     };
-    let (workspace, experiments, workflows) = (shipped(0), shipped(1), shipped(2));
+    let (workspace, experiments, workflows, messages) =
+        (shipped(0), shipped(1), shipped(2), shipped(3));
     assert_eq!(
         entries
             .iter()
@@ -209,14 +212,15 @@ async fn spec_plugin_018_approval_keeps_bytes_and_the_catalogue_offers_them() {
             .collect::<Vec<_>>(),
         vec![
             (SHIPPED[1].name, experiments.as_str(), "nessa"),
-            (SHIPPED[0].name, workspace.as_str(), "nessa"),
-            (SHIPPED[2].name, workflows.as_str(), "nessa"),
+            (SHIPPED[3].name, messages.as_str(), "nessa"),
             ("notes", "1.0.0", "team"),
             ("notes", "1.1.0", "team"),
+            (SHIPPED[0].name, workspace.as_str(), "nessa"),
+            (SHIPPED[2].name, workflows.as_str(), "nessa"),
         ]
     );
-    assert!(entries[3].get("description").is_none());
-    assert_eq!(entries[3]["digest"], json!(digest));
+    assert!(entries[2].get("description").is_none());
+    assert_eq!(entries[2]["digest"], json!(digest));
     let read = payload(
         call(
             &state,

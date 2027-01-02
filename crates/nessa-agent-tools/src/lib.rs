@@ -13,6 +13,8 @@ mod decision_helper_tools;
 #[cfg(unix)]
 mod helper_answers;
 #[cfg(unix)]
+mod investigation_tool;
+#[cfg(unix)]
 mod linked_folder_tool;
 pub mod owner_ask;
 #[cfg(unix)]
@@ -31,6 +33,8 @@ mod screen_drawing;
 mod screen_tools;
 #[cfg(unix)]
 mod screen_trips;
+#[cfg(unix)]
+mod suggest_tools;
 #[cfg(unix)]
 mod transcript_tools;
 #[cfg(unix)]

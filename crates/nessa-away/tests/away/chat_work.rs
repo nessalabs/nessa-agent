@@ -1,8 +1,8 @@
 use crate::support::*;
 use nessa_away::{
     application::{
-        AskForStart, CopyRecords, HeldWork, NotDone, OwnCopies, StartsFrom, ThreadStands, WorkDone,
-        WorkStands,
+        AskForStart, CopyRecords, HeldWork, NotDone, OwnCopies, Press, StartsFrom, ThreadStands,
+        WorkDone, WorkStands,
     },
     domain::{AwayError, StepKind, StepState, WorkStep},
     infrastructure::{FileCopyRecords, GitWorktrees},
@@ -12,23 +12,23 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-const ONE: &str = "99999999-2222-4333-8444-555555555555";
-const TWO: &str = "88888888-2222-4333-8444-555555555555";
+pub(crate) const ONE: &str = "99999999-2222-4333-8444-555555555555";
+pub(crate) const TWO: &str = "88888888-2222-4333-8444-555555555555";
 
-struct Project {
-    world: World,
+pub(crate) struct Project {
+    pub(crate) world: World,
     root: PathBuf,
-    notes: Arc<Notes>,
-    own: OwnCopies,
+    pub(crate) notes: Arc<Notes>,
+    pub(crate) own: OwnCopies,
     stands: Arc<Standing>,
 }
 
 impl Project {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::with(GitWorktrees::default())
     }
 
-    fn with(trees: GitWorktrees) -> Self {
+    pub(crate) fn with(trees: GitWorktrees) -> Self {
         let world = World::new();
         let root = world.dir.path().canonicalize().unwrap().join("own");
         let notes = Arc::new(Notes::default());
@@ -53,34 +53,34 @@ impl Project {
         project
     }
 
-    fn records(&self) -> FileCopyRecords {
+    pub(crate) fn records(&self) -> FileCopyRecords {
         FileCopyRecords::new(self.root.join("records"))
     }
 
-    fn at(&self, path: &str) -> PathBuf {
+    pub(crate) fn at(&self, path: &str) -> PathBuf {
         self.world.project.join(path)
     }
 
-    fn reads(&self, path: &str) -> Option<String> {
+    pub(crate) fn reads(&self, path: &str) -> Option<String> {
         std::fs::read_to_string(self.at(path)).ok()
     }
 
-    fn git(&self, args: &[&str]) -> String {
+    pub(crate) fn git(&self, args: &[&str]) -> String {
         git(&self.world.project, args).trim().to_owned()
     }
 
-    fn commits(&self, path: &str, text: &str) -> String {
+    pub(crate) fn commits(&self, path: &str, text: &str) -> String {
         std::fs::write(self.at(path), text).unwrap();
         self.git(&["add", path]);
         self.git(&["commit", "-qm", "Somebody's own"]);
         self.git(&["rev-parse", "HEAD"])
     }
 
-    fn tip(&self, branch: &str) -> String {
+    pub(crate) fn tip(&self, branch: &str) -> String {
         self.git(&["rev-parse", &format!("refs/heads/{branch}")])
     }
 
-    async fn chat(&self, chat: &str, from: &str) -> PathBuf {
+    pub(crate) async fn chat(&self, chat: &str, from: &str) -> PathBuf {
         let ask = AskForStart {
             chat: chat.into(),
             folder: Some(self.world.project.clone()),
@@ -95,24 +95,24 @@ impl Project {
         self.own.folder(chat).unwrap().unwrap()
     }
 
-    async fn stands(&self, chat: &str) -> (bool, bool) {
+    pub(crate) async fn stands(&self, chat: &str) -> (bool, bool) {
         let stands = self.own.work(chat).await.unwrap().unwrap();
         (stands.can_add, stands.can_undo)
     }
 
-    async fn adds(&self, chat: &str) {
+    pub(crate) async fn adds(&self, chat: &str) {
         assert_eq!(
-            self.own.add_work(chat, "owner").await,
+            self.own.add_work(chat, &press("owner")).await,
             Ok(WorkDone::Done),
             "{chat}"
         );
     }
 
-    async fn undoes(&self, chat: &str) {
+    pub(crate) async fn undoes(&self, chat: &str) {
         assert_eq!(self.own.undo_work(chat, "owner").await, Ok(WorkDone::Done));
     }
 
-    fn noted(&self) -> Vec<(String, bool)> {
+    pub(crate) fn noted(&self) -> Vec<(String, bool)> {
         let notes = self.notes.0.lock().unwrap();
         notes
             .iter()
@@ -122,11 +122,19 @@ impl Project {
     }
 }
 
-fn write(folder: &Path, path: &str, text: &str) {
+pub(crate) fn write(folder: &Path, path: &str, text: &str) {
     std::fs::write(folder.join(path), text).unwrap();
 }
 
-fn files(named: &[&str]) -> Vec<String> {
+pub(crate) fn press(who: &str) -> Press {
+    Press {
+        who: who.to_owned(),
+        asked_in: ONE.to_owned(),
+        over: None,
+    }
+}
+
+pub(crate) fn files(named: &[&str]) -> Vec<String> {
     named.iter().map(|name| (*name).to_owned()).collect()
 }
 
@@ -139,10 +147,11 @@ async fn spec_chatwork_001_adds_to_the_folder() {
         into: "main".into(),
         can_add: false,
         can_undo: false,
+        still_open: None,
     };
     assert_eq!(stands, nothing);
     assert_eq!(
-        project.own.add_work(ONE, "owner").await,
+        project.own.add_work(ONE, &press("owner")).await,
         Ok(WorkDone::NothingNew)
     );
     write(&copy, "made.txt", "made\n");
@@ -159,7 +168,7 @@ async fn spec_chatwork_001_adds_to_the_folder() {
     assert_eq!(parents, format!("{theirs} {work}"));
     assert_eq!(project.stands(ONE).await, (false, true));
     assert_eq!(
-        project.own.add_work(ONE, "owner").await,
+        project.own.add_work(ONE, &press("owner")).await,
         Ok(WorkDone::NothingNew)
     );
 }
@@ -211,7 +220,7 @@ async fn spec_chatwork_002_an_open_edit_in_the_way() {
         if is_staged {
             project.git(&["add", "lines.txt"]);
         }
-        let refused = project.own.add_work(ONE, "owner").await;
+        let refused = project.own.add_work(ONE, &press("owner")).await;
         assert_eq!(refused, Err(NotDone::InTheWay(files(&["lines.txt"]))));
         assert_eq!(project.reads("lines.txt").as_deref(), Some("mine\n"));
         assert_eq!(project.tip("main"), before);
@@ -245,7 +254,7 @@ async fn spec_chatwork_002_an_untracked_file_in_the_way() {
         git(&copy, &["add", "--all"]);
         std::fs::create_dir_all(project.at(".git/info")).unwrap();
         std::fs::write(project.at(".git/info/exclude"), exclude).unwrap();
-        let refused = project.own.add_work(ONE, "owner").await;
+        let refused = project.own.add_work(ONE, &press("owner")).await;
         assert_eq!(refused, Err(NotDone::InTheWay(files(&[path]))));
         assert_eq!(project.reads(path).as_deref(), Some("mine\n"));
         assert_eq!(project.tip("main"), before);
@@ -279,14 +288,16 @@ async fn spec_chatwork_003_a_conflict_changes_nothing() {
     write(&copy, "app/a.txt", "the chat's\n");
     project.commits("app/a.txt", "somebody's\n");
     let before = project.commits("lines.txt", "somebody's\n");
-    let refused = project.own.add_work(ONE, "owner").await;
-    let named = files(&["app/a.txt", "lines.txt"]);
-    assert_eq!(refused, Err(NotDone::Conflict(named)));
+    let asked = project.own.add_work(ONE, &press("owner")).await;
+    let Ok(WorkDone::Combines(asks)) = asked else {
+        panic!("{asked:?}");
+    };
+    assert_eq!(asks.marked, files(&["app/a.txt", "lines.txt"]));
     assert_eq!(project.tip("main"), before);
     assert_eq!(project.git(&["status", "--porcelain"]), "");
     assert_eq!(git(&copy, &["status", "--porcelain"]), "");
-    let kept = git(&copy, &["show", "HEAD:lines.txt"]);
-    assert_eq!(kept, "the chat's");
+    let kept = git(&copy, &["show", "HEAD^1:lines.txt"]);
+    assert_eq!(kept.trim(), "the chat's");
 }
 
 #[tokio::test]
@@ -353,9 +364,10 @@ async fn spec_chatwork_005_two_chats_add_at_once() {
     let two = project.chat(TWO, "main").await;
     write(&one, "one.txt", "one\n");
     write(&two, "two.txt", "two\n");
+    let by = press("owner");
     let (first, second) = tokio::join!(
-        project.own.add_work(ONE, "owner"),
-        project.own.add_work(TWO, "owner")
+        project.own.add_work(ONE, &by),
+        project.own.add_work(TWO, &by)
     );
     assert_eq!((first, second), (Ok(WorkDone::Done), Ok(WorkDone::Done)));
     assert_eq!(project.reads("one.txt").as_deref(), Some("one\n"));
@@ -387,7 +399,7 @@ async fn spec_chatwork_005_somebody_commits_meanwhile() {
         let project = Project::with(git_that(dir.path(), "merge-tree", &does));
         let copy = project.chat(ONE, from).await;
         write(&copy, "made.txt", "made\n");
-        let done = project.own.add_work(ONE, "owner").await;
+        let done = project.own.add_work(ONE, &press("owner")).await;
         let log = project.git(&["log", "--format=%s", from]);
         let made = project.git(&["ls-tree", "--name-only", from, "made.txt"]);
         assert!(log.contains("Meanwhile"));
@@ -411,7 +423,7 @@ async fn spec_chatwork_006_stopped_before_it_landed() {
     let project = Project::with(git_that(dir.path(), "merge", "exit 9"));
     let copy = project.chat(ONE, "main").await;
     write(&copy, "made.txt", "made\n");
-    let stopped = project.own.add_work(ONE, "owner").await;
+    let stopped = project.own.add_work(ONE, &press("owner")).await;
     assert!(
         matches!(stopped, Err(NotDone::Failed(AwayError::Git(_)))),
         "{stopped:?}"
@@ -462,6 +474,7 @@ async fn spec_chatwork_006_steps_that_never_landed_push_nothing_out() {
             before: before.clone(),
             after: "0123456789012345678901234567890123456789".into(),
             who: "owner".into(),
+            by_itself: false,
             state: StepState::Written,
         });
     }
@@ -480,7 +493,7 @@ async fn spec_chatwork_006_a_locked_branch_can_be_tried_again() {
     let lock = project.at(".git/refs/heads/main.lock");
     std::fs::write(&lock, "").unwrap();
     let before = project.tip("main");
-    let failed = project.own.add_work(ONE, "owner").await;
+    let failed = project.own.add_work(ONE, &press("owner")).await;
     assert!(matches!(failed, Err(NotDone::Failed(AwayError::Git(_)))));
     assert_eq!(project.tip("main"), before);
     std::fs::remove_file(&lock).unwrap();
@@ -516,7 +529,7 @@ async fn spec_chatwork_007_no_copy_of_its_own() {
     let project = Project::new();
     assert_eq!(project.own.work(ONE).await, Ok(None));
     for done in [
-        project.own.add_work(ONE, "owner").await,
+        project.own.add_work(ONE, &press("owner")).await,
         project.own.undo_work(ONE, "owner").await,
     ] {
         assert_eq!(done, Err(NotDone::NoCopy));
@@ -531,7 +544,7 @@ async fn spec_chatwork_007_a_copy_that_is_not_whole() {
     let before = project.tip("main");
     write(&copy, "made.txt", "made\n");
     git(&copy, &["init", "-q", "inside"]);
-    let done = project.own.add_work(ONE, "owner").await;
+    let done = project.own.add_work(ONE, &press("owner")).await;
     assert_eq!(done, Err(NotDone::NotWhole(HeldWork::OtherRepository)));
     std::fs::remove_dir_all(copy.join("inside")).unwrap();
     git(&copy, &["init", "-q", "deep/inside"]);
@@ -547,20 +560,20 @@ async fn spec_chatwork_007_a_copy_that_is_not_whole() {
         "Theirs",
     ];
     git(&copy.join("deep/inside"), &commit);
-    let done = project.own.add_work(ONE, "owner").await;
+    let done = project.own.add_work(ONE, &press("owner")).await;
     assert_eq!(done, Err(NotDone::NotWhole(HeldWork::OtherRepository)));
     std::fs::remove_dir_all(copy.join("deep")).unwrap();
     git(&copy, &["init", "-q", "--bare", "deep/bare.git"]);
-    let done = project.own.add_work(ONE, "owner").await;
+    let done = project.own.add_work(ONE, &press("owner")).await;
     assert_eq!(done, Err(NotDone::NotWhole(HeldWork::OtherRepository)));
     std::fs::remove_dir_all(copy.join("deep")).unwrap();
     git(&copy, &["bisect", "start"]);
-    let done = project.own.add_work(ONE, "owner").await;
+    let done = project.own.add_work(ONE, &press("owner")).await;
     assert_eq!(done, Err(NotDone::NotWhole(HeldWork::GitAtWork)));
     git(&copy, &["bisect", "reset"]);
     git(&copy, &["update-index", "--skip-worktree", "lines.txt"]);
     write(&copy, "lines.txt", "hidden\n");
-    let done = project.own.add_work(ONE, "owner").await;
+    let done = project.own.add_work(ONE, &press("owner")).await;
     assert_eq!(done, Err(NotDone::NotWhole(HeldWork::NoCommit)));
     assert_eq!(project.tip("main"), before);
     assert_eq!(git(&copy, &["status", "--porcelain"]), "?? made.txt");
@@ -592,7 +605,7 @@ async fn spec_chatwork_007_a_conflict_in_the_copy() {
         .current_dir(&copy)
         .output();
     assert!(pop.is_ok_and(|ran| !ran.status.success()));
-    let done = project.own.add_work(ONE, "owner").await;
+    let done = project.own.add_work(ONE, &press("owner")).await;
     assert_eq!(done, Err(NotDone::NotWhole(HeldWork::GitAtWork)));
     write(&copy, "lines.txt", "both\n");
     git(&copy, &["add", "lines.txt"]);
@@ -632,7 +645,7 @@ async fn spec_chatwork_007_a_copy_on_another_branch() {
         &["checkout", "-q", "--ignore-other-worktrees", "main"],
     ] {
         git(&copy, args);
-        let done = project.own.add_work(ONE, "owner").await;
+        let done = project.own.add_work(ONE, &press("owner")).await;
         assert_eq!(done, Err(NotDone::OnOtherBranch));
         assert_eq!(project.tip("main"), before);
         assert_eq!(git(&copy, &["status", "--porcelain"]), "?? made.txt");
@@ -649,7 +662,7 @@ async fn spec_chatwork_007_the_copys_folder_is_gone() {
     project.adds(ONE).await;
     std::fs::remove_dir_all(&copy).unwrap();
     assert_eq!(project.stands(ONE).await, (false, true));
-    let done = project.own.add_work(ONE, "owner").await;
+    let done = project.own.add_work(ONE, &press("owner")).await;
     assert_eq!(done, Err(NotDone::NotWhole(HeldWork::NotWhole)));
     project.undoes(ONE).await;
     assert_eq!(project.reads("made.txt"), None);
@@ -662,7 +675,7 @@ async fn spec_chatwork_007_the_target_is_gone() {
     let copy = project.chat(ONE, "later").await;
     write(&copy, "made.txt", "made\n");
     project.git(&["branch", "-D", "later"]);
-    let done = project.own.add_work(ONE, "owner").await;
+    let done = project.own.add_work(ONE, &press("owner")).await;
     assert_eq!(done, Err(NotDone::TargetGone));
     assert_eq!(project.stands(ONE).await, (false, false));
 }
@@ -675,13 +688,13 @@ async fn spec_chatwork_007_another_folder_has_the_target() {
     let other = project.root.join("other");
     project.git(&["worktree", "add", "-q", other.to_str().unwrap(), "later"]);
     let before = project.tip("later");
-    let done = project.own.add_work(ONE, "owner").await;
+    let done = project.own.add_work(ONE, &press("owner")).await;
     assert_eq!(done, Err(NotDone::TargetElsewhere));
     assert_eq!(project.tip("later"), before);
     assert!(!other.join("made.txt").exists());
     let both = ["checkout", "-q", "--ignore-other-worktrees", "later"];
     project.git(&both);
-    let done = project.own.add_work(ONE, "owner").await;
+    let done = project.own.add_work(ONE, &press("owner")).await;
     assert_eq!(done, Err(NotDone::TargetElsewhere));
     assert_eq!(project.tip("later"), before);
     assert_eq!(project.reads("made.txt"), None);
@@ -714,13 +727,13 @@ async fn spec_chatwork_007_git_has_not_finished_in_the_projects_folder() {
             .current_dir(&project.world.project)
             .output();
         assert!(ran.is_ok_and(|ran| !ran.status.success()), "{ends}");
-        let done = project.own.add_work(ONE, "owner").await;
+        let done = project.own.add_work(ONE, &press("owner")).await;
         assert_eq!(done, Err(NotDone::TargetAtWork), "{ends}");
         assert_eq!(project.tip("main"), before, "{ends}");
         project.git(&[ends, "--abort"]);
     }
     project.git(&["bisect", "start"]);
-    let done = project.own.add_work(ONE, "owner").await;
+    let done = project.own.add_work(ONE, &press("owner")).await;
     assert_eq!(done, Err(NotDone::TargetAtWork));
     project.git(&["bisect", "reset"]);
     project.adds(ONE).await;
@@ -775,7 +788,7 @@ async fn spec_chatwork_008_a_step_that_was_not_audited_is_audited_later() {
         let own = format!("nessa/chat-{ONE}");
         let start = project.tip(&own);
         for _ in 0..2 {
-            let done = project.own.add_work(ONE, "owner").await;
+            let done = project.own.add_work(ONE, &press("owner")).await;
             assert!(
                 matches!(
                     done,
@@ -836,7 +849,7 @@ async fn spec_chatwork_008_a_step_is_audited_after_its_commit_is_gone() {
         *project.notes.1.lock().unwrap() = Some(action);
         let done = match action {
             "work_undone" => project.own.undo_work(ONE, "owner").await,
-            _ => project.own.add_work(ONE, "owner").await,
+            _ => project.own.add_work(ONE, &press("owner")).await,
         };
         assert!(matches!(done, Err(NotDone::Unrecorded(_))), "{done:?}");
         project.git(&["reset", "-q", "--hard", &before]);

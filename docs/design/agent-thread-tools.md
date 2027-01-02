@@ -85,8 +85,10 @@ says its `origin` (`person`, `grant`, `agent`, `resumed`, `continued`, `event`,
 origin the chain starts at.
 
 `show_view {kind, message, actions, fallback}` puts a small card in the chat:
-today a message the agent wrote for somebody, with one to three buttons. One
-without a button is refused, since the person could not answer it. The answer
+today a message the agent wrote for somebody. A message card always has Send and
+Cancel, which Nessa gives it: `actions` are for a page's buttons, and a message
+that brings its own is refused. `message.sends` says that Send sends it as a text
+from the person's Mac. The answer
 gives `viewId` and `revision`, and `buttons`, the labels on an open message;
 passing the first two back as `viewId` and `ifRevision` changes the card, or ends it with
 `end: true`. A card on another
@@ -110,6 +112,14 @@ answers its `viewId` and `revision`, and `show_view` with `end: true` cancels it
 without buttons. It answers `viewId` and `revision`, which change it when passed
 back. In the panel, the card of a turn's finished plan turns into that number.
 
+`show_investigation {name, question}` starts a page that shows why something broke as
+the agent finds out, and the same call with its `artifactId` changes only the parts it
+gives. Nessa looks up every quote that names a file in the chat's folder before it
+writes, so a quote that is not there is refused with its place. The file is an
+artifact, with versions, and `read_artifact` reads it back. The rules are
+[investigations](../../design/features/desktop/investigations.md). Its description is
+long, so it is not loaded from the start: its name is what an agent finds it by.
+
 Claude Code shows an agent the bare names of most tools and lets it look one up
 ([tool search](https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search)).
 So a tool is named for what the person asks for, and `ask_owner`, `show_view`,
@@ -121,11 +131,13 @@ person was in when they held the keys to ask, and `show_card {text, at, copy}`
 shows them one line beside a spot on their screen. `look_at_screen {}` takes a
 picture of their screen and gives it to the agent; a spot is counted in the
 newest picture, and a card with a spot is refused with `look_first` while there
-is none. The message says so on the wire, as `screen {app, reach}` on
+is none. `moved` means that the line shows without its marks or its pointer, since something else is under one now, and
+`on_panel` that one would lie on Nessa's own panel. The picture comes with `safe`, its largest part that is free of the panel.
+The message says so on the wire, as `screen {app, reach, shown?}` on
 `sessions.send`; it is saved nowhere. `reach` is `all` for a message sent by
 holding the keys and `point` for one written in the small panel. When its turn is
 given to the agent, one line just before the person's words says which of these
-tools work in it.
+tools work in it, and which card an agent had on the screen as the person asked (`shown`).
 Cedar's `screen.use` admits `read_field`, `type_text` and `click` only in the
 owner's own turn with `all`, and `screen.point` admits `look_at_screen` and
 `show_card` with either. Any other call answers `not_asked_here`. The gateway asks the connection that

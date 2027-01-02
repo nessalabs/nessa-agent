@@ -8,6 +8,7 @@ import {
   conversationTabSnapshot,
   createKeptPages,
   HeldFilesProvider,
+  TextMessagesProvider,
   PullChecksProvider,
   restoreConversations,
 } from "../conversation"
@@ -127,14 +128,17 @@ function BrowserSession({
         <ClockProvider now={scope.dependencies.now} elapsed={monotonicElapsed()}>
           <AgentPagesProvider value={scoped}>
             <PullChecksProvider value={scope.dependencies.pullChecks}>
-              <App
-                attachmentResources={scope.dependencies.attachments}
-                canChoosePaths={scope.dependencies.canChoosePaths}
-                digest={scope.dependencies.digest}
-                followConversationChoices={scope.dependencies.followConversationChoices}
-                onSignOut={onDisconnect}
-                sessionError={error}
-              />
+              <TextMessagesProvider value={scope.dependencies.textMessages}>
+                <App
+                  attachmentResources={scope.dependencies.attachments}
+                  canChoosePaths={scope.dependencies.canChoosePaths}
+                  digest={scope.dependencies.digest}
+                  openPillStorage={() => window.localStorage}
+                  followConversationChoices={scope.dependencies.followConversationChoices}
+                  onSignOut={onDisconnect}
+                  sessionError={error}
+                />
+              </TextMessagesProvider>
             </PullChecksProvider>
           </AgentPagesProvider>
         </ClockProvider>

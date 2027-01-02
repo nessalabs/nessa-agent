@@ -3,7 +3,7 @@ pub(crate) mod commands;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::may_use_accessibility;
+pub(crate) use macos::{may_use_accessibility, run_if_asked_for_messages};
 mod scheduler;
 mod surface;
 #[cfg(not(target_os = "macos"))]
@@ -13,6 +13,8 @@ mod wire;
 use std::path::Path;
 use std::sync::Arc;
 
+#[cfg(any(target_os = "macos", test))]
+use nessa_permission_grant_core::Probe;
 use tauri::AppHandle;
 
 use crate::app_link::{nessa_bundle, Role};
@@ -29,16 +31,20 @@ pub(crate) struct PermissionGrants {
 }
 
 #[cfg(any(target_os = "macos", test))]
-fn entries_it_clears(role: Role, is_bundled: bool, identifier: &str) -> Vec<String> {
-    match role {
-        Role::Panel if is_bundled => {
-            let nessa = shared_identifier(identifier);
-            vec![
-                nessa.to_owned(),
-                format!("{nessa}{PANEL_IDENTIFIER_SUFFIX}"),
-            ]
-        }
-        Role::Panel | Role::Nessa => Vec::new(),
+const FORMER_MESSAGES_SUFFIX: &str = ".messages";
+
+#[cfg(any(target_os = "macos", test))]
+fn entries_it_clears(probe: Probe, role: Role, is_bundled: bool, identifier: &str) -> Vec<String> {
+    let nessa = shared_identifier(identifier);
+    let former = match (probe, role) {
+        (Probe::FullDiskAccess, _) => FORMER_MESSAGES_SUFFIX,
+        (_, Role::Panel) => PANEL_IDENTIFIER_SUFFIX,
+        (_, Role::Nessa) => return Vec::new(),
+    };
+    if is_bundled {
+        vec![nessa.to_owned(), format!("{nessa}{former}")]
+    } else {
+        Vec::new()
     }
 }
 
@@ -62,15 +68,15 @@ pub(crate) fn assemble(app: &AppHandle, executable: Option<&Path>, role: Role) -
     let scheduler = Arc::new(scheduler::ThreadScheduler);
     #[cfg(target_os = "macos")]
     {
+        let full_disk = bundle.as_deref().map(macos::FullDisk::new);
+        let identifier = app.config().identifier.clone();
+        let is_bundled = bundle.is_some();
+        let clears = move |probe| entries_it_clears(probe, role, is_bundled, &identifier);
         let session = GrantSession::new(
-            Arc::new(macos::SystemProbe::new(role)),
+            Arc::new(macos::SystemProbe::new(role, full_disk)),
             Arc::new(macos::Settings::new(app.clone())),
             Arc::new(macos::Mouse),
-            Arc::new(macos::Records::new(entries_it_clears(
-                role,
-                bundle.is_some(),
-                &app.config().identifier,
-            ))),
+            Arc::new(macos::Records::new(clears)),
             surface,
             scheduler,
         );
@@ -98,23 +104,5 @@ pub(crate) fn assemble(app: &AppHandle, executable: Option<&Path>, role: Role) -
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn spec_permgrant_013_accessibility_is_not_asked_for_where_no_entry_helps() {
-        assert_eq!(accessibility(true, || false), GrantStatus::Granted);
-        assert_eq!(accessibility(false, || true), GrantStatus::NotGranted);
-        assert_eq!(accessibility(false, || false), GrantStatus::NotApplicable);
-    }
-
-    #[test]
-    fn spec_permgrant_013_only_the_panel_clears_the_entry_both_apps_share() {
-        assert_eq!(
-            entries_it_clears(Role::Panel, true, "so.nessa.app.panel"),
-            ["so.nessa.app", "so.nessa.app.panel"]
-        );
-        assert!(entries_it_clears(Role::Nessa, true, "so.nessa.app").is_empty());
-        assert!(entries_it_clears(Role::Panel, false, "so.nessa.app.panel").is_empty());
-    }
-}
+#[path = "../../../tests/permission_grant/assembly.rs"]
+mod tests;

@@ -5,6 +5,7 @@ export const areaProductGroups = {
     list: "databases.list",
     listTables: "databases.listTables",
     listRows: "databases.listRows",
+    setBack: "databases.setBack",
   },
 } as const
 export const areaPluginGroups = {} as const

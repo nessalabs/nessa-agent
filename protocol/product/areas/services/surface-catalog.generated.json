@@ -19,6 +19,10 @@
     {
       "method": "services.getLog",
       "reason": "The person's own window. An agent has tools for the services of its own session, and an agent with a command line could otherwise reach another session's."
+    },
+    {
+      "method": "services.listFound",
+      "reason": "The person's own window, which looks again every few seconds while the page is open. An agent asks its own shell what holds a port."
     }
   ],
   "methods": []

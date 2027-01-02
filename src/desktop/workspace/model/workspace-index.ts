@@ -66,6 +66,7 @@ export interface ChannelPlace {
 export interface ProjectPlaces {
   readonly home: string
   readonly on: Readonly<Record<string, string>>
+  readonly folders?: Readonly<Record<string, string>>
 }
 
 export type SessionStatus = "running" | "needs-you" | "idle"
@@ -137,6 +138,7 @@ export interface SessionSummary {
   readonly ask?: OwnerAsk
   readonly questions?: readonly TranscriptQuestion[]
   readonly runningSince?: number
+  readonly runningSinceOnGateway?: number
   readonly running?: true
   readonly plan?: PlanProgress
   readonly revision: number

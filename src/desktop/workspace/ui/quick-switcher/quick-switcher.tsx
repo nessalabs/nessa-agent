@@ -28,29 +28,12 @@ import { sessionTime } from "../../model/time-labels"
 import { AgentTile } from "../chrome/agent-tile"
 import { usePaneViews } from "../app-content"
 import { useTerminalSource } from "../terminals/terminal-source"
+import { Highlight } from "../../../ui/highlight"
 import { ListRow } from "../../../ui/list-row"
 import { useWorkspaceFrame } from "../workspace-frame"
 import "./quick-switcher.css"
 
 export type SwitcherMode = "open" | "split"
-
-function Highlight({ text, hits }: { text: string; hits: readonly number[] }) {
-  if (hits.length === 0) return <>{text}</>
-  const matched = new Set(hits)
-  return (
-    <>
-      {[...text].map((char, index) =>
-        matched.has(index) ? (
-          <mark key={index} className="workspace-hit">
-            {char}
-          </mark>
-        ) : (
-          <Fragment key={index}>{char}</Fragment>
-        ),
-      )}
-    </>
-  )
-}
 
 let stopHanding: () => void = () => {}
 

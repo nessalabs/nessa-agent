@@ -4,6 +4,7 @@ import {
   grouped,
   keptWords,
   MOST_REMOVED_SHOWN,
+  ofProject,
   removalWords,
   removedWords,
   restoralWords,
@@ -17,6 +18,7 @@ import {
 const one = (chat: string, stands: Worktree["stands"], removedAtMs?: number) => ({
   sessionId: chat,
   project: "/code/web",
+  branch: `nessa/${chat}`,
   folder: `/own/${chat}`,
   stands,
   ...(removedAtMs === undefined ? {} : { removedAtMs }),
@@ -39,6 +41,42 @@ it("[WTLIST-005|unit|the-newest-removed] shows the ones removed last, and says t
   expect(shown.areMoreRemoved).toBe(false)
 })
 
+it("[PROJWT-001|unit|whose-it-is] goes by the chat's project, and by the folder once the chat is gone", () => {
+  const at = (chat: string, project: string) => ({ ...one(chat, "kept"), project })
+  const all = [
+    at("here", "/code/other"),
+    at("there", "/code/web"),
+    at("gone", "/code/web"),
+    at("gone-beside", "/code/web-old"),
+    at("gone-inside", "/code"),
+  ]
+  const chats = new Map([
+    ["here", "web"],
+    ["there", "api"],
+  ])
+  const shown = (folder?: string) =>
+    ofProject(
+      { all, areMore: true },
+      {
+        id: "web",
+        projectOf: (chat) => chats.get(chat),
+        ...(folder ? { folder } : {}),
+      },
+    )
+  const names = (folder?: string) => shown(folder).all.map(({ sessionId }) => sessionId)
+  expect(names("/code/web")).toEqual(["here", "gone", "gone-inside"])
+  expect(names("/code/web/")).toEqual(["here", "gone", "gone-inside"])
+  expect(names()).toEqual(["here"])
+  expect(shown().areMore).toBe(true)
+  const onWindows = (folder: string) =>
+    ofProject(
+      { all: [at("gone", "C:/code/web")], areMore: false },
+      { id: "web", folder, projectOf: () => undefined },
+    ).all.length
+  expect(onWindows("C:\\code\\web\\app")).toBe(1)
+  expect(onWindows("C:\\code\\web-old")).toBe(0)
+})
+
 it("[WTLIST-005|unit|sizes-as-they-come] says a size only once it is known", () => {
   const used = [one("a", "used"), one("b", "used")]
   const first = new Map<string, WorktreeContents | "unread">([
@@ -55,6 +93,17 @@ it("[WTLIST-005|unit|sizes-as-they-come] says a size only once it is known", () 
   expect(keptWords({ freesBytes: 5 * MB, heldBy: "git_at_work" })).toBe(
     "Git isn’t finished in it · 5 MB",
   )
+})
+
+it("[WTCLEAR-005|unit|the-day-it-goes] says when a kept one goes, unless it can't", () => {
+  const goes = Date.UTC(2027, 0, 7, 12)
+  expect(keptWords({ freesBytes: 5 * MB }, goes, "en")).toBe(
+    "Its chat was deleted · 5 MB · goes after Jan 7",
+  )
+  expect(keptWords({ heldBy: "git_at_work" }, goes, "en")).toBe(
+    "Git isn’t finished in it",
+  )
+  expect(keptWords({ freesBytes: 5 * MB }, undefined, "en")).not.toContain("goes")
 })
 
 it("[WTLIST-005|unit|why-it-stays] has words for every answer that is not done", () => {

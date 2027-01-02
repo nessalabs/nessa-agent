@@ -175,8 +175,10 @@ export const areaProductGroups = {
   messages: {
     getAccess: "messages.getAccess",
     findPeople: "messages.findPeople",
+    getPerson: "messages.getPerson",
     listTalks: "messages.listTalks",
     list: "messages.list",
+    send: "messages.send",
   },
 } as const
 export const areaPluginGroups = {
@@ -252,6 +254,7 @@ export const areaPluginGroups = {
   messages: {
     getAccess: "messages.getAccess",
     findPeople: "messages.findPeople",
+    getPerson: "messages.getPerson",
     listTalks: "messages.listTalks",
     list: "messages.list",
   },

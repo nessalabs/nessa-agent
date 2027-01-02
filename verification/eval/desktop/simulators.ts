@@ -1,6 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { Page } from "playwright"
 import { repoRoot } from "../src/capabilities.ts"
 
 const STAND_IN = join(repoRoot, "crates/nessa-simulators-apple/tests/stand-in")
@@ -8,7 +9,29 @@ export const PHONE = "4F2E1B6A-0000-4000-8000-000000000001"
 
 const quoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
 
-export function standInPhone(name = "iPhone 17") {
+export const filled = async (
+  page: Page,
+  width: number,
+  height: number,
+  color: string,
+) => {
+  const made = await page.evaluate(
+    ([wide, high, paint]) => {
+      const canvas = document.createElement("canvas")
+      canvas.width = wide
+      canvas.height = high
+      const pen = canvas.getContext("2d")
+      if (!pen) throw new Error("nothing to draw with")
+      pen.fillStyle = paint
+      pen.fillRect(0, 0, wide, high)
+      return canvas.toDataURL("image/jpeg", 1).split(",")[1] ?? ""
+    },
+    [width, height, color] as const,
+  )
+  return Buffer.from(made, "base64")
+}
+
+export function standInPhone(name = "iPhone 17", { takesOwnHand = false } = {}) {
   const folder = mkdtempSync(join(tmpdir(), "nessa-phones-"))
   const phone = {
     udid: PHONE,
@@ -18,7 +41,10 @@ export function standInPhone(name = "iPhone 17") {
     isAvailable: true,
   }
   const devices = { "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [phone] }
-  writeFileSync(join(folder, "devices.json"), JSON.stringify({ devices }))
+  writeFileSync(
+    join(folder, "devices.json"),
+    JSON.stringify({ devices, hand: takesOwnHand }),
+  )
   if (name === "iPhone Duo")
     writeFileSync(join(folder, "screen.json"), JSON.stringify({ folds: true }))
   const program = (name: string, runs: readonly string[]) => {
@@ -41,6 +67,11 @@ export function standInPhone(name = "iPhone 17") {
     shows: (picture: Uint8Array) => writeFileSync(join(folder, "picture.jpg"), picture),
     showsInside: (picture: Uint8Array) =>
       writeFileSync(join(folder, "inner.jpg"), picture),
+    losesTouch: () => {
+      const screen = join(folder, "screen.json")
+      const now = existsSync(screen) ? JSON.parse(readFileSync(screen, "utf8")) : {}
+      writeFileSync(screen, JSON.stringify({ ...now, shadowed: true }))
+    },
     did: () =>
       readFileSync(join(folder, `${PHONE}.log`), "utf8")
         .trim()

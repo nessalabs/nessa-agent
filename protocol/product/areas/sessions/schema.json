@@ -2133,6 +2133,10 @@
           "$ref": "#/$defs/SessionViewPress",
           "description": "The button of a view this message pressed."
         },
+        "answered": {
+          "$ref": "#/$defs/SessionMessageAnswered",
+          "description": "The agent's question this message answered. userText is the answer. Absent when it answered none, when it sent the question back, and for a message sent before the gateway kept this."
+        },
         "personWords": {
           "type": "array",
           "items": {
@@ -5800,6 +5804,53 @@
       "enum": ["point", "all"],
       "description": "Look at the screen and point on it, as a message written in the panel allows; or also read the field, type and click, as one sent by holding the keys does."
     },
+    "SessionScreenBody": {
+      "type": "string",
+      "enum": ["drawing", "trips", "question", "click"],
+      "description": "What the card holds besides its line: a drawing with steps, departures, choices to pick from, or a click the person is asked about."
+    },
+    "SessionScreenShown": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The card an agent has on the person's screen, with what it draws and points at. Spots are counted like those in a picture of the screen.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280,
+          "description": "Its line as it shows now, cut to fit."
+        },
+        "body": {
+          "$ref": "#/$defs/SessionScreenBody",
+          "description": "What else it holds. Absent for a line alone."
+        },
+        "at": {
+          "$ref": "#/$defs/ScreenSpot",
+          "description": "Where Nessa's pointer is, if it shows."
+        },
+        "marks": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/ScreenMark"
+          },
+          "description": "The marks on the screen. Absent when there are none."
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "Which step of the drawing shows, from 1."
+        },
+        "guess": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1600,
+          "description": "Where the person put their guess in the drawing, in its own measure."
+        }
+      },
+      "required": ["text"]
+    },
     "SessionScreen": {
       "type": "object",
       "additionalProperties": false,
@@ -5814,6 +5865,20 @@
         "reach": {
           "$ref": "#/$defs/SessionScreenReach",
           "description": "How much of the screen the message lets the agent use."
+        },
+        "shown": {
+          "$ref": "#/$defs/SessionScreenShown",
+          "description": "What an agent had on the screen when the person asked. Absent when there was nothing."
+        },
+        "missed": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": "What the agent of this chat last wrote for the screen and did not show, such as a line that could not be read. Absent when all of it did."
         }
       },
       "required": ["app", "reach"]
@@ -8414,6 +8479,46 @@
       },
       "required": ["text", "status"]
     },
+    "SessionMessageAnswered": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A question an agent asked the person (ask_owner), as it stood when a message answered it.",
+      "properties": {
+        "askId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The question, the askId it waited under."
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "x-utf8MaxBytes": 160,
+          "description": "What was asked."
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "x-utf8MaxBytes": 40
+          },
+          "description": "The label of every option, in the order they were offered."
+        },
+        "picked": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3,
+          "description": "The place in options of the one the message names, counted from 0. Absent when the person answered in other words."
+        }
+      },
+      "required": ["askId", "question", "options"]
+    },
     "SessionViewPress": {
       "type": "object",
       "additionalProperties": false,
@@ -8475,6 +8580,10 @@
           "maxLength": 400,
           "x-utf8MaxBytes": 1600,
           "description": "The text of the message that pressing it sends."
+        },
+        "sends": {
+          "type": "boolean",
+          "description": "Whether the window sends the message to its address first, with messages.send."
         }
       },
       "required": ["id", "label", "answer"]
@@ -8490,6 +8599,13 @@
           "maxLength": 120,
           "x-utf8MaxBytes": 480,
           "description": "Who it is for."
+        },
+        "address": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "The number or address it goes to, when the agent knows it."
         },
         "subject": {
           "type": "string",
@@ -8577,8 +8693,18 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["message", "timer", "key", "page", "checks", "figure", "weather", "flight"],
-          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure; weather carries weather; flight carries flight."
+          "enum": [
+            "message",
+            "timer",
+            "key",
+            "page",
+            "checks",
+            "figure",
+            "weather",
+            "flight",
+            "tools"
+          ],
+          "description": "What the card is. message carries message; timer carries timer, and clock while the gateway keeps it; key carries key; page carries page; checks carries checks; figure carries figure; weather carries weather; flight carries flight; tools carries tools."
         },
         "message": {
           "$ref": "#/$defs/SessionMessageDraft",
@@ -8615,6 +8741,10 @@
         "flight": {
           "$ref": "#/$defs/SessionFlight",
           "description": "For kind flight."
+        },
+        "tools": {
+          "$ref": "#/$defs/SessionToolsAsk",
+          "description": "For kind tools."
         },
         "actions": {
           "type": "array",
@@ -10217,9 +10347,24 @@
         "canUndo": {
           "type": "boolean",
           "description": "The last thing that happened to that branch from here was that work was added."
+        },
+        "combining": {
+          "type": "boolean",
+          "description": "The session's agent is combining the work with what others changed on that branch. When it is done and nothing is left open, Nessa adds the work by itself."
+        },
+        "unsolved": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "description": "The first files the agent has not combined, though its turn is over. sessions.addWork asks it again. Paths from the top of the repository."
         }
       },
-      "required": ["into", "canAdd", "canUndo"]
+      "required": ["into", "canAdd", "canUndo", "combining", "unsolved"]
     },
     "SessionsGetWorkResult": {
       "type": "object",
@@ -10245,6 +10390,7 @@
         "worktree_unreadable",
         "worktree_on_other_branch",
         "conflict",
+        "combining",
         "open_edits",
         "branch_gone",
         "branch_in_use",
@@ -10252,7 +10398,7 @@
         "project_unfinished",
         "being_set_up"
       ],
-      "description": "What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added. being_set_up: Nessa is still getting the worktree ready."
+      "description": "What became of the work. Only done changed the branch it goes onto. conflict: other changes to the same lines are on it, and the session's agent could not be asked to combine them. combining: the same, and it was asked; sessions.getWork says how it goes. open_edits: files with open edits, or files Git does not know, are in the way in the project's folder. other_repository: the worktree holds another repository. worktree_unfinished and project_unfinished: Git has not finished something there, such as a merge. worktree_unreadable: not all of the worktree could be read. worktree_on_other_branch: the worktree is not on the session's own branch. branch_in_use: another folder than the project's is on the branch. branch_moving: others kept working on it, such as another session whose work was being added. being_set_up: Nessa is still getting the worktree ready."
     },
     "SessionsWorkResult": {
       "type": "object",
@@ -10278,7 +10424,7 @@
             "minLength": 1,
             "maxLength": 4096
           },
-          "description": "The first files that are in the way, for conflict and open_edits. Paths from the top of the repository."
+          "description": "The first files that are in the way, for conflict, combining and open_edits. Paths from the top of the repository."
         },
         "truncated": {
           "type": "boolean",
@@ -11685,6 +11831,264 @@
         }
       },
       "description": "The style each role's new sessions start with."
+    },
+    "ProjectTool": {
+      "type": "string",
+      "enum": ["services", "keys", "database", "api"],
+      "description": "A page Nessa can put beside a session."
+    },
+    "ToolWay": {
+      "type": "string",
+      "enum": ["helps", "always", "off"],
+      "description": "When a tool shows. helps: when Nessa finds something for it. always: also when there is nothing to show yet. off: never, and agents are not told about it."
+    },
+    "ToolWaySelection": {
+      "type": "string",
+      "enum": ["default", "helps", "always", "off"],
+      "description": "default: remove this level's choice, so the tool follows the level above. helps, always, off: keep that choice."
+    },
+    "ToolWayChoices": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "services": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The servers of a session, with their logs. Omitted follows the level above."
+        },
+        "keys": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The keys a session may use. Omitted follows the level above."
+        },
+        "database": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The tables of the project's databases. Omitted follows the level above."
+        },
+        "api": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The project's requests, to try. Omitted follows the level above."
+        }
+      },
+      "description": "One level's own choices, one per tool."
+    },
+    "ToolWaysInUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["services", "keys", "database", "api"],
+      "properties": {
+        "services": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The servers of a session, with their logs."
+        },
+        "keys": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The keys a session may use."
+        },
+        "database": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The tables of the project's databases."
+        },
+        "api": {
+          "$ref": "#/$defs/ToolWay",
+          "description": "The project's requests, to try."
+        }
+      },
+      "description": "The way each tool shows here."
+    },
+    "ToolSuggestionState": {
+      "type": "string",
+      "enum": ["open", "added", "not_now"],
+      "description": "open: the person can answer its card. added: they added the tools it lists. not_now: they wanted none."
+    },
+    "ToolSuggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["viewId", "state", "tools"],
+      "properties": {
+        "viewId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The card, by the view that shows it."
+        },
+        "state": {
+          "$ref": "#/$defs/ToolSuggestionState",
+          "description": "Where it stands."
+        },
+        "tools": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/ProjectTool"
+          },
+          "description": "The tools it suggests, or the ones the person added."
+        }
+      },
+      "description": "The one suggestion of tools an agent made for a project."
+    },
+    "ProjectToolsGetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "x-refuses-null": true,
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stored project identity; omitted reads the usual way, for every project."
+        }
+      },
+      "description": "Read how the tools beside a session show: the caller's usual choices and, for a project, its own."
+    },
+    "ProjectToolsSetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "tool", "way"],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier the settings audit keeps."
+        },
+        "projectId": {
+          "type": "string",
+          "x-refuses-null": true,
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stored project identity; omitted saves the usual way, for every project."
+        },
+        "tool": {
+          "$ref": "#/$defs/ProjectTool",
+          "description": "Which tool changes."
+        },
+        "way": {
+          "$ref": "#/$defs/ToolWaySelection",
+          "description": "The choice."
+        }
+      },
+      "description": "Save when one tool shows, for every project or for one. Recorded in the settings audit."
+    },
+    "ProjectToolsSetSuggestionsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "on"],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier the settings audit keeps."
+        },
+        "on": {
+          "type": "boolean",
+          "description": "Whether agents may suggest tools, once for each project."
+        }
+      },
+      "description": "Let agents suggest tools to the caller, or not. Recorded in the settings audit."
+    },
+    "ProjectToolsAnswerSuggestionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "projectId", "viewId", "tools"],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier the settings audit keeps."
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The project the suggestion is for."
+        },
+        "viewId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The card, by the view that shows it."
+        },
+        "tools": {
+          "type": "array",
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/ProjectTool"
+          },
+          "description": "The suggested tools to always show in this project; none means not now."
+        }
+      },
+      "description": "Answer the suggestion of tools that is open in a project. view_changed: it is not open any more. The agent gets no turn. Recorded in the settings audit."
+    },
+    "ProjectTools": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["usual", "effective", "suggestions"],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The stored project read or saved; omitted for the usual way."
+        },
+        "usual": {
+          "$ref": "#/$defs/ToolWayChoices",
+          "description": "The caller's choices for every project."
+        },
+        "project": {
+          "$ref": "#/$defs/ToolWayChoices",
+          "description": "The project's own choices; omitted for the usual way."
+        },
+        "effective": {
+          "$ref": "#/$defs/ToolWaysInUse",
+          "description": "The way each tool shows here."
+        },
+        "suggestions": {
+          "type": "boolean",
+          "description": "Whether agents may suggest tools to the caller."
+        },
+        "suggestion": {
+          "$ref": "#/$defs/ToolSuggestion",
+          "description": "What an agent suggested for this project; omitted when none did."
+        }
+      },
+      "description": "How the tools beside a session show, as one read."
+    },
+    "SessionToolsAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["names", "why"],
+      "properties": {
+        "names": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/ProjectTool"
+          },
+          "description": "The suggested tools."
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "x-utf8MaxBytes": 480,
+          "description": "Why the agent suggests them."
+        }
+      },
+      "description": "Tools an agent suggests for the project."
     },
     "WorkStep": {
       "type": "string",

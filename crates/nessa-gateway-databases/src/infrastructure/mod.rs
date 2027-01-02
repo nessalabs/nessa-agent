@@ -8,6 +8,7 @@ use nessa_databases_talk::{
 };
 use nessa_gateway_readers::infrastructure::{Limits, ProgramReader};
 
+use crate::copying::Copying;
 use crate::reading::Reading;
 
 pub use files::RecordFiles;
@@ -18,6 +19,13 @@ pub const LIMITS: Limits = Limits {
     answer_bytes: MAX_ANSWER_BYTES,
     most: MOST_FOR_THE_PROGRAM,
 };
+
+pub fn copying_by_this_program() -> Option<Copying> {
+    let reader = ProgramReader::of_this_program(PROGRAM_WORD, LIMITS)
+        .inspect_err(|why| tracing::error!(%why, "databases can't be copied this run"))
+        .ok()?;
+    Some(Copying::new(Arc::new(reader)))
+}
 
 pub fn by_this_program(record: PathBuf, clock: Arc<dyn Clock>) -> Option<Arc<Reading>> {
     let reader = ProgramReader::of_this_program(PROGRAM_WORD, LIMITS)

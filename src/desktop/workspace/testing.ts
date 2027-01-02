@@ -31,12 +31,13 @@ import { panesOf, type Pane, type PaneLayout } from "../split-panes/model/pane-l
 import { paneItemOf } from "./model/pane-item"
 import { loadWorkspace } from "./adapters/store/commands"
 import { fixtureCatalog } from "./adapters/in-memory/fixture-catalog"
+import sampleFailingChecks from "./adapters/in-memory/sample-failing-checks.investigation.json?raw"
 import sampleIssuesDashboard from "./adapters/in-memory/sample-issues.dashboard.json?raw"
 import { workspaceActions } from "./adapters/store/slice"
 import { initialWorkspace, type WorkspaceState } from "./application/workspace-state"
 import { LOCAL_GATEWAY_ID } from "./model/gateway-id"
 
-export { sampleIssuesDashboard }
+export { sampleFailingChecks, sampleIssuesDashboard }
 
 export function artifactIn(sessionId: string, artifactId: string): ArtifactKey {
   return { gatewayId: parseQualifiedId(sessionId).gatewayId, artifactId, sessionId }

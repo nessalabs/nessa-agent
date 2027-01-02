@@ -3,6 +3,7 @@ import type { ShownPlace } from "../../workspace/model/app-view"
 import {
   pickAskOf,
   type AppPick,
+  type PickedAccess,
   type PickedAccount,
   type PickedFolder,
   type PickedModel,
@@ -46,7 +47,7 @@ export interface BridgePick {
 export type PickAnswer =
   | {
       readonly kind: "picked"
-      readonly picked: PickedFolder | PickedModel | PickedAccount | null
+      readonly picked: PickedFolder | PickedModel | PickedAccount | PickedAccess | null
     }
   | { readonly kind: "refused"; readonly code: "unavailable" }
 
@@ -92,6 +93,7 @@ export type BridgeRefusal =
   | "follow_limit_reached"
   | "app_unavailable"
   | "app_session_closed"
+  | "not_allowed"
   | "invalid_request"
   | "too_many_requests"
   | "app_tab_needs_press"
@@ -116,6 +118,7 @@ export type BridgeEvent =
   | {
       readonly type: "sessionRefused"
       readonly ended: boolean
+      readonly allowsNothing?: boolean
       readonly yields?: boolean
       readonly unseen?: boolean
     }
@@ -477,14 +480,19 @@ export function bridgeStep(
       if (event.type === "sessionClosed" && state.session !== "open") {
         return [state, []]
       }
-      const code: BridgeRefusal = event.ended ? "app_unavailable" : "app_session_closed"
+      const allowsNothing = event.type === "sessionRefused" && event.allowsNothing
+      const code: BridgeRefusal = event.ended
+        ? "app_unavailable"
+        : allowsNothing
+          ? "not_allowed"
+          : "app_session_closed"
       const shown = (call: FrameCall) => call.document === state.document
       const [open, ends] = endedAgain(state, askedNames(state))
       const follows = state.follows.open
         .map(({ name }) => name)
         .filter((name) => isWaiting(state, name))
         .reduce(without, open)
-      const gone = event.ended || event.yields || event.unseen
+      const gone = event.ended || event.yields || event.unseen || allowsNothing
       const waiting = gone ? [] : asksAgain(state)
       const lost = state.sent
         .filter(shown)

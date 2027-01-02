@@ -89,6 +89,11 @@ impl NotRead {
                 Refusal::SignIn => "sign_in",
                 Refusal::NotUnderstood => "not_understood",
                 Refusal::Interrupted => "interrupted",
+                Refusal::InUse => "in_use",
+                Refusal::TooLarge => "too_large",
+                Refusal::NoRoom => "no_room",
+                Refusal::NotAllowed => "not_allowed",
+                Refusal::NoProgram => "no_program",
             },
         }
     }

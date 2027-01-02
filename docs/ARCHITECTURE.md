@@ -115,7 +115,7 @@ the computer (`src-tauri/src/speech/`, with the engine in `vendor/tinyasr`), and
 together ([dictation](state/services/desktop/chat/dictate-into-the-composer.md)).
 Files, a voice call and the chat's access live in the + menu
 (`ui/composer-more.tsx`). Choosing Full access raises a red shade under the
-composer once (`ui/full-access-shade.ts`), and a thin red line stays while it is on.
+composer once (`ui/full-access-shade.ts`), which then fades away.
 The menus are solid and hold
 no state beyond the page yet. The composer has no rim and does not change when
 focused, and its text area grows with what is typed up to 40% of the window. A draft that outgrows the card dissolves it into
@@ -600,9 +600,10 @@ before the copy starts. Desktop quit against that ready gateway sends the
 agent stop without waiting for the copy. While the copy runs, a join onto
 that attempt takes the writer gate back for its journal append. The attempt still waits for the copy and records its
 real result and observation before the outcome. A failure after that ready
-publish carries a strictly newer startup revision. This process keeps the bundle path while
-the installed definition still names it.
-The next launch of the app points the service at that directory.
+publish carries a strictly newer startup revision. A later registration, in this
+process or another, keeps the bundle path while the service answers as this
+fingerprint and its definition names the bundle. The service moves to the
+published directory when it is next registered while it is not serving.
 Replacing or moving the app while that first job is running from the bundle does
 not retarget it; a copy that observes the change publishes nothing. Exclusive atomic
 publication prevents replacing an existing version, and no search path derives
@@ -795,6 +796,7 @@ are written here.
 | Leftover transcript tiles on a layout compositor | `flush_compositor` in `platform/` plus `useFlushOnTurn` in `src/panel/adapters/` |
 | The conversation surface (tabs, drafts, empty transcript) | `src/conversation/application/usecases/` (commands), `adapters/gateway/` (local session), `adapters/store/` (projection) |
 | Switching a conversation's agent or forking its history | Gateway `conversation/application/service/moving/handoffs.rs`, the `application/agent_switches.rs` contract and `infrastructure/store/agent_switches.rs` journal; SDK `application/agent_execution/sessions/handoffs.rs` owns committed handoff history. See [conversation handoffs](design/conversation-handoffs.md) and [usage-limit continuation](design/usage-limit-continuation.md) for selection invalidation ordering. |
+| How a chat behaves in both the window and the panel, such as changing its model | `src/chat-core/` ([rules](../design/features/agents/chat-core.md)); each app keeps its own state and screens |
 | Shared clock publication for aging labels | `src/clock/`; conversation and workspace own their label consumers |
 | The transcript chrome | `src/conversation/ui/` |
 | The panel chrome or composer | `src/panel/ui/app.tsx` |

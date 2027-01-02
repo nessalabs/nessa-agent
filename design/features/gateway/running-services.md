@@ -213,17 +213,12 @@ list when a person or its agent removes it, or with its chat. The model is on th
 
 Later steps, each with a page of its own:
 
-- `found` Servers that something else started. A separate program looks once, prints what
-  it found and ends. Shepherd runs it with 2 seconds and a limit on what it may print.
-  When it is late, crashes or prints nonsense it is killed, the list says that it could
-  not look, and the services above are not affected. It runs only while the list is on
-  screen, one at a time. Stopping what it found needs its own rules: the first draft's
-  review showed that an agent, an editor or the gateway itself can be among them.
+- `found` Servers that something else started. Planned in [a page of its own](found-servers.md).
 - `person` A person starts one, for a project instead of a chat, with a key by its name.
 - `names` A steady address for each project and worktree instead of a port number.
 - `containers` The project's containers in the same list.
-- `tools` Which tools a project has: suggested once, always, off, or an app of the
-  person's own, and where they stand.
+- `tools` An app of the person's own instead of a tool, and where the tools stand. Which
+  tools a project has is [choosing which tools show](project-tools.md).
 - `keys` The names a project needs that have no value. [Named secrets](named-secrets.md)
   already keep the keys, and an agent uses one without seeing it.
 - Database, then API.

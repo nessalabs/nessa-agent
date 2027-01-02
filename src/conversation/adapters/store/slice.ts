@@ -10,7 +10,6 @@ import {
   executionTargets,
   executionTargetConversation,
   permissionTargetConversation,
-  permissionTargets,
   questionTargetConversation,
   captureQuestionChoices,
   type PreparedSubmission,
@@ -32,10 +31,12 @@ import {
   type Conversation,
   type ConversationSelection,
   type AttachmentResource,
+  type HeldAccess,
   type MessageContent,
   type ReadFailure,
   type Turn,
   type UploadFailure,
+  type UserTurn,
   type ViewPress,
 } from "../../model"
 import {
@@ -59,6 +60,7 @@ import { emptyLocalTabs } from "../../application/local-tabs"
 import {
   beginSend,
   reattemptSend,
+  sendWaitingTurn,
   declineReason,
   draftMessage,
   failSend,
@@ -73,15 +75,37 @@ import {
   takeAside,
 } from "../../application/usecases/send-aside"
 import { commentOnQuote, removeQuote } from "../../application/usecases/draft-quotes"
+import {
+  makeModelChange,
+  MODEL_UNCONFIRMED,
+  modelRefusalText,
+  planModelChange,
+  sameSelection,
+  type ModelAnswer,
+  type ModelSelection,
+} from "../../../chat-core"
+import { agentChoice } from "../../../onboarding/model/onboarding"
+import {
+  runsOn,
+  waitingTogether,
+  type ModelAsked,
+  type TurnModel,
+} from "../../model/model-pick"
+import { settleModel, takeBackWaiting } from "../../application/usecases/pick-model"
+import { modelForSend, waitingMessageDue } from "../../application/queries/model-pick"
 import { readyToSendAside } from "../../application/queries/ready-aside"
+import { heldAccessDue, takesAccessPick } from "../../application/queries/access-pick"
+import { keepsWorking } from "../../application/queries/keeps-working"
+import { refusedPick } from "../../model/held-access"
 import { addWordsToDraft } from "../../application/usecases/set-draft"
-import { sendEffect } from "../../model/send-effect"
+import type { AskedDecision } from "../../model/message-answer"
 import { applyView } from "../../application/usecases/apply-view"
 import { controlFailureMessage } from "../../application/usecases/control-failure"
 import { boundSentPreviews } from "../../application/usecases/release-uploads"
 import {
   AttachmentStagingError,
   ControlFailedError,
+  ModelChangeFailedError,
   isNotAdmitted,
   SubmissionRefusedError,
   type ConversationEffects,
@@ -118,10 +142,11 @@ export type SendDraftArg = {
   retryTurnId?: string
   steering?: boolean
   besideDraft?: boolean
-  leavesAsks?: boolean
+  neverWaits?: boolean
   executionId?: string
   refused?: () => void
   answersAsk?: string
+  asked?: AskedDecision
   press?: ViewPress
   screen?: SessionScreen
   connected?: boolean
@@ -154,18 +179,6 @@ async function giveQuestionAnswer(
     return true
   } catch (error) {
     if (error instanceof ControlFailedError && error.outcome === "settled") return false
-    throw error
-  }
-}
-
-async function turnedDown(
-  effects: ConversationEffects,
-  answer: PermissionAnswer,
-): Promise<void> {
-  try {
-    await givePermissionAnswer(effects, answer)
-  } catch (error) {
-    if (error instanceof ControlFailedError && error.outcome === "applied") return
     throw error
   }
 }
@@ -227,6 +240,270 @@ async function stopAfterAdmission(
   }
 }
 
+const diagnosed = (error: unknown): SubmissionDiagnostic => ({
+  message: detail(error),
+  code: error instanceof SubmissionRefusedError ? error.code : undefined,
+  agent: error instanceof SubmissionRefusedError ? error.agent : undefined,
+})
+
+async function admit(
+  operation: PreparedOperation,
+  id: string,
+  { dispatch, extra }: Pick<GetThunkAPI<ThunkConfig>, "dispatch" | "extra">,
+) {
+  const { prepared } = operation
+  const executionId = prepared.turnId
+  const receipt = await extra.conversation.submit(prepared)
+  if (receipt.sessionId !== prepared.sessionId || receipt.turnId !== executionId)
+    throw new Error("Gateway returned a different submission identity.")
+  dispatch(submissionAccepted({ id, executionId }))
+  await stopAfterAdmission(operation, id, { dispatch, extra })
+  operation.inflight = false
+  extra.preparedOperations.delete(id, executionId)
+  await dispatch(refollowConversation(id))
+}
+
+const expecting = (model: TurnModel | undefined) =>
+  model === undefined
+    ? {}
+    : {
+        ifSelection: {
+          agent: model.selection.agent,
+          model: model.selection.modelId,
+        },
+      }
+
+function prepareTurn(turn: UserTurn, sessionId: string, screen?: SessionScreen) {
+  const { turnId, actionId } = turn
+  if (!turnId || !actionId) return undefined
+  return prepareSubmission({
+    sessionId,
+    turnId,
+    requestId: actionId,
+    mode: turn.mode ?? "queued",
+    text: contentMessage(turn.content),
+    attachments: storedImages(turn.content),
+    files: messageFiles(turn.content),
+    ...(turn.answersAsk === undefined ? {} : { ifAskId: turn.answersAsk }),
+    ...(turn.press === undefined ? {} : { press: turn.press }),
+    ...(screen === undefined ? {} : { screen }),
+    ...expecting(turn.model),
+  })
+}
+
+type ModelStop = {
+  readonly message: string
+  readonly failure?: CommandFailure
+  readonly diagnostic: SubmissionDiagnostic
+}
+
+function explainModel(error: unknown, agent: string): ModelAnswer<ModelStop> {
+  const failed = error instanceof ModelChangeFailedError ? error : undefined
+  const uncertain = failed?.uncertain ?? true
+  return {
+    code: failed?.code,
+    uncertain,
+    failure: {
+      message: uncertain
+        ? MODEL_UNCONFIRMED
+        : failed?.reason === "not-connected"
+          ? "Not connected to the gateway. Your message was not sent."
+          : modelRefusalText(failed?.code, agentChoice(agent)?.name ?? agent),
+      failure: failed?.reason,
+      diagnostic: { message: detail(error), code: failed?.code, agent },
+    },
+  }
+}
+
+class ModelStopped extends Error {
+  constructor(readonly stop: ModelStop) {
+    super(stop.message)
+    this.name = "ModelStopped"
+  }
+}
+
+const stoppedBecause = (failure: CommandFailure | undefined, message: string) => ({
+  message: (failure && submissionRefusalMessage(failure)) ?? message,
+  failure,
+  diagnostic: { message },
+})
+
+async function changeModelFirst(
+  id: string,
+  turn: UserTurn & { model: TurnModel },
+  {
+    dispatch,
+    getState,
+    extra,
+  }: Pick<GetThunkAPI<ThunkConfig>, "dispatch" | "getState" | "extra">,
+): Promise<"ready" | "waits" | "gone" | ModelStop> {
+  const chat = () => getState().conversation.conversations.find((item) => item.id === id)
+  const before = chat()
+  const serverId = before?.serverConversationId
+  const held = () => {
+    const now = chat()
+    return (
+      now !== undefined &&
+      now.serverConversationId === serverId &&
+      waitingTogether(now)[0]?.turnId === turn.turnId
+    )
+  }
+  if (!before || !serverId || !held()) return "gone"
+  const { selection, isPick } = turn.model
+  const plan = planModelChange(
+    {
+      wanted: selection,
+      intent: isPick ? "pick" : undefined,
+      attempt: undefined,
+      current: before.remote && runsOn(before),
+      unread: before.readError !== undefined,
+      unknown:
+        before.modelAsked?.state === "unknown" ? before.modelAsked.request : undefined,
+      changing: false,
+    },
+    () => crypto.randomUUID(),
+  )
+  if (plan.step === "stop")
+    return plan.why === "selection-changed"
+      ? stoppedBecause("selection-changed", "The model changed in another window.")
+      : stoppedBecause(
+          undefined,
+          "This conversation could not be refreshed, so your message was not sent.",
+        )
+  if (plan.step === "send") {
+    if (plan.settlesPick) {
+      dispatch(modelSettled({ id, selection, approvalMode: before.remote?.approvalMode }))
+      dispatch(modelAsked({ id }))
+    }
+    return "ready"
+  }
+  const request = { selection, attempt: plan.attempt }
+  dispatch(modelAsked({ id, asked: { request, state: "asking" } }))
+  const result = await makeModelChange<ModelStop>(request, {
+    held,
+    ask: () => extra.conversation.changeModel(serverId, request),
+    confirmed: ({ approvalMode }) =>
+      void dispatch(modelSettled({ id, selection, approvalMode })),
+    readAgain: async () => {
+      await dispatch(refollowConversation(id))
+      const unread = chat()?.readError
+      if (unread) throw new ModelChangeFailedError(false, undefined, undefined, unread)
+    },
+    explain: (error) => explainModel(error, selection.agent),
+  })
+  switch (result.state) {
+    case "confirmed":
+      dispatch(modelAsked({ id }))
+      return "ready"
+    case "let-go":
+      dispatch(modelAsked({ id }))
+      return "gone"
+    case "waiting":
+      dispatch(modelAsked({ id, busyAt: before.revision }))
+      await dispatch(refollowConversation(id))
+      return "waits"
+    case "refresh-required":
+      dispatch(modelAsked({ id }))
+      return stoppedBecause(
+        undefined,
+        "The model changed, but this conversation could not be refreshed. Your message was not sent.",
+      )
+    case "unknown":
+      dispatch(modelAsked({ id, asked: { request, state: "unknown" } }))
+      return result.failure
+    case "refused":
+      dispatch(modelRefused({ id, selection }))
+      return result.failure
+  }
+}
+
+export const sendWaiting = createAsyncThunk<
+  void,
+  Pick<SendDraftArg, "refused" | "screen" | "neverWaits"> & { id: string },
+  ThunkConfig
+>("conversation/sendWaiting", async ({ id, refused, screen, neverWaits }, api) => {
+  const { dispatch, getState, extra } = api
+  const conv = getState().conversation.conversations.find((item) => item.id === id)
+  const serverId = conv?.serverConversationId
+  if (!conv || !serverId || !waitingMessageDue(conv)) return
+  const together = () =>
+    getState().conversation.conversations.flatMap((item) =>
+      item.id === id ? waitingTogether(item) : [],
+    )
+  const turn = together()[0]
+  const model = turn?.model
+  if (!turn?.turnId || !model) return
+  const control = extra.controlTurns.take(id)
+  if (!control) return
+  const executionId = turn.turnId
+  let operation: PreparedOperation | undefined
+  let isOnModel = false
+  let isBusy = false
+  let admissionAttempted = false
+  const fail = (turns: readonly UserTurn[], stop: ModelStop, outcome: SendOutcome) => {
+    for (const { turnId } of turns)
+      if (turnId)
+        dispatch(submissionFailed({ id, executionId: turnId, outcome, ...stop }))
+  }
+  try {
+    dispatch(controlStarted(id))
+    const isMade = conv.serverReady === true
+    const { agent, modelId } = model.selection
+    const created = await extra.conversation.create(
+      serverId,
+      isMade ? conv.selection : { agent, model: modelId, approvalMode: "ask" },
+    )
+    if (created.sessionId !== serverId)
+      throw new Error("Gateway returned a different conversation identity.")
+    dispatch(conversationReady(id))
+    if (isMade) {
+      const change = await changeModelFirst(id, { ...turn, model }, api)
+      if (change === "gone" || (change === "waits" && !neverWaits)) return
+      isBusy = change === "waits"
+      if (change !== "ready")
+        throw new ModelStopped(
+          change === "waits"
+            ? stoppedBecause("turn-running", "The agent was still working.")
+            : change,
+        )
+    } else {
+      if (together()[0]?.turnId !== executionId) return
+      dispatch(modelSettled({ id, selection: model.selection }))
+    }
+    isOnModel = true
+    const prepared = prepareTurn(turn, serverId, screen)
+    if (!prepared) return
+    operation = { prepared, stopRequested: false, inflight: true }
+    extra.preparedOperations.set(id, executionId, operation)
+    dispatch(waitingSent({ id, executionId }))
+    admissionAttempted = true
+    await admit(operation, id, api)
+  } catch (error) {
+    const outcome = sendOutcome(error, admissionAttempted)
+    if (operation) operation.inflight = false
+    if (outcome.kind !== "uncertain") {
+      extra.preparedOperations.delete(id, executionId)
+      refused?.()
+    }
+    fail(
+      isOnModel || isBusy ? [turn] : together(),
+      error instanceof ModelStopped
+        ? error.stop
+        : {
+            message: refusalDetail(error),
+            failure: commandFailure(error),
+            diagnostic: diagnosed(error),
+          },
+      outcome,
+    )
+    throw error
+  } finally {
+    const now = getState().conversation.conversations.find((item) => item.id === id)
+    if (now && now.readRequest === undefined) await dispatch(refollowConversation(id))
+    if (control.end()) dispatch(controlFinished(id))
+  }
+})
+
 export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
   "conversation/sendDraft",
   async (input, { dispatch, getState, extra, rejectWithValue }) => {
@@ -245,36 +522,43 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     const images = storedImages(content)
     const files = messageFiles(content)
     const serverId = conv.serverConversationId ?? crypto.randomUUID()
-    const effect = sendEffect(conv.remote, input)
-    const targets = permissionTargets({
-      sessionId: serverId,
-      permissions: effect.turnDown.map(({ ask }) => ({ ...ask })),
-    })
-    const turnDown = effect.turnDown.flatMap(({ optionId }, index) => {
-      const target = targets[index]
-      return target ? [{ target, optionId }] : []
-    })
+    const isSteering = input.steering === true && input.press === undefined
     const executionId = input.executionId ?? crypto.randomUUID()
     const actionId = crypto.randomUUID()
+    const model = modelForSend(conv, input)
     let prepared: PreparedSubmission
     try {
       prepared = prepareSubmission({
         sessionId: serverId,
         turnId: executionId,
         requestId: actionId,
-        mode: effect.steering ? "steering" : "queued",
+        mode: isSteering && !model ? "steering" : "queued",
         text,
         attachments: images,
         files,
         ...(input.answersAsk === undefined ? {} : { ifAskId: input.answersAsk }),
         ...(input.press === undefined ? {} : { press: input.press }),
-        ...(input.screen === undefined || effect.steering
-          ? {}
-          : { screen: input.screen }),
+        ...(input.screen === undefined || isSteering ? {} : { screen: input.screen }),
+        ...expecting(model),
       })
     } catch (error) {
       dispatch(showError({ id, message: detail(error) }))
       return rejectWithValue({ kind: "invalid-submission" })
+    }
+    const started = submissionStarted({
+      content,
+      conversationId: id,
+      prepared,
+      model,
+      retryTurnId: input.retryTurnId,
+      besideDraft: input.besideDraft,
+      asked: input.asked,
+    })
+    if (model) {
+      dispatch(started)
+      const { refused, screen, neverWaits } = input
+      await dispatch(sendWaiting({ id, refused, screen, neverWaits })).unwrap()
+      return
     }
     const operation: PreparedOperation = {
       prepared,
@@ -283,20 +567,12 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     }
     const operations = extra.preparedOperations
     operations.set(id, executionId, operation)
-    dispatch(
-      submissionStarted({
-        content,
-        conversationId: id,
-        prepared,
-        retryTurnId: input.retryTurnId,
-        besideDraft: input.besideDraft,
-      }),
-    )
+    dispatch(started)
     let admissionAttempted = false
     let turn: ControlTurn | undefined
     try {
       extra.controlTurns.stop(id)
-      if (turnDown.length > 0 || extra.controlTurns.busy(id)) {
+      if (extra.controlTurns.busy(id)) {
         turn = await extra.controlTurns.takeNext(id)
         dispatch(controlStarted(id))
       }
@@ -304,16 +580,8 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
       if (created.sessionId !== serverId)
         throw new Error("Gateway returned a different conversation identity.")
       dispatch(conversationReady(id))
-      for (const answer of turnDown) await turnedDown(extra.conversation, answer)
       admissionAttempted = true
-      const receipt = await extra.conversation.submit(prepared)
-      if (receipt.sessionId !== prepared.sessionId || receipt.turnId !== executionId)
-        throw new Error("Gateway returned a different submission identity.")
-      dispatch(submissionAccepted({ id, executionId }))
-      await stopAfterAdmission(operation, id, { dispatch, extra })
-      operation.inflight = false
-      operations.delete(id, executionId)
-      await dispatch(refollowConversation(id))
+      await admit(operation, id, { dispatch, extra })
     } catch (error) {
       operation.inflight = false
       const outcome = sendOutcome(error, admissionAttempted)
@@ -331,14 +599,9 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
               : refusalDetail(error),
           outcome,
           failure: commandFailure(error),
-          diagnostic: {
-            message: detail(error),
-            code: error instanceof SubmissionRefusedError ? error.code : undefined,
-            agent: error instanceof SubmissionRefusedError ? error.agent : undefined,
-          },
+          diagnostic: diagnosed(error),
         }),
       )
-      if (turnDown.length > 0) await dispatch(refollowConversation(id))
       if (commandFailure(error) === "question-changed")
         return rejectWithValue({ kind: "question-changed" })
       throw error
@@ -372,17 +635,8 @@ export const takeBackWork = createAsyncThunk<void, HeldWork, ThunkConfig>(
         if (turn.from !== "user" || turn.receipt !== "unknown") continue
         if (!sessionId || !turn.turnId || !turn.actionId) continue
         if (extra.preparedOperations.get(chat.id, turn.turnId)) continue
-        const prepared = prepareSubmission({
-          sessionId,
-          turnId: turn.turnId,
-          requestId: turn.actionId,
-          mode: turn.mode ?? "queued",
-          text: contentMessage(turn.content),
-          attachments: storedImages(turn.content),
-          files: messageFiles(turn.content),
-          ...(turn.answersAsk === undefined ? {} : { ifAskId: turn.answersAsk }),
-          ...(turn.press === undefined ? {} : { press: turn.press }),
-        })
+        const prepared = prepareTurn(turn, sessionId)
+        if (!prepared) continue
         extra.preparedOperations.set(chat.id, turn.turnId, {
           prepared,
           stopRequested: stopped.has(turn.turnId),
@@ -422,6 +676,7 @@ export const sayBesideDraft =
     content: MessageContent
     connected: boolean
     steering?: boolean
+    asked?: AskedDecision
   }) =>
   (
     dispatch: ThunkDispatch<ThunkConfig["state"], ThunkConfig["extra"], UnknownAction>,
@@ -462,6 +717,7 @@ export const retryFailedTurn = createAsyncThunk<
       content: conv.draft,
       retryTurnId: turnId,
       answersAsk: refused?.from === "user" ? refused.answersAsk : undefined,
+      asked: refused?.from === "user" ? refused.sentWhileAsked : undefined,
     }),
   )
 })
@@ -724,7 +980,7 @@ export const unfollowConversation = createAsyncThunk<void, string, ThunkConfig>(
 )
 
 export type Control =
-  | { kind: "setApprovalMode"; mode: ApprovalMode }
+  | { kind: "setApprovalMode"; mode: ApprovalMode; by?: "pick" | "held" }
   | { kind: "close" }
   | { kind: "reorder"; executionIds: string[] }
   | { kind: "remove"; target: ExecutionTarget }
@@ -821,8 +1077,14 @@ export const controlConversation = createAsyncThunk<
     const turn = extra.controlTurns.take(id)
     if (!turn) return
     if (retryOperation) retryOperation.inflight = true
+    const workedWhenAsked = keepsWorking(current)
+    const ranAt = current.remote?.approvalMode
     try {
-      dispatch(controlStarted(id))
+      dispatch(
+        control.kind === "setApprovalMode" && control.by === "held"
+          ? heldAccessStarted(id)
+          : controlStarted(id),
+      )
       if (control.kind === "close")
         dispatch(cancellationChanged({ id, status: "cancelling" }))
       const created = await extra.conversation.create(serverId, current.selection)
@@ -832,6 +1094,7 @@ export const controlConversation = createAsyncThunk<
       switch (control.kind) {
         case "setApprovalMode":
           await extra.conversation.setApprovalMode(serverId, control.mode)
+          dispatch(accessHeld({ id }))
           break
         case "close":
           await extra.conversation.close(serverId)
@@ -897,6 +1160,17 @@ export const controlConversation = createAsyncThunk<
         dispatch(uploadsReleased(id))
       }
       await dispatch(refollowConversation(id))
+      if (control.kind === "setApprovalMode" && control.by && ranAt) {
+        const now = getState().conversation.conversations.find((item) => item.id === id)
+        const pick = { mode: control.mode, from: ranAt }
+        const refused = refusedPick(pick, {
+          failure: commandFailure(error),
+          atWork: workedWhenAsked || (now !== undefined && keepsWorking(now)),
+          runsAt: now?.remote?.approvalMode ?? ranAt,
+        })
+        dispatch(accessHeld({ id, held: refused === "held" ? pick : undefined }))
+        if (refused !== "said") return
+      }
       dispatch(
         control.kind === "retry" && commandFailure(error) === "question-changed"
           ? submissionFailed({
@@ -922,6 +1196,34 @@ export const controlConversation = createAsyncThunk<
     }
   },
 )
+export const pickAccess = createAsyncThunk<
+  void,
+  { id: string; mode: ApprovalMode },
+  ThunkConfig
+>("conversation/pickAccess", async ({ id, mode }, { dispatch, getState }) => {
+  const current = getState().conversation.conversations.find((item) => item.id === id)
+  if (!current || !takesAccessPick(current)) return
+  if (current.remote?.approvalMode === mode) {
+    dispatch(accessHeld({ id }))
+    return
+  }
+  await dispatch(
+    controlConversation({ id, control: { kind: "setApprovalMode", mode, by: "pick" } }),
+  )
+})
+
+export const applyHeldAccess = createAsyncThunk<void, string, ThunkConfig>(
+  "conversation/applyHeldAccess",
+  async (id, { dispatch, getState }) => {
+    const current = getState().conversation.conversations.find((item) => item.id === id)
+    if (!current?.accessHeld || !heldAccessDue(current)) return
+    const { mode } = current.accessHeld
+    await dispatch(
+      controlConversation({ id, control: { kind: "setApprovalMode", mode, by: "held" } }),
+    )
+  },
+)
+
 export const raiseAccess = createAsyncThunk<
   "taken" | "changing" | "refused",
   { id: string; mode: ApprovalMode },
@@ -1099,8 +1401,10 @@ const conversationSlice = createSlice({
         content: MessageContent
         conversationId: string
         prepared: PreparedSubmission
+        model?: TurnModel
         retryTurnId?: string
         besideDraft?: boolean
+        asked?: AskedDecision
       }>,
     ) {
       const { content, conversationId } = action.payload
@@ -1114,11 +1418,50 @@ const conversationSlice = createSlice({
           actionId: prepared.requestId,
           mode: prepared.mode,
           answersAsk: prepared.ifAskId,
+          asked: action.payload.asked,
           press: prepared.press,
+          model: action.payload.model,
           retryTurnId: action.payload.retryTurnId,
           besideDraft: action.payload.besideDraft,
         },
       )
+    },
+    waitingSent(state, { payload }: PayloadAction<{ id: string; executionId: string }>) {
+      return sendWaitingTurn(state, payload.id, payload.executionId)
+    },
+    waitingTakenBack(state, { payload }: PayloadAction<{ id: string; turnId: string }>) {
+      return takeBackWaiting(state, payload.id, payload.turnId)
+    },
+    modelAsked(
+      state,
+      { payload }: PayloadAction<{ id: string; asked?: ModelAsked; busyAt?: string }>,
+    ) {
+      const current = state.conversations.find((item) => item.id === payload.id)
+      if (!current) return
+      current.modelAsked = payload.asked
+      current.modelBusyAt = payload.busyAt
+    },
+    modelSettled(
+      state,
+      {
+        payload: { id, ...confirmed },
+      }: PayloadAction<{
+        id: string
+        selection: ModelSelection
+        approvalMode?: ApprovalMode
+      }>,
+    ) {
+      return settleModel(state, id, confirmed)
+    },
+    modelRefused(
+      state,
+      { payload }: PayloadAction<{ id: string; selection: ModelSelection }>,
+    ) {
+      const current = state.conversations.find((item) => item.id === payload.id)
+      if (!current) return
+      current.modelAsked = undefined
+      if (current.stagedModel && sameSelection(current.stagedModel, payload.selection))
+        current.stagedModel = undefined
     },
     submissionReattempted(
       state,
@@ -1229,6 +1572,16 @@ const conversationSlice = createSlice({
         current.errorTurn = undefined
       }
     },
+    heldAccessStarted(state, action: PayloadAction<string>) {
+      const current = state.conversations.find((item) => item.id === action.payload)
+      if (!current) return
+      current.controlPending = true
+      current.readRequest = undefined
+    },
+    accessHeld(state, action: PayloadAction<{ id: string; held?: HeldAccess }>) {
+      const current = state.conversations.find((item) => item.id === action.payload.id)
+      if (current) current.accessHeld = action.payload.held
+    },
     controlFinished(state, action: PayloadAction<string>) {
       const current = state.conversations.find((item) => item.id === action.payload)
       if (current) current.controlPending = false
@@ -1268,6 +1621,11 @@ export const {
   submissionStarted,
   submissionAccepted,
   submissionReattempted,
+  waitingSent,
+  waitingTakenBack,
+  modelAsked,
+  modelSettled,
+  modelRefused,
   submissionFailed,
   failedTurnDiscarded,
   failedTurnRestored,
@@ -1278,6 +1636,8 @@ export const {
   viewReceived,
   controlStarted,
   controlFinished,
+  heldAccessStarted,
+  accessHeld,
 } = conversationSlice.actions
 export const conversationReducer: typeof conversationSlice.reducer = (state, action) => {
   const next = conversationSlice.reducer(state, action)

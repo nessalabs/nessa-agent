@@ -212,7 +212,8 @@ impl TimeLimit {
             | "changes.getGuide"
             | "pullGuides.get"
             | "changes.setGuide"
-            | "workflows.runScript" => Self::Always(Duration::from_millis(60000)),
+            | "workflows.runScript"
+            | "databases.setBack" => Self::Always(Duration::from_millis(60000)),
             "vault.create"
             | "vault.unlock"
             | "vault.setPassphrase"
@@ -262,8 +263,10 @@ impl TimeLimit {
             "simulators.cancelInstall" => Self::Always(Duration::from_millis(130000)),
             "messages.getAccess"
             | "messages.findPeople"
+            | "messages.getPerson"
             | "messages.listTalks"
             | "messages.list" => Self::Always(Duration::from_millis(30000)),
+            "messages.send" => Self::Always(Duration::from_millis(80000)),
             "sessions.create"
             | "sessions.send"
             | "sessions.steer"

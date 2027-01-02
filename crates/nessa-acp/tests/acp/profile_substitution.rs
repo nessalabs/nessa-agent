@@ -771,7 +771,7 @@ pub(crate) fn profile_setup() -> (tempfile::TempDir, AcpConfig, EffectiveCapabil
         shutdown_grace: Duration::from_millis(100),
         kill_timeout: Duration::from_secs(10),
         event_capacity: 16,
-        max_frame_bytes: 4096,
+        max_frame_bytes: 16 * 1024,
         max_incoming_frame_bytes: 4096,
         images: None,
         clock: Arc::new(nessa_agent_ports::clock::RuntimeClock::new()),

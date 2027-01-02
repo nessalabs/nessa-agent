@@ -16,9 +16,9 @@ pub mod builders;
 pub mod value_objects;
 pub use builders::SystemPromptBuilder;
 pub use value_objects::{
-    AppModelContext, ArtifactAsk, ArtifactId, ArtifactShown, CarriedHistory, CarriedTurn,
-    ImageReference, LinkedFile, McpAppSource, MessageSender, NoteAuthor, NoteContext, PersonWords,
-    ProjectRuleContext, PromptContribution, PromptContributionView, PromptSource, PromptSourceKind,
-    PromptText, SystemPrompt, TurnOffer, UploadedFileReference, UserMessage, ViewId, ViewPress,
-    ViewVersion,
+    AnsweredAsk, AppModelContext, ArtifactAsk, ArtifactId, ArtifactShown, CarriedHistory,
+    CarriedTurn, ImageReference, LinkedFile, McpAppSource, MessageSender, NoteAuthor, NoteContext,
+    PersonWords, ProjectRuleContext, PromptContribution, PromptContributionView, PromptSource,
+    PromptSourceKind, PromptText, SystemPrompt, TurnOffer, UploadedFileReference, UserMessage,
+    ViewId, ViewPress, ViewVersion,
 };

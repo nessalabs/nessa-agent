@@ -49,235 +49,76 @@ export type ComputerAsk = "localCode" | "notifications" | "tray"
 
 export type AskName = GatewayAsk | ComputerAsk
 
-export interface AskFacts {
-  readonly label: string
-  readonly group: string
-  readonly critical: boolean
-  readonly detail?: string
-  readonly startsOff?: boolean
+const GATEWAY_GROUPS: Readonly<Record<GatewayAsk, string>> = {
+  "sessions.read": "Its chats",
+  "sessions.change": "Its chats",
+  "issues.read": "Its project",
+  "issues.change": "Its project",
+  "artifacts.read": "Its project",
+  "artifacts.change": "Its project",
+  "records.read": "Its project",
+  "records.change": "Its project",
+  "sharing.read": "Its project",
+  "sharing.change": "Its project",
+  "window.change": "Nessa’s window",
+  everything: "Critical",
+  "projects.read": "Its project",
+  "projects.change": "Its project",
+  "projects.read.everywhere": "Critical",
+  "projects.change.everywhere": "Critical",
+  "agents.read": "Your agents",
+  "agents.change.everywhere": "Critical",
+  "sessions.read.everywhere": "Critical",
+  "sessions.change.everywhere": "Critical",
+  "issues.read.everywhere": "Critical",
+  "issues.change.everywhere": "Critical",
+  "window.read.everywhere": "Critical",
+  "window.change.everywhere": "Critical",
+  "artifacts.read.everywhere": "Critical",
+  "artifacts.change.everywhere": "Critical",
+  "machines.read.everywhere": "Critical",
+  "machines.change.everywhere": "Critical",
+  "terminals.read.everywhere": "Critical",
+  "terminals.change.everywhere": "Critical",
+  "sharing.read.everywhere": "Critical",
+  "sharing.change.everywhere": "Critical",
+  "voice.read.everywhere": "Critical",
+  "voice.change.everywhere": "Critical",
+  "usage.read.everywhere": "Critical",
+  "usage.change.everywhere": "Critical",
+  "compute.read.everywhere": "Critical",
+  "compute.change.everywhere": "Critical",
+  "simulators.read.everywhere": "Critical",
+  "simulators.change.everywhere": "Critical",
+  "messages.read.everywhere": "Critical",
+  "workflows.read.everywhere": "Critical",
+  "workflows.change.everywhere": "Critical",
 }
 
-const everywhere = (label: string, detail?: string): AskFacts => ({
-  label,
-  group: "Critical",
-  critical: true,
-  startsOff: true,
-  detail,
-})
-
-const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
-  "sessions.read": { label: "Read its own chats", group: "Its chats", critical: false },
-  "sessions.change": {
-    label: "Read, start and message its own chats",
-    group: "Its chats",
-    critical: false,
-  },
-  "issues.read": {
-    label: "Read its project’s issues",
-    group: "Its project",
-    critical: false,
-  },
-  "issues.change": {
-    label: "Read its project’s issues and open new ones",
-    group: "Its project",
-    critical: false,
-  },
-  "artifacts.read": {
-    label: "Read its project’s artifacts",
-    group: "Its project",
-    critical: false,
-  },
-  "artifacts.change": {
-    label: "Read, change and delete its artifacts",
-    group: "Its project",
-    critical: false,
-  },
-  "records.read": {
-    label: "Read the data it keeps",
-    group: "Its project",
-    critical: false,
-  },
-  "records.change": {
-    label: "Keep data for itself and its agents",
-    group: "Its project",
-    critical: false,
-  },
-  "sharing.read": {
-    label: "See who its project and chats are shared with",
-    group: "Its project",
-    critical: false,
-  },
-  "sharing.change": {
-    label: "Share its project and chats with people and groups",
-    group: "Its project",
-    critical: false,
-  },
-  "window.change": {
-    label: "Open chats and web pages in Nessa’s window",
-    group: "Nessa’s window",
-    critical: false,
-  },
-  everything: everywhere(
-    "Allow everything",
-    "It can use every permission, now and later, run any program on this computer, share your chats and projects with others, rent machines with your money, and start agents that act without asking you. Nessa’s passwords, keys, sign-in, other plugins and its own permissions stay closed",
-  ),
-  "projects.read": {
-    label: "See its project’s rules and what changed in its files",
-    group: "Its project",
-    critical: false,
-  },
-  "projects.change": {
-    label: "Change its project’s settings and read all its files",
-    group: "Its project",
-    critical: false,
-  },
-  "projects.read.everywhere": everywhere(
-    "See all your projects",
-    "It can see their folders, instructions and rules, and what changed in their files",
-  ),
-  "projects.change.everywhere": everywhere(
-    "Change all your projects",
-    "It can make a project in any folder on this computer, read every file in your projects, change their settings, and write instructions that agents follow as yours",
-  ),
-  "agents.read": {
-    label: "See your agents, their models and setup",
-    group: "Your agents",
-    critical: false,
-  },
-  "agents.change.everywhere": everywhere(
-    "Change your agents",
-    "It can turn agents on and off, have them run any program on this computer, let their own hooks approve actions without asking you, and restart the gateway, stopping all turns",
-  ),
-  "sessions.read.everywhere": everywhere("Read all your chats"),
-  "sessions.change.everywhere": everywhere(
-    "Use all your chats",
-    "It can read, start, message and stop any chat, even one whose agent has full access to this computer",
-  ),
-  "issues.read.everywhere": everywhere("Read issues in all your projects"),
-  "issues.change.everywhere": everywhere(
-    "Read issues in all your projects and open new ones",
-  ),
-  "window.read.everywhere": everywhere(
-    "See what is open in Nessa’s window",
-    "It can see which chats, terminals, plugins and side panels are open, and where",
-  ),
-  "window.change.everywhere": everywhere(
-    "Arrange Nessa’s window",
-    "It can see what is open, open and close side panels and the chats it may read, and switch views while you work",
-  ),
-  "artifacts.read.everywhere": everywhere("Read all your artifacts"),
-  "artifacts.change.everywhere": everywhere(
-    "Use all your artifacts",
-    "It can read, edit, comment on and delete any of them",
-  ),
-  "machines.read.everywhere": everywhere(
-    "See your computers and cloud boxes",
-    "It can see this computer’s name, system, load and disks, the address it is reached at, your other computers and cloud boxes, and how much is running",
-  ),
-  "machines.change.everywhere": everywhere(
-    "Manage your computers and cloud boxes",
-    "It can see all of them, wake, stop, rename or delete a cloud box for good, choose the cloud new work runs on, and forget a computer you added",
-  ),
-  "terminals.read.everywhere": everywhere(
-    "Read all your terminals",
-    "It can read everything typed and printed in each terminal you have open, passwords and keys shown there included",
-  ),
-  "terminals.change.everywhere": everywhere(
-    "Run commands on this computer",
-    "It can open a terminal, read and type into any of yours, and close them. A command can do anything you can do on this computer, and Nessa asks no more",
-  ),
-  "sharing.read.everywhere": everywhere(
-    "See who you share with",
-    "It can see who each of your chats and projects is shared with, the titles of what others share with you, and the people and groups you could share with",
-  ),
-  "sharing.change.everywhere": everywhere(
-    "Share your chats and projects",
-    "It can see everything the permission to see who you share with shows, give anyone in your team access to any of your chats or projects, and take it away",
-  ),
-  "voice.read.everywhere": everywhere(
-    "See whether voice calls are set up",
-    "It can see whether a voice key is saved and which model a call uses, never the key",
-  ),
-  "voice.change.everywhere": everywhere(
-    "Start voice calls on your key",
-    "It can start calls about the chats it may change, billed to your saved voice key. It gets a pass that starts calls for one minute, never the key itself, and a call can go on after that",
-  ),
-  "usage.read.everywhere": everywhere(
-    "See all tokens and spend",
-    "It can see who used what in which chat, how much each person got done, and your cost limits",
-  ),
-  "usage.change.everywhere": everywhere(
-    "See all tokens and spend, and change cost limits",
-    "It can see who used what in which chat and how much each person got done, and set, raise or remove any cost limit",
-  ),
-  "compute.read.everywhere": everywhere(
-    "See your rented machines",
-    "It can see which accounts you rent machines with, what runs there, what their jobs wrote, and what machines cost",
-  ),
-  "compute.change.everywhere": everywhere(
-    "Rent machines with your money",
-    "It can rent machines on your Boat, Modal and Lambda accounts, which costs you money until they stop, run any program on every one of them, and stop them",
-  ),
-  "simulators.read.everywhere": everywhere(
-    "See your iOS simulators",
-    "It can see which simulators this Mac has and read what is on the screen of one that is on",
-  ),
-  "simulators.change.everywhere": everywhere(
-    "Use your iOS simulators",
-    "It can install iOS, a simulator and the helper they need, which downloads several gigabytes, start and stop any simulator on this Mac, read its screen, and tap, type and press buttons in any app there, also one you are signed in to",
-  ),
-  "messages.read.everywhere": everywhere(
-    "Read your text messages",
-    "It can read every message in Messages on this Mac, iMessage and SMS, also codes that sites text you, see who wrote it and which you have not read, and find names, numbers and addresses in your Contacts",
-  ),
-  "workflows.read.everywhere": everywhere(
-    "See your workflows",
-    "It can see every workflow you have, each run of it, and what every step gave",
-  ),
-  "workflows.change.everywhere": everywhere(
-    "Change and run your workflows",
-    "It can make, change and delete any workflow, start and stop runs, answer their questions as you, and so have your agents do any work a step asks for",
-  ),
+const COMPUTER_GROUPS: Readonly<Record<ComputerAsk, string>> = {
+  notifications: "This computer",
+  tray: "This computer",
+  localCode: "Critical",
 }
 
-const COMPUTER_ASKS: Readonly<Record<ComputerAsk, AskFacts>> = {
-  notifications: {
-    label: "Show notifications",
-    group: "This computer",
-    critical: false,
-  },
-  tray: {
-    label: "Keep an item in the menu bar",
-    group: "This computer",
-    critical: false,
-  },
-  localCode: {
-    label: "Run programs on this computer",
-    group: "Critical",
-    critical: true,
-  },
+export function gatewayAsk(name: string): name is GatewayAsk {
+  return Object.hasOwn(GATEWAY_GROUPS, name)
 }
 
-function gatewayAsk(name: string): name is GatewayAsk {
-  return Object.hasOwn(GATEWAY_ASKS, name)
+export function computerAsk(name: string): name is ComputerAsk {
+  return Object.hasOwn(COMPUTER_GROUPS, name)
 }
 
-function computerAsk(name: string): name is ComputerAsk {
-  return Object.hasOwn(COMPUTER_ASKS, name)
+export function askGroup(name: AskName): string {
+  return gatewayAsk(name) ? GATEWAY_GROUPS[name] : COMPUTER_GROUPS[name]
 }
 
-export const FOLD_AFTER = 5
-
-export const CRITICAL_WORDS = "Only if you trust where it came from"
-
-const UNKNOWN_WORDS = "This version of Nessa doesn’t know it"
-
-export function askFacts(name: AskName): AskFacts {
-  return gatewayAsk(name) ? GATEWAY_ASKS[name] : COMPUTER_ASKS[name]
+export function isCritical(name: AskName): boolean {
+  return askGroup(name) === "Critical"
 }
 
-function startsOff(name: AskName): boolean {
-  return askFacts(name).startsOff === true
+export function startsOff(name: AskName): boolean {
+  return gatewayAsk(name) && isCritical(name)
 }
 
 const GIVEN_IN_PART: Readonly<
@@ -373,7 +214,7 @@ export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
   everything: [...(Object.keys(GIVEN_IN_PART) as GatewayAsk[]), "everything"],
 }
 
-function given(name: AskName): readonly AskName[] {
+export function given(name: AskName): readonly AskName[] {
   return gatewayAsk(name) ? GIVEN[name] : [name]
 }
 
@@ -382,6 +223,14 @@ export function offWith<Name extends AskName>(
   off: readonly AskName[],
 ): Name[] {
   return asks.filter((ask) => given(ask).some((name) => off.includes(name)))
+}
+
+export function heldAsks(
+  asks: readonly AskName[],
+  off: readonly AskName[],
+): readonly AskName[] {
+  const without = offWith(asks, off)
+  return asks.filter((ask) => !without.includes(ask)).flatMap(given)
 }
 
 export function offAfter<Name extends AskName>(
@@ -396,103 +245,27 @@ export function offAfter<Name extends AskName>(
   )
 }
 
-export function groupWords(lines: readonly AskLine[]): string {
-  return lines
-    .filter(
-      ({ name }) =>
-        !lines.some((other) => other.name !== name && given(other.name).includes(name)),
-    )
-    .map(({ facts: { label } }, at) =>
-      at === 0 ? label : label.charAt(0).toLowerCase() + label.slice(1),
-    )
-    .join(", ")
-}
-
-export interface NamedAsk {
-  readonly label: string
-  readonly caution?: string
-}
-
-export function namedAsk(name: string): NamedAsk {
-  if (!gatewayAsk(name) && !computerAsk(name))
-    return { label: name, caution: UNKNOWN_WORDS }
-  const { label, critical, detail } = askFacts(name)
-  return critical ? { label, caution: detail ?? CRITICAL_WORDS } : { label }
-}
-
-export interface AskLine<Name extends AskName = AskName> {
-  readonly name: Name
-  readonly facts: AskFacts
-}
-
-export function asksByWeight<Name extends AskName>(asks: readonly Name[]) {
-  const lines: AskLine<Name>[] = asks.map((name) => ({ name, facts: askFacts(name) }))
-  return {
-    critical: lines.filter((line) => line.facts.critical),
-    normal: lines.filter((line) => !line.facts.critical),
-  }
-}
-
-export interface SheetLayout {
-  readonly critical: readonly AskLine[]
-  readonly normal:
-    | { readonly kind: "flat"; readonly lines: readonly AskLine[] }
-    | {
-        readonly kind: "groups"
-        readonly groups: readonly {
-          readonly name: string
-          readonly lines: readonly AskLine[]
-        }[]
-      }
-}
-
-interface AskGroup {
-  readonly name: string
-  readonly lines: AskLine[]
-}
-
-function groupsOf(normal: readonly AskLine[]): AskGroup[] {
-  const groups: AskGroup[] = []
-  for (const line of normal) {
-    const group = groups.find((each) => each.name === line.facts.group)
-    if (group) group.lines.push(line)
-    else groups.push({ name: line.facts.group, lines: [line] })
-  }
-  return groups
-}
-
 export function groupsApart(
   asks: readonly AskName[],
   off: readonly AskName[],
   apart: readonly string[] = [],
 ): string[] {
-  return groupsOf(asksByWeight(asks).normal)
-    .filter(
-      ({ name, lines }) =>
-        apart.includes(name) ||
-        new Set(lines.map((line) => off.includes(line.name))).size > 1,
-    )
-    .map(({ name }) => name)
-}
-
-export function sheetLayout(
-  asks: readonly AskName[],
-  apart: readonly string[] = [],
-): SheetLayout {
-  const { critical, normal } = asksByWeight(asks)
-  if (normal.length <= FOLD_AFTER)
-    return { critical, normal: { kind: "flat", lines: normal } }
-  const groups = groupsOf(normal).flatMap(({ name, lines }) =>
-    apart.includes(name)
-      ? lines.map((line) => ({ name, lines: [line] }))
-      : { name, lines },
+  const normal = asks.filter((name) => !isCritical(name))
+  return unique(normal.map(askGroup)).filter(
+    (group) =>
+      apart.includes(group) ||
+      new Set(
+        normal
+          .filter((name) => askGroup(name) === group)
+          .map((name) => off.includes(name)),
+      ).size > 1,
   )
-  return { critical, normal: { kind: "groups", groups } }
 }
 
 export interface ToolLine {
   readonly name: string
   readonly description: string
+  readonly everywhere: boolean
 }
 
 export type SheetPurpose = "setup" | "update"

@@ -22,8 +22,10 @@ import {
 import {
   latestViews,
   parseDragFailure,
+  parseGrantOpened,
   parseGrantStatus,
   type DragFailure,
+  type GrantOpened,
   type GrantStatus,
   type GuideDragPicture,
   type GuideView,
@@ -42,6 +44,7 @@ import type {
   HostPoint,
   HostScreenAnswer,
   HostCardGiven,
+  HostDrawn,
   HostClickAnswer,
   HostClickEnd,
   PreviewPaneAction,
@@ -751,6 +754,17 @@ export function screenLook(turn: string, near: HostPoint): Promise<ArrayBuffer> 
   return invokeHost("screen_look", { turn, near })
 }
 
+export function screenSafe(
+  turn: string,
+  near: HostPoint,
+): Promise<{ from: HostPoint; to: HostPoint } | null> {
+  return invokeHost("screen_safe", { turn, near })
+}
+
+export function screenIsOne(one: HostPoint, other: HostPoint): Promise<boolean> {
+  return invokeHost("screen_is_one", { one, other })
+}
+
 export function screenCarry(from: string, to: string): Promise<void> {
   return invokeHost("screen_carry", { from, to })
 }
@@ -792,7 +806,7 @@ export function panelPageTry(from: number, name: string): Promise<void> {
   return invokeHost("panel_page_try", { from, name })
 }
 
-export function drawCard(card: HostCardGiven | null): Promise<void> {
+export function drawCard(card: HostCardGiven | null): Promise<HostDrawn> {
   return invokeHost("card_draw", { card })
 }
 
@@ -892,6 +906,16 @@ export function askPanelOpen(): Promise<boolean> {
 
 export function askNotSent(): Promise<void> {
   return invokeHost("ask_not_sent")
+}
+
+export async function readCardTextSize(): Promise<number | null> {
+  if (!inTauri) return null
+  return invokeHost("card_text_size")
+}
+
+export async function setCardTextSize(size: number): Promise<void> {
+  if (!inTauri) return
+  return invokeHost("set_card_text_size", { size })
 }
 
 export async function readAskKeys(): Promise<string | null> {
@@ -1798,9 +1822,9 @@ export async function permissionGrantStatus(
   return parseGrantStatus(await invokeHost("permission_grant_status", { permission }))
 }
 
-export async function openPermissionGrant(permission: Permission): Promise<GrantStatus> {
-  if (!inTauri) return "not-applicable"
-  return parseGrantStatus(await invokeHost("permission_grant_open", { permission }))
+export async function openPermissionGrant(permission: Permission): Promise<GrantOpened> {
+  if (!inTauri) return { status: "not-applicable", attempt: null }
+  return parseGrantOpened(await invokeHost("permission_grant_open", { permission }))
 }
 
 export async function revealPanel(): Promise<void> {
@@ -1808,9 +1832,9 @@ export async function revealPanel(): Promise<void> {
   await invokeHost("reveal_panel")
 }
 
-export async function closePermissionGrant(): Promise<void> {
+export async function closePermissionGrant(attempt: number | null): Promise<void> {
   if (!inTauri) return
-  await invokeHost("permission_grant_close")
+  await invokeHost("permission_grant_close", { attempt })
 }
 
 export async function dragPermissionGuide(

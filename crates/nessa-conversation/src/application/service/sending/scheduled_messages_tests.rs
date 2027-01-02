@@ -62,7 +62,7 @@ fn reconcile_retry_overflow_records_full_rescan_obligation() {
         None,
         None,
         None,
-        None,
+        crate::application::CardsWiring::default(),
     );
     state.remember_reconcile_retry("conv-1", 1, 100, 2);
     state.remember_reconcile_retry("conv-2", 1, 200, 2);

@@ -417,6 +417,30 @@
       "lane": "requests",
       "result": "ReplyStyles"
     },
+    "projectTools.get": {
+      "params": "ProjectToolsGetParams",
+      "grant": "projects.read",
+      "lane": "requests",
+      "result": "ProjectTools"
+    },
+    "projectTools.set": {
+      "params": "ProjectToolsSetParams",
+      "grant": "projects.change",
+      "lane": "requests",
+      "result": "ProjectTools"
+    },
+    "projectTools.setSuggestions": {
+      "params": "ProjectToolsSetSuggestionsParams",
+      "grant": "projects.change",
+      "lane": "requests",
+      "result": "ProjectTools"
+    },
+    "projectTools.answerSuggestion": {
+      "params": "ProjectToolsAnswerSuggestionParams",
+      "grant": "projects.change",
+      "lane": "requests",
+      "result": "ProjectTools"
+    },
     "stepAgents.get": {
       "params": "StepAgentsGetParams",
       "grant": "projects.read",

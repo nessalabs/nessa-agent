@@ -287,6 +287,8 @@ pub enum ArtifactKind {
     Page,
     #[serde(rename = "dashboard")]
     Dashboard,
+    #[serde(rename = "investigation")]
+    Investigation,
     #[serde(rename = "text")]
     Text,
     #[serde(rename = "word")]
@@ -318,6 +320,7 @@ impl ArtifactKind {
             Self::Document => "document",
             Self::Page => "page",
             Self::Dashboard => "dashboard",
+            Self::Investigation => "investigation",
             Self::Text => "text",
             Self::Word => "word",
             Self::Spreadsheet => "spreadsheet",
@@ -1140,6 +1143,45 @@ impl LiveFeedEnd {
             Self::Closing => "closing",
         }
     }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenSpot {
+    pub x: u64,
+    pub y: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ScreenMarkKind {
+    #[serde(rename = "circle")]
+    Circle,
+    #[serde(rename = "box")]
+    Box,
+    #[serde(rename = "underline")]
+    Underline,
+    #[serde(rename = "arrow")]
+    Arrow,
+    #[serde(rename = "bracket")]
+    Bracket,
+}
+impl ScreenMarkKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Circle => "circle",
+            Self::Box => "box",
+            Self::Underline => "underline",
+            Self::Arrow => "arrow",
+            Self::Bracket => "bracket",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScreenMark {
+    pub kind: ScreenMarkKind,
+    pub from: ScreenSpot,
+    pub to: ScreenSpot,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 pub fn wire_shape_connection_challenge(value: &Value) -> bool {
     value.as_object().is_some_and(|object| {

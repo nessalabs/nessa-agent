@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewWindow};
 
 use crate::composition::ShellDeps;
-use crate::desktop_window::{self, DESKTOP_WINDOW};
+use crate::desktop_window::{self, only, DESKTOP_WINDOW};
 use crate::host;
 
 pub const CALL_WINDOW: &str = "call";
@@ -324,14 +324,6 @@ impl PillScreen for NativePillScreen {
 
 pub fn call_pill(app: &AppHandle) -> Arc<CallPill> {
     Arc::new(CallPill::new(Arc::new(NativePillScreen(app.clone()))))
-}
-
-fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
-    if window.label() == label {
-        Ok(())
-    } else {
-        Err(format!("only the {label} window may call this"))
-    }
 }
 
 #[tauri::command]

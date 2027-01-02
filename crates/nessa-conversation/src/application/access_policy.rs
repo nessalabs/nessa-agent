@@ -112,6 +112,7 @@ pub enum AccessAction {
     CompanionShow,
     CompanionSet,
     CompanionRemove,
+    AppLend,
     OwnerTransfer,
     Settle,
     Explain,
@@ -142,7 +143,7 @@ pub enum AccessAction {
 }
 
 impl AccessAction {
-    pub const ALL: [Self; 87] = [
+    pub const ALL: [Self; 88] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -203,6 +204,7 @@ impl AccessAction {
         Self::CompanionShow,
         Self::CompanionSet,
         Self::CompanionRemove,
+        Self::AppLend,
         Self::OwnerTransfer,
         Self::Settle,
         Self::Explain,
@@ -294,6 +296,7 @@ impl AccessAction {
             Self::CompanionShow => "companion.show",
             Self::CompanionSet => "companion.set",
             Self::CompanionRemove => "companion.remove",
+            Self::AppLend => "app.lend",
             Self::OwnerTransfer => "owner.transfer",
             Self::Settle => "decision.settle",
             Self::Explain => "decision.explain",
@@ -537,6 +540,7 @@ pub struct RequestShape<'a> {
     pub app_needs: Option<PluginRight>,
     pub app_acts_for: Option<&'a PrincipalId>,
     pub companion_of: Option<CompanionOf<'a>>,
+    pub shared: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

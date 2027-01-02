@@ -1,5 +1,6 @@
 import type { AgentView } from "../../../../conversation"
 import { servicesView, type Companion } from "../../model/companion"
+import { sampleToolsAsk } from "../../../tools/adapters/sample-tools"
 import type { MoreSample } from "./sample-workspace"
 import { exchange, models, type SampleSession } from "./sample-content"
 
@@ -26,10 +27,30 @@ const keyAsk: AgentView = {
   fallback: "This chat needs STRIPE_SECRET_KEY, a key from Stripe.",
 }
 
+const toolsAsk: AgentView = {
+  viewId: sampleToolsAsk.viewId,
+  version: "1.0",
+  state: "open",
+  kind: "tools",
+  tools: {
+    names: [...sampleToolsAsk.tools],
+    why: "It has a web server and a database.",
+  },
+  fallback: "Tools for this project",
+}
+
+const asks: ReadonlyMap<string | null, AgentView> = new Map([
+  ["keys", keyAsk],
+  ["tools", toolsAsk],
+])
+
 const beside: Readonly<Record<string, readonly Companion[]>> = {
   keys: [],
+  tools: [],
   database: [],
+  copies: [],
   api: [],
+  servers: [],
   services: [
     {
       appId: null,
@@ -125,6 +146,7 @@ export function sampleAppProjectScene(
         ...(again > 0
           ? { status: "idle", title: `${chat.title}, week ${again + 1}` }
           : {}),
+        ...(standing === "copies" ? { status: "idle" } : {}),
         ...(at === 0 && standing !== null ? { companions: beside[standing] } : {}),
         id: `study-chat-${at + 1}`,
         channelId: sampleAppProject,
@@ -136,8 +158,9 @@ export function sampleAppProjectScene(
           chat.updated + again * 60 * 24 * 7,
         ).map((entry) => {
           const [from, minutes, parts, more] = entry
-          return at === 0 && standing === "keys" && from === "agent"
-            ? ([from, minutes, parts, { ...more, views: [keyAsk] }] as const)
+          const view = asks.get(standing)
+          return at === 0 && view && from === "agent"
+            ? ([from, minutes, parts, { ...more, views: [view] }] as const)
             : entry
         }),
       }

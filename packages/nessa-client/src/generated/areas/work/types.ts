@@ -601,12 +601,14 @@ export interface PluginCommand {
   /** The app's view that opens, one a pane can show. */
   view: string
 }
-/** Something an app lends to the agent of a chat its view stands beside. */
+/** Something an app lends to agents. */
 export interface PluginTool {
   /** The tool's name within its app, by which the agent uses it. */
   name: string
   /** What the tool does, as the app says it to the person and the agent. */
   description: string
+  /** Whether it is lent to every chat of the person, or only to a chat the app's view stands beside. */
+  everywhere: boolean
 }
 /** What the gateway's package verifier found in a package: the facts a person reviews before installing it. Not evidence of who made it. */
 export interface PluginReview {
@@ -632,7 +634,7 @@ export interface PluginReview {
   source?: PluginSource
   /** The pages the app shows inside Nessa and where it asks for each. At most one asks for the sidebar; the setup sheet shows that and accepting pins the app. Empty for a dynamic app, which opens in a window of its own. */
   views: PluginView[]
-  /** What the agent of a chat can use while the app's view stands beside that chat, each a call the app makes with its own rights. Empty for an app that lends none. */
+  /** What agents can use, each a call the app makes with its own rights. Empty for an app that lends none. */
   tools: PluginTool[]
 }
 /** A dynamic app's own program. The app runs it with the runtime it names, as the person, while the app is open, and it reaches Nessa only with the app's own credential. */
@@ -3456,12 +3458,30 @@ export const DefinitionFormat = {
   Codex: "codex",
 } as const
 export type DefinitionFormat = (typeof DefinitionFormat)[keyof typeof DefinitionFormat]
-/** One text file of an agent or a skill. */
-export interface DefinitionFile {
-  /** Where it is inside the agent or skill, with forward slashes. */
-  path: string
-  /** What it says. */
-  text: string
+/** A skill an agent has. */
+export interface DefinitionSkill {
+  /** The skill's name. */
+  name: string
+  /** Always this version. Left out, the one in use when a chat starts. */
+  version?: number
+}
+/** What an agent runs with. It is part of its AGENT.md. */
+export interface DefinitionRuns {
+  /** The coding agent, such as claude. Left out, the one the chat has. */
+  agent?: string
+  /** The model. Left out, the one the chat has. */
+  model?: string
+  /** How much it thinks. Left out, what the chat has. */
+  effort?: string
+  /** All its skills. */
+  skills: DefinitionSkill[]
+}
+/** How an agent or a skill is drawn. The app knows the words; the gateway only keeps them. */
+export interface DefinitionLook {
+  /** Its color. */
+  color: string
+  /** The shape of an agent, or the icon of a skill. */
+  picture: string
 }
 /** A saved agent or skill. */
 export interface DefinitionSummary {
@@ -3477,6 +3497,12 @@ export interface DefinitionSummary {
   archived: boolean
   /** When it last changed. */
   changedAtMs: number
+  /** How it is drawn. Left out until somebody chose. */
+  look?: DefinitionLook
+  /** How many turns ran on any of its versions. */
+  turns: number
+  /** What the version in use of an agent runs with. A skill has none. */
+  runs?: DefinitionRuns
 }
 /** One version. It never changes. */
 export interface DefinitionVersion {
@@ -3514,7 +3540,16 @@ export interface DefinitionsGetParams {
   /** Which version. Left out, the one in use. */
   version?: number
 }
-/** One version and its files. */
+/** One file of a version, without its text. */
+export interface DefinitionFileAbout {
+  /** Where it is inside the agent or skill, with forward slashes. */
+  path: string
+  /** How long it is. */
+  bytes: number
+  /** The SHA-256 of its text. */
+  digest: string
+}
+/** One version and what its files are. definitions.readFile reads what they say. */
 export interface DefinitionsGetResult {
   /** The newest version. */
   latest: number
@@ -3525,7 +3560,35 @@ export interface DefinitionsGetResult {
   /** The version that was read. */
   version: DefinitionVersion
   /** All its files, in the order of their paths. */
-  files: DefinitionFile[]
+  files: DefinitionFileAbout[]
+  /** What this version says it is for. */
+  description: string
+  /** What this version of an agent runs with. A skill has none. */
+  runs?: DefinitionRuns
+  /** The byte of the SKILL.md or AGENT.md where the text below its header begins. */
+  bodyStart: number
+}
+/** Read a file of a saved agent or skill (definitions.readFile), a part at a time. */
+export interface DefinitionsReadFileParams {
+  /** Whether it is an agent or a skill. */
+  kind: DefinitionKind
+  /** Its name, which never changes. An agent and a skill may have the same one. */
+  name: string
+  /** Which version. */
+  version: number
+  /** Where it is inside the agent or skill, with forward slashes. */
+  path: string
+  /** The byte to read on from: next of the part before. Left out, the beginning. */
+  from?: number
+}
+/** A part of a file. */
+export interface DefinitionsReadFileResult {
+  /** What this part says. */
+  text: string
+  /** How long the whole file is. */
+  bytes: number
+  /** Where the next part begins. Left out at the end of the file. */
+  next?: number
 }
 /** List the versions of a saved agent or skill, the newest first (definitions.listVersions), a page at a time. */
 export interface DefinitionsListVersionsParams {
@@ -3543,6 +3606,17 @@ export interface DefinitionsListVersionsResult {
   /** Whether there are older ones than the last one here. */
   more: boolean
 }
+/** One file of the version to save. With a text alone, that is the file. With nothing, the file is the one of baseVersion. With a text and keepStart or keepEnd, the text stands between the kept beginning and the kept end of that file, so a long file can be changed without sending all of it. */
+export interface DefinitionFileChange {
+  /** Where it is inside the agent or skill, with forward slashes. */
+  path: string
+  /** What it says, or what stands between the kept parts. */
+  text?: string
+  /** How many bytes stay from the beginning of the file in baseVersion. */
+  keepStart?: number
+  /** How many bytes stay at its end. */
+  keepEnd?: number
+}
 /** Save a new version of an agent or a skill, or its first (definitions.save). The first version is in use at once. A later one is used once definitions.setInUse says so. Files that are the same as the newest version's make no new version. */
 export interface DefinitionsSaveParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
@@ -3551,12 +3625,18 @@ export interface DefinitionsSaveParams {
   kind: DefinitionKind
   /** Its name, which never changes. An agent and a skill may have the same one. */
   name: string
-  /** All its files: a skill has a SKILL.md and may have more, an agent has only an AGENT.md. Together at most 55,296 bytes as JSON. The name in the file is the name given here. */
-  files: DefinitionFile[]
+  /** All its files: a skill has a SKILL.md and may have more, an agent has only an AGENT.md. A file that is not named here is not in the new version. A file holds at most 256 KiB, all of them 1 MiB. The name in the file is the name given here. */
+  files: DefinitionFileChange[]
   /** What changed and why, for people. */
   note?: string
   /** The newest version the caller knows, 0 for a new one. Refused definition_changed when there is a newer one. */
   ifLatest: number
+  /** The version that files without a whole text are taken from. */
+  baseVersion?: number
+  /** Written into the header of the SKILL.md or AGENT.md in place of what it says there. */
+  description?: string
+  /** Written into the header of the AGENT.md in place of what it says there. Not for a skill. */
+  runs?: DefinitionRuns
 }
 /** Say which version of an agent or a skill is in use (definitions.setInUse). Older ones can be used again. Chats that started with another version keep it. */
 export interface DefinitionsSetInUseParams {
@@ -3646,7 +3726,7 @@ export interface DefinitionInvalidDetails {
   /** The field it is about. */
   field?: string
 }
-/** Why the gateway refused a definitions method. definition_not_found: no agent or skill of the caller has that name. definition_version_not_found: it has no such version. definition_skill_not_found: the agent names a skill, or a version of one, that is not saved. definition_invalid: a file can't be used; details say why. definition_changed: there is a newer version, or another one is in use; read it again. definition_archived: it is put away; take it back first. definitions_full: 500 agents and skills. definition_versions_full: 1,000 versions. */
+/** Why the gateway refused a definitions method. definition_not_found: no agent or skill of the caller has that name. definition_version_not_found: it has no such version. definition_file_not_found: the version has no such file. definition_skill_not_found: the agent names a skill, or a version of one, that is not saved. definition_invalid: a file can't be used; details say why. definition_changed: there is a newer version, or another one is in use; read it again. definition_archived: it is put away; take it back first. definitions_full: 500 agents and skills. definition_versions_full: 1,000 versions. */
 export const DefinitionErrorCode = {
   DefinitionNotFound: "definition_not_found",
   DefinitionVersionNotFound: "definition_version_not_found",
@@ -3656,6 +3736,7 @@ export const DefinitionErrorCode = {
   DefinitionArchived: "definition_archived",
   DefinitionsFull: "definitions_full",
   DefinitionVersionsFull: "definition_versions_full",
+  DefinitionFileNotFound: "definition_file_not_found",
 } as const
 export type DefinitionErrorCode =
   (typeof DefinitionErrorCode)[keyof typeof DefinitionErrorCode]
@@ -3764,6 +3845,88 @@ export interface DefinitionsListTurnsResult {
   items: DefinitionTurn[]
   /** Whether there are older ones than the last one here. */
   more: boolean
+}
+/** Say how an agent or a skill is drawn (definitions.setLook). It makes no new version. */
+export interface DefinitionsSetLookParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** Whether it is an agent or a skill. */
+  kind: DefinitionKind
+  /** Its name, which never changes. An agent and a skill may have the same one. */
+  name: string
+  /** How it is drawn from now on. */
+  look: DefinitionLook
+}
+/** Whose folder. The name of an agent, such as claude: that agent's own, such as ~/.claude. shared: ~/.agents, which several tools read. */
+export type DefinitionSource = string
+/** Whether it is saved. new: nothing of that name is. changed: it is, but no version says the same. same: one of its versions says the same. */
+export const DefinitionStanding = {
+  New: "new",
+  Changed: "changed",
+  Same: "same",
+} as const
+export type DefinitionStanding =
+  (typeof DefinitionStanding)[keyof typeof DefinitionStanding]
+/** What a found agent or skill would be once it is saved. */
+export interface DefinitionFoundReady {
+  /** The name it would have. */
+  name: string
+  /** What it says it is for. */
+  description: string
+  /** Whether it is saved already. */
+  standing: DefinitionStanding
+  /** The newest version saved under that name, 0 for none. */
+  latest: number
+  /** The saved one is put away. It takes no new version until it is taken back. */
+  archived: boolean
+  /** What would become of each field of an agent. For a skill only what would change. */
+  fields: DefinitionFieldReport[]
+  /** Skills it names that are not saved yet. It can be brought in once they are. */
+  needs: DefinitionSkill[]
+  /** How many of its files would stay behind, because they are hidden, not text or lead out of its folder. */
+  leftOut: number
+}
+/** An agent or a skill in a folder of another tool. It has ready or problem, never both. */
+export interface DefinitionFound {
+  /** Which one it is among those found. It stays the same as long as the file stays where it is. */
+  id: string
+  /** Whether it is an agent or a skill. */
+  kind: DefinitionKind
+  /** Whose folder it lies in. */
+  source: DefinitionSource
+  /** Where it was installed from, such as cloudflare/skills, when the program that installed it wrote that down. */
+  origin?: string
+  /** There when it can be saved. */
+  ready?: DefinitionFoundReady
+  /** There when it can't, with why. */
+  problem?: DefinitionInvalidDetails
+}
+/** List the agents and skills in the folders of Claude and Codex on the gateway's computer (definitions.listFound), a page at a time. Nothing is saved. */
+export interface DefinitionsListFoundParams {
+  /** Start after this one: the id of the last one of the page before. */
+  after?: string
+}
+/** A page of what was found. */
+export interface DefinitionsListFoundResult {
+  /** Claude's first, then Codex's, then the shared ones. */
+  items: DefinitionFound[]
+  /** Whether there are more after the last one here. */
+  more: boolean
+  /** Folders that could not be read in full, so something that lies there may be missing from the list. */
+  unread: DefinitionSource[]
+}
+/** Save an agent or a skill that was found (definitions.addFound). The gateway reads it again and turns it, so its text is never sent. The first version is in use at once; for a name that is saved already it makes the next version, which is not. */
+export interface DefinitionsAddFoundParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** Which one: its id from definitions.listFound. */
+  id: string
+  /** The name it was listed with. */
+  name: string
+  /** What changed and why, for people. */
+  note?: string
+  /** The newest version the caller knows, 0 for a new one. Refused definition_changed when there is a newer one. */
+  ifLatest: number
 }
 /** Every right each right gives, itself among them. */
 export const appRightsIncluded: Readonly<Record<PluginRight, readonly PluginRight[]>> = {
@@ -3931,3 +4094,4 @@ export const appRightsStartOff: readonly PluginRight[] = [
 export const maxIssueCountsProjects = 1024 as const
 export const maxLibraryPage = 200 as const
 export const maxLibraryQueryCharacters = 128 as const
+export const definitionLimits = { nameCharacters: 64, noteCharacters: 500 } as const

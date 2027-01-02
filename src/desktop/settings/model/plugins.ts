@@ -5,8 +5,8 @@ import {
   type OfferTrust,
 } from "../../installed-apps/model/app-catalogue"
 import type { AppChanges } from "../../installed-apps/model/app-changes"
+import { namedAsk } from "../../installed-apps/model/ask-words"
 import {
-  namedAsk,
   trustWords,
   unfinishedSetup,
   type Trust,

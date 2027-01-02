@@ -5,24 +5,33 @@ import {
   MiniViewTile,
 } from "@nessa-ui/react/mini-view"
 import { Undo2 } from "lucide-react"
-import { useId, useRef, type ReactNode } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 import {
-  pressedLabel,
+  CANCEL_MESSAGE,
+  endedDetail,
+  isTextMessage,
+  wentOut,
   type AgentView,
   type AgentViewAction,
   type MessageDraft,
 } from "../model/agent-view"
+import { sendingSaid } from "../model/sending"
 import type { TimerPress } from "../model/view-timer"
 import { useMessageEdit } from "./message-edits"
+import { useRecipient } from "./use-recipient"
+import { useSending } from "./use-sending"
 import { TimerCard } from "./timer-card"
 import { KeyAskCard } from "./key-ask"
 import { NumberCard } from "./number-card"
 import { PageCard } from "./page-card"
-import { PullChecksCard } from "./pull-checks-card"
+import { latePart } from "./late-part"
+import { TextMessagesIcon } from "./text-messages-icon"
 import { ViewActions } from "./view-actions"
-import { FlightCard } from "./flight-card"
-import { WeatherCard } from "./weather-card"
 import "./agent-view.css"
+import "./message-card.css"
+
+const facts = latePart("card", () => import("./fact-card"))
+export const loadFactCards = facts.load
 
 export const initial = (name: string): string =>
   [...name.replace(/^[^\p{L}\p{N}]+/u, "")][0]?.toLocaleUpperCase() ?? "·"
@@ -41,9 +50,17 @@ function MessageCard({
   pressing,
   disabled,
   editable,
+  sessionId,
   onPress,
-}: MessageCardProps & { draft: MessageDraft }) {
+}: MessageCardProps & { draft: MessageDraft; sessionId?: string }) {
+  const { name, address, note, picture } = useRecipient(draft)
+  const [broken, setBroken] = useState<string>()
+  const whose = note === undefined ? address : `${address} · ${note}`
   const { message, type, putBack, press } = useMessageEdit(view)
+  const sending = useSending(view)
+  const isSending = sending.now?.kind === "sending"
+  const isSent = sending.now?.kind === "sent"
+  const isGone = isSending || isSent
   const field = useRef<HTMLTextAreaElement>(null)
   const problemId = useId()
   const undoable = message.edited && !message.changedUnder
@@ -51,41 +68,64 @@ function MessageCard({
     ? "This message is too long to send"
     : message.changedUnder
       ? "The message changed"
-      : undefined
-  const tile = (
-    <MiniViewTile tone="blue" className="agent-view-tile">
-      {initial(draft.to)}
-    </MiniViewTile>
+      : isSent && pressing !== undefined
+        ? undefined
+        : sendingSaid(sending.now)
+  const face = (
+    <span className="message-card-face">
+      <MiniViewTile className="message-card-tile">
+        {picture === undefined || picture === broken ? (
+          initial(name)
+        ) : (
+          <img src={picture} alt="" onError={() => setBroken(picture)} />
+        )}
+      </MiniViewTile>
+      {isTextMessage(view) ? (
+        <TextMessagesIcon className="message-card-app" aria-hidden="true" size={16} />
+      ) : null}
+    </span>
   )
-  const chosen = pressedLabel(view)
-  if (view.state !== "open")
+  if (view.state !== "open") {
+    const ended = endedDetail(view, draft.text)
+    const sent = wentOut(view)
     return (
       <MiniViewNote
         data-view={view.viewId}
         data-view-state={view.state}
-        className="agent-view-card"
-        leading={tile}
+        className="agent-view-card message-card"
+        leading={face}
         title={
-          <span
-            className="agent-view-title"
-            title={draft.to}
-          >{`Message to ${draft.to}`}</span>
+          <span className="message-card-top">
+            <span className="agent-view-title" title={name}>
+              {sent ? name : `Message to ${name}`}
+            </span>
+            {sent ? <span className="message-card-mark">Sent</span> : null}
+          </span>
         }
         detail={
-          chosen === undefined ? (
-            (view.words ?? draft.text)
-          ) : view.words === undefined ? (
-            `You chose ${chosen}`
-          ) : (
-            <span className="agent-view-sent" title={view.words}>
-              {`You chose ${chosen}: “${view.words}”`}
+          <>
+            {whose === undefined ? null : (
+              <span className="agent-view-title message-card-address" title={whose}>
+                {whose}
+              </span>
+            )}
+            <span className="message-card-ended" title={ended}>
+              {ended}
             </span>
-          )
+          </>
         }
       />
     )
-  const choose = (action: AgentViewAction) => {
-    onPress(action, press(), message.words)
+  }
+  const sends = view.actions?.find((action) => action.sends)
+  const choose = async (action: AgentViewAction) => {
+    if (action.sends && sessionId !== undefined) {
+      const ended = await sending.send(sessionId, message.words ?? draft.text)
+      if (ended.kind !== "sent") return
+      onPress(action, press(), ended.text === draft.text ? undefined : ended.text)
+      return
+    }
+    onPress(action, press(), message.unfit ? undefined : message.words)
   }
   const takeTheirs = () => {
     putBack()
@@ -93,15 +133,20 @@ function MessageCard({
   }
   return (
     <MiniView
-      label={`Message to ${draft.to}`}
+      label={`Message to ${name}`}
       data-view={view.viewId}
       data-view-state={view.state}
-      className="agent-view-card agent-view"
+      className="agent-view-card agent-view message-card"
     >
       <header className="agent-view-to">
-        {tile}
+        {face}
         <span className="agent-view-name nessa-text-4">
-          <span>{draft.to}</span>
+          <span className="agent-view-person" title={name}>
+            {name}
+          </span>
+          {whose === undefined ? null : (
+            <span className="agent-view-subject">{whose}</span>
+          )}
           {draft.subject === undefined ? null : (
             <span className="agent-view-subject">{draft.subject}</span>
           )}
@@ -114,22 +159,22 @@ function MessageCard({
             title="Undo changes"
             className="agent-view-undo"
             data-idle={!undoable || undefined}
-            disabled={!undoable || pressing !== undefined}
+            disabled={!undoable || isGone || pressing !== undefined}
             onClick={takeTheirs}
           >
             <Undo2 />
           </MiniViewAction>
         ) : null}
       </header>
-      <div className="agent-view-words" data-text={message.text}>
+      <div className="message-card-words" data-text={message.text}>
         <textarea
           ref={field}
-          aria-label={`Message to ${draft.to}`}
+          aria-label={`Message to ${name}`}
           aria-describedby={problem === undefined ? undefined : problemId}
           placeholder="Write a message"
           rows={1}
-          readOnly={!editable || pressing !== undefined}
-          value={message.text}
+          readOnly={!editable || isGone || pressing !== undefined}
+          value={sending.now?.kind === "sent" ? sending.now.text : message.text}
           onChange={(event) => type(event.target.value)}
         />
       </div>
@@ -152,9 +197,10 @@ function MessageCard({
       )}
       <ViewActions
         actions={view.actions}
-        pressing={pressing}
-        disabled={disabled || !message.sendable}
-        onChoose={choose}
+        pressing={isSending ? sends?.id : pressing}
+        only={isSent ? sends?.id : message.unfit ? CANCEL_MESSAGE : undefined}
+        disabled={disabled || !(message.sendable || (message.unfit && message.edited))}
+        onChoose={(action) => void choose(action)}
       />
     </MiniView>
   )
@@ -183,11 +229,9 @@ export function AgentViewCard({
       <TimerCard view={view} facts={view.timer} disabled={disabled} onTimer={onTimer} />
     )
   if (view.key) return <KeyAskCard view={view} ask={view.key} giving={giving} />
-  if (view.checks)
-    return <PullChecksCard view={view} pull={view.checks} sessionId={sessionId} />
   if (view.figure) return <NumberCard viewId={view.viewId} figure={view.figure} />
-  if (view.weather) return <WeatherCard view={view} weather={view.weather} />
-  if (view.flight) return <FlightCard view={view} flight={view.flight} />
+  if (view.checks || view.weather || view.flight)
+    return <facts.LatePart part={{ view, sessionId }} />
   if (view.page?.file)
     return (
       <PageCard
@@ -210,6 +254,7 @@ export function AgentViewCard({
       pressing={pressing}
       disabled={disabled}
       editable={editable}
+      sessionId={sessionId}
       onPress={onPress}
     />
   )

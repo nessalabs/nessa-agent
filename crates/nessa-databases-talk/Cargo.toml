@@ -7,6 +7,7 @@ publish = false
 description = "The words the gateway and the program that reads a project's databases speak to each other, and the limits both keep"
 
 [dependencies]
+async-trait = "0.1"
 nessa-databases-core = { path = "../nessa-databases-core" }
 serde = { version = "1", features = ["derive"] }
 

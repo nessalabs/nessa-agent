@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { workspaceMetadata } from "./cargo-target.mjs"
 
 import { crateSizes, rebuildCosts } from "./architecture/rebuild-cost.mjs"
 
@@ -97,13 +97,7 @@ export function renderCodebaseMap({
 }
 
 export function generateCodebaseMap(repoRoot = root) {
-  const metadata = JSON.parse(
-    execFileSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
-      cwd: repoRoot,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    }),
-  )
+  const metadata = workspaceMetadata(repoRoot)
   const layers = JSON.parse(
     readFileSync(join(repoRoot, "scripts/architecture/crate-layers.json"), "utf8"),
   )

@@ -334,8 +334,9 @@ has accepted the empty-cleanup `stage-runtime` plan. Surface readiness
 returns at that Ready publish, before the copy. The staging thread then
 holds the lock until `stage_runtime` returns. The attempt journals the
 plan after its other effects and the copy's real result before its outcome,
-and keeps the bundle path for
-the rest of this process while the installed definition still names it. A
+and a later registration keeps the bundle path while the service answers as
+this fingerprint and its definition names the bundle. A matched gateway is
+reported ready before old versions are removed. A
 failure after the early ready publish carries a strictly newer startup
 revision. The copy clones the source tree with one `clonefile`, checks that
 clone against the survey, then one thread seals each directory and each

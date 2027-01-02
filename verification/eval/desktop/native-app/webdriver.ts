@@ -34,6 +34,18 @@ const TAKES_FOCUS = `
   field.focus();
   return document.activeElement === field;`
 
+class DriverRefusal extends Error {
+  readonly code: string
+
+  constructor(code: string, asked: string, answer: string) {
+    super(`WebDriver refused ${asked}: ${answer}`)
+    this.code = code
+  }
+}
+
+const wasReplaced = (error: unknown) =>
+  error instanceof DriverRefusal && error.code === "stale element reference"
+
 export async function openNativePage(
   origin: string,
   binary: string,
@@ -57,7 +69,11 @@ export async function openNativePage(
     })
     const answer = (await response.json()) as { readonly value: T }
     if (!response.ok)
-      throw new Error(`WebDriver refused ${method} ${path}: ${JSON.stringify(answer)}`)
+      throw new DriverRefusal(
+        (answer.value as { readonly error?: string } | null)?.error ?? "",
+        `${method} ${path}`,
+        JSON.stringify(answer),
+      )
     return answer.value
   }
   const { sessionId } = await ask<{ readonly sessionId: string }>("POST", "/session", {
@@ -69,37 +85,59 @@ export async function openNativePage(
   const read = <T>(script: string, ...args: readonly unknown[]) =>
     ask<T>("POST", `${session}/execute/sync`, { script, args })
   const pathOf = (found: ElementReference) => `${session}/element/${found[ELEMENT]}`
-  const element = async (selector: string, name: string | null) => {
-    const found = await waitFor(
-      () => read<ElementReference | null>(FIND, selector, name),
-      (reference) => reference !== null,
+  const onElement = (
+    selector: string,
+    name: string | null,
+    act: (found: ElementReference) => Promise<boolean>,
+    what: string,
+  ) =>
+    waitFor(
+      async () => {
+        const found = await read<ElementReference | null>(FIND, selector, name)
+        if (found === null) return false
+        try {
+          return await act(found)
+        } catch (error) {
+          if (wasReplaced(error)) return false
+          throw error
+        }
+      },
+      (done) => done,
       abort,
+      what,
+    )
+  const press = (selector: string, name: string | null, how: "click" | "clear") =>
+    onElement(
+      selector,
+      name,
+      async (found) => {
+        await ask("POST", `${pathOf(found)}/${how}`, {})
+        return true
+      },
       `${selector}${name === null ? "" : ` named ${JSON.stringify(name)}`} to be usable`,
     )
-    return pathOf(found as ElementReference)
-  }
   const type = async (selector: string, text: string) => {
-    const field = await waitFor(
-      async () => {
-        const found = await read<ElementReference | null>(FIND, selector, null)
-        return found !== null && (await read<boolean>(TAKES_FOCUS, found)) ? found : null
+    await onElement(
+      selector,
+      null,
+      async (found) => {
+        if (!(await read<boolean>(TAKES_FOCUS, found))) return false
+        await ask("POST", `${pathOf(found)}/value`, { text })
+        return true
       },
-      (found) => found !== null,
-      abort,
       `${selector} to take the keyboard`,
     )
-    await ask("POST", `${pathOf(field as ElementReference)}/value`, { text })
   }
   return {
     read,
     until: (script, holds, what, ...args) =>
       waitFor(() => read(script, ...args), holds, abort, what),
     click: async (selector, name) => {
-      await ask("POST", `${await element(selector, name ?? null)}/click`, {})
+      await press(selector, name ?? null, "click")
     },
     type,
     fill: async (selector, text) => {
-      await ask("POST", `${await element(selector, null)}/clear`, {})
+      await press(selector, null, "clear")
       await type(selector, text)
     },
     press: async (modifier, key) => {

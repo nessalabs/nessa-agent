@@ -6,7 +6,6 @@ fn draft() -> Value {
     json!({
         "kind": "message",
         "message": {"to": "Mia", "text": "Running late."},
-        "actions": [{"id": "send", "label": "Send", "answer": "Send it."}],
         "fallback": "A message to Mia is ready.",
     })
 }
@@ -140,12 +139,48 @@ fn no_published_field_may_be_null_or_unknown() {
 }
 
 #[test]
-fn spec_chatview_024_a_message_without_a_button_is_refused() {
-    let mut none = draft();
-    none.as_object_mut().unwrap().remove("actions");
-    let change = json!({"viewId": VIEW, "ifRevision": 2, "actions": []});
-    for arguments in [none, with(json!({"actions": []})), with(change)] {
-        assert_eq!(checked(arguments).err().as_deref(), Some(NO_BUTTONS));
+fn spec_chatview_042_a_message_keeps_the_address_it_goes_to() {
+    let mut addressed = draft();
+    addressed["message"]["address"] = json!("+16045550142");
+    let Ok(ViewWrite::Show(shown)) = checked(addressed.clone()) else {
+        panic!("the message is shown");
+    };
+    assert!(shown.as_str().contains("+16045550142"));
+    for wrong in [Value::Null, json!(""), json!("1".repeat(121))] {
+        addressed["message"]["address"] = wrong;
+        assert!(checked(addressed.clone()).is_err());
+    }
+}
+
+#[test]
+fn spec_chatview_024_a_message_has_nessas_two_buttons_and_no_others() {
+    let actions = |arguments: Value| match checked(arguments) {
+        Ok(ViewWrite::Show(body)) => {
+            serde_json::from_str::<Value>(body.as_str()).unwrap()["actions"].clone()
+        }
+        other => panic!("the message is shown: {:?}", other.err()),
+    };
+    let cancel = json!({"id": "cancel", "label": "Cancel", "answer": "Don't send it."});
+    let told = json!({"id": "send", "label": "Send", "answer": "Send it."});
+    assert_eq!(actions(draft()), json!([told, cancel]));
+
+    let mut texted = draft();
+    texted["message"]["address"] = json!("+16045550142");
+    texted["message"]["sends"] = json!(false);
+    assert_eq!(actions(texted.clone()), json!([told, cancel]));
+    texted["message"]["sends"] = json!(true);
+    let sent = json!({"id": "send", "label": "Send", "answer": "Sent.", "sends": true});
+    assert_eq!(actions(texted.clone()), json!([sent, cancel]));
+
+    texted["message"]["sends"] = Value::Null;
+    assert_eq!(checked(texted).err().as_deref(), Some("invalid_request"));
+    let mut nowhere = draft();
+    nowhere["message"]["sends"] = json!(true);
+    assert_eq!(checked(nowhere).err().as_deref(), Some("view_action"));
+    let shorter = json!([{"id": "shorter", "label": "Shorter", "answer": "Make it shorter."}]);
+    for more in [shorter, json!([]), Value::Null] {
+        let arguments = with(json!({"actions": more}));
+        assert_eq!(checked(arguments).err().as_deref(), Some(OWN_BUTTONS));
     }
 }
 

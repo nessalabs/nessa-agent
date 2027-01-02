@@ -8,11 +8,13 @@ const ALLOWED_OWNERS = new Set([
 
 const LEGACY_SPAWN_BLOCKING_FILES = new Set([
   "crates/nessa-acp/src/process.rs",
+  "crates/nessa-acp/src/sessions/binding.rs",
   "crates/nessa-agent-engine/src/agent_execution/agents/agent.rs",
   "crates/nessa-artifacts/src/infrastructure/files.rs",
   "crates/nessa-artifacts/src/infrastructure/sql/mod.rs",
   "crates/nessa-away/src/infrastructure/worktrees/removed.rs",
   "crates/nessa-away/src/infrastructure/worktrees.rs",
+  "crates/nessa-aws/src/s3.rs",
   "crates/nessa-aws-setup/src/bin/fake_cloudformation.rs",
   "crates/nessa-aws-setup/src/infrastructure/aws_files.rs",
   "crates/nessa-backup/src/infrastructure/bundle.rs",
@@ -21,6 +23,7 @@ const LEGACY_SPAWN_BLOCKING_FILES = new Set([
   "crates/nessa-changes-git/src/project_folder.rs",
   "crates/nessa-changes-git/src/reader.rs",
   "crates/nessa-chat-artifacts/src/artifact_comments.rs",
+  "crates/nessa-chat-artifacts/src/show_investigation.rs",
   "crates/nessa-sync-client/src/pairing/client.rs",
   "crates/nessa-docs/src/infrastructure/sql_log.rs",
   "crates/nessa-docs/src/infrastructure/sql_log_leases.rs",

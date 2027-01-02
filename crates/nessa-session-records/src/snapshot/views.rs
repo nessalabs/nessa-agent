@@ -62,7 +62,7 @@ mod tests {
         decode::preflight_checkpoint,
         semantic::{decode_batch, encode_batch},
     };
-    use nessa_agent_domain::agent_execution::prompts::{ViewPress, ViewVersion};
+    use nessa_agent_domain::agent_execution::prompts::{AnsweredAsk, ViewPress, ViewVersion};
     use nessa_agent_ports::agent_execution::sessions::{
         ProviderContext, SessionChange, SessionSnapshot,
     };
@@ -127,6 +127,31 @@ mod tests {
             decoded.invocations[1].request.user_message.press(),
             Some(&press)
         );
+    }
+
+    #[test]
+    fn spec_dset_012_a_checkpoint_keeps_the_question_a_message_answered() {
+        let id = "0123456789abcdef0123456789abcdef";
+        for picked in [Some(1), None] {
+            let mut snapshot = history_fixture(2);
+            assert!(!checkpoint(&snapshot).contains("user_answered"));
+            let answered =
+                AnsweredAsk::new(id, "Which day?", ["Saturday", "Sunday"], picked).unwrap();
+            let request = &mut snapshot.invocations[1].request;
+            request.user_message = request.user_message.clone().answering(Some(answered));
+            let saved = checkpoint(&snapshot);
+            assert_eq!(decode(&saved).unwrap(), snapshot);
+            for (kept, damaged) in [
+                (r#""Which day?""#, r#"" ""#),
+                (r#"["Saturday","Sunday"]"#, "[]"),
+                (r#"["Saturday","Sunday"]"#, r#"["a","b","c","d","e"]"#),
+                (r#""question":"#, r#""why":"","question":"#),
+            ] {
+                let broken = saved.replace(kept, damaged);
+                assert_ne!(broken, saved);
+                assert!(decode(&broken).is_err(), "{damaged}");
+            }
+        }
     }
 
     #[test]

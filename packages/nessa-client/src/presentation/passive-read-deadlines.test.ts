@@ -1,3 +1,4 @@
+import "../protocol/product-shapes-at-once.js"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { bounds, passiveReadTiming } from "../generated/product.js"
 import { Refusal } from "../application/call-errors.js"
@@ -9,7 +10,7 @@ import { WireSession } from "../transport/wire-session.js"
 import { Calls } from "../application/calls.js"
 import { longestWait } from "../domain/method-waits.js"
 import { productMethodRules } from "../generated/product-method-rules.js"
-import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
+import type { ProductMethods } from "../generated/product-methods.js"
 import { checkedAnswer } from "../protocol/answer-rules.js"
 import { clientGroups } from "./client-groups.js"
 
@@ -71,7 +72,7 @@ function connection(requestTimeoutMs?: number) {
       clock: systemClock,
       ids: systemIds,
       rules: productMethodRules,
-      sharedRefusals,
+      listsCode: () => true,
       timeoutMs: requestTimeoutMs ?? 30_000,
       longestWait,
       readAnswer: checkedAnswer,

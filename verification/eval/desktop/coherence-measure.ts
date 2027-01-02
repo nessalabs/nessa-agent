@@ -384,6 +384,23 @@ export function collectRows({
           style.borderTopWidth !== "0px")
       )
     })
+    const withDrawnStart = (node: Node, rect: DOMRect): DOMRect => {
+      for (let at = node.parentElement; at; at = at === row ? null : at.parentElement) {
+        const before = document.createRange()
+        before.setStart(at, 0)
+        before.setEnd(node, 0)
+        if ([...before.getClientRects()].some(({ width }) => width > 0)) return rect
+        const { content, position, display, font } = getComputedStyle(at, "::before")
+        if (/^".*\S.*"$/.test(content) && position === "static" && display === "inline") {
+          const pen = document.createElement("canvas").getContext("2d")
+          if (!pen) return rect
+          pen.font = font
+          const start = rect.left - pen.measureText(JSON.parse(content)).width
+          return new DOMRect(start, rect.top, rect.right - start, rect.height)
+        }
+      }
+      return rect
+    }
     const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
     const texts: { readonly node: Node; readonly rects: readonly DOMRect[] }[] = []
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -394,15 +411,19 @@ export function collectRows({
       if ((node.textContent ?? "").trim().length < 2 || !shown(parent, row)) continue
       const range = document.createRange()
       range.selectNodeContents(node)
-      const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0)
+      const isClipped = getComputedStyle(parent).overflowY !== "visible"
+      const floor = isClipped ? parent.getBoundingClientRect().bottom : Infinity
+      const rects = Array.from(range.getClientRects()).filter(
+        (rect) => rect.width > 0 && rect.top < floor - 1,
+      )
       if (rects.length) texts.push({ node, rects })
     }
     if (!texts.length) return []
     const first = texts[0]
-    const label = first.rects[0]
-    const column = texts
-      .flatMap((text) => text.rects)
-      .filter((rect) => Math.abs(rect.left - label.left) <= 2)
+    const label = withDrawnStart(first.node, first.rects[0])
+    const column = [label, ...texts.flatMap((text) => text.rects)].filter(
+      (rect) => Math.abs(rect.left - label.left) <= 2,
+    )
     const tops = new Set(column.map((rect) => Math.round(rect.top)))
     const framed = (element: Element): Element => {
       for (
@@ -440,7 +461,7 @@ export function collectRows({
           tile !== undefined &&
           (tile !== markish ||
             (!markish.matches(
-              "svg:not([data-file-kind]), img, canvas, [role=img], [data-slot=avatar]",
+              "svg:not([data-file-kind], [data-tile]), img, canvas, [role=img], [data-slot=avatar]",
             ) &&
               mark !== undefined &&
               mark.width >= 24)),

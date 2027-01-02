@@ -18,14 +18,16 @@ mod worktrees;
 pub use audit::FileAwayAudit;
 pub use carrier::Carrier;
 pub use chat_records::FileChatRecords;
-pub use copy_records::{FileCopyRecords, FileSharingChoice};
+pub use copy_records::{
+    clears_up, server_copies, shares_disk_space, FileChoice, FileCopyRecords, FileServerCopyList,
+};
 pub use environment::AwayThreads;
 pub use moved_chats::MovedChats;
 pub use parcel_files::DiskParcels;
 pub use provider::AwayProvider;
 pub use records::FileAwayRecords;
 pub use serve_folder::serve_folder;
-pub use setup_records::{FileSetupRecords, LocalSetupFiles};
+pub use setup_records::{setups_in, FileSetupRecords, LocalSetupFiles};
 pub use setup_runner::SetupRunner;
 pub use working_copies::ChatWorkingCopies;
 pub use worktrees::{GitWorktrees, ShareFile};

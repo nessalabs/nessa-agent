@@ -109,6 +109,7 @@
       "only": []
     },
     "nessa-apis-talk": { "layer": "domain", "only": [] },
+    "nessa-found-servers-talk": { "layer": "domain", "only": [] },
     "nessa-folder-reader": {
       "layer": "I/O tools",
       "only": ["nessa-local-storage", "nessa-timer"]
@@ -116,6 +117,10 @@
     "nessa-apis": {
       "layer": "adapters",
       "only": ["nessa-apis-core", "nessa-apis-talk", "nessa-folder-reader"]
+    },
+    "nessa-found-servers": {
+      "layer": "adapters",
+      "only": ["nessa-folder-reader", "nessa-found-servers-talk", "nessa-types"]
     },
     "nessa-contract-databases": {
       "layer": "domain",
@@ -331,6 +336,9 @@
       "layer": "use cases"
     },
     "nessa-messages-apple": {
+      "layer": "adapters"
+    },
+    "nessa-messages-store": {
       "layer": "adapters"
     },
     "nessa-simulators": {
@@ -594,7 +602,7 @@
     },
     "nessa-definitions": {
       "layer": "use cases",
-      "only": ["nessa-agent-domain", "nessa-definitions-core", "nessa-product-values"]
+      "only": ["nessa-agent-domain", "nessa-definitions-core", "nessa-projection-core"]
     },
     "nessa-bookmarks": {
       "layer": "use cases",
@@ -636,6 +644,15 @@
         "nessa-data",
         "nessa-telemetry",
         "nessa-timer"
+      ]
+    },
+    "nessa-definitions-folders": {
+      "layer": "adapters",
+      "only": [
+        "nessa-definitions",
+        "nessa-local-storage",
+        "nessa-telemetry",
+        "nessa-types"
       ]
     },
     "nessa-databases": {
@@ -789,6 +806,10 @@
       "layer": "adapters",
       "area": "sessions"
     },
+    "nessa-gateway-project-tools": {
+      "layer": "adapters",
+      "area": "sessions"
+    },
     "nessa-gateway-sessions": {
       "layer": "adapters",
       "area": "sessions"
@@ -871,7 +892,8 @@
       ]
     },
     "nessa-app": {
-      "layer": "composition"
+      "layer": "composition",
+      "beside": ["nessa-messages-helper"]
     },
     "nessa-device-client": {
       "layer": "composition"

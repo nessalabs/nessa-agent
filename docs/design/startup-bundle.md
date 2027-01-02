@@ -36,6 +36,16 @@ Live documents (`src/desktop/live-docs/adapters/window-live-docs.ts`) are asked 
 as soon as the window is put together, because they send what a closed window left.
 When they do not load, a document says that it can't be opened right now.
 
+The question on a chat's message box (`panes/use-chat-ask.tsx`) is asked for as
+soon as something waits for an answer. Until its code is there, the box keeps
+what the person sends, so words never go out as a message beside a question that
+is about to show. When the code did not load, they go out as a message.
+
+A part of a chat that both the window and the panel draw is a **late part**
+(`src/conversation/ui/late-part.tsx`): a drawing, and the weather, flight and
+pull request cards (`fact-card.tsx`). It fails in its own place and can be tried
+again there. The window preloads the cards with its surfaces.
+
 Search (⌘K) stays in the startup code. It takes the keys that follow the
 shortcut, and while its code loaded those keys would go to the composer.
 
@@ -167,8 +177,23 @@ The product schema the client checks every answer against
 (`packages/nessa-client/src/generated/product-shapes.ts`) is kept as each
 definition's JSON text and parsed the first time that definition is read
 (`protocol/product-shape.ts`), not all at once when the window starts. The
-table holds only the definitions an answer or an event leads to, and the few
-the client reads by name, which `namedByClient` in
+file itself, which also lists the codes a method may be refused with, is not
+part of the startup, and neither are the rules each method's answer is held to
+(`protocol/answer-rules.ts`), which load with it as `entrances/answers.ts`:
+each connection attempt loads both while it looks up where
+and as whom to connect, and opens its socket once the file is there
+(`entrances/load-product-shapes.ts`), so an attempt whose load fails has no
+socket to close. Reading one earlier throws. What a window asks before it has
+connected, such as the longest page name, is in
+`generated/early-shapes.ts`, from `shapesReadEarly` in
+`scripts/product-protocol/answer-shapes.mjs`; a page an agent makes and
+`@nessa/client/testing` read answers at once and import the whole file
+(`protocol/product-shapes-at-once.ts`). A test that reads answers without
+connecting imports that file too; the test setup does not, so that code which
+reads an answer too early fails its tests.
+
+The table holds only the definitions an answer or an event leads to, and the
+few the client reads by name, which `namedByClient` in
 `scripts/product-protocol/answer-shapes.mjs` lists. What a method takes is not
 in it unless the client checks it before sending. Reading a definition that is
 not in the table does not compile; add its name to that list.

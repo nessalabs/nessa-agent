@@ -4320,12 +4320,16 @@ pub struct PhoneAlertsRemoveParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorktreeSettingsChange {
     pub request_id: String,
-    pub share_disk_space: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share_disk_space: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_old_worktrees: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorktreeSettings {
     pub share_disk_space: bool,
+    pub clear_old_worktrees: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4358,6 +4362,8 @@ pub struct Worktree {
     pub stands: WorktreeStands,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removed_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goes_at_ms: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4549,6 +4555,40 @@ pub struct MessagesFindPeopleParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u64>,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MessagePictureKind {
+    #[serde(rename = "jpeg")]
+    Jpeg,
+    #[serde(rename = "png")]
+    Png,
+}
+impl MessagePictureKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Jpeg => "jpeg",
+            Self::Png => "png",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagePicture {
+    pub kind: MessagePictureKind,
+    pub data: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessageContact {
+    pub names: Vec<String>,
+    pub complete: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<MessagePicture>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagesGetPersonParams {
+    pub address: String,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MessageMember {
@@ -4566,6 +4606,8 @@ pub struct MessageTalk {
     pub unread: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<MessageMoment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newest: Option<MessageEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub more_people: Option<u64>,
 }
@@ -4683,6 +4725,64 @@ pub struct MessagesNotReadyDetails {
 pub struct MessagesFailedDetails {
     pub reason: String,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagesSendParams {
+    pub request_id: String,
+    pub session_id: String,
+    pub view_id: String,
+    pub version: String,
+    pub text: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MessageOutcome {
+    #[serde(rename = "sent")]
+    Sent,
+    #[serde(rename = "unknown")]
+    Unknown,
+}
+impl MessageOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sent => "sent",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessageSent {
+    pub outcome: MessageOutcome,
+    pub text: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum MessagesNotSentWhy {
+    #[serde(rename = "not_on_this_computer")]
+    NotOnThisComputer,
+    #[serde(rename = "waits_for_their_yes")]
+    WaitsForTheirYes,
+    #[serde(rename = "not_allowed")]
+    NotAllowed,
+    #[serde(rename = "failed")]
+    Failed,
+}
+impl MessagesNotSentWhy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotOnThisComputer => "not_on_this_computer",
+            Self::WaitsForTheirYes => "waits_for_their_yes",
+            Self::NotAllowed => "not_allowed",
+            Self::Failed => "failed",
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MessagesNotSentDetails {
+    pub why: MessagesNotSentWhy,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum MessagesErrorCode {
     #[serde(rename = "messages_not_ready")]
@@ -4691,6 +4791,8 @@ pub enum MessagesErrorCode {
     MessagesNobodyFound,
     #[serde(rename = "messages_failed")]
     MessagesFailed,
+    #[serde(rename = "messages_not_sent")]
+    MessagesNotSent,
 }
 impl MessagesErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -4698,6 +4800,7 @@ impl MessagesErrorCode {
             Self::MessagesNotReady => "messages_not_ready",
             Self::MessagesNobodyFound => "messages_nobody_found",
             Self::MessagesFailed => "messages_failed",
+            Self::MessagesNotSent => "messages_not_sent",
         }
     }
 }

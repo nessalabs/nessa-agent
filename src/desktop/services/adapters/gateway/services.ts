@@ -10,6 +10,7 @@ function whyOf(cause: unknown): ServiceRefusal {
     case "not_allowed":
       return "denied"
     case "not_supported":
+    case "session_works_elsewhere":
       return "not_offered"
     case "service_port_taken":
       return "port_taken"
@@ -62,5 +63,6 @@ export function gatewayServices(
         else if (act === "stop") await services.stop(params)
         else await services.remove(params)
       }),
+    find: (chat) => ask(chat, (services, sessionId) => services.listFound({ sessionId })),
   }
 }

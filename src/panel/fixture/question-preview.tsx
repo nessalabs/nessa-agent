@@ -4,7 +4,8 @@ import { Provider } from "react-redux"
 import type { ChatComposerEditorHandle } from "@nessa-ui/react/chat-composer-editor"
 import { ChatComposerMarkdownEditor } from "@nessa-ui/react/chat-composer-markdown-editor"
 import { PillComposer, PillComposerRow } from "@nessa-ui/react/pill-composer"
-import { AskCard, textContent, useQuestionAsks } from "../../conversation"
+import { ANSWER_HINT, textContent } from "../../conversation"
+import { AskCard, useQuestionAsks } from "../../conversation/ask"
 import { ComposerTray } from "../ui/composer-tray"
 import { questionSamples } from "./question-samples"
 
@@ -38,6 +39,7 @@ function Asked({ name }: { name: string }) {
       : conversation,
     { gatewayAvailable: true, drawn: true },
   )
+  const [draft, setDraft] = useState("")
   const focus = () => editor.current?.focus()
   return (
     <PillComposer
@@ -45,10 +47,15 @@ function Asked({ name }: { name: string }) {
       onSubmit={(event) => {
         event.preventDefault()
         const text = editor.current?.getContent().text ?? ""
-        if (asks.say(textContent(text)) === "taken") editor.current?.clear()
+        asks.say(textContent(text), () => editor.current?.clear())
       }}
     >
-      <AskCard asks={asks} gatewayAvailable onEnd={focus} />
+      <AskCard
+        asks={asks}
+        named={asks.named(textContent(draft))}
+        gatewayAvailable
+        onEnd={focus}
+      />
       <PillComposerRow>
         <ComposerTray
           disabled={false}
@@ -59,7 +66,8 @@ function Asked({ name }: { name: string }) {
         />
         <ChatComposerMarkdownEditor
           ref={editor}
-          placeholder="Or answer in your own words"
+          placeholder={ANSWER_HINT}
+          onContentChange={({ text }) => setDraft(text)}
           aria-label="Message"
         />
       </PillComposerRow>

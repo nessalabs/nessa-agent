@@ -643,6 +643,9 @@ impl ConversationService {
             if let Err(error) = self.erase_view_timers(&id, &deletion).await {
                 failures.schedule.get_or_insert(error);
             }
+            if let Err(error) = self.forget_sent_texts(&id).await {
+                failures.schedule.get_or_insert(error);
+            }
             if let Err(error) = self.release_artifacts(&record, &deletion, &actor).await {
                 failures.artifacts = Some(error);
             }

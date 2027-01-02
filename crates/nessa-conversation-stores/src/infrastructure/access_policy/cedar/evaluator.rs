@@ -994,6 +994,9 @@ fn context(
             ),
         ));
     }
+    if let Some(shared) = ask.request.shared {
+        pairs.push(("shared".to_owned(), RestrictedExpression::new_bool(shared)));
+    }
     if let Some(person) = ask.request.app_acts_for {
         pairs.push(("appActsFor".to_owned(), reference(person_uid(person)?)));
     }

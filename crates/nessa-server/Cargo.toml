@@ -55,6 +55,8 @@ nessa-apis = { path = "../nessa-apis" }
 nessa-apis-talk = { path = "../nessa-apis-talk" }
 nessa-databases = { path = "../nessa-databases" }
 nessa-databases-talk = { path = "../nessa-databases-talk" }
+nessa-found-servers = { path = "../nessa-found-servers" }
+nessa-found-servers-talk = { path = "../nessa-found-servers-talk" }
 nessa-gateway-apis = { path = "../nessa-gateway-apis" }
 nessa-gateway-readers = { path = "../nessa-gateway-readers" }
 nessa-gateway-databases = { path = "../nessa-gateway-databases" }
@@ -62,11 +64,13 @@ nessa-gateway-services = { path = "../nessa-gateway-services" }
 nessa-gateway-messages = { path = "../nessa-gateway-messages" }
 nessa-gateway-simulators = { path = "../nessa-gateway-simulators" }
 nessa-gateway-chat-work = { path = "../nessa-gateway-chat-work" }
+nessa-gateway-project-tools = { path = "../nessa-gateway-project-tools" }
 nessa-gateway-project-files = { path = "../nessa-gateway-project-files" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
 nessa-definitions = { path = "../nessa-definitions" }
 nessa-chat-definitions = { path = "../nessa-chat-definitions" }
 nessa-definitions-store = { path = "../nessa-definitions-store" }
+nessa-definitions-folders = { path = "../nessa-definitions-folders" }
 nessa-gateway-definitions = { path = "../nessa-gateway-definitions" }
 nessa-gateway-timers = { path = "../nessa-gateway-timers" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
@@ -125,8 +129,8 @@ nessa-github-https = { path = "../nessa-github-https" }
 nessa-github-provider = { path = "../nessa-github-provider" }
 # Turn and decision spans, sent only where config.json turns a sink on.
 nessa-messages = { path = "../nessa-messages" }
-nessa-messages-apple = { path = "../nessa-messages-apple" }
 nessa-messages-helper = { path = "../nessa-messages-helper" }
+nessa-messages-store = { path = "../nessa-messages-store" }
 nessa-simulators = { path = "../nessa-simulators" }
 nessa-simulators-apple = { path = "../nessa-simulators-apple" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["otel"] }
@@ -207,6 +211,7 @@ nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-account-sign-in = { path = "../nessa-account-sign-in", features = ["stand-in"] }
 nessa-cloud-client = { path = "../nessa-cloud-client", features = ["http", "stand-in"] }
 nessa-docs-core = { path = "../nessa-docs-core" }
+nessa-folder-reader = { path = "../nessa-folder-reader" }
 nessa-gateway = { path = "../nessa-gateway", features = ["test-support"] }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }

@@ -197,6 +197,53 @@ pub trait ArtifactRecords: Send + Sync {
     async fn removed_blobs(&self) -> Result<Vec<BlobName>, RecordsError>;
 
     async fn forget_blobs(&self, blobs: Vec<BlobName>) -> Result<(), RecordsError>;
+
+    fn initial_event_cursor(&self) -> Option<EventCursor> {
+        Some(EventCursor::default())
+    }
+
+    async fn latest_event_cursor(&self) -> Result<EventCursor, RecordsError> {
+        Ok(EventCursor::default())
+    }
+
+    async fn remote_events_after(
+        &self,
+        _after: EventCursor,
+        _limit: usize,
+    ) -> Result<RemoteEvents, RecordsError> {
+        Ok(RemoteEvents::default())
+    }
+
+    async fn prune_events(&self, _now_ms: u64) -> Result<(), RecordsError> {
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct EventCursor {
+    pub xid: u64,
+    pub seq: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArtifactEventKind {
+    Change,
+    Removed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ArtifactEvent {
+    pub seq: u64,
+    pub kind: ArtifactEventKind,
+    pub artifact_id: Option<ArtifactId>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RemoteEvents {
+    pub events: Vec<ArtifactEvent>,
+    pub last_cursor: EventCursor,
+    pub has_more: bool,
+    pub lagged: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -173,8 +173,10 @@ pub mod names {
     pub const SIMULATORS_CANCEL_INSTALL: &str = "simulators.cancelInstall";
     pub const MESSAGES_GET_ACCESS: &str = "messages.getAccess";
     pub const MESSAGES_FIND_PEOPLE: &str = "messages.findPeople";
+    pub const MESSAGES_GET_PERSON: &str = "messages.getPerson";
     pub const MESSAGES_LIST_TALKS: &str = "messages.listTalks";
     pub const MESSAGES_LIST: &str = "messages.list";
+    pub const MESSAGES_SEND: &str = "messages.send";
     pub const ALL: &[&str] = &[
         AGENT_ACCOUNTS_LIST,
         AGENT_ACCOUNTS_ADD,
@@ -342,8 +344,10 @@ pub mod names {
         SIMULATORS_CANCEL_INSTALL,
         MESSAGES_GET_ACCESS,
         MESSAGES_FIND_PEOPLE,
+        MESSAGES_GET_PERSON,
         MESSAGES_LIST_TALKS,
         MESSAGES_LIST,
+        MESSAGES_SEND,
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3372,6 +3376,7 @@ pub enum SimulatorsRepairError {
     SimulatorNotFound,
     SimulatorOff,
     SimulatorStopped,
+    SimulatorTouchOff,
     SimulatorsNotReady(shapes::SimulatorsNotReadyDetails),
 }
 impl ErrorCode for SimulatorsRepairError {
@@ -3381,6 +3386,7 @@ impl ErrorCode for SimulatorsRepairError {
             Self::SimulatorNotFound => "simulator_not_found",
             Self::SimulatorOff => "simulator_off",
             Self::SimulatorStopped => "simulator_stopped",
+            Self::SimulatorTouchOff => "simulator_touch_off",
             Self::SimulatorsNotReady(_) => "simulators_not_ready",
         }
     }
@@ -3459,6 +3465,26 @@ impl ErrorCode for MessagesFindPeopleError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MessagesGetPersonError {
+    MessagesFailed(shapes::MessagesFailedDetails),
+    MessagesNotReady(shapes::MessagesNotReadyDetails),
+}
+impl ErrorCode for MessagesGetPersonError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::MessagesFailed(_) => "messages_failed",
+            Self::MessagesNotReady(_) => "messages_not_ready",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::MessagesFailed(details) => Some(json!(details)),
+            Self::MessagesNotReady(details) => Some(json!(details)),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MessagesListTalksError {
     MessagesFailed(shapes::MessagesFailedDetails),
     MessagesNotReady(shapes::MessagesNotReadyDetails),
@@ -3497,6 +3523,23 @@ impl ErrorCode for MessagesListError {
             Self::MessagesFailed(details) => Some(json!(details)),
             Self::MessagesNotReady(details) => Some(json!(details)),
             _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MessagesSendError {
+    MessagesNotSent(shapes::MessagesNotSentDetails),
+}
+impl ErrorCode for MessagesSendError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::MessagesNotSent(_) => "messages_not_sent",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::MessagesNotSent(details) => Some(json!(details)),
         }
     }
 }
@@ -5326,6 +5369,17 @@ impl Method for MessagesFindPeople {
     type Answer = shapes::MessagePeople;
     type Error = MessagesFindPeopleError;
 }
+pub struct MessagesGetPerson;
+impl Method for MessagesGetPerson {
+    const NAME: &'static str = names::MESSAGES_GET_PERSON;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("messages.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(30000));
+    type Params = shapes::MessagesGetPersonParams;
+    type Answer = shapes::MessageContact;
+    type Error = MessagesGetPersonError;
+}
 pub struct MessagesListTalks;
 impl Method for MessagesListTalks {
     const NAME: &'static str = names::MESSAGES_LIST_TALKS;
@@ -5347,4 +5401,15 @@ impl Method for MessagesList {
     type Params = shapes::MessagesListParams;
     type Answer = shapes::MessageEntries;
     type Error = MessagesListError;
+}
+pub struct MessagesSend;
+impl Method for MessagesSend {
+    const NAME: &'static str = names::MESSAGES_SEND;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("messages.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(80000));
+    type Params = shapes::MessagesSendParams;
+    type Answer = shapes::MessageSent;
+    type Error = MessagesSendError;
 }

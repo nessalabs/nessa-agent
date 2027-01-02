@@ -332,6 +332,12 @@
       "client": "window.deleteReminder",
       "permission": "window.change",
       "right": null
+    },
+    "window.followAgentTabs": {
+      "area": "desk",
+      "client": "window.followAgentTabs",
+      "permission": "window.read",
+      "right": null
     }
   },
   "events": {
@@ -357,9 +363,6 @@
       "area": "desk"
     },
     "terminals.outputAdded": {
-      "area": "desk"
-    },
-    "window.agentTabsChanged": {
       "area": "desk"
     },
     "terminals.listChanged": {

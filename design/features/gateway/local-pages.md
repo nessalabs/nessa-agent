@@ -28,7 +28,7 @@ connection.
 - **LOCALPAGES-006**: A refusal says whether the page may have heard the request. Once a connection stood, no failure says that nothing happened.
   Required scenarios: nothing-there, heard-and-not-answered
 - **LOCALPAGES-007**: An answer that does not fit one message is read in parts by the connection that asked and no other. It goes when every part was read, after 30 seconds without a read, and with its connection.
-  Required scenarios: in-parts, another-connection
+  Required scenarios: in-parts, another-connection, a-long-page-whole-and-gone-after-a-restart
 - **LOCALPAGES-008**: A connection has at most 8 answers under way or kept, and the gateway 32. Four more of a connection wait up to 5 seconds for a place and are then told the gateway is busy, and any further one is told at once, so a connection can always read what frees a place. A connection that ends leaves its places at once.
   Required scenarios: the-ninth-waits-and-is-told-the-gateway-is-busy, too-many-wait, a-connection-that-ends-leaves-its-places
 
@@ -56,5 +56,6 @@ On Windows the gateway's ports can't be listed yet, so the call answers
 ## Verification
 
 - LOCALPAGES-001 to 008: `crates/nessa-gateway-desk/tests/local_pages.rs`.
+- LOCALPAGES-007 through the gateway: `verification/eval/desktop/stories/local-page-read-in-parts.ts`.
 - Every size a message can have: `crates/nessa-local-pages/src/answer/tests.rs`.
 - When an answer goes: `crates/nessa-local-pages/src/kept/tests.rs`.

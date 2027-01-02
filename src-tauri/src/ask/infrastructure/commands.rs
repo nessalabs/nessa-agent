@@ -6,10 +6,10 @@ use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use super::{AskDeps, ASK_WINDOW};
 use crate::ask::domain::{AskKeys, NoPicture};
-use crate::card::infrastructure::wire::PointWire;
+use crate::card::domain::Point;
 use crate::card::infrastructure::CARD_WINDOW;
 use crate::composition::ShellDeps;
-use crate::desktop_window::only_desktop;
+use crate::desktop_window::{only, only_desktop};
 use crate::panel::{self, MAIN_WINDOW};
 use crate::roles::PanelLink;
 use crate::screen_limits::MAX_PICTURE_BYTES;
@@ -20,21 +20,13 @@ pub struct AskedWire {
     id: u64,
     words: String,
     seen: bool,
-    near: PointWire,
+    near: Point,
     screen: Option<ScreenWire>,
 }
 
 #[derive(Serialize)]
 pub struct ScreenWire {
     app: String,
-}
-
-fn only(window: &WebviewWindow, label: &str) -> Result<(), String> {
-    if window.label() == label {
-        Ok(())
-    } else {
-        Err(format!("only the {label} window may call this"))
-    }
 }
 
 #[tauri::command]
@@ -66,7 +58,7 @@ pub(crate) fn ask_next(
         screen: deps.fields.of(asked.id).map(|app| ScreenWire { app }),
         words: asked.words,
         seen: asked.seen,
-        near: asked.near.into(),
+        near: asked.near,
     }))
 }
 
@@ -97,7 +89,7 @@ pub(crate) async fn ask_picture(
 #[derive(Serialize)]
 pub struct OpenedWire {
     app: String,
-    near: PointWire,
+    near: Point,
 }
 
 #[tauri::command]
@@ -107,7 +99,7 @@ pub(crate) fn screen_open(
     turn: String,
 ) -> Result<Option<OpenedWire>, String> {
     only(&window, MAIN_WINDOW)?;
-    let near = deps.asks.pointer().into();
+    let near = deps.asks.pointer();
     Ok(deps.fields.open(&turn).map(|app| OpenedWire { app, near }))
 }
 
@@ -116,16 +108,16 @@ pub(crate) async fn screen_look(
     window: WebviewWindow,
     deps: State<'_, AskDeps>,
     turn: String,
-    near: PointWire,
+    near: Point,
 ) -> Result<Response, &'static str> {
     only(&window, MAIN_WINDOW).map_err(|_| FAILED)?;
-    let seen = deps.fields.looks(&turn).map_err(|_| "over")?;
-    let picture = deps.asks.look(near.into()).await.map_err(why_not)?;
-    let is_same = deps.fields.looks(&turn).map_err(|_| "over")? == seen;
-    if !is_same || picture.len() > MAX_PICTURE_BYTES {
+    let before = deps.fields.looks(&turn).map_err(|_| "over")?;
+    let picture = deps.asks.look(near).await.map_err(why_not)?;
+    let after = deps.fields.looks(&turn).map_err(|_| "over")?;
+    if picture.len() > MAX_PICTURE_BYTES {
         return Err(FAILED);
     }
-    deps.fields.saw(&turn, seen);
+    deps.fields.saw(&turn, before, after);
     Ok(as_response(picture))
 }
 

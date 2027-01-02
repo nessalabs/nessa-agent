@@ -20,6 +20,7 @@ sources:
   - src-tauri/src/vault/infrastructure/process.rs
   - src-tauri/src/vault/application/biometrics.rs
   - src-tauri/src/vault/infrastructure/keychain.rs
+  - crates/nessa-keychain/src/quiet/mod.rs
   - src-tauri/src/vault/infrastructure/command.rs
   - src/vault/ui/provider.tsx
   - src/vault/ui/change-control.tsx
@@ -117,8 +118,9 @@ keys, unreadable data or failed retirement preserve the old ciphertext and refus
 protected use. The recovery code does not wait for that import: it opens the vault
 without reading any OS entry, and the next opening with the password finishes the
 import. After a successful import, the only OS entry
-Nessa reads is this computer's own vault key. A status read asks for it without a
-prompt, to say whether a short password can be used here.
+the vault reads is this computer's own vault key. A status read says whether a
+short password can be used here. It never brings up a macOS dialog: a key that
+macOS would ask the person about counts as there, and is only read to unlock.
 
 In the window, setting up or changing to a short password shows a new recovery code
 and takes it typed back before the password is sent again. The unlock dialog also
@@ -154,7 +156,7 @@ unlock next time", ticked. The gateway still only takes a passphrase, so the app
 host keeps it: after the gateway accepts a typed unlock (or setup) that asked to
 remember, the host saves the passphrase in the login keychain with the enrolled
 fingerprints' state hash. On a later unlock the dialog asks for the fingerprint
-once on its own; the host reads the keychain item only after the prompt passes
+once on its own; the host uses the keychain item only after the prompt passes
 and sends an ordinary unlock down the same vault session.
 
 ```mermaid
@@ -166,6 +168,7 @@ stateDiagram-v2
     Kept --> NotKept: fingerprints added or removed
     Kept --> NotKept: gateway refuses the copy as a wrong passphrase
     Kept --> NotKept: turned off in Settings
+    Kept --> NotKept: another build of the app, signed differently, is opened
 ```
 
 `KeptPassphrase` is the one owner of whether a copy is kept and of every
@@ -181,12 +184,29 @@ and never touches the item; with
 none queued it reads the item, so a copy removed outside the app reads as
 gone.
 
-The login keychain can stop on a dialog of its own (it is locked, an item
-another build of the app saved asks for access, or no keychain can be found)
-for as long as the person leaves it, and that dialog holds any write to the
-item. So only a person turning Touch ID off waits for the writer: Settings
-answers once the copy is gone, so a quit right after cannot leave one. An
-unlock never sits on "Unlocking…" behind it.
+The app reads and writes its keychain items through `nessa-keychain`'s `quiet`, which
+switches the keychain's own dialogs off for that call. So macOS never asks for
+the Mac's password for them. An item that another build of the app saved, signed
+with another certificate or with none, refuses this build: it reads as not
+kept, the person types the vault password once, and the save replaces the item
+so that this build can read it. Updating it in place would leave it
+unreadable. A locked keychain also refuses, but nothing it holds is replaced or
+dropped for that.
+
+An unlock that was typed with Touch ID unticked also drops an item that this
+build can't read, so no password stays behind that Settings can't show.
+
+A keychain call can still take long. So only a person turning Touch ID off waits
+for the writer: Settings answers once the copy is gone, so a quit right after
+cannot leave one. An unlock never sits on "Unlocking…" behind it.
+
+The gateway's own item, this computer's key for a short password, can't be
+replaced, because a short password doesn't open the vault without it. After a
+build with another signature, macOS asks for that one at the first unlock that
+needs it, and "Always Allow" ends it for that build. API keys saved for agents
+are also read by the gateway and can ask the same way. A build on a Mac with an Apple
+Development certificate keeps its signature, so nothing is asked again; see
+[development-identity.mjs](../../../design/module-notes/scripts.md#scriptsdesktopdevelopment-identitymjs).
 
 A fingerprint unlock reads the item outside the writer's order. When the copy
 it read no longer matches the fingerprints, or the gateway refuses it, it is

@@ -71,6 +71,10 @@ pub mod names {
     pub const PROJECTS_WRITE_FOLDER_PACK: &str = "projects.writeFolderPack";
     pub const REPLY_STYLES_GET: &str = "replyStyles.get";
     pub const REPLY_STYLES_SET: &str = "replyStyles.set";
+    pub const PROJECT_TOOLS_GET: &str = "projectTools.get";
+    pub const PROJECT_TOOLS_SET: &str = "projectTools.set";
+    pub const PROJECT_TOOLS_SET_SUGGESTIONS: &str = "projectTools.setSuggestions";
+    pub const PROJECT_TOOLS_ANSWER_SUGGESTION: &str = "projectTools.answerSuggestion";
     pub const STEP_AGENTS_GET: &str = "stepAgents.get";
     pub const STEP_AGENTS_SET: &str = "stepAgents.set";
     pub const SESSIONS_FOLLOW: &str = "sessions.follow";
@@ -175,6 +179,10 @@ pub mod names {
         PROJECTS_WRITE_FOLDER_PACK,
         REPLY_STYLES_GET,
         REPLY_STYLES_SET,
+        PROJECT_TOOLS_GET,
+        PROJECT_TOOLS_SET,
+        PROJECT_TOOLS_SET_SUGGESTIONS,
+        PROJECT_TOOLS_ANSWER_SUGGESTION,
         STEP_AGENTS_GET,
         STEP_AGENTS_SET,
         SESSIONS_FOLLOW,
@@ -2738,6 +2746,82 @@ impl ReadBack for ProjectsWriteFolderPackError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectToolsGetError {
+    ProjectNotFound,
+}
+impl ErrorCode for ProjectToolsGetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProjectNotFound => "project_not_found",
+        }
+    }
+}
+impl ReadBack for ProjectToolsGetError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "project_not_found" => Some(Self::ProjectNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectToolsSetError {
+    ProjectNotFound,
+}
+impl ErrorCode for ProjectToolsSetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProjectNotFound => "project_not_found",
+        }
+    }
+}
+impl ReadBack for ProjectToolsSetError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "project_not_found" => Some(Self::ProjectNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectToolsSetSuggestionsError {}
+impl ErrorCode for ProjectToolsSetSuggestionsError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+impl ReadBack for ProjectToolsSetSuggestionsError {
+    fn from_wire(_code: &str, _details: Option<Value>) -> Option<Self> {
+        None
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectToolsAnswerSuggestionError {
+    ProjectNotFound,
+    ViewChanged,
+}
+impl ErrorCode for ProjectToolsAnswerSuggestionError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProjectNotFound => "project_not_found",
+            Self::ViewChanged => "view_changed",
+        }
+    }
+}
+impl ReadBack for ProjectToolsAnswerSuggestionError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "project_not_found" => Some(Self::ProjectNotFound),
+            "view_changed" => Some(Self::ViewChanged),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StepAgentsGetError {
     ProjectNotFound,
 }
@@ -5107,6 +5191,50 @@ impl Method for ReplyStylesSet {
     type Params = shapes::ReplyStylesSetParams;
     type Answer = shapes::ReplyStyles;
     type Error = UnlistedCode;
+}
+pub struct ProjectToolsGet;
+impl Method for ProjectToolsGet {
+    const NAME: &'static str = names::PROJECT_TOOLS_GET;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProjectToolsGetParams;
+    type Answer = shapes::ProjectTools;
+    type Error = ProjectToolsGetError;
+}
+pub struct ProjectToolsSet;
+impl Method for ProjectToolsSet {
+    const NAME: &'static str = names::PROJECT_TOOLS_SET;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProjectToolsSetParams;
+    type Answer = shapes::ProjectTools;
+    type Error = ProjectToolsSetError;
+}
+pub struct ProjectToolsSetSuggestions;
+impl Method for ProjectToolsSetSuggestions {
+    const NAME: &'static str = names::PROJECT_TOOLS_SET_SUGGESTIONS;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProjectToolsSetSuggestionsParams;
+    type Answer = shapes::ProjectTools;
+    type Error = ProjectToolsSetSuggestionsError;
+}
+pub struct ProjectToolsAnswerSuggestion;
+impl Method for ProjectToolsAnswerSuggestion {
+    const NAME: &'static str = names::PROJECT_TOOLS_ANSWER_SUGGESTION;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProjectToolsAnswerSuggestionParams;
+    type Answer = shapes::ProjectTools;
+    type Error = ProjectToolsAnswerSuggestionError;
 }
 pub struct StepAgentsGet;
 impl Method for StepAgentsGet {

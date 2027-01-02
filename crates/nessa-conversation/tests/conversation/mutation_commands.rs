@@ -2773,7 +2773,11 @@ async fn spec_dset_003_a_failed_decision_write_recovers_the_admitted_answer() {
         send("fresh").await,
         Err(MutationFailure::Target(ConversationError::AskChanged))
     ));
-    app.given("original").await;
+    let answered = app.given("original").await.answered().cloned().unwrap();
+    assert_eq!(
+        (answered.ask(), answered.picked()),
+        ("a".repeat(32).as_str(), None)
+    );
     assert_eq!(
         app.provider.executions.lock().unwrap().as_slice(),
         ["send", "original"]
@@ -3562,13 +3566,25 @@ async fn message_card(
     service: &ConversationService,
     target: &ConversationId,
 ) -> nessa_agent_domain::agent_execution::prompts::ViewId {
+    card(
+        service,
+        target,
+        serde_json::json!({
+            "kind": "message",
+            "message": {"to": "Mia", "text": "Hi"},
+            "actions": [{"id": "send", "label": "Send", "answer": "Send it."}],
+            "fallback": "A message to Mia.",
+        }),
+    )
+    .await
+}
+
+async fn card(
+    service: &ConversationService,
+    target: &ConversationId,
+    body: serde_json::Value,
+) -> nessa_agent_domain::agent_execution::prompts::ViewId {
     let view = nessa_agent_domain::agent_execution::prompts::ViewId::from_bytes([7; 16]);
-    let body = serde_json::json!({
-        "kind": "message",
-        "message": {"to": "Mia", "text": "Hi"},
-        "actions": [{"id": "send", "label": "Send", "answer": "Send it."}],
-        "fallback": "A message to Mia.",
-    });
     let live = service.live(target).await.unwrap();
     let shown_by = live.agent.session().snapshot().await.unwrap().invocations[0]
         .request
@@ -3595,8 +3611,16 @@ fn pressing(
     view: nessa_agent_domain::agent_execution::prompts::ViewId,
     words: Option<&str>,
 ) -> SubmittedMessage {
+    pressing_at(view, "1.0", words)
+}
+
+fn pressing_at(
+    view: nessa_agent_domain::agent_execution::prompts::ViewId,
+    version: &str,
+    words: Option<&str>,
+) -> SubmittedMessage {
     use nessa_agent_domain::agent_execution::prompts::{ViewPress, ViewVersion};
-    let press = ViewPress::new(view, ViewVersion::read("1.0").unwrap(), "send").unwrap();
+    let press = ViewPress::new(view, ViewVersion::read(version).unwrap(), "send").unwrap();
     SubmittedMessage {
         press: Some(press.showing(words).unwrap()),
         ..message("Send it.")
@@ -3650,6 +3674,269 @@ async fn spec_chatview_019_a_press_carries_only_words_the_card_may_show() {
     );
     service.shutdown().await.unwrap();
     storage.shutdown().await.unwrap();
+}
+
+struct OnCards(Mutex<(String, crate::application::CardText)>);
+
+impl crate::application::CardTexts for OnCards {
+    fn forget<'a>(
+        &'a self,
+        _: &'a ConversationId,
+    ) -> crate::application::ConversationFuture<'a, ()> {
+        Box::pin(std::future::ready(Ok(())))
+    }
+
+    fn stood<'a>(
+        &'a self,
+        text: &'a crate::application::TextOnCard,
+    ) -> crate::application::ConversationFuture<'a, crate::application::CardText> {
+        use crate::application::CardText;
+        assert_eq!(text.address, "+16045550142");
+        let (went, stood) = self.0.lock().unwrap().clone();
+        let stood = match stood {
+            CardText::Out { .. } => CardText::Out {
+                these_words: went == text.words,
+            },
+            stood => stood,
+        };
+        Box::pin(std::future::ready(Ok(stood)))
+    }
+}
+
+fn pressing_button(
+    view: nessa_agent_domain::agent_execution::prompts::ViewId,
+    action: &str,
+    answer: &str,
+    words: Option<&str>,
+) -> SubmittedMessage {
+    use nessa_agent_domain::agent_execution::prompts::{ViewPress, ViewVersion};
+    let press = ViewPress::new(view, ViewVersion::read("1.0").unwrap(), action).unwrap();
+    SubmittedMessage {
+        press: Some(press.showing(words).unwrap()),
+        ..message(answer)
+    }
+}
+
+fn a_card_that_sends(words: &str) -> serde_json::Value {
+    serde_json::json!({
+        "kind": "message",
+        "message": {"to": "Mia", "text": words, "address": "+16045550142"},
+        "actions": [
+            {"id": "send", "label": "Send", "answer": "Send it.", "sends": true},
+            {"id": "drop", "label": "Drop", "answer": "Drop it."},
+        ],
+        "fallback": "A message to Mia.",
+    })
+}
+
+#[tokio::test]
+async fn spec_chatview_044_one_record_decides_every_press_and_every_change() {
+    use crate::application::CardText::{Going, NotOut, Out, Unknown};
+    use nessa_agent_domain::agent_execution::leases::LeaseId;
+    use nessa_agent_domain::agent_execution::sessions::ViewBody;
+    let texts = Arc::new(OnCards(Mutex::new(("Hi".into(), NotOut))));
+    let stands = |stood| texts.0.lock().unwrap().1 = stood;
+    let directory = tempfile::tempdir().unwrap();
+    let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
+    let kept = texts.clone();
+    let app = AppFixture::with_wiring(|wiring| {
+        wiring.cards = crate::application::CardsWiring::new(None, Some(kept));
+    })
+    .await;
+    let (service, target) = (&app.service, &app.id);
+    let view = card(service, target, a_card_that_sends("Hi")).await;
+    let press = |request: &'static str, action: &str, answer: &str, words: Option<&str>| {
+        service.submit_command(
+            storage.clone(),
+            target.clone(),
+            caller(request),
+            Initiation::owner(),
+            true,
+            request.into(),
+            pressing_button(view, action, answer, words),
+            SubmissionMode::Queue,
+        )
+    };
+    let shown_by = {
+        let live = service.live(target).await.unwrap();
+        let saved = live.agent.session().snapshot().await.unwrap();
+        saved.invocations[0].request.execution_id.clone()
+    };
+    let agent = crate::application::AgentToolSource {
+        caller: caller("agent"),
+        source: target.clone(),
+        execution: shown_by,
+        lease: LeaseId::new("lease-1").unwrap(),
+        asked_of: caller("agent").principal_id,
+        made_for: None,
+        owned_by: None,
+        owner_initiated: true,
+    };
+    let change = |call: &'static str| {
+        let body = ViewBody::new(a_card_that_sends("Hello").to_string()).unwrap();
+        let write = crate::application::ViewWrite::Change {
+            view,
+            if_revision: 1,
+            body,
+        };
+        let written = service.agent_record_view(&agent, call, write);
+        async move { written.await.err().map(|error| error.code()) }
+    };
+    let refused = |answer: Result<(), MutationFailure<ConversationError>>| match answer {
+        Err(MutationFailure::Target(error)) => error,
+        _ => panic!("the press was taken"),
+    };
+
+    for (request, stood) in [("not-out", NotOut), ("unsure", Unknown)] {
+        stands(stood);
+        let error = refused(press(request, "send", "Send it.", None).await.map(drop));
+        assert!(matches!(error, ConversationError::InvalidInput));
+    }
+    let send = ("send", "Send it.");
+    let other = ("drop", "Drop it.");
+    for (request, stood, (action, answer), words) in [
+        ("going-send", Going, send, None),
+        ("going-drop", Going, other, None),
+        ("out-drop", Out { these_words: true }, other, None),
+        (
+            "out-other-words",
+            Out { these_words: true },
+            send,
+            Some("Other words"),
+        ),
+    ] {
+        stands(stood);
+        let error = refused(press(request, action, answer, words).await.map(drop));
+        assert!(matches!(error, ConversationError::ViewChanged), "{request}");
+        assert_eq!(change(request).await, Some("view_being_sent"));
+    }
+    press("told", "send", "Send it.", None).await.unwrap();
+    app.given("told").await;
+    let error = refused(press("again", "send", "Send it.", None).await.map(drop));
+    assert!(matches!(error, ConversationError::ViewChanged));
+    assert_eq!(change("heard").await, None);
+    service.shutdown().await.unwrap();
+    storage.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_chatview_044_a_card_whose_text_is_not_out_takes_its_other_button() {
+    use crate::application::CardText::{NotOut, Unknown};
+    for stood in [NotOut, Unknown] {
+        let texts = Arc::new(OnCards(Mutex::new(("Hi".into(), stood))));
+        let directory = tempfile::tempdir().unwrap();
+        let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
+        let app = AppFixture::with_wiring(|wiring| {
+            wiring.cards = crate::application::CardsWiring::new(None, Some(texts));
+        })
+        .await;
+        let view = card(&app.service, &app.id, a_card_that_sends("Hi")).await;
+        app.service
+            .submit_command(
+                storage.clone(),
+                app.id.clone(),
+                caller("drop"),
+                Initiation::owner(),
+                true,
+                "drop".into(),
+                pressing_button(view, "drop", "Drop it.", None),
+                SubmissionMode::Queue,
+            )
+            .await
+            .unwrap();
+        app.given("drop").await;
+        app.service.shutdown().await.unwrap();
+        storage.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn spec_chatview_044_no_press_is_decided_while_a_text_begins_on_the_same_card() {
+    use nessa_agent_domain::agent_execution::prompts::ViewVersion;
+    let texts = Arc::new(OnCards(Mutex::new((
+        "Hi".into(),
+        crate::application::CardText::NotOut,
+    ))));
+    let directory = tempfile::tempdir().unwrap();
+    let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
+    let kept = texts.clone();
+    let app = AppFixture::with_wiring(|wiring| {
+        wiring.cards = crate::application::CardsWiring::new(None, Some(kept));
+    })
+    .await;
+    let view = card(&app.service, &app.id, a_card_that_sends("Hi")).await;
+    let (begun, begins) = oneshot::channel();
+    let (go_on, goes_on) = oneshot::channel::<()>();
+    let shown = (view, ViewVersion::read("1.0").unwrap(), "Hi".to_owned());
+    let sending = app
+        .service
+        .send_from_card(app.id.clone(), caller("send"), shown, |_| async {
+            begun.send(()).unwrap();
+            goes_on.await.unwrap();
+            texts.0.lock().unwrap().1 = crate::application::CardText::Going;
+        });
+    let dropping = async {
+        begins.await.unwrap();
+        let press = app.service.submit_command(
+            storage.clone(),
+            app.id.clone(),
+            caller("drop"),
+            Initiation::owner(),
+            true,
+            "drop".into(),
+            pressing_button(view, "drop", "Drop it.", None),
+            SubmissionMode::Queue,
+        );
+        let mut press = std::pin::pin!(press);
+        let waits = tokio::time::timeout(Duration::from_millis(200), &mut press).await;
+        assert!(waits.is_err());
+        go_on.send(()).unwrap();
+        press.await.map(drop)
+    };
+    let (sent, dropped) = tokio::join!(sending, dropping);
+    sent.unwrap();
+    assert!(matches!(
+        dropped,
+        Err(MutationFailure::Target(ConversationError::ViewChanged))
+    ));
+    app.service.shutdown().await.unwrap();
+    storage.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_chatview_044_a_text_begins_with_the_cards_own_number_and_only_as_shown() {
+    use nessa_agent_domain::agent_execution::prompts::{ViewId, ViewVersion};
+    async fn begin(
+        app: &AppFixture,
+        view: ViewId,
+        version: &str,
+        words: &str,
+    ) -> Result<crate::application::TextOnCard, ConversationError> {
+        let version = ViewVersion::read(version).unwrap();
+        let shown = (view, version, words.to_owned());
+        let (service, by) = (&app.service, caller("send"));
+        service
+            .send_from_card(app.id.clone(), by, shown, std::future::ready)
+            .await
+    }
+    let app = AppFixture::new().await;
+    let view = card(&app.service, &app.id, a_card_that_sends("Hi")).await;
+    let text = begin(&app, view, "1.0", "Hi there").await.unwrap();
+    assert_eq!(text.card, format!("{view}:1"));
+    assert_eq!((&*text.address, &*text.words), ("+16045550142", "Hi there"));
+    assert!(matches!(
+        begin(&app, view, "2.0", "Hi").await,
+        Err(ConversationError::ViewChanged)
+    ));
+    app.service.shutdown().await.unwrap();
+
+    let app = AppFixture::new().await;
+    let view = message_card(&app.service, &app.id).await;
+    assert!(matches!(
+        begin(&app, view, "1.0", "Hi").await,
+        Err(ConversationError::InvalidInput)
+    ));
+    app.service.shutdown().await.unwrap();
 }
 
 #[tokio::test]

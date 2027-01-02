@@ -2,6 +2,7 @@ import { repoRoot } from "../src/capabilities.ts"
 import { freePort } from "../src/gateway-env.ts"
 import { systemProcesses, waitFor } from "../src/index.ts"
 
+export const FIRST_PAGE_MS = 60_000
 const READY_TIMEOUT_MS = 45_000
 const STOP_TIMEOUT_MS = 5_000
 

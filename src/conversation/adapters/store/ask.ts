@@ -27,7 +27,12 @@ export interface AskPicture {
 
 export interface AskScreen {
   readonly app: string
-  begin(turn: string, serverId: string, isPictured: boolean): Promise<void>
+  readonly shown?: SessionScreen["shown"]
+  begin(
+    turn: string,
+    serverId: string,
+    isPictured: boolean,
+  ): Promise<Pick<SessionScreen, "missed">>
   over(turn: string): Promise<void>
 }
 
@@ -163,16 +168,25 @@ export const sendAsk = createAsyncThunk<boolean, SendAskArg, ThunkConfig>(
     const executionId = crypto.randomUUID()
     const sent = { isRefused: false }
     const { screen } = ask
-    if (screen) await screen.begin(executionId, serverId, image.length > 0)
+    const missed = await screen?.begin(executionId, serverId, image.length > 0)
     await ask.handedOver()
     const finished = await dispatch(
       sendDraft({
         id,
         content: [{ type: "text", text: ask.words }, ...image],
         besideDraft: true,
-        leavesAsks: true,
+        neverWaits: true,
         executionId,
-        ...(screen ? { screen: { app: screen.app, reach: "all" } } : {}),
+        ...(screen
+          ? {
+              screen: {
+                app: screen.app,
+                reach: "all",
+                ...(screen.shown ? { shown: screen.shown } : {}),
+                ...missed,
+              },
+            }
+          : {}),
         refused: () => void (sent.isRefused = true),
         connected: ask.isConnected(),
       }),
@@ -218,23 +232,20 @@ type FromCard = "sent" | "gone" | "refused" | "unsure"
 export const answerAsk = createAsyncThunk<FromCard, AnswerAskArg, ThunkConfig>(
   "conversation/answerAsk",
   ({ askId, label, ...to }, { dispatch }) =>
-    dispatch(sendFromCard({ ...to, text: label, asks: { answersAsk: askId } })).unwrap(),
+    dispatch(sendFromCard({ ...to, text: label, answersAsk: askId })).unwrap(),
 )
 
 export const sendReply = createAsyncThunk<FromCard, ReplyArg, ThunkConfig>(
   "conversation/sendReply",
-  (reply, { dispatch }) =>
-    dispatch(sendFromCard({ ...reply, asks: { leavesAsks: true } })).unwrap(),
+  (reply, { dispatch }) => dispatch(sendFromCard(reply)).unwrap(),
 )
 
 const sendFromCard = createAsyncThunk<
   FromCard,
-  ReplyArg & {
-    readonly asks: { readonly answersAsk: string } | { readonly leavesAsks: true }
-  },
+  ReplyArg & { readonly answersAsk?: string },
   ThunkConfig
 >("conversation/sendFromCard", async (words, { dispatch, getState }) => {
-  const { serverId, text, asks, executionId, screen, connected } = words
+  const { serverId, text, answersAsk, executionId, screen, connected } = words
   const holding = () =>
     getState().conversation.conversations.find(
       (item) => item.serverConversationId === serverId,
@@ -249,7 +260,8 @@ const sendFromCard = createAsyncThunk<
       id,
       content: [{ type: "text", text }],
       besideDraft: true,
-      ...asks,
+      ...(answersAsk === undefined ? {} : { answersAsk }),
+      neverWaits: true,
       executionId,
       ...(screen ? { screen } : {}),
       refused: () => void (sent.isRefused = true),

@@ -46,7 +46,7 @@ Tracking issues: `#3361`, `#3387`.
 
 ## Requirements
 
-- **PANELSEND-001**: A message sent while an answer runs joins that answer, with no control to choose otherwise. It waits its turn when other messages already wait, or when the agent takes none mid-turn.
+- **PANELSEND-001**: A message sent while an answer runs joins that answer, with no control to choose otherwise. It waits its turn when other messages already wait, when the agent takes none mid-turn, or while a permission is open (MIDTURN-002, PANELASK-005).
   Required scenarios: joins-a-running-answer, waits-behind-others, no-switch-in-the-panel
 - **PANELSEND-002**: Command+Return (Control+Return off the Mac) sends what is in the message box, its files included, as a new chat in a tab behind this one. The person stays where they are, with an empty message box. The new chat has the agent and model shown beside the message box, and asks before it acts.
   Required scenarios: moves-the-prompt, takes-the-model-shown, a-held-key-sends-once, panel-sends-a-prompt-to-a-new-tab

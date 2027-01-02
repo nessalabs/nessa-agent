@@ -1124,7 +1124,7 @@ async fn repeated_oversized_prompts_leave_the_same_context_ready_for_valid_input
         assert!(
             matches!(
                 agent.invoke(request, Submitter::owner(close_action())).await,
-                Err(AgentError::MessageTooLarge { max_bytes, .. }) if max_bytes == 8192
+                Err(AgentError::MessageTooLarge { max_bytes, .. }) if max_bytes == TEST_FRAME_BYTES
             ),
             "rejection {index}"
         );
@@ -1156,7 +1156,7 @@ async fn repeated_oversized_prompts_leave_the_same_context_ready_for_valid_input
         assert!(matches!(
             &invocation.result,
             Some(Err(AgentError::MessageTooLarge {
-                max_bytes: 8192,
+                max_bytes: TEST_FRAME_BYTES,
                 ..
             }))
         ));
@@ -1551,4 +1551,141 @@ async fn a_message_queued_behind_a_turn_that_owes_a_restart_runs_on_a_fresh_agen
         serde_json::from_slice(&std::fs::read(root.path().join("launches")).unwrap()).unwrap();
     assert_eq!(launches.len(), 2);
     agent.close(close_action()).await.unwrap();
+}
+
+#[tokio::test]
+async fn midturn_010_a_stop_the_agent_never_answers_closes_it_and_the_next_message_runs() {
+    let _slot = process_test_slot().await;
+    let (root, provider, clock) =
+        test_acp_binding_on_clock("ignore-stop", Arc::new(RecordingAudit::default()), None);
+    let agent = attached_agent(
+        Arc::new(provider),
+        SessionManager::open(
+            None,
+            Arc::new(InMemoryStorage::new()),
+            Arc::new(
+                nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock::new(),
+            ),
+        )
+        .await
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+    let mut events = agent.subscribe();
+    let first = agent
+        .enqueue(prompt("first"), Submitter::owner(close_action()))
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(10), events.next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let hung: u32 = std::fs::read_to_string(root.path().join("pid"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    let second = agent
+        .enqueue(prompt("second"), Submitter::owner(close_action()))
+        .await
+        .unwrap();
+    let stop = || agent.cancel_turn(ExecutionId::new("first").unwrap());
+    stop().await.unwrap();
+    clock.advance(SHUTDOWN_GRACE - Duration::from_millis(1));
+    stop().await.unwrap();
+    wait_for_file(&root, "cancel-observed").await;
+    assert_eq!(launches(&root), [hung]);
+
+    clock.advance(Duration::from_millis(1));
+    assert_eq!(
+        promptly(clock.passing(a_grace, first.wait())).await,
+        Ok(ExecutionOutcome::Cancelled)
+    );
+    timeout(Duration::from_secs(10), async {
+        while events
+            .next()
+            .await
+            .unwrap()
+            .unwrap()
+            .execution_id()
+            .as_str()
+            != "second"
+        {}
+    })
+    .await
+    .expect("the queued message runs on a fresh agent");
+    assert_eq!(launches(&root).len(), 2);
+    clock
+        .passing(a_grace, agent.close(close_action()))
+        .await
+        .unwrap();
+    assert_eq!(second.wait().await, Ok(ExecutionOutcome::Cancelled));
+    assert!(agent.owed_turns().await.is_empty());
+    assert_gone(&root, "pid");
+}
+
+fn launches(root: &tempfile::TempDir) -> Vec<u32> {
+    serde_json::from_slice(&std::fs::read(root.path().join("launches")).unwrap()).unwrap()
+}
+
+async fn stopped_turn(
+    mode: &str,
+) -> (
+    SessionHarness,
+    Arc<ManualClock>,
+    tokio::task::JoinHandle<Result<ExecutionOutcome, AgentError>>,
+) {
+    let mut harness =
+        SessionHarness::open_claude_on_clock(mode, Arc::new(RecordingAudit::default()), None).await;
+    let clock = harness.clock.clone().unwrap();
+    let active = start(&harness.opened, "first").await;
+    next(&mut harness.opened).await;
+    harness
+        .session()
+        .cancel_turn(ExecutionId::new("first").unwrap())
+        .await
+        .unwrap();
+    (harness, clock, active)
+}
+
+#[tokio::test]
+async fn midturn_010_a_setting_changed_after_stop_does_not_move_the_end_of_the_turn() {
+    let _slot = process_test_slot().await;
+    let (harness, clock, active) = stopped_turn("stop-then-setting").await;
+    let change = harness.session().set_approval_mode(ApprovalMode::Auto);
+    let grace = async {
+        wait_for_file(&harness.root, "setting-asked").await;
+        clock.advance(SHUTDOWN_GRACE);
+    };
+    let (changed, ()) = promptly(async { tokio::join!(change, grace) }).await;
+    assert!(changed.is_err());
+    assert_eq!(
+        promptly(clock.passing(a_grace, active)).await.unwrap(),
+        Ok(ExecutionOutcome::Cancelled)
+    );
+    assert_gone(&harness.root, "pid");
+}
+
+#[tokio::test]
+async fn midturn_010_a_close_after_stop_keeps_its_own_grace() {
+    let _slot = process_test_slot().await;
+    let (harness, clock, active) = stopped_turn("stop-answered-late").await;
+    let root = harness.root.path().to_owned();
+    clock.advance(SHUTDOWN_GRACE - Duration::from_millis(1));
+    let close_ends = nessa_agent_ports::clock::Clock::now(&*clock) + SHUTDOWN_GRACE;
+    let close = harness
+        .session()
+        .shutdown(SessionCloseRequest::Explicit(close_action()));
+    let late = async {
+        while !clock.waits().iter().any(|wait| wait.deadline == close_ends) {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        clock.advance(Duration::from_millis(1));
+        std::fs::write(root.join("release-answer"), "").unwrap();
+        active.await.unwrap()
+    };
+    let (_, outcome) = promptly(async { tokio::join!(close, late) }).await;
+    assert_eq!(outcome, Ok(ExecutionOutcome::Completed));
 }

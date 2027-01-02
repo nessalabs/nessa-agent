@@ -1,5 +1,6 @@
 use super::creating::reply_styles::ReplyStyleStore;
 use super::creating::step_agents::{StartableAgents, StepAgentStore};
+use super::creating::tools::ToolStore;
 use super::moving::channels::{ChannelFolders, ChannelStore, HomeBoxes};
 use super::moving::group_owners::ChannelWorkStores;
 use super::reviewing::project_rules::DecisionHelperHook;
@@ -21,11 +22,12 @@ use crate::application::sign_in_reports::AgentSignInReports;
 use crate::application::usage_limit_policy::UsageLimitPreferencePolicyEvaluator;
 use crate::application::{
     AgentPages, AgentToolAudit, AppHoldings, BrowserAudit, BrowserPolicyEvaluator,
-    BrowserReadBridge, ChangesAudit, ChatServices, CompanionViews, ConnectorUseAudit,
+    BrowserReadBridge, CardTexts, ChangesAudit, ChatServices, CompanionViews, ConnectorUseAudit,
     DirectoryAccess, DirectoryFiles, FarFolders, FolderFiles, IssueShareAdmission, LentToolNames,
     NamedFileNudgeAudit, OrgLinkStore, ResourceShares, ScreenUseAudit, SettingsAudit, SetupSteps,
     ShareGrants, UnfinishedTurns, VoiceLeaseAuthority, WindowControlAudit,
 };
+use nessa_agent_domain::agent_execution::prompts::ViewId;
 use nessa_agent_engine::agent_execution::subagents::OwnershipCoordinator;
 use nessa_agent_ports::agent_execution::{
     commands::CreationStorage, permissions::PermissionRules, subagents::ChildFactory,
@@ -40,7 +42,8 @@ use nessa_chat_ports::{ChatFacts, ChatParts, DisabledChatParts};
 use nessa_projection::McpToolUis;
 use nessa_session_view::fence_capture::FenceCapture;
 use nessa_timer::Timer;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 pub struct SharedUseWiring {
     pub fence: Arc<dyn RegistryFence>,
@@ -137,6 +140,42 @@ pub struct DirectoryAccessWiring {
 }
 
 #[derive(Default)]
+pub(super) struct Deciding(Mutex<HashMap<ViewId, Weak<tokio::sync::Mutex<()>>>>);
+
+impl Deciding {
+    pub(super) async fn on(&self, view: ViewId) -> tokio::sync::OwnedMutexGuard<()> {
+        let lock = {
+            let mut locks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            locks.retain(|_, lock| lock.strong_count() > 0);
+            let held = locks.get(&view).and_then(Weak::upgrade).unwrap_or_default();
+            locks.insert(view, Arc::downgrade(&held));
+            held
+        };
+        lock.lock_owned().await
+    }
+}
+
+#[derive(Default)]
+pub struct CardsWiring {
+    pub timers: Option<Arc<nessa_view_timers::application::ViewTimers>>,
+    pub texts: Option<Arc<dyn CardTexts>>,
+    pub(super) deciding: Deciding,
+}
+
+impl CardsWiring {
+    pub fn new(
+        timers: Option<Arc<nessa_view_timers::application::ViewTimers>>,
+        texts: Option<Arc<dyn CardTexts>>,
+    ) -> Self {
+        Self {
+            timers,
+            texts,
+            deciding: Deciding::default(),
+        }
+    }
+}
+
+#[derive(Default)]
 pub struct ConversationWiring {
     pub tool_uis: Option<Arc<dyn McpToolUis>>,
     pub mcp_apps: Option<McpAppPorts>,
@@ -153,6 +192,7 @@ pub struct ConversationWiring {
     pub saved_starts: Option<Arc<dyn crate::application::SavedStarts>>,
     pub step_agents: Option<Arc<dyn StepAgentStore>>,
     pub startable_agents: Option<Arc<dyn StartableAgents>>,
+    pub tools: Option<Arc<dyn ToolStore>>,
     pub thread_reports: Option<Arc<dyn ThreadReportStore>>,
     pub project_notices: Option<Arc<dyn ProjectNoticeStore>>,
     pub background_tasks: Option<BackgroundTasksWiring>,
@@ -165,7 +205,7 @@ pub struct ConversationWiring {
     pub note_gate: Option<Arc<dyn HostNoteGate>>,
     pub unfinished_turns: Option<UnfinishedTurnsWiring>,
     pub named_file_nudges: Option<Arc<dyn NamedFileNudgeAudit>>,
-    pub view_timers: Option<Arc<nessa_view_timers::application::ViewTimers>>,
+    pub cards: CardsWiring,
     pub agent_tool_audit: Option<Arc<dyn AgentToolAudit>>,
     pub window_control_audit: Option<Arc<dyn WindowControlAudit>>,
     pub screen_use_audit: Option<Arc<dyn ScreenUseAudit>>,

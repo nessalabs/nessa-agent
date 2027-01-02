@@ -54,17 +54,29 @@ writing the full defaults on first launch is buying.
   hook; rendering takes props and has no idea where they came from.
   `src/panel/ui/app.tsx` is the chrome. Conversation UI lives in
   `src/conversation/ui/`. Host subscriptions live in `src/panel/adapters/`.
+  A decision or an agent's own question in a window chat is
+  `src/desktop/workspace/ui/panes/chat-ask.tsx` on the message box, over the pure
+  `src/desktop/workspace/model/chat-ask.ts`. That card is code of its own: startup
+  has only `panes/use-chat-ask.tsx`, which asks for it once something waits. What
+  only a question needs is exported from `src/conversation/ask.ts`, not from the
+  index. A sent answer is drawn as its folded
+  card by `src/desktop/workspace/model/sent-answer.ts`
+  ([rules](../../design/features/desktop/window-question-card.md)).
   A permission question is `src/conversation/ui/permission-question.tsx`, drawn on
   top of the panel's message box ([rules](../../design/features/desktop/panel-permission-question.md)).
   Its sentences, choices and order are pure files in `src/conversation/model/`
   (`asked-tool.ts`, `permission-words.ts`, `permission-choices.ts`, `panel-asks.ts`), beside the ones
   the desktop's review card reads too (`command-gist.ts`, `browser-ask.ts`,
   `publish-ask.ts`, `tool-input.ts`).
+  A decision an agent asks for goes on that card through `src/panel/ui/owner-ask.tsx`.
   The agent's own question is `src/conversation/ui/ask-card.tsx` in the same place,
   and `src/conversation/model/question-deck.ts` decides what a press, words or Enter
   does to it. Once answered it stays in the chat as
   `src/conversation/ui/answered-card.tsx`, which the main window draws too;
   `src/conversation/model/answered-ask.ts` says what was picked.
+  `option-letter.ts` beside it owns the letters of the options, `owner-question.ts`
+  turns an agent's decision into the question that card takes, and
+  `message-answer.ts` turns a message that answered one into the answered card.
   Clock-driven labels share the provider-scoped publication in
   `src/clock/ui/provider.tsx`; `src/clock/index.ts` is its public module map.
   Conversation and workspace supply both clocks at their composition roots:
@@ -86,6 +98,14 @@ writing the full defaults on first launch is buying.
   `src/panel/adapters/ask-chat.ts` remembers the one lasting chat, and
   `src/conversation/adapters/store/ask.ts` sends to it beside the person's draft
   ([rules](../../design/features/desktop/hold-to-ask.md)).
+- What an agent writes for the screen in its answer, and how a stroke is drawn, is one
+  module, `src/sketch/`: `model/pieces.ts` finds the blocks in an answer,
+  `model/written.ts` reads their lines, `model/ink.ts` gives the path of a stroke.
+  `src/panel/adapters/card-writing.ts` hands the lines of a running turn to the
+  card, `src/card/` draws them on the screen, and
+  `src/conversation/ui/written-screen.tsx` shows the small picture in a chat,
+  `screen-picture.tsx`, which loads with the first answer that has one
+  (`late-part.tsx`, which offers Try again when it does not).
 - What macOS must allow the panel is one list, `src/panel/model/access.ts`. It
   decides when the list stands in for the chat, `src/panel/ui/use-panel-access.ts`
   asks macOS through `src/panel/adapters/panel-access.ts`, and
@@ -256,6 +276,11 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   is what others open, `model/folder-view.ts` owns where it is and
   `adapters/gateway/machine-folders.ts` reads the folders of a computer from its
   gateway (`machineFolders.`).
+  Settings › Agents and skills (DEFSPAGE) is `settings/definitions/`: `model/` holds
+  the order, search, changed lines and what goes with what as plain functions,
+  `adapters/definitions-gateway.ts` asks the gateway (`definitions.`), and
+  `application/desk.ts` keeps, for each gateway, the open place, the draft and the change
+  under way, also while the page is closed.
   What stands beside a chat (COMPANION) is kept in memory by
   `nessa-conversation/src/application/companions.rs`, answered by
   `nessa-gateway-sessions/src/companions/`, and checked against the installed
@@ -269,6 +294,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   are `src/desktop/services/`: `model/service-list.ts` owns which answer is shown and what
   was asked of each service, `adapters/gateway/services.ts` asks the gateway the chat
   runs on, and `workspace/ui/chat-views/chat-services.tsx` puts the list beside the chat.
+  `application/found-servers.ts` there owns what else was found in the chat's folder, for the page and for
+  the button of `workspace/ui/panes/use-services-beside.ts`.
   The databases (DATABASE) are `src/desktop/databases/`: `model/page.ts` owns which question
   the page is on and which answer still counts, `application/found-databases.ts` knows which
   chats have one, on `src/desktop/application/chat-looks.ts`, `adapters/databases-gateway.ts` asks the gateway, and
@@ -282,6 +309,12 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `application/found-requests.ts` knows which chats have some, also from the ports that
   `src/desktop/services` says answer, `adapters/requests-gateway.ts` asks the gateway, and
   `workspace/ui/chat-views/chat-requests.tsx` puts the page beside the chat.
+  Which of the four show (PROJTOOLS) is `src/desktop/tools/`:
+  `application/tool-choices.ts` is the window's one copy of what each gateway keeps, for a
+  project or for all, and asks one thing of a gateway at a time, so an older answer never
+  comes last. The buttons and the card an agent shows read it through
+  `workspace/ui/use-tools-here.ts`, the project's page through `tools/ui/`, and Settings through
+  `settings/adapters/environment-settings-gateway.ts`.
   The simulator (SIMVIEW) is `src/desktop/simulators/`:
   `model/phone-session.ts` owns which phone is shown and what was asked of it,
   `model/touch.ts` numbers the steps of a finger on it,
@@ -467,12 +500,17 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `github-issues/model/pull-changes.ts`, and drawn by `github-issues/ui/github-pull-code.tsx`
   in the review view chats use (`src/desktop/ui/change-review.tsx`). The sample
   workspace's pull requests are in `github-issues/adapters/in-memory/`.
-- The desktop model picker stages a selection for the next message.
-  `workspace/model/model-choice.ts` defines the target, request identity and
-  usable selection check shared by the subscription and Retry.
+- The model picker stages a selection for the next message, in the window and in
+  the panel ([panel](../state/services/desktop/chat/change-the-model-in-the-panel.md)).
+  `src/chat-core/` decides what a message's model needs (`model/model-change.ts`),
+  runs the change in order (`application/make-model-change.ts`) and asks the
+  gateway for it (`adapters/ask-for-model.ts`). It imports neither app, which
+  `scripts/architecture/chat-core-boundary.mjs` holds.
+  `workspace/model/model-choice.ts` holds what the window keeps of a change, and
+  the usable selection check shared by the subscription and Retry.
   `adapters/store/session-commands.ts` captures the target on admission and
-  drains waiting messages in order. `adapters/store/model-commands.ts` chooses
-  the method at first dispatch and settles the matching attempt. A stale
+  drains waiting messages in order. `adapters/store/model-commands.ts` gives
+  the core what the window holds and settles the matching attempt. A stale
   selection refusal makes Retry refresh the existing conversation subscription.
   Team chats get the target from `adapters/store/profile-commands.ts` and bind
   the profile before submission. `model-commands.test.ts` exercises ordering,

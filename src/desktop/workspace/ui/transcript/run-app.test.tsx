@@ -5,9 +5,13 @@ import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest"
 import { changeFeatures } from "../../../app-mode/adapters/app-mode-preference"
 import type { ServicesSource } from "../../../services/application/ports"
+import { noServers } from "../../../services/model/found-server"
 import { notRunning, troubleWords } from "../../../services/model/run-app"
 import type { Service, ServiceRefusal } from "../../../services/model/service"
 import { ServicesContext } from "../../../services/ui/services-context"
+import { sampleTools } from "../../../tools/adapters/sample-tools"
+import { toolChoices } from "../../../tools/application/tool-choices"
+import { ToolsContext } from "../../../tools/ui/tools-context"
 import {
   followWorkspace,
   loadWorkspace,
@@ -87,6 +91,7 @@ async function shown(services: readonly Service[] | null, withView = false) {
         : { ok: false, why: "unanswered" }
     },
     log: async () => ({ ok: false, why: "gone" }),
+    find: async () => ({ ok: true, value: noServers }),
     act: async (_, serviceId) => {
       here.started.push(serviceId)
       await here.held
@@ -102,21 +107,26 @@ async function shown(services: readonly Service[] | null, withView = false) {
   await loading
   stopFollowing = store.dispatch(followWorkspace())
   store.dispatch(openSession({ sessionId }))
+  const tools = toolChoices(sampleTools(), () => () => {})
   const again = async () => {
     await act(async () => {
       root.render(
         <Provider store={store}>
-          <ServicesContext.Provider value={source}>
-            <Card />
-            {withView ? (
-              <ServicesView
-                source={source}
-                sessionId={sessionId}
-                at={servicesAt(selectTranscript(store.getState(), sessionId)?.companions)}
-                onQuote={() => {}}
-              />
-            ) : null}
-          </ServicesContext.Provider>
+          <ToolsContext.Provider value={tools}>
+            <ServicesContext.Provider value={source}>
+              <Card />
+              {withView ? (
+                <ServicesView
+                  source={source}
+                  sessionId={sessionId}
+                  at={servicesAt(
+                    selectTranscript(store.getState(), sessionId)?.companions,
+                  )}
+                  onQuote={() => {}}
+                />
+              ) : null}
+            </ServicesContext.Provider>
+          </ToolsContext.Provider>
         </Provider>,
       )
     })

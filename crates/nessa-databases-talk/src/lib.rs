@@ -1,5 +1,8 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
+mod copies;
+
+pub use copies::{NotCopied, ProjectDatabases, ServerDatabases, SqliteFiles};
 pub use core::{MAX_CELL_CHARS, MAX_FILTERS, MAX_SQL_BYTES, ROWS_IN_A_PART};
 use nessa_databases_core as core;
 use serde::{Deserialize, Serialize};
@@ -10,6 +13,7 @@ pub const PROGRAM_WORD: &str = "read-database";
 pub const QUESTION_VARIABLE: &str = "NESSA_DATABASE_QUESTION";
 pub const MOST_FOR_THE_PROGRAM: Duration = Duration::from_secs(15);
 pub const MOST_DATABASES: usize = 50;
+pub const MOST_BYTES_OF_A_COPY: u64 = 1 << 30;
 pub const MOST_COLUMNS: usize = 250;
 pub const MOST_TABLES: usize = 1_000;
 pub const MAX_NAME_CHARS: usize = 1_024;
@@ -17,6 +21,16 @@ pub const MAX_SOURCE_CHARS: usize = 4_400;
 pub const MAX_QUESTION_BYTES: usize = 96 * 1024;
 pub const MOST_FOR_A_READ: Duration = Duration::from_secs(10);
 pub const MAX_MESSAGE_CHARS: usize = 500;
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("Secret")
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
@@ -33,6 +47,27 @@ pub enum Question {
         database: Database,
         asked: Asked,
         from: usize,
+    },
+    Copy {
+        folder: String,
+        source: String,
+        to: String,
+    },
+    CopyServer {
+        address: Secret,
+        name: String,
+        may_replace: bool,
+        most_ms: u64,
+    },
+    DropServer {
+        address: Secret,
+        name: String,
+        most_ms: u64,
+    },
+    PutBack {
+        folder: String,
+        source: String,
+        from: String,
     },
 }
 
@@ -121,6 +156,10 @@ pub enum Answer {
     },
     Rows {
         rows: Rows,
+    },
+    Copied,
+    Dropped {
+        was_there: bool,
     },
     Refused {
         #[serde(flatten)]
@@ -241,6 +280,11 @@ pub enum Refusal {
     SignIn,
     NotUnderstood,
     Interrupted,
+    InUse,
+    TooLarge,
+    NoRoom,
+    NotAllowed,
+    NoProgram,
 }
 
 impl Refusal {

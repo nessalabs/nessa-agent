@@ -9,13 +9,15 @@ use nessa_artifacts::{
     application::{ArtifactBytes, BytesError, ListedBlob},
     domain::BlobName,
 };
-use nessa_aws::s3::{S3Bucket, S3Error};
+use nessa_aws::s3::{S3Bucket, S3Error, MAX_MULTIPART_PART};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 
 const DEFAULT_PREFIX: &str = "blobs";
 const DEFAULT_CONCURRENT: usize = 32;
 pub const DEFAULT_SWEEP_GRACE: Duration = Duration::from_secs(10 * 60);
+pub const MULTIPART_THRESHOLD: usize = 8 * 1024 * 1024;
+pub const MULTIPART_PART_SIZE: usize = 8 * 1024 * 1024;
 
 /// S3-compatible `ArtifactBytes` adapter for multi-tenant Nessa Cloud cells (ADR 3132).
 ///
@@ -27,6 +29,8 @@ pub struct S3ArtifactBytes {
     prefix: String,
     in_flight: Arc<Semaphore>,
     sweep_grace: Duration,
+    multipart_threshold: usize,
+    multipart_part_size: usize,
 }
 
 pub(crate) fn validate_prefix(raw: impl Into<String>, default: &str) -> Result<String, S3Error> {
@@ -63,6 +67,8 @@ impl S3ArtifactBytes {
             prefix,
             in_flight: Arc::new(Semaphore::new(DEFAULT_CONCURRENT)),
             sweep_grace: DEFAULT_SWEEP_GRACE,
+            multipart_threshold: MULTIPART_THRESHOLD,
+            multipart_part_size: MULTIPART_PART_SIZE,
         }
     }
 
@@ -76,6 +82,8 @@ impl S3ArtifactBytes {
             prefix,
             in_flight: Arc::new(Semaphore::new(DEFAULT_CONCURRENT)),
             sweep_grace: DEFAULT_SWEEP_GRACE,
+            multipart_threshold: MULTIPART_THRESHOLD,
+            multipart_part_size: MULTIPART_PART_SIZE,
         })
     }
 
@@ -86,6 +94,12 @@ impl S3ArtifactBytes {
 
     pub fn with_sweep_grace(mut self, grace: Duration) -> Self {
         self.sweep_grace = grace;
+        self
+    }
+
+    pub fn with_multipart(mut self, threshold: usize, part_size: usize) -> Self {
+        self.multipart_threshold = threshold;
+        self.multipart_part_size = part_size.max(1);
         self
     }
 
@@ -105,6 +119,50 @@ impl S3ArtifactBytes {
             .await
             .map_err(|_| BytesError::Unavailable("s3 semaphore closed".into()))
     }
+
+    async fn abort_multipart(&self, key: &str, upload_id: &str) {
+        if let Err(error) = self.bucket.abort_multipart_upload(key, upload_id).await {
+            tracing::warn!(%key, %upload_id, %error, "failed to abort s3 multipart upload");
+        }
+    }
+
+    async fn put_multipart(&self, key: &str, bytes: Vec<u8>) -> Result<(), BytesError> {
+        let part_count = bytes.len().div_ceil(self.multipart_part_size);
+        if part_count > usize::from(MAX_MULTIPART_PART) {
+            return Err(BytesError::Unavailable(
+                "artifact exceeds s3 multipart part limit".into(),
+            ));
+        }
+        let upload_id = self
+            .bucket
+            .create_multipart_upload(key)
+            .await
+            .map_err(map_s3_error)?;
+        let mut parts = Vec::with_capacity(part_count);
+        for (idx, chunk) in bytes.chunks(self.multipart_part_size).enumerate() {
+            let part_number = (idx + 1) as u16;
+            match self
+                .bucket
+                .upload_part(key, &upload_id, part_number, chunk.to_vec())
+                .await
+            {
+                Ok(part) => parts.push(part),
+                Err(error) => {
+                    self.abort_multipart(key, &upload_id).await;
+                    return Err(map_s3_error(error));
+                }
+            }
+        }
+        if let Err(error) = self
+            .bucket
+            .complete_multipart_upload(key, &upload_id, &parts)
+            .await
+        {
+            self.abort_multipart(key, &upload_id).await;
+            return Err(map_s3_error(error));
+        }
+        Ok(())
+    }
 }
 
 fn map_s3_error(error: S3Error) -> BytesError {
@@ -119,7 +177,11 @@ impl ArtifactBytes for S3ArtifactBytes {
     async fn put(&self, blob: BlobName, bytes: Vec<u8>) -> Result<(), BytesError> {
         let _permit = self.permit().await?;
         let key = self.key_for(blob);
-        self.bucket.put(&key, bytes).await.map_err(map_s3_error)
+        if bytes.len() > self.multipart_threshold {
+            self.put_multipart(&key, bytes).await
+        } else {
+            self.bucket.put(&key, bytes).await.map_err(map_s3_error)
+        }
     }
 
     async fn read(

@@ -160,7 +160,7 @@ async fn published_over_with(
             agent_tool_audit: Some(audit.clone()),
             chat_parts: Some(chat_parts),
             agent_pages,
-            view_timers: Some(timers.clone()),
+            cards: nessa_conversation::application::CardsWiring::new(Some(timers.clone()), None),
             ..nessa_conversation::application::ConversationWiring::default()
         },
     )
@@ -2003,3 +2003,7 @@ mod show_view_tests;
 #[cfg(unix)]
 #[path = "show_timer.rs"]
 mod show_timer_tests;
+
+#[cfg(unix)]
+#[path = "investigation.rs"]
+mod investigation_tests;

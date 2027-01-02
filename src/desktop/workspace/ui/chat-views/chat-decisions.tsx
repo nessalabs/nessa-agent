@@ -55,6 +55,7 @@ import { useDecisions } from "../chrome/decisions-source"
 import type { ViewFrame } from "./view-frame"
 import "../decisions/decisions-accent.css"
 import "../decisions/decisions-view.css"
+import { withoutTheTellingLine } from "../../../secrets"
 import "../decisions/decisions-v2.css"
 import "./chat-decisions.css"
 
@@ -419,9 +420,10 @@ function DecisionDetail({
       <p className="decisions-detail-meta">
         <span data-state={state} className="decisions-dialog-state">
           {stateLabel(decision)}
-        </span>
-        <span>
-          · Asked{asker ? ` by ${asker}` : ""} · {dayAndTime(decision.askedAtMs, now)}
+        </span>{" "}
+        · Asked{asker ? ` by ${asker}` : ""} ·{" "}
+        <span className="decisions-detail-time">
+          {dayAndTime(decision.askedAtMs, now)}
         </span>
       </p>
       <header className="decisions-detail-head">
@@ -446,7 +448,9 @@ function DecisionDetail({
           {outcome.settledBy !== "auto_pick" &&
           outcome.text &&
           outcome.text !== answerLabel(decision) ? (
-            <blockquote className="decisions-dialog-said">{outcome.text}</blockquote>
+            <blockquote className="decisions-dialog-said">
+              {withoutTheTellingLine(outcome.text).text}
+            </blockquote>
           ) : null}
           <ChangeAnswer sessionId={sessionId} decision={decision} />
         </div>

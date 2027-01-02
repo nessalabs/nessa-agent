@@ -1,5 +1,6 @@
 use crate::flight::{flight, Flight};
 use crate::weather::{weather, Weather};
+use nessa_conversation_core::project_tools::ProjectTool;
 use nessa_types::view_action::is_view_action_id;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -24,6 +25,7 @@ pub const MAX_PAGE_BYTES: u64 = 256 * 1024;
 pub const PAGE_MEDIA_TYPE: &str = "text/html";
 pub const MAX_REPOSITORY_CHARS: usize = 140;
 pub const MAX_PULL_NUMBER: u64 = 9_007_199_254_740_991;
+pub const CANCEL_MESSAGE: &str = "cancel";
 pub const KEY_READY: &str = "ready";
 pub const KEY_NOT_NOW: &str = "not_now";
 
@@ -50,12 +52,20 @@ pub struct ViewAction {
     pub id: String,
     pub label: String,
     pub answer: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sends: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct MessageDraft {
     pub to: String,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub address: Option<String>,
     #[serde(
         default,
         deserialize_with = "supplied",
@@ -107,6 +117,13 @@ pub struct TimerClock {
 pub struct KeyAsk {
     pub name: String,
     pub service: String,
+    pub why: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ToolsAsk {
+    pub names: Vec<String>,
     pub why: String,
 }
 
@@ -193,10 +210,11 @@ pub enum ViewKind {
     Figure,
     Weather,
     Flight,
+    Tools,
 }
 
 impl ViewKind {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Message,
         Self::Timer,
         Self::Key,
@@ -205,6 +223,7 @@ impl ViewKind {
         Self::Figure,
         Self::Weather,
         Self::Flight,
+        Self::Tools,
     ];
 
     pub fn name(self) -> &'static str {
@@ -217,6 +236,7 @@ impl ViewKind {
             Self::Figure => "figure",
             Self::Weather => "weather",
             Self::Flight => "flight",
+            Self::Tools => "tools",
         }
     }
 }
@@ -273,6 +293,12 @@ pub struct ViewContent {
         skip_serializing_if = "Option::is_none"
     )]
     pub flight: Option<Flight>,
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tools: Option<ToolsAsk>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<ViewAction>,
     pub fallback: String,
@@ -357,13 +383,37 @@ fn paragraphs(text: &str, most: usize) -> Option<String> {
     .then(|| text.to_owned())
 }
 
+fn is_whole(address: &str) -> bool {
+    match address.strip_prefix('+') {
+        Some(number) => {
+            let digits = number.chars().filter(char::is_ascii_digit).count();
+            (7..=15).contains(&digits)
+                && number.chars().all(|each| {
+                    each.is_ascii_digit() || matches!(each, ' ' | '-' | '.' | '(' | ')')
+                })
+        }
+        None => {
+            address.starts_with(|first: char| first.is_ascii_alphanumeric())
+                && !address.contains(char::is_whitespace)
+                && address
+                    .split_once('@')
+                    .is_some_and(|(_, place)| place.contains('.') && !place.contains('@'))
+        }
+    }
+}
+
+fn maybe(text: Option<String>) -> Option<Option<String>> {
+    match text {
+        Some(text) => line(&text, MAX_VIEW_LINE_CHARS).map(Some),
+        None => Some(None),
+    }
+}
+
 fn draft(draft: MessageDraft) -> Option<MessageDraft> {
     Some(MessageDraft {
         to: line(&draft.to, MAX_VIEW_LINE_CHARS)?,
-        subject: match draft.subject {
-            Some(subject) => Some(line(&subject, MAX_VIEW_LINE_CHARS)?),
-            None => None,
-        },
+        address: maybe(draft.address)?,
+        subject: maybe(draft.subject)?,
         text: paragraphs(&draft.text, MAX_VIEW_TEXT_CHARS)?,
     })
 }
@@ -420,6 +470,7 @@ pub fn asking_for_key(ask: KeyAsk) -> Result<ViewContent, ViewRefusal> {
         id: id.to_owned(),
         label: label.to_owned(),
         answer,
+        sends: false,
     };
     Ok(ViewContent {
         kind: ViewKind::Key,
@@ -430,6 +481,7 @@ pub fn asking_for_key(ask: KeyAsk) -> Result<ViewContent, ViewRefusal> {
         figure: None,
         weather: None,
         flight: None,
+        tools: None,
         actions: vec![
             button(
                 KEY_READY,
@@ -444,6 +496,43 @@ pub fn asking_for_key(ask: KeyAsk) -> Result<ViewContent, ViewRefusal> {
         ],
         fallback: format!("This chat needs {name}, a key from {service}: {why}"),
         key: Some(KeyAsk { name, service, why }),
+    })
+}
+
+fn tools_ask(ask: ToolsAsk) -> Option<ToolsAsk> {
+    let mut seen = HashSet::new();
+    let known = |name: &String| ProjectTool::parse(name).is_some();
+    let all = ask
+        .names
+        .iter()
+        .all(|name| known(name) && seen.insert(name));
+    (all && !ask.names.is_empty()).then_some(())?;
+    Some(ToolsAsk {
+        why: line(&ask.why, MAX_VIEW_LINE_CHARS)?,
+        ..ask
+    })
+}
+
+pub fn suggesting_tools(tools: &[ProjectTool], why: &str) -> Result<ViewContent, ViewRefusal> {
+    let names = tools.iter().map(|tool| tool.as_str().to_owned()).collect();
+    let ask = ToolsAsk {
+        names,
+        why: why.to_owned(),
+    };
+    let ask = tools_ask(ask).ok_or(ViewRefusal::Text)?;
+    Ok(ViewContent {
+        kind: ViewKind::Tools,
+        message: None,
+        timer: None,
+        key: None,
+        page: None,
+        checks: None,
+        figure: None,
+        weather: None,
+        flight: None,
+        actions: Vec::new(),
+        fallback: format!("Tools for this project: {}", ask.why),
+        tools: Some(ask),
     })
 }
 
@@ -472,6 +561,7 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         ViewKind::Figure => content.figure.is_some(),
         ViewKind::Weather => content.weather.is_some(),
         ViewKind::Flight => content.flight.is_some(),
+        ViewKind::Tools => content.tools.is_some(),
     };
     let given = [
         content.message.is_some(),
@@ -482,6 +572,7 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         content.figure.is_some(),
         content.weather.is_some(),
         content.flight.is_some(),
+        content.tools.is_some(),
     ];
     if !named || given.into_iter().filter(|given| *given).count() != 1 {
         return Err(ViewRefusal::InvalidRequest);
@@ -494,6 +585,7 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
     let figure = said(content.figure, figure)?;
     let weather = said(content.weather, weather)?;
     let flight = said(content.flight, flight)?;
+    let tools = said(content.tools, tools_ask)?;
     let has_buttons = matches!(
         content.kind,
         ViewKind::Message | ViewKind::Key | ViewKind::Page
@@ -514,10 +606,19 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
                 label: line(&action.label, MAX_VIEW_LABEL_CHARS)?,
                 answer: line(&action.answer, MAX_VIEW_ANSWER_CHARS)?,
                 id: action.id,
+                sends: action.sends,
             })
         })
         .collect::<Option<Vec<_>>>()
         .ok_or(ViewRefusal::Action)?;
+    let can_send = message.as_ref().is_some_and(|message| {
+        message.subject.is_none() && message.address.as_deref().is_some_and(is_whole)
+    });
+    match actions.iter().filter(|action| action.sends).count() {
+        0 => {}
+        1 if can_send => {}
+        _ => return Err(ViewRefusal::Action),
+    }
     Ok(ViewContent {
         kind: content.kind,
         message,
@@ -528,6 +629,7 @@ pub fn checked(content: Value) -> Result<ViewContent, ViewRefusal> {
         figure,
         weather,
         flight,
+        tools,
         actions,
         fallback: line(&content.fallback, MAX_VIEW_FALLBACK_CHARS).ok_or(ViewRefusal::Fallback)?,
     })

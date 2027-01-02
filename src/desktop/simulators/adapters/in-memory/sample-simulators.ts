@@ -52,7 +52,7 @@ function screenAfter(screen: SampleScreen, input: PhoneInput): SampleScreen {
 }
 
 export interface SampleMac extends Partial<PhonesListed> {
-  readonly isTouchOff?: boolean
+  readonly losesTouch?: boolean
 }
 
 const withOn = (phoneId: string) =>
@@ -62,7 +62,7 @@ const withOn = (phoneId: string) =>
 
 const macs: Readonly<Record<string, SampleMac>> = {
   duo: { phones: withOn("duo") },
-  "touch-off": { isTouchOff: true },
+  "touch-off": { losesTouch: true },
   "no-helper": { phones: withOn("17"), missing: "helper" },
   "no-system": { phones: [], missing: "system", freeMegabytes: 98_000 },
 }
@@ -88,8 +88,8 @@ export function sampleSimulators({
   startMs?: number
   held?: Partial<Held>
 }): SimulatorsSource {
-  const { isTouchOff: startsOff = false, ...told } = mac
-  let isTouchOff = startsOff
+  const { losesTouch = false, ...told } = mac
+  let touch: "on" | "off" | "goes-off" = losesTouch ? "goes-off" : "on"
   let listed: PhonesListed = { phones: samplePhones, ...told }
   const screens = new Map<string, SampleScreen>()
   const looks = new Map<string, Look>()
@@ -177,12 +177,14 @@ export function sampleSimulators({
       return done()
     },
     repair: () =>
-      new Promise((resolve) =>
-        after(startMs, () => {
-          isTouchOff = false
-          resolve({ ok: true, value: undefined })
-        }),
-      ),
+      touch === "off"
+        ? new Promise((resolve) =>
+            after(startMs, () => {
+              touch = "on"
+              resolve({ ok: true, value: undefined })
+            }),
+          )
+        : done(),
     install: (part) => {
       listed = { ...listed, install: { part } }
       after(200, () => goOn(part, 0))
@@ -208,7 +210,10 @@ export function sampleSimulators({
       if (input.kind === "turn")
         helds.set(phoneId, { ...heldOf(phoneId), orientation: input.to })
       const isMoved = input.kind === "fold" || input.kind === "turn"
-      if (isTouchOff && !isMoved) return { ok: false, why: "touchOff" }
+      if (touch !== "on" && !isMoved) {
+        touch = "off"
+        return { ok: false, why: "touchOff" }
+      }
       screens.set(phoneId, screenAfter(screenOf(phoneId), input))
       await show(phoneId)
       return done()

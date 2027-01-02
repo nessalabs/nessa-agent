@@ -21,9 +21,9 @@ model:
   config: tla/services/sdk/MidTurnInput.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-07T05:06:36.958Z
+  date: 2027-01-02T02:42:20.419Z
   config: tla/services/sdk/MidTurnInput.cfg
-  modelDigest: b3dc7b2b11e1fe6d8fcd088dca4e433a535aecaace63ff24edd217ea5ec4067b
+  modelDigest: 0eb05a2376d40de041342d73b9ffbc078fd8d43bcf8916c4a076102103d3b4f1
   states: 962
   held:
     - TypeOK
@@ -96,10 +96,12 @@ Nothing above it sends ACP frames.
    input past a cancel (a steer still waits for its reply, or Claude was
    steered in this turn) the binding closes the adapter at once instead of
    sending `session/cancel`; otherwise it sends the cancel and waits for the
-   prompt answer. Stop also reaches a steer still waiting after its turn
-   ended.
+   prompt answer. An agent that does not answer the cancel within the shutdown
+   grace is closed too, so a hung agent cannot keep the turn open; pressing
+   Stop again does not extend that wait. Stop also reaches a steer still
+   waiting after its turn ended.
 6. **A restart is owed only when the agent may hold input Nessa has ended:**
-   after the kill in rule 5 (which is the restart) and in the failed cases
+   after either close in rule 5 (which is the restart) and in the failed cases
    of rule 3. Reading a question from the agent owes none, nor does Stop of
    a Codex turn whose steers were all answered. The binding closes the
    adapter as soon as no turn runs, with no backoff, and the next message
@@ -143,6 +145,7 @@ stateDiagram-v2
     Running --> Stopping: Stop, agent cannot outlive a cancel / cancel sent, joined messages cancelled
     Running --> Idle: Stop, agent may outlive a cancel / adapter closed, joined messages cancelled
     Stopping --> Idle: prompt answered cancelled
+    Stopping --> Idle: no answer within the grace / adapter closed, turn cancelled
     Idle --> Idle: steer reply started a turn, injected late, or timed out / message failed, restart owed
     Idle --> Idle: Stop while a steer still waits / adapter closed, message cancelled
     Idle --> Idle: restart owed and nothing waits / agent restarted, pipe dropped
@@ -186,8 +189,9 @@ owed restart, a plain cancel after Claude was steered, steering into a
 stopping turn, giving a failed message again after the restart, counting a
 late `injected` as joined, sending a `startedNewTurn` message again without
 a restart, keeping the old pipe after a restart, dropping a message still
-waiting at the end of the turn, dropping a `promptRequired` message, and no
-restart after a steer reply times out.
+waiting at the end of the turn, dropping a `promptRequired` message, no
+restart after a steer reply times out, and ending an unanswered stop without
+closing the agent.
 
 ## Out of scope
 

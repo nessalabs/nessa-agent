@@ -1,15 +1,15 @@
 import {
   AttachmentResource,
-  contentText,
   conversation,
   linkedFile,
-  textContent,
   type Conversation,
   type ConversationSelection,
   type MessageContent,
   type MessagePart,
   type UserTurn,
 } from "../model"
+import type { ModelRequest, ModelSelection } from "../../chat-core"
+import { joinContent } from "./usecases/pick-model"
 import type { HeldEdits } from "./message-edits"
 import type { LocalTabs } from "./local-tabs"
 import { takeConversationId, takePlacementId, takeTurnId } from "./internal"
@@ -36,6 +36,8 @@ type HeldChat = {
   selection?: ConversationSelection
   conversationId?: string
   isReady?: boolean
+  stagedModel?: ModelSelection
+  modelAsked?: ModelRequest
   draft: HeldPart[]
   lost: number
   wasLeaving?: true
@@ -49,7 +51,12 @@ export type HeldWork = {
   edits: HeldEdits
 }
 
-const unsettled = new Set<UserTurn["receipt"]>(["sending", "unknown", "failed"])
+const unsettled = new Set<UserTurn["receipt"]>([
+  "waiting",
+  "sending",
+  "unknown",
+  "failed",
+])
 
 const localTurns = (chat: Conversation): UserTurn[] =>
   chat.turns.filter(
@@ -87,6 +94,8 @@ export function heldWork(
         ...(chat.serverConversationId
           ? { conversationId: chat.serverConversationId, isReady: !!chat.serverReady }
           : {}),
+        ...(chat.stagedModel ? { stagedModel: chat.stagedModel } : {}),
+        ...(chat.modelAsked ? { modelAsked: chat.modelAsked.request } : {}),
         draft,
         lost: chat.draft.length - draft.length,
         ...(chat.sendsWhenReady ? { wasLeaving: true } : {}),
@@ -151,11 +160,6 @@ export function wouldLoseWork(tabs: LocalTabs, edits: HeldEdits): boolean {
 const isTouched = (chat: Conversation): boolean =>
   chat.serverConversationId !== undefined || chat.turns.length > 0 || hasWords(chat)
 
-const joined = (before: MessageContent, after: MessageContent): MessageContent =>
-  contentText(before) === "" || contentText(after) === ""
-    ? [...before, ...after]
-    : [...before, ...textContent("\n\n"), ...after]
-
 export function restoreHeldWork(current: LocalTabs, held: HeldWork): LocalTabs {
   const begun = new Set(current.conversations.filter(isTouched))
   const typing = [...begun].find(
@@ -208,10 +212,16 @@ export function restoreHeldWork(current: LocalTabs, held: HeldWork): LocalTabs {
       ...(same ?? conversation(taken.id)),
       ...(same?.titleEdited ? {} : { title: chat.title, titleEdited: chat.titleEdited }),
       ...(chat.selection && !same?.selection ? { selection: chat.selection } : {}),
+      ...(chat.stagedModel && !same?.stagedModel
+        ? { stagedModel: chat.stagedModel }
+        : {}),
+      ...(chat.modelAsked && !same?.modelAsked
+        ? { modelAsked: { request: chat.modelAsked, state: "unknown" as const } }
+        : {}),
       ...(same || chat.conversationId === undefined
         ? {}
         : { serverConversationId: chat.conversationId, serverReady: chat.isReady }),
-      draft: joined(draft, same?.draft ?? []),
+      draft: joinContent(draft, same?.draft ?? []),
       ...(same && draft.length > 0 ? { draftReset: (same.draftReset ?? 0) + 1 } : {}),
       ...(chat.draftFrom === undefined || same?.draftTurn
         ? {}

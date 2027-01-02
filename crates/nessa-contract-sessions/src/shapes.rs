@@ -2,8 +2,8 @@
 use nessa_product_values::shapes::{
     ApprovalMode, ApprovalModeChoice, ArtifactCommentId, ArtifactId, ArtifactVersion, BudgetPeriod,
     CloudPageId, FollowId, FollowPlace, IssueSource, IssueSourceView, NativeHooksChoice, OwnerAsk,
-    PageAccess, PageKind, RecordScope, SessionAgentExit, SessionArtifact, SessionPlanProgress,
-    SessionQuestionEntry, SessionSummary, SessionViewCursor, WorkOwner,
+    PageAccess, PageKind, RecordScope, ScreenMark, ScreenSpot, SessionAgentExit, SessionArtifact,
+    SessionPlanProgress, SessionQuestionEntry, SessionSummary, SessionViewCursor, WorkOwner,
 };
 use serde::{Deserialize, Serialize};
 
@@ -892,6 +892,8 @@ pub struct SessionMessage {
     pub artifact: Option<SessionArtifactReference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub press: Option<SessionViewPress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered: Option<SessionMessageAnswered>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person_words: Option<Vec<SessionPersonWords>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1988,11 +1990,51 @@ impl SessionScreenReach {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum SessionScreenBody {
+    #[serde(rename = "drawing")]
+    Drawing,
+    #[serde(rename = "trips")]
+    Trips,
+    #[serde(rename = "question")]
+    Question,
+    #[serde(rename = "click")]
+    Click,
+}
+impl SessionScreenBody {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Drawing => "drawing",
+            Self::Trips => "trips",
+            Self::Question => "question",
+            Self::Click => "click",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionScreenShown {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<SessionScreenBody>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<ScreenSpot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<Vec<ScreenMark>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guess: Option<u64>,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionScreen {
     pub app: String,
     pub reach: SessionScreenReach,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown: Option<SessionScreenShown>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missed: Option<Vec<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3129,6 +3171,15 @@ pub struct SessionPlanStep {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionMessageAnswered {
+    pub ask_id: String,
+    pub question: String,
+    pub options: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picked: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionViewPress {
     pub view_id: String,
     pub version: String,
@@ -3142,11 +3193,15 @@ pub struct SessionViewAction {
     pub id: String,
     pub label: String,
     pub answer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sends: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionMessageDraft {
     pub to: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subject: Option<String>,
     pub text: String,
@@ -3187,6 +3242,8 @@ pub struct SessionAgentView {
     pub weather: Option<SessionWeather>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flight: Option<SessionFlight>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<SessionToolsAsk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actions: Option<Vec<SessionViewAction>>,
     pub fallback: String,
@@ -3727,6 +3784,8 @@ pub struct SessionWorkStanding {
     pub into: String,
     pub can_add: bool,
     pub can_undo: bool,
+    pub combining: bool,
+    pub unsolved: Vec<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3754,6 +3813,8 @@ pub enum SessionWorkOutcome {
     WorktreeOnOtherBranch,
     #[serde(rename = "conflict")]
     Conflict,
+    #[serde(rename = "combining")]
+    Combining,
     #[serde(rename = "open_edits")]
     OpenEdits,
     #[serde(rename = "branch_gone")]
@@ -3779,6 +3840,7 @@ impl SessionWorkOutcome {
             Self::WorktreeUnreadable => "worktree_unreadable",
             Self::WorktreeOnOtherBranch => "worktree_on_other_branch",
             Self::Conflict => "conflict",
+            Self::Combining => "combining",
             Self::OpenEdits => "open_edits",
             Self::BranchGone => "branch_gone",
             Self::BranchInUse => "branch_in_use",
@@ -4446,6 +4508,167 @@ pub struct ReplyStyles {
 pub struct ReplyStyleEffective {
     pub coordinator: ReplyStyleChoice,
     pub session: ReplyStyleChoice,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ProjectTool {
+    #[serde(rename = "services")]
+    Services,
+    #[serde(rename = "keys")]
+    Keys,
+    #[serde(rename = "database")]
+    Database,
+    #[serde(rename = "api")]
+    Api,
+}
+impl ProjectTool {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Services => "services",
+            Self::Keys => "keys",
+            Self::Database => "database",
+            Self::Api => "api",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ToolWay {
+    #[serde(rename = "helps")]
+    Helps,
+    #[serde(rename = "always")]
+    Always,
+    #[serde(rename = "off")]
+    Off,
+}
+impl ToolWay {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Helps => "helps",
+            Self::Always => "always",
+            Self::Off => "off",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ToolWaySelection {
+    #[serde(rename = "default")]
+    Default,
+    #[serde(rename = "helps")]
+    Helps,
+    #[serde(rename = "always")]
+    Always,
+    #[serde(rename = "off")]
+    Off,
+}
+impl ToolWaySelection {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Helps => "helps",
+            Self::Always => "always",
+            Self::Off => "off",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ToolWayChoices {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub services: Option<ToolWay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<ToolWay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<ToolWay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api: Option<ToolWay>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ToolWaysInUse {
+    pub services: ToolWay,
+    pub keys: ToolWay,
+    pub database: ToolWay,
+    pub api: ToolWay,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ToolSuggestionState {
+    #[serde(rename = "open")]
+    Open,
+    #[serde(rename = "added")]
+    Added,
+    #[serde(rename = "not_now")]
+    NotNow,
+}
+impl ToolSuggestionState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Added => "added",
+            Self::NotNow => "not_now",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ToolSuggestion {
+    pub view_id: String,
+    pub state: ToolSuggestionState,
+    pub tools: Vec<ProjectTool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectToolsGetParams {
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub project_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectToolsSetParams {
+    pub request_id: String,
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub project_id: Option<String>,
+    pub tool: ProjectTool,
+    pub way: ToolWaySelection,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectToolsSetSuggestionsParams {
+    pub request_id: String,
+    pub on: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectToolsAnswerSuggestionParams {
+    pub request_id: String,
+    pub project_id: String,
+    pub view_id: String,
+    pub tools: Vec<ProjectTool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectTools {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    pub usual: ToolWayChoices,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<ToolWayChoices>,
+    pub effective: ToolWaysInUse,
+    pub suggestions: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<ToolSuggestion>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionToolsAsk {
+    pub names: Vec<ProjectTool>,
+    pub why: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum WorkStep {

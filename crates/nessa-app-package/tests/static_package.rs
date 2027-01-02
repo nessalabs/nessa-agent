@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use nessa_app_package::{
     lent_call_params, parse_manifest, verify_package, AssetIntegrityError, CommandSubject,
-    DesktopRequest, InputRefused, InputType, PackageError, PackageManifest, ServerRuntime,
-    ViewOpens, ViewPlace, MAX_COMMANDS, MAX_FILES, MAX_MANIFEST_BYTES, MAX_TOOLS, MAX_VIEWS,
-    MAX_VIEW_TITLE_CHARS,
+    DesktopRequest, InputRefused, InputType, LentTool, PackageError, PackageManifest,
+    ServerRuntime, ViewOpens, ViewPlace, MAX_COMMANDS, MAX_FILES, MAX_MANIFEST_BYTES, MAX_TOOLS,
+    MAX_VIEWS, MAX_VIEW_TITLE_CHARS,
 };
 use nessa_types::app_identity::ExtensionAppIdError;
 use nessa_types::app_rights::PluginRight;
@@ -875,4 +875,44 @@ fn spec_space_006_an_app_keeps_sessions_when_it_asks_to_start_or_change_them() {
     assert!(keeps(json!(["everything"])));
     assert!(!keeps(json!([])));
     assert!(!keeps(json!(["sessions.read.everywhere", "window.change"])));
+}
+
+fn find() -> Value {
+    json!({
+        "name": "find",
+        "description": "Find a person",
+        "input": {"words": {"type": "string", "description": "Their name"}},
+        "call": {"method": "messages.findPeople"}
+    })
+}
+
+#[test]
+fn spec_lent_013_a_plugin_may_lend_tools_that_belong_to_no_view() {
+    let with = |tools: Value| {
+        let mut input = manifest(vec![declaration("index.html", b"abc")]);
+        input["views"] =
+            json!([{"id": "phone", "title": "Phone", "places": ["focus"], "tools": [tap()]}]);
+        input["tools"] = tools;
+        parse_manifest(encoded(&input))
+    };
+    let parsed = with(json!([find()])).unwrap();
+    let names = |tools: &[LentTool]| {
+        let names = tools.iter().map(|tool| tool.name().to_owned());
+        names.collect::<Vec<_>>()
+    };
+    assert_eq!(names(parsed.tools()), ["find"]);
+    assert_eq!(names(parsed.views()[0].tools()), ["tap"]);
+    let mut placed = find();
+    placed["call"]["at"] = json!("chat");
+    let mut named_as_the_views = find();
+    named_as_the_views["name"] = json!("tap");
+    for refused in [
+        json!([]),
+        json!([placed]),
+        json!([named_as_the_views]),
+        json!([find(), find()]),
+    ] {
+        let read = with(refused.clone()).unwrap_err();
+        assert_eq!(read, PackageError::InvalidTools, "{refused}");
+    }
 }

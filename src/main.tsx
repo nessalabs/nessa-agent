@@ -18,6 +18,7 @@ import {
   createMessageEdits,
   HeldFilesProvider,
   MessageEditsProvider,
+  TextMessagesProvider,
   PullChecksProvider,
   type AgentPages,
   type LivePage,
@@ -125,6 +126,7 @@ const panel = (
                   attachmentResources={dependencies.attachments}
                   canChoosePaths={dependencies.canChoosePaths}
                   digest={dependencies.digest}
+                  openPillStorage={() => window.localStorage}
                   followConversationChoices={dependencies.followConversationChoices}
                   onOpenNessa={hasNativeHost() ? () => void openNessaApp() : undefined}
                   speechNotices={speech?.notices}
@@ -196,13 +198,15 @@ void Promise.all([
   return renderApplication(
     <AgentPagesProvider value={pages}>
       <PullChecksProvider value={dependencies.pullChecks}>
-        {!hasNativeHost() && environment.conversation.backend === "local" ? (
-          <ClipboardProvider write={writeClipboardText}>
-            <BrowserApplication environment={environment} pages={pages} />
-          </ClipboardProvider>
-        ) : (
-          panel
-        )}
+        <TextMessagesProvider value={dependencies.textMessages}>
+          {!hasNativeHost() && environment.conversation.backend === "local" ? (
+            <ClipboardProvider write={writeClipboardText}>
+              <BrowserApplication environment={environment} pages={pages} />
+            </ClipboardProvider>
+          ) : (
+            panel
+          )}
+        </TextMessagesProvider>
       </PullChecksProvider>
     </AgentPagesProvider>,
   )

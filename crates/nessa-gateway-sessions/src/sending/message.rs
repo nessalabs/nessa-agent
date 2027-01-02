@@ -1,8 +1,11 @@
+use std::ops::RangeInclusive;
+
 use nessa_agent_domain::agent_execution::prompts::{ViewId, ViewPress, ViewVersion};
 use nessa_contract_sessions::shapes::{
     ImageAttachment, LinkedFile, SavedVersion, SessionArtifactReference, SessionBase,
-    SessionExpectedSelection, SessionScreenReach, SessionSendParams, SessionStart,
-    SessionViewPress, SessionsCreateParams, SessionsGetReceiptParams, UploadedFileAttachment,
+    SessionExpectedSelection, SessionScreenBody, SessionScreenReach, SessionScreenShown,
+    SessionSendParams, SessionStart, SessionViewPress, SessionsCreateParams,
+    SessionsGetReceiptParams, UploadedFileAttachment,
 };
 use nessa_conversation::application::{
     AskedStart, AskedVersion, Base, RequestedAgent, RequestedConversation, ScreenReach, SentFrom,
@@ -10,8 +13,13 @@ use nessa_conversation::application::{
     SubmittedUpload,
 };
 use nessa_conversation::domain::{BranchWords, ChannelId};
+use nessa_product_values::shapes::{ScreenMark, ScreenSpot};
 use nessa_session_view::domain::ConversationModelId;
 use nessa_types::agents::AgentId;
+use nessa_workspace_windows::{
+    limits::{MAX_STEPS, SPOTS, WIDTH},
+    CardBody, Mark, MarkKind, ScreenShown, ScreenSpot as Spot,
+};
 
 use crate::running::mode;
 
@@ -94,14 +102,62 @@ pub(super) fn sent(
         files: files(params.files),
         artifact: params.artifact.map(artifact),
         press: params.press.map(press).transpose()?,
-        screen: params.screen.map(|screen| SubmittedScreen {
-            app: screen.app,
-            reach: match screen.reach {
-                SessionScreenReach::Point => ScreenReach::Point,
-                SessionScreenReach::All => ScreenReach::All,
-            },
-            connection,
+        screen: params
+            .screen
+            .map(|screen| {
+                Ok::<_, Malformed>(SubmittedScreen {
+                    app: screen.app,
+                    reach: match screen.reach {
+                        SessionScreenReach::Point => ScreenReach::Point,
+                        SessionScreenReach::All => ScreenReach::All,
+                    },
+                    shown: screen.shown.map(shown).transpose()?,
+                    missed: screen.missed.unwrap_or_default(),
+                    connection,
+                })
+            })
+            .transpose()?,
+    })
+}
+
+fn shown(shown: SessionScreenShown) -> Result<ScreenShown, Malformed> {
+    let spot = |ScreenSpot { x, y }| {
+        let part = |at| u32::try_from(at).ok().filter(|at| *at <= SPOTS);
+        let spot = |(x, y)| Spot { x, y };
+        part(x).zip(part(y)).map(spot).ok_or(Malformed)
+    };
+    let within = |number: Option<u64>, allowed: RangeInclusive<u32>| {
+        let number = number.map(u32::try_from).transpose().ok();
+        let is_allowed = |number: &u32| allowed.contains(number);
+        number
+            .filter(|number| number.as_ref().is_none_or(is_allowed))
+            .ok_or(Malformed)
+    };
+    let mark = |mark: ScreenMark| {
+        Ok(Mark {
+            kind: MarkKind::named(mark.kind.as_str()).ok_or(Malformed)?,
+            from: spot(mark.from)?,
+            to: spot(mark.to)?,
+            label: mark.label,
+        })
+    };
+    Ok(ScreenShown {
+        text: shown.text,
+        body: shown.body.map(|body| match body {
+            SessionScreenBody::Drawing => CardBody::Drawing,
+            SessionScreenBody::Trips => CardBody::Trips,
+            SessionScreenBody::Question => CardBody::Question,
+            SessionScreenBody::Click => CardBody::Click,
         }),
+        at: shown.at.map(spot).transpose()?,
+        marks: shown
+            .marks
+            .unwrap_or_default()
+            .into_iter()
+            .map(mark)
+            .collect::<Result<_, _>>()?,
+        step: within(shown.step, 1..=MAX_STEPS as u32)?,
+        guess: within(shown.guess, 0..=WIDTH)?,
     })
 }
 

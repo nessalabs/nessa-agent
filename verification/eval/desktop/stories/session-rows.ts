@@ -9,7 +9,7 @@ const SESSION_LIST = ".workspace-list"
 const MENU_ITEM = '[role^="menuitem"]'
 
 function sessionRowMenuMatches(words: readonly string[]): boolean {
-  const expected = ["Rename", words[1] === "Unpin" ? "Unpin" : "Pin", "Fork"]
+  const expected = ["Rename", words[1] === "Unpin" ? "Unpin" : "Pin", "Remind me", "Fork"]
   expected.push("Start side chat")
   if (words.includes("Open simulator")) expected.push("Open simulator")
   expected.push("Copy link")
@@ -134,8 +134,13 @@ export default story(
     )
 
     const hoverTarget = await quietRow(page, abort)
-    const away = await readRowParts(hoverTarget)
-    assert.equal(away.time, true, "time shows away from the row")
+    await page.mouse.move(0, 0)
+    const away = await waitFor(
+      () => readRowParts(hoverTarget),
+      ({ time }) => time,
+      abort,
+      "the time to show away from the row",
+    )
     assert.equal(away.buttons.length, 0, "buttons hidden away from the row")
     await hoverTarget.hover()
     const under = await readRowParts(hoverTarget)

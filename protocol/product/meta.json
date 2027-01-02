@@ -297,6 +297,10 @@
         "how": "plugin page",
         "file": "packages/nessa-client/examples/student-workspace/app/host.ts"
       },
+      "imessage": {
+        "how": "plugin page",
+        "file": "packages/nessa-client/examples/imessage/app/desk.ts"
+      },
       "workflows": {
         "how": "plugin page",
         "file": "packages/nessa-client/examples/workflows/app/desk.ts"
@@ -331,7 +335,7 @@
         "holder": "work"
       },
       "agents.manage": {
-        "means": "Administer the coding agents and their accounts.",
+        "means": "Administer the coding agents and their accounts, and read the agents and skills in their folders.",
         "holder": "manage"
       },
       "agents.read": {
@@ -399,7 +403,7 @@
         "holder": "read"
       },
       "messages.manage": {
-        "means": "Read the person's text messages on this computer.",
+        "means": "Read the person's text messages on this computer, and send one for them.",
         "holder": "manage"
       },
       "organization.change": {
@@ -627,8 +631,10 @@
       "AccountKeyAcceptReplacedParams.version": "The key the person saw and accepts.",
       "AccountKeyStartOverParams.version": "The key the person saw and gives up.",
       "DefinitionsGetParams.version": "The version to read.",
+      "DefinitionsReadFileParams.version": "The version to read.",
       "DefinitionsSetInUseParams.version": "The version to use.",
-      "DefinitionsListTurnsParams.version": "The version whose turns to list."
+      "DefinitionsListTurnsParams.version": "The version whose turns to list.",
+      "MessagesSendParams.version": "The card the person saw and sends."
     },
     "sharedErrors": {
       "invalid_request": "The request is malformed, or a value in it is not allowed.",

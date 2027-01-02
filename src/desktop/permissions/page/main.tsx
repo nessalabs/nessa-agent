@@ -10,7 +10,7 @@ import { useMotionInEffect } from "../../adapters/motion-preference"
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "../../styles.css"
-import { dragPicture } from "../ui/drag-picture"
+import { pillPicture } from "../ui/drag-picture"
 import { DropTarget, GuideCard } from "../ui/grant-guide"
 
 type Surface = "guide" | "target"
@@ -41,18 +41,19 @@ function GrantPage({ app, surface }: { app: string; surface: Surface }) {
   }, [])
   return (
     <div className="grant-page dark" data-surface={surface}>
-      {view === null ? null : surface === "target" ? (
+      {!view?.isPlaced ? null : surface === "target" ? (
         <DropTarget view={view} />
       ) : (
         <GuideCard
           app={app}
           view={view}
-          onDrag={(grab) =>
-            void dragPermissionGuide(dragPicture(grab)).then((failure) => {
+          paint={pillPicture}
+          onDrag={(picture) => {
+            void dragPermissionGuide(picture).then((failure) => {
               if (failure) console.warn("The badge could not be dragged", failure)
             })
-          }
-          onClose={() => void closePermissionGrant().catch(() => {})}
+          }}
+          onClose={() => void closePermissionGrant(null).catch(() => {})}
         />
       )}
     </div>

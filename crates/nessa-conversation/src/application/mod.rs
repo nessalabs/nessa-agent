@@ -57,8 +57,8 @@ pub use chat_services::{ChatServices, Still, StillFuture, SERVICES_VIEW};
 pub(crate) use companions::Companions;
 pub use companions::{
     Companion, CompanionError, CompanionKey, CompanionOwner, CompanionViews, CompanionWords,
-    CompanionsFull, KeptCompanion, LentToolNames, PlacedCompanion, SetterSignIn, MAX_COMPANIONS,
-    MOST_BESIDE,
+    CompanionsFull, KeptCompanion, LendsEverywhere, LentToolNames, PlacedCompanion, SetterSignIn,
+    MAX_COMPANIONS, MOST_BESIDE,
 };
 mod drive_tools;
 mod environment;
@@ -260,11 +260,11 @@ pub use ports::{
     SurfaceCause, SurfaceScreeningUpdate, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns,
     VoiceLeaseAuthority, WaitingAutoPick, WaitingPersonAsk,
 };
-pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
-    NamedFileFound, NamedFileNudgeAudit, NamedFileNudgeAuditRecord, NamedFileNudgeDecision,
-    NAMED_FILE_NUDGE_SURFACE,
+    CardText, CardTexts, NamedFileFound, NamedFileNudgeAudit, NamedFileNudgeAuditRecord,
+    NamedFileNudgeDecision, TextOnCard, NAMED_FILE_NUDGE_SURFACE,
 };
+pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use provider_sessions::{
     ProviderSessionEraser, ProviderSessionErasers, ProviderSessionHandler,
 };
@@ -314,34 +314,35 @@ pub use service::{
     CHANGE_BOOKMARKS_TOOL, CLICK_TOOL, EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX,
     LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, LIST_THREADS_TOOL, LOAD_SKILL_TOOL,
     LOOK_TOOL, MAX_EARLIER_TURNS, MAX_PROJECT_THREADS, MAX_TURN_HOPS, MOST_TURNS_WITHOUT_PERSON,
-    OWN_WORDS_ONLY, PLACE_REFUSED, POINT_TOOLS, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL,
-    READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL,
-    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_LOOK_TIMEOUT, SCREEN_OFFERED_ALL,
-    SCREEN_OFFERED_POINT, SCREEN_TOOLS, SET_CHANGE_GUIDE_TOOL, SET_TIMER_TOOL, SHOW_CARD_TOOL,
-    SHOW_NUMBER_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL, WAITS_FOR_PERSON,
-    WORKFLOW_SURFACE_PREFIX,
+    OWN_WORDS_ONLY, PLACE_REFUSED, POST_MESSAGE_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL,
+    READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_FIELD_TOOL, READ_TURN_TOOL,
+    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_LOOK_TIMEOUT, SCREEN_MISSED,
+    SCREEN_OFFERED_ALL, SCREEN_OFFERED_POINT, SCREEN_SHOWN, SCREEN_TOOLS, SET_CHANGE_GUIDE_TOOL,
+    SET_TIMER_TOOL, SHOW_CARD_TOOL, SHOW_INVESTIGATION_TOOL, SHOW_NUMBER_TOOL, SHOW_VIEW_TOOL,
+    SUGGEST_TOOLS_TOOL, TYPE_TEXT_TOOL, WAITS_FOR_PERSON, WORKFLOW_SURFACE_PREFIX,
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, BackgroundTasksWiring, BrowserActsWiring,
-    BrowserReadsWiring, ChannelError, ChannelFolders, ChannelListing, ChannelStore, ChannelWork,
-    ChannelWorkStore, ChannelWorkStores, ChannelsWiring, ChatPartsBuilt, ChatPartsWiring,
-    Continuation, ConversationAgent, ConversationAgentFuture, ConversationAgentSource,
-    ConversationAgents, ConversationCaller, ConversationDeletionBudgets, ConversationDependencies,
-    ConversationLimits, ConversationService, ConversationWiring, CopyRefusal, DeletionsLeft,
-    DirectoryAccessWiring, Drain, FailureBackoff, FailureRetry, FolderPack, FolderRefusal,
-    GatewayActivity, HistoryGeneration, HomeBoxHold, HomeBoxes, HostNoteError, HostNoteGate,
-    HostNoteVerdicts, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppResource,
-    NotLeft, OwnerAuditInitiator, OwnerTransferred, OwnershipWiring, PendingReport, PersonMessage,
-    PinnedStart, PlaceWrite, PlacedChannel, PlanToken, PreferenceCommandOutcome,
-    PreferenceCommandReceipt, PreferenceReading, PreferenceUpdate, ProjectFolder,
-    ProjectNoticeStore, QuestionChoiceInput, ReadOpening, ReconcileRetry, RecordedPreference,
-    ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation, ScheduleActor,
-    ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
+    BrowserReadsWiring, CardsWiring, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
+    ChannelWork, ChannelWorkStore, ChannelWorkStores, ChannelsWiring, ChatPartsBuilt,
+    ChatPartsWiring, Continuation, ConversationAgent, ConversationAgentFuture,
+    ConversationAgentSource, ConversationAgents, ConversationCaller, ConversationDeletionBudgets,
+    ConversationDependencies, ConversationLimits, ConversationService, ConversationWiring,
+    CopyRefusal, DeletionsLeft, DirectoryAccessWiring, Drain, FailureBackoff, FailureRetry,
+    FolderPack, FolderRefusal, GatewayActivity, HistoryGeneration, HomeBoxHold, HomeBoxes,
+    HostNoteError, HostNoteGate, HostNoteVerdicts, McpAppCall, McpAppContextUpdate, McpAppMessage,
+    McpAppRead, McpAppResource, NotLeft, OwnerAuditInitiator, OwnerTransferred, OwnershipWiring,
+    PendingReport, PersonMessage, PinnedStart, PlaceWrite, PlacedChannel, PlanToken,
+    PreferenceCommandOutcome, PreferenceCommandReceipt, PreferenceReading, PreferenceUpdate,
+    ProjectFolder, ProjectNoticeStore, QuestionChoiceInput, ReadOpening, ReconcileRetry,
+    RecordedPreference, ReplyStyleStore, ReportRegistration, RequestedAgent, RequestedConversation,
+    ScheduleActor, ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
     ScheduledMessageStore, SeedChunk, SeedState, SelectionChange, SelectionRequest, SetupChange,
-    SharedUseWiring, StartableAgents, StepAgentStore, SubmissionMode, ThreadReport,
-    ThreadReportStore, ThreadTurn, TransferredWork, TurnStanding, UnfinishedTurnsWiring,
-    UnsettledEnable, UsageLimitSnapshot, WaitingNotice, APP_ARTIFACT_READS, MAX_APP_CALLS,
-    MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ, SHARE_READ,
+    SharedUseWiring, StartableAgents, StepAgentStore, SubmissionMode, SuggestError, ThreadReport,
+    ThreadReportStore, ThreadTurn, ToolStore, ToolsTold, TransferredWork, TurnStanding,
+    UnfinishedTurnsWiring, UnsettledEnable, UsageLimitSnapshot, WaitingNotice, APP_ARTIFACT_READS,
+    MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES, OWNER_ARTIFACT_READ,
+    SHARE_READ,
 };
 pub use service::{
     AppArtifactSave, Arrival, ArtifactRevise, PlanWriteError, TimerPressError, ViewWrite,
@@ -349,7 +350,9 @@ pub use service::{
 };
 pub use service::{AwaitedReview, ChangePage, ListChange, ListChanges, ListScope, OpenRow};
 pub use service::{ChangesFailure, ConversationChanges};
-pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, SharedWork};
+pub use service::{
+    CommandStanding, LendsSteady, LinkOrgError, SharedRefusal, SharedUse, SharedWork,
+};
 pub use service::{ConversationFolder, TerminalOrigin, TerminalPlace};
 pub use service::{
     ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,
@@ -384,8 +387,9 @@ pub use share_grants::{
 };
 pub use stop_fault::{StopCause, StopFault};
 pub use working_copies::{
-    AskForBase, AskForWork, Base, BaseRefused, WorkChange, WorkOutcome, WorkStanding, WorkStart,
-    WorkingCopies,
+    AskForBase, AskForWork, AskToSetBack, AskedTurn, AsksToCombine, Base, BaseRefused,
+    DatabaseOutcome, StillOpen, WorkCarried, WorkChange, WorkInCopy, WorkOutcome, WorkStanding,
+    WorkStart, WorkingCopies,
 };
 pub use workspace_windows::{
     CommandRefusal, FocusedConversation, WindowFocus, WindowFocusHold, WindowSlot,

@@ -1,9 +1,12 @@
+pub(super) mod chat_databases;
 pub(super) mod chat_setup;
 mod chat_work;
+mod combining;
 pub(super) mod create;
 pub(super) mod creation;
 pub(super) mod identity;
 pub(super) mod open;
+pub(super) mod opening_failures;
 pub(super) mod opening_resources;
 mod other_machines;
 mod owned_places;
@@ -12,6 +15,7 @@ pub(super) mod reply_styles;
 pub(super) mod sandboxes;
 mod saved_starts;
 pub(super) mod step_agents;
+pub(super) mod tools;
 
 use super::OpenPreparation;
 use crate::application::{ConversationCreationAudit, SavedStarts};
@@ -31,6 +35,7 @@ pub(super) struct CreatingState {
     reply_styles: reply_styles::ReplyStyleBinding,
     saved_starts: Option<Arc<dyn SavedStarts>>,
     step_agents: step_agents::StepAgentBinding,
+    tools: tools::ToolBinding,
     creating: AtomicUsize,
 }
 
@@ -44,6 +49,7 @@ impl CreatingState {
         saved_starts: Option<Arc<dyn SavedStarts>>,
         step_agents: Option<Arc<dyn step_agents::StepAgentStore>>,
         startable_agents: Option<Arc<dyn step_agents::StartableAgents>>,
+        tools: Option<Arc<dyn tools::ToolStore>>,
     ) -> Self {
         Self {
             input_file_slots: Arc::new(Semaphore::new(16)),
@@ -54,6 +60,7 @@ impl CreatingState {
             reply_styles: reply_styles::ReplyStyleBinding::new(reply_styles),
             saved_starts,
             step_agents: step_agents::StepAgentBinding::new(step_agents, startable_agents),
+            tools: tools::ToolBinding::new(tools),
             creating: AtomicUsize::new(0),
         }
     }

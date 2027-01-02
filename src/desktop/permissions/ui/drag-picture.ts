@@ -1,5 +1,4 @@
 import type { GuideDragPicture } from "../../../host"
-import type { Grab } from "./grant-guide"
 
 const PAD = 16
 const TILT = (-3 * Math.PI) / 180
@@ -8,16 +7,35 @@ const RING_ALPHA = 0.1
 const SHADOW_BLUR = 14
 const SHADOW_DROP = 6
 
-export function dragPicture(grab: Grab): GuideDragPicture | null {
+export interface Grab {
+  readonly x: number
+  readonly y: number
+}
+
+export interface PillPicture {
+  readonly png: string
+  readonly width: number
+  readonly height: number
+}
+
+export function dragPicture(
+  { x, y }: Grab,
+  { png, width, height }: PillPicture,
+): GuideDragPicture {
+  const held = heldAt(x - (width / 2 - PAD), y - (height / 2 - PAD))
+  return { png, width, height, grabX: held.x + width / 2, grabY: held.y + height / 2 }
+}
+
+export function pillPicture(chip: HTMLElement): PillPicture | null {
   try {
-    return paintPicture(grab)
+    return paintPill(chip)
   } catch (error: unknown) {
     console.warn("The Nessa pill could not be drawn for the drag", error)
     return null
   }
 }
 
-function paintPicture({ chip, x, y }: Grab): GuideDragPicture | null {
+function paintPill(chip: HTMLElement): PillPicture | null {
   const avatar = chip.querySelector("img")
   const name = chip.querySelector<HTMLElement>(".grant-name")
   const disc = avatar?.parentElement
@@ -73,9 +91,7 @@ function paintPicture({ chip, x, y }: Grab): GuideDragPicture | null {
   paint.textBaseline = "middle"
   paint.fillText(name.textContent ?? "", name.offsetLeft, pill.height / 2)
   const png = canvas.toDataURL("image/png").split(",")[1]
-  if (!png) return null
-  const held = heldAt(x - pill.width / 2, y - pill.height / 2)
-  return { png, width, height, grabX: held.x + width / 2, grabY: held.y + height / 2 }
+  return png ? { png, width, height } : null
 }
 
 function heldAt(x: number, y: number): { x: number; y: number } {

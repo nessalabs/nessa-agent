@@ -7,13 +7,15 @@ use nessa_bookmarks::application::PeoplesBookmarks;
 use nessa_chat_definitions::{SkillTools, SERVER_NAME};
 use nessa_conversation::application::ToldStart;
 use nessa_definitions::application::Definitions;
-use nessa_definitions_store::{CedarDefinitionPolicy, SqlDefinitions};
+use nessa_definitions_folders::AgentFolders;
 use nessa_gateway_definitions::DefinitionsArea;
+use nessa_gateway_machines::agents::infrastructure::account_folder;
 use nessa_sdk::acp::sessions::{McpServerList, McpServerSource, StdioMcpServer};
 use nessa_sdk::sessions::SessionId;
 
 use super::bookmark_tools::BookmarkTools;
 use crate::conversation::application::ConversationService;
+use crate::env::home_folder_from_system;
 use crate::mcp_servers::application::BuiltInServer;
 
 #[derive(Clone)]
@@ -28,11 +30,13 @@ pub(super) struct ChatTools {
 impl ChatTools {
     pub(super) fn open(namespace: &Path) -> Self {
         let bookmarks = super::bookmark_tools::compose(namespace);
-        let definitions = definitions(namespace);
+        let definitions = nessa_definitions_store::opened(&namespace.join("definitions.sqlite3"));
+        let (home, process) = (home_folder_from_system(), std::env::vars_os().collect());
+        let folders = AgentFolders::of(home, &process, account_folder);
         Self {
             bookmark_tools: BookmarkTools::new(bookmarks.clone()),
             skill_tools: SkillTools::new(definitions.clone()),
-            definitions_area: DefinitionsArea::new(definitions.clone()),
+            definitions_area: DefinitionsArea::new(definitions.clone(), Arc::new(folders)),
             bookmarks,
             definitions,
         }
@@ -45,27 +49,6 @@ impl ChatTools {
     pub(super) fn attach(&self, service: &ConversationService) {
         self.bookmark_tools.attach(service.clone());
         self.skill_tools.attach(service.clone());
-    }
-}
-
-fn definitions(namespace: &Path) -> Option<Arc<Definitions>> {
-    let Ok(policy) = CedarDefinitionPolicy::new() else {
-        tracing::error!("saved agents and skills are off this run: their policy could not be read");
-        return None;
-    };
-    match SqlDefinitions::open(&namespace.join("definitions.sqlite3")) {
-        Ok(store) => Some(Definitions::new(
-            Arc::new(store.clone()),
-            Arc::new(store),
-            Arc::new(policy),
-        )),
-        Err(error) => {
-            tracing::error!(
-                ?error,
-                "saved agents and skills are off this run: the store could not be opened"
-            );
-            None
-        }
     }
 }
 

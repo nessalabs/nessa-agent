@@ -1,11 +1,13 @@
-import { useId, useRef, useState } from "react"
+import { useContext, useId, useRef, useState } from "react"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { useFeature } from "../../../app-mode"
 import { IssueSourceSetting } from "../../../issues/ui/issue-source"
-import { useOffersTeams } from "../../../settings"
+import { openSettings, useOffersTeams } from "../../../settings"
 import { ReplyStyleControl } from "../../../settings/ui/reply-style-control"
 import { Group, SettingsGroupSurface } from "../../../settings/ui/settings-controls"
+import { WorktreesOfContext } from "../../../settings/ui/environments-provider"
 import { useReplyStyleGateway } from "../../../settings/ui/settings-wiring"
+import { ProjectToolsPage } from "../../../tools/ui/project-tools-page"
 import { AppFace, projectFace } from "../../../ui/app-face/app-face"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
 import { gatewayChannelId } from "../../adapters/gateway/gateway-views"
@@ -13,8 +15,10 @@ import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { teamProject } from "../../adapters/store/profile-commands"
 import { selectChannel } from "../../adapters/store/selectors"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
+import { useToolsOfProject } from "../use-tools-here"
 import { ProjectAccessPage } from "./project-access-page"
 import { LinkedFoldersSetting } from "./linked-folders"
+import { ProjectWorktreesPage, useWorktreeComputers } from "./project-worktrees-page"
 import { ChannelModelControl } from "./project-model"
 import { OwnBranchesControl } from "./thread-branches"
 import { useStepAgents } from "./use-step-agents"
@@ -24,7 +28,8 @@ import "../../../settings/ui/settings.css"
 import "../../../ui/choice-menu.css"
 import "./channel-settings.css"
 
-export type ChannelSettingsPage = "general" | "talk" | "steps" | "access"
+export type ChannelSettingsPage =
+  "general" | "talk" | "steps" | "tools" | "worktrees" | "access"
 
 const pageLooks: Record<
   ChannelSettingsPage,
@@ -33,6 +38,8 @@ const pageLooks: Record<
   general: { name: "General", icon: "preferences" },
   talk: { name: "How agents talk", icon: "chatSettings" },
   steps: { name: "Who does what", icon: "steps" },
+  tools: { name: "Tools", icon: "tools" },
+  worktrees: { name: "Worktrees", icon: "branch" },
   access: { name: "Access", icon: "teams" },
 }
 
@@ -52,25 +59,32 @@ export default function ChannelSettingsSheet({
   onClosed: () => void
 }) {
   const replyStyle = useReplyStyleGateway()
+  const tools = useToolsOfProject(channelId)
   const scope = gatewayChannelId(channelId)
   const teams = useOffersTeams()
   const followsProfiles = useWorkspaceSelector((state) =>
     teamProject(state.workspace, channelId),
   )
   const steps = useFeature("step-agents") && !followsProfiles
+  const gatewayId = useWorkspaceSelector(
+    (state) => selectChannel(state, channelId)?.gatewayId ?? LOCAL_GATEWAY_ID,
+  )
+  const worktreesOf = useContext(WorktreesOfContext)
+  const computers = useWorktreeComputers(channelId)
+  const showsWorktrees = useFeature("own-worktree") && computers.length > 0
+  const worktrees = showsWorktrees ? worktreesOf : undefined
   const owned = useWorkspaceSelector(
     (state) => selectChannel(state, channelId)?.owner !== undefined,
   )
   const foldersLink = useWorkspaceSelector(
-    (state) =>
-      state.workspace.foldersLink &&
-      (selectChannel(state, channelId)?.gatewayId ?? LOCAL_GATEWAY_ID) ===
-        LOCAL_GATEWAY_ID,
+    (state) => state.workspace.foldersLink && gatewayId === LOCAL_GATEWAY_ID,
   )
   const pages: ChannelSettingsPage[] = [
     "general",
     ...(replyStyle ? (["talk"] as const) : []),
     ...(steps ? (["steps"] as const) : []),
+    ...(tools ? (["tools"] as const) : []),
+    ...(worktrees ? (["worktrees"] as const) : []),
     ...(teams && owned ? (["access"] as const) : []),
   ]
   const [chosen, setPage] = useState<ChannelSettingsPage>(initialPage ?? "general")
@@ -161,6 +175,21 @@ export default function ChannelSettingsSheet({
             </>
           ) : page === "steps" ? (
             <WhoDoesWhatPage channelId={channelId} steps={stepAgents} />
+          ) : page === "tools" && tools ? (
+            <ProjectToolsPage
+              at={tools}
+              onSettings={() => {
+                onClose()
+                openSettings("tools")
+              }}
+            />
+          ) : page === "worktrees" && worktrees ? (
+            <ProjectWorktreesPage
+              channelId={channelId}
+              computers={computers}
+              worktreesOf={worktrees}
+              onLeave={onClose}
+            />
           ) : page === "access" ? (
             <ProjectAccessPage channelId={channelId} />
           ) : replyStyle ? (

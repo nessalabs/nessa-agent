@@ -1,8 +1,14 @@
 mod by_itself;
+mod clear_up;
+mod combine;
+mod databases;
 mod removed;
 mod work;
 
 pub use by_itself::{LONGEST_BY_ITSELF, MOST_BYTES_BY_ITSELF, MOST_FILES_BY_ITSELF};
+pub use clear_up::QUIET_FOR_MS;
+pub use combine::{AskedTurn, CombineAsks, Press, StillOpen};
+pub use databases::{NotSetBack, LONGEST_FOR_DATABASES, MOST_DATABASES_COPIED};
 pub use removed::{CopyListed, CopyLook, CopyStands, NotBroughtBack, NotCleared};
 pub use work::{NotDone, WorkDone, WorkStands, WorkStart};
 
@@ -10,10 +16,12 @@ use super::{
     aways::{now_ms, NESSA},
     in_time,
     locks::Locks,
-    AwayAudit, Cleared, CopyRecords, DiskSharing, DroppedBranch, Filling, HeldWork, Project,
+    server_copies::ServerCopies,
+    AwayAudit, Cleared, CopyRecords, DroppedBranch, Filling, GatewayChoice, HeldWork, Project,
     Setups, ThreadStands, Threads, Worktrees,
 };
 use crate::domain::{own_branch_of, AwayError, AwayEvent, OwnCopy};
+use nessa_databases_talk::ProjectDatabases;
 use nessa_timer::clock;
 use std::{
     collections::HashMap,
@@ -63,9 +71,12 @@ pub struct OwnCopies {
     worktrees: Arc<dyn Worktrees>,
     records: Arc<dyn CopyRecords>,
     audit: Arc<dyn AwayAudit>,
-    sharing: Arc<DiskSharing>,
+    sharing: Arc<GatewayChoice>,
     chats: OnceLock<Arc<dyn Threads>>,
     setups: OnceLock<Arc<Setups>>,
+    databases: OnceLock<Arc<dyn ProjectDatabases>>,
+    servers: OnceLock<Arc<ServerCopies>>,
+    clears_up: OnceLock<Arc<GatewayChoice>>,
     locks: Locks,
     repositories: Locks,
     told: Mutex<HashMap<String, (String, bool)>>,
@@ -78,7 +89,7 @@ impl OwnCopies {
         worktrees: Arc<dyn Worktrees>,
         records: Arc<dyn CopyRecords>,
         audit: Arc<dyn AwayAudit>,
-        sharing: Arc<DiskSharing>,
+        sharing: Arc<GatewayChoice>,
     ) -> Self {
         Self {
             root,
@@ -88,6 +99,9 @@ impl OwnCopies {
             sharing,
             chats: OnceLock::new(),
             setups: OnceLock::new(),
+            databases: OnceLock::new(),
+            servers: OnceLock::new(),
+            clears_up: OnceLock::new(),
             locks: Locks::default(),
             repositories: Locks::default(),
             told: Mutex::default(),
@@ -106,6 +120,14 @@ impl OwnCopies {
 
     pub fn bind_setups(&self, setups: Arc<Setups>) {
         let _ = self.setups.set(setups);
+    }
+
+    pub fn bind_databases(&self, databases: Arc<dyn ProjectDatabases>) {
+        let _ = self.databases.set(databases);
+    }
+
+    pub fn bind_servers(&self, servers: Arc<ServerCopies>) {
+        let _ = self.servers.set(servers);
     }
 
     pub fn setups(&self) -> Option<&Arc<Setups>> {
@@ -191,6 +213,9 @@ impl OwnCopies {
             made_by: ask.who.clone(),
             is_made: false,
             steps: Vec::new(),
+            taken_in: None,
+            databases: None,
+            quiet_since_ms: None,
             chat,
         })
     }
@@ -259,6 +284,7 @@ impl OwnCopies {
             .into());
         }
         self.records.save(&copy)?;
+        let until = ends();
         let how = Filling {
             longest,
             shares: self.sharing.is_on_now(),
@@ -267,6 +293,14 @@ impl OwnCopies {
             .worktrees
             .make_from(&copy.project, &copy.folder, &copy.branch, commit, how)
             .await;
+        let made = match made {
+            Ok(()) => {
+                let why = ("the chat's worktree was made", copy.made_by.as_str());
+                self.copy_databases(&copy, &copy.folder, until, why).await
+            }
+            Err(error) => Err(error),
+        };
+        let made = made.map(|databases| copy.databases = databases);
         copy.is_made = made.is_ok();
         let kept = made.and_then(|()| self.records.save(&copy)).and_then(|()| {
             let after = standing(&copy);
@@ -366,15 +400,16 @@ impl OwnCopies {
         Ok(is_kept)
     }
 
-    async fn end_if_gone(&self, kept: &OwnCopy) -> Result<(), AwayError> {
+    async fn end_if_gone(&self, kept: &OwnCopy) -> Result<bool, AwayError> {
         if self.worktrees.is_there(&self.place_of(kept).await?).await? {
-            return Ok(());
+            return Ok(false);
         }
         let cause = "its folder was removed";
         let left = Left::ended("folder=none");
         self.let_go(kept, "copy_gone", cause, left, NESSA, |records| {
             records.remove_kept(&kept.chat)
-        })
+        })?;
+        Ok(true)
     }
 
     fn let_go(
@@ -410,14 +445,18 @@ impl OwnCopies {
     }
 
     pub async fn look(&self) {
-        for copy in readable(self.records.all()) {
+        for copy in readable(self.records.all(), "own copies") {
             if let Err(error) = self.look_at(&copy.chat).await {
                 tracing::warn!(%error, chat = copy.chat, "a chat's own copy is looked at again later");
             }
         }
-        for copy in readable(self.records.all_kept()) {
-            if let Err(error) = self.look_at_kept(&copy.chat).await {
-                tracing::warn!(%error, chat = copy.chat, "a kept copy is looked at again later");
+        let mut is_first = true;
+        for copy in readable(self.records.all_kept(), "kept copies") {
+            match self.look_at_kept(&copy.chat, is_first).await {
+                Ok(took_long) => is_first &= !took_long,
+                Err(error) => {
+                    tracing::warn!(%error, chat = copy.chat, "a kept copy is looked at again later");
+                }
             }
         }
         let removed = match self.records.all_removed() {
@@ -433,18 +472,49 @@ impl OwnCopies {
                 tracing::warn!(%error, chat, "a removed copy is looked at again later");
             }
         }
+        self.look_at_servers().await;
     }
 
-    async fn look_at_kept(&self, chat: &str) -> Result<(), AwayError> {
+    async fn look_at_servers(&self) {
+        let Some(servers) = self.servers.get() else {
+            return;
+        };
+        for chat in servers.chats() {
+            let lock = self.locks.of(&chat);
+            let Ok(_held) = lock.try_lock() else {
+                continue;
+            };
+            let has_a_worktree = || -> Result<bool, AwayError> {
+                let is_there = self.records.read(&chat)?.is_some();
+                Ok(is_there || self.records.read_kept(&chat)?.is_some())
+            };
+            let dropped = match has_a_worktree() {
+                Ok(true) => continue,
+                Ok(false) => {
+                    let trees = self.worktrees.as_ref();
+                    servers.drop_all(trees, &chat, NESSA).await
+                }
+                Err(error) => Err(error),
+            };
+            if let Err(error) = dropped {
+                tracing::warn!(%error, chat, "its copies on database servers are looked at again later");
+            }
+        }
+    }
+
+    async fn look_at_kept(&self, chat: &str, is_first: bool) -> Result<bool, AwayError> {
         let lock = self.locks.of(chat);
         let Ok(_held) = lock.try_lock() else {
-            return Ok(());
+            return Ok(false);
         };
         self.settle_removed(chat).await?;
-        match self.records.read_kept(chat)? {
-            Some(kept) => self.end_if_gone(&kept).await,
-            None => Ok(()),
+        let Some(kept) = self.records.read_kept(chat)? else {
+            return Ok(false);
+        };
+        if self.end_if_gone(&kept).await? {
+            return Ok(false);
         }
+        self.clears_when_old(kept, is_first).await
     }
 
     async fn look_at(&self, chat: &str) -> Result<(), AwayError> {
@@ -537,16 +607,16 @@ impl Left {
     }
 }
 
-fn readable(read: Result<(Vec<OwnCopy>, Vec<String>), AwayError>) -> Vec<OwnCopy> {
+pub(super) fn readable<T>(read: Result<(Vec<T>, Vec<String>), AwayError>, what: &str) -> Vec<T> {
     let (copies, unreadable) = match read {
         Ok(all) => all,
         Err(error) => {
-            tracing::warn!(%error, "the chats' own copies can't be read");
+            tracing::warn!(%error, what, "these records can't be read");
             return Vec::new();
         }
     };
     for file in &unreadable {
-        tracing::error!(file, "the record of a chat's own copy can't be read");
+        tracing::error!(file, what, "one of these records can't be read");
     }
     copies
 }

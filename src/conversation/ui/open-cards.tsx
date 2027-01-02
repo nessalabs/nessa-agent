@@ -1,14 +1,23 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
-import { AlarmClock, Bell, ChevronRight, KeyRound, ListEnd, Pause } from "lucide-react"
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react"
+import { AlarmClock, Bell, ChevronRight, KeyRound, ListEnd, Pause, X } from "lucide-react"
 import { MiniViewTile } from "@nessa-ui/react/mini-view"
 import { useNow } from "../../clock"
 import { isSaid, type AgentView, type Conversation } from "../model"
-import { mostUrgentFirst, waitsForPerson } from "../model/open-views"
+import { isTextMessage } from "../model/agent-view"
+import { mostUrgentFirst, pillMark, waitsForPerson } from "../model/open-views"
 import { leftOf, timeLeftText, type ViewClock } from "../model/view-timer"
 import { initial } from "./agent-view"
 import { ConversationQueue } from "./conversation-queue"
 import { ConversationViews } from "./conversation-views"
 import { OpenNessa } from "./open-nessa"
+import { TextMessagesIcon } from "./text-messages-icon"
 import { useViewsInSight } from "./use-views-in-sight"
 import "./open-cards.css"
 
@@ -51,19 +60,41 @@ function Face({ view }: { view: AgentView }) {
         <MiniViewTile className="open-card-tile">
           <KeyRound />
         </MiniViewTile>
-        <b>{view.key.service}</b>
-        <span>Needs a key</span>
+        <b className="open-card-who">{view.key.service}</b>
+        <span className="open-card-state">Needs a key</span>
       </>
     )
   const to = view.message?.to ?? ""
   return (
     <>
-      <MiniViewTile tone="blue" className="open-card-tile">
-        {initial(to)}
-      </MiniViewTile>
-      <b>{to}</b>
-      <span>Not sent</span>
+      {isTextMessage(view) ? (
+        <TextMessagesIcon className="open-card-app" aria-hidden="true" size={22} />
+      ) : (
+        <MiniViewTile tone="blue" className="open-card-tile">
+          {initial(to)}
+        </MiniViewTile>
+      )}
+      <b className="open-card-who">{to}</b>
+      <span className="open-card-state">Not sent</span>
     </>
+  )
+}
+
+function nameOf(view: AgentView): string {
+  return view.timer?.label ?? view.key?.service ?? view.message?.to ?? "card"
+}
+
+function HidePill({ name, onHide }: { name: string; onHide: () => void }) {
+  return (
+    <button
+      type="button"
+      className="open-card-hide"
+      aria-label={`Hide ${name}`}
+      title="Hide"
+      onClick={onHide}
+    >
+      <X aria-hidden="true" />
+    </button>
   )
 }
 
@@ -83,6 +114,8 @@ type OpenCardsProps = {
   conversation: Conversation
   gatewayAvailable: boolean
   chat: RefObject<HTMLElement | null>
+  hidden: readonly string[]
+  onHide: (mark: string) => void
   onOpenNessa?: (() => void) | undefined
   onReturnFocus: () => void
 }
@@ -91,6 +124,8 @@ export function OpenCards({
   conversation,
   gatewayAvailable,
   chat,
+  hidden,
+  onHide,
   onOpenNessa,
   onReturnFocus,
 }: OpenCardsProps) {
@@ -99,6 +134,7 @@ export function OpenCards({
   const [shown, setShown] = useState<string>()
   const [leaving, setLeaving] = useState<string>()
   const [still, setStill] = useState(false)
+  const [hiding, setHiding] = useState(false)
   const place = useRef<HTMLDivElement>(null)
   const room = useRef<HTMLDivElement>(null)
   const openedBy = useRef<string>(undefined)
@@ -108,10 +144,15 @@ export function OpenCards({
   )
   const queued = conversation.remote?.pending.filter(isSaid).length ?? 0
   const away = mostUrgentFirst(
-    views.filter((view) => waitsForPerson(view, now) && sight.get(view.viewId) === "out"),
+    views.filter(
+      (view) =>
+        waitsForPerson(view, now) &&
+        sight.get(view.viewId) === "out" &&
+        !hidden.includes(pillMark(view)),
+    ),
   )
-  const items = [
-    ...away.map((view) => ({ id: view.viewId, face: <Face view={view} /> })),
+  const items: { id: string; face: ReactNode; view?: AgentView }[] = [
+    ...away.map((view) => ({ id: view.viewId, face: <Face view={view} />, view })),
     ...(queued > 0 ? [{ id: QUEUE, face: <QueueFace count={queued} /> }] : []),
   ]
   const [first, ...rest] = items
@@ -147,6 +188,18 @@ export function OpenCards({
     },
     [shown, giveFocusBack],
   )
+
+  const hide = (view: AgentView) => {
+    onHide(pillMark(view))
+    if (shown === view.viewId) close(false)
+    setHiding(true)
+  }
+
+  useEffect(() => {
+    if (!hiding) return
+    setHiding(false)
+    giveFocusBack()
+  }, [hiding, giveFocusBack])
 
   useEffect(() => {
     if (shown !== undefined && !open) close(false)
@@ -225,7 +278,7 @@ export function OpenCards({
           ) : drawnId === REST ? (
             <div className="open-cards-pad">
               <ul className="open-cards-list" aria-label="Also open in this chat">
-                {rest.map(({ id, face }) => (
+                {rest.map(({ id, face, view }) => (
                   <li key={id}>
                     <button
                       type="button"
@@ -235,8 +288,11 @@ export function OpenCards({
                       }}
                     >
                       {face}
-                      <ChevronRight aria-hidden="true" />
+                      {view ? null : <ChevronRight aria-hidden="true" />}
                     </button>
+                    {view ? (
+                      <HidePill name={nameOf(view)} onHide={() => hide(view)} />
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -246,17 +302,29 @@ export function OpenCards({
       </div>
       {first ? (
         <div className="open-cards-row" role="group" aria-label="Still open in this chat">
-          <button
-            type="button"
+          <div
+            key={first.id}
             className="open-card-pill"
-            data-pill={first.id}
-            aria-expanded={open && shown === first.id}
-            onClick={() =>
-              open && shown === first.id ? close(false) : openFrom(first.id, first.id)
-            }
+            data-open={(open && shown === first.id) || undefined}
           >
-            {first.face}
-          </button>
+            <button
+              type="button"
+              className="open-card-opens"
+              data-pill={first.id}
+              aria-expanded={open && shown === first.id}
+              onClick={() =>
+                open && shown === first.id ? close(false) : openFrom(first.id, first.id)
+              }
+            >
+              {first.face}
+            </button>
+            {first.view ? (
+              <HidePill
+                name={nameOf(first.view)}
+                onHide={() => first.view && hide(first.view)}
+              />
+            ) : null}
+          </div>
           {rest.length > 0 ? (
             <button
               type="button"

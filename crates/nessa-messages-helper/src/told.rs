@@ -1,6 +1,8 @@
 use std::io::{self, Read, Write};
 
-use nessa_messages::{Chat, Library, Message, Missing, Part, Person, Refused, Which};
+use nessa_messages::{
+    Behind, Chat, Library, Message, Missing, Outcome, Part, Person, Refused, Sender, Which,
+};
 use serde::{Deserialize, Serialize};
 
 use super::MOST_ASKED;
@@ -9,25 +11,36 @@ use super::MOST_ASKED;
 pub enum Ask {
     Missing,
     People { words: String, most: usize },
+    Behind { address: String },
     Chats { unread: bool, most: usize },
     Messages(Which),
+    Send { to: String, text: String },
 }
 
 #[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum Answer {
     Missing(Result<Option<Missing>, Refused>),
     People(Result<(Vec<Person>, bool), Refused>),
+    Behind(Result<Behind, Refused>),
     Chats(Result<(Vec<Chat>, bool), Refused>),
     Messages(Result<Part<Message>, Refused>),
+    Sent(Outcome),
 }
 
-pub fn answer(library: &dyn Library, input: impl Read, output: impl Write) -> io::Result<()> {
+pub fn answer(
+    library: &dyn Library,
+    sender: &dyn Sender,
+    input: impl Read,
+    output: impl Write,
+) -> io::Result<()> {
     let ask: Ask = serde_json::from_reader(input.take(MOST_ASKED))?;
     let answer = match ask {
         Ask::Missing => Answer::Missing(library.missing()),
         Ask::People { words, most } => Answer::People(library.people(&words, most)),
+        Ask::Behind { address } => Answer::Behind(library.behind(&address)),
         Ask::Chats { unread, most } => Answer::Chats(library.chats(unread, most)),
         Ask::Messages(which) => Answer::Messages(library.messages(&which)),
+        Ask::Send { to, text } => Answer::Sent(sender.send(&to, &text)),
     };
     let mut output = io::BufWriter::new(output);
     serde_json::to_writer(&mut output, &answer)?;
@@ -36,11 +49,20 @@ pub fn answer(library: &dyn Library, input: impl Read, output: impl Write) -> io
 
 #[cfg(test)]
 mod tests {
-    use nessa_messages::{Address, File, From, Moment, Reaction, ReactionKind, Time};
+    use nessa_messages::{
+        Address, File, From, Moment, NotSent, Picture, PictureKind, Reaction, ReactionKind, Time,
+    };
 
     use super::*;
 
     struct Pretend;
+
+    impl Sender for Pretend {
+        fn send(&self, to: &str, text: &str) -> Outcome {
+            assert_eq!((to, text), ("+16045550142", "On my way 🚲"));
+            Outcome::NotSent(NotSent::NotAllowed)
+        }
+    }
 
     fn at() -> Moment {
         Moment {
@@ -92,6 +114,17 @@ mod tests {
             Ok((vec![person], false))
         }
 
+        fn behind(&self, address: &str) -> Result<Behind, Refused> {
+            let picture = Picture {
+                kind: PictureKind::Jpeg,
+                bytes: vec![0, 255],
+            };
+            Ok(Behind {
+                names: vec![address.to_owned()],
+                picture: Some(picture),
+            })
+        }
+
         fn chats(&self, _: bool, _: usize) -> Result<(Vec<Chat>, bool), Refused> {
             Err(Refused::NotReady(Missing::Messages))
         }
@@ -118,16 +151,25 @@ mod tests {
 
     fn told(ask: &Ask) -> Answer {
         let mut said = Vec::new();
-        answer(&Pretend, &serde_json::to_vec(ask).unwrap()[..], &mut said).unwrap();
+        let asked = serde_json::to_vec(ask).unwrap();
+        answer(&Pretend, &Pretend, &asked[..], &mut said).unwrap();
         serde_json::from_slice(&said).unwrap()
     }
 
     #[test]
-    fn spec_messages_015_what_the_helper_says_arrives_unchanged() {
+    fn spec_messages_015_what_the_app_says_arrives_unchanged() {
         assert_eq!(told(&Ask::Missing), Answer::Missing(Pretend.missing()));
         let (words, most) = ("mia".to_owned(), 3);
         let people = told(&Ask::People { words, most });
         assert_eq!(people, Answer::People(Pretend.people("mia", 3)));
+        let address = "+16045550142".to_owned();
+        let behind = told(&Ask::Behind { address });
+        assert_eq!(behind, Answer::Behind(Pretend.behind("+16045550142")));
+        let sent = told(&Ask::Send {
+            to: "+16045550142".to_owned(),
+            text: "On my way 🚲".to_owned(),
+        });
+        assert_eq!(sent, Answer::Sent(Outcome::NotSent(NotSent::NotAllowed)));
         let chats = told(&Ask::Chats { unread: true, most });
         assert_eq!(chats, Answer::Chats(Pretend.chats(true, 3)));
         let messages = told(&Ask::Messages(asked()));
@@ -139,7 +181,7 @@ mod tests {
         for odd in ["", "{}", r#"{"Messages":{"since":"soon"}}"#] {
             let mut said = Vec::new();
             assert!(
-                answer(&Pretend, odd.as_bytes(), &mut said).is_err(),
+                answer(&Pretend, &Pretend, odd.as_bytes(), &mut said).is_err(),
                 "{odd}"
             );
             assert!(said.is_empty());

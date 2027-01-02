@@ -17,7 +17,6 @@ use self::records::SelectionHeld;
 use super::background_tasks::BackgroundTarget;
 use super::metadata_target::load_conversation;
 use super::session_key::conversation_session;
-use super::AskedOf;
 use super::{
     app_reviews::{AppReviews, ReviewAnswerer, Taken},
     drive_tools::{AdmittedPolicies, DriveTools},
@@ -27,7 +26,7 @@ use super::{
     placement::Environments,
     provider_sessions::ProviderSessionErasers,
     retries::{Claim, DeletionRetries, Waiting},
-    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
+    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject, AskedOf,
     ConversationAccessPolicyEvaluator, ConversationAttachments, ConversationCreationAudit,
     ConversationDeletionAudit, ConversationError, ConversationFileLinkAudit, ConversationListing,
     ConversationModeAudit, ConversationModeRequest, ConversationModeRequestState,
@@ -37,11 +36,13 @@ use super::{
 use crate::application::ConversationAgentSwitch;
 use crate::domain::{Conversation, ConversationDeletion, ToolSource};
 pub use chat_ports::{APP_ARTIFACT_READS, OWNER_ARTIFACT_READ, SHARE_READ};
+pub use companions::LendsSteady;
 pub use creating::chat_setup::SetupChange;
 use creating::opening_resources::OpeningResources;
 pub use creating::owned_threads::CREATE_STEP;
 pub use creating::reply_styles::{PinnedStart, ReplyStyleStore};
 pub use creating::step_agents::{StartableAgents, StepAgentStore};
+pub use creating::tools::{SuggestError, ToolStore, ToolsTold};
 use futures_util::FutureExt;
 pub use limits::ConversationLimits;
 pub use moving::arriving::Arrival;
@@ -172,11 +173,12 @@ use std::{
 pub use tools::agent_tools::{
     AccessRequestOutcome, ThreadStart, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, CHANGE_BOOKMARKS_TOOL,
     CLICK_TOOL, EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
-    LIST_THREADS_TOOL, LOAD_SKILL_TOOL, LOOK_TOOL, PLACE_REFUSED, POINT_TOOLS, POST_MESSAGE_TOOL,
+    LIST_THREADS_TOOL, LOAD_SKILL_TOOL, LOOK_TOOL, PLACE_REFUSED, POST_MESSAGE_TOOL,
     PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_BOOKMARKS_TOOL, READ_CHANGES_TOOL, READ_FIELD_TOOL,
-    READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_OFFERED_ALL,
-    SCREEN_OFFERED_POINT, SCREEN_TOOLS, SET_CHANGE_GUIDE_TOOL, SET_TIMER_TOOL, SHOW_CARD_TOOL,
-    SHOW_NUMBER_TOOL, SHOW_VIEW_TOOL, TYPE_TEXT_TOOL, UPDATE_PLAN_TOOL,
+    READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SCREEN_MISSED,
+    SCREEN_OFFERED_ALL, SCREEN_OFFERED_POINT, SCREEN_SHOWN, SCREEN_TOOLS, SET_CHANGE_GUIDE_TOOL,
+    SET_TIMER_TOOL, SHOW_CARD_TOOL, SHOW_INVESTIGATION_TOOL, SHOW_NUMBER_TOOL, SHOW_VIEW_TOOL,
+    SUGGEST_TOOLS_TOOL, TYPE_TEXT_TOOL,
 };
 pub use tools::directory_tools::{
     DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
@@ -194,9 +196,9 @@ pub use tools::workspace_windows::{
     WINDOW_ANSWER_TIMEOUT,
 };
 pub use wiring::{
-    BackgroundTasksWiring, BrowserActsWiring, BrowserReadsWiring, ChannelsWiring, ChatPartsBuilt,
-    ChatPartsWiring, ConversationWiring, DirectoryAccessWiring, OwnershipWiring, SharedUseWiring,
-    UnfinishedTurnsWiring,
+    BackgroundTasksWiring, BrowserActsWiring, BrowserReadsWiring, CardsWiring, ChannelsWiring,
+    ChatPartsBuilt, ChatPartsWiring, ConversationWiring, DirectoryAccessWiring, OwnershipWiring,
+    SharedUseWiring, UnfinishedTurnsWiring,
 };
 
 use tokio::{
@@ -1062,37 +1064,6 @@ fn initiator_may_act(
         ) => Err(uncertain),
     }
 }
-#[derive(Debug, PartialEq, Eq)]
-struct OpeningFailureReport {
-    message: &'static str,
-    phase: Option<&'static str>,
-    session: Option<&'static str>,
-}
-fn opening_failure_report(error: &StartFault) -> OpeningFailureReport {
-    match error {
-        StartFault::TookTooLong(step) => OpeningFailureReport {
-            message: "agent startup exceeded its budget",
-            phase: Some(step.as_str()),
-            session: Some(step.context().as_str()),
-        },
-        _ => OpeningFailureReport {
-            message: "conversation agent opening failed",
-            phase: None,
-            session: None,
-        },
-    }
-}
-fn report_opening_failure(id: &ConversationId, error: &StartFault) {
-    let report = opening_failure_report(error);
-    tracing::error!(
-        conversation_id = %id,
-        phase = report.phase,
-        session = report.session,
-        %error,
-        "{}",
-        report.message
-    );
-}
 pub(super) fn startup_failure(fault: &StartFault, unreleased: bool) -> ConversationStartupFailure {
     use ConversationStartupFailureCode as Code;
     let exit = match fault {
@@ -1383,6 +1354,7 @@ impl ConversationService {
             saved_starts,
             step_agents,
             startable_agents,
+            tools,
             thread_reports,
             project_notices,
             background_tasks,
@@ -1395,7 +1367,7 @@ impl ConversationService {
             note_gate,
             unfinished_turns,
             named_file_nudges,
-            view_timers,
+            cards,
             agent_tool_audit,
             window_control_audit,
             screen_use_audit,
@@ -1502,6 +1474,7 @@ impl ConversationService {
                         saved_starts,
                         step_agents,
                         startable_agents,
+                        tools,
                     ),
                     sending: sending::SendingState::new(
                         turn_origin_audit,
@@ -1517,7 +1490,7 @@ impl ConversationService {
                         note_gate,
                         unfinished_turns,
                         named_file_nudges,
-                        view_timers.clone(),
+                        cards,
                     ),
                     tools: tools::ToolsState::new(
                         mcp_apps,
@@ -2207,10 +2180,6 @@ mod handoff_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/stop_release.rs"]
 mod stop_release_tests;
-
-#[cfg(test)]
-#[path = "../../tests/conversation/opening_diagnostics.rs"]
-mod opening_diagnostics_tests;
 
 #[cfg(test)]
 #[path = "../../tests/conversation/principals.rs"]

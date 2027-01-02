@@ -603,6 +603,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "messages.getPerson": {
+    "readOnly": true,
+    "destructive": false
+  },
   "messages.listTalks": {
     "readOnly": true,
     "destructive": false

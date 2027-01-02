@@ -1,6 +1,5 @@
 import { Button } from "@nessa-ui/react/button"
 import { useContext, useEffect, useRef, type Dispatch, type SetStateAction } from "react"
-import { useFeature } from "../../../app-mode/adapters/app-mode-preference"
 import type { ServicesSource } from "../../../services/application/ports"
 import {
   actOnApp,
@@ -25,6 +24,7 @@ import {
   selectTranscript,
 } from "../../adapters/store/selectors"
 import { servicesAt } from "../../model/companion"
+import { useToolWay } from "../use-tools-here"
 import { pagesOpenHere } from "../link-preview/use-link-clicks"
 
 const ANSWERS_WITHIN_MS = 60_000
@@ -37,7 +37,7 @@ interface RunAppProps {
 
 export function RunApp(props: RunAppProps) {
   const source = useContext(ServicesContext)
-  return useFeature("services") && source ? (
+  return useToolWay(props.sessionId, "services") !== "off" && source ? (
     <RunAppButton {...props} source={source} />
   ) : null
 }

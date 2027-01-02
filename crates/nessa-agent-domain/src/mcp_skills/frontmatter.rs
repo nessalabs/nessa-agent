@@ -1,6 +1,25 @@
 use super::{FrontmatterValue, McpSkillError, SkillFrontmatter};
 use std::collections::BTreeMap;
 
+/// Where the text below the YAML frontmatter block begins: the byte after the
+/// line that closes the block, or `None` when `markdown` has no closed block.
+pub fn frontmatter_end(markdown: &str) -> Option<usize> {
+    let text = markdown.strip_prefix('\u{feff}').unwrap_or(markdown);
+    let mut at = markdown.len() - text.len();
+    for (number, raw) in text.split_inclusive('\n').enumerate() {
+        at += raw.len();
+        let line = raw.trim_end_matches('\n').trim_end_matches('\r');
+        if number == 0 {
+            if line != "---" {
+                return None;
+            }
+        } else if line == "---" || line == "..." {
+            return Some(at);
+        }
+    }
+    None
+}
+
 /// Parse the required YAML frontmatter block at the start of a `SKILL.md` file.
 ///
 /// This is the single parser shared by both server-side [`super::SkillCatalog`]
@@ -8,28 +27,20 @@ use std::collections::BTreeMap;
 /// verification.
 pub fn parse_frontmatter(markdown: &str) -> Result<SkillFrontmatter, McpSkillError> {
     let text = markdown.strip_prefix('\u{feff}').unwrap_or(markdown);
-    let mut lines = text.split('\n');
-    let first = lines.next().unwrap_or_default();
+    let first = text.split('\n').next().unwrap_or_default();
     if first.trim_end_matches('\r') != "---" {
         return Err(McpSkillError::InvalidFrontmatter(
             "SKILL.md must start with '---'".to_owned(),
         ));
     }
-    let mut yaml_lines = Vec::new();
-    let mut closed = false;
-    for raw in lines {
-        let line = raw.trim_end_matches('\r');
-        if line == "---" || line == "..." {
-            closed = true;
-            break;
-        }
-        yaml_lines.push(line);
-    }
-    if !closed {
+    let Some(end) = frontmatter_end(markdown) else {
         return Err(McpSkillError::InvalidFrontmatter(
             "unterminated YAML frontmatter block".to_owned(),
         ));
-    }
+    };
+    let block = markdown[..end].lines().skip(1);
+    let mut yaml_lines: Vec<&str> = block.map(|raw| raw.trim_end_matches('\r')).collect();
+    yaml_lines.pop();
     let mut index = 0;
     let fields = parse_mapping(&yaml_lines, &mut index, 0)?;
     SkillFrontmatter::new(fields)
@@ -323,8 +334,9 @@ fn numbered(kind: char, rest: &str) -> Option<(char, &str)> {
         _ => return None,
     };
     let (number, rest) = rest.split_at_checked(digits)?;
-    let whole = number.bytes().all(|digit| digit.is_ascii_hexdigit());
-    let number = whole.then(|| u32::from_str_radix(number, 16).ok())??;
+    let number = number
+        .chars()
+        .try_fold(0, |sum, digit| Some(sum * 16 + digit.to_digit(16)?))?;
     Some((char::from_u32(number)?, rest))
 }
 

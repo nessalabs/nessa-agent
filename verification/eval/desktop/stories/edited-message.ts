@@ -15,10 +15,6 @@ const message = (text: string, more: Record<string, unknown> = {}) =>
   show({
     kind: "message",
     message: { to: "Mia", text },
-    actions: [
-      { id: "send", label: "Send", answer: "Send it." },
-      { id: "check", label: "Check it", answer: "Check my wording." },
-    ],
     fallback: "A message to Mia is ready.",
     ...more,
   })
@@ -94,9 +90,9 @@ export default story(
       await reads(panel, mine)
       await reads(window, "Running late!")
       const beforeCheck = await turnsNow()
-      await press(panel, "Check it")
-      const checked = await answered(beforeCheck, "Check my wording.")
-      assert.deepEqual(checked.turn.press, { viewId, version: "1.0", action: "check" })
+      await press(panel, "Cancel")
+      const checked = await answered(beforeCheck, "Don't send it.")
+      assert.deepEqual(checked.turn.press, { viewId, version: "1.0", action: "cancel" })
       assert.equal(await wordsOnCard(), mine)
       const heard = replyText(checked.turn)
       assert.ok(heard.includes("Start without me!"), heard)

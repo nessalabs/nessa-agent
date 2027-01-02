@@ -1,3 +1,4 @@
+import "./product-shapes-at-once.js"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ProductMethods } from "../generated/product-methods.js"
 import { channelRules } from "../generated/product.js"
@@ -736,6 +737,29 @@ const cases: readonly Case[] = [
     },
   ],
   [
+    "projectTools.get",
+    { projectId: "ch_bbbbbbbbbb" },
+    {
+      projectId: "ch_bbbbbbbbbb",
+      usual: { keys: "off" },
+      project: { services: "always" },
+      effective: { services: "always", keys: "off", database: "helps", api: "helps" },
+      suggestions: true,
+      suggestion: { viewId: "a".repeat(32), state: "added", tools: ["services"] },
+    },
+    {
+      "shows another way than was chosen": {
+        effective: { services: "always", keys: "helps", database: "helps", api: "helps" },
+      },
+      "names a project without its choices": { project: undefined },
+      "suggests without a project": {
+        projectId: undefined,
+        project: undefined,
+        effective: { services: "helps", keys: "off", database: "helps", api: "helps" },
+      },
+    },
+  ],
+  [
     "stepAgents.get",
     { projectId: "ch_bbbbbbbbbb" },
     { projectId: "ch_bbbbbbbbbb", steps: everyStep },
@@ -963,6 +987,11 @@ const alike: Partial<Record<keyof ProductMethods, readonly (keyof ProductMethods
     "projects.setOwnBranches",
   ],
   "replyStyles.get": ["replyStyles.set"],
+  "projectTools.get": [
+    "projectTools.set",
+    "projectTools.setSuggestions",
+    "projectTools.answerSuggestion",
+  ],
   "stepAgents.get": ["stepAgents.set"],
   "plugins.getPackage": ["plugins.createStarter"],
   "github.getStatus": [

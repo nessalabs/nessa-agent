@@ -6,14 +6,16 @@ use nessa_conversation::application::{
     background_tasks::BackgroundTarget, derived_id, AgentToolRequest, AgentToolSource,
     ConversationService,
 };
+use nessa_conversation::domain::ProjectTool;
 use nessa_conversation_core::ConversationId;
-use nessa_mcp_servers::application::{BuiltInFuture, BuiltInServer};
+use nessa_mcp_servers::application::{BuiltInFuture, BuiltInServer, OfferedFuture};
 use nessa_services::application::{Places, Services};
 use nessa_services::domain::Actor;
 use serde_json::Value;
 use tokio::sync::watch;
 
 use crate::agent_tools::{self, answer, unavailable, AgentAsk, AgentTurn};
+use crate::beside_chats::keep_told;
 
 const SERVER_NAME: &str = "nessa-services";
 
@@ -43,6 +45,10 @@ impl ServiceTools {
         self.services.attach(Arc::new(ChatPlaces(service.clone())));
         assert!(self.chats.set(service).is_ok(), "service wired once");
     }
+
+    pub async fn keep_told(self: Arc<Self>, chats: ConversationService) {
+        keep_told(&self.services, &chats).await;
+    }
 }
 
 async fn turn_of(chats: &ConversationService, source: &AgentToolSource) -> AgentTurn {
@@ -68,7 +74,22 @@ impl BuiltInServer for ServiceTools {
     }
 
     fn tools(&self) -> Vec<Value> {
-        agent_tools::definitions()
+        agent_tools::definitions(true)
+    }
+
+    fn offered(&self, session: &SessionId) -> OfferedFuture {
+        let (chats, all) = (self.chats.get().cloned(), self.tools());
+        let chat = ConversationId::new(session.as_str());
+        Box::pin(async move {
+            let (Some(chats), Ok(chat)) = (chats, chat) else {
+                return all;
+            };
+            let told = chats.tools_to_tell(&chat).await;
+            if told.is_off(ProjectTool::Services) {
+                return Vec::new();
+            }
+            agent_tools::definitions(!told.is_off(ProjectTool::Api))
+        })
     }
 
     fn call(
@@ -104,6 +125,12 @@ impl BuiltInServer for ServiceTools {
                     return unavailable().into();
                 }
             };
+            let Ok(told) = chats.tools_told(source.conversation()).await else {
+                return unavailable().into();
+            };
+            if let Err(why) = asked.may_be_done(told.is_off(ProjectTool::Services)) {
+                return answer(Err(why)).into();
+            }
             let turn = turn_of(&chats, &source).await;
             answer(asked.done(&services, turn).await).into()
         })

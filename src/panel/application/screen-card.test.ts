@@ -17,12 +17,21 @@ function bench(
   sends: () => Promise<AnswerSent> = async () => "sent",
   clicks = true,
   hasPlace = true,
+  hides = false,
 ) {
   const drawn: (CardShown | null)[] = []
   const did: string[] = []
+  const fail = { next: false }
   let turns = 0
   const card = screenCard({
-    draw: async (shown) => void drawn.push(shown),
+    draw: async (shown) => {
+      if (fail.next) {
+        fail.next = false
+        throw new Error("no window")
+      }
+      drawn.push(shown)
+      return hides ? "moved" : "shown"
+    },
     takesClicks: async () => clicks,
     letGo: async (turn) => void did.push(`let go ${turn}`),
     carry: async (one, other) => {
@@ -61,7 +70,7 @@ function bench(
     card.pressed({ kind: "replied", number, text: "Water" })
     await vi.advanceTimersByTimeAsync(0)
   }
-  return { card, drawn, did, pick, reply }
+  return { card, drawn, did, pick, reply, fail }
 }
 
 beforeEach(() => {
@@ -74,7 +83,7 @@ it("[ONSCREEN-011|test|leaves-by-itself] a line leaves after its time, and waits
   await card.said(from, { text: "Here" })
   const number = drawn[0]?.number ?? 0
   expect(drawn).toEqual([
-    { kind: "line", number, turn: "turn", near, text: "Here", step: 0 },
+    { kind: "line", number, turn: "turn", near, text: "Here", isWriting: false, step: 0 },
   ])
   await vi.advanceTimersByTimeAsync(4_000)
   card.pressed({ kind: "attended", number, isAttended: true })
@@ -154,8 +163,67 @@ it("[ONSCREEN-010|test|not-drawn] tells when a line could not be drawn", async (
     newTurn: () => "",
     timers: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} },
   })
-  await expect(card.said(from, { text: "Here" })).resolves.toBeUndefined()
+  await expect(card.said(from, { text: "Here" })).resolves.toBe("shown")
+  const hiding = bench(undefined, true, true, true).card
+  await expect(hiding.said(from, { text: "Here" })).resolves.toBe("moved")
   await expect(failing.said(from, { text: "Here" })).rejects.toThrow("no window")
+})
+
+it("[ONSCREEN-039|test|not-there] a card that could not be drawn is not told of, until one is", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  const { card, fail } = bench()
+  await card.said(from, { text: "Old" })
+  fail.next = true
+  await expect(card.said(from, { text: "New" })).rejects.toThrow("no window")
+  expect(card.shown()).toBeNull()
+  await card.said(from, { text: "Newer" })
+  expect(card.shown()).toEqual({ near, text: "Newer" })
+})
+
+it("[ONSCREEN-039|test|late-answer] an older drawing that answers late says nothing about the newest card", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  for (const isNewestThere of [true, false]) {
+    const settles: ((isThere: boolean) => void)[] = []
+    const card = screenCard({
+      draw: () =>
+        new Promise((resolve, reject) => {
+          settles.push((isThere) =>
+            isThere ? resolve("shown") : reject(new Error("no window")),
+          )
+        }),
+      takesClicks: async () => true,
+      letGo: async () => {},
+      carry: async () => null,
+      answer: async () => "sent",
+      reply: async () => "sent",
+      newTurn: () => "",
+      timers: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} },
+    })
+    const settled = Promise.allSettled([
+      card.said(from, { text: "Old" }),
+      card.said(from, { text: "New" }),
+    ])
+    settles[1]?.(isNewestThere)
+    await vi.advanceTimersByTimeAsync(0)
+    settles[0]?.(!isNewestThere)
+    await settled
+    expect(card.shown()).toEqual(isNewestThere ? { near, text: "New" } : null)
+  }
+})
+
+it("[ONSCREEN-039|test|never-shown] marks the host left out are forgotten, and not told of or drawn again", async () => {
+  const { card, drawn } = bench(undefined, true, true, true)
+  const at = { x: 8, y: 9 }
+  await card.said(from, {
+    text: "Here",
+    at,
+    marks: [{ kind: "box", from: at, to: near }],
+  })
+  expect(drawn[0]).toMatchObject({ at, marks: [expect.anything()] })
+  expect(card.shown()).toEqual({ near, text: "Here" })
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(drawn).toHaveLength(2)
+  expect(drawn[1]).toEqual({ ...drawn[0], at: undefined, marks: undefined })
 })
 
 it("[ONSCREEN-022|test|reply-gets-the-field] a reply goes to the chat of its turn, by a turn that has the field", async () => {
@@ -245,4 +313,33 @@ it("[ONSCREEN-012|test|ended-early-then-late] an end that waited for its answer 
     expect(drawn.at(-1)).toBeNull()
     expect(did.at(-1)).toBe("let go answer-1")
   }
+})
+
+it("[ONSCREEN-041|test|asked-while-it-caught-up] a question of a turn whose words were waited for doesn't come over a newer ask", async () => {
+  const { card, drawn, did } = bench()
+  card.asks([ask])
+  let arrive = () => {}
+  const ended = card.ended(
+    from,
+    { askId: "size" },
+    () => new Promise((done) => (arrive = done)),
+  )
+  card.newAsk()
+  arrive()
+  await ended
+  expect(drawn).toEqual([])
+  expect(did).toEqual(["let go turn"])
+})
+
+it("[ONSCREEN-040|test|lost-strokes] says that strokes don't show once the ones before them left", async () => {
+  const { card, drawn } = bench()
+  const spot = { x: 1, y: 1 }
+  const marks = [{ kind: "line", from: spot, to: spot, path: [spot, spot] }] as const
+  const line = { text: "Here", marks }
+  expect(await card.wrote(from, "a", line, false)).toBe("shown")
+  card.pressed({ kind: "movedOn", number: drawn.at(-1)?.number ?? 0 })
+  expect(await card.wrote(from, "a", { ...line, text: "Here it is" }, false)).toBe(
+    "moved",
+  )
+  expect(await card.wrote(from, "a", { text: "Here it is now" }, true)).toBe("shown")
 })

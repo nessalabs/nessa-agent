@@ -1,7 +1,10 @@
 import {
   channelRules,
+  ProjectTool,
+  ToolWay,
   WorkStep,
   type Project,
+  type ProjectTools,
   type ReplyStyles,
   type StepAgents,
 } from "../../generated/product.js"
@@ -57,6 +60,21 @@ export function replyStyles(answer: ReplyStyles): void {
     )
   )
     throw new TypeError("Invalid reply styles")
+}
+
+const tools = Object.values(ProjectTool)
+
+export function projectTools(answer: ProjectTools): void {
+  const { projectId, usual, project, effective, suggestion } = answer
+  const isWrong = tools.some(
+    (tool) => effective[tool] !== (project?.[tool] ?? usual[tool] ?? ToolWay.Helps),
+  )
+  if (
+    isWrong ||
+    (projectId === undefined) !== (project === undefined) ||
+    (projectId === undefined && suggestion !== undefined)
+  )
+    throw new TypeError("Invalid project tools")
 }
 
 const steps: readonly string[] = Object.values(WorkStep)

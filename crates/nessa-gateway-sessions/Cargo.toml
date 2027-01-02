@@ -28,6 +28,7 @@ nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
+nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 nessa-vault = { path = "../nessa-vault" }
 nessa-projection = { path = "../nessa-projection" }
 nessa-product-values = { path = "../nessa-product-values" }
@@ -60,7 +61,6 @@ nessa-gateway-sessions = { path = ".", features = ["contract-tests"] }
 nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
-nessa-workspace-windows = { path = "../nessa-workspace-windows" }
 tempfile = "3"
 tracing-subscriber = { version = "0.3", features = ["fmt"] }
 tokio = { version = "1", features = ["macros", "rt", "test-util", "time"] }

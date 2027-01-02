@@ -110,6 +110,35 @@ pub struct TabActivity {
     sink: Arc<dyn TabActivitySink>,
 }
 
+/// Read-only view of tabs an agent is currently using, without retaining the
+/// activity sink or the effect session lock.
+#[derive(Clone)]
+pub struct ActiveTabs {
+    counts: Arc<Mutex<BTreeMap<TabId, u32>>>,
+}
+
+impl ActiveTabs {
+    /// Whether `tab` is in use.
+    pub fn active(&self, tab: TabId) -> bool {
+        self.counts
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .get(&tab)
+            .is_some_and(|count| *count > 0)
+    }
+
+    /// Tabs in use, in id order. A reconnect sends these after a reset.
+    pub fn active_tabs(&self) -> Vec<TabId> {
+        self.counts
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .iter()
+            .filter(|(_, count)| **count > 0)
+            .map(|(tab, _)| *tab)
+            .collect()
+    }
+}
+
 /// One hold. Dropping it releases the tab, including on unwind.
 pub struct TabHold {
     tab: TabId,
@@ -147,24 +176,21 @@ impl TabActivity {
         }
     }
 
+    /// Read-only view of the active tabs, without retaining the sink.
+    pub fn view(&self) -> ActiveTabs {
+        ActiveTabs {
+            counts: Arc::clone(&self.counts),
+        }
+    }
+
     /// Whether `tab` is in use.
     pub fn active(&self, tab: TabId) -> bool {
-        self.counts
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .get(&tab)
-            .is_some_and(|count| *count > 0)
+        self.view().active(tab)
     }
 
     /// Tabs in use, in id order. A reconnect sends these after a reset.
     pub fn active_tabs(&self) -> Vec<TabId> {
-        self.counts
-            .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .iter()
-            .filter(|(_, count)| **count > 0)
-            .map(|(tab, _)| *tab)
-            .collect()
+        self.view().active_tabs()
     }
 }
 
@@ -227,6 +253,11 @@ impl<P: EffectPage> EffectSession<P> {
     /// Whether an effect currently holds `tab`.
     pub fn tab_active(&self, tab: TabId) -> bool {
         self.activity.active(tab)
+    }
+
+    /// Shared read-only activity view that can be read without locking the session.
+    pub fn activity(&self) -> ActiveTabs {
+        self.activity.view()
     }
 
     /// Tabs an effect currently holds, in id order.
@@ -671,249 +702,5 @@ impl ShotMemory {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::panic::{catch_unwind, AssertUnwindSafe};
-    use std::sync::{Arc, Mutex};
-    use std::time::Duration;
-
-    use nessa_timer::Moment;
-
-    use crate::lifecycle::TabResidency;
-    use crate::page::PageUrl;
-
-    use crate::bridge::{ActBatch, ActStep};
-
-    use super::{
-        Acted, Begin, Deadline, DocumentToken, EffectKind, EffectOutcome, EffectPage,
-        EffectRequest, EffectSession, Navigated, PageFault, PolicyRevision, RecordingPage, Refusal,
-        RequestId, TabActivity, TabActivitySink, TabId, TabView,
-    };
-
-    struct Log {
-        edges: Mutex<Vec<(u64, bool)>>,
-    }
-
-    impl TabActivitySink for Log {
-        fn set(&self, tab: TabId, active: bool) {
-            self.edges
-                .lock()
-                .unwrap_or_else(|poison| poison.into_inner())
-                .push((tab.number(), active));
-        }
-    }
-
-    struct Boom;
-
-    impl EffectPage for Boom {
-        fn view(&self, _tab: TabId) -> Option<super::TabView> {
-            Some(TabView {
-                residency: TabResidency::Live,
-                document: DocumentToken::from_number(1),
-            })
-        }
-        fn applied(&self) -> PolicyRevision {
-            PolicyRevision::new(1)
-        }
-        fn navigate(&mut self, _tab: TabId, _url: &PageUrl) -> Result<Navigated, PageFault> {
-            panic!("page");
-        }
-        fn act(&mut self, _tab: TabId, _batch: &ActBatch) -> Result<Acted, PageFault> {
-            panic!("page");
-        }
-        fn runs(&self) -> u32 {
-            0
-        }
-    }
-
-    fn at(seconds: u64) -> Moment {
-        Moment::from_origin(Duration::from_secs(seconds))
-    }
-
-    fn request(id: &str, grant: u64, now: u64, deadline: u64, document: u64) -> EffectRequest {
-        EffectRequest {
-            request: RequestId::parse(id).unwrap(),
-            grant_revision: PolicyRevision::new(grant),
-            deadline: Deadline::at(at(deadline)),
-            now: at(now),
-            tab: TabId::from_number(1),
-            approved_document: DocumentToken::from_number(document),
-        }
-    }
-
-    fn page() -> RecordingPage {
-        let mut page = RecordingPage::new(PolicyRevision::new(1));
-        page.insert(TabId::from_number(1), DocumentToken::from_number(1));
-        page
-    }
-
-    fn url() -> PageUrl {
-        PageUrl::parse("https://wiki.corp.example/path?q=1#top").unwrap()
-    }
-
-    fn ready(session: &mut EffectSession<RecordingPage>, id: &str, kind: EffectKind) {
-        assert_eq!(
-            session.begin(&RequestId::parse(id).unwrap(), kind),
-            Begin::Ready
-        );
-    }
-
-    #[test]
-    fn spec_bact_001_deadline_before_document_mismatch() {
-        let mut session = EffectSession::new(page(), Arc::new(super::QuietTabs));
-        ready(&mut session, "late", EffectKind::Navigate);
-        let outcome = session.finish_navigate(&request("late", 1, 5, 5, 9), &url());
-        assert!(matches!(outcome, EffectOutcome::Unconfirmed { .. }));
-        assert_eq!(session.runs(), 0);
-        assert_eq!(session.ran(&RequestId::parse("late").unwrap()), Some(false));
-        assert!(!session.tab_active(TabId::from_number(1)));
-        assert!(matches!(
-            session.begin(&RequestId::parse("late").unwrap(), EffectKind::Navigate),
-            Begin::Navigate(EffectOutcome::Unconfirmed { .. })
-        ));
-        assert_eq!(session.runs(), 0);
-    }
-
-    #[test]
-    fn spec_bact_002_revision_tab_and_document_mismatch_refuse() {
-        let mut session = EffectSession::new(page(), Arc::new(super::QuietTabs));
-        ready(&mut session, "rev", EffectKind::Navigate);
-        let outcome = session.finish_navigate(&request("rev", 2, 1, 9, 1), &url());
-        assert!(matches!(
-            outcome,
-            EffectOutcome::Refused {
-                reason: Refusal::RevisionNotApplied,
-                ..
-            }
-        ));
-        assert_eq!(session.runs(), 0);
-
-        let mut session = EffectSession::new(page(), Arc::new(super::QuietTabs));
-        session
-            .page_mut()
-            .set_document(TabId::from_number(1), DocumentToken::from_number(4));
-        ready(&mut session, "doc", EffectKind::Act);
-        let batch = ActBatch::try_new(vec![ActStep::click(1).unwrap()], false).unwrap();
-        let outcome = session.finish_act(&request("doc", 1, 1, 9, 1), &batch);
-        assert!(matches!(
-            outcome,
-            EffectOutcome::Refused {
-                reason: Refusal::DocumentMismatch,
-                ..
-            }
-        ));
-        assert_eq!(session.runs(), 0);
-
-        let mut session = EffectSession::new(
-            RecordingPage::new(PolicyRevision::new(1)),
-            Arc::new(super::QuietTabs),
-        );
-        ready(&mut session, "tab", EffectKind::Navigate);
-        let outcome = session.finish_navigate(&request("tab", 1, 1, 9, 1), &url());
-        assert!(matches!(
-            outcome,
-            EffectOutcome::Refused {
-                reason: Refusal::UnknownTab,
-                ..
-            }
-        ));
-        assert_eq!(session.runs(), 0);
-
-        let mut session = EffectSession::new(page(), Arc::new(super::QuietTabs));
-        session
-            .page_mut()
-            .set_residency(TabId::from_number(1), TabResidency::Closed);
-        ready(&mut session, "closed", EffectKind::Navigate);
-        let outcome = session.finish_navigate(&request("closed", 1, 1, 9, 1), &url());
-        assert!(matches!(
-            outcome,
-            EffectOutcome::Refused {
-                reason: Refusal::TabNotLive,
-                ..
-            }
-        ));
-        assert_eq!(session.runs(), 0);
-        assert_eq!(
-            session.ran(&RequestId::parse("closed").unwrap()),
-            Some(false)
-        );
-    }
-
-    #[test]
-    fn spec_bact_003_resend_returns_the_stored_answer() {
-        let mut session = EffectSession::new(page(), Arc::new(super::QuietTabs));
-        ready(&mut session, "once", EffectKind::Navigate);
-        let first = session.finish_navigate(&request("once", 1, 1, 9, 1), &url());
-        assert!(matches!(first, EffectOutcome::Ok { .. }));
-        assert_eq!(session.runs(), 1);
-        let again = session.begin(&RequestId::parse("once").unwrap(), EffectKind::Navigate);
-        assert_eq!(again, Begin::Navigate(first));
-        assert_eq!(session.runs(), 1);
-        assert_eq!(
-            session.begin(&RequestId::parse("once").unwrap(), EffectKind::Act),
-            Begin::Conflict
-        );
-        assert_eq!(session.runs(), 1);
-        let replay = session.finish_navigate(&request("once", 1, 1, 9, 1), &url());
-        assert!(matches!(replay, EffectOutcome::Ok { .. }));
-        assert_eq!(session.runs(), 1);
-    }
-
-    #[test]
-    fn spec_bact_004_lost_after_run_is_unconfirmed() {
-        let mut session = EffectSession::new(page(), Arc::new(super::QuietTabs));
-        session.page_mut().lose_next(PageFault::After);
-        ready(&mut session, "lost", EffectKind::Navigate);
-        let outcome = session.finish_navigate(&request("lost", 1, 1, 9, 1), &url());
-        assert!(matches!(outcome, EffectOutcome::Unconfirmed { .. }));
-        assert!(!matches!(outcome, EffectOutcome::Refused { .. }));
-        assert_eq!(session.ran(&RequestId::parse("lost").unwrap()), Some(true));
-        assert_eq!(session.runs(), 1);
-        assert!(matches!(
-            session.begin(&RequestId::parse("lost").unwrap(), EffectKind::Navigate),
-            Begin::Navigate(EffectOutcome::Unconfirmed { .. })
-        ));
-        assert_eq!(session.runs(), 1);
-    }
-
-    #[test]
-    fn spec_bact_006_tint_clears_on_drop_and_after_panic() {
-        let log = Arc::new(Log {
-            edges: Mutex::new(Vec::new()),
-        });
-        let mut session = EffectSession::new(page(), log.clone());
-        ready(&mut session, "tint", EffectKind::Navigate);
-        let _ = session.finish_navigate(&request("tint", 1, 1, 9, 1), &url());
-        assert!(!session.tab_active(TabId::from_number(1)));
-        assert_eq!(
-            log.edges.lock().unwrap().as_slice(),
-            &[(1, true), (1, false)]
-        );
-
-        let activity = TabActivity::new(Arc::new(super::QuietTabs));
-        let tab = TabId::from_number(7);
-        let hold = activity.hold(tab);
-        assert_eq!(activity.active_tabs(), vec![tab]);
-        drop(hold);
-        assert!(activity.active_tabs().is_empty());
-        let panicked = catch_unwind(AssertUnwindSafe(|| {
-            let _hold = activity.hold(tab);
-            panic!("cancel");
-        }));
-        assert!(panicked.is_err());
-        assert!(!activity.active(tab));
-
-        let mut session = EffectSession::new(Boom, Arc::new(super::QuietTabs));
-        assert_eq!(
-            session.begin(&RequestId::parse("boom").unwrap(), EffectKind::Navigate),
-            Begin::Ready
-        );
-        let outcome = session.finish_navigate(&request("boom", 1, 1, 9, 1), &url());
-        assert!(matches!(outcome, EffectOutcome::Unconfirmed { .. }));
-        assert_eq!(session.ran(&RequestId::parse("boom").unwrap()), Some(true));
-        assert!(!session.tab_active(TabId::from_number(1)));
-        assert!(matches!(
-            session.begin(&RequestId::parse("boom").unwrap(), EffectKind::Navigate),
-            Begin::Navigate(EffectOutcome::Unconfirmed { .. })
-        ));
-    }
-}
+#[path = "session_tests.rs"]
+mod tests;

@@ -157,10 +157,10 @@ pub mod search_path {
 /// For a host: skills that MCP servers publish.
 pub mod mcp_skills {
     pub use nessa_agent_domain::mcp_skills::{
-        parse_frontmatter, DirectoryChild, FrontmatterValue, McpSkillError, SkillCatalog,
-        SkillDefinition, SkillDigest, SkillEntry, SkillFile, SkillFileUri, SkillFrontmatter,
-        SkillName, SkillResourceEntry, SkillResources, SkillUri, SkillsCapability, EXTENSION,
-        MAX_SKILL_NAME_BYTES, SKILL_FILE_NAME,
+        frontmatter_end, parse_frontmatter, DirectoryChild, FrontmatterValue, McpSkillError,
+        SkillCatalog, SkillDefinition, SkillDigest, SkillEntry, SkillFile, SkillFileUri,
+        SkillFrontmatter, SkillName, SkillResourceEntry, SkillResources, SkillUri,
+        SkillsCapability, EXTENSION, MAX_SKILL_NAME_BYTES, SKILL_FILE_NAME,
     };
 }
 
@@ -221,10 +221,10 @@ pub mod permissions {
 /// For a host: what is sent to an agent.
 pub mod prompts {
     pub use nessa_agent_domain::agent_execution::prompts::{
-        AppModelContext, ArtifactAsk, ArtifactId, ArtifactShown, CarriedHistory, CarriedTurn,
-        ImageReference, LinkedFile, McpAppSource, MessageSender, NoteAuthor, NoteContext,
-        PersonWords, ProjectRuleContext, PromptContribution, PromptContributionView, PromptSource,
-        PromptSourceKind, PromptText, SystemPrompt, SystemPromptBuilder, TurnOffer,
+        AnsweredAsk, AppModelContext, ArtifactAsk, ArtifactId, ArtifactShown, CarriedHistory,
+        CarriedTurn, ImageReference, LinkedFile, McpAppSource, MessageSender, NoteAuthor,
+        NoteContext, PersonWords, ProjectRuleContext, PromptContribution, PromptContributionView,
+        PromptSource, PromptSourceKind, PromptText, SystemPrompt, SystemPromptBuilder, TurnOffer,
         UploadedFileReference, UserMessage, ViewId, ViewPress, ViewVersion,
     };
 }

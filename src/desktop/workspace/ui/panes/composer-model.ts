@@ -1,3 +1,4 @@
+import { MODEL_UNCONFIRMED, modelRefusalText } from "../../../../chat-core"
 import type { ComposerNote } from "../../../ui/composer"
 import type { ModelChoice, ModelControl } from "../../model/model-choice"
 import { agentName } from "../../model/workspace-index"
@@ -21,10 +22,13 @@ export function modelPickerNote(
   if (choice?.state === "unknown" && choice.code !== "turn_running")
     return {
       tone: "warning",
-      text: "The model change isn’t confirmed. Sending checks it first.",
+      text: MODEL_UNCONFIRMED,
     }
   if (choice?.state === "refused")
-    return { tone: "warning", text: refusalNote(choice.code, choice.selection.agent) }
+    return {
+      tone: "warning",
+      text: modelRefusalText(choice.code, agentName(choice.selection.agent)),
+    }
   if (control?.pending?.status === "recovery_required") {
     const asked = composerModelById(models, control.pending.requestedModel)
     return {
@@ -42,24 +46,4 @@ export function modelPickerNote(
       text: "Model and thinking. Applies to subsequent responses.",
     }
   return undefined
-}
-
-function refusalNote(code: string | undefined, agent: string): string {
-  switch (code) {
-    case "agent_sign_in_required":
-      return `${agentName(agent)} isn’t signed in where this chat runs. Sign it in there, then choose it again.`
-    case "model_unavailable":
-      return "This model isn’t available. Choose another model."
-    case "model_not_offered_by_provider":
-      return `${agentName(agent)}’s account doesn’t offer this model. Choose another model.`
-    case "approval_mode_unavailable":
-      return "This model doesn’t support the chat’s access. Choose another model."
-    case "agent_unsupported":
-    case "agent_unavailable":
-      return "This agent isn’t available here. Choose another model."
-    case "model_change_not_applied":
-      return "Model didn’t change. Choose again to try."
-    default:
-      return "The model change wasn’t made. Choose again to try."
-  }
 }

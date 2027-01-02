@@ -23,6 +23,9 @@ import {
   inMemoryEnvironmentSettings,
   type InMemoryEnvironmentSettings,
 } from "../adapters/in-memory-environment-settings"
+import { sampleTools } from "../../tools/adapters/sample-tools"
+import type { ToolsSource } from "../../tools/application/ports"
+import { toolChoices, type ToolChoices } from "../../tools/application/tool-choices"
 import type { EnvironmentList } from "../application/environment-settings"
 import type {
   SettingsEnvironments,
@@ -33,6 +36,8 @@ export interface EnvironmentsFixture {
   readonly registry: GatewayRegistryPort
   readonly workspace: ActiveWorkspacePort
   readonly source: SettingsEnvironments
+  readonly tools: ToolChoices
+  readonly toolsOf: Readonly<Record<string, ToolsSource>>
   readonly decisions: InMemoryEnvironmentSettings<EasyChoiceSettings>
   descriptionsOf(id: string): AgentDescriptions
   setOnline(id: string, online: boolean): void
@@ -143,8 +148,8 @@ export function environmentsFixture(
     },
   })
   const worktrees = inMemoryEnvironmentSettings<WorktreeSettings>({
-    local: { shareDiskSpace: true },
-    box: { shareDiskSpace: true },
+    local: { shareDiskSpace: true, clearOldWorktrees: true },
+    box: { shareDiskSpace: true, clearOldWorktrees: true },
   })
   const setups = new Map<string, readonly RepositorySetup[]>([
     [
@@ -171,9 +176,11 @@ export function environmentsFixture(
   ): Worktree => ({
     sessionId: chat,
     project: `/Users/sam/code/${project}`,
+    branch: `nessa/${project}-${chat}`,
     folder: `/Users/sam/.nessa/own-copies/folders/${chat}`,
     stands,
     ...(stands === "removed" ? { removedAtMs: Date.UTC(2026, 11, 28, 12) } : {}),
+    ...(stands === "kept" ? { goesAtMs: Date.UTC(2100, 0, 7, 12) } : {}),
   })
   const worktreesOf = new Map<string, readonly Worktree[]>([
     [
@@ -231,7 +238,13 @@ export function environmentsFixture(
             kept.map((each) => (each.folder === setup.folder ? setup : each)),
           )
         },
-        worktrees: async () => ({ all: worktreesOf.get(id) ?? [], areMore: false }),
+        worktrees: async () => {
+          const isClearing = worktrees.kept(id)?.clearOldWorktrees
+          const all = (worktreesOf.get(id) ?? []).map(({ goesAtMs, ...each }) =>
+            isClearing && goesAtMs !== undefined ? { ...each, goesAtMs } : each,
+          )
+          return { all, areMore: false }
+        },
         contents: async (chat) => contentsOf[chat] ?? {},
         async remove(chat) {
           stand(id, chat, "removed")
@@ -248,6 +261,22 @@ export function environmentsFixture(
     return next
   }
   const environments = registryEnvironments(registry)
+  const toolsOf: Readonly<Record<string, ToolsSource>> = {
+    local: sampleTools(),
+    box: sampleTools({}, { database: "off" }),
+    "org:acme": sampleTools(),
+    "org:orbit": sampleTools(),
+  }
+  const toolsAt = (id: string) => toolsOf[id] as ToolsSource
+  const tools = toolChoices(
+    {
+      read: (place) => toolsAt(place.gatewayId).read(place),
+      choose: (place, tool, way) => toolsAt(place.gatewayId).choose(place, tool, way),
+      letSuggest: (id, on) => toolsAt(id).letSuggest(id, on),
+      answer: (place, answer) => toolsAt(place.gatewayId).answer(place, answer),
+    },
+    () => () => {},
+  )
   const agents = new Map<string, AgentDescriptions>([["local", windowAgents]])
   const descriptionsOf = (id: string): AgentDescriptions => {
     const held = agents.get(id) ?? createAgentDescriptions()
@@ -261,12 +290,14 @@ export function environmentsFixture(
       store: memoryActiveWorkspaceStore({ activeWorkspaceId: "local" }),
     }),
     decisions,
+    tools,
+    toolsOf,
     descriptionsOf,
     source: {
       descriptionsOf,
       environments,
       gatewaysOf,
-      chat: environmentChatSettings(environments, gatewaysOf),
+      chat: environmentChatSettings(environments, gatewaysOf, tools),
     },
     setOnline(id, online) {
       listed = listed.map((each) =>

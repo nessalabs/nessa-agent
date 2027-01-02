@@ -258,10 +258,10 @@ the plugin in `packages/nessa-client/examples/workflows`: `app/desk.ts` holds it
 `crates/nessa-simulators` uses the iOS simulators of this Mac
 ([rules](../../design/features/gateway/simulators.md), #2978). `domain/` holds the
 values and the order of a list; `application/simulators.rs` lets one thing
-happen at a time on one simulator, and a stop cut in. The programs it needs are
+happen at a time on one simulator, and a stop cut in. `application/repair.rs` sees that one can be used and mends its touch. The programs it needs are
 behind the ports in `application/ports.rs`, and `crates/nessa-simulators-apple`
 runs them: `xcrun.rs` asks Apple's Simulator which there are, turns them on
-and off, makes one take touches again and takes a small picture of one, `start_screen.rs` tells Apple's start screen from any other, `node_helper.rs` runs one Node program for each simulator in use, and `picture.rs`
+and off, makes one take touches again and takes a small picture of one, `start_screen.rs` tells Apple's start screen from any other, `node_helper.rs` runs one Node program for each simulator in use, `own_hand.rs` builds `hand.m`, the small program that touches a phone from inside, and `picture.rs`
 reads the live picture from it. What a Mac lacks and how Nessa installs it
 ([rules](../../design/features/gateway/simulator-setup.md)) is in
 `application/installs.rs`, over `xcode.rs` (which Xcode is used), `xcrun.rs` (iOS
@@ -271,6 +271,7 @@ That program is `packages/simulator-helper`, built into `helper.mjs` there by
 `pnpm --dir packages/simulator-helper build`; it
 reads the screen and does input through serve-sim, which it loads from a folder. Its
 `finger.ts` follows one finger step by step and lifts it when nobody tells about it any more.
+`hands.ts` goes from serve-sim to `own-hand.ts`, which talks to that small program, when touch is switched off.
 `crates/nessa-gateway-simulators` answers the `simulators.*` calls
 and keeps the record of each turn on and off, each repair and each install, and
 `crates/nessa-server/src/composition/simulators.rs` wires it. `crates/nessa-simulators-apple/tests/stand-in`
@@ -280,7 +281,12 @@ has an `xcrun` and a serve-sim for a machine with no Xcode.
 ([rules](../../design/features/gateway/text-messages.md), #3395): the `Library`
 port and what it tells. `crates/nessa-messages-apple` reads the databases of
 Apple's Messages and Contacts for it. In the Mac app `crates/nessa-messages-helper`
-does that reading as an app of its own, since macOS lets it read and not Nessa.
+does that reading inside Nessa.app's own program, which the server starts for one
+question, since macOS lets Nessa read and not the server.
+The `Sender` port sends one text, by asking the Messages app through `osascript`, and
+the `Orders` port writes each send down first, so that no text goes out twice.
+`crates/nessa-messages-store` keeps those in `sent-messages.sqlite3`. A chat reads the
+same record before its agent hears that a card's text was sent.
 `crates/nessa-gateway-messages` answers the `messages.*` calls, wired in
 `crates/nessa-server/src/composition/text_messages.rs`.
 
@@ -465,6 +471,8 @@ in this repository, and physical-device execution remains unverified.
 - `src-tauri/src/doc_keys`: the keychain entry with the key for what this
   computer keeps of live documents, one for each gateway, and the
   trusted-window command `person_key`.
+- `crates/nessa-keychain/src/quiet`: the desktop app's way to a keychain item, without
+  macOS dialogs; it replaces an item that a build with another signature saved.
 - `src/vault`: application dialog controller, gateway/native adapters, and UI.
   `settings.ts` is what Settings draws from it; each window hands `VaultProvider`
   the dialog, so the desktop window can load it when it first opens.

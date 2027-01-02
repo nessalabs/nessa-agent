@@ -15,9 +15,16 @@
         "database_sign_in_refused",
         "database_not_answered",
         "database_question_replaced",
-        "databases_busy"
+        "databases_busy",
+        "session_is_working",
+        "database_copy_not_found",
+        "database_there_now",
+        "database_not_ignored",
+        "database_in_use",
+        "database_too_large",
+        "database_no_room"
       ],
-      "description": "Why nothing was read from a database. session_not_found: the caller has no such session. session_works_elsewhere: it has no folder on this computer. database_gone: it is not there any more. database_is_another: the project names another one there now. database_elsewhere: it is on another computer. database_table_not_found: it has no such table. database_query_refused: it refused the query, and message says why. database_too_slow: it took too long. database_unreachable: nothing answers there. database_sign_in_refused: it refused the project's sign-in. database_not_answered: the reader ended without an answer. database_question_replaced: the same view asked something newer. databases_busy: too many are read at once."
+      "description": "Why nothing was read from a database, or why one wasn't set back. session_not_found: the caller has no such session. session_works_elsewhere: it has no folder on this computer. database_gone: it is not there any more. database_is_another: the project names another one there now. database_elsewhere: it is on another computer. database_table_not_found: it has no such table. database_query_refused: it refused the query, and message says why. database_too_slow: it took too long. database_unreachable: nothing answers there. database_sign_in_refused: it refused the project's sign-in. database_not_answered: the reader ended without an answer. database_question_replaced: the same view asked something newer. databases_busy: too many are read at once. session_is_working: its agent works, or its worktree is still being set up. database_copy_not_found: the session has no copy of it to set back. database_there_now: a missing copy was asked for, and the session has made a database there itself. database_not_ignored: Git doesn't ignore it, so a copy would be added with the session's work. database_in_use: another program kept it locked. database_too_large: it is larger than Nessa copies. database_no_room: the disk is full."
     },
     "DatabaseQueryRefusedDetails": {
       "type": "object",
@@ -206,6 +213,78 @@
       },
       "required": ["column", "isDown"]
     },
+    "DatabaseCopyMissing": {
+      "type": "string",
+      "enum": [
+        "in_use",
+        "too_large",
+        "too_slow",
+        "no_room",
+        "not_ignored",
+        "not_looked_for",
+        "address",
+        "failed",
+        "server_off",
+        "not_allowed",
+        "no_program",
+        "shared"
+      ],
+      "description": "Why a worktree has no copy of a database of its project. in_use: another program kept it locked. too_large: it is larger than Nessa copies. too_slow: copying took too long. no_room: the disk was full. not_ignored: Git doesn't ignore it. not_looked_for: it is in a place where Nessa doesn't look. address: a .env file names the project's data in a way Nessa can't change, so an ignored file was left out, and a committed one stays as it is. failed: it could not be read. server_off: its server could not be reached. not_allowed: its user can't sign in there, or may not make databases. no_program: others are using it, and pg_dump for its version is not here. shared: it is on another computer, so everyone who uses it shares it."
+    },
+    "DatabaseCopy": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How one of the project's databases stands in the session's own worktree.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4400,
+          "description": "The file, from the worktree's folder. Names it in databases.setBack. For a database on a server, its host, port and name in the project."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4400,
+          "description": "The file as Database.source names it, from the session's folder. Left out when it is outside that folder."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63,
+          "description": "For a database on a server of this computer: its name there as the session's worktree has it, also when there is no copy. Database.name says the same."
+        },
+        "missing": {
+          "$ref": "#/$defs/DatabaseCopyMissing",
+          "description": "Why there is no copy. Left out when there is one."
+        },
+        "canSetBack": {
+          "type": "boolean",
+          "description": "Whether it can be set back to what the project has, or tried again when it is missing."
+        }
+      },
+      "required": ["path", "canSetBack"]
+    },
+    "DatabaseCopies": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The project's databases in the session's own worktree.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/DatabaseCopy"
+          },
+          "description": "The missing ones first."
+        },
+        "hasMore": {
+          "type": "boolean",
+          "description": "There may be more: Nessa couldn't look at all of the project, or there are more than an answer holds."
+        }
+      },
+      "required": ["items", "hasMore"]
+    },
     "DatabasesListParams": {
       "type": "object",
       "additionalProperties": false,
@@ -238,6 +317,10 @@
         "hasMore": {
           "type": "boolean",
           "description": "There are more than an answer holds."
+        },
+        "copies": {
+          "$ref": "#/$defs/DatabaseCopies",
+          "description": "How the project's databases stand in the session's own worktree. Left out when it works in the project's folder."
         }
       },
       "required": ["items", "hasMore"]
@@ -399,6 +482,45 @@
         }
       },
       "required": ["columns", "items", "hasMore", "canGoOn", "sql"]
+    },
+    "DatabasesSetBackParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Put what the project's database has now in place of the session's own copy, or make that copy when it is missing (databases.setBack). What the session changed in it is gone. Refused while its agent works. Admitted as opening a terminal in its project is.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A repeat of one that may have been done is answered and not done again."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The session whose worktree has the copy."
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4400,
+          "description": "DatabaseCopy.path."
+        },
+        "replaces": {
+          "type": "boolean",
+          "description": "Whether the person agreed to lose what is there now. Without it only a missing copy is made."
+        }
+      },
+      "required": ["requestId", "sessionId", "path", "replaces"]
+    },
+    "DatabasesSetBackResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The copy has what the project has now, and the agent will be told (databases.setBack).",
+      "properties": {},
+      "required": []
     }
   }
 }

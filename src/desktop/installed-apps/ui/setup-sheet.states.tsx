@@ -41,13 +41,33 @@ function opened(
   }
 }
 
-const tool = (name: string, description: string) => ({ name, description })
+const tool = (name: string, description: string, everywhere = false) => ({
+  name,
+  description,
+  everywhere,
+})
 
 export const LendsTools = sheet({
   ...opened(["sessions.change"], []),
   tools: [
     tool("tap", "Tap the screen of the phone beside the chat"),
     tool("screenshot", "Take a picture of the screen"),
+  ],
+})
+
+export const LendsToEveryChat = sheet({
+  ...opened(["messages.read.everywhere"], []),
+  tools: [
+    tool(
+      "find-people",
+      "Find a person in Contacts and text messages by part of a name, number or address, with every number they have.",
+      true,
+    ),
+    tool(
+      "list-messages",
+      "Read or search iMessages and text messages. The newest ones when nothing is asked for, oldest first, in local time.",
+      true,
+    ),
   ],
 })
 

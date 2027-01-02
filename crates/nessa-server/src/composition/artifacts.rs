@@ -24,6 +24,8 @@ use std::{path::Path, time::Duration};
 const S3_CALL_TIMEOUT: Duration = Duration::from_secs(30);
 #[cfg(unix)]
 const SWEEP_EVERY: Duration = Duration::from_secs(3600);
+#[cfg(unix)]
+const LOOK_EVERY: Duration = Duration::from_secs(1);
 
 #[cfg(unix)]
 pub(super) fn open(
@@ -62,22 +64,16 @@ pub(super) fn open(
         }
     };
     let store = ArtifactStore::new(Arc::new(records), bytes);
-    let sweeping = store.clone();
     leader.scheduler().spawn(
         "artifact_sweep",
-        Box::pin(async move {
-            loop {
-                match sweeping.sweep().await {
-                    Ok(0) => {}
-                    Ok(left) => {
-                        tracing::warn!(left, "artifact files no version names could not be removed")
-                    }
-                    Err(error) => tracing::warn!(%error, "artifact files were not swept"),
-                }
-                nessa_timer::clock::sleep(SWEEP_EVERY).await;
-            }
-        }),
+        Box::pin(store.clone().sweep_loop(SWEEP_EVERY)),
     );
+    if !leader.is_local() {
+        leader.scheduler().spawn(
+            "artifact_remote_events",
+            Box::pin(store.clone().poll_remote_events_loop(LOOK_EVERY)),
+        );
+    }
     Ok(Some(store))
 }
 
@@ -166,16 +162,15 @@ mod tests {
         let store = open(&leader, &directory.path().join("conversations"), None)
             .unwrap()
             .unwrap();
-        tokio::task::yield_now().await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
         files
             .put(BlobName::fresh(), b"orphan created after startup".to_vec())
             .await
             .unwrap();
         assert_eq!(files.list().await.unwrap().len(), 1);
-        tokio::time::advance(SWEEP_EVERY).await;
-        tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::time::timeout(SWEEP_EVERY * 2, async {
             while !files.list().await.unwrap().is_empty() {
-                tokio::task::yield_now().await;
+                tokio::time::sleep(SWEEP_EVERY / 60).await;
             }
         })
         .await

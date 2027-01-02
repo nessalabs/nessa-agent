@@ -304,3 +304,49 @@ fn spec_chatview_037_a_flight_lands_after_it_leaves() {
         Err(ViewRefusal::InvalidRequest)
     );
 }
+
+#[test]
+fn spec_chatview_044_one_button_of_a_message_with_an_address_can_send_it() {
+    let content = |message: Value, sends: [bool; 2]| {
+        let button = |id: &str, sends| json!({"id": id, "label": id, "answer": id, "sends": sends});
+        checked(json!({
+            "kind": "message",
+            "message": message,
+            "actions": [button("send", sends[0]), button("shorter", sends[1])],
+            "fallback": "A message is ready.",
+        }))
+    };
+    let known = json!({"to": "Mia", "text": "Hi", "address": "+16045550142"});
+    let shown = content(known.clone(), [true, false]).unwrap();
+    let kept = serde_json::to_value(&shown.actions).unwrap();
+    assert_eq!(kept[0]["sends"], true);
+    assert_eq!(kept[1].get("sends"), None);
+    assert!(content(known, [true, true]).is_err());
+    assert!(content(json!({"to": "Mia", "text": "Hi"}), [true, false]).is_err());
+    let to = |address: &str| {
+        content(
+            json!({"to": "Mia", "text": "Hi", "address": address}),
+            [true, false],
+        )
+    };
+    for whole in [
+        "+1 (604) 555-0142",
+        "+91 98200 55501",
+        "mia.chen@example.com",
+    ] {
+        assert!(to(whole).is_ok(), "{whole}");
+    }
+    for odd in [
+        "555-0142",
+        "-e",
+        "-e@example.com",
+        "+16045550142 -e",
+        "+1604",
+        "Mia",
+        "mia@home",
+    ] {
+        assert!(to(odd).is_err(), "{odd}");
+    }
+    let subject = json!({"to": "Mia", "text": "Hi", "subject": "Lunch", "address": "+16045550142"});
+    assert!(content(subject, [true, false]).is_err());
+}

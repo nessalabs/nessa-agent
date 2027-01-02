@@ -25,6 +25,15 @@ export const streamOwners = [
     ],
   },
   {
+    stream: "a change of a chat's model",
+    owners: { "src/": "src/chat-core/adapters/ask-for-model.ts" },
+    fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
+    patterns: [
+      /\bchat\s*(?:\(\s*\))?\s*\??\.\s*(?:setModel|setAgent)\s*\(/,
+      ...groupedCalls(["sessions.setModel", "sessions.setAgent"]),
+    ],
+  },
+  {
     stream: "a conversation's messages and notes",
     owners: {
       "src/desktop/": "src/desktop/workspace/adapters/gateway/gateway-source.ts",
@@ -41,7 +50,8 @@ export const streamOwners = [
     ],
   },
   {
-    stream: "a chat's services, their logs, and starting, stopping and removing one",
+    stream:
+      "a chat's services, their logs, starting, stopping and removing one, and the servers found in its folder",
     owners: {
       "src/desktop/": "src/desktop/services/adapters/gateway/services.ts",
       "src/": null,
@@ -54,6 +64,7 @@ export const streamOwners = [
         "services.stop",
         "services.remove",
         "services.getLog",
+        "services.listFound",
       ]),
     ],
   },
@@ -81,7 +92,12 @@ export const streamOwners = [
     },
     fakes: [],
     patterns: [
-      ...callsOf(["databases.list", "databases.listTables", "databases.listRows"]),
+      ...callsOf([
+        "databases.list",
+        "databases.listTables",
+        "databases.listRows",
+        "databases.setBack",
+      ]),
     ],
   },
   {
@@ -416,6 +432,15 @@ export const streamOwners = [
     owners: { "src/desktop/": "src/desktop/settings/adapters/cookie-helpers-source.ts" },
     fakes: [],
     patterns: [/\bbrowserProfile\s*\(\s*\{\s*kind\s*:\s*["'`]helpers["'`]/],
+  },
+  {
+    stream: "which browser tabs an agent is acting in",
+    owners: {
+      "src/desktop/": "src/desktop/browser/agent-activity.ts",
+      "src/": null,
+    },
+    fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
+    patterns: [...callsOf(["window.followAgentTabs"])],
   },
 ]
 

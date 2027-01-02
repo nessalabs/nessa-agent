@@ -6,6 +6,8 @@ import {
   following,
   viewEntryBounds,
   type AgentsListResult,
+  type AgentTabsFollowed,
+  type Following,
   NativeHooksAgent,
   type Project as WireChannel,
   type ConnectionState,
@@ -45,7 +47,8 @@ export type FakeGatewayClient = GatewayClient &
   BrowserPagesClient &
   WindowCommandClient &
   TerminalClient & {
-    readonly window: Pick<ClientGroups["window"], "openPreview">
+    readonly window: Pick<ClientGroups["window"], "openPreview"> &
+      Pick<import("@nessa/client/internal").ClientFollows["window"], "followAgentTabs">
     on(
       event: "pairings.waitingChanged",
       handler: (payload: import("@nessa/client/internal").PairingWaiting) => void,
@@ -1111,6 +1114,28 @@ export function fakeGateway(
       answer: async (answer) => {
         windowAnswers.push(answer)
         return { settled: true }
+      },
+      followAgentTabs: (options?: { readonly signal?: AbortSignal }) => {
+        const iterator: Following<AgentTabsFollowed> = {
+          [Symbol.asyncIterator]() {
+            return iterator
+          },
+          next: () =>
+            new Promise((resolve) => {
+              if (options?.signal?.aborted) {
+                resolve({ value: undefined, done: true })
+                return
+              }
+              options?.signal?.addEventListener(
+                "abort",
+                () => resolve({ value: undefined, done: true }),
+                { once: true },
+              )
+            }),
+          return: () => Promise.resolve({ value: undefined, done: true }),
+          throw: (error) => Promise.reject(error),
+        }
+        return iterator
       },
     },
     files: {

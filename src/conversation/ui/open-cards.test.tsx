@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createRef, type ReactNode } from "react"
+import { act, createRef, useState, type ComponentProps, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -85,6 +85,17 @@ let root: Root
 const onReturnFocus = vi.fn()
 const chat = createRef<HTMLDivElement>()
 
+function Hiding(props: Omit<ComponentProps<typeof OpenCards>, "hidden" | "onHide">) {
+  const [hidden, setHidden] = useState<readonly string[]>([])
+  return (
+    <OpenCards
+      {...props}
+      hidden={hidden}
+      onHide={(mark) => setHidden((marks) => [...marks, mark])}
+    />
+  )
+}
+
 const show = (views: AgentView[], queued?: string[]) =>
   act(async () =>
     root.render(
@@ -95,7 +106,7 @@ const show = (views: AgentView[], queued?: string[]) =>
               <i key={viewId} data-view={viewId} />
             ))}
           </div>
-          <OpenCards
+          <Hiding
             conversation={conversation(views, queued)}
             gatewayAvailable
             chat={chat}
@@ -126,6 +137,7 @@ const pills = () =>
 const room = () => host.querySelector<HTMLElement>(".open-cards-room[data-open]")
 const press = (target: Element | null | undefined) =>
   act(async () => (target as HTMLElement).click())
+const cross = (name: string) => host.querySelector(`[aria-label="Hide ${name}"]`)
 const pill = (at: number) => host.querySelectorAll("[data-pill]")[at]
 
 beforeEach(() => {
@@ -185,7 +197,7 @@ it("[CHATVIEW-029|test|the-rest-behind-one-pill] one other card opens at once, m
   await press(pill(1))
   expect(room()).toBeNull()
   await press(pill(1))
-  const rows = [...(room()?.querySelectorAll("li button") ?? [])]
+  const rows = [...(room()?.querySelectorAll("li button:first-child") ?? [])]
   expect(rows.map(({ textContent }) => textContent)).toEqual([
     "PPriyaNot sent",
     "SSamNot sent",
@@ -286,6 +298,35 @@ it("[CHATVIEW-029|test|waiting-messages] messages that wait to be sent are one m
   expect(document.body.textContent).toContain("Ship it")
   await show([], ["Ship it"])
   expect(pills()).toEqual(["Queued1 message"])
+})
+
+it("[CHATVIEW-046|test|only-the-pill-goes] the cross hides the pill and presses nothing on the card", async () => {
+  await show([message("Priya"), message("Sam")])
+  await see(0, "Priya", "Sam")
+  await press(pill(0))
+  store.dispatch.mockClear()
+  await press(cross("Priya"))
+  expect(pills()).toEqual(["SSamNot sent"])
+  expect(room()).toBeNull()
+  expect(document.activeElement).toBe(pill(0))
+  await press(cross("Sam"))
+  expect(pills()).toEqual([])
+  expect(onReturnFocus).toHaveBeenCalled()
+  expect(store.dispatch).not.toHaveBeenCalled()
+
+  await show([message("Priya", { version: "2.0" }), message("Sam")])
+  expect(pills()).toEqual(["PPriyaNot sent"])
+})
+
+it("[CHATVIEW-046|test|one-of-the-rest] one behind the count is hidden from its list", async () => {
+  await show([message("Priya"), message("Sam"), message("Mia")], ["Ship it"])
+  await see(0, "Priya", "Sam", "Mia")
+  await press(pill(1))
+  expect(room()?.querySelectorAll("[aria-label^='Hide']")).toHaveLength(2)
+  await press(room()?.querySelector("[aria-label='Hide Sam']"))
+  expect(pills()).toEqual(["PPriyaNot sent", "+2"])
+  expect(room()?.textContent).not.toContain("Sam")
+  expect(room()?.textContent).toContain("Mia")
 })
 
 it("[PANELSEND-005|ui|own-notes-get-no-pill] shows no pill for Nessa's own note to the agent", async () => {

@@ -64,9 +64,18 @@ export const TENANT_GLOBALS = {
       "one partial directory is made at a time; a restore of one deployment can wait behind another's",
     ),
   },
+  "crates/nessa-data/src/local/mod.rs": {
+    STARTED: fixed("Once", "whether SQLite, one library for the process, has started"),
+  },
   "crates/nessa-backup/src/infrastructure/snapshot_file.rs": {
     METHODS: fixed("ffi::sqlite3_io_methods", "the SQLite file method table"),
     NEXT_VFS: numbers("AtomicU64", "names this process's SQLite file systems apart"),
+  },
+  "crates/nessa-keychain/src/quiet/macos.rs": {
+    DIALOGS: fixed(
+      "RwLock<()>",
+      "holds no data; macOS has one switch per process for keychain dialogs, so a call without them waits for calls that may show one",
+    ),
   },
   "crates/nessa-sync-client/src/hosted/kept.rs": {
     HELD: capacity(

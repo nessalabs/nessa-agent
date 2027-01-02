@@ -97,20 +97,50 @@ export default story(
           {
             do: "text",
             chunks: [
-              "${early.error} / ${typed.error} / ${looked.spots} / ${marked.shown}",
+              "${early.error} / ${typed.error} / ${looked.spots} / ${looked.safe.to.x} / ${marked.shown}",
             ],
           },
           { do: "end" },
         ],
       })
       const said = await say(ASKED)
-      assert.match(said, /^look_first \/ not_asked_here \/ Count at.* \/ true$/)
+      assert.match(said, /^look_first \/ not_asked_here \/ Count at.* \/ 700 \/ true$/)
       await card.getByText("Total", { exact: true }).waitFor({ timeout: STEP_MS })
       assert.equal(await card.locator(".screen-card-marks g").count(), 1)
       assert.ok(
         (await told(ASKED)) > 0,
         "the agent is told what this message lets it use",
       )
+
+      for (const [code, words, meaning] of [
+        ["moved", "and once more?", /^moved \/ The line shows, but nothing points/],
+        ["on_panel", "and under here?", /^on_panel \/ The line shows.* own panel/],
+      ] as const) {
+        await panel.evaluate(
+          (hides) => Object.assign(window, { __fakeHostHidesMarks: hides }),
+          code,
+        )
+        await codex.queueTurn({
+          steps: [
+            use("look_at_screen", {}, "looked"),
+            use("show_card", { ...shown, text: "Look here." }, "marked"),
+            { do: "text", chunks: ["${marked.error} / ${marked.meaning}"] },
+            { do: "end" },
+          ],
+        })
+        assert.match(await say(words), meaning)
+        await card.getByText("Look here.").waitFor({ timeout: STEP_MS })
+        assert.equal(await card.locator(".screen-card-marks g").count(), 0)
+      }
+      const frames = (await codex.frames()).map(({ frame }) => JSON.stringify(frame))
+      const asked = (words: string) =>
+        frames.find((frame) => frame.includes(TOLD) && frame.includes(words)) ?? ""
+      assert.doesNotMatch(asked(ASKED), /this card was on their screen/)
+      const next = asked("and once more?")
+      assert.match(next, /this card was on their screen.*Here it is\..*circle.*Total/)
+      const last = asked("and under here?")
+      assert.match(last, /this card was on their screen.*Look here\./)
+      assert.doesNotMatch(last, /Total/, "marks that left are not told of")
 
       await showField(panel, null)
       const plain = "and what is it for?"

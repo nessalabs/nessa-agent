@@ -28,12 +28,18 @@ Sources, each quoted where a rule below rests on it:
 - **TRACE-001**: A multi-tool turn (including a failed call) records timestamps and statuses on the gateway, renders a single live Working trace without a duplicate live row, folds to a single line on settlement, and expands/collapses without scroll jump while placing bars accurately on the shared time axis with non-overlapping names.
   Required scenarios: tool-trace-waterfall-live-and-settled
 
+- **TRACE-002**: A running trace measures its calls against the same window clock their start times were moved onto, so time the computer spent asleep is never shown as work.
+  Required scenarios: time-asleep-is-not-work
+
 ## Plan
 
 - [x] `eval` Story `verification/eval/desktop/stories/tool-trace.ts` on a local
   world with the Chromium window and mock Codex. It replaces the stress step
   `trace`.
+- [x] `component` `src/desktop/workspace/ui/transcript/tool-steps.test.tsx` for
+  the clock a running trace reads.
 
 ## Verification
 
 - `verification/eval/desktop/stories/tool-trace.ts`
+- `src/desktop/workspace/ui/transcript/tool-steps.test.tsx`

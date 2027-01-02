@@ -141,6 +141,7 @@ async fn spec_chatwork_009_each_outcome_is_told() {
             0,
         ),
         (WorkOutcome::Conflict(vec!["a".into()]), "conflict", 1),
+        (WorkOutcome::Combining(vec!["a".into()]), "combining", 1),
         (WorkOutcome::OpenEdits(many), "open_edits", 100),
         (WorkOutcome::BranchGone, "branch_gone", 0),
         (WorkOutcome::BranchInUse, "branch_in_use", 0),
@@ -174,13 +175,40 @@ async fn spec_chatwork_009_where_the_work_stands_is_told() {
         into: "main".into(),
         can_add: true,
         can_undo: false,
+        combining: false,
+        unsolved: Vec::new(),
     }));
     let some = area(Door::default(), Arc::new(kept));
-    let work = json!({ "into": "main", "canAdd": true, "canUndo": false });
+    let work = json!({
+        "into": "main",
+        "canAdd": true,
+        "canUndo": false,
+        "combining": false,
+        "unsolved": [],
+    });
     assert_eq!(
         call(&some, "sessions.getWork").await,
         Ok(json!({ "work": work }))
     );
+}
+
+#[tokio::test]
+async fn spec_combine_006_names_what_is_open() {
+    for (combining, open, named) in [(true, 0, 0), (false, 2, 2), (false, 150, 100)] {
+        let mut kept = Kept::with(Ok(WorkOutcome::Done));
+        kept.stands = Ok(Some(WorkStanding {
+            into: "main".into(),
+            can_add: true,
+            can_undo: false,
+            combining,
+            unsolved: (0..open).map(|each| format!("{each}.txt")).collect(),
+        }));
+        let area = area(Door::default(), Arc::new(kept));
+        let told = call(&area, "sessions.getWork").await.unwrap();
+        assert_eq!(told["work"]["combining"], combining);
+        let files = told["work"]["unsolved"].as_array().unwrap();
+        assert_eq!(files.len(), named);
+    }
 }
 
 #[tokio::test]

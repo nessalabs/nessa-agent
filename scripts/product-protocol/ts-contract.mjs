@@ -64,6 +64,7 @@ export function tsContract({ defs, areas, events }) {
   const shapesFile = (
     place,
     { methodResults, methodChanges, eventPayloads, shapes },
+    facts,
     names,
   ) => {
     const ownShapes = Object.entries(shapes).filter(
@@ -71,11 +72,6 @@ export function tsContract({ defs, areas, events }) {
     )
     const ownEvents = Object.entries(eventPayloads).filter(
       ([event]) => areaOfEvent(event) === place,
-    )
-    const ownEventNames = Object.fromEntries(
-      Object.keys(events)
-        .filter((event) => areaOfEvent(event) === place)
-        .map((event) => [wireKey(event), event]),
     )
     const shapeNameType =
       ownShapes.length > 0
@@ -99,8 +95,16 @@ export function tsContract({ defs, areas, events }) {
           ([method]) => areaOfMethod(names, method) === place,
         ),
       )
+      const ownErrors = Object.fromEntries(
+        Object.entries(facts).flatMap(([method, { errors }]) =>
+          errors !== undefined && areaOfMethod(names, method) === place
+            ? [[method, errors]]
+            : [],
+        ),
+      )
       extra = `export const areaMethodResults: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(ownResults)}
 export const areaMethodChanges = ${JSON.stringify(ownChanges)} as const
+export const areaMethodErrors: Readonly<Record<string, readonly string[]>> = ${JSON.stringify(ownErrors)}
 `
     }
     return `${header("protocol/product/v1.json and manifest.json")}export type AreaShapeName = ${shapeNameType}
@@ -108,9 +112,27 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
 ${shapeSourceRows}
 }
 export const areaEventPayloads: Readonly<Record<string, readonly string[] | null>> = ${JSON.stringify(Object.fromEntries(ownEvents))}
-export const areaEventNames = ${JSON.stringify(ownEventNames)} as const
 ${extra}`
   }
+
+  const eventNames = (place) => {
+    const own = Object.keys(events)
+      .filter((event) => areaOfEvent(event) === place)
+      .map((event) => [wireKey(event), event])
+    return `export const areaEventNames = ${JSON.stringify(Object.fromEntries(own))} as const\n`
+  }
+
+  const earlyShapesFile = (
+    fields,
+  ) => `${header("protocol/product/v1.json")}import type { ProductShapeNode } from "./product-shapes.js"
+
+/** The schema definitions and fields the client reads before it has connected, so before it has loaded product-shapes.ts (shapesReadEarly in scripts/product-protocol/answer-shapes.mjs). */
+export const earlyShapes = {
+${Object.entries(fields)
+  .map(([name, node]) => `  ${JSON.stringify(name)}: ${JSON.stringify(node)},`)
+  .join("\n")}
+} as const satisfies Readonly<Record<string, ProductShapeNode>>
+`
 
   const methodsFile = (area, { methods, readyMethods, facts, names }) => {
     const ownEntries = Object.entries(methods).filter(
@@ -141,7 +163,7 @@ ${typescriptMethodRows(ownMethods, facts).join("\n")}
 export const areaMethodNames = ${JSON.stringify(ownMethodNames)} as const
 export const areaReadyMethods = ${JSON.stringify(ownReady)} as const
 export const areaMethodGrants = ${JSON.stringify(ownGrants)} as const
-`
+${eventNames(area)}`
   }
 
   const sharedMethodRulesFile = ({ ordinaryMs, travelMs }) =>
@@ -151,8 +173,6 @@ export interface ProductMethodRule {
   readonly repeat: "safe" | "remembered" | "once"
   /** Whether the change carries the id of its call. An id that names an earlier request stays in the params. */
   readonly requestId: boolean
-  /** The codes this method adds to the ones any method may be refused with. Missing when they are not listed yet. */
-  readonly errors?: readonly string[]
   /** How long the gateway may work on it. Missing when that is the ordinary time. */
   readonly answeredWithin?: ProductTimeLimit
 }
@@ -213,7 +233,7 @@ ${productAreas
 ${places
   .map(
     (place) =>
-      `import { areaEventNames as ${place}EventNames } from "./areas/${place}/shapes.js"`,
+      `import { areaEventNames as ${place}EventNames } from "./areas/${place}/methods.js"`,
   )
   .join("\n")}
 
@@ -246,6 +266,7 @@ ${productAreas
     (area) => `import {
   areaEventPayloads as ${area}EventPayloads,
   areaMethodChanges as ${area}MethodChanges,
+  areaMethodErrors as ${area}MethodErrors,
   areaMethodResults as ${area}MethodResults,
   areaShapeSources as ${area}ShapeSources,
   type AreaShapeName as ${pascal(area)}ShapeName,
@@ -270,6 +291,11 @@ export const productMethodChanges = {
 ${productAreas.map((area) => `  ...${area}MethodChanges,`).join("\n")}
 } as const
 
+/** The codes a method adds to the ones any method may be refused with (sharedRefusals). A method missing here has not listed its codes yet. */
+export const productMethodErrors: Readonly<Record<string, readonly string[]>> = {
+${productAreas.map((area) => `  ...${area}MethodErrors,`).join("\n")}
+}
+
 /** The schema definition each product event carries. */
 export const productEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
 ${places.map((place) => `  ...${place}EventPayloads,`).join("\n")}
@@ -281,9 +307,11 @@ ${places.map((place) => `  ...${place}ShapeSources,`).join("\n")}
 }
 
 /** One schema node of a definition in productShapeSources. */
+export type ProductShapeType = "object" | "array" | "string" | "integer" | "boolean" | "null"
+
 export type ProductShapeNode = {
   readonly $ref?: string
-  readonly type?: readonly ("object" | "array" | "string" | "integer" | "boolean" | "null")[]
+  readonly type?: ProductShapeType | readonly ProductShapeType[]
   readonly const?: unknown
   readonly enum?: readonly unknown[]
   readonly properties?: Readonly<Record<string, ProductShapeNode>>
@@ -338,7 +366,7 @@ export {
   type ProductTimeLimit,
 } from "./areas/shared/method-rules.js"
 
-/** A method missing here changes something, may happen twice when repeated and takes no request id. Its errors are not listed yet, and it has the ordinary time. */
+/** A method missing here changes something, may happen twice when repeated and takes no request id. It has the ordinary time. */
 export const productMethodRules: { readonly [method: string]: ProductMethodRule } = {
 ${productAreas.map((area) => `  ...${area}MethodRules,`).join("\n")}
 }
@@ -400,11 +428,11 @@ ${productAreas.map((area) => `  ...${area}InternalMethods,`).join("\n")}
         [`${clientAreaSource(SHARED)}/types.ts`, typesFile(SHARED)],
         [
           `${clientAreaSource(SHARED)}/shapes.ts`,
-          shapesFile(SHARED, answerShapes, names),
+          shapesFile(SHARED, answerShapes, facts, names),
         ],
         [
           `${clientAreaSource(SHARED)}/methods.ts`,
-          `${header("protocol/product/manifest.json")}${typescriptSharedErrors(sharedErrors).trimStart()}`,
+          `${header("protocol/product/manifest.json")}${typescriptSharedErrors(sharedErrors).trimStart()}${eventNames(SHARED)}`,
         ],
         [
           `${clientAreaSource(SHARED)}/method-rules.ts`,
@@ -415,7 +443,7 @@ ${productAreas.map((area) => `  ...${area}InternalMethods,`).join("\n")}
         const source = clientAreaSource(area)
         emitted.push(
           [`${source}/types.ts`, typesFile(area)],
-          [`${source}/shapes.ts`, shapesFile(area, answerShapes, names)],
+          [`${source}/shapes.ts`, shapesFile(area, answerShapes, facts, names)],
           [
             `${source}/methods.ts`,
             methodsFile(area, { methods, readyMethods, facts, names }),
@@ -427,6 +455,7 @@ ${productAreas.map((area) => `  ...${area}InternalMethods,`).join("\n")}
       emitted.push(
         [productOutputs.typescript, productBarrel()],
         [productOutputs.answerShapes, shapesBarrel()],
+        [productOutputs.earlyShapes, earlyShapesFile(answerShapes.early)],
         [productOutputs.methodMap, methodsBarrel()],
         [productOutputs.methodRules, methodRulesBarrel()],
         [productOutputs.methodGroups, groupsBarrel()],

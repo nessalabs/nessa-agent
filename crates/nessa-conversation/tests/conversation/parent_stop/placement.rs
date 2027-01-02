@@ -1,11 +1,12 @@
 use super::*;
 use crate::application::{
-    AgentPlace, AskForBase, AskForPlace, AskForWork, BaseRefused, ChatSetups,
-    ConversationAgentFuture, ConversationAgentSource, ConversationAgents, ConversationFolder,
-    ConversationPlaces, Environments, OtherMachines, PlaceRefused, PlacedThread, PlacementError,
-    WorkChange, WorkOutcome, WorkStanding, WorkStart, WorkingCopies,
+    AgentPlace, AskForBase, AskForPlace, AskForWork, AskToSetBack, AskedTurn, BaseRefused,
+    ChatSetups, ConversationAgentFuture, ConversationAgentSource, ConversationAgents,
+    ConversationFolder, ConversationPlaces, DatabaseOutcome, Environments, OtherMachines,
+    PlaceRefused, PlacedThread, PlacementError, StillOpen, WorkCarried, WorkChange, WorkInCopy,
+    WorkOutcome, WorkStanding, WorkStart, WorkingCopies,
 };
-use crate::domain::ChatSetup;
+use crate::domain::{ChatDatabases, ChatSetup};
 use crate::infrastructure::{in_process_environment, FilePlaces};
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::sessions::{
@@ -738,7 +739,12 @@ struct OneCopy {
     folder: PathBuf,
     asked: Mutex<Vec<AskForWork>>,
     held: Mutex<Option<Held>>,
+    carries: Mutex<Option<WorkCarried>>,
+    open: Mutex<Option<StillOpen>>,
+    combined: Mutex<Vec<String>>,
     setup: Mutex<Option<ChatSetup>>,
+    databases: Mutex<Option<ChatDatabases>>,
+    set_back: Mutex<Vec<AskToSetBack>>,
     answered: Mutex<Vec<(ConversationId, String)>>,
 }
 impl WorkingCopies for OneCopy {
@@ -750,6 +756,25 @@ impl WorkingCopies for OneCopy {
     }
     fn folder(&self, chat: &ConversationId) -> Result<Option<PathBuf>, ConversationError> {
         Ok((*chat == self.chat).then(|| self.folder.clone()))
+    }
+    fn databases(&self, chat: &ConversationId) -> Result<Option<ChatDatabases>, ConversationError> {
+        let databases = self.databases.lock().unwrap().clone();
+        Ok(databases.filter(|_| *chat == self.chat))
+    }
+    fn set_database_back(
+        &self,
+        ask: AskToSetBack,
+    ) -> EnvironmentFuture<'_, Result<DatabaseOutcome, ConversationError>> {
+        self.set_back.lock().unwrap().push(ask);
+        Box::pin(async { Ok(DatabaseOutcome::Done) })
+    }
+    fn set_back_before(
+        &self,
+        ask: &AskToSetBack,
+    ) -> Result<Option<DatabaseOutcome>, ConversationError> {
+        let done = self.set_back.lock().unwrap();
+        let is_before = done.iter().any(|one| one.request == ask.request);
+        Ok(is_before.then_some(DatabaseOutcome::Done))
     }
     fn start_of_work(
         &self,
@@ -765,13 +790,19 @@ impl WorkingCopies for OneCopy {
     fn work(
         &self,
         chat: ConversationId,
-    ) -> EnvironmentFuture<'_, Result<Option<WorkStanding>, ConversationError>> {
-        Box::pin(async move { Ok((chat == self.chat).then(new_work)) })
+    ) -> EnvironmentFuture<'_, Result<Option<WorkInCopy>, ConversationError>> {
+        Box::pin(async move {
+            let still_open = self.open.lock().unwrap().clone();
+            Ok((chat == self.chat).then(|| WorkInCopy {
+                still_open,
+                ..new_work()
+            }))
+        })
     }
     fn change_work(
         &self,
         ask: AskForWork,
-    ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>> {
+    ) -> EnvironmentFuture<'_, Result<WorkCarried, ConversationError>> {
         Box::pin(async move {
             self.asked.lock().unwrap().push(ask);
             let held = self.held.lock().unwrap().take();
@@ -779,6 +810,43 @@ impl WorkingCopies for OneCopy {
                 began.send(()).unwrap();
                 goes_on.await.unwrap();
             }
+            let carried = self.carries.lock().unwrap().take();
+            Ok(carried.unwrap_or(WorkCarried::Is(WorkOutcome::Done)))
+        })
+    }
+    fn asked_to_combine(
+        &self,
+        chat: &ConversationId,
+    ) -> Result<Option<AskedTurn>, ConversationError> {
+        let open = self.open.lock().unwrap();
+        let open = open.as_ref().filter(|_| *chat == self.chat);
+        Ok(open.map(|open| open.asked.clone()))
+    }
+    fn person_wrote(
+        &self,
+        _: ConversationId,
+        turn: AskedTurn,
+    ) -> EnvironmentFuture<'_, Result<(), ConversationError>> {
+        if let Some(open) = self.open.lock().unwrap().as_mut() {
+            open.needs_press |= open.asked != turn;
+        }
+        Box::pin(async { Ok(()) })
+    }
+    fn add_combined(
+        &self,
+        _: ConversationId,
+        over: String,
+    ) -> EnvironmentFuture<'_, Result<WorkOutcome, ConversationError>> {
+        Box::pin(async move {
+            let mut open = self.open.lock().unwrap();
+            if let Some(open) = open.as_mut() {
+                if open.needs_press || !open.marked.is_empty() || !open.bare.is_empty() {
+                    open.needs_press = true;
+                    return Ok(WorkOutcome::NothingNew);
+                }
+            }
+            self.combined.lock().unwrap().push(over);
+            *open = None;
             Ok(WorkOutcome::Done)
         })
     }
@@ -787,11 +855,12 @@ impl WorkingCopies for OneCopy {
     }
 }
 
-fn new_work() -> WorkStanding {
-    WorkStanding {
+fn new_work() -> WorkInCopy {
+    WorkInCopy {
         into: "main".into(),
         can_add: true,
         can_undo: false,
+        still_open: None,
     }
 }
 
@@ -845,8 +914,13 @@ impl Family {
             folder: copy.clone(),
             asked: Mutex::default(),
             held: Mutex::default(),
+            carries: Mutex::default(),
+            open: Mutex::default(),
+            combined: Mutex::default(),
             setup: Mutex::default(),
+            databases: Mutex::default(),
             answered: Mutex::default(),
+            set_back: Mutex::default(),
         });
         let agents = only(Arc::new(Provider::new(provider.clone())));
         let (ownership, _built) = ownership_wiring(&root, true, 32, None);
@@ -879,6 +953,14 @@ impl Family {
             copy,
             _directory: directory,
         }
+    }
+
+    async fn starts_from(&self, turn: &str, thread: ConversationId) {
+        let from = source(&self.parent, turn, "child");
+        self.service
+            .create_owned_thread(from, thread, RequestedConversation::default())
+            .await
+            .unwrap();
     }
 
     async fn starts(&self, request: &str, thread: ConversationId, environment: Option<&str>) {
@@ -969,8 +1051,14 @@ async fn spec_chatwork_007_while_a_turn_runs() {
         chat: parent.clone(),
         change: WorkChange::Add,
         initiator: "person".into(),
+        asked_in: parent.clone(),
+        over: None,
     };
-    assert_eq!(asked, [added.clone(), added]);
+    let by_thread = AskForWork {
+        asked_in: child,
+        ..added.clone()
+    };
+    assert_eq!(asked, [added, by_thread]);
     family.end().await;
 }
 
@@ -1099,7 +1187,14 @@ async fn spec_chatwork_009_only_the_owner_asks() {
     assert!(refused.await.is_err());
     assert!(family.copies.asked.lock().unwrap().is_empty());
     let mine = service.work(parent, &caller("look")).await.unwrap();
-    assert_eq!(mine, Some(new_work()));
+    let new = WorkStanding {
+        into: "main".into(),
+        can_add: true,
+        can_undo: false,
+        combining: false,
+        unsolved: Vec::new(),
+    };
+    assert_eq!(mine, Some(new));
     family.end().await;
 }
 
@@ -1115,6 +1210,7 @@ async fn spec_chatwork_007_work_that_is_not_on_this_machine() {
     family.end().await;
 }
 
+mod combining;
 mod setups;
 mod thread_places;
 

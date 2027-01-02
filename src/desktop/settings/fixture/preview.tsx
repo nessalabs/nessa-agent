@@ -11,7 +11,11 @@ import "@fontsource-variable/geist-mono"
 import "../../styles.css"
 import { ClockProvider } from "../../../clock"
 import { ClipboardProvider } from "../../../conversation"
-import { ActiveWorkspaceProvider, workspaceReducer } from "../../workspace"
+import {
+  ActiveWorkspaceProvider,
+  LOCAL_GATEWAY_ID,
+  workspaceReducer,
+} from "../../workspace"
 import { initialWorkspace } from "../../workspace/application/workspace-state"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 import type { AwayKeysGateway } from "../adapters/away-keys-gateway"
@@ -77,6 +81,12 @@ import { learnAgents } from "../../../onboarding/model/onboarding"
 import describedAgents from "../../../../protocol/defaults/agents-described.json"
 import type { AgentsListDetailsResult } from "@nessa/client/internal"
 import type { TeamPerson, WaitingInvite } from "../../teams"
+import {
+  definitionsCatalog,
+  definitionsFixture,
+  type Sample,
+} from "../definitions/fixture/definitions-fixture"
+import { DefinitionsProvider } from "../definitions/ui/definitions-context"
 
 const params = new URLSearchParams(window.location.search)
 const view = params.get("view")
@@ -700,7 +710,12 @@ const pluginsAppsFixture = pluginsPreview
   : undefined
 if (pluginsAppsFixture && params.get("apps") === "unread")
   pluginsAppsFixture.permissions = async () => Promise.reject(new Error("unread"))
-if (pluginsPreview || view === "people" || view?.startsWith("accounts"))
+if (
+  pluginsPreview ||
+  view === "people" ||
+  view === "definitions" ||
+  view?.startsWith("accounts")
+)
   learnAgents(describedAgents as AgentsListDetailsResult)
 const pluginsMcpFixture: McpServersGateway = {
   ...mcpLoadedFixture,
@@ -809,6 +824,10 @@ const organizationUsage: UsageGateway = {
   }),
 }
 
+const definitionsPreview =
+  view === "definitions"
+    ? definitionsFixture((params.get("saved") ?? "some") as Sample)
+    : undefined
 const alonePreview = view === "spaces"
 const showPeoplePreview = view === "people" || view === "people-idp" || alonePreview
 const teamsUsage = alonePreview
@@ -824,7 +843,8 @@ const teamsPreview = alonePreview
 if (
   showPeoplePreview ||
   view === "terminal-overflow" ||
-  view === "environments-worktrees"
+  view === "environments-worktrees" ||
+  view === "environments-tools"
 ) {
   changeFeatures({ kind: "mode", mode: "advanced" })
 }
@@ -840,6 +860,10 @@ const workspacesFixture =
       )
     : undefined
 if (view === "people") workspacesFixture?.workspace.switchWorkspace("org:acme")
+const environmentsTab: ReadonlyMap<string, "accounts" | "tools"> = new Map([
+  ["environments-accounts", "accounts"],
+  ["environments-tools", "tools"],
+])
 const environments = view?.startsWith("environments")
   ? environmentsFixture(() => ({ nessaCloud: nessaCloudFixture }))
   : undefined
@@ -873,7 +897,13 @@ const webhookChat: SessionSummary = {
 const previewStore = configureStore({
   reducer: { workspace: workspaceReducer },
   preloadedState: {
-    workspace: { ...initialWorkspace, sessions: { [webhookChat.id]: webhookChat } },
+    workspace: {
+      ...initialWorkspace,
+      sessions: { [webhookChat.id]: webhookChat },
+      ...(view === "definitions"
+        ? { catalogs: { [LOCAL_GATEWAY_ID]: definitionsCatalog } }
+        : {}),
+    },
   },
 })
 
@@ -1020,60 +1050,69 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                                   newId={() => `preview-${++previewIds}`}
                                                 >
                                                   <SecretsProvider value={secretsFixture}>
-                                                    <Settings
-                                                      hostKind="browser"
-                                                      browserSurface
-                                                      tab={
-                                                        environments
-                                                          ? view ===
-                                                            "environments-accounts"
-                                                            ? "accounts"
-                                                            : "decisions"
-                                                          : decisionsPreview
-                                                            ? "decisions"
-                                                            : alonePreview
-                                                              ? "spaces"
-                                                              : showPeoplePreview
-                                                                ? "people"
-                                                                : pluginsPreview
-                                                                  ? "plugins"
-                                                                  : view === "agents"
-                                                                    ? "agents"
-                                                                    : view === "browser"
-                                                                      ? "browser"
-                                                                      : view ===
-                                                                          "linked-devices"
-                                                                        ? "devices"
-                                                                        : view ===
-                                                                              "accounts" ||
-                                                                            view ===
-                                                                              "accounts-clouds" ||
-                                                                            view ===
-                                                                              "accounts-open"
-                                                                          ? "accounts"
-                                                                          : view ===
-                                                                                "webhooks" ||
-                                                                              view ===
-                                                                                "webhooks-empty" ||
-                                                                              view ===
-                                                                                "webhooks-disconnected"
-                                                                            ? "webhooks"
-                                                                            : view ===
-                                                                                "outside-apps"
-                                                                              ? "outside-apps"
-                                                                              : view ===
-                                                                                  "privacy"
-                                                                                ? "access"
-                                                                                : view ===
-                                                                                    "advanced"
-                                                                                  ? "mode"
-                                                                                  : view ===
-                                                                                      "terminal-overflow"
-                                                                                    ? "terminal-resume"
-                                                                                    : "integrations"
+                                                    <DefinitionsProvider
+                                                      gatewayOf={
+                                                        definitionsPreview &&
+                                                        (() => definitionsPreview)
                                                       }
-                                                      onClose={() => {}}
-                                                    />
+                                                    >
+                                                      <Settings
+                                                        hostKind="browser"
+                                                        browserSurface
+                                                        tab={
+                                                          definitionsPreview
+                                                            ? "definitions"
+                                                            : environments
+                                                              ? (environmentsTab.get(
+                                                                  view ?? "",
+                                                                ) ?? "decisions")
+                                                              : decisionsPreview
+                                                                ? "decisions"
+                                                                : alonePreview
+                                                                  ? "spaces"
+                                                                  : showPeoplePreview
+                                                                    ? "people"
+                                                                    : pluginsPreview
+                                                                      ? "plugins"
+                                                                      : view === "agents"
+                                                                        ? "agents"
+                                                                        : view ===
+                                                                            "browser"
+                                                                          ? "browser"
+                                                                          : view ===
+                                                                              "linked-devices"
+                                                                            ? "devices"
+                                                                            : view ===
+                                                                                  "accounts" ||
+                                                                                view ===
+                                                                                  "accounts-clouds" ||
+                                                                                view ===
+                                                                                  "accounts-open"
+                                                                              ? "accounts"
+                                                                              : view ===
+                                                                                    "webhooks" ||
+                                                                                  view ===
+                                                                                    "webhooks-empty" ||
+                                                                                  view ===
+                                                                                    "webhooks-disconnected"
+                                                                                ? "webhooks"
+                                                                                : view ===
+                                                                                    "outside-apps"
+                                                                                  ? "outside-apps"
+                                                                                  : view ===
+                                                                                      "privacy"
+                                                                                    ? "access"
+                                                                                    : view ===
+                                                                                        "advanced"
+                                                                                      ? "mode"
+                                                                                      : view ===
+                                                                                          "terminal-overflow"
+                                                                                        ? "terminal-resume"
+                                                                                        : "integrations"
+                                                        }
+                                                        onClose={() => {}}
+                                                      />
+                                                    </DefinitionsProvider>
                                                   </SecretsProvider>
                                                 </CloudProvider>
                                               </RentedMachinesProvider>

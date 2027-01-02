@@ -335,8 +335,12 @@ function VideoPlayer({
       src={shown.url}
       controls
       playsInline
-      preload="auto"
-      autoPlay={playAtOnce}
+      preload={playAtOnce ? "metadata" : "auto"}
+      onLoadedMetadata={
+        playAtOnce
+          ? ({ currentTarget: video }) => void video.play().catch(() => {})
+          : undefined
+      }
       aria-label={file.name}
       className={`${videoArea} object-contain`}
       data-held-file="shown"

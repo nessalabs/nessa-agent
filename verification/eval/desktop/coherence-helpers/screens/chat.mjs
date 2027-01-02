@@ -16,6 +16,7 @@ import {
   ARTIFACTS,
   openArtifactChat,
   openDashboardChat,
+  openInvestigationChat,
   artifactSources,
   liveDocumentSources,
   chatImageSources,
@@ -25,6 +26,7 @@ import {
   companionScreens,
   servicesScreens,
   keysScreens,
+  toolsScreens,
   databaseScreens,
   requestsScreens,
   simulatorScreens,
@@ -90,10 +92,15 @@ async function openWorkCard(page, title) {
   await page.waitForTimeout(400)
 }
 
-async function openRefusedWork(page) {
+async function openCombiningWork(page) {
   await openWorkCard(page, "Composer page mode threshold")
   await page.getByRole("button", { name: "Add to project" }).click()
-  await page.locator("[data-chat-work-refused]").waitFor()
+  await page.locator("[data-chat-work-combining]").waitFor()
+}
+
+async function openUnsolvedWork(page) {
+  await openCombiningWork(page)
+  await page.locator('[data-chat-work-refused="unsolved"]').waitFor()
 }
 
 const setupCardSources = [
@@ -396,12 +403,21 @@ export const screens = [
       sources: workCardSources,
     },
     {
-      name: `work-card-in-the-way-${width}`,
+      name: `work-card-still-open-${width}`,
       page: "/desktop.html",
       ready: css.workspace,
       scope: ".workspace-pane",
       size: { width, height: 800 },
-      open: openRefusedWork,
+      open: openUnsolvedWork,
+      sources: workCardSources,
+    },
+    {
+      name: `work-card-combining-${width}`,
+      page: "/desktop.html",
+      ready: css.workspace,
+      scope: ".workspace-pane",
+      size: { width, height: 800 },
+      open: openCombiningWork,
       sources: workCardSources,
     },
   ]),
@@ -494,6 +510,7 @@ export const screens = [
   ...companionScreens,
   ...servicesScreens,
   ...keysScreens,
+  ...toolsScreens,
   ...databaseScreens,
   ...requestsScreens,
   ...simulatorScreens,
@@ -573,7 +590,7 @@ export const screens = [
     }),
     sources: ["src/desktop/cloud-devices/", "src/desktop/toasts/ui/"],
   })),
-  ...["together", "away", "closed"].map((liveDoc) => ({
+  ...["together", "outline", "away", "closed"].map((liveDoc) => ({
     name: `live-document-${liveDoc}`,
     page: `/desktop.html?cloud=doc-live&liveDoc=${liveDoc}`,
     ready: css.workspace,
@@ -739,6 +756,35 @@ export const screens = [
       await page.waitForTimeout(600)
     },
     sources: [`${ARTIFACTS}dashboard/`],
+  },
+  {
+    name: "artifact-investigation",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openInvestigationChat(page)
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      `${ARTIFACTS}investigation/`,
+      `${ARTIFACTS}artifact-chip.tsx`,
+      "src/desktop/workspace/model/investigation/",
+    ],
+  },
+  {
+    name: "artifact-investigation-evidence",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openInvestigationChat(page)
+      await page.locator("[data-claim] button").first().click()
+      await page.locator("[data-investigation] [data-looked-up]").first().waitFor()
+      await page.locator("[data-claim]").first().scrollIntoViewIfNeeded()
+      await page.waitForTimeout(600)
+    },
+    sources: [`${ARTIFACTS}investigation/`],
   },
   {
     name: "artifact-outputs",
@@ -1134,11 +1180,12 @@ export const screens = [
     name: "permission-guide",
     page: "/grant-preview.html",
     ready: "[data-grant-ghost]",
-    size: { width: 440, height: 1100 },
+    size: { width: 440, height: 1230 },
     sources: [
       "grant-preview.html",
       "grant.html",
       "src/desktop/fixture/grant-preview.tsx",
+      "src/desktop/permissions/ui/allow-access.tsx",
       "src/desktop/permissions/ui/grant-guide.tsx",
       "src/desktop/permissions/ui/grant.css",
       "src/desktop/permissions/ui/drag-picture.ts",
@@ -1231,6 +1278,20 @@ export const screens = [
     })),
   ),
   {
+    name: "panel-open-cards-many-list",
+    page: "/tray-preview.html?quiet&open=many",
+    ready: "[data-pill]",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.locator("[data-pill]").last().click()
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      "src/panel/fixture/open-cards-preview.tsx",
+      "src/conversation/ui/open-cards.",
+    ],
+  },
+  {
     name: "panel-ask-three-linux",
     page: "/tray-preview.html?question=three&layout",
     ready: ".question-dock",
@@ -1297,10 +1358,10 @@ export const screens = [
       "src/styles.css",
     ],
   },
-  ...["one", "three", "many", "long"].map((kind) => ({
+  ...["one", "three", "many", "long", "decision"].map((kind) => ({
     name: `panel-answered-${kind}`,
     page: `/tray-preview.html?answered=${kind}`,
-    ready: "[data-answered-question]",
+    ready: kind === "decision" ? "[data-message-answer]" : "[data-answered-question]",
     size: { width: 420, height: 760 },
     sources: [
       "tray-preview.html",
@@ -1323,6 +1384,23 @@ export const screens = [
       "src/panel/fixture/missed-preview.tsx",
       "src/conversation/ui/skipped-question.tsx",
       "src/conversation/model/skipped-ask.ts",
+    ],
+  })),
+  ...[
+    ["picked", "[data-pending-model-switch]"],
+    ["waiting", "[data-message-waiting] button"],
+    ["switching", "[data-message-waiting]"],
+    ["refused", "[data-send-failure]"],
+  ].map(([state, ready]) => ({
+    name: `panel-model-${state}`,
+    page: `/tray-preview.html?model=${state}`,
+    ready,
+    size: { width: 420, height: 760 },
+    sources: [
+      "src/panel/fixture/model-switch-preview.tsx",
+      "src/conversation/ui/pending-model-switch.tsx",
+      "src/conversation/ui/transcript.tsx",
+      "src/conversation/ui/conversation-notification.tsx",
     ],
   })),
   {
@@ -1437,6 +1515,49 @@ export const screens = [
       "src/dictation/ui/speak-button.",
     ],
   })),
+  ...["shown", "waiting", "failed"].map((state) => ({
+    name: `panel-drawing-${state}`,
+    page: "/tray-preview.html?drawing",
+    ready: "[data-slot='chat-bubble']",
+    size: { width: 420, height: 520 },
+    open: async (page) => {
+      if (state === "waiting") await page.route("**/screen-picture.*", () => {})
+      if (state === "failed")
+        await page.route("**/screen-picture.*", (route) => route.abort())
+      if (state !== "shown") await reloadedInTheme(page, "main")
+      const part = {
+        shown: "figure svg",
+        waiting: ".aspect-video",
+        failed: "[role=alert]",
+      }
+      await page.locator(`[data-slot='chat-bubble'] ${part[state]}`).waitFor()
+      await page.waitForTimeout(400)
+    },
+    sources: [
+      "src/panel/fixture/drawing-preview.tsx",
+      "src/panel/fixture/chat-preview.tsx",
+      "src/conversation/ui/written-screen.tsx",
+      "src/conversation/ui/screen-picture.tsx",
+      "src/conversation/ui/late-part-boundary.tsx",
+    ],
+  })),
+  {
+    name: "panel-weather-failed",
+    page: "/tray-preview.html?weather=landed",
+    ready: "[data-slot='chat-bubble']",
+    size: { width: 420, height: 520 },
+    open: async (page) => {
+      await page.route("**/fact-card.*", (route) => route.abort())
+      await reloadedInTheme(page, "main")
+      await page.locator("[role=alert]").first().waitFor()
+      await page.waitForTimeout(400)
+    },
+    sources: [
+      "src/conversation/ui/fact-card.tsx",
+      "src/conversation/ui/late-part.tsx",
+      "src/conversation/ui/late-part-boundary.tsx",
+    ],
+  },
   {
     name: "panel-work-list",
     page: "/tray-preview.html?work",
@@ -1483,7 +1604,17 @@ export const screens = [
       "src/conversation/model/agent-plan.ts",
     ],
   })),
-  ...["written", "answered", "typed"].map((state) => ({
+  ...[
+    "written",
+    "answered",
+    "typed",
+    "known",
+    "stranger",
+    "shared",
+    "refused",
+    "unknown",
+    "sent",
+  ].map((state) => ({
     name: `panel-message-${state}`,
     page: `/tray-preview.html?message=${state === "typed" ? "written" : state}`,
     ready: "[data-view]",
@@ -1494,12 +1625,26 @@ export const screens = [
             page.locator("[data-view] textarea").fill("Ten minutes late, sorry!"),
         }
       : {}),
+    ...(["refused", "unknown"].includes(state)
+      ? {
+          open: async (page) => {
+            await page.getByRole("button", { name: "Send", exact: true }).click()
+            await page.locator("[data-view] [role=status]").waitFor()
+          },
+        }
+      : {}),
     sources: [
       "src/panel/fixture/message-preview.tsx",
       "src/panel/fixture/chat-preview.tsx",
       "src/conversation/ui/agent-view.",
       "src/conversation/ui/message-edits.ts",
       "src/conversation/model/message-edit.ts",
+      "src/conversation/model/recipient.ts",
+      "src/conversation/ui/use-recipient.tsx",
+      "src/composition/browser.tsx",
+      "src/conversation/model/sending.ts",
+      "src/conversation/ui/use-sending.ts",
+      "src/conversation/ui/view-actions.tsx",
     ],
   })),
   ...[
@@ -1611,15 +1756,22 @@ export const screens = [
       ],
     }),
   ),
-  ...["waiting", "screening"].map((state) => ({
-    name: `panel-ask-${state}`,
+  ...["waiting", "sending", "failed", "screening"].map((state) => ({
+    name: `panel-decision-${state}`,
     page: `/tray-preview.html?ask=${state}`,
-    ready: "[data-owner-ask]",
+    ready: state === "screening" ? "[data-owner-ask]" : ".ask-card",
     size: { width: 420, height: 760 },
+    open: async (page) => {
+      if (state !== "sending" && state !== "failed") return
+      await page.locator(".ask-card-option[aria-disabled=false]").first().click()
+      if (state === "failed") await page.locator(".ask-card-failure").waitFor()
+    },
     sources: [
       "src/panel/fixture/tray-preview.",
       "src/panel/ui/owner-ask.tsx",
-      "src/conversation/ui/owner-ask-card.",
+      "src/panel/fixture/decision-preview.tsx",
+      "src/conversation/ui/owner-ask-screening.",
+      "src/conversation/ui/ask-card.",
     ],
   })),
   ...["page", "modal"].map((place) => ({

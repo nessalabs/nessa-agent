@@ -115,11 +115,26 @@ const secretScreens = [
     text: `Check ${MADE_UP_KEY} and gsk_${"M4deUp0nly7KeyTw0".repeat(3)}x`,
     then: async (page) => page.keyboard.press("Enter"),
   },
-  { name: "vault", text: "Use @vault", then: async () => {} },
+  { name: "at", text: "Use ", then: async (page) => page.keyboard.type("@") },
+  {
+    name: "at-narrowed",
+    text: `Check ${MADE_UP_KEY}`,
+    then: async (page) => {
+      await page.keyboard.press("Enter")
+      await page.getByRole("button", { name: "Use in this chat" }).click()
+      await page.locator("[data-key-pill]").first().waitFor()
+      await page.keyboard.type("Again with @")
+      await page.locator('[data-secret-pick="OPENAI_API_KEY"]').waitFor()
+      await page.keyboard.type("opk")
+    },
+  },
   {
     name: "new",
-    text: "Use @vault",
-    then: async (page) => page.locator('[data-secret-pick="new"]').click(),
+    text: "Use ",
+    then: async (page) => {
+      await page.keyboard.type("@vault")
+      await page.locator('[data-secret-pick="new"]').click()
+    },
   },
   {
     name: "bad-name",
@@ -427,6 +442,12 @@ const openDashboardChat = async (page) => {
   await page.locator("[data-dashboard]").waitFor()
 }
 
+const openInvestigationChat = async (page) => {
+  await switchTo(page, "Why three checks fail on main")
+  await page.locator('[data-artifact-chip$=".investigation.json"]').first().click()
+  await page.locator("[data-investigation]").waitFor()
+}
+
 const artifactSources = [
   ARTIFACTS,
   "src/desktop/workspace/ui/chat-views/",
@@ -435,6 +456,7 @@ const artifactSources = [
 
 const liveDocumentSources = [
   "src/desktop/live-docs/",
+  "src/desktop/workspace/model/outline-writer.ts",
   `${ARTIFACTS}artifact-document.tsx`,
   `${ARTIFACTS}artifacts.css`,
 ]
@@ -632,6 +654,14 @@ async function servicesBig(page) {
   await page.waitForTimeout(400)
 }
 
+async function servicesFound(page) {
+  await advancedMode(page)
+  await chatWithCompanions(page)
+  await page.locator('[data-companion="/services"]').click()
+  await page.locator("[data-found]").first().waitFor()
+  await page.waitForTimeout(400)
+}
+
 async function servicesLog(page) {
   await servicesBig(page)
   await page.locator('[data-service="Shop"] .service-open').click()
@@ -647,14 +677,25 @@ const companionSources = [
 ]
 
 const companionScreens = [
-  appChats("companion-button", "few&beside=one", chatWithCompanions),
-  appChats("companions-several", "few&beside=several", companionsListed),
-  appChats("companion-big", "few&beside=one", companionBig),
+  ...[
+    appChats("companion-button", "few&beside=one", chatWithCompanions),
+    appChats("companions-several", "few&beside=several", companionsListed),
+    appChats("companion-big", "few&beside=one", companionBig),
+    {
+      ...appChats("companion-narrow", "few&beside=several", companionInAdvanced),
+      size: { width: 800, height: 760 },
+    },
+  ].map((screen) => ({ ...screen, sources: companionSources })),
   {
-    ...appChats("companion-narrow", "few&beside=several", companionInAdvanced),
-    size: { width: 800, height: 760 },
+    ...appChats("companion-button", "few&beside=one", async (page) => {
+      await chatWithCompanions(page)
+      await page.keyboard.press(keys.settings)
+      await page.locator(css.settings).waitFor()
+    }),
+    name: "settings-over-popup",
+    sources: ["src/desktop/settings/ui/over-open-dialog."],
   },
-].map((screen) => ({ ...screen, sources: companionSources }))
+]
 
 async function keysBig(page) {
   await advancedMode(page)
@@ -704,6 +745,42 @@ const keysScreens = [
   ],
 }))
 
+async function toolsAsked(page) {
+  await advancedMode(page)
+  await appChatsTab(page)
+  await page
+    .getByText("Plan the week before the biology exam", { exact: true })
+    .first()
+    .click()
+  await page.locator(".tools-ask-list").waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function toolsAdded(page) {
+  await toolsAsked(page)
+  await page.getByRole("button", { name: "Add 2", exact: true }).click()
+  await page.locator('[data-companion-view="services"]').waitFor()
+  await page.keyboard.press("Escape")
+  await page.getByText("Services and Database added", { exact: true }).waitFor()
+  await page.waitForTimeout(400)
+}
+
+const toolsScreens = [
+  appChats("tools-asked", "few&beside=tools", toolsAsked),
+  appChats("tools-added", "few&beside=tools", toolsAdded),
+  {
+    ...appChats("tools-asked-narrow", "few&beside=tools", toolsAsked),
+    size: { width: 700, height: 760 },
+  },
+].map((screen) => ({
+  ...screen,
+  sources: [
+    "src/desktop/tools/",
+    "src/desktop/workspace/ui/transcript/tools-ask.tsx",
+    "src/desktop/workspace/adapters/in-memory/sample-app-project.ts",
+  ],
+}))
+
 async function databaseBig(page) {
   await advancedMode(page)
   await chatWithCompanions(page)
@@ -730,7 +807,24 @@ async function databaseRow(page) {
   await page.waitForTimeout(400)
 }
 
+async function databaseSetBack(page) {
+  const big = await databaseBig(page)
+  await big.getByRole("button", { name: "Set back…" }).click()
+  await page.getByRole("dialog").getByText("is lost").waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function databaseMissing(page) {
+  const big = await databaseBig(page)
+  await big.getByRole("button", { name: /^Database:/ }).click()
+  await page.getByRole("menuitemradio", { name: "data/history.db" }).click()
+  await big.getByText("No copy of history.db").waitFor()
+  await page.waitForTimeout(400)
+}
+
 const databaseScreens = [
+  appChats("database-set-back", "few&beside=copies", databaseSetBack),
+  appChats("database-no-copy", "few&beside=copies", databaseMissing),
   appChats("database", "few&beside=database", databaseBig),
   appChats("database-row", "few&beside=database", databaseRow),
   {
@@ -795,6 +889,7 @@ const requestsScreens = [
 
 const servicesScreens = [
   appChats("services", "few&beside=services", servicesBig),
+  appChats("services-found", "few&beside=servers", servicesFound),
   appChats("services-log", "few&beside=services", servicesLog),
   {
     ...appChats("services-narrow", "few&beside=services", servicesLog),
@@ -814,6 +909,7 @@ const servicesScreens = [
     "src/desktop/workspace/ui/transcript/work-card.",
     "src/desktop/workspace/ui/transcript/run-app.",
     "src/desktop/workspace/ui/chat-views/chat-services.",
+    "src/desktop/workspace/ui/panes/use-services-beside.",
     "src/desktop/workspace/adapters/in-memory/sample-app-project.ts",
   ],
 }))
@@ -834,18 +930,12 @@ async function simulatorOn(page) {
   await page.waitForTimeout(600)
 }
 
-async function touchOff(page) {
+async function touchComingBack(page) {
   await simulatorOn(page)
   await page.getByRole("button", { name: "Home", exact: true }).click()
-  await page.getByRole("button", { name: "Repair", exact: true }).waitFor()
+  await page.getByText("Bringing touch back").waitFor()
   await page.mouse.move(900, 20)
   await page.waitForTimeout(400)
-}
-
-async function touchRepairing(page) {
-  await touchOff(page)
-  await page.getByRole("button", { name: "Repair", exact: true }).click()
-  await page.getByText("Repairing touch").waitFor()
 }
 
 async function duoAt(page, name) {
@@ -853,16 +943,9 @@ async function duoAt(page, name) {
   await page.locator("[data-picture=shown]").first().waitFor()
   await page.getByRole("button", { name, exact: true }).click()
   await page.mouse.move(900, 20)
-  await page.waitForFunction(
-    (part) => {
-      const canvas = document.querySelector(`.fold-face[data-part="${part}"] canvas`)
-      const pen = canvas?.width ? canvas.getContext("2d") : undefined
-      const middle = pen?.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
-      return middle !== undefined && Math.max(...middle.slice(0, 3)) > 0
-    },
-    name === "Closed" ? "outside" : "right",
-  )
-  await page.waitForTimeout(700)
+  const [bent, lit] = name === "Closed" ? ["shut", "outside"] : ["spread", "inside"]
+  await page.locator(`.phone-fold[data-bent=${bent}][data-lit=${lit}]`).waitFor()
+  await page.waitForTimeout(1200)
 }
 
 async function backInChat(page) {
@@ -933,9 +1016,12 @@ const simulatorScreens = [
     (page) => smallDuoAt(page, name),
     { width: 1280, height: 860 },
   ]),
-  ["touch-off", "?simulatorsOn=touch-off", touchOff, { width: 1280, height: 860 }],
-  ["touch-off-narrow", "?simulatorsOn=touch-off", touchOff, { width: 800, height: 760 }],
-  ["repairing", "?simulatorsOn=touch-off", touchRepairing, { width: 800, height: 760 }],
+  ...[1280, 800].map((width) => [
+    width === 800 ? "touch-coming-back-narrow" : "touch-coming-back",
+    "?simulatorsOn=touch-off",
+    touchComingBack,
+    { width, height: width === 800 ? 760 : 860 },
+  ]),
   [
     "getting-ready",
     "?simulatorsOn=no-helper",
@@ -1330,6 +1416,7 @@ export {
   openLibraryTab,
   openArtifactChat,
   openDashboardChat,
+  openInvestigationChat,
   artifactSources,
   liveDocumentSources,
   TOASTS,
@@ -1359,6 +1446,7 @@ export {
   companionScreens,
   servicesScreens,
   keysScreens,
+  toolsScreens,
   databaseScreens,
   requestsScreens,
   simulatorScreens,

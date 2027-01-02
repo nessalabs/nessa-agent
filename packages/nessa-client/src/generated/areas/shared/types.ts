@@ -200,6 +200,7 @@ export const ArtifactKind = {
   Document: "document",
   Page: "page",
   Dashboard: "dashboard",
+  Investigation: "investigation",
   Text: "text",
   Word: "word",
   Spreadsheet: "spreadsheet",
@@ -693,6 +694,33 @@ export const LiveFeedEnd = {
   Closing: "closing",
 } as const
 export type LiveFeedEnd = (typeof LiveFeedEnd)[keyof typeof LiveFeedEnd]
+/** A spot in the picture of the screen, from its top left corner. */
+export interface ScreenSpot {
+  /** Thousandths of its width. */
+  x: number
+  /** Thousandths of its height. */
+  y: number
+}
+/** What is drawn over the screen. */
+export const ScreenMarkKind = {
+  Circle: "circle",
+  Box: "box",
+  Underline: "underline",
+  Arrow: "arrow",
+  Bracket: "bracket",
+} as const
+export type ScreenMarkKind = (typeof ScreenMarkKind)[keyof typeof ScreenMarkKind]
+/** One mark over the app the ask was about. */
+export interface ScreenMark {
+  /** Which. */
+  kind: ScreenMarkKind
+  /** One corner, or where an arrow starts. */
+  from: ScreenSpot
+  /** The other corner, or where an arrow points. */
+  to: ScreenSpot
+  /** A word or two beside it. */
+  label?: string
+}
 export const nessaRelay = "relay.nessalabs.ai:443" as const
 export const maxConnectionFollows = 64 as const
 export const liveFeedWire = { feedsOfOne: 8, closeCode: 4000, took: "took" } as const

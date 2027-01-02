@@ -227,3 +227,24 @@ fn spec_appchats_005_a_carried_turn_names_its_plugin_and_counts_that_name() {
     assert_eq!(by_plugin.agent_source(), None);
     assert_eq!(by_plugin.payload_bytes(), "Sum upDonenotes".len());
 }
+
+#[test]
+fn a_turn_offer_is_one_line_within_its_bound() {
+    let longest = "a".repeat(TurnOffer::MAX_BYTES);
+    assert_eq!(TurnOffer::new(&longest).unwrap().text(), longest);
+    assert_eq!(
+        TurnOffer::new("point\non\tthe screen").unwrap().text(),
+        "point on the screen"
+    );
+    assert_eq!(
+        TurnOffer::new(" \n"),
+        Err(ExecutionError::EmptyValue("turn offer"))
+    );
+    assert_eq!(
+        TurnOffer::new(&format!("{longest}a")),
+        Err(ExecutionError::ValueTooLong {
+            field: "turn offer",
+            max_bytes: TurnOffer::MAX_BYTES,
+        })
+    );
+}

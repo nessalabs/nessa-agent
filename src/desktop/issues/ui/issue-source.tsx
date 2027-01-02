@@ -3,9 +3,11 @@ import { refusalCode, type GithubListRepositoriesResult } from "@nessa/client/in
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { ItemRow, Choice } from "../../settings/ui/settings-controls"
+import { ChoiceMenu } from "../../ui/choice-menu"
 import { refusalText } from "../model/board"
 import { failureOf } from "../application/usecases/follow-project"
 import { selectProjectSource, type IssuesState } from "../adapters/store/issues-store"
+import { PlaceGlyph } from "./issue-glyphs"
 import { useFollowProject, useIssues } from "./issues-context"
 
 type GithubRepository = GithubListRepositoriesResult["items"][number]
@@ -107,25 +109,36 @@ export function NewProjectIssueSource({
   onChange: (repository: string | undefined) => void
 }) {
   const repositories = useRepositories(gatewayId)
-  const options = sourceOptions(repositories, repository)
-  const detail = sourceDetail(repositories, repository)
+  const unread = repositories.state === "failed"
+  const sources = sourceOptions(repositories, repository)
+  if (sources.length === 1 && !unread) return null
+  const options = [
+    ...sources.map(({ id, label }) => ({
+      id,
+      label: id === nessaChoice ? "Tasks in Nessa" : (repositoryOf(id) ?? label),
+    })),
+    ...(unread
+      ? [{ id: "unread", label: "Couldn’t read GitHub repositories", disabled: true }]
+      : []),
+  ]
   return (
-    <div className="new-project-issues">
-      <select
-        aria-label="Tasks from"
-        data-new-channel-issues=""
-        value={repository ? github(repository) : nessaChoice}
-        disabled={disabled}
-        onChange={(event) => onChange(repositoryOf(event.target.value))}
-      >
-        {options.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      {detail ? <p className="new-project-hint">{detail}</p> : null}
-    </div>
+    <ChoiceMenu
+      tone="quiet"
+      label="Tasks from"
+      className="new-project-option"
+      value={repository ? github(repository) : nessaChoice}
+      options={options.map((option) => ({
+        ...option,
+        face: (
+          <span className="new-project-face" title={option.label}>
+            <PlaceGlyph name="issues" />
+            <span>{option.label}</span>
+          </span>
+        ),
+      }))}
+      disabled={disabled}
+      onChange={(next) => onChange(repositoryOf(next))}
+    />
   )
 }
 

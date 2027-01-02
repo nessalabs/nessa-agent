@@ -10,7 +10,7 @@ import type { BookmarkItem, BookmarkStep } from "../model/bookmarks"
 
 export interface BookmarksClient {
   readonly window: Pick<ClientGroups["window"], "changeBookmark"> &
-    ClientFollows["window"]
+    Pick<ClientFollows["window"], "followBookmarks">
 }
 
 const longestWaitMs = 60_000

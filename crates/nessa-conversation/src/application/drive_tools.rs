@@ -4,7 +4,7 @@ use super::directory_grants::{
 use super::share_grants::ShareGrants;
 use super::tool_policy::{ToolDecision, ToolInitiator, ToolPolicyEvaluator};
 use super::ConversationFuture;
-use crate::domain::{DirectorySubject, DirectorySubjectKind};
+use crate::domain::{CallKind, DirectorySubject, DirectorySubjectKind};
 use crate::domain::{ToolCall, ToolPolicy, ToolSource};
 use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, Initiation, Initiator};
 use nessa_agent_domain::agent_execution::permissions::RefusalOutcome;
@@ -410,8 +410,7 @@ fn is_directory_tool(name: &str) -> bool {
 }
 
 pub(super) fn command_argv(tool: &str, arguments: &serde_json::Value) -> Option<Vec<String>> {
-    const COMMANDS: [&str; 5] = ["Bash", "shell", "exec_command", "local_shell", "run"];
-    if !COMMANDS.contains(&tool) {
+    if CallKind::of_tool(tool) != CallKind::Command {
         return None;
     }
     match &arguments["command"] {

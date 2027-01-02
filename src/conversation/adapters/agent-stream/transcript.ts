@@ -9,6 +9,7 @@ import {
   answerRuns,
   contentText,
   isPlanCall,
+  isRunningTurn,
   isViewCall,
   joinedByTurn,
   type Turn,
@@ -136,7 +137,7 @@ export function agentTranscript(
   for (const turn of turns) {
     if (turn.from === "user") {
       if (turn.steeringTarget && answers.has(turn.steeringTarget)) continue
-      if (turn.receipt !== "queued")
+      if (turn.receipt !== "queued" && turn.receipt !== "waiting")
         events.push({
           id: turn.id,
           sessionId,
@@ -197,8 +198,7 @@ export function agentTranscript(
       sourceTurnId: turn.id,
       executionId: turn.turnId ?? null,
       executionStatus: turn.status ?? null,
-      activityRunning:
-        turn.status === undefined || ["queued", "running"].includes(turn.status),
+      activityRunning: isRunningTurn(turn),
     }
     const flush = (writing = false) => {
       const { text: words, notes } =

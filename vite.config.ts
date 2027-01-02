@@ -142,6 +142,7 @@ export default defineConfig({
     watch: {
       ignored: [
         "**/src-tauri/**",
+        `${resolve(dirname(fileURLToPath(import.meta.url)), "target")}/**`,
         "**/.vendor/nessa_ui/apps/**",
         "**/.vendor/nessa_ui/validation/**",
         `${resolve(dirname(fileURLToPath(import.meta.url)), ".claude/worktrees")}/**`,
@@ -182,10 +183,12 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (
-            /\/lucide-react\/dist\/esm\/icons\/(?:chevron-left|plus|loader-circle|folder|paperclip|trash-2)\.js$/.test(
+            /\/lucide-react\/dist\/esm\/icons\/(?:chevron-left|plus|loader-circle|folder|git-merge|paperclip|trash-2)\.js$/.test(
               id,
             ) ||
+            id.endsWith("/src/conversation/model/pull-checks.ts") ||
             id.endsWith("/components/empty-state.tsx") ||
+            id.endsWith("/components/kbd.tsx") ||
             id.endsWith("/components/loading-text.tsx")
           )
             return "shared-ui"

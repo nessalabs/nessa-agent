@@ -25,12 +25,16 @@ const words: Record<WorkObstacle, (into: string) => string> = {
   unconfirmed: () => "Nessa couldn’t confirm this just now",
 }
 
+export const combiningWords = (into: string): string => words.conflict(into)
+
+export const unsolvedWords = "Both versions are still in these files"
+
 export const refusalWords = (refusal: WorkRefusal, into: string): string =>
   words[refusal.why](into)
 
 const shownFiles = 3
 
-export function filesInTheWay({ files, more }: WorkRefusal) {
+export function filesInTheWay({ files, more }: Pick<WorkRefusal, "files" | "more">) {
   const shown = files.slice(0, shownFiles)
   const left = files.length - shown.length
   return {

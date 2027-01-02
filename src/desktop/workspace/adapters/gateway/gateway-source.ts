@@ -57,6 +57,7 @@ import {
 } from "../../../../onboarding/model/onboarding"
 import { modelCatalog } from "../listed-catalog"
 import { aboutOf } from "../../model/chat-base"
+import { askForModel, ModelNotChangedError } from "../../../../chat-core"
 import { usableSelection } from "../../model/model-choice"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import {
@@ -1939,37 +1940,20 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           ),
         )
       }),
-    setModel: (sessionId, { agent, modelId }, { requestId, method }, _initiator) =>
+    setModel: (sessionId, selection, attempt, _initiator) =>
       within(async (live) => {
         try {
-          return await dispatch(live, async (connected) => {
+          return await dispatch(live, (connected) => {
             held(sessionId)
-            if (method === "setModel")
-              return connected.chat.setModel(
-                { sessionId: sessionId, agent, model: modelId },
-                { requestId },
-              )
-            const switched = await connected.chat.setAgent(
-              { sessionId: sessionId, agent, model: modelId },
-              { requestId },
-            )
-            if (switched.requestId !== requestId)
-              throw new WorkspaceModelError("unavailable", true)
-            if (!switched.applied)
-              throw new WorkspaceModelError("not-supported", false, {
-                message: "model_change_not_applied",
-                code: "model_change_not_applied",
-              })
-            if (!switched.approvalMode) throw new WorkspaceModelError("unavailable", true)
-            return {
-              requestId,
-              model: modelId,
-              approvalMode: switched.approvalMode,
-              effect: "nextTurn" as const,
-            }
+            return askForModel(connected.chat, sessionId, { selection, attempt })
           })
         } catch (error) {
-          if (error instanceof WorkspaceModelError) throw error
+          if (error instanceof ModelNotChangedError)
+            throw new WorkspaceModelError(
+              error.uncertain ? "unavailable" : "not-supported",
+              error.uncertain,
+              error.code && { message: error.code, code: error.code },
+            )
           const refused = refusalOf(error)
           throw new WorkspaceModelError(
             refused instanceof WorkspaceSourceError ? refused.reason : "unavailable",
@@ -2416,6 +2400,8 @@ function connectFailure(error: unknown): WorkspaceSourceError {
       })
     }
   }
+  if (error instanceof RetryableConnectError && error.cause instanceof HostRefusalError)
+    return new WorkspaceSourceError("still-starting")
   if (
     error instanceof RetryableConnectError ||
     (error instanceof NessaConnectionClosedError && error.code === 1006)

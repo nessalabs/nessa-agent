@@ -3,6 +3,7 @@ import type { DatabasesSource } from "../../../databases/application/ports"
 import { DatabaseView } from "../../../databases/ui/database-view"
 import { useDatabasePage } from "../../../databases/ui/use-database-page"
 import { IconButton } from "../../../ui/icon-button"
+import { turnOf } from "../../../ui/use-chat-look"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession } from "../../adapters/store/selectors"
 import type { CompanionRef } from "../../model/companion"
@@ -20,10 +21,8 @@ export function ChatDatabase({
   here: DatabasesSource
 }) {
   const chat = useWorkspaceSelector((state) => selectSession(state, sessionId)?.title)
-  const isWorking = useWorkspaceSelector(
-    (state) => selectSession(state, sessionId)?.status === "running",
-  )
-  const { page, did } = useDatabasePage({ source: here, sessionId, isWorking })
+  const turn = useWorkspaceSelector((state) => turnOf(selectSession(state, sessionId)))
+  const { page, did } = useDatabasePage({ source: here, sessionId, turn })
   return (
     <FocusView
       container={frame.container}
@@ -50,7 +49,7 @@ export function ChatDatabase({
         </div>
       }
     >
-      <DatabaseView page={page} did={did} />
+      <DatabaseView page={page} did={did} isWorking={turn === "working"} />
     </FocusView>
   )
 }

@@ -1,11 +1,15 @@
+use super::aws;
 use super::leader::{Leader, LIVE_DOCS};
 use crate::conversation::application::ConversationAccessPolicyEvaluator;
 use nessa_artifacts::application::ArtifactStore;
+use nessa_artifacts_s3::S3DocCheckpoints;
 use nessa_chat_artifacts::MAX_DOCUMENT_BYTES;
 use nessa_docs::{
-    application::{keep_tended, CellWorker, DocPorts, LiveDocs},
+    application::{keep_cell_leases, keep_tended, CellWorker, DocCheckpoints, DocPorts, LiveDocs},
     domain::WorkerId,
-    infrastructure::{follow_removals, ArtifactVersions, OsDraws, SqlDocLog, YrsMerge},
+    infrastructure::{
+        follow_removals_with_reconcile, ArtifactVersions, OsDraws, SqlDocLog, YrsMerge,
+    },
 };
 use nessa_gateway_cloud::live_docs::ArtifactAccess;
 use nessa_gateway_host::env::CellWorkerSettings;
@@ -23,11 +27,13 @@ pub(super) fn open(
 ) -> Option<Arc<LiveDocs>> {
     let log = leader.sql(&LIVE_DOCS)?;
     let clock = Arc::new(SystemWallClock);
-    let mut sql_log = SqlDocLog::new(log.store, Arc::new(OsDraws));
-    if let Some(settings) = cell_worker {
-        match WorkerId::new(settings.worker_id.clone()) {
+    let (sql_log, worker) = match cell_worker {
+        Some(settings) => match WorkerId::new(settings.worker_id.clone()) {
             Ok(id) => {
-                let guarded_log = Arc::new(sql_log.with_lease_guard(id.clone(), clock.clone()));
+                let guarded_log = Arc::new(
+                    SqlDocLog::new(log.store, Arc::new(OsDraws))
+                        .with_lease_guard(id.clone(), clock.clone()),
+                );
                 match CellWorker::new(
                     id,
                     settings.shard_index,
@@ -37,46 +43,13 @@ pub(super) fn open(
                     clock.clone(),
                 ) {
                     Ok(worker) => {
-                        let worker = Arc::new(worker);
                         tracing::info!(
                             worker_id = %settings.worker_id,
                             shard = settings.shard_index,
                             shards = settings.shard_count,
                             "live_docs cell worker shard active"
                         );
-                        let renewing = worker.clone();
-                        leader.scheduler().spawn(
-                            "live_docs_cell_leases",
-                            Box::pin(async move {
-                                loop {
-                                    nessa_timer::clock::sleep(CELL_LEASE_RENEW_EVERY).await;
-                                    let (renewed, evicted) = renewing.renew_all().await;
-                                    if !evicted.is_empty() {
-                                        tracing::warn!(
-                                            renewed,
-                                            evicted = evicted.len(),
-                                            "live_docs cell worker lost room leases during renewal"
-                                        );
-                                    }
-                                }
-                            }),
-                        );
-                        let docs = Arc::new(
-                            LiveDocs::new(DocPorts {
-                                merge: Arc::new(YrsMerge),
-                                log: guarded_log,
-                                versions: Arc::new(ArtifactVersions::new(store.clone())),
-                                access: Arc::new(ArtifactAccess::new(store.clone(), policy)),
-                                clock,
-                                document_bytes: MAX_DOCUMENT_BYTES,
-                            })
-                            .with_cell_worker(worker),
-                        );
-                        let tended = Box::pin(keep_tended(docs.clone()));
-                        leader.scheduler().spawn("live_docs", tended);
-                        let removals = Box::pin(follow_removals(docs.clone(), store.removals()));
-                        leader.scheduler().spawn("live_docs_removals", removals);
-                        return Some(docs);
+                        (guarded_log, Some(Arc::new(worker)))
                     }
                     Err(error) => {
                         tracing::warn!(
@@ -86,8 +59,11 @@ pub(super) fn open(
                             ?error,
                             "ignoring invalid live_docs cell worker settings"
                         );
-                        let log = leader.sql(&LIVE_DOCS)?;
-                        sql_log = SqlDocLog::new(log.store, Arc::new(OsDraws));
+                        let fallback = leader.sql(&LIVE_DOCS)?;
+                        (
+                            Arc::new(SqlDocLog::new(fallback.store, Arc::new(OsDraws))),
+                            None,
+                        )
                     }
                 }
             }
@@ -99,21 +75,55 @@ pub(super) fn open(
                     ?error,
                     "ignoring invalid live_docs cell worker settings"
                 );
+                (Arc::new(SqlDocLog::new(log.store, Arc::new(OsDraws))), None)
             }
+        },
+        None => (Arc::new(SqlDocLog::new(log.store, Arc::new(OsDraws))), None),
+    };
+    let checkpoints = match S3DocCheckpoints::from_env_vars(
+        |name| std::env::var(name).ok(),
+        || aws::credentials().map_err(|none| format!("{}: {}", none.what, none.why)),
+    ) {
+        Ok(store) => store.map(|store| Arc::new(store) as Arc<dyn DocCheckpoints>),
+        Err(reason) => {
+            tracing::warn!(%reason, "ignoring live_docs s3 checkpoints");
+            None
         }
-    }
-    let docs = Arc::new(LiveDocs::new(DocPorts {
+    };
+    let mut docs = LiveDocs::new(DocPorts {
         merge: Arc::new(YrsMerge),
-        log: Arc::new(sql_log),
+        log: sql_log,
         versions: Arc::new(ArtifactVersions::new(store.clone())),
         access: Arc::new(ArtifactAccess::new(store.clone(), policy)),
         clock,
         document_bytes: MAX_DOCUMENT_BYTES,
-    }));
-    let tended = Box::pin(keep_tended(docs.clone()));
-    leader.scheduler().spawn("live_docs", tended);
-    let removals = Box::pin(follow_removals(docs.clone(), store.removals()));
-    leader.scheduler().spawn("live_docs_removals", removals);
+    });
+    if let Some(worker) = worker.clone() {
+        docs = docs.with_cell_worker(worker);
+    }
+    if let Some(checkpoints) = checkpoints {
+        docs = docs.with_checkpoints(checkpoints);
+    }
+    let docs = Arc::new(docs);
+    if let Some(worker) = worker {
+        let leases = Box::pin(keep_cell_leases(
+            docs.clone(),
+            worker,
+            CELL_LEASE_RENEW_EVERY,
+        ));
+        leader.scheduler().spawn("live_docs_cell_leases", leases);
+    }
+    leader
+        .scheduler()
+        .spawn("live_docs", Box::pin(keep_tended(docs.clone())));
+    leader.scheduler().spawn(
+        "live_docs_removals",
+        Box::pin(follow_removals_with_reconcile(
+            docs.clone(),
+            store.removals(),
+            store.reconciliations(),
+        )),
+    );
     Some(docs)
 }
 

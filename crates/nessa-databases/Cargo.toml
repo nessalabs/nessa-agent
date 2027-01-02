@@ -16,13 +16,14 @@ nessa-databases-talk = { path = "../nessa-databases-talk" }
 nessa-folder-reader = { path = "../nessa-folder-reader" }
 nessa-timer = { path = "../nessa-timer" }
 futures-util = { version = "0.3", default-features = false }
-rusqlite = { version = "0.44", default-features = false, features = ["bundled", "hooks", "limits"] }
-tokio = { version = "1", features = ["net", "rt", "time"] }
+rusqlite = { version = "0.44", default-features = false, features = ["backup", "bundled", "hooks", "limits"] }
+tokio = { version = "1", features = ["net", "process", "rt", "time"] }
 tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
 
 [dev-dependencies]
 serde_json = "1"
 tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread"] }
 
 [lints]
 workspace = true

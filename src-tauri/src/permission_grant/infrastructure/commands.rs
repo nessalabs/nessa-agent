@@ -1,7 +1,7 @@
 use tauri::{State, WebviewWindow};
 
 use crate::composition::ShellDeps;
-use crate::permission_grant::application::{DragFailure, GrantStatus};
+use crate::permission_grant::application::{DragFailure, GrantStatus, Opened};
 use crate::permission_grant::infrastructure::wire::{
     WireDragPicture, WirePermission, WireShownView,
 };
@@ -28,7 +28,7 @@ pub(crate) async fn permission_grant_open(
     window: WebviewWindow,
     permission: WirePermission,
     deps: State<'_, ShellDeps>,
-) -> Result<GrantStatus, String> {
+) -> Result<Opened, String> {
     require_window_label(&window, DESKTOP_ONLY)?;
     let session = deps.permission_grants.session.clone();
     tauri::async_runtime::spawn_blocking(move || session.open(permission.into()))
@@ -39,10 +39,15 @@ pub(crate) async fn permission_grant_open(
 #[tauri::command]
 pub(crate) fn permission_grant_close(
     window: WebviewWindow,
+    attempt: Option<u64>,
     deps: State<'_, ShellDeps>,
 ) -> Result<(), String> {
     require_window_label(&window, PERMISSION_GUIDE_AND_DESKTOP)?;
-    deps.permission_grants.session.close();
+    let session = &deps.permission_grants.session;
+    match attempt {
+        Some(attempt) => session.close_attempt(attempt),
+        None => session.close(),
+    }
     Ok(())
 }
 

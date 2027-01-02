@@ -332,6 +332,7 @@ mod directory {
                 "mcp__fs__write_file",
                 r#"{"server":"nessa-agents","tool":"directory_read","path":"/etc/x"}"#,
             ),
+            ("execute", r#"{"command":"ls"}"#),
         ] {
             assert!(
                 refused(&access, &grant(1), name, args),
@@ -339,7 +340,7 @@ mod directory {
             );
         }
         let records = memory.records.lock().unwrap();
-        assert_eq!(records.len(), 17);
+        assert_eq!(records.len(), 18);
         assert!(records.iter().all(|record| !record.allowed));
         assert_eq!(records[10].operation, "exec");
         assert!(records[10]
@@ -350,6 +351,7 @@ mod directory {
         assert_eq!(records[13].operation, "exec");
         assert_eq!(records[14].operation, "tool");
         assert!(records[14].target.contains("rm victim"));
+        assert_eq!(records[17].operation, "exec");
     }
 
     #[test]

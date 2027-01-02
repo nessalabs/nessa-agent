@@ -40,6 +40,10 @@ and its ordering tables are in
   Required scenarios: revoked-with-sessions, revoked-before-registering
 - **MCPPORT-009**: Outside tests, no crate but the SDK's front names the MCP client as a dependency or in its source.
   Required scenarios: only-composition
+- **MCPPORT-011** [test]: A call whose work crashes inside Nessa is answered with an error that says so, whether a tool of Nessa's own ran it or it was passed on to a server. Its ID is free again, and the other calls go on.
+  Required scenarios: a-call-that-crashes-is-answered-with-an-error-and-its-id-is-free-again, a-forwarded-call-that-crashes-is-answered-with-an-error-and-its-id-is-free-again
+- **MCPPORT-012** [test]: Nessa's shell server waits a minute for its caller to read an answer before it takes the caller for gone. The host's stop is heard during that wait, ends the command that runs, and is recorded as the host's.
+  Required scenarios: a-large-answer-that-is-read-late-leaves-the-tool-running, a-host-that-stops-the-tool-is-heard-while-an-answer-is-not-read
 
 ## Plan
 

@@ -197,10 +197,13 @@ jobs:
         with:
           components: clippy, rustfmt
       # Every job in this workflow compiled the same 600-crate dependency graph
-      # from nothing on every push, which was most of a thirty-minute run. The
+      # from nothing on every push, which was most of a thirty-minute run. A
       # cache is only written from `main`, so a pull request reads the tip's
-      # artifacts and never evicts them: one entry per job, not one per branch,
-      # which is what keeps the repository under its ten-gigabyte ceiling.
+      # artifacts and never evicts them. GitHub keeps ten gigabytes for the
+      # repository and deletes what was read longest ago. With a cache for every
+      # job they came to about 17 (2027-01-01), so they were deleted within
+      # hours. Jobs that compile the same dependencies now read one cache;
+      # scripts/ci-cache.test.mjs lists the ones that save.
       #
       # Nothing about what gets checked changes. Cargo decides what to rebuild
       # from its own fingerprints; this only supplies artifacts it would
@@ -208,8 +211,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold' }}
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          cache-on-failure: true
+          shared-key: eval-programs
+          save-if: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
@@ -286,9 +289,9 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-simulators -p nessa-simulators-apple --all-targets -- -D warnings
         if: ${{ !cancelled() }}
-      - run: cargo test -p nessa-messages -p nessa-messages-apple -p nessa-messages-helper
+      - run: cargo test -p nessa-messages -p nessa-messages-apple -p nessa-messages-store -p nessa-messages-helper
         if: ${{ !cancelled() }}
-      - run: cargo clippy -p nessa-messages -p nessa-messages-apple -p nessa-messages-helper --all-targets -- -D warnings
+      - run: cargo clippy -p nessa-messages -p nessa-messages-apple -p nessa-messages-store -p nessa-messages-helper --all-targets -- -D warnings
         if: ${{ !cancelled() }}
       - run: cargo test -p nessa-aws-setup
         if: ${{ !cancelled() }}
@@ -380,12 +383,7 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     # The frontend checks finished in at most 5.8 minutes in that sample.
-    # The eval core tests need the gateway binary and the fake key service
-    # built first, or they skip. The cache keeps those workspace crates, so
-    # a later run with the same lockfile does not compile them again. The
-    # first run of this key compiles `nessa-server` from scratch, in front
-    # of the checks that were already here. Sixty lets that compile finish
-    # and still ends a hang.
+    # Sixty ends a hang.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -452,83 +450,68 @@ jobs:
       - name: Test cloud startup fixtures
         if: ${{ !cancelled() }}
         run: pnpm scripts:cloud:test
-      # The pair prepare tests look for `target/debug/nessa`,
-      # `target/debug/nessa-fake-kms` and `openssl` before they assert
-      # anything. They skip when one is absent (#2031). This job is where
-      # those tests run, so the two bins are built here, before the tests,
-      # and openssl is the runner's. The full eval-world action also installs
-      # a browser and the web window, which these tests do not start.
-      # `save-if` is main only: a pull request reads the cache and does not
-      # write it. The bins are the default `nessa` and the `fake` feature of
-      # the key service; the terminals feature pulls in Ghostty, which these
-      # tests never execute.
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        if: ${{ !cancelled() }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold') }}
+  # The gateway, the eval binary, the web window and the fixtures, compiled once.
+  # Every eval job below used to compile them again: about half of each job's
+  # hour, seven times a run (run 53141555948).
+  eval-programs:
+    name: Build the evaluation programs
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    # Compiling cold took 27 to 41 minutes in the jobs that did it themselves
+    # (run 53141555948).
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/eval-programs
         with:
-          shared-key: eval-core
-          # Without this the action keeps dependencies only, and every run
-          # compiles the two bins again.
-          cache-workspace-crates: "true"
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          cache-on-failure: true
-      - name: Build the gateway and the fake key service
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          # The hosted image already has openssl. The install is the miss.
-          # A silent mirror must fail this step, not hold it until the job
-          # cancels the tests that follow.
-          if ! command -v openssl >/dev/null; then
-            sudo DEBIAN_FRONTEND=noninteractive timeout --kill-after=30s 2m apt-get update
-            sudo DEBIAN_FRONTEND=noninteractive timeout --kill-after=30s 2m apt-get install -y openssl
-          fi
-          cargo build -p nessa-server --bin nessa
-          cargo build -p nessa-kms-aws --features fake --bin nessa-fake-kms
-          test -x target/debug/nessa
-          test -x target/debug/nessa-fake-kms
-      - name: Test the evaluation suite's core
-        if: ${{ !cancelled() }}
-        run: pnpm eval:test
+          rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
   # A live gateway and a real window, started once: the shortest answer to
   # whether the product runs at all. It is a job of its own because the merge
   # queue runs it and skips the long evaluation tier in `evals`.
   live-world:
     name: Live gateway and window
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    needs: [changes, eval-programs]
+    if: ${{ !cancelled() && needs.eval-programs.result == 'success' && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
-    # The setup took about eleven minutes with the eval binary, which this job
-    # does not build, and the test under three. A cold gateway build and a slow
-    # browser mirror (45 minutes) still end before 75.
+    # The setup takes a few minutes and the tests under three. A slow browser
+    # mirror (45 minutes) still ends before 75.
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/eval-world
         with:
           rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
-          save-cache: "false"
+          built: eval-programs
           browsers: chromium
-      - name: Test the eval core against a live gateway and window
+      # The pair prepare tests skip when `target/debug/nessa`,
+      # `target/debug/nessa-fake-kms` or `openssl` is absent (#2031), so they run
+      # here, where the first two were just unpacked. The suite includes
+      # live.test.ts, which this variable stops from skipping its window.
+      - name: Test the evaluation suite's core and a live gateway and window
+        if: ${{ !cancelled() }}
         env:
           NESSA_EVAL_LIVE: required
-        run: node --test verification/eval/src/live.test.ts
-  # The evaluation suite's pr tier, in four parts that each get a runner. In
+        run: |
+          test -x target/debug/nessa
+          test -x target/debug/nessa-fake-kms
+          command -v openssl
+          pnpm eval:test
+  # The evaluation suite's pr tier, in eight parts that each get a runner. In
   # one job it ran out of its time budget: 95 of the 113 failures of run
   # 50966122957 were checks it had no time left for.
   evals:
-    name: Evaluation suite (${{ matrix.shard }} of 4)
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
+    name: Evaluation suite (${{ matrix.shard }} of 8)
+    needs: [changes, eval-programs]
+    if: ${{ !cancelled() && needs.eval-programs.result == 'success' && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ubuntu-latest
-    # 45 minutes for a slow browser mirror, a cold gateway build, and the 67
-    # that bound the checks.
-    timeout-minutes: 140
+    # 45 minutes for a slow browser mirror, the setup, and the 72 that bound the
+    # checks.
+    timeout-minutes: 145
     services:
       postgres:
         image: postgres:16
@@ -545,14 +528,12 @@ jobs:
       STRESS_EVIDENCE: ${{ github.workspace }}-stress-evidence
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - id: gateway-build
+      - id: eval-world
         uses: ./.github/actions/eval-world
         with:
           rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
           eval-binary: true
-          save-cache: "false"
-      - id: fixture-builds
-        uses: ./.github/actions/eval-fixtures
+          built: eval-programs
       # The eval pr tier runs the areas a pull request reaches (each area's
       # reach.json) and reports the rest as not reached; a push runs them all.
       # Each shard has the areas' whole budgets, so the suite no longer runs out
@@ -563,7 +544,7 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: ./.github/actions/fetch-base
       - name: Run the eval pr tier
-        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.eval-world.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -571,11 +552,11 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             changed=(--changed-from "origin/${GITHUB_BASE_REF:-main}")
           fi
-          node verification/eval/src/run.ts --tier pr "${changed[@]}" --shard "${{ matrix.shard }}/4" --out "$STRESS_EVIDENCE/eval-pr"
+          node verification/eval/src/run.ts --tier pr "${changed[@]}" --shard "${{ matrix.shard }}/8" --out "$STRESS_EVIDENCE/eval-pr"
         env:
           EVENT: ${{ github.event_name }}
           NESSA_EVAL_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
-        timeout-minutes: 67
+        timeout-minutes: 72
       - name: Keep the evidence of a failed run
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -586,15 +567,15 @@ jobs:
           retention-days: 7
   # The checks that used to run after the stress check in its job: the
   # scripted gateway checks, the browser checks, the focused WebKit stress
-  # steps and the conversation chaos check. Same gateway build, same browsers.
+  # steps and the conversation chaos check. Same programs, same browsers.
   conversation-checks:
     name: Conversation scripted, WebKit and chaos checks
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
+    needs: [changes, eval-programs]
+    if: ${{ !cancelled() && needs.eval-programs.result == 'success' && needs.changes.outputs.code != 'false' && needs.changes.outputs.full != 'false' }}
     runs-on: ubuntu-latest
     # The browser install may use 45 minutes (run 42079903038 was still
     # fetching at 30); everything after it took at most 16 minutes in the
-    # combined job, plus a cold gateway build.
+    # combined job.
     timeout-minutes: 100
     services:
       postgres:
@@ -612,13 +593,12 @@ jobs:
       STRESS_EVIDENCE: ${{ github.workspace }}-stress-evidence
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - id: gateway-build
+      - id: eval-world
         uses: ./.github/actions/eval-world
         with:
           rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
           eval-binary: true
-      - id: fixture-builds
-        uses: ./.github/actions/eval-fixtures
+          built: eval-programs
       # The enterprise authority store suite runs on memory, SQLite and the
       # job's Postgres service.
       - name: Enterprise authority on the memory, SQLite and Postgres stores
@@ -631,24 +611,24 @@ jobs:
       # AGENT-003 (a), (c): how each agent is started and what it is told,
       # against the recordings in verification/agents/golden.
       - name: Compare agent launches with the golden recordings
-        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.eval-world.outcome == 'success' }}
         run: pnpm agents:golden
       # AGENT-007: with every descriptor string renamed, the golden captures,
       # mapped back, still match.
       - name: Compare the renamed build with the golden recordings
-        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.eval-world.outcome == 'success' }}
         run: pnpm agents:renamed
       - name: Verify GitHub live-event opt-in
-        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.eval-world.outcome == 'success' }}
         run: node verification/eval/src/run.ts --only GHACCT-001 --out "$STRESS_EVIDENCE/github-live-events"
       - name: Verify the chat details card and Outputs
-        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.eval-world.outcome == 'success' }}
         run: node verification/eval/src/run.ts --only CHATDET-001 --out "$STRESS_EVIDENCE/chat-details"
       # Seeded random actions on the same gateway build (turns-under-restarts):
       # a few short seeds here, many long ones nightly. A failure prints its seed
       # and a shrunk action list.
       - name: Run the conversation chaos check
-        if: ${{ !cancelled() && steps.gateway-build.outcome == 'success' && steps.fixture-builds.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.eval-world.outcome == 'success' }}
         shell: bash
         run: |
           set -o pipefail
@@ -733,11 +713,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold' }}
         with:
-          # Restore the existing Windows matrix cache. It remains the sole
-          # writer, including on main, so two jobs never race the same key.
-          shared-key: local-auth
+          # `windows-compile` runs on every change and is the one writer.
+          shared-key: windows-compile
           save-if: false
-          cache-on-failure: true
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
@@ -951,7 +929,10 @@ jobs:
         with:
           # Rust's host triple does not distinguish Ubuntu's glibc baseline.
           key: ${{ runner.os == 'Linux' && matrix.os || '' }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Linux has a cache of its own here. The others read the one that
+          # `macos-rust-tests` or `windows-compile` saves.
+          shared-key: ${{ runner.os == 'macOS' && 'macos-rust-tests' || runner.os == 'Windows' && 'windows-compile' || '' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && runner.os == 'Linux' }}
           cache-on-failure: true
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -1053,7 +1034,7 @@ jobs:
       # the built test binaries two at a time and runs doctests with the same
       # packages. Windows remaining also runs the four seeded catalogue cases;
       # windows-server-tests runs the complementary server library cases.
-      # Linux/macOS use all. It does not raise libtest's thread count:
+      # It does not raise libtest's thread count:
       # the ACP
       # process-contract semaphore is process-local, and a process-per-test
       # runner would make that semaphore admit every contract test at once.
@@ -1086,21 +1067,21 @@ jobs:
       # Every leg builds and doctests the full list, so features unify as they
       # do on `main`. Ubuntu then runs only the test binaries of the crates the
       # change can reach (`--run-packages` / nextest `-E`; empty runs all).
-      # Linux and macOS (`partition: all`) run under `cargo-nextest` (`[profile.ci]`,
-      # which inherits `acp-contracts` `max-threads = 2` from `.config/nextest.toml`)
-      # plus `cargo test --doc`. Windows (`partition: remaining`) keeps
+      # Linux runs under `cargo-nextest` (`[profile.ci]`, which inherits
+      # `acp-contracts` `max-threads = 2` from `.config/nextest.toml`) plus
+      # `cargo test --doc`; macOS does the same in `macos-rust-tests`. Windows (`partition: remaining`) keeps
       # `cargo-test-parallel.mjs` to stay paired with `windows-server-tests`.
       - name: Install cargo-nextest
-        if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && (runner.os == 'Linux' || needs.changes.outputs.platform_tests != 'false') && matrix.partition == 'all' }}
+        if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && runner.os == 'Linux' }}
         uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
         timeout-minutes: 3
         with:
           tool: cargo-nextest
       - name: Run Rust tests with cargo-nextest
         shell: bash
-        if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && (runner.os == 'Linux' || needs.changes.outputs.platform_tests != 'false') && matrix.partition == 'all' }}
+        if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && runner.os == 'Linux' }}
         env:
-          RUN_PACKAGES: ${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}
+          RUN_PACKAGES: ${{ needs.changes.outputs.rust_packages }}
         run: |
           filter_args=()
           if [[ -n "$RUN_PACKAGES" ]]; then
@@ -1120,15 +1101,11 @@ jobs:
           fi
           node scripts/rust-packages.mjs tested cargo nextest run --profile ci ${filter_args[@]+"${filter_args[@]}"} CRATES
           node scripts/rust-packages.mjs tested cargo test --doc CRATES
-        # macOS builds these in 30 minutes and had run 14,000 of 15,600 tests
-        # 30 minutes later, when 60 ended it (run 52588043690, 2026-12-29).
         timeout-minutes: 80
       - shell: bash
-        if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && (runner.os == 'Linux' || needs.changes.outputs.platform_tests != 'false') && matrix.partition != 'all' }}
-        run: node scripts/rust-packages.mjs tested node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} --run-packages "${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}" -- CRATES
-        # macOS ran this in 41.6 minutes on main (run 41708958692, 2026-11-03)
-        # and hit 45 twice on one PR the same night; 60 still ends a deadlock
-        # long before the job does (#366).
+        if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && runner.os == 'Windows' && needs.changes.outputs.platform_tests != 'false' }}
+        run: node scripts/rust-packages.mjs tested node scripts/cargo-test-parallel.mjs --concurrency 2 --partition ${{ matrix.partition }} -- CRATES
+        # 60 ends a deadlock long before the job does (#366).
         timeout-minutes: 60
       - name: Install what the provider conformance kit reads
         if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && runner.os == 'Linux' }}
@@ -1237,7 +1214,7 @@ jobs:
       - name: Check the desktop app compiles in release profile
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: cargo check -p nessa-app --release --all-targets
-      - name: The messages helper on a Mac
+      - name: The messages reader on a Mac
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: cargo clippy -p nessa-messages-helper --all-targets -- -D warnings && cargo test -p nessa-messages-helper
 
@@ -1275,6 +1252,57 @@ jobs:
       NESSA_DESKTOP_PERFORMANCE: ${{ github.event_name == 'workflow_dispatch' && inputs['desktop-performance'] }}
     steps: *platform-steps
 
+  # The shared Rust suite on macOS, in two halves on two Macs, beside the other
+  # macOS checks. In one job they took 85 minutes: about 21 to compile these
+  # tests, 34 to run 16,272 of them, and 29 for everything else
+  # (run 53141555948).
+  macos-rust-tests:
+    name: macOS Rust tests (${{ matrix.part }} of 2)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.platform_tests != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    runs-on: macos-latest
+    # The step bounds below, 75 and 60, and a few minutes of setup.
+    timeout-minutes: 145
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.rust-cache != 'cold' }}
+        with:
+          # Both halves compile the same tests, so one of them saves for both.
+          shared-key: macos-rust-tests
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.part == 1 }}
+          cache-on-failure: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
+        timeout-minutes: 3
+        with:
+          tool: cargo-nextest
+      # rust-cache reads CACHE_ON_FAILURE when it saves. Setting it only once
+      # everything compiled keeps the cache of a run whose tests fail, and never
+      # saves a half-built one.
+      - name: Compile the Rust tests
+        run: |
+          node scripts/rust-packages.mjs tested cargo nextest run --profile ci --no-run CRATES
+          echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
+        # Without a cache one Mac took 28 minutes (run 53183645678) and another
+        # was still compiling after 45 (run 53201693991).
+        timeout-minutes: 75
+      - name: Run half of the Rust tests
+        run: node scripts/rust-packages.mjs tested cargo nextest run --profile ci --partition "count:${{ matrix.part }}/2" CRATES
+        timeout-minutes: 60
+      - name: Run the documentation tests
+        if: ${{ !cancelled() && matrix.part == 1 }}
+        run: node scripts/rust-packages.mjs tested cargo test --doc CRATES
+        timeout-minutes: 30
+
   # Linux used to run this after runtime assembly on the matrix leg: about nine
   # minutes of instrumented tests, serial, on a fresh target directory. The
   # instrumentation does not share artifacts with that assembly or with the
@@ -1305,7 +1333,6 @@ jobs:
         with:
           prefix-key: sdk-domain-coverage
           workspaces: ". -> target/sdk-domain-coverage"
-          cache-workspace-crates: "true"
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
       - name: Install cargo-llvm-cov
@@ -1472,7 +1499,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         if: ${{ !cancelled() && github.event.inputs.rust-cache != 'cold' }}
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: eval-programs
+          save-if: false
       - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -1534,10 +1562,12 @@ jobs:
       - changes
       - gateway-contract
       - frontend
+      - eval-programs
       - live-world
       - linux-tests
       - sdk-domain-coverage
       - macos-tests
+      - macos-rust-tests
       - windows-compile
       - evals
       - conversation-checks
@@ -1562,10 +1592,12 @@ jobs:
       - changes
       - gateway-contract
       - frontend
+      - eval-programs
       - live-world
       - linux-tests
       - sdk-domain-coverage
       - macos-tests
+      - macos-rust-tests
       - windows-compile
       - evals
       - conversation-checks

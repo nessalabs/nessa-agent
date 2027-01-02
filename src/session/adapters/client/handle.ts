@@ -9,6 +9,7 @@ export type PanelSession = Pick<
   | "chat"
   | "files"
   | "issues"
+  | "messages"
   | "productSession"
   | "window"
   | "on"

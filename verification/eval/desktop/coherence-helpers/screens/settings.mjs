@@ -1,5 +1,11 @@
 import { css, secretScreens, openStudentApp } from "../shared.mjs"
 
+const DEFINITIONS = [
+  "src/desktop/settings/definitions/fixture/",
+  "src/desktop/settings/definitions/ui/",
+  "src/desktop/settings/fixture/preview.states.tsx",
+]
+
 export const screens = [
   ...secretScreens,
   {
@@ -20,6 +26,74 @@ export const screens = [
       "src/desktop/settings/model/decision-wait",
       "src/desktop/ui/choice-menu.",
     ],
+  },
+  ...[
+    ["list", "saved=some", 1280],
+    ["many", "saved=many", 1280],
+    ["none", "saved=empty", 700],
+  ].map(([name, sample, width]) => ({
+    name: `settings-definitions-${name}`,
+    page: `/settings-preview.html?view=definitions&${sample}`,
+    ready: "[data-definitions='read']",
+    size: { width, height: 900 },
+    sources: DEFINITIONS,
+  })),
+  ...[
+    ["found-skills", "skill", "many", 1280],
+    ["found-skills-narrow", "skill", "many", 700],
+    ["found-skills-scrolled", "skill", "many", 1280, 900],
+    ["found-agents", "agent", "some", 1280],
+  ].map(([name, kind, sample, width, scrolled = 0]) => ({
+    name: `settings-definitions-${name}`,
+    page: `/settings-preview.html?view=definitions&saved=${sample}`,
+    ready: ".defs-found",
+    size: { width, height: 900 },
+    open: async (page) => {
+      await page.locator(`[data-more='${kind}']`).click()
+      await page.locator("[data-found]").first().waitFor()
+      if (scrolled > 0)
+        await page
+          .locator(".settings-scroll")
+          .evaluate((list, top) => list.scrollTo(0, top), scrolled)
+    },
+    sources: DEFINITIONS,
+  })),
+  {
+    name: "settings-definitions-agent",
+    page: "/settings-preview.html?view=definitions&saved=some",
+    ready: "[data-definition='agent/release-manager']",
+    size: { width: 1280, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-definition='agent/release-manager'] .defs-open").click()
+      await page.locator("[data-runs-on]").waitFor()
+      await page.getByRole("heading", { name: "Every release" }).waitFor()
+    },
+    sources: DEFINITIONS,
+  },
+  {
+    name: "settings-definitions-agent-narrow",
+    page: "/settings-preview.html?view=definitions&saved=some",
+    ready: "[data-definition='agent/release-manager']",
+    size: { width: 700, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-definition='agent/release-manager'] .defs-open").click()
+      await page.locator("[data-runs-on]").waitFor()
+      await page.getByRole("heading", { name: "Every release" }).waitFor()
+    },
+    sources: DEFINITIONS,
+  },
+  {
+    name: "settings-definitions-one",
+    page: "/settings-preview.html?view=definitions&saved=some",
+    ready: "[data-definition='skill/write-release-notes']",
+    size: { width: 1280, height: 900 },
+    open: async (page) => {
+      await page
+        .locator("[data-definition='skill/write-release-notes'] .defs-open")
+        .click()
+      await page.getByRole("tab", { name: "Versions" }).click()
+    },
+    sources: DEFINITIONS,
   },
   {
     name: "settings-terminal-overflow",
@@ -51,6 +125,17 @@ export const screens = [
       "src/desktop/settings/ui/settings-masthead.tsx",
       "src/desktop/settings/ui/settings.css",
       "src/desktop/ui/choice-menu.tsx",
+    ],
+  },
+  {
+    name: "settings-tools",
+    page: "/settings-preview.html?view=environments-tools",
+    ready: '[data-setting="suggest-tools"] [role="switch"]',
+    size: { width: 1280, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/tools-tab.tsx",
+      "src/desktop/settings/model/pages/tools.ts",
+      "src/desktop/settings/fixture/environments-fixture.ts",
     ],
   },
   {

@@ -1,4 +1,5 @@
 import {
+  Blocks,
   CircleDashed,
   CircleDollarSign,
   CornerUpRight,
@@ -147,10 +148,12 @@ import {
   FileType,
   Film,
   ChartColumnBig,
+  ScanSearch,
   Music,
   Presentation,
   Sheet,
 } from "lucide-react"
+import { textMessages } from "./text-messages"
 import { commentBubble } from "./comment-bubble"
 import type { DesktopIconComponent, DesktopIconFamily } from "./icon-contract"
 
@@ -226,6 +229,7 @@ export const lucideIcons: DesktopIconFamily = {
   library: lucide(Library),
   studentWorkspace: lucide(GraduationCap),
   experiments: lucide(TestTubeDiagonal),
+  textMessages,
   folderAdd: lucide(FolderPlus),
   thinking: lucide(ChartNoAxesColumnIncreasing),
   fast: lucide(Zap),
@@ -252,6 +256,7 @@ export const lucideIcons: DesktopIconFamily = {
   preferences: lucide(Settings2),
   appearance: lucide(Palette),
   workspace: lucide(LayoutPanelLeft),
+  tools: lucide(Blocks),
   model: lucide(Cpu),
   connections: lucide(Plug),
   chatSettings: lucide(MessageSquareText),
@@ -317,6 +322,7 @@ export const lucideIcons: DesktopIconFamily = {
   passed: lucide(CircleCheck),
   sort: lucide(ArrowDownUp),
   dashboardKind: lucide(ChartColumnBig),
+  investigationKind: lucide(ScanSearch),
   textKind: lucide(AlignLeft),
   wordKind: lucide(FileType),
   spreadsheetKind: lucide(Sheet),

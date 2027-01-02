@@ -285,7 +285,10 @@ export function summaryFrom(
       : {}),
     ...(row.running ? { running: true as const } : {}),
     ...(row.running && row.runningSinceMs !== undefined
-      ? { runningSince: context.onWindowClock(row.runningSinceMs) }
+      ? {
+          runningSince: context.onWindowClock(row.runningSinceMs),
+          runningSinceOnGateway: row.runningSinceMs,
+        }
       : {}),
     ...(row.plan ? { plan: { ...row.plan } } : {}),
   }
@@ -381,6 +384,7 @@ const sameField: {
       )
     }),
   runningSince: Object.is,
+  runningSinceOnGateway: Object.is,
   running: Object.is,
   plan: (a, b) =>
     a?.completed === b?.completed &&
@@ -773,6 +777,7 @@ export function transcriptFrom(
       ...(retry ? { retry } : {}),
       ...(first.artifact ? { artifact: first.artifact } : {}),
       ...(first.personWords ? { personWords: first.personWords } : {}),
+      ...(first.answered ? { answered: first.answered } : {}),
       ...(answering
         ? {
             threadAsk: {

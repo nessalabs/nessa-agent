@@ -6,7 +6,7 @@ use super::super::super::agent::{description, skills};
 use super::super::super::header::{name_word, quoted, Entry, Fields, Header};
 use super::super::super::{Agent, Invalid, SkillRef, Why, AGENT_FILE};
 use super::super::{asides, plain_name, runs_on, takes_model, Fate, Reported};
-use super::Tool;
+use super::{AgentFiles, Tool};
 
 const FILE: &str = "Claude agent";
 pub(super) const TOOL: Tool = Tool {
@@ -15,6 +15,10 @@ pub(super) const TOOL: Tool = Tool {
     read,
     write,
     is_its_model: is_claudes,
+    agents: AgentFiles {
+        ending: "md",
+        in_subfolders: true,
+    },
 };
 const READ: [&str; 5] = ["name", "description", "model", "effort", "skills"];
 

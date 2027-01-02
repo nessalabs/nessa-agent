@@ -65,6 +65,7 @@ export async function loadClient() {
 
 export async function loadProductShapes() {
   productShapes ??= registerTsx().then(async () => ({
+    ...(await import("../../../packages/nessa-client/src/protocol/product-shapes-at-once.ts")),
     ...(await import("../../../packages/nessa-client/src/protocol/product-shape.ts")),
     productMethodResults: (
       await import("../../../packages/nessa-client/src/generated/product-shapes.ts")
@@ -368,9 +369,10 @@ export function createPeople(options: PeopleOptions): People {
                   url: gateway.url,
                   credential,
                   engine: chosen,
+                  keepsPagePolicy: windowOptions.keepsPagePolicy,
                 }),
               {
-                bypassCSP: true,
+                bypassCSP: !windowOptions.keepsPagePolicy,
                 ...(windowOptions.userAgent
                   ? { userAgent: windowOptions.userAgent }
                   : {}),

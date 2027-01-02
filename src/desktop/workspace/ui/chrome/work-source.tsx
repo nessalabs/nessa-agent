@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useSyncExternalStore,
   type ReactNode,
@@ -8,6 +9,7 @@ import {
 import type { SetupSource, WorkSource } from "../../application/ports"
 import {
   canAsk,
+  isCombining,
   noWork,
   stepWork,
   type WorkChange,
@@ -87,6 +89,8 @@ export function WorkProvider({
   )
 }
 
+const looksAgainMs = 1_000
+
 const unsubscribed = () => () => {}
 
 export function useWork(sessionId: string) {
@@ -95,6 +99,12 @@ export function useWork(sessionId: string) {
     reads ? reads.get(sessionId) : noWork,
   )
   const { isWorking } = useFreshReads(sessionId, reads)
+  const waits = isCombining(state) && !isWorking && state.over === state.latest
+  useEffect(() => {
+    if (!waits) return
+    const again = window.setTimeout(() => reads?.refresh(sessionId), looksAgainMs)
+    return () => window.clearTimeout(again)
+  }, [reads, sessionId, waits])
   return useMemo(
     () => ({
       state,

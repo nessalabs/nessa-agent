@@ -180,7 +180,9 @@ export function ComposerTray({
     if (!open) return
     const target =
       (focusKey &&
-        tray.current?.querySelector<HTMLElement>(`[data-tray-focus="${focusKey}"]`)) ||
+        tray.current?.querySelector<HTMLElement>(
+          `[data-tray-focus="${focusKey}"]:not(:disabled)`,
+        )) ||
       tray.current?.querySelector<HTMLElement>("button:not(:disabled)")
     target?.focus()
   }, [open, shown, focusKey])
@@ -426,11 +428,12 @@ export function ComposerTray({
                 </button>
                 <button
                   type="button"
+                  disabled={approval.disabled}
                   onClick={() => {
                     go("root", "approval-row")
                     approval.onChange("full")
                   }}
-                  className={`flex-1 whitespace-nowrap rounded-full bg-destructive px-4 py-2.5 nessa-text-4 font-medium text-destructive-foreground transition-opacity hover:opacity-90 ${FOCUS_RING_OUTSIDE}`}
+                  className={`flex-1 whitespace-nowrap rounded-full bg-destructive px-4 py-2.5 nessa-text-4 font-medium text-destructive-foreground transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-50 ${FOCUS_RING_OUTSIDE}`}
                 >
                   Turn on
                 </button>

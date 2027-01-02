@@ -55,8 +55,13 @@ fn ask_for_microphone() -> Prompted {
     }
 }
 
-fn finish(mut clear: Child) -> Result<(), String> {
-    for _ in 0..CLEAR_LOOKS {
+pub(super) fn finish(clear: Child) -> Result<(), String> {
+    let mut looks_left = CLEAR_LOOKS;
+    finish_within(&mut looks_left, clear)
+}
+
+fn finish_within(looks_left: &mut u32, mut clear: Child) -> Result<(), String> {
+    loop {
         match clear.try_wait() {
             Ok(Some(status)) if status.success() => return Ok(()),
             Ok(Some(_)) => {
@@ -66,7 +71,11 @@ fn finish(mut clear: Child) -> Result<(), String> {
                 }
                 return Err(said.trim().to_owned());
             }
-            Ok(None) => nessa_timer::clock::os::sleep(CLEAR_LOOK_EVERY),
+            Ok(None) if *looks_left == 0 => break,
+            Ok(None) => {
+                *looks_left -= 1;
+                nessa_timer::clock::os::sleep(CLEAR_LOOK_EVERY);
+            }
             Err(error) => return Err(error.to_string()),
         }
     }
@@ -82,30 +91,40 @@ fn service(permission: Permission) -> &'static str {
         Probe::ScreenCapture => "ScreenCapture",
         Probe::Accessibility => "Accessibility",
         Probe::Microphone => "Microphone",
+        Probe::FullDiskAccess => "SystemPolicyAllFiles",
     }
 }
 
 pub(crate) struct Records {
-    identifiers: Vec<String>,
+    clears: Box<dyn Fn(Probe) -> Vec<String> + Send + Sync>,
 }
 
 impl Records {
-    pub(crate) fn new(identifiers: Vec<String>) -> Self {
-        Self { identifiers }
+    pub(crate) fn new(clears: impl Fn(Probe) -> Vec<String> + Send + Sync + 'static) -> Self {
+        Self {
+            clears: Box::new(clears),
+        }
     }
 }
 
 impl SystemRecords for Records {
     fn forget(&self, permission: Permission) {
-        for identifier in &self.identifiers {
-            let cleared = Command::new(TCCUTIL)
-                .args(["reset", service(permission), identifier])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::piped())
-                .spawn()
-                .map_err(|error| error.to_string())
-                .and_then(finish);
+        let clearing: Vec<_> = (self.clears)(permission.probe())
+            .into_iter()
+            .map(|identifier| {
+                let clear = Command::new(TCCUTIL)
+                    .args(["reset", service(permission), &identifier])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .map_err(|error| error.to_string());
+                (identifier, clear)
+            })
+            .collect();
+        let mut looks_left = CLEAR_LOOKS;
+        for (identifier, clear) in clearing {
+            let cleared = clear.and_then(|clear| finish_within(&mut looks_left, clear));
             if let Err(failure) = cleared {
                 tracing::warn!(
                     target: "nessa.permission_grant",
@@ -121,7 +140,9 @@ impl SystemRecords for Records {
     fn prompt(&self, permission: Permission) -> Prompted {
         match permission.probe() {
             Probe::Microphone => ask_for_microphone(),
-            Probe::ScreenCapture | Probe::Accessibility => Prompted::NotAsked,
+            Probe::ScreenCapture | Probe::Accessibility | Probe::FullDiskAccess => {
+                Prompted::NotAsked
+            }
         }
     }
 }

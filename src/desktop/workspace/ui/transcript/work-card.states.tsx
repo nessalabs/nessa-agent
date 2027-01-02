@@ -83,7 +83,13 @@ async function shown(canvas: HTMLElement, selector: string): Promise<HTMLElement
   throw new Error(`${selector} never appeared`)
 }
 
-const notAdded: ChatWork = { into: "main", canAdd: true, canUndo: false }
+const notAdded: ChatWork = {
+  into: "main",
+  canAdd: true,
+  canUndo: false,
+  combining: false,
+  unsolved: [],
+}
 const lastButton = ".work-card-acts button:last-child"
 
 function state(
@@ -93,7 +99,14 @@ function state(
     refusal,
     held = false,
     until,
-  }: { files?: number; refusal?: WorkRefusal; held?: boolean; until?: string } = {},
+    after,
+  }: {
+    files?: number
+    refusal?: WorkRefusal
+    held?: boolean
+    until?: string
+    after?: string
+  } = {},
 ): State {
   const source: WorkSource = {
     read: async () => work,
@@ -103,6 +116,7 @@ function state(
     render: () => <Card files={files} source={source} />,
     play: async ({ canvas }) => {
       const button = await shown(canvas, lastButton)
+      if (after) await shown(canvas, after)
       if (!until) return
       button.click()
       await shown(canvas, until)
@@ -117,8 +131,20 @@ export default {
 } satisfies Feature
 
 export const NotAdded = state(notAdded)
-export const Added = state({ into: "main", canAdd: false, canUndo: true })
-export const MoreSinceTheLastAdd = state({ into: "main", canAdd: true, canUndo: true })
+export const Added = state({
+  into: "main",
+  canAdd: false,
+  canUndo: true,
+  combining: false,
+  unsolved: [],
+})
+export const MoreSinceTheLastAdd = state({
+  into: "main",
+  canAdd: true,
+  canUndo: true,
+  combining: false,
+  unsolved: [],
+})
 export const WithoutACount = state(notAdded, { files: 0 })
 export const Adding = state(notAdded, {
   held: true,
@@ -137,16 +163,28 @@ export const FilesInTheWay = state(notAdded, {
   },
   until: "[data-chat-work-refused]",
 })
+export const Combining = state(
+  { ...notAdded, combining: true },
+  { after: "[data-chat-work-combining]" },
+)
+export const StillOpen = state(
+  { ...notAdded, unsolved: ["src/desktop/main.tsx", "package.json"] },
+  { after: '[data-chat-work-refused="unsolved"]' },
+)
 export const AddedToALongBranch = state({
   into: "feature/sign-in-after-a-long-sleep-of-the-laptop",
   canAdd: false,
   canUndo: true,
+  combining: false,
+  unsolved: [],
 })
 export const LongBranch = state(
   {
     into: "feature/sign-in-after-a-long-sleep-of-the-laptop",
     canAdd: true,
     canUndo: true,
+    combining: false,
+    unsolved: [],
   },
   {
     refusal: { why: "branch-in-use", files: [], more: false },

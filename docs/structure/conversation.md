@@ -281,6 +281,7 @@ calls of one connection.
 | `crates/nessa-gateway-machines` | `devices` (this computer, as `machines.getOverview` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets), `agents` (which agent programs are here, their accounts, launches and versions), `compute` (the two rented-compute accounts), `remote_gateways` (the gateways on other computers that were added over ssh), `away_keys` (the keys lent to machines made for a thread, who may use them, and the lent key in memory) and `agent_warm_up` (an agent's first launch). `cloud_accounts` answers the requests about Boat, Agent37 and the choice of cloud, `team_setup` those that set up a team gateway in AWS, `rented_machines` those about rented computers, `agent_accounts` those about a person's accounts for an agent, `this_computer` `machines.getOverview` and `machine_folders` `machineFolders.` (the folders of the computer the gateway runs on). `kept_remotes` answers `remoteGateways.`, `cloud_box_methods` `boxes.`, `peers` `peerGateways.`, `device_linking` `pairings.` and `phones.`, `local_vault` `vault.`, `budgets` the limits and the spend read against them, `usage_summary` `usage.getSummary` and `model_accounts` the model keys. `agent_programs` answers `agents.`, gives the readiness and changes that the gateway asks for through its port, and owns `agents.follow` (`agent_programs/follow.rs`, `AgentsFollow`) through `OpensFollows` |
 | `crates/nessa-gateway-chat-work` | The handlers of `sessions.getWork`, `sessions.addWork` and `sessions.undoWork`: a chat's work added to its project and taken back. `nessa-server/src/composition/sessions_area.rs` gives it the door; the work is `nessa-conversation`'s to allow and `nessa-away`'s to carry ([rules](../../design/features/gateway/chat-work.md)) |
 | `crates/nessa-gateway-project-files` | The handlers of the `projectFiles.*` calls and `projects.listBranches`: a project's folder listed, searched and read, and the branches of its repository. `conversation_service.rs` asks who may read the project; the reading is `nessa-changes`' ([rules](../../design/features/gateway/sessions-area.md)) |
+| `crates/nessa-gateway-project-tools` | The handlers of the `projectTools.*` calls: what a person chose for the tools beside their chats, and their answer to an agent's suggestion ([rules](../../design/features/gateway/project-tools.md)) |
 | `crates/nessa-gateway-timers` | The handler of `timers.press`, a press on a timer in a chat ([timers](../state/services/gateway/view-timer.md)) |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, answers, reads, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat and `standings.rs` what a caller is now; `product/chat_access.rs` and `product/call_access.rs` in the gateway answer the door; `reading` asks `product/chat_views.rs` for a person's view and list, and `webhook_places` asks `nessa-server/src/composition/sessions_area.rs` (backed by `nessa-webhook-delivery/src/webhooks/places.rs`); `voice` keeps the voice key and the calls; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../../design/features/gateway/sessions-area.md)) |
 | `crates/nessa-gateway-work` | The handlers for the Library's artifacts and folders, for MCP servers, for what a plugin's window asks, for GitHub (including `github_relay` live-event catch-up and inbox) and for a plugin's records, and the store and the audit of plugins. Its handlers for what is inside an artifact, for issues, providers and plugins move here one by one ([work area](../../design/features/gateway/work-area.md)) |
@@ -664,6 +665,13 @@ first line with words. `crates/nessa-artifacts-core/` decides what a write, a li
 chat's deletion do, and whether that line or the name is the title, with no I/O
 and Kani proofs. The rules are in the [artifact store feature](../../design/features/gateway/artifact-store.md).
 
+Which tools show beside a chat, and what an agent suggested for a project
+([tools](../../design/features/gateway/project-tools.md)), is the person's own.
+`crates/nessa-conversation-core/src/project_tools.rs` names the tools and their ways,
+`crates/nessa-conversation/src/application/service/creating/tools.rs` decides, and
+`channels/tools.rs` in `crates/nessa-conversation-stores/` keeps them. A built-in server asks it in
+`offered` for the tools of one chat, and again when a tool is called.
+
 A project's databases ([databases](../../design/features/gateway/project-databases.md)) are read by a
 program of its own. `crates/nessa-databases-core/` reads an address and writes what is asked as
 SQL, with no I/O. `crates/nessa-databases-talk/` is what the gateway and the program say to each
@@ -690,6 +698,14 @@ programs through Shepherd, the rows and the record in `services.sqlite3`, and th
 `nessa-server/src/composition/project_tools.rs` wires all of it, and `nessa-gateway-services` ends the services of a chat that is gone.
 `nessa-conversation` knows only its port `ChatServices`: what to show beside a chat,
 whether its services stay still while it moves, and that a chat left or goes.
+
+Servers that something else started in a chat's folder
+([found servers](../../design/features/gateway/found-servers.md)) are looked for by a program
+that looks once, started through `nessa-gateway-readers`. `crates/nessa-found-servers-talk/`
+is what the two say to each other. `crates/nessa-found-servers/` is the program: `mine.rs`
+decides which listeners count, with no I/O, and the modules in `platform` ask the system.
+`found.rs` in `nessa-gateway-services` answers `services.listFound`, with the list of
+[nessa-ports](https://github.com/nessalabs/nessa-ports) for the order of looks that overlap.
 
 The timers an agent shows in a chat ([views](../../design/features/agents/chat-views.md),
 [a timer's states](../state/services/gateway/view-timer.md)) are records of their own.
@@ -733,8 +749,10 @@ I/O and Kani proofs. `crates/nessa-definitions/` says what an `AGENT.md` and a
 (`src/domain/convert/vendors/`, one file for each tool), and owns the ports `DefinitionStore`
 and `DefinitionPolicyEvaluator`. `crates/nessa-definitions-store/` keeps every version
 and the record of changes in `definitions.sqlite3`, and its `src/cedar/` holds the
-policy for who may use them. `crates/nessa-gateway-definitions/` answers `definitions.*`,
-and `nessa-server/src/composition/chat_tools.rs` opens the store.
+policy for who may use them. `crates/nessa-definitions-folders/` is the adapter of the port
+`Elsewhere`: it reads what lies in Claude's, Codex's and the shared folder and keeps
+nothing. `crates/nessa-gateway-definitions/` answers `definitions.*`,
+and `nessa-server/src/composition/chat_tools.rs` opens the store and says where those folders are.
 
 A chat can start with saved versions. `nessa-conversation/src/application/saved_start.rs`
 has the port `SavedStarts`, and `crates/nessa-chat-definitions/src/saved_starts.rs` answers it

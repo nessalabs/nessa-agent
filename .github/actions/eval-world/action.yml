@@ -4,8 +4,9 @@ description: >-
   runs against. The pr tier in local-auth.yml and every tier in eval.yml use
   this one action, so the same check meets the same gateway everywhere, and a
   phase that ships a capability needing a build or a tool adds it here once.
-  The gateway is built with terminals and nessa-mcp, and shares the
-  conversation-stress Rust cache key, saved on main pushes.
+  The gateway is built with terminals and nessa-mcp. In a run with several eval
+  jobs, .github/actions/eval-programs builds everything in one job and the
+  others pass its artifact as `built`, which skips every build here.
 
 inputs:
   rust-cache:
@@ -14,22 +15,26 @@ inputs:
     default: restore
   eval-binary:
     description: >-
-      true also builds the eval binary (docs/design/eval-suite.md, Eval binary)
-      into target/eval-binary, with its own Rust cache under the key
-      eval-binary, saved only from main.
+      true also provides the eval binary (docs/design/eval-suite.md, Eval
+      binary) in target/eval-binary.
     required: false
     default: "false"
-
+  built:
+    description: >-
+      The artifact of this run that eval-programs uploaded. Empty builds here.
+    required: false
+    default: ""
   browsers:
-    description: The browsers to install, for a job that opens only one.
+    description: The browsers to install, for a job that opens only one, or none.
     required: false
     default: chromium webkit
   save-cache:
     description: >-
-      false reads the shared Rust caches and never saves them, for a job that
-      builds less than the others that share the key.
+      true saves the shared Rust cache from main. Only eval-programs sets it,
+      because the first save under a key is kept until Cargo.lock changes and
+      it is the one job that builds everything.
     required: false
-    default: "true"
+    default: "false"
 
 runs:
   using: composite
@@ -38,21 +43,27 @@ runs:
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       if: inputs.rust-cache != 'cold'
       with:
-        shared-key: conversation-stress
-        save-if: ${{ github.ref == 'refs/heads/main' && inputs.save-cache != 'false' }}
-        cache-on-failure: true
+        shared-key: eval-programs
+        save-if: ${{ github.ref == 'refs/heads/main' && inputs.save-cache == 'true' }}
+        # A cancelled job would otherwise save whatever it had built, and a
+        # cache is never replaced under the same key. That left every eval job
+        # restoring an empty 2 KB cache and compiling cold (run 53141555948).
+        cache-on-failure: false
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: 24
     - uses: ./.github/actions/pnpm-install
     - id: ghostty-pin
+      if: inputs.built == ''
       shell: bash
       run: echo "rev=$(scripts/terminal/ghostty.sh --pin)" >> "$GITHUB_OUTPUT"
     - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      if: inputs.built == ''
       with:
         path: .vendor/pty-runtime
         key: ghostty-${{ runner.os }}-${{ steps.ghostty-pin.outputs.rev }}-${{ hashFiles('scripts/terminal/ghostty.sh') }}
     - name: Build the gateway
+      if: inputs.built == ''
       shell: bash
       run: |
         ghostty="$(scripts/terminal/ghostty.sh)"
@@ -62,31 +73,52 @@ runs:
         cargo build -p nessa-server --features nessa-server/terminals -p nessa-mcp
         echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
     - name: Build the fake key and AWS setup services
+      if: inputs.built == ''
       shell: bash
       run: |
         command -v openssl >/dev/null
         cargo build -p nessa-kms-aws --features fake --bin nessa-fake-kms
         cargo build -p nessa-aws-setup --features fake --bin nessa-fake-cloudformation
-    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      if: inputs.eval-binary == 'true'
-      with:
-        shared-key: eval-binary
-        workspaces: ". -> target/eval-binary"
-        save-if: ${{ github.ref == 'refs/heads/main' && inputs.save-cache != 'false' }}
-        cache-on-failure: true
     - name: Build the eval binary
-      if: inputs.eval-binary == 'true'
+      if: inputs.built == '' && inputs.eval-binary == 'true'
       shell: bash
       run: |
         ghostty="$(scripts/terminal/ghostty.sh)"
         eval "$ghostty"
         CARGO_TARGET_DIR=target/eval-binary cargo build -p nessa-server --features nessa-server/terminals,nessa-server/eval -p nessa-mcp -p nessa-eval-control
-        echo "NESSA_EVAL_BINARY=$PWD/target/eval-binary/debug/nessa" >> "$GITHUB_ENV"
-        echo "NESSA_EVAL_FIXTURE=$PWD/target/eval-binary/debug/eval-clock-fixture" >> "$GITHUB_ENV"
     - name: Build the web window
+      if: inputs.built == ''
       shell: bash
       run: pnpm eval:web
+    - name: Download the programs this run built
+      if: inputs.built != ''
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: ${{ inputs.built }}
+        path: ${{ runner.temp }}/eval-programs
+    - name: Unpack the programs this run built
+      if: inputs.built != ''
+      shell: bash
+      env:
+        EVAL_BINARY: ${{ inputs.eval-binary }}
+      run: |
+        set -euo pipefail
+        skip=()
+        if [ "$EVAL_BINARY" != true ]; then skip=(--exclude=target/eval-binary); fi
+        tar --zstd -xf "$RUNNER_TEMP/eval-programs/eval-programs.tar.zst" "${skip[@]}"
+        rm -r "$RUNNER_TEMP/eval-programs"
+        test -x target/debug/nessa
+        test -f target/eval/web/index.html
+        echo "NESSA_ACCOUNT_LAUNCH_TESTS=$PWD/target/debug/nessa-server-lib-tests" >> "$GITHUB_ENV"
+    - name: Name the eval binary for the checks
+      if: inputs.eval-binary == 'true'
+      shell: bash
+      run: |
+        test -x target/eval-binary/debug/nessa
+        echo "NESSA_EVAL_BINARY=$PWD/target/eval-binary/debug/nessa" >> "$GITHUB_ENV"
+        echo "NESSA_EVAL_FIXTURE=$PWD/target/eval-binary/debug/eval-clock-fixture" >> "$GITHUB_ENV"
     - name: Install the window browsers and their runtime dependencies
+      if: inputs.browsers != 'none'
       shell: bash
       env:
         BROWSERS: ${{ inputs.browsers }}

@@ -75,7 +75,7 @@ impl Project {
         project
     }
 
-    async fn opened(&self, id: &ConversationId, channel: Option<&Channel>) {
+    pub(super) async fn opened(&self, id: &ConversationId, channel: Option<&Channel>) {
         self.fixture
             .service
             .create(
@@ -191,6 +191,11 @@ impl Project {
             .await
             .result["structuredContent"]
             .clone()
+    }
+
+    pub(super) async fn offered(&self, chat: &ConversationId) -> Vec<Value> {
+        let session = SessionId::new(chat.to_string()).unwrap();
+        self.tools.offered(&session).await
     }
 
     pub(super) fn last_audited(&self) -> (bool, Vec<String>, Option<String>) {

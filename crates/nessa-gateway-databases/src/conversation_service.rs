@@ -5,8 +5,9 @@ use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_conversation::application::{
     background_tasks::BackgroundTarget, derived_id, AgentToolRequest, ConversationService,
 };
+use nessa_conversation::domain::ProjectTool;
 use nessa_conversation_core::ConversationId;
-use nessa_mcp_servers::application::{BuiltInFuture, BuiltInServer};
+use nessa_mcp_servers::application::{BuiltInFuture, BuiltInServer, OfferedFuture};
 use serde_json::Value;
 use tokio::sync::watch;
 
@@ -14,6 +15,7 @@ use crate::agent_tools::{self, answer, unavailable, AgentAsk, AgentTurn};
 use crate::reading::{Asking, Reading, Who};
 
 const SERVER_NAME: &str = "nessa-databases";
+const TURNED_OFF: &str = "The person turned Database off here, so nothing was read.";
 
 pub struct DatabaseTools {
     reading: Arc<Reading>,
@@ -44,6 +46,24 @@ impl BuiltInServer for DatabaseTools {
 
     fn tools(&self) -> Vec<Value> {
         agent_tools::definitions()
+    }
+
+    fn offered(&self, session: &SessionId) -> OfferedFuture {
+        let (chats, all) = (self.chats.get().cloned(), self.tools());
+        let chat = ConversationId::new(session.as_str());
+        Box::pin(async move {
+            let (Some(chats), Ok(chat)) = (chats, chat) else {
+                return all;
+            };
+            if chats
+                .tools_to_tell(&chat)
+                .await
+                .is_off(ProjectTool::Database)
+            {
+                return Vec::new();
+            }
+            all
+        })
     }
 
     fn call(
@@ -80,6 +100,13 @@ impl BuiltInServer for DatabaseTools {
                     return unavailable().into();
                 }
             };
+            match chats.tools_told(source.conversation()).await {
+                Ok(told) if told.is_off(ProjectTool::Database) => {
+                    return answer(Err(TURNED_OFF.to_owned())).into();
+                }
+                Ok(_) => {}
+                Err(_) => return unavailable().into(),
+            }
             let folder = match chats.command_target(&source).await {
                 Some(BackgroundTarget::Local(folder)) => Some(PathBuf::from(folder)),
                 Some(BackgroundTarget::Sandbox(_)) | None => None,

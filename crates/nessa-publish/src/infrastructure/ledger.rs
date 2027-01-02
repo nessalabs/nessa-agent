@@ -474,3 +474,117 @@ impl Ledger for SqliteLedger {
         .await
     }
 }
+
+pub(super) struct LegacyPageRow {
+    pub(super) account: String,
+    pub(super) artifact: String,
+    pub(super) making: Option<String>,
+    pub(super) page: Option<String>,
+    pub(super) kind: String,
+    pub(super) access: String,
+    pub(super) moving: Option<String>,
+    pub(super) chosen_by: String,
+    pub(super) was_public: i64,
+    pub(super) owner: String,
+    pub(super) role: String,
+}
+
+pub(super) struct LegacyRequestRow {
+    pub(super) request: String,
+    pub(super) account: String,
+    pub(super) input: String,
+    pub(super) state: String,
+    pub(super) page: Option<String>,
+    pub(super) revision: Option<i64>,
+    pub(super) release: Option<String>,
+    pub(super) from_draft: i64,
+    pub(super) version: Option<i64>,
+    pub(super) live_before: Option<i64>,
+    pub(super) moved: Option<i64>,
+}
+
+pub(super) struct LegacyReleaseRow {
+    pub(super) account: String,
+    pub(super) page: String,
+    pub(super) release: String,
+    pub(super) artifact: String,
+    pub(super) version: i64,
+    pub(super) note: Option<String>,
+}
+
+pub(super) struct LegacyRows {
+    pub(super) pages: Vec<LegacyPageRow>,
+    pub(super) requests: Vec<LegacyRequestRow>,
+    pub(super) releases: Vec<LegacyReleaseRow>,
+    pub(super) seen: Vec<(String, i64)>,
+}
+
+pub(super) fn read_legacy_rows(path: &Path) -> Result<LegacyRows, nessa_data::SqlError> {
+    let schema = Schema::new(SCHEMA)?;
+    let connection = open(path, &schema)?;
+    let pages = connection
+        .prepare(
+            "SELECT account, artifact, making, page, kind, access, moving, chosen_by, \
+             was_public, owner, role FROM pages",
+        )?
+        .query_map([], |row| {
+            Ok(LegacyPageRow {
+                account: row.get(0)?,
+                artifact: row.get(1)?,
+                making: row.get(2)?,
+                page: row.get(3)?,
+                kind: row.get(4)?,
+                access: row.get(5)?,
+                moving: row.get(6)?,
+                chosen_by: row.get(7)?,
+                was_public: row.get(8)?,
+                owner: row.get(9)?,
+                role: row.get(10)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    let requests = connection
+        .prepare(
+            "SELECT request, account, input, state, page, revision, release, from_draft, \
+             version, live_before, moved FROM requests",
+        )?
+        .query_map([], |row| {
+            Ok(LegacyRequestRow {
+                request: row.get(0)?,
+                account: row.get(1)?,
+                input: row.get(2)?,
+                state: row.get(3)?,
+                page: row.get(4)?,
+                revision: row.get(5)?,
+                release: row.get(6)?,
+                from_draft: row.get(7)?,
+                version: row.get(8)?,
+                live_before: row.get(9)?,
+                moved: row.get(10)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    let releases = connection
+        .prepare("SELECT account, page, release, artifact, version, note FROM releases")?
+        .query_map([], |row| {
+            Ok(LegacyReleaseRow {
+                account: row.get(0)?,
+                page: row.get(1)?,
+                release: row.get(2)?,
+                artifact: row.get(3)?,
+                version: row.get(4)?,
+                note: row.get(5)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    let seen = connection
+        .prepare("SELECT account, count FROM seen")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(LegacyRows {
+        pages,
+        requests,
+        releases,
+        seen,
+    })
+}

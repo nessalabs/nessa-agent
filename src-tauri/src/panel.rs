@@ -809,7 +809,7 @@ mod tests {
             width: 200.0,
             height: None,
             min_width: 420.0,
-            ask_keys: None,
+            ..Panel::default()
         };
         let opening = opening_size(&panel);
         assert_eq!(opening.width, 420.0);
@@ -823,7 +823,7 @@ mod tests {
             width: 420.0,
             height: Some(100.0),
             min_width: 420.0,
-            ask_keys: None,
+            ..Panel::default()
         };
         assert_eq!(opening_size(&panel).height, Some(MIN_PANEL_HEIGHT));
     }

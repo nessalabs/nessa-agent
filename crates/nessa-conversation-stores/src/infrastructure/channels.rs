@@ -29,6 +29,7 @@ use std::{
 };
 
 mod reply_styles;
+mod tools;
 
 const BULK_READ_CHUNK_SIZE: usize = 256;
 const WRITTEN_COLUMNS: &str = "channel, organization_id, owner_kind, owner_id, request_id, name, folder, folder_made, agent, model, mode, notes, resources, created_at, coordinator_placement, thread_placement, coordinator_on, twin_of, made_for, own_branches";
@@ -587,6 +588,8 @@ impl ChannelStore for LocalChannelStore {
                 "DELETE FROM channel_coordinator_replacements WHERE channel = ?1",
                 "DELETE FROM channel_places WHERE channel = ?1",
                 "DELETE FROM reply_styles WHERE channel = ?1",
+                "DELETE FROM tool_ways WHERE channel = ?1",
+                "DELETE FROM tool_suggestions WHERE channel = ?1",
                 "DELETE FROM channel_step_agents WHERE channel = ?1",
                 "DELETE FROM channels WHERE channel = ?1",
             ] {

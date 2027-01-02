@@ -1,6 +1,6 @@
 use super::{git_failed, refused, unless_absent, words, GitWorktrees};
 use crate::{
-    application::{CarriesWork, Combined, HeldWork, Merge, Moved, Worktrees},
+    application::{CarriesWork, Combined, Dividers, HeldWork, Merge, Moved, Worktrees},
     domain::AwayError,
 };
 use async_trait::async_trait;
@@ -8,7 +8,14 @@ use std::path::{Path, PathBuf};
 
 const NESSA_MADE_IT: [&str; 4] = ["-c", "user.name=Nessa", "-c", "user.email=nessa@localhost"];
 
-const AS_NESSA_MERGES: [&str; 4] = ["-c", "merge.default=text", "-c", "pull.twohead=ort"];
+const AS_NESSA_MERGES: [&str; 6] = [
+    "-c",
+    "merge.default=text",
+    "-c",
+    "merge.conflictStyle=merge",
+    "-c",
+    "pull.twohead=ort",
+];
 
 const QUIETLY: [&str; 6] = [
     "-c",
@@ -172,13 +179,11 @@ impl CarriesWork for GitWorktrees {
     }
 
     async fn has_open_changes(&self, folder: &Path) -> Result<bool, AwayError> {
-        let open = words(["status", "--porcelain", "--ignore-submodules=none"]);
-        Ok(!self.run(folder, None, open).await?.is_empty())
+        self.has_open(folder).await
     }
 
     async fn tree_with_open_changes(&self, folder: &Path) -> Result<Option<String>, AwayError> {
-        self.run(folder, None, words(["add", "--all", "--", ":/"]))
-            .await?;
+        self.adds_all(folder, None).await?;
         let open = self.run(folder, None, words(["write-tree"])).await?;
         let saved = words(["rev-parse", "--verify", "HEAD^{tree}"]);
         let saved = self.run(folder, None, saved).await?;
@@ -241,9 +246,66 @@ impl CarriesWork for GitWorktrees {
         let mut said = said.split('\0').filter(|part| !part.is_empty());
         match (ran.status.code(), said.next()) {
             (Some(0), Some(tree)) => Ok(Combined::Tree(tree.trim().to_owned())),
-            (Some(1), Some(_)) => Ok(Combined::Conflict(said.map(str::to_owned).collect())),
+            (Some(1), Some(tree)) => Ok(Combined::Conflict {
+                tree: tree.trim().to_owned(),
+                files: said.map(str::to_owned).collect(),
+            }),
             _ => Err(refused(&ran.stderr)),
         }
+    }
+
+    async fn marked(
+        &self,
+        folder: &Path,
+        saved: Option<&str>,
+        [ours, theirs]: [&str; 2],
+    ) -> Result<Vec<String>, AwayError> {
+        let marks = format!("^(<+|>+) ({ours}|{theirs})");
+        let mut command = self.git(folder);
+        command.args(["grep", "--no-color", "--no-recurse-submodules"]);
+        command.args(["--full-name", "-l", "-z"]);
+        if saved.is_none() {
+            command.arg("--untracked");
+        }
+        command.args(["-E", "-e", &marks]);
+        command.args(saved);
+        let ran = command.args(["--", ":/"]).output().await;
+        let ran = ran.map_err(git_failed)?;
+        if !matches!(ran.status.code(), Some(0 | 1)) || !ran.stderr.is_empty() {
+            return Err(refused(&ran.stderr));
+        }
+        let before = saved.map_or_else(String::new, |saved| format!("{saved}:"));
+        let said = String::from_utf8_lossy(&ran.stdout);
+        let files = said.split('\0').filter(|file| !file.is_empty());
+        let files = files.map(|file| file.strip_prefix(&before).unwrap_or(file).to_owned());
+        Ok(files.collect())
+    }
+
+    async fn dividers(
+        &self,
+        folder: &Path,
+        commit: &str,
+        [ours, _]: [&str; 2],
+    ) -> Result<Dividers, AwayError> {
+        let starts = format!("^<+ {ours}");
+        let mut command = self.git(folder);
+        command.args(["grep", "--no-color", "--no-recurse-submodules"]);
+        command.args(["--no-line-number", "--no-column", "-a", "-h", "-E"]);
+        command.args(["-e", "^=+[[:space:]]*$", "-e", &starts]);
+        let ran = command.args([commit, "--", ":/"]).output().await;
+        let ran = ran.map_err(git_failed)?;
+        if !matches!(ran.status.code(), Some(0 | 1)) || !ran.stderr.is_empty() {
+            return Err(refused(&ran.stderr));
+        }
+        let lines = ran.stdout.split(|byte| *byte == b'\n');
+        let wide = |sign: u8| {
+            let width = move |line: &[u8]| line.iter().take_while(|byte| **byte == sign).count();
+            lines.clone().map(width).filter(|width| *width > 0)
+        };
+        Ok(Dividers {
+            widths: wide(b'=').collect(),
+            marks: wide(b'<').collect(),
+        })
     }
 
     async fn commit(

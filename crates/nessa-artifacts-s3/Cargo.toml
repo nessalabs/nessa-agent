@@ -16,6 +16,7 @@ nessa-aws = { path = "../nessa-aws" }
 nessa-docs = { path = "../nessa-docs" }
 nessa-docs-core = { path = "../nessa-docs-core" }
 tokio = { version = "1", features = ["sync"] }
+tracing = "0.1"
 
 [dev-dependencies]
 nessa-agent-domain = { path = "../nessa-agent-domain" }

@@ -11,10 +11,16 @@ import type { SampleSession } from "./sample-content"
 import { labsSamples } from "./sample-labs"
 import { starredSamples } from "./sample-starred"
 import { sampleAsks, sampleQuestions } from "./sample-asks"
-import { artifactsSample, dashboardSample } from "./sample-artifacts"
+import { artifactsSample, dashboardSample, investigationSample } from "./sample-artifacts"
 
 const minute = 60_000
-const samples = [artifactsSample, dashboardSample, ...starredSamples, ...labsSamples]
+const samples = [
+  artifactsSample,
+  dashboardSample,
+  investigationSample,
+  ...starredSamples,
+  ...labsSamples,
+]
 
 const sections: Section[] = [
   { id: "starred", name: "Starred" },
@@ -44,6 +50,7 @@ const channels: Channel[] = [
       "The Tauri desktop window: shell, home, composer",
     ),
     ownBranches: true,
+    folder: "/Users/sam/code/desktop-app",
   },
   channel("release", "starred", "Cutting, signing and shipping builds", true),
   channel("gateway", "labs", "nessa-gateway and the ACP harness"),
@@ -96,6 +103,7 @@ export function sampleWorkspace(
       sampleAsks[sample.id] || sampleQuestions[sample.id]
         ? "needs-you"
         : (sample.status ?? "idle"),
+    ...(sample.status === "running" ? { running: true as const } : {}),
     startedAt: ago(sample.started ?? sample.messages[0]?.[1] ?? sample.updated),
     updatedAt: ago(sample.updated),
     preview: sample.preview,

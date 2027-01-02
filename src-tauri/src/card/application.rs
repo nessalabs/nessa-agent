@@ -2,7 +2,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
-use super::domain::{place, spot_on, Marked, Place, Point, Rect, Screen, Size};
+use super::domain::{
+    is_any_on_panel, is_as_seen, is_on_panel, parts_of, place, safe_area, screen_of, spot_on, Ink,
+    Marked, Place, Point, Rect, Screen, Sight, Size,
+};
 use crate::clicking::application::{Count, OnShow, Shows};
 
 pub const LEAVING_TICKS: u8 = 5;
@@ -24,6 +27,9 @@ pub enum Face {
     Line {
         text: String,
         copy: Option<String>,
+        choices: Vec<Choice>,
+        picked: Option<String>,
+        is_writing: bool,
         drawing: Option<serde_json::Value>,
         trips: Option<serde_json::Value>,
         step: u32,
@@ -65,6 +71,21 @@ pub struct Reply {
 }
 
 impl Card {
+    fn pointer(&self) -> Option<Point> {
+        let is_click = matches!(self.face, Face::Click { .. });
+        self.at.filter(|_| !is_click)
+    }
+
+    fn is_about(&self) -> Vec<Point> {
+        let marks = self.marks.iter().flat_map(Mark::is_about);
+        marks.chain(self.pointer()).collect()
+    }
+
+    fn ink(&self) -> Vec<Ink> {
+        let marks = self.marks.iter().flat_map(Mark::ink);
+        marks.chain(self.pointer().map(Ink::Spot)).collect()
+    }
+
     fn takes_words(&self) -> bool {
         matches!(
             self.face,
@@ -87,17 +108,50 @@ pub enum MarkKind {
     Underline,
     Arrow,
     Bracket,
+    Line,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Mark {
     pub kind: MarkKind,
     pub from: Point,
     pub to: Point,
     pub label: Option<String>,
+    pub path: Vec<Point>,
+    pub color: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+impl Mark {
+    pub fn ink(&self) -> Vec<Ink> {
+        let Self { kind, from, to, .. } = *self;
+        let ink = match kind {
+            MarkKind::Circle => Ink::Round(from, to),
+            MarkKind::Box => Ink::Sides(from, to),
+            MarkKind::Arrow => Ink::Arrow(from, to),
+            MarkKind::Underline => Ink::Underline(from, to),
+            MarkKind::Bracket => Ink::Bracket(from, to),
+            MarkKind::Line => {
+                let pieces = self.path.windows(2);
+                return pieces.map(|piece| Ink::Piece(piece[0], piece[1])).collect();
+            }
+        };
+        vec![ink]
+    }
+
+    fn is_about(&self) -> Vec<Point> {
+        let Self { kind, from, to, .. } = self;
+        match kind {
+            MarkKind::Line => self.path.clone(),
+            MarkKind::Arrow => vec![*to],
+            _ => vec![Point {
+                x: (from.x + to.x) / 2.0,
+                y: (from.y + to.y) / 2.0,
+            }],
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Card {
     pub number: u64,
     pub turn: String,
@@ -105,6 +159,8 @@ pub struct Card {
     pub at: Option<Point>,
     pub marks: Vec<Mark>,
     pub face: Face,
+    #[serde(default, rename = "textSize", skip_deserializing)]
+    pub text_size: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -123,6 +179,14 @@ pub enum Told {
     MovedOn { number: u64 },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Drawn {
+    Shown,
+    Moved,
+    OnPanel,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum StepTo {
@@ -130,6 +194,7 @@ pub enum StepTo {
     Back,
 }
 
+#[derive(Deserialize)]
 pub struct Sizes {
     pub card: Size,
     pub labels: Vec<Option<Size>>,
@@ -137,10 +202,11 @@ pub struct Sizes {
 
 pub trait Surface: Send + Sync {
     fn screens(&self) -> Vec<Screen>;
+    fn text_size(&self) -> u32;
     fn mouse(&self) -> Option<Point>;
     fn is_pressed(&self) -> bool;
-    fn app_of(&self, turn: &str) -> Option<i32>;
-    fn is_in_front(&self, app: i32) -> bool;
+    fn pictured(&self, turn: &str) -> Vec<Sight>;
+    fn sight(&self) -> Sight;
     fn draw(&self, card: Option<&Card>);
     fn put(&self, window: Rect);
     fn show(&self);
@@ -157,9 +223,12 @@ pub trait Surface: Send + Sync {
 #[derive(Default)]
 struct Desk {
     card: Option<Card>,
-    app: Option<i32>,
+    pictured: Vec<Sight>,
+    screen: Option<Screen>,
+    beside: Option<Point>,
     place: Option<Place>,
     is_over: bool,
+    stays_at: Option<Point>,
     is_pressed: bool,
     is_held: bool,
     is_asking: bool,
@@ -195,12 +264,19 @@ impl Cards {
         self.desk().takes_clicks
     }
 
-    pub fn show(&self, mut card: Card) {
+    pub fn show(&self, mut card: Card) -> Drawn {
+        let screen = if card.is_about().is_empty() {
+            None
+        } else {
+            screen_of(&self.surface.screens(), card.near)
+        };
         let mut desk = self.desk();
         let is_same = desk
             .card
             .as_ref()
             .is_some_and(|shown| shown.number == card.number);
+        let shown = desk.card.as_ref().filter(|_| is_same);
+        card.text_size = shown.map_or_else(|| self.surface.text_size(), |shown| shown.text_size);
         if let Face::Click { counts, count, .. } = &mut card.face {
             *count = match &desk.card {
                 Some(Card {
@@ -213,25 +289,61 @@ impl Cards {
         if !is_same {
             self.off(&mut desk);
             desk.place = None;
-            desk.app = self.surface.app_of(&card.turn);
+            desk.pictured = self.surface.pictured(&card.turn);
+            desk.beside = None;
         }
+        desk.beside = card.at.or(desk.beside);
+        desk.screen = screen;
         if !card.takes_words() {
             self.give_back_keys(&mut desk);
         }
         desk.leaving = 0;
-        self.leave_the_app(&mut card, desk.app);
+        let drawn = self.pointing_left(&mut card, &desk.pictured, desk.screen, &[]);
         self.surface.draw(Some(&card));
         desk.card = Some(card);
+        drawn
     }
 
-    fn leave_the_app(&self, card: &mut Card, app: Option<i32>) -> bool {
-        if card.marks.is_empty() || app.is_some_and(|app| self.surface.is_in_front(app)) {
-            return false;
+    fn pointing_left(
+        &self,
+        card: &mut Card,
+        pictured: &[Sight],
+        screen: Option<Screen>,
+        beside_ink: &[Rect],
+    ) -> Drawn {
+        let spots = card.is_about();
+        if spots.is_empty() {
+            return Drawn::Shown;
+        }
+        let drawn = screen.map_or(Drawn::Moved, |screen| {
+            let now = self.surface.sight();
+            let panel = now.panel();
+            if is_on_panel(&card.ink(), screen, panel) || is_any_on_panel(beside_ink, panel) {
+                Drawn::OnPanel
+            } else if is_as_seen(pictured, &now, screen, &spots) {
+                Drawn::Shown
+            } else {
+                Drawn::Moved
+            }
+        });
+        if drawn == Drawn::Shown {
+            return drawn;
         }
         card.marks.clear();
+        card.at = card.at.filter(|_| card.pointer().is_none());
         let number = card.number;
         self.surface.tell_panel(Told::MovedOn { number });
-        true
+        drawn
+    }
+
+    pub fn text_resized(&self) {
+        let desk = &mut *self.desk();
+        let size = self.surface.text_size();
+        if let Some(card) = desk.card.as_mut().filter(|card| card.text_size != size) {
+            desk.stays_at = self.surface.mouse().filter(|_| desk.is_over);
+            card.text_size = size;
+            self.surface.draw(Some(card));
+        }
     }
 
     pub fn shown(&self) -> Option<Card> {
@@ -254,13 +366,43 @@ impl Cards {
                 label,
             })
             .collect();
-        let place = place(&screens, card.near, card.at, &marks, sizes.card)?;
+        let panel = self.surface.sight().panel();
+        let beside = card.at.or(desk.beside);
+        let mut place = place(
+            &screens,
+            card.near,
+            beside,
+            &marks,
+            sizes.card,
+            panel,
+            desk.place.as_ref(),
+        )?;
+        let has_left = card.at.is_none() && place.tip.is_some();
+        if has_left {
+            place.beside_ink.pop();
+        }
+        let mouse = self.surface.mouse();
+        let mouse = mouse.filter(|mouse| place.window.holds(*mouse));
+        place.mouse = mouse.map(|mouse| place.within(mouse));
         desk.place = Some(place.clone());
+        place.tip = place.tip.filter(|_| !has_left);
         self.surface.put(place.window);
         if !std::mem::replace(&mut desk.is_up, true) {
             self.surface.show();
         }
         Some(place)
+    }
+
+    pub fn safe(&self, turn: &str, near: Point) -> Option<(Point, Point)> {
+        let screen = screen_of(&self.surface.screens(), near)?;
+        let panel = self.surface.pictured(turn).last().and_then(Sight::panel);
+        parts_of(safe_area(screen, panel)?, screen)
+    }
+
+    pub fn is_one_screen(&self, one: Point, other: Point) -> bool {
+        let screens = self.surface.screens();
+        let first = screen_of(&screens, one);
+        first.is_some() && first == screen_of(&screens, other)
     }
 
     pub fn spot(&self, near: Point, at: Point) -> Option<Point> {
@@ -388,6 +530,7 @@ impl Cards {
         self.give_back_keys(desk);
         desk.is_held = false;
         desk.is_attended = false;
+        desk.stays_at = None;
         if std::mem::take(&mut desk.is_over) {
             self.surface.take_clicks(false);
             self.surface.mouse_at(None);
@@ -416,9 +559,16 @@ impl Cards {
             return;
         }
         self.count_keys(&mut desk);
-        let app = desk.app;
-        if let Some(card) = &mut desk.card {
-            if self.leave_the_app(card, app) {
+        let Desk {
+            card,
+            pictured,
+            screen,
+            place,
+            ..
+        } = &mut *desk;
+        let beside_ink = place.as_ref().map_or(&[][..], |place| &place.beside_ink);
+        if let Some(card) = card {
+            if self.pointing_left(card, pictured, *screen, beside_ink) != Drawn::Shown {
                 self.surface.draw(Some(card));
             }
         }
@@ -430,13 +580,16 @@ impl Cards {
         let is_pressed = self.surface.is_pressed();
         let began_here = desk.is_over && !desk.is_pressed;
         let is_held = is_pressed && (desk.is_held || began_here);
-        let over = mouse.filter(|mouse| is_held || place.is_over(*mouse));
+        let stays_at = desk
+            .stays_at
+            .filter(|at| mouse.is_some_and(|mouse| at.is_near(mouse)));
+        let over = mouse.filter(|mouse| is_held || stays_at.is_some() || place.is_over(*mouse));
         let at = over.map(|mouse| place.within(mouse));
         let is_over = at.is_some();
         if is_over || desk.is_over {
             self.surface.mouse_at(at);
         }
-        (desk.is_pressed, desk.is_held) = (is_pressed, is_held);
+        (desk.is_pressed, desk.is_held, desk.stays_at) = (is_pressed, is_held, stays_at);
         let is_attended = is_over || desk.is_asking || desk.keys_for.is_some();
         if is_attended != desk.is_attended {
             desk.is_attended = is_attended;

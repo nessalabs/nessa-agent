@@ -1,24 +1,10 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { chat, openChat } from "../pages/chat.ts"
-import {
-  STEP_MS,
-  replyText,
-  seedConversation,
-  sendFromDock,
-  waitForTurn,
-} from "../turns.ts"
+import { gateway, mock, story } from "../../src/index.ts"
+import { answerOnCard, asksToRun } from "../command-asks.ts"
+import { openChat } from "../pages/chat.ts"
+import { replyText, seedConversation, sendFromDock, waitForTurn } from "../turns.ts"
 
 const ALWAYS = "Always allow this command"
-
-const asksToRun = (command: string) => ({
-  do: "permission",
-  title: command,
-  kind: "execute",
-  rawInput: { command },
-  allow: [{ do: "text", chunks: [`Ran ${command}. `] }],
-  deny: [{ do: "text", chunks: [`Skipped ${command}. `] }],
-})
 
 export default story(
   {
@@ -40,32 +26,13 @@ export default story(
     )
     const { page } = await people.owner.window("chromium")
     const dock = await openChat(page, conversationId)
-    const open = async () =>
-      (await client.sessions.get({ sessionId: conversationId })).permissions?.[0]
-        ?.reviewId
-    const answer = async (button: string, offersAlways: boolean) => {
-      const review = await waitFor(
-        open,
-        (found) => found !== undefined,
-        abort,
-        `the question to answer with ${button}`,
-      )
-      assert.ok(review)
-      const card = page.locator(chat.reviewCard(review)).first()
-      const pressed = card.getByRole("button", { name: button, exact: true })
-      await pressed.waitFor({ state: "visible", timeout: STEP_MS })
-      assert.equal(
-        await card.getByRole("button", { name: ALWAYS, exact: true }).count(),
-        offersAlways ? 1 : 0,
-      )
-      await pressed.click({ timeout: STEP_MS })
-      await waitFor(
-        open,
-        (found) => found !== review,
-        abort,
-        `the question to close after ${button}`,
-      )
-    }
+    const answer = (button: string, offersAlways: boolean) =>
+      answerOnCard(client, page, conversationId, button, abort, async (card) => {
+        assert.equal(
+          await card.getByRole("button", { name: ALWAYS, exact: true }).count(),
+          offersAlways ? 1 : 0,
+        )
+      })
 
     await codex.queueTurn({
       steps: [

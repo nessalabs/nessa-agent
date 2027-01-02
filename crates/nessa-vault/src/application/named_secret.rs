@@ -15,6 +15,9 @@ pub trait SecretStore: Send + Sync {
     fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>, SecretUnavailable>;
     fn write(&self, bytes: &[u8]) -> Result<(), SecretUnavailable>;
     fn delete(&self) -> Result<(), SecretUnavailable>;
+    fn asks_the_person(&self) -> bool {
+        false
+    }
     fn was_ever_set_up(&self) -> bool {
         true
     }

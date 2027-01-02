@@ -209,6 +209,54 @@ it("does not re-render historical turns when streaming a chunk or updating the d
   expect(replyRenders).toEqual([])
 })
 
+it("[CHATCORE-005|test|taken-back] says a message waits, and gives it back until its model is asked for", async () => {
+  const takenBack: string[] = []
+  const show = (modelAsked?: Conversation["modelAsked"]) =>
+    React.act(async () => {
+      root.render(
+        <Provider store={store as never}>
+          <ClockProvider now={() => 0} elapsed={() => 0}>
+            <Transcript
+              conversation={{
+                ...conversation("tab"),
+                modelAsked,
+                turns: ["one", "two"].map((text) => ({
+                  id: text,
+                  from: "user" as const,
+                  content: textContent(text),
+                  receipt: "waiting" as const,
+                })),
+              }}
+              ground="paper"
+              animateMount={false}
+              streamText
+              emptyState={false}
+              statusLabel=""
+              gatewayAvailable
+              onOpenPaste={() => {}}
+              onOpenQuote={() => {}}
+              onTakeBack={(turnId) => takenBack.push(turnId)}
+            />
+          </ClockProvider>
+        </Provider>,
+      )
+    })
+  const rows = () =>
+    [...container.querySelectorAll("[data-message-waiting]")].map(
+      (row) => row.textContent,
+    )
+  await show()
+  expect(rows()).toEqual(["Waiting·Take back", "Waiting·Take back"])
+  await React.act(async () =>
+    container.querySelector<HTMLButtonElement>("[data-message-waiting] button")?.click(),
+  )
+  expect(takenBack).toEqual(["one"])
+  const selection = { agent: "codex", modelId: "gpt-6-astra" }
+  const attempt = { requestId: "r", method: "switchAgent" as const }
+  await show({ request: { selection, attempt }, state: "asking" })
+  expect(rows()).toEqual(["Switching model", "Waiting·Take back"])
+})
+
 it("[TURN-019|test|panel-says-not-sent] says a message left behind was not sent, and sends its words again", async () => {
   const sentAgain: string[] = []
   const show = (words: string | undefined) =>

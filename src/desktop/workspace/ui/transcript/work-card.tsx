@@ -8,6 +8,8 @@ import { useWorkspaceDispatch } from "../../adapters/store/hooks"
 import {
   hasWork,
   isAdded,
+  isCombining,
+  type ChatWork,
   type WorkChange,
   type WorkRefusal,
   type WorkState,
@@ -15,8 +17,16 @@ import {
 import { useChanges, type Changes } from "../chrome/changes-source"
 import { useWork } from "../chrome/work-source"
 import { RunApp } from "./run-app"
-import { filesInTheWay, refusalWords, standing } from "./work-words"
+import {
+  combiningWords,
+  filesInTheWay,
+  refusalWords,
+  standing,
+  unsolvedWords,
+} from "./work-words"
 import "./work-card.css"
+
+const mostNamed = 100
 
 export function WorkCard({ sessionId }: { sessionId: string }) {
   const { state, isWorking, change } = useWork(sessionId)
@@ -34,8 +44,10 @@ export function WorkCard({ sessionId }: { sessionId: string }) {
     pressed.current = asked
     change(asked)
   }
+  const combines = isCombining(state)
   useEffect(() => {
     if (pressed.current === null || doing !== null || over !== latest) return
+    if (isWorking || combines) return
     const again = `button[data-chat-work-asks="${pressed.current}"]`
     pressed.current = null
     const focused = document.activeElement
@@ -44,9 +56,9 @@ export function WorkCard({ sessionId }: { sessionId: string }) {
       acts.current?.querySelector<HTMLElement>(again) ??
       acts.current?.querySelector<HTMLElement>("button[data-chat-work-asks]")
     left?.focus({ preventScroll: true })
-  }, [doing, over, latest])
+  }, [doing, over, latest, isWorking, combines])
   if (isWorking || work === null || !hasWork(state)) return null
-  const isBusy = doing !== null
+  const isBusy = doing !== null || combines
   return (
     <div
       className="work-card"
@@ -54,6 +66,7 @@ export function WorkCard({ sessionId }: { sessionId: string }) {
       aria-label="This chat’s work"
       data-chat-work={isAdded(state) ? "added" : "not-added"}
       data-chat-work-doing={doing ?? undefined}
+      data-chat-work-combining={combines ? "" : undefined}
     >
       <div className="work-card-row">
         <Standing state={state} changes={changes} sessionId={sessionId} />
@@ -78,7 +91,7 @@ export function WorkCard({ sessionId }: { sessionId: string }) {
               data-chat-work-asks="add"
               onClick={() => press("add")}
             >
-              {doing === "add" ? "Adding…" : "Add to project"}
+              {addWords(doing === "add", work)}
             </Button>
           ) : null}
         </div>
@@ -94,6 +107,15 @@ export function WorkCard({ sessionId }: { sessionId: string }) {
         ) : null}
         {refused ? (
           <Refused refusal={refused} into={work.into} />
+        ) : combines ? (
+          <p className="work-card-app">{combiningWords(work.into)}</p>
+        ) : work.unsolved.length > 0 ? (
+          <InTheWay
+            why="unsolved"
+            says={unsolvedWords}
+            files={work.unsolved}
+            more={work.unsolved.length >= mostNamed}
+          />
         ) : isAdded(state) ? (
           <span className="sr-only">Added to {work.into}</span>
         ) : null}
@@ -146,11 +168,31 @@ function Standing({
   )
 }
 
+function addWords(isAdding: boolean, work: ChatWork): string {
+  if (isAdding) return "Adding…"
+  if (work.combining) return "Combining…"
+  return work.unsolved.length > 0 ? "Combine again" : "Add to project"
+}
+
 function Refused({ refusal, into }: { refusal: WorkRefusal; into: string }) {
-  const { shown, rest } = filesInTheWay(refusal)
+  return <InTheWay {...refusal} says={refusalWords(refusal, into)} />
+}
+
+function InTheWay({
+  why,
+  says,
+  files,
+  more,
+}: {
+  why: WorkRefusal["why"] | "unsolved"
+  says: string
+  files: readonly string[]
+  more: boolean
+}) {
+  const { shown, rest } = filesInTheWay({ files, more })
   return (
-    <div className="work-card-refused" data-chat-work-refused={refusal.why}>
-      <p>{refusalWords(refusal, into)}</p>
+    <div className="work-card-refused" data-chat-work-refused={why}>
+      <p>{says}</p>
       {shown.length > 0 ? (
         <ul>
           {shown.map((file) => (

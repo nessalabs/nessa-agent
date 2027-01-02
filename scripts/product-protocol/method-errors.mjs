@@ -139,6 +139,7 @@ export const methodErrorEnums = {
   CloudUsageErrorCode: ["cloud.getUsage"],
   ConnectorErrorCode: ["connectors.", "githubApp."],
   SessionErrorCode: [
+    "projectTools.",
     "stepAgents.",
     "artifacts.read",
     "artifacts.create",
@@ -237,6 +238,7 @@ export const methodErrorEnums = {
     "issues.follow",
     "bookmarks.follow",
     "reminders.follow",
+    "window.followAgentTabs",
     "workflows.followList",
     "workflowRuns.followList",
     "workflowRuns.followView",

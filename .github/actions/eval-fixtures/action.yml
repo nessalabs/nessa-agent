@@ -1,7 +1,7 @@
 name: Build the eval fixtures
 description: >-
-  The programs the eval stories start beside the gateway. Run it after
-  eval-world.
+  The programs the eval stories start beside the gateway. eval-programs runs it
+  after eval-world.
 
 runs:
   using: composite
@@ -23,4 +23,9 @@ runs:
         cargo build -p nessa-ssh-forward --example hold
     - name: Build the account launch tests
       shell: bash
-      run: cargo test -p nessa-server --lib --no-run
+      run: |
+        set -euo pipefail
+        tests="$(cargo test -p nessa-server --lib --no-run --message-format=json-render-diagnostics |
+          jq -r 'select(.reason == "compiler-artifact" and .profile.test and .target.name == "nessa_server") | .executable')"
+        test -x "$tests"
+        cp "$tests" target/debug/nessa-server-lib-tests

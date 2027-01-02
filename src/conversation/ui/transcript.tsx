@@ -30,10 +30,12 @@ import { MessageContentView } from "./message-content"
 import { PublishedFiles } from "./published-files"
 import { TranscriptNotes } from "./transcript-note"
 import type { AnsweredAsk } from "../model/answered-ask"
+import { turnAnswer } from "../model/message-answer"
 import { AnsweredCard } from "./answered-card"
 import { SkippedQuestion } from "./skipped-question"
 import { UnreadableOverflowLine, UnreadableParts } from "./unreadable-part"
 import { AgentMarkdown } from "./agent-markdown"
+import { WithScreens } from "./written-screen"
 import { ProviderSignInCard } from "../../provider-authentication/ui/provider-sign-in"
 import { UsageLimitCard } from "./usage-limit-card"
 import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
@@ -51,6 +53,7 @@ import {
   type Turn,
   type UserTurn,
 } from "../model"
+import { canTakeBack, switchingTurn } from "../model/model-pick"
 import { waitsForAnswer } from "../application/queries/waits-for-answer"
 import { EmptyState } from "./empty-state"
 import { Starting, Thinking, WaitingForAnswer } from "./thinking"
@@ -71,6 +74,7 @@ type TranscriptProps = {
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
   onUsageLimitAutoContinue?: (enabled: boolean) => Promise<void>
   onSendAgain?: (words: string) => void
+  onTakeBack?: (turnId: string) => void
   agentName?: string
   ownerAsked?: boolean
 }
@@ -91,6 +95,7 @@ function sameConversationForTranscript(a: Conversation, b: Conversation): boolea
     a.revision === b.revision &&
     a.cancellationStatus === b.cancellationStatus &&
     a.controlPending === b.controlPending &&
+    a.modelAsked === b.modelAsked &&
     a.remote === b.remote
   )
 }
@@ -110,6 +115,7 @@ function transcriptPropsEqual(prev: TranscriptProps, next: TranscriptProps): boo
     prev.canSignInToProvider === next.canSignInToProvider &&
     prev.onUsageLimitAutoContinue === next.onUsageLimitAutoContinue &&
     prev.onSendAgain === next.onSendAgain &&
+    prev.onTakeBack === next.onTakeBack &&
     prev.agentName === next.agentName &&
     prev.ownerAsked === next.ownerAsked &&
     sameConversationForTranscript(prev.conversation, next.conversation)
@@ -131,6 +137,7 @@ export const Transcript = React.memo(function Transcript({
   canSignInToProvider,
   onUsageLimitAutoContinue,
   onSendAgain,
+  onTakeBack,
   agentName = "the agent",
   ownerAsked = false,
 }: TranscriptProps) {
@@ -190,8 +197,11 @@ export const Transcript = React.memo(function Transcript({
   )
   const waitingUsers = conversation.turns.filter(
     (turn) =>
-      turn.from === "user" && turn.receipt === "queued" && !linkedUserIds.has(turn.id),
+      turn.from === "user" &&
+      (turn.receipt === "queued" || turn.receipt === "waiting") &&
+      !linkedUserIds.has(turn.id),
   )
+  const switchingFor = switchingTurn(conversation)?.id
   const localInputs = conversation.turns.flatMap((turn) =>
     turn.from === "user" && turn.actionId && turn.receipt !== "delivered"
       ? [{ observedInput: turn.observedInput }]
@@ -369,6 +379,8 @@ export const Transcript = React.memo(function Transcript({
               <React.Fragment key={`${turn.id}:waiting`}>
                 <TurnRow
                   turn={turn}
+                  onTakeBack={onTakeBack}
+                  isSwitching={turn.id === switchingFor}
                   conversationId={conversation.serverConversationId}
                   streaming={false}
                   animateMount={animateMount}
@@ -409,6 +421,10 @@ export const Transcript = React.memo(function Transcript({
   )
 }, transcriptPropsEqual)
 
+const agentWords = (text: string, isWriting: boolean) => (
+  <AgentMarkdown streaming={isWriting}>{text}</AgentMarkdown>
+)
+
 const AssistantPartRow = React.memo(function AssistantPartRow({
   text,
   streaming,
@@ -421,7 +437,7 @@ const AssistantPartRow = React.memo(function AssistantPartRow({
   return (
     <ChatMessage tone="received" animateIn={animateMount}>
       <ChatBubble>
-        <AgentMarkdown streaming={streaming}>{text}</AgentMarkdown>
+        <WithScreens text={text} isWriting={streaming} words={agentWords} />
       </ChatBubble>
     </ChatMessage>
   )
@@ -431,6 +447,8 @@ const TurnRow = React.memo(function TurnRow({
   onOpenPaste,
   onOpenQuote,
   onSendAgain,
+  onTakeBack,
+  isSwitching = false,
   turn,
   conversationId,
   streaming,
@@ -441,9 +459,25 @@ const TurnRow = React.memo(function TurnRow({
   onOpenPaste: (text: string) => void
   onOpenQuote: (passage: QuotedPassage) => void
   onSendAgain?: (words: string) => void
+  onTakeBack?: (turnId: string) => void
+  isSwitching?: boolean
   streaming: boolean
   animateMount: boolean
 }) {
+  const answer = turn.from === "user" ? turnAnswer(turn) : undefined
+  if (answer && turn.from === "user")
+    return (
+      <div className="flex flex-col" data-message-answer={turn.id}>
+        <AnsweredCard ask={answer} />
+        {turn.notSent ? (
+          <NotSent words={turn.notSent.words} onSendAgain={onSendAgain} />
+        ) : turn.receipt === "delivered" ? null : (
+          <ChatMessageReceipt className="self-end">
+            {receiptLabel(turn.receipt)}
+          </ChatMessageReceipt>
+        )}
+      </div>
+    )
   return (
     <ChatMessage
       tone={turn.from === "user" ? "sent" : "received"}
@@ -469,11 +503,18 @@ const TurnRow = React.memo(function TurnRow({
             />
           </>
         ) : (
-          <AgentMarkdown streaming={streaming}>{turn.text}</AgentMarkdown>
+          <WithScreens text={turn.text} isWriting={streaming} words={agentWords} />
         )}
       </ChatBubble>
       {turn.from !== "user" ? null : turn.notSent ? (
         <NotSent words={turn.notSent.words} onSendAgain={onSendAgain} />
+      ) : turn.receipt === "waiting" ? (
+        <Waiting
+          isSwitching={isSwitching}
+          onTakeBack={
+            onTakeBack && canTakeBack(turn) ? () => onTakeBack(turn.id) : undefined
+          }
+        />
       ) : (
         <ChatMessageActions>
           <ChatMessageReceipt>{receiptLabel(turn.receipt)}</ChatMessageReceipt>
@@ -512,6 +553,42 @@ function NotSent({
             onClick={() => onSendAgain(words)}
           >
             Send again
+          </Button>
+        </>
+      )}
+    </span>
+  )
+}
+
+function Waiting({
+  isSwitching,
+  onTakeBack,
+}: {
+  isSwitching: boolean
+  onTakeBack: (() => void) | undefined
+}) {
+  return (
+    <span
+      role="status"
+      data-message-waiting=""
+      className="mt-1.5 flex min-h-5.5 items-center gap-1 self-end"
+    >
+      <ChatMessageReceipt className="mt-0">
+        {isSwitching ? "Switching model" : receiptLabel("waiting")}
+      </ChatMessageReceipt>
+      {isSwitching || !onTakeBack ? null : (
+        <>
+          <span aria-hidden="true" className="nessa-text-2 text-muted-foreground">
+            ·
+          </span>
+          <Button
+            variant="plain"
+            size="22"
+            shape="pill"
+            className="text-foreground"
+            onClick={onTakeBack}
+          >
+            Take back
           </Button>
         </>
       )}
@@ -677,6 +754,7 @@ function receiptLabel(receipt: Receipt) {
     accepted: "Sent",
     queued: "Queued",
     sending: "Sending",
+    waiting: "Waiting",
     unknown: "Delivery unknown",
     failed: "Not sent",
   }[receipt]

@@ -8,6 +8,7 @@ import {
 import {
   areaEventPayloads as peopleEventPayloads,
   areaMethodChanges as peopleMethodChanges,
+  areaMethodErrors as peopleMethodErrors,
   areaMethodResults as peopleMethodResults,
   areaShapeSources as peopleShapeSources,
   type AreaShapeName as PeopleShapeName,
@@ -15,6 +16,7 @@ import {
 import {
   areaEventPayloads as machinesEventPayloads,
   areaMethodChanges as machinesMethodChanges,
+  areaMethodErrors as machinesMethodErrors,
   areaMethodResults as machinesMethodResults,
   areaShapeSources as machinesShapeSources,
   type AreaShapeName as MachinesShapeName,
@@ -22,6 +24,7 @@ import {
 import {
   areaEventPayloads as sessionsEventPayloads,
   areaMethodChanges as sessionsMethodChanges,
+  areaMethodErrors as sessionsMethodErrors,
   areaMethodResults as sessionsMethodResults,
   areaShapeSources as sessionsShapeSources,
   type AreaShapeName as SessionsShapeName,
@@ -29,6 +32,7 @@ import {
 import {
   areaEventPayloads as workEventPayloads,
   areaMethodChanges as workMethodChanges,
+  areaMethodErrors as workMethodErrors,
   areaMethodResults as workMethodResults,
   areaShapeSources as workShapeSources,
   type AreaShapeName as WorkShapeName,
@@ -36,6 +40,7 @@ import {
 import {
   areaEventPayloads as cloudEventPayloads,
   areaMethodChanges as cloudMethodChanges,
+  areaMethodErrors as cloudMethodErrors,
   areaMethodResults as cloudMethodResults,
   areaShapeSources as cloudShapeSources,
   type AreaShapeName as CloudShapeName,
@@ -43,6 +48,7 @@ import {
 import {
   areaEventPayloads as deskEventPayloads,
   areaMethodChanges as deskMethodChanges,
+  areaMethodErrors as deskMethodErrors,
   areaMethodResults as deskMethodResults,
   areaShapeSources as deskShapeSources,
   type AreaShapeName as DeskShapeName,
@@ -50,6 +56,7 @@ import {
 import {
   areaEventPayloads as servicesEventPayloads,
   areaMethodChanges as servicesMethodChanges,
+  areaMethodErrors as servicesMethodErrors,
   areaMethodResults as servicesMethodResults,
   areaShapeSources as servicesShapeSources,
   type AreaShapeName as ServicesShapeName,
@@ -57,6 +64,7 @@ import {
 import {
   areaEventPayloads as databasesEventPayloads,
   areaMethodChanges as databasesMethodChanges,
+  areaMethodErrors as databasesMethodErrors,
   areaMethodResults as databasesMethodResults,
   areaShapeSources as databasesShapeSources,
   type AreaShapeName as DatabasesShapeName,
@@ -64,6 +72,7 @@ import {
 import {
   areaEventPayloads as apisEventPayloads,
   areaMethodChanges as apisMethodChanges,
+  areaMethodErrors as apisMethodErrors,
   areaMethodResults as apisMethodResults,
   areaShapeSources as apisShapeSources,
   type AreaShapeName as ApisShapeName,
@@ -135,6 +144,19 @@ export const productMethodChanges = {
   ...apisMethodChanges,
 } as const
 
+/** The codes a method adds to the ones any method may be refused with (sharedRefusals). A method missing here has not listed its codes yet. */
+export const productMethodErrors: Readonly<Record<string, readonly string[]>> = {
+  ...peopleMethodErrors,
+  ...machinesMethodErrors,
+  ...sessionsMethodErrors,
+  ...workMethodErrors,
+  ...cloudMethodErrors,
+  ...deskMethodErrors,
+  ...servicesMethodErrors,
+  ...databasesMethodErrors,
+  ...apisMethodErrors,
+}
+
 /** The schema definition each product event carries. */
 export const productEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
   ...sharedEventPayloads,
@@ -164,11 +186,12 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
 }
 
 /** One schema node of a definition in productShapeSources. */
+export type ProductShapeType =
+  "object" | "array" | "string" | "integer" | "boolean" | "null"
+
 export type ProductShapeNode = {
   readonly $ref?: string
-  readonly type?: readonly (
-    "object" | "array" | "string" | "integer" | "boolean" | "null"
-  )[]
+  readonly type?: ProductShapeType | readonly ProductShapeType[]
   readonly const?: unknown
   readonly enum?: readonly unknown[]
   readonly properties?: Readonly<Record<string, ProductShapeNode>>

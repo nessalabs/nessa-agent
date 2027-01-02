@@ -73,7 +73,8 @@ import {
 } from "./attachment-validate.js"
 import { approvalModeChoices } from "./agents-validate.js"
 import type { ProductShapeName } from "../generated/product-shapes.js"
-import { checkedChange, mismatch, productShape } from "./product-shape.js"
+import { earlyShapes } from "../generated/early-shapes.js"
+import { checkedChange, fitsShape, mismatch, productShape } from "./product-shape.js"
 import { boundedName } from "./mcp-app-validate.js"
 import { canonicalBase64, decimal } from "./passive-read-validate.js"
 
@@ -1294,8 +1295,7 @@ function planProgress(value: unknown): SessionPlanProgress {
 const madeChannelIdPattern = /^ch_[a-z2-7]{10}$/
 
 export function validOwnerAskId(value: unknown): value is string {
-  const shape = productShape("OwnerAsk")?.properties?.askId
-  return shape !== undefined && mismatch(value, shape, "askId") === undefined
+  return fitsShape(value, earlyShapes["OwnerAsk.askId"])
 }
 
 function ownerAsk(value: unknown): OwnerAsk {
@@ -1409,10 +1409,11 @@ function assumptions(ask: Record<string, unknown>): NonNullable<OwnerAsk["assump
 }
 
 export function decisionWordsKept(words: string, kind: "decided" | "returned"): string {
-  const bound = shapeBytes(
-    "OwnerDecisionOutcome",
-    kind === "returned" ? "reason" : "text",
-  )
+  const kept =
+    kind === "returned"
+      ? earlyShapes["OwnerDecisionOutcome.reason"]
+      : earlyShapes["OwnerDecisionOutcome.text"]
+  const bound = kept["x-utf8MaxBytes"]
   const said = words.trim()
   const bytes = utf8.encode(said)
   if (bytes.length <= bound) return said

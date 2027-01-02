@@ -171,12 +171,6 @@ html:not(.dark) .workspace-switcher {
   translate: 0 -50%;
 }
 
-.workspace-hit {
-  background: none;
-  color: var(--foreground);
-  font-weight: 650;
-}
-
 :root[data-motion="reduced"] .workspace-overlay,
 :root[data-motion="reduced"] .workspace-switcher {
   animation: none;

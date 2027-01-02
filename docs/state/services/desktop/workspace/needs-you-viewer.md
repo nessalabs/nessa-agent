@@ -4,7 +4,7 @@ title: Step through what needs you and answer it
 kind: statechart
 status: implemented
 parent: desktop-workspace
-sourceRevision: "d46a94d36b29135617e13d7716f62e188d9ea3ba"
+sourceRevision: "6f6f36759a14747a6c21bab6d13baf2476a234b3"
 summary: The Needs you viewer steps through the decisions waiting on the person,
   one in front at a time; an answer is the person's own message in the asking
   chat, at most one goes to a chat at once, an answered ask is never offered
@@ -14,6 +14,10 @@ sources:
   - docs/state/tla/services/desktop/workspace/NeedsYouViewer.tla
   - src/desktop/workspace/model/decisions-viewer.ts
   - src/desktop/workspace/model/waiting-decisions.ts
+  - src/desktop/workspace/model/chat-ask.ts
+  - src/desktop/workspace/model/sent-answer.ts
+  - src/desktop/workspace/ui/panes/chat-ask.tsx
+  - src/desktop/workspace/ui/panes/use-chat-ask.tsx
   - src/desktop/workspace/ui/decisions/decision-answers.tsx
   - src/desktop/workspace/ui/decisions/decisions-view.tsx
   - src/desktop/workspace/ui/decisions/decision-doc.tsx
@@ -60,8 +64,8 @@ option, the other options, a side-by-side table when the agent gave effort or
 undo, and what the agent did. Each option shows the agent's write-up of it
 when there is one (`OwnerAskChoice.detail`), and its one-line consequence
 otherwise. A list on the left names the waiting questions and the decided
-ones, with no grouping by agent. When it opens from a watched chat's pill it
-is a modal over the chat, without the list.
+ones, with no grouping by agent. When it opens from Details on a
+decision in a watched chat it is a modal over the chat, without the list.
 
 One floating pill answers the decision in front: Go sends the picked option,
 or the recommended one when nothing is picked; the letters pick (keys A to D,
@@ -86,7 +90,17 @@ page.
   kept by chat, so a replaced question stays in front. The answer held
   before it leaves is the same reducer's `held`, kept by
   [the hold page](decision-answer-hold.md).
-- **The answer** is the person's own message in the asking chat. The
+- **The card on a chat's message box** holds no answer of its own. `chat-ask.ts`
+  reads this reducer's drafts and locks as the card's picks and turns each press
+  into its `draft`, `undraft`, `lock` and `unlock` events, so the card and the
+  viewer show the same half-finished answer. What a pick does to words already
+  written is the shared question deck's rule in both places; words it replaces go
+  to the chat's message box. The card keeps only which of its questions is in
+  front. It sends without the hold. Its code loads when something waits; until
+  then `use-chat-ask.tsx` keeps what is sent in the message box.
+- **The answer** is the person's own message in the asking chat. The chat draws
+  it as the folded question card instead of a bubble (`sent-answer.ts`), from what
+  the gateway kept with the message; until then from what the window expects. The
   per-chat Decisions dialog, the viewer and the issue entry share the same
   pick, note, pending answer and outcome through `DecisionAnswersProvider`.
   The asking conversation's decisions record confirms what was decided.

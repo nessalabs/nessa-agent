@@ -1,12 +1,14 @@
 import {
   bounds,
+  definitionLimits,
   maxLibraryPage,
   maxLibraryQueryCharacters,
   ProductMethod,
   simulatorLimits,
 } from "../generated/product.js"
+import { earlyShapes } from "../generated/early-shapes.js"
 import { longestWait, ordinaryWaitMs } from "../domain/method-waits.js"
-import { productShape, mismatch } from "../protocol/product-shape.js"
+import { mismatch } from "../protocol/product-shape.js"
 
 export const docPieceBytes = 32 * 1024
 export const terminalInputLimit = 32 * 1024
@@ -26,8 +28,7 @@ export const browserPageBounds = {
   titleCharacters: bounds.maxBrowserPageTitleCharacters,
   addressCharacters: bounds.maxBrowserPageAddressCharacters,
   isProject(id: string): boolean {
-    const shape = productShape("Project")?.properties?.projectId
-    return shape !== undefined && mismatch(id, shape, "projectId") === undefined
+    return mismatch(id, earlyShapes["Project.projectId"], "projectId") === undefined
   },
 } as const
 
@@ -51,84 +52,51 @@ export const artifactBounds = {
 
 export const simulatorBounds = simulatorLimits
 
+export const definitionBounds = definitionLimits
+
 export const mcpAppDeadlines = Object.freeze({
   callToolMs: longestWait(ProductMethod.McpAppsCallTool, {}) ?? ordinaryWaitMs,
   readResourceMs: longestWait(ProductMethod.McpAppsGetResource, {}) ?? ordinaryWaitMs,
   fetchResourceMs: bounds.mcpResourceTicketMs,
 })
 
-function published(limit: number | undefined, what: string): number {
-  if (limit === undefined) throw new Error(`The schema gives ${what} no limit`)
-  return limit
-}
-
 export const copiesBounds = {
-  get foundAtOnce() {
-    return published(
-      productShape("CopiesFindParams")?.properties?.artifactIds?.maxItems,
-      "copies.find",
-    )
-  },
-}
+  foundAtOnce: earlyShapes["CopiesFindParams.artifactIds"].maxItems,
+} as const
 
 export const pageBounds = {
-  get nameCharacters() {
-    return published(
-      productShape("PageFirst")?.properties?.name?.maxLength,
-      "a page's name",
-    )
-  },
-}
+  nameCharacters: earlyShapes["PageFirst.name"].maxLength,
+} as const
 
 export const viewBounds = {
-  get messageCharacters() {
-    return published(
-      productShape("SessionViewPress")?.properties?.words?.maxLength,
-      "a message in a card",
-    )
-  },
-}
-
-const localPage = () => productShape("LocalPagesRequestParams")?.properties ?? {}
-const localPageHeader = () => productShape("LocalPageHeader")?.properties ?? {}
+  messageCharacters: earlyShapes.SessionViewPress.properties.words.maxLength,
+} as const
 
 export const localPageBounds = {
   messageBytes: bounds.maxRequestFrameBytes,
-  get pathCharacters() {
-    return published(localPage().path?.maxLength, "a page's path")
-  },
-  get headers() {
-    return published(localPage().headers?.maxItems, "a page's headers")
-  },
-  get headerNameCharacters() {
-    return published(localPageHeader().name?.maxLength, "a header's name")
-  },
-  get headerValueCharacters() {
-    return published(localPageHeader().value?.maxLength, "a header's value")
-  },
-  get bodyBytes() {
-    const letters = published(localPage().body?.maxLength, "a page's body")
-    return Math.floor(letters / 4) * 3 - 1
-  },
-}
+  pathCharacters: earlyShapes["LocalPagesRequestParams.path"].maxLength,
+  headers: earlyShapes["LocalPagesRequestParams.headers"].maxItems,
+  headerNameCharacters: earlyShapes["LocalPageHeader.name"].maxLength,
+  headerValueCharacters: earlyShapes["LocalPageHeader.value"].maxLength,
+  bodyBytes:
+    Math.floor(earlyShapes["LocalPagesRequestParams.body"].maxLength / 4) * 3 - 1,
+} as const
 
 type PersonInviteFault = "email" | "displayName"
-const inviteFields: readonly PersonInviteFault[] = ["email", "displayName"]
+const inviteFields = [
+  ["email", earlyShapes["InvitesCreateParams.email"]],
+  ["displayName", earlyShapes["InvitesCreateParams.displayName"]],
+] as const
 
 export function personInviteFault(invite: {
   readonly email: string
   readonly displayName?: string
 }): PersonInviteFault | undefined {
-  const fields = productShape("InvitesCreateParams")?.properties ?? {}
-  return inviteFields.find((field) => {
-    const value = invite[field]
-    const shape = fields[field]
-    return (
-      value !== undefined &&
-      shape !== undefined &&
-      mismatch(value, shape, field) !== undefined
-    )
-  })
+  const faulty = inviteFields.find(
+    ([field, shape]) =>
+      invite[field] !== undefined && mismatch(invite[field], shape, field) !== undefined,
+  )
+  return faulty?.[0]
 }
 
 export function conversationTitle(text: string): string | null {

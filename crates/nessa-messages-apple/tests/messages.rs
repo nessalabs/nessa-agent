@@ -1,8 +1,11 @@
-use nessa_messages::{From, Library, Missing, ReactionKind, Refused, Time, Which};
-use nessa_messages_apple::OnThisMac;
+use nessa_messages::{
+    From, Library, Missing, NotSent, Outcome, PictureKind, ReactionKind, Refused, Sender, Time,
+    Which,
+};
+use nessa_messages_apple::{OnThisMac, ThroughMessages};
 
 mod support;
-use support::{contact, email, phone, Mac, Said};
+use support::{contact, email, phone, picture, Mac, Said};
 
 struct Known {
     mac: Mac,
@@ -320,6 +323,8 @@ fn spec_messages_009_unread_counts_what_others_sent_and_was_not_read() {
     assert!(complete);
     let told: Vec<_> = chats.iter().map(|c| (c.name.as_str(), c.unread)).collect();
     assert_eq!(told, [("Satish Kumar", 1), ("Mia Chen", 0)]);
+    let newest = |at: usize| chats[at].newest.as_ref().map(|one| one.id.as_str());
+    assert_eq!([newest(0), newest(1)], [Some("mine"), Some("read")]);
     let (chats, _) = known.read().chats(true, 10).unwrap();
     assert_eq!(chats.len(), 1);
     let told = known.read().messages(&which()).unwrap().items;
@@ -338,6 +343,30 @@ fn spec_messages_009_unread_counts_what_others_sent_and_was_not_read() {
         ..which()
     };
     assert_eq!(known.found(only_unread), ["unread"]);
+}
+
+#[test]
+fn spec_messages_010_a_reaction_given_again_is_told_and_one_bad_message_hides_no_talk() {
+    let known = known();
+    known.said("cabin", known.trip, None, "2026-12-20 12:15", "Booked");
+    for (id, kind) in [("liked", 2001), ("back", 3001), ("again", 2001)] {
+        known.mac.say(Said {
+            id,
+            chat: known.trip,
+            by: Some(known.mia),
+            reacts: Some((kind, "p:0/cabin")),
+            at: "2026-12-20 12:18",
+            ..Said::default()
+        });
+    }
+    assert_eq!(known.found(which()), ["again", "cabin"]);
+    let (before, _) = known.read().chats(false, 10).unwrap();
+    assert_eq!(before[0].newest.as_ref().unwrap().id, "again");
+    known.mac.lose_date("again");
+    let (after, _) = known.read().chats(false, 10).unwrap();
+    assert_eq!(after.len(), before.len());
+    assert_eq!(after[0].id, before[0].id);
+    assert!(after[0].newest.is_none());
 }
 
 #[test]
@@ -370,11 +399,19 @@ fn spec_messages_010_reactions_and_files_are_told_as_what_they_are() {
         ..by_mia
     });
     known.mac.say(Said {
-        id: "taken-back",
-        reacts: Some((3000, "p:0/cabin")),
+        id: "liked",
+        reacts: Some((2001, "p:0/cabin")),
         at: "2026-12-20 12:18",
         ..by_mia
     });
+    known.mac.say(Said {
+        id: "taken-back",
+        reacts: Some((3001, "p:0/cabin")),
+        at: "2026-12-20 12:18",
+        ..by_mia
+    });
+    let talks = known.read().chats(false, 1).unwrap().0;
+    assert_eq!(talks[0].newest.as_ref().unwrap().id, "party");
     known.mac.say(Said {
         id: "photo",
         text: Some("\u{fffc}Look"),
@@ -421,4 +458,166 @@ fn spec_messages_011_reading_leaves_messages_and_contacts_as_they_were() {
     known.read().chats(false, 5).unwrap();
     known.read().people("mia", 5).unwrap();
     assert_eq!(std::fs::read(&database).unwrap(), before);
+}
+
+#[test]
+fn spec_messages_018_a_number_has_a_name_and_a_picture() {
+    const JPEG: &[u8] = b"\xff\xd8\xffmia";
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\nsam";
+    let mac = Mac::new();
+    let book = mac.book(None);
+    let person = |name: &str, number: &str, kept: &[u8]| {
+        let person = contact(&book, name, "Lee", None);
+        phone(&book, person, number);
+        picture(&book, person, kept);
+    };
+    let apart = "0F4C9A3E-7D52-4B1A-9C61-2E8D5A7B3C10";
+    let folder = mac
+        .home()
+        .join("Library/Application Support/AddressBook/.AddressBook-v22_SUPPORT/_EXTERNAL_DATA");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(apart), PNG).unwrap();
+    std::fs::write(mac.home().join("secret"), PNG).unwrap();
+    let large = [&[1], JPEG, &vec![0; 256 * 1024][..]].concat();
+    person("Mia", "604 555 0101", &[&[1], JPEG].concat());
+    person(
+        "Sam",
+        "604 555 0102",
+        &[&[2], apart.as_bytes(), &[0]].concat(),
+    );
+    person(
+        "Ana",
+        "604 555 0103",
+        &[&[2], &b"../../../../../secret"[..]].concat(),
+    );
+    person("Bo", "604 555 0104", b"\x01<svg>");
+    person("Cy", "604 555 0105", &large);
+    person("Di", "604 555 0106", &[&[1], JPEG].concat());
+    person("Ed", "604 555 0106", &[&[1], JPEG].concat());
+    let library = OnThisMac::new(mac.home());
+    let behind = |number: &str| {
+        let behind = library.behind(number).unwrap();
+        let kind = behind.picture.map(|picture| (picture.kind, picture.bytes));
+        (behind.names.join(", "), kind)
+    };
+    let jpeg = Some((PictureKind::Jpeg, JPEG.to_vec()));
+    assert_eq!(behind("+16045550101"), ("Mia Lee".to_owned(), jpeg));
+    let png = Some((PictureKind::Png, PNG.to_vec()));
+    assert_eq!(behind("+16045550102"), ("Sam Lee".to_owned(), png));
+    for (number, name) in [
+        ("+16045550103", "Ana Lee"),
+        ("+16045550104", "Bo Lee"),
+        ("+16045550105", "Cy Lee"),
+        ("+16045550106", "Di Lee, Ed Lee"),
+        ("+16045550107", ""),
+    ] {
+        assert_eq!(behind(number), (name.to_owned(), None));
+    }
+}
+
+#[test]
+fn spec_messages_018_somebody_saved_without_a_name_is_told_by_the_number() {
+    const JPEG: &[u8] = b"\xff\xd8\xffmia";
+    let known = known();
+    let book = known.mac.book(Some("B2"));
+    let unnamed = contact(&book, "", "", None);
+    phone(&book, unnamed, "604 555 0177");
+    picture(&book, unnamed, &[&[1], JPEG].concat());
+    let library = OnThisMac::new(known.mac.home());
+    let behind = library.behind("+16045550177").unwrap();
+    assert_eq!(behind.names, ["+16045550177"]);
+    assert_eq!(behind.picture.unwrap().bytes, JPEG);
+    assert!(library.people("0177", 20).unwrap().0.is_empty());
+}
+
+#[test]
+fn spec_messages_018_contacts_that_cannot_be_read_are_not_an_empty_answer() {
+    let mac = Mac::new();
+    let book = mac.book(None);
+    let person = contact(&book, "Mia", "Lee", None);
+    phone(&book, person, "604 555 0101");
+    let library = OnThisMac::new(mac.home());
+    assert_eq!(library.behind("+16045550101").unwrap().names, ["Mia Lee"]);
+    let other = mac.book(Some("B1"));
+    other.execute_batch("drop table ZABCDRECORD").unwrap();
+    assert!(matches!(
+        library.behind("+16045550101"),
+        Err(Refused::Failed(_))
+    ));
+    assert!(library.chats(false, 5).is_ok());
+}
+
+#[cfg(unix)]
+fn sent_by(mac: &Mac, to: &str, allowed: &str, sending: &str) -> (Outcome, Option<String>) {
+    use std::{fs, os::unix::fs::PermissionsExt, time::Duration};
+
+    let (program, said) = (mac.home().join("osascript"), mac.home().join("said"));
+    let file = said.display();
+    let script = format!(
+        "#!/bin/sh\nif [ $# -eq 2 ]; then {allowed}; exit; fi\n\
+         printf '%s|%s' \"$3\" \"$4\" > '{file}'\n{sending}\n"
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    let library = OnThisMac::new(mac.home());
+    let through = ThroughMessages::new(program, library, Duration::from_millis(1500));
+    (
+        through.send(to, "On my \"way\" 🚲\n-e"),
+        fs::read_to_string(said).ok(),
+    )
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_messages_019_a_text_goes_into_the_talk_there_is_or_else_to_the_address() {
+    let known = known();
+    let (satish, chat) = (known.satish, known.satish_chat);
+    known.said("s1", chat, Some(satish), "2026-12-30 09:00", "Hi");
+    let (outcome, said) = sent_by(&known.mac, "+1 (604) 555-0142", "echo 0", "echo 0");
+    assert_eq!(outcome, Outcome::Sent);
+    let words = "On my \"way\" 🚲\n-e";
+    assert_eq!(said, Some(format!("iMessage;-;+16045550142|{words}")));
+    let (outcome, said) = sent_by(&known.mac, "+16045550199", "echo 0", "echo 0");
+    assert_eq!(
+        (outcome, said),
+        (Outcome::Sent, Some(format!("+16045550199|{words}")))
+    );
+    for (near, whom) in [
+        ("604 555-0142", "6045550142"),
+        ("+44 604 555 0142", "+446045550142"),
+    ] {
+        let (_, said) = sent_by(&known.mac, near, "echo 0", "echo 0");
+        assert_eq!(said, Some(format!("{whom}|{words}")), "{near}");
+    }
+    let nowhere = Mac::new();
+    let (outcome, said) = sent_by(&nowhere, "-e", "echo 0", "echo 0");
+    assert!(matches!(outcome, Outcome::NotSent(NotSent::Failed(_))));
+    assert_eq!(said, None);
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_messages_019_it_says_not_sent_only_when_that_is_sure() {
+    let mac = Mac::new();
+    let ended = |allowed: &str, sending: &str| sent_by(&mac, "+16045550199", allowed, sending);
+    let not = Outcome::NotSent;
+    let denied = "printf '%s\\n' -1743 'Not authorized to send Apple events to Messages.'";
+    assert_eq!(ended(denied, "echo 0"), (not(NotSent::NotAllowed), None));
+    for stalls in ["", "exec >&- 2>&-; ", "echo 0; exec >&- 2>&-; "] {
+        let stalled = format!("{stalls}exec /bin/sleep 60");
+        let waits = ended(&stalled, "echo 0");
+        assert_eq!(waits, (not(NotSent::WaitsForTheirYes), None), "{stalls}");
+    }
+    let (outcome, _) = ended("echo 0", "printf '%s\\n' -1728 'No participant.'");
+    assert_eq!(outcome, not(NotSent::Failed("No participant.".to_owned())));
+    for unsure in [
+        "printf '%s\\n' -1712 'AppleEvent timed out.'",
+        "printf '%s\\n' -1712 'Timed out after (-1728) and (-1743).'",
+        "echo 'It said (-1728).' >&2; exit 1",
+        "echo 'It said (-1743).'",
+        "true",
+    ] {
+        let (outcome, _) = ended("echo 0", unsure);
+        assert_eq!(outcome, Outcome::Unknown, "{unsure}");
+    }
 }

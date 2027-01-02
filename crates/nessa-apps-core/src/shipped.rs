@@ -28,6 +28,13 @@ pub const SHIPPED: &[ShippedVersion<&str>] = &[
         description:
             "Put steps in order and watch them run: agents, scripts, checks, and questions for you.",
     },
+    ShippedVersion {
+        app: "imessage",
+        digest: "010bc5315d2ecc72ee1c0cf9b930359ead5702ac36409a72479cb1953707e05e",
+        name: "iMessage",
+        description:
+            "Ask any agent who wrote, what they said, or what you agreed. It reads the messages on your Mac.",
+    },
 ];
 
 pub const MAX_SHIPPED_VERSIONS: usize = 8;

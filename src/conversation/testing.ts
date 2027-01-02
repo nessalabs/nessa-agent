@@ -79,3 +79,5 @@ export function followByReading(
   }
 }
 export { createPullChecks } from "./application/pull-checks"
+export { textMessagesThrough } from "./adapters/gateway/text-messages"
+export { takesImages } from "./model/model-pick"

@@ -36,6 +36,7 @@ vi.mock("@nessa-ui/react/lazy/live-document-editor", () => ({
     readOnly,
     onMarkdownChange,
     toolbarEnd,
+    outlineWriter,
     ref,
   }: {
     session: { open: (listener: DocSessionListener) => { leave: () => void } }
@@ -43,6 +44,7 @@ vi.mock("@nessa-ui/react/lazy/live-document-editor", () => ({
     readOnly: boolean
     onMarkdownChange: (text: string) => void
     toolbarEnd: React.ReactNode
+    outlineWriter?: string
     ref: React.Ref<object>
   }) {
     const [text, setText] = useState(markdown)
@@ -73,6 +75,7 @@ vi.mock("@nessa-ui/react/lazy/live-document-editor", () => ({
         data-read-only={readOnly}
         data-text={text}
         data-asks={toolbarEnd !== undefined}
+        data-writer={outlineWriter}
       >
         Written here
       </div>
@@ -141,12 +144,16 @@ async function shown({
   chat = key.sessionId,
   isAway = false,
   live = true,
+  isRunning = false,
+  isNewerHeldBack = false,
 }: {
   draft?: DraftState
   mode?: ArtifactChoices["mode"]
   chat?: string | null
   isAway?: boolean
   live?: boolean
+  isRunning?: boolean
+  isNewerHeldBack?: boolean
 } = {}) {
   const gateway = {
     listener: undefined as DocSessionListener | undefined,
@@ -219,7 +226,14 @@ async function shown({
   const remove = () => act(async () => artifacts.unpublish(key))
   const workspace = fakeSource({
     ...index,
-    sessions: [summary(key.sessionId, "desktop", 1)],
+    sessions: [
+      {
+        ...summary(key.sessionId, "desktop", 1),
+        ...(isRunning
+          ? { running: true as const, runningSince: 600_000, runningSinceOnGateway: 0 }
+          : {}),
+      },
+    ],
   })
   const store = makeDesktopStore({
     workspace,
@@ -267,9 +281,13 @@ async function shown({
       <Provider store={store}>
         <ToastsProvider toasts={toasts}>
           <HeldFilesProvider
-            read={async (_, { digest }) =>
-              new Blob([digest === file.digest ? words : (artifacts.text("notes") ?? "")])
-            }
+            read={async (_, { digest }) => {
+              if (isNewerHeldBack && digest !== file.digest)
+                return new Promise<Blob>(() => {})
+              return new Blob([
+                digest === file.digest ? words : (artifacts.text("notes") ?? ""),
+              ])
+            }}
             save={async (bytes) => {
               kept.push(await bytes.text())
               return "saved"
@@ -938,4 +956,29 @@ it("[ARTIFACT-006|test|merge-retry-does-not-overwrite] does not overwrite a merg
       text: "# One\n\nTwo mine\n",
     },
   ])
+})
+
+it("[OUTLINE-003|test|no-turn-running] names no writer when the chat is at rest", async () => {
+  const { editor, joins } = await shown()
+  await joins()
+  expect(editor()?.editor).toBe("live")
+  expect(editor()?.writer).toBeUndefined()
+})
+
+it("[OUTLINE-003|test|turn-running] names the agent whose turn wrote the newest version, whatever the window's clock says", async () => {
+  const { editor, joins } = await shown({ isRunning: true })
+  await joins()
+  expect(editor()?.writer).toBe("Claude")
+})
+
+it("[OUTLINE-003|test|newer-version-still-loading] stops naming the agent when a person's version arrives, before its text does", async () => {
+  const { editor, joins, artifacts } = await shown({
+    isRunning: true,
+    isNewerHeldBack: true,
+  })
+  await joins()
+  expect(editor()?.writer).toBe("Claude")
+  await act(async () => void artifacts.publish(key, "# Mine\n", "person"))
+  expect(editor()?.editor).toBe("live")
+  expect(editor()?.writer).toBeUndefined()
 })

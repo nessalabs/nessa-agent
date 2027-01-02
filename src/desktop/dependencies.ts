@@ -38,7 +38,7 @@ import type { Hearing } from "./dictation"
 import type { FolderSource } from "./library"
 import { readsFrom } from "./workspace/model/gateway-id"
 import { foldersWhenUsed } from "./library/adapters/gateway/folders-when-used"
-import type { BrowserAgentListener } from "./browser/agent-activity"
+import type { BrowserAgentFollowClient } from "./browser/agent-activity"
 import { listenHistory, listHistory } from "./browser/browser-everyday"
 import { windowBookmarksStore } from "./browser/adapters/window-bookmarks"
 import { pageTeller, type BrowserPagesClient } from "./browser/page-teller"
@@ -83,11 +83,13 @@ import type {
   SettingsEnvironments,
   WorkspaceSettingsGateways,
   EnvironmentGateways,
+  WorktreesOf,
 } from "./settings/ui/environments-provider"
 import type { AwayKeysGateway } from "./settings/adapters/away-keys-gateway"
 import type { RentedMachinesGateway } from "./settings/adapters/rented-machines-gateway"
 import type { CookieHelpersSource } from "./settings/adapters/cookie-helpers-source"
 import { openInBrowser, type BoatGateway } from "./settings/adapters/boat-gateway"
+import type { DefinitionsGateway } from "./settings/definitions/application/ports"
 import type { ReplyStyleGateway } from "./settings/adapters/reply-style-gateway"
 import type { WorktreeSettingsGateway } from "./settings/adapters/worktree-settings-gateway"
 import type { TeamsGateway } from "./settings/adapters/teams-gateway"
@@ -164,11 +166,15 @@ import {
   type PageReader,
   createPullChecks,
   readPull,
+  textMessagesThrough,
+  type TextMessages,
   type ReadsPullChecks,
 } from "../conversation"
 import { monotonicElapsed } from "../clock"
 import { drawOnCanvas } from "./simulators/adapters/browser/phone-picture"
 import type { ServicesSource } from "./services/application/ports"
+import type { ToolsSource } from "./tools/application/ports"
+import { toolChoices, type ToolChoices } from "./tools/application/tool-choices"
 import type { DatabasesSource } from "./databases/application/ports"
 import type { RequestsSource } from "./requests/application/ports"
 import { simulatorsWhenUsed } from "./simulators/adapters/when-used"
@@ -290,6 +296,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly nativeHooks: NativeHooksGateway | undefined
   readonly cookieHelpers: CookieHelpersSource | undefined
   readonly settingsEnvironments: SettingsEnvironments | undefined
+  readonly worktreesOf: WorktreesOf | undefined
   readonly agentDescriptionsOf: AgentDescriptionsOf | undefined
   readonly launchSources: LaunchSourcesGateway | undefined
   readonly agentRuntimes: AgentRuntimesGateway | undefined
@@ -304,6 +311,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly libraryFolders: FolderSource | undefined
   readonly sampleHearing: Hearing | undefined
   readonly replyStyle: ReplyStyleGateway | undefined
+  readonly definitionsOf: ((gatewayId: string) => DefinitionsGateway) | undefined
   readonly worktreeSettings: WorktreeSettingsGateway | undefined
   readonly installedApps: InstalledAppsGateway | undefined
   readonly appSessions: AppSessions | undefined
@@ -325,6 +333,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly simulators?: SimulatorsHere
   readonly services?: ServicesSource
   readonly databases?: DatabasesSource
+  readonly tools?: ToolChoices
   readonly requests?: RequestsSource
   readonly githubFeed: ConnectedFeed | undefined
   readonly voiceKey: WatchedVoiceKey | undefined
@@ -332,6 +341,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly heldFiles: HeldFileReader
   readonly readPage: PageReader
   readonly pullChecks: ReadsPullChecks
+  readonly textMessages: TextMessages
   readonly subagents: SubagentSource
   readonly decisions: DecisionSource | undefined
   readonly decisionInsights: DecisionInsightsSource | undefined
@@ -643,15 +653,10 @@ export function createDesktopDependencies(
   })
   const windowClients = source ? clientsSeen(() => source.connected()) : undefined
   if (windowClients)
-    browserRuntime.agentTabs.follow(
-      windowClients.follow,
-      (client, handler) =>
-        (client as unknown as BrowserAgentListener).on(
-          "window.agentTabsChanged",
-          handler,
-        ),
-      (client, handler) =>
-        (client as unknown as BrowserAgentListener).onConnectionStateChange(handler),
+    browserRuntime.agentTabs.follow((listener) =>
+      windowClients.follow((client) =>
+        listener(client as unknown as BrowserAgentFollowClient),
+      ),
     )
   const publisher = windowClients
     ? windowPublisher({
@@ -757,6 +762,10 @@ export function createDesktopDependencies(
       }
     },
   }
+  const textMessages = textMessagesThrough(async () => {
+    if (!source) throw new Error("This window is not connected")
+    return (await source.connected()) as WindowGatewayClient
+  })
   const artifacts = source
     ? artifactsGateway(
         async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
@@ -1025,14 +1034,47 @@ export function createDesktopDependencies(
     settingsGatewaysById.set(id, made)
     return made
   }
+  const definitionsById = new Map<string, DefinitionsGateway>()
+  const definitionsOf = (id: string): DefinitionsGateway => {
+    const held = definitionsById.get(id)
+    if (held) return held
+    const made = lazyAsyncGateway<DefinitionsGateway>(() =>
+      settingsGatewaysCode.request().then((gateways) =>
+        gateways.definitionsGateway({
+          connected: async () => (await clientOf(id)) as WindowGatewayClient,
+          newId,
+        }),
+      ),
+    )
+    definitionsById.set(id, made)
+    return made
+  }
   const environments = gatewayRegistry && registryEnvironments(gatewayRegistry)
   const agentDescriptionsOf =
     gatewayRegistry && describedAgentsByGateway(gatewayRegistry, after)
+  const toolsSource = source
+    ? lazyAsyncGateway<ToolsSource>(async () =>
+        (await import("./tools/adapters/tools-gateway")).gatewayTools(callsAt),
+      )
+    : samples?.tools
+  const tools =
+    toolsSource &&
+    toolChoices(toolsSource, (gatewayId, run) => {
+      window.addEventListener("focus", run)
+      const stop =
+        gatewayId === LOCAL_GATEWAY_ID
+          ? source?.followClient(run)
+          : gatewayRegistry?.followSource(gatewayId, (remote) => remote.followClient(run))
+      return () => {
+        stop?.()
+        window.removeEventListener("focus", run)
+      }
+    })
   const settingsEnvironments: SettingsEnvironments | undefined = environments && {
     descriptionsOf: agentDescriptionsOf,
     environments,
     gatewaysOf: settingsGatewaysOf,
-    chat: environmentChatSettings(environments, settingsGatewaysOf),
+    chat: environmentChatSettings(environments, settingsGatewaysOf, tools),
   }
   const activeGateways = source
     ? settingsGateways(activeWorkspaceClient, activeGatewayId)
@@ -1068,8 +1110,12 @@ export function createDesktopDependencies(
     workspace,
     ...(artifacts ? { artifacts } : {}),
     ...activeGateways,
+    definitionsOf: source ? definitionsOf : undefined,
     ownCloud: source ? settingsGatewaysOf(LOCAL_GATEWAY_ID).cloud : samples?.cloud,
     settingsEnvironments,
+    worktreesOf: environments
+      ? (id) => settingsGatewaysOf(id).worktreeSettings
+      : samples && (() => samples.worktrees),
     agentDescriptionsOf,
     ...(source
       ? { artifactChanges: artifactChangesHere }
@@ -1211,6 +1257,7 @@ export function createDesktopDependencies(
           ),
         )
       : samples?.services,
+    tools,
     databases: source
       ? lazyAsyncGateway<DatabasesSource>(async () =>
           (await import("./databases/adapters/databases-gateway")).gatewayDatabases(
@@ -1341,6 +1388,7 @@ export function createDesktopDependencies(
     heldFiles,
     readPage,
     pullChecks,
+    textMessages,
   }
 }
 

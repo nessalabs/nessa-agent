@@ -30,8 +30,12 @@ async fn spec_away_017_a_threads_own_machine_offers_nothing_that_goes_on_after_a
     assert!(tools(&there).contains(&"nessa-agents/publish_file".into()));
     assert_ne!(here[0].configuration(), there[0].configuration());
 
-    let (_stop, stopped) = tokio::sync::watch::channel(false);
     let session = SessionId::new("a").unwrap();
+    let offered = there[0].offered(&session).await;
+    assert!(offered.iter().all(|tool| tool["name"] != "create_thread"));
+    assert_eq!(offered, there[0].tools());
+
+    let (_stop, stopped) = tokio::sync::watch::channel(false);
     let asked = there[0].call(
         &session,
         "call".into(),

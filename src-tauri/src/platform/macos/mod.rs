@@ -1,6 +1,8 @@
 mod desktop_viewport;
+mod display_link;
 mod install;
 mod live_resize;
+mod main_thread;
 mod overlay;
 mod provider_login;
 mod quiet_panel;
@@ -9,6 +11,7 @@ mod traffic_lights;
 mod vibrancy;
 mod viewport;
 mod window_controls;
+mod window_list;
 
 #[allow(clippy::disallowed_types)]
 use std::{process::Command, thread};
@@ -19,7 +22,10 @@ use tauri::{AppHandle, WebviewWindow};
 use crate::host::PanelSize;
 use crate::platform::{Host, TrackpadTap};
 
+pub(crate) use display_link::{each_frame, stop_frames};
+pub(crate) use main_thread::{on_main, primary_height};
 pub(crate) use quiet_panel::person_types_here;
+pub(crate) use window_list::{app_window, app_windows, window_number, ListedWindow};
 
 pub struct Macos;
 

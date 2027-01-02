@@ -78,6 +78,16 @@ describe("earlier turns", () => {
     expect(joined([older], [newer])[0]?.personWords).toEqual(personWords)
   })
 
+  it("[WINASK-007|test|answer-comes-with-the-message] keeps what the older piece answered", () => {
+    const answered = { askId: "a", question: "Ship it?", options: ["Ship"], picked: 0 }
+    const older = turn("b", 1, ["first"], { answered })
+    const newer = turn("b", 1, ["second"], {
+      userText: "",
+      startsAt: { part: 1, byte: 0 },
+    })
+    expect(joined([older], [newer])[0]?.answered).toEqual(answered)
+  })
+
   it("joins at a part's edge without merging parts", () => {
     const joinedTurns = joined(
       [turn("b", 1, ["first"])],

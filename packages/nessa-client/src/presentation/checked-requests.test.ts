@@ -1,11 +1,14 @@
+import "../protocol/product-shapes-at-once.js"
 import { expect, it } from "vitest"
+import { checkedAnswer } from "../protocol/answer-rules.js"
 import { checkedRequests } from "./checked-requests.js"
 
 it("[GROUPS-007|test|as-it-was-sent] holds an answer to what was sent, whatever the caller did since", async () => {
   let arrive = (_answer: unknown) => {}
-  const requests = checkedRequests({
-    request: () => new Promise((resolve) => (arrive = resolve)),
-  })
+  const requests = checkedRequests(
+    { request: () => new Promise((resolve) => (arrive = resolve)) },
+    checkedAnswer,
+  )
   const params = { agent: "claude", enabled: true, requestId: "r" }
   const changed = requests.request("agents.setNativeHooks", params)
   params.agent = "codex"

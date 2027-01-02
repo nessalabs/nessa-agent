@@ -105,7 +105,13 @@ export default story(
           `${nessa} tool nessa/tap-item "{\\"elementId\\":\\"$id\\"}"`,
         ].join("\n"),
       )
-      assert.deepEqual(phone.did().at(-1), { input: 3, type: "end", x: 0.5, y: 0.275 })
+      const second = await waitFor(
+        async () => phone.did().filter(({ input }) => input === 3),
+        (did) => did.length === 4,
+        abort,
+        "General to be tapped",
+      )
+      assert.deepEqual(second.at(-1), { input: 3, type: "end", x: 0.5, y: 0.275 })
       await waitFor(
         async () => (await arrow.count()) && (await arrow.getAttribute("style")),
         (style) => String(style).includes("translate(50%, 27.5%)"),

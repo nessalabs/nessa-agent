@@ -6,11 +6,11 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow};
 
-use self::wire::{CardWire, PointWire};
 use super::application::{Card, Cards, Surface, Told};
-use super::domain::{Point, Rect, Screen};
+use super::domain::{Point, Rect, Screen, Sight};
 
 use crate::panel::MAIN_WINDOW;
+use crate::settings::SettingsStore;
 use crate::typing::application::Fields;
 use crate::{host, host_log, platform};
 
@@ -19,6 +19,7 @@ pub const CARD_WINDOW: &str = "card";
 struct NativeCard {
     app: AppHandle,
     fields: Arc<Fields>,
+    settings: Arc<dyn SettingsStore>,
 }
 
 impl NativeCard {
@@ -72,6 +73,10 @@ impl Surface for NativeCard {
             .collect()
     }
 
+    fn text_size(&self) -> u32 {
+        self.settings.load().panel.card_text_size
+    }
+
     fn mouse(&self) -> Option<Point> {
         #[cfg(target_os = "macos")]
         return crate::ask::infrastructure::macos::pointer();
@@ -86,16 +91,16 @@ impl Surface for NativeCard {
         false
     }
 
-    fn app_of(&self, turn: &str) -> Option<i32> {
+    fn pictured(&self, turn: &str) -> Vec<Sight> {
         self.fields.pictured(turn)
     }
 
-    fn is_in_front(&self, app: i32) -> bool {
-        self.fields.is_seen(app)
+    fn sight(&self) -> Sight {
+        self.fields.sight()
     }
 
     fn draw(&self, card: Option<&Card>) {
-        self.tell(CARD_WINDOW, host::CARD, card.cloned().map(CardWire::from));
+        self.tell(CARD_WINDOW, host::CARD, card.cloned());
     }
 
     fn put(&self, window: Rect) {
@@ -140,10 +145,15 @@ impl Surface for NativeCard {
     }
 
     fn mouse_at(&self, at: Option<Point>) {
-        self.tell(CARD_WINDOW, host::CARD_MOUSE, at.map(PointWire::from));
+        self.tell(CARD_WINDOW, host::CARD_MOUSE, at);
     }
 
     fn tell_panel(&self, told: Told) {
+        if let Told::MovedOn { number } = told {
+            host_log::warn(format!(
+                "card {number} no longer points at anything: something else is there now, or the panel is"
+            ));
+        }
         self.tell(MAIN_WINDOW, host::CARD_TOLD, told);
     }
 
@@ -152,9 +162,13 @@ impl Surface for NativeCard {
     }
 }
 
-pub fn cards(app: &AppHandle, fields: Arc<Fields>) -> Cards {
+pub fn cards(app: &AppHandle, fields: Arc<Fields>, settings: Arc<dyn SettingsStore>) -> Cards {
     let app = app.clone();
-    Cards::new(Arc::new(NativeCard { app, fields }))
+    Cards::new(Arc::new(NativeCard {
+        app,
+        fields,
+        settings,
+    }))
 }
 
 pub fn make_quiet(app: &AppHandle, cards: &Cards) {

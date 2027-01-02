@@ -1,3 +1,4 @@
+import "./answers.js"
 import { NessaClientConfig } from "../application/client-config.js"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { connectWindow } from "./connected-client.js"

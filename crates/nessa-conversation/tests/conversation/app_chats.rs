@@ -1399,7 +1399,12 @@ async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
     }
 }
 
-const DOCUMENT_TOOLS: [&str; 3] = ["publish_file", "edit_artifact", "reply_to_artifact_comment"];
+const DOCUMENT_TOOLS: [&str; 4] = [
+    "publish_file",
+    "edit_artifact",
+    "show_investigation",
+    "reply_to_artifact_comment",
+];
 
 #[tokio::test]
 async fn spec_appchats_006_an_apps_agent_writes_documents_only_while_the_app_may_change_them() {

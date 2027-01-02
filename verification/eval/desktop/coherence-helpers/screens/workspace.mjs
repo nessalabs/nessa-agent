@@ -230,6 +230,24 @@ export const screens = [
     ],
   },
   {
+    name: "project-settings-worktrees",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await advancedMode(page)
+      await projectSettings(page, "desktop-app")
+      await page.locator('[data-channel-settings-tab="worktrees"]').click()
+      await page.locator("[data-worktree-removed]").waitFor()
+      await page.waitForTimeout(300)
+    },
+    sources: [
+      "src/desktop/workspace/ui/channel-settings/",
+      "src/desktop/settings/ui/worktree-list-rows.tsx",
+      "src/desktop/settings/adapters/sample-worktrees.ts",
+    ],
+  },
+  {
     name: "project-settings-who-does-what",
     page: "/desktop.html",
     ready: css.workspace,
@@ -243,6 +261,22 @@ export const screens = [
     sources: [
       "src/desktop/workspace/ui/channel-settings/",
       "src/desktop/ui/catalogue-model-picker.tsx",
+    ],
+  },
+  {
+    name: "project-settings-tools",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await advancedMode(page)
+      await projectSettings(page, "desktop-app")
+      await page.locator('[data-channel-settings-tab="tools"]').click()
+      await page.locator("[data-project-tools] [data-tool]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/channel-settings/channel-settings-sheet.tsx",
+      "src/desktop/tools/ui/project-tools-page.tsx",
     ],
   },
   ...chatPlaceScreens,

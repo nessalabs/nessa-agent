@@ -1,10 +1,11 @@
 use super::cell_worker::CellWorker;
 use super::merge::{HostedDoc, HostedMerge};
 use super::ports::{AccessAsk, DocCheckpoints, DocPorts, LiveEvents, LoggedDoc, VersionRefusal};
-use super::session::{receipt, Session};
+use super::room_runtime::{close, forget, opened, receipt, RoomRuntime};
+use super::session::Session;
 use crate::domain::{
-    Author, Caller, CheckpointPolicy, ConnectionEnd, DocId, DocRefusal, PersonId, Request,
-    ThreadId, WriterId,
+    Author, Caller, CheckpointPolicy, ConnectionEnd, DocId, DocRefusal, LeaseEpoch, PersonId,
+    Request, ThreadId, WriterId,
 };
 use nessa_docs_core::edits::TextEdit;
 use nessa_sync::shared_log::application::{Carry, CarryProblem, MergeProblem, Outside as Whose};
@@ -93,7 +94,7 @@ pub struct JoinedDoc {
 }
 
 #[derive(Default)]
-struct Slot {
+pub(super) struct Slot {
     session: tokio::sync::Mutex<Option<Session>>,
     settling: tokio::sync::Mutex<()>,
     tending: tokio::sync::Mutex<()>,
@@ -120,11 +121,11 @@ impl Slot {
         });
     }
 
-    fn look_again(&self, unsettled: bool) {
+    pub(super) fn look_again(&self, unsettled: bool) {
         self.look_from(clock::now() + LOOK_AGAIN, unsettled);
     }
 
-    fn finished(&self) {
+    pub(super) fn finished(&self) {
         *self.look() = None;
     }
 
@@ -143,23 +144,12 @@ struct TickState {
 }
 
 pub struct LiveDocs {
-    ports: DocPorts,
-    cell_worker: Option<Arc<CellWorker>>,
-    checkpoints: Option<(Arc<dyn DocCheckpoints>, CheckpointPolicy)>,
+    pub(super) ports: DocPorts,
+    runtime: RoomRuntime,
     slots: Mutex<HashMap<DocId, Arc<Slot>>>,
     made: broadcast::Sender<DocId>,
     tend_permits: Arc<Semaphore>,
     tick_state: Mutex<TickState>,
-}
-
-async fn forget(ports: &DocPorts, doc: &DocId, slot: &Slot) -> Result<(), DocRefusal> {
-    slot.look_again(false);
-    if let Err(error) = ports.log.drop_doc(doc).await {
-        tracing::warn!(%doc, ?error, "a deleted document's log was not dropped");
-        return Err(DocRefusal::Unavailable);
-    }
-    slot.finished();
-    Ok(())
 }
 
 fn joined<'a>(
@@ -185,8 +175,7 @@ impl LiveDocs {
     pub fn new(ports: DocPorts) -> Self {
         Self {
             ports,
-            cell_worker: None,
-            checkpoints: None,
+            runtime: RoomRuntime::default(),
             slots: Mutex::default(),
             made: broadcast::Sender::new(MADE_WAITING),
             tend_permits: Arc::new(Semaphore::new(TEND_CONCURRENCY)),
@@ -195,96 +184,61 @@ impl LiveDocs {
     }
 
     pub fn with_cell_worker(mut self, worker: Arc<CellWorker>) -> Self {
-        self.cell_worker = Some(worker);
+        self.runtime.worker = Some(worker);
         self
     }
 
-    pub fn with_checkpoints(
-        mut self,
-        checkpoints: Arc<dyn DocCheckpoints>,
-        policy: CheckpointPolicy,
-    ) -> Self {
-        self.checkpoints = Some((checkpoints, policy));
+    pub fn with_checkpoints(mut self, checkpoints: Arc<dyn DocCheckpoints>) -> Self {
+        self.runtime.checkpoints = Some(checkpoints);
         self
     }
 
-    async fn release_room(&self, doc: &DocId) {
-        if let Some(worker) = &self.cell_worker {
-            worker.release_room(doc).await;
-        }
+    pub fn with_checkpoint_policy(mut self, policy: CheckpointPolicy) -> Self {
+        self.runtime.checkpoint_policy = policy;
+        self
     }
 
     fn owns_shard(&self, doc: &DocId) -> bool {
-        self.cell_worker
+        self.runtime
+            .worker
             .as_ref()
             .is_none_or(|worker| worker.owns_shard(doc))
     }
 
-    async fn opened<'a>(
-        &self,
-        doc: &DocId,
-        slot: &Slot,
-        session: &'a mut Option<Session>,
-    ) -> Result<&'a mut Session, DocRefusal> {
-        if session.as_mut().is_some_and(|open| open.ready().is_err()) {
-            self.close(doc, slot, session).await?;
-        }
-        match session {
-            Some(open) => Ok(open),
-            None => {
-                if let Some(worker) = &self.cell_worker {
-                    if let Err(error) = worker.claim_room(doc).await {
-                        tracing::warn!(%doc, ?error, "live document room lease not claimed");
-                        return Err(DocRefusal::Unavailable);
-                    }
-                }
-                match Session::open(&self.ports, doc, self.checkpoints.clone()).await {
-                    Ok(open) => Ok(session.insert(open)),
-                    Err(refusal) => {
-                        self.release_room(doc).await;
-                        if refusal == DocRefusal::NotFound {
-                            forget(&self.ports, doc, slot).await?;
-                        }
-                        Err(refusal)
-                    }
-                }
-            }
-        }
+    pub async fn evict_room(&self, doc: &DocId) {
+        self.evict_room_inner(doc, None).await;
     }
 
-    async fn close(
-        &self,
-        doc: &DocId,
-        slot: &Slot,
-        session: &mut Option<Session>,
-    ) -> Result<(), DocRefusal> {
-        let ended = session.take().and_then(|open| open.ended());
-        match ended {
-            None => Ok(()),
-            Some(ConnectionEnd::Idle) => {
-                self.release_room(doc).await;
-                slot.finished();
-                slot.look_again(false);
-                Ok(())
-            }
-            Some(ConnectionEnd::Removed) => {
-                self.release_room(doc).await;
-                forget(&self.ports, doc, slot).await?;
-                Err(DocRefusal::NotFound)
-            }
-            Some(_) => {
-                self.release_room(doc).await;
-                slot.look_again(true);
-                Ok(())
-            }
+    pub async fn evict_room_if_epoch(&self, doc: &DocId, epoch: LeaseEpoch) {
+        self.evict_room_inner(doc, Some(epoch)).await;
+    }
+
+    async fn evict_room_inner(&self, doc: &DocId, expected: Option<LeaseEpoch>) {
+        let Some(slot) = self.slots().get(doc).cloned() else {
+            return;
+        };
+        let mut session = slot.session.lock().await;
+        if expected
+            .is_some_and(|want| session.as_ref().and_then(Session::lease_epoch) != Some(want))
+        {
+            return;
         }
+        let Some(mut open) = session.take() else {
+            return;
+        };
+        let epoch = open.lease_epoch();
+        open.end(ConnectionEnd::Reload);
+        slot.look_again(true);
+        self.runtime
+            .release_room_epoch(doc, expected.or(epoch))
+            .await;
     }
 
     pub fn versions_made(&self) -> broadcast::Receiver<DocId> {
         self.made.subscribe()
     }
 
-    fn slots(&self) -> MutexGuard<'_, HashMap<DocId, Arc<Slot>>> {
+    pub(super) fn slots(&self) -> MutexGuard<'_, HashMap<DocId, Arc<Slot>>> {
         self.slots.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -338,7 +292,7 @@ impl LiveDocs {
         }
         let slot = self.slot(doc);
         let mut session = slot.session.lock().await;
-        let session = self.opened(doc, &slot, &mut session).await?;
+        let session = opened(&self.ports, &self.runtime, doc, &slot, &mut session).await?;
         let joined = session.join(caller, have, is_seen).await?;
         Ok(JoinedDoc {
             live: LiveId {
@@ -367,7 +321,7 @@ impl LiveDocs {
             let slot = self.slot(doc);
             {
                 let mut session = slot.session.lock().await;
-                let session = self.opened(doc, &slot, &mut session).await?;
+                let session = opened(&self.ports, &self.runtime, doc, &slot, &mut session).await?;
                 for _ in 0..numbers.min(MAX_KEPT_NUMBERS) {
                     writers.push(session.spare_writer(&caller.author.person).await?);
                 }
@@ -483,7 +437,7 @@ impl LiveDocs {
         let slot = self.slot(doc);
         let has_owed = {
             let mut session = slot.session.lock().await;
-            let session = self.opened(doc, &slot, &mut session).await?;
+            let session = opened(&self.ports, &self.runtime, doc, &slot, &mut session).await?;
             session.next_owed().is_some()
         };
         if has_owed {
@@ -495,7 +449,7 @@ impl LiveDocs {
     pub async fn take(&self, doc: &DocId, save: &Save) -> Result<u64, DocRefusal> {
         let slot = self.slot(doc);
         let mut session = slot.session.lock().await;
-        let session = self.opened(doc, &slot, &mut session).await?;
+        let session = opened(&self.ports, &self.runtime, doc, &slot, &mut session).await?;
         session.take_save(save).await
     }
 
@@ -530,7 +484,7 @@ impl LiveDocs {
         for _ in 0..MAX_VERSION_ATTEMPTS {
             self.settle_if_room(doc, &slot).await?;
             let mut session = slot.session.lock().await;
-            let session = self.opened(doc, &slot, &mut session).await?;
+            let session = opened(&self.ports, &self.runtime, doc, &slot, &mut session).await?;
             let receipt = receipt(&self.ports, doc, person, request).await?;
             let version = receipt.and_then(|receipt| receipt.version);
             if version.is_some() || !session.owes(head) {
@@ -550,7 +504,9 @@ impl LiveDocs {
     pub async fn text(&self, doc: &DocId) -> Result<String, DocRefusal> {
         let slot = self.slot(doc);
         let mut session = slot.session.lock().await;
-        self.opened(doc, &slot, &mut session).await?.text()
+        opened(&self.ports, &self.runtime, doc, &slot, &mut session)
+            .await?
+            .text()
     }
 
     pub async fn access_changed(&self, doc: Option<&DocId>, person: Option<&PersonId>) {
@@ -571,9 +527,10 @@ impl LiveDocs {
         let slot = self.slot(doc);
         let mut session = slot.session.lock().await;
         if let Some(mut open) = session.take() {
+            let epoch = open.lease_epoch();
             open.end(ConnectionEnd::Removed);
+            self.runtime.release_room_epoch(doc, epoch).await;
         }
-        self.release_room(doc).await;
         forget(&self.ports, doc, &slot).await
     }
 
@@ -714,7 +671,8 @@ impl LiveDocs {
             };
             open.tend().await;
             if open.ended().is_some() {
-                let _looked_at_again = self.close(doc, slot, &mut session).await;
+                let _looked_at_again =
+                    close(&self.ports, &self.runtime, doc, slot, &mut session).await;
                 return;
             }
         }
@@ -739,9 +697,10 @@ impl LiveDocs {
         }
         slot.look_again(unsettled);
         let looked = match self.ports.versions.left(doc).await {
-            Ok(_) if unsettled => self.opened(doc, slot, session).await.map(|_| ()),
+            Ok(_) if unsettled => opened(&self.ports, &self.runtime, doc, slot, session)
+                .await
+                .map(|_| ()),
             Ok(_) => {
-                self.release_room(doc).await;
                 slot.finished();
                 Ok(())
             }
@@ -749,7 +708,6 @@ impl LiveDocs {
             Err(refusal) => Err(refusal.into()),
         };
         if let Err(DocRefusal::NotADocument | DocRefusal::TooLarge) = looked {
-            self.release_room(doc).await;
             slot.finished();
         }
         if let Err(refusal) = looked {

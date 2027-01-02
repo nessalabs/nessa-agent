@@ -162,6 +162,7 @@ use nessa_conversation_stores::infrastructure::{
 };
 use nessa_gateway_cloud::nessa_cloud::publish::Approvers;
 use nessa_gateway_cloud::ConnectedCloud;
+use nessa_gateway_services::BesideChats;
 #[cfg(all(test, unix))]
 use nessa_product_values::shapes::ApprovalMode as WireApprovalMode;
 #[cfg(unix)]
@@ -750,6 +751,7 @@ pub(super) async fn product_state(
     let secret_tools = super::secret_tools::SecretTools::new(named_secrets.clone());
     let workflow_tools = nessa_gateway_work::workflows::WorkflowTools::new();
     let reminders = super::reminders::compose(namespace);
+    let sent_texts = super::text_messages::sent(namespace);
     let chat_tools = super::chat_tools::ChatTools::open(namespace);
     #[cfg_attr(not(unix), allow(unused_mut))]
     let mut project_tools = super::project_tools::ProjectTools::default();
@@ -885,9 +887,7 @@ pub(super) async fn product_state(
                     policy: policy.clone(),
                     clock: Arc::new(SystemClock),
                 },
-                builders_store: leader
-                    .sql(&super::leader::PAGE_BUILDERS)
-                    .map(|opened| opened.store),
+                stores: super::pages::Stores::from_leader(leader),
                 #[cfg(unix)]
                 shared_account: Some(cloud.account.clone()),
             });
@@ -951,6 +951,7 @@ pub(super) async fn product_state(
                     thread_machine: config.thread_machine(),
                     workflow_tools: workflow_tools.clone(),
                     reminders: reminders.clone(),
+                    sent_texts: sent_texts.clone(),
                     chat_tools: chat_tools.clone(),
                     #[cfg(unix)]
                     project_tools: project_tools.clone(),
@@ -1270,7 +1271,7 @@ pub(super) async fn product_state(
         product = product.with_github(github.connections);
     }
     product = product.with_areas(super::machines_area::rented_machines(compute.clone()));
-    product = super::machines_area::of_this_mac(product, simulators, hosted.is_some());
+    product = super::machines_area::of_this_mac(product, simulators);
     let away_key_routes = super::away_keys::routes(
         away_keys,
         lent_keys,
@@ -1773,6 +1774,7 @@ pub(super) async fn product_state(
         Some(chat_tools.definitions_area.clone()),
     );
     product = product.with_areas(sessions);
+    product = super::text_messages::of_the_person(product, hosted.is_some(), sent_texts);
     #[cfg(unix)]
     let run_restart = Some(super::machines_area::run_restart(restart.clone()));
     #[cfg(not(unix))]
@@ -1858,6 +1860,7 @@ pub(super) async fn product_state(
                 chat_tools.bookmarks,
             )))
             .and(super::reminders::follows(reminders))
+            .and(desk.agent_tabs)
             .and(Arc::new(session_follows))
             .and(Arc::new(nessa_gateway_machines::AgentsFollow::new(
                 shown_agents,
@@ -1936,7 +1939,7 @@ struct ConversationPagesSettings {
     accounts: Arc<nessa_gateway_cloud::nessa_cloud::publish::SignedInAccounts>,
     pages_url: url::Url,
     approvers: Approvers,
-    builders_store: Option<nessa_data::SqlStore>,
+    stores: super::pages::Stores,
     #[cfg(unix)]
     shared_account: Option<super::cloud_account::CloudAccount>,
 }
@@ -1979,6 +1982,7 @@ struct ConversationSettings {
     thread_machine: bool,
     workflow_tools: Arc<nessa_gateway_work::workflows::WorkflowTools>,
     reminders: Option<Arc<nessa_reminders::PeoplesReminders>>,
+    sent_texts: Option<Arc<nessa_messages_store::SentMessages>>,
     chat_tools: super::chat_tools::ChatTools,
     #[cfg(unix)]
     project_tools: super::project_tools::ProjectTools,
@@ -2070,6 +2074,7 @@ async fn conversations(
         thread_machine,
         workflow_tools,
         reminders,
+        sent_texts,
         chat_tools,
         project_tools,
         record_origin,
@@ -2752,14 +2757,7 @@ async fn conversations(
                 .ok()
                 .filter(|_| mcp.is_some())
                 .and_then(|program| program.to_str().map(str::to_owned))
-                .map(|command| {
-                    Arc::new(super::lent_tools::LentNames {
-                        apps: by_principal.apps.clone(),
-                        policy: lending_policy.clone(),
-                        command,
-                    })
-                        as Arc<dyn crate::conversation::application::LentToolNames>
-                });
+                .map(|command| by_principal.lent_names(lending_policy.clone(), command));
             (
                 Some(by_principal.clone() as Arc<dyn crate::conversation::application::AppHoldings>),
                 Some(Arc::new(super::companion_views::DeclaredViews {
@@ -2821,9 +2819,10 @@ async fn conversations(
             permission_rules: Some(permission_memory.clone()),
             companion_views,
             lent_tools: lent_tools_names,
-            chat_services: project_tools.beside_chats(),
+            chat_services: BesideChats::of(project_tools.services.as_ref()),
             before_open,
             reply_styles: Some(channel_file.clone()),
+            tools: Some(channel_file.clone()),
             saved_starts: chat_tools.definitions.map(nessa_chat_definitions::over),
             step_agents: Some(channel_file.clone()),
             startable_agents: Some(Arc::new(gateway_agents.clone())),
@@ -2847,7 +2846,10 @@ async fn conversations(
                 backoff: crate::conversation::application::FailureBackoff::default(),
             }),
             named_file_nudges: Some(named_file_nudges),
-            view_timers: super::view_timers::open(&root),
+            cards: nessa_conversation::application::CardsWiring::new(
+                super::view_timers::open(&root),
+                Some(super::text_messages::on_cards(sent_texts)),
+            ),
             agent_tool_audit: Some(agent_tool_audit),
             window_control_audit: Some(window_control_audit),
             screen_use_audit: Some(screen_use_audit),
@@ -2946,7 +2948,7 @@ async fn conversations(
                                 accounts: pages.accounts,
                                 pages_url: pages.pages_url,
                                 artifacts: chat_artifacts.clone(),
-                                builders_store: pages.builders_store,
+                                stores: pages.stores,
                                 approvers: pages.approvers,
                                 signed_in: pages_signed_in,
                             },

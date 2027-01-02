@@ -54,6 +54,10 @@ export function ask(reach: Reach, path: string, sent?: object): Promise<Reply> {
   })
 }
 
+export const touchKind = 0x03
+export const buttonKind = 0x04
+export const keyKind = 0x06
+export const turnKind = 0x07
 const acknowledged = 0x84
 const screenKind = 0x82
 export const foldKind = 0x0e

@@ -1,21 +1,26 @@
 use nessa_contract_work::methods::{
-    DefinitionsGetError, DefinitionsListNumbersError, DefinitionsListTurnsError,
-    DefinitionsListVersionsError, DefinitionsSaveError, DefinitionsSetArchivedError,
-    DefinitionsSetInUseError,
+    DefinitionsAddFoundError, DefinitionsGetError, DefinitionsListNumbersError,
+    DefinitionsListTurnsError, DefinitionsListVersionsError, DefinitionsReadFileError,
+    DefinitionsSaveError, DefinitionsSetArchivedError, DefinitionsSetInUseError,
+    DefinitionsSetLookError,
 };
 use nessa_contract_work::shapes::{
     DefinitionChanged, DefinitionErrorCode, DefinitionFieldFate, DefinitionFieldReport,
-    DefinitionFile, DefinitionFormat, DefinitionInvalidDetails, DefinitionKind, DefinitionNumbers,
-    DefinitionProblem, DefinitionSummary, DefinitionTurn, DefinitionTurnOutcome, DefinitionVersion,
-    DefinitionsConvertResult, DefinitionsGetResult, DefinitionsListNumbersResult,
-    DefinitionsListResult, DefinitionsListTurnsResult, DefinitionsListVersionsResult,
+    DefinitionFileAbout, DefinitionFileChange, DefinitionFormat, DefinitionFound,
+    DefinitionFoundReady, DefinitionInvalidDetails, DefinitionKind, DefinitionLook,
+    DefinitionNumbers, DefinitionProblem, DefinitionRuns, DefinitionSkill, DefinitionStanding,
+    DefinitionSummary, DefinitionTurn, DefinitionTurnOutcome, DefinitionVersion,
+    DefinitionsConvertResult, DefinitionsGetResult, DefinitionsListFoundResult,
+    DefinitionsListNumbersResult, DefinitionsListResult, DefinitionsListTurnsResult,
+    DefinitionsListVersionsResult, DefinitionsReadFileResult,
 };
 use nessa_definitions::application::{
-    ChangeProblem, Done, KeptTurn, Listed, Made, Numbers, Outcome, Page, Read,
+    file_digests, ChangeProblem, Done, FileRead, Found, FoundPage, KeptTurn, Listed, Made, Numbers,
+    Outcome, Page, Read, Standing,
 };
 use nessa_definitions::domain::{
-    Converted, DefinitionId, Fate, Files, Format, Invalid, Kind, Name, Refusal, Why,
-    MAX_FIELD_CHARACTERS, MAX_PATH_BYTES,
+    Converted, DefinitionId, Fate, Files, Format, Invalid, Kind, Look, Name, Piece, Refusal,
+    Reported, Runs, SkillRef, Why, MAX_FIELD_CHARACTERS, MAX_PATH_BYTES,
 };
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
@@ -25,6 +30,8 @@ use serde::Serialize;
 pub const PAGE: usize = 100;
 pub const VERSIONS_PAGE: usize = 20;
 pub const TURNS_PAGE: usize = 50;
+pub const FOUND_PAGE: usize = 20;
+pub const PART_JSON_BYTES: usize = 48 * 1024;
 pub const MAX_ERROR_CHARACTERS: usize = 128;
 pub const MAX_MODEL_CHARACTERS: usize = 256;
 
@@ -56,8 +63,67 @@ pub fn version(asked: u64) -> Result<u32, SharedRefusal> {
     }
 }
 
-pub fn files(files: Vec<DefinitionFile>) -> Result<Files, Invalid> {
-    Files::new(files.into_iter().map(|file| (file.path, file.text)))
+pub fn bytes(asked: Option<u64>) -> Result<usize, SharedRefusal> {
+    usize::try_from(asked.unwrap_or(0)).map_err(|_| SharedRefusal::InvalidRequest)
+}
+
+pub fn pieces(files: Vec<DefinitionFileChange>) -> Result<Vec<Piece>, SharedRefusal> {
+    let piece = |file: DefinitionFileChange| {
+        let kept = file.keep_start.is_some() || file.keep_end.is_some();
+        if kept && file.text.is_none() {
+            return Err(SharedRefusal::InvalidRequest);
+        }
+        Ok(Piece {
+            path: file.path,
+            text: file.text,
+            start: bytes(file.keep_start)?,
+            end: bytes(file.keep_end)?,
+        })
+    };
+    files.into_iter().map(piece).collect()
+}
+
+pub fn runs_said(runs: DefinitionRuns) -> Result<Runs, SharedRefusal> {
+    let skill = |skill: DefinitionSkill| {
+        Ok(SkillRef {
+            name: Name::new(&skill.name).map_err(|_| SharedRefusal::InvalidRequest)?,
+            version: skill.version.map(version).transpose()?,
+        })
+    };
+    Ok(Runs {
+        agent: runs.agent,
+        model: runs.model,
+        effort: runs.effort,
+        skills: runs
+            .skills
+            .into_iter()
+            .map(skill)
+            .collect::<Result<_, _>>()?,
+    })
+}
+
+fn skills(skills: Vec<SkillRef>) -> Vec<DefinitionSkill> {
+    let skill = |skill: SkillRef| DefinitionSkill {
+        name: skill.name.as_str().into(),
+        version: skill.version.map(u64::from),
+    };
+    skills.into_iter().map(skill).collect()
+}
+
+fn runs(runs: Runs) -> DefinitionRuns {
+    DefinitionRuns {
+        agent: runs.agent,
+        model: runs.model,
+        effort: runs.effort,
+        skills: skills(runs.skills),
+    }
+}
+
+fn look(look: &Look) -> DefinitionLook {
+    DefinitionLook {
+        color: look.color().into(),
+        picture: look.picture().into(),
+    }
 }
 
 fn summary(listed: Listed) -> DefinitionSummary {
@@ -68,6 +134,9 @@ fn summary(listed: Listed) -> DefinitionSummary {
         in_use: listed.versions.in_use().into(),
         archived: listed.versions.archived(),
         changed_at_ms: listed.changed_at_ms,
+        look: listed.look.as_ref().map(look),
+        turns: listed.turns,
+        runs: listed.runs.map(runs),
     }
 }
 
@@ -170,10 +239,11 @@ pub fn turns(page: Page<KeptTurn>) -> DefinitionsListTurnsResult {
 }
 
 pub fn read(read: Read) -> DefinitionsGetResult {
-    let files = read.saved.files.iter();
-    let files = files.map(|(path, text)| DefinitionFile {
+    let files = file_digests(&read.saved.files);
+    let files = files.map(|(path, bytes, digest)| DefinitionFileAbout {
         path: path.into(),
-        text: text.into(),
+        bytes: bytes as u64,
+        digest,
     });
     DefinitionsGetResult {
         latest: read.about.versions.latest().into(),
@@ -181,6 +251,69 @@ pub fn read(read: Read) -> DefinitionsGetResult {
         archived: read.about.versions.archived(),
         files: files.collect(),
         version: made(read.saved.made),
+        description: read.description,
+        runs: read.runs.map(runs),
+        body_start: read.body_at as u64,
+    }
+}
+
+pub fn file_read(read: FileRead) -> DefinitionsReadFileResult {
+    DefinitionsReadFileResult {
+        text: read.part.text,
+        bytes: read.bytes as u64,
+        next: read.part.next.map(|next| next as u64),
+    }
+}
+
+fn one_found(
+    Found {
+        place,
+        origin,
+        read,
+    }: Found,
+) -> DefinitionFound {
+    let (ready, problem) = match read {
+        Err(why) => (None, Some(invalid(why))),
+        Ok(usable) => (
+            Some(DefinitionFoundReady {
+                name: usable.id.name.as_str().into(),
+                description: usable.description,
+                standing: match usable.standing {
+                    Standing::New => DefinitionStanding::New,
+                    Standing::Changed => DefinitionStanding::Changed,
+                    Standing::Same => DefinitionStanding::Same,
+                },
+                latest: usable.latest.into(),
+                archived: usable.archived,
+                fields: usable.report.into_iter().map(field).collect(),
+                needs: skills(usable.needs),
+                left_out: usable.left_out as u64,
+            }),
+            None,
+        ),
+    };
+    DefinitionFound {
+        id: place.written(),
+        kind: match place.kind {
+            Kind::Agent => DefinitionKind::Agent,
+            Kind::Skill => DefinitionKind::Skill,
+        },
+        source: place.source.as_str().into(),
+        origin: origin.map(|origin| origin.as_str().into()),
+        ready,
+        problem,
+    }
+}
+
+pub fn found(FoundPage { page, unread }: FoundPage) -> DefinitionsListFoundResult {
+    let (items, more) = fitting(page, one_found);
+    DefinitionsListFoundResult {
+        items,
+        more,
+        unread: unread
+            .into_iter()
+            .map(|source| source.as_str().into())
+            .collect(),
     }
 }
 
@@ -193,8 +326,8 @@ pub fn changed(done: Done) -> DefinitionChanged {
     }
 }
 
-pub fn turned(turned: Converted, to: Format) -> Result<DefinitionsConvertResult, Invalid> {
-    let fields = turned.report.into_iter().map(|told| DefinitionFieldReport {
+fn field(told: Reported) -> DefinitionFieldReport {
+    DefinitionFieldReport {
         field: told.field,
         fate: match told.fate {
             Fate::Same => DefinitionFieldFate::Same,
@@ -202,7 +335,11 @@ pub fn turned(turned: Converted, to: Format) -> Result<DefinitionsConvertResult,
             Fate::KeptAside => DefinitionFieldFate::KeptAside,
             Fate::Dropped => DefinitionFieldFate::Dropped,
         },
-    });
+    }
+}
+
+pub fn turned(turned: Converted, to: Format) -> Result<DefinitionsConvertResult, Invalid> {
+    let fields = turned.report.into_iter().map(field);
     let result = DefinitionsConvertResult {
         text: turned.text,
         fields: fields.collect(),
@@ -254,28 +391,32 @@ macro_rules! gives {
 }
 
 gives!(DefinitionsGetError: DefinitionNotFound, DefinitionVersionNotFound);
+gives!(DefinitionsReadFileError: DefinitionNotFound, DefinitionVersionNotFound);
+gives!(DefinitionsSetLookError: DefinitionNotFound, DefinitionArchived);
 gives!(DefinitionsListVersionsError: DefinitionNotFound);
 gives!(DefinitionsListNumbersError: DefinitionNotFound);
 gives!(DefinitionsListTurnsError: DefinitionNotFound);
 gives!(DefinitionsSetArchivedError: DefinitionNotFound);
 gives!(DefinitionsSetInUseError: DefinitionNotFound, DefinitionVersionNotFound, DefinitionChanged, DefinitionArchived);
 
-impl FromCode for DefinitionsSaveError {
-    fn from_code(code: DefinitionErrorCode, details: Option<Invalid>) -> Option<Self> {
-        match code {
-            DefinitionErrorCode::DefinitionNotFound => Some(Self::DefinitionNotFound),
-            DefinitionErrorCode::DefinitionSkillNotFound => Some(Self::DefinitionSkillNotFound),
-            DefinitionErrorCode::DefinitionInvalid => {
-                details.map(|why| Self::DefinitionInvalid(invalid(why)))
+macro_rules! gives_with_details {
+    ($error:ident: $($code:ident),+) => {
+        impl FromCode for $error {
+            fn from_code(code: DefinitionErrorCode, details: Option<Invalid>) -> Option<Self> {
+                match code {
+                    DefinitionErrorCode::DefinitionInvalid => {
+                        details.map(|why| Self::DefinitionInvalid(invalid(why)))
+                    }
+                    $(DefinitionErrorCode::$code => Some(Self::$code),)+
+                    _ => None,
+                }
             }
-            DefinitionErrorCode::DefinitionChanged => Some(Self::DefinitionChanged),
-            DefinitionErrorCode::DefinitionArchived => Some(Self::DefinitionArchived),
-            DefinitionErrorCode::DefinitionsFull => Some(Self::DefinitionsFull),
-            DefinitionErrorCode::DefinitionVersionsFull => Some(Self::DefinitionVersionsFull),
-            DefinitionErrorCode::DefinitionVersionNotFound => None,
         }
-    }
+    };
 }
+
+gives_with_details!(DefinitionsSaveError: DefinitionNotFound, DefinitionVersionNotFound, DefinitionSkillNotFound, DefinitionChanged, DefinitionArchived, DefinitionsFull, DefinitionVersionsFull);
+gives_with_details!(DefinitionsAddFoundError: DefinitionNotFound, DefinitionSkillNotFound, DefinitionChanged, DefinitionArchived, DefinitionsFull, DefinitionVersionsFull);
 
 pub fn refused<Error: FromCode>(why: ChangeProblem) -> Refused<Error> {
     let (code, details) = match why {

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import type { AgentView } from "./agent-view"
-import { isInView, mostUrgentFirst, waitsForPerson } from "./open-views"
+import {
+  isInView,
+  mostUrgentFirst,
+  pillMark,
+  waitsForPerson,
+  withHidden,
+} from "./open-views"
 import type { ViewClock } from "./view-timer"
 
 const view = (viewId: string, more: Partial<AgentView>): AgentView => ({
@@ -66,5 +72,26 @@ describe("open views", () => {
     }
     expect(isInView(false, 0.6)).toBe(true)
     expect(isInView(true, 0.2)).toBe(false)
+  })
+
+  it("[CHATVIEW-046|test|back-when-it-changes] a hidden pill is for the card as it was", () => {
+    const hidden = [view("card", {}), timer("tea", {})].map(pillMark)
+    const back = (card: AgentView) => !hidden.includes(pillMark(card))
+    expect(back(view("card", {}))).toBe(false)
+    expect(back(view("other", {}))).toBe(true)
+    expect(back(view("card", { version: "2.0" }))).toBe(true)
+    expect(back(timer("tea", { state: "paused" }))).toBe(false)
+    const rang = timer("tea", { state: "finished", revision: 2 })
+    expect(back(rang)).toBe(true)
+    hidden.push(pillMark(rang))
+    expect(back(rang)).toBe(false)
+    expect(back(timer("tea", { state: "running", revision: 3 }))).toBe(false)
+    expect(back(timer("tea", { state: "finished", revision: 3 }))).toBe(true)
+  })
+
+  it("[CHATVIEW-046|test|stays-hidden] only the last 200 hidden pills are kept", () => {
+    const marks = Array.from({ length: 200 }, (_, at) => `card-${at} 1.0`)
+    expect(withHidden(marks, "new 1.0")).toEqual([...marks.slice(1), "new 1.0"])
+    expect(withHidden(["a", "b"], "a")).toEqual(["b", "a"])
   })
 })

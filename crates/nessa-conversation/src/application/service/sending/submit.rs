@@ -1,5 +1,6 @@
 use super::super::moving::channels::AgentBrief;
 use super::super::records::SelectionHeld;
+use super::super::reviewing::settle::answering;
 use super::super::sharing::team_models::Running;
 use super::super::{
     offers_notes, provider_approval_mode, settler_principal_for, supervised, Carried,
@@ -10,7 +11,7 @@ use super::message_room::passed_on;
 use super::project_notices::PersonMessage;
 use super::saved_checks::{ConfirmSavedGrant, ReleaseAnswer};
 use super::turn_origins::owner_wrote;
-use super::{mutation::SubmissionPermit, view_timers::said_by, views::check_press};
+use super::{mutation::SubmissionPermit, view_timers::said_by};
 use crate::application::mcp_apps::McpAppError;
 use crate::application::metadata_target::load_conversation;
 use crate::application::{
@@ -313,10 +314,9 @@ impl ConversationService {
         let hand_off = SpanHandOff::default();
         let mut is_retry = false;
         let (asked, outcome) = loop {
-            if selection.is_none() && !writer.is_app() {
-                if let Ok(execution) = ExecutionId::new(execution_id.as_str()) {
-                    self.align_to_profile(&id, &caller, &execution, held).await;
-                }
+            let is_direct = selection.is_none() && !writer.is_app();
+            if let (true, Ok(execution)) = (is_direct, ExecutionId::new(execution_id.as_str())) {
+                self.align_to_profile(&id, &caller, &execution, held).await;
             }
             let (asked, submission) = self.submission_future_permitted(
                 id.clone(),
@@ -512,6 +512,7 @@ impl ConversationService {
                 .await?;
             owner.touch(service.inner.clock.unix_milliseconds());
             let mut reopened = false;
+            let mut _deciding = None;
             let (original, saved_initiation, saved_facts, saved_surface, known, non_default_mode) = {
                 let refused = matches!(
                     live.agent.state().start_fault(),
@@ -562,12 +563,8 @@ impl ConversationService {
                     })
                     .await
                     .flatten();
-                if original.is_none() && message.press().is_some() {
-                    live.agent
-                        .session()
-                        .read_snapshot(|snapshot| check_press(snapshot, &message))
-                        .await
-                        .unwrap_or(Err(ConversationError::Unavailable))?;
+                if original.is_none() {
+                    _deciding = service.take_press(&live, &message).await?;
                 }
                 if original.is_none() {
                     if let Some(expected) = &expected_selection {
@@ -834,6 +831,7 @@ impl ConversationService {
             let origin = if known {
                 None
             } else {
+                service.goes_on(&id, &execution_id, &sent_by).await?;
                 service
                     .inner
                     .sending
@@ -1020,6 +1018,7 @@ impl ConversationService {
             if expected_ask_id.is_some() && settling.is_none() {
                 return Err(ConversationError::AskChanged.into());
             }
+            let message = answering(message, original.as_ref(), settling.as_ref());
             let (answered, mut answer_writes) = settling
                 .map(|settling| {
                     let (ask, settler, writes) = settling.into_parts();
@@ -1257,7 +1256,7 @@ impl ConversationService {
             let service = self.clone();
             let settled_in = conversation.clone();
             let settled = live.clone();
-            self.spawn_task(async move { service.after_settle(&settled_in, settled).await });
+            self.spawn_task(async move { service.turn_is_over(&settled_in, settled).await });
             drop(live);
             if let Some(reply) = reply {
                 self.summarize_reply(conversation, &reply).await;
@@ -1290,7 +1289,7 @@ impl ConversationService {
                 .unwrap_or((None, None));
             service.report_sign_in(live.opened_agent, sign_in);
             live.watched.lock().await.remove(&id);
-            service.after_settle(&conversation, live).await;
+            service.turn_is_over(&conversation, live).await;
             if let Some(reply) = reply {
                 service.summarize_reply(&conversation, &reply).await;
             }

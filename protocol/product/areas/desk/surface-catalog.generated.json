@@ -111,6 +111,10 @@
     {
       "method": "reminders.follow",
       "reason": "Follows the chats a person set aside by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "window.followAgentTabs",
+      "reason": "Follows which browser tabs an agent is acting in by a stream of events after the answer. One call would drop the stream."
     }
   ],
   "methods": [

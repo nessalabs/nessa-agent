@@ -348,7 +348,8 @@ async fn live_docs_wires_cell_worker_and_checkpoints() {
         document_bytes: 64 * 1024,
     })
     .with_cell_worker(worker.clone())
-    .with_checkpoints(checkpoints.clone(), CheckpointPolicy::new(1, 2).unwrap());
+    .with_checkpoints(checkpoints.clone())
+    .with_checkpoint_policy(CheckpointPolicy::new(1, 2).unwrap());
 
     let doc = DocId::new("doc-wired");
     let person = PersonId::new("alice");

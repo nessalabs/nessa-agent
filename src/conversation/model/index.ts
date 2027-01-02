@@ -16,6 +16,7 @@ export {
   type ConversationLease,
   type ConversationRuntime,
   type ConversationTranscriptState,
+  type HeldAccess,
   type IdleConversation,
   type Phase,
   type ReadFailure,
@@ -34,6 +35,7 @@ export {
   KEY_READY,
   waitsForKey,
   type KeyAsk,
+  type ToolsAsk,
   pressOn,
   newestPage,
   pressOnItsWay,
@@ -164,3 +166,4 @@ export {
 } from "./usage-limit"
 export type { AgentSource } from "./authorship"
 export { personName, UNNAMED_PERSON } from "./person-name"
+export { isRunningTurn } from "./running"

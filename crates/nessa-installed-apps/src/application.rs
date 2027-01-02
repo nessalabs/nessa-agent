@@ -4,7 +4,7 @@ use std::sync::Arc;
 use nessa_app_package::{
     admit_inline_package, encode_inline_package, scaffold_inline_package,
     scaffold_inline_page_package, shipped_package, shipped_version, AppCommand,
-    AppVersionPolicyEvaluator, AppView, DesktopRequest, InlinePackage, InlineRefusal,
+    AppVersionPolicyEvaluator, AppView, DesktopRequest, InlinePackage, InlineRefusal, LentTool,
     PackageManifest, ServerRuntime, TeamRules, VerifiedPackage, VersionAction, VersionDecision,
     VersionFacts, MAX_APPROVED_VERSIONS, MAX_PACKAGE_VERSION_BYTES,
 };
@@ -32,6 +32,7 @@ use nessa_types::app_rights::PluginRight;
 use tokio::sync::watch;
 use uuid::Uuid;
 
+pub use super::installed::Installed;
 use super::records::AppRecords;
 use super::store_work::{HeldStore, StoreRunner, StoreWorkLost};
 
@@ -189,6 +190,7 @@ pub struct Review {
     pub desktop: Vec<DesktopRequest>,
     pub views: Vec<AppView>,
     pub commands: Vec<AppCommand>,
+    pub tools: Vec<LentTool>,
     pub asks_for_sidebar: bool,
     pub trust: VersionTrust,
     pub source: Option<String>,
@@ -213,6 +215,7 @@ impl Review {
                 .collect(),
             views: manifest.views().to_vec(),
             commands: manifest.commands().to_vec(),
+            tools: manifest.tools().to_vec(),
             asks_for_sidebar: manifest.asks_for_sidebar(),
             trust,
             source: manifest.source().map(|source| source.as_str().to_owned()),
@@ -343,18 +346,6 @@ pub struct SetupChoice {
 pub struct KeptChoice {
     pub turned_off: Vec<PluginRight>,
     pub sidebar: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Installed {
-    pub app_id: String,
-    pub package_version: String,
-    pub digest: String,
-    pub source: Option<String>,
-    pub views: Vec<AppView>,
-    pub commands: Vec<AppCommand>,
-    pub keeps_sessions: bool,
-    pub mounted_sidebar: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -1715,16 +1706,7 @@ impl InstalledApps {
             sidebar: choice.sidebar && review.asks_for_sidebar,
         };
         let app = verified.manifest().app_id().clone();
-        let installed = Installed {
-            app_id: review.app_id.clone(),
-            package_version: review.package_version.clone(),
-            digest: review.digest.clone(),
-            source: review.source.clone(),
-            views: review.views.clone(),
-            commands: review.commands.clone(),
-            keeps_sessions: verified.manifest().keeps_sessions(),
-            mounted_sidebar: choice.sidebar,
-        };
+        let installed = Installed::of(&review, verified.manifest(), choice.sidebar);
         let held = {
             let app = app.clone();
             self.with_store(move |store| store.load(&app)).await?
@@ -1796,16 +1778,7 @@ impl InstalledApps {
         if listed.len() >= MAX_INSTALLED_APPS {
             return Err(AppsError::LimitReached);
         }
-        listed.push(Installed {
-            app_id: review.app_id.clone(),
-            package_version: review.package_version.clone(),
-            digest: review.digest.clone(),
-            source: review.source.clone(),
-            views: review.views.clone(),
-            commands: review.commands.clone(),
-            keeps_sessions: verified.manifest().keeps_sessions(),
-            mounted_sidebar: true,
-        });
+        listed.push(Installed::of(&review, verified.manifest(), true));
         if !(self.listing_fits)(&listed) {
             return Err(AppsError::LimitReached);
         }
@@ -1938,6 +1911,7 @@ impl InstalledApps {
                         source: review.source.clone(),
                         views: review.views.clone(),
                         commands: review.commands.clone(),
+                        tools: review.tools.clone(),
                         ..entry
                     }
                 } else {
@@ -2501,19 +2475,13 @@ impl InstalledApps {
                 ..candidate.entry
             })
             .collect();
-        listed.sort_by(|left, right| {
+        listed.sort_by_cached_key(|entry| {
             (
-                &left.name,
-                &left.package_version,
-                &left.app_id,
-                &left.digest,
+                entry.name.to_lowercase(),
+                entry.package_version.clone(),
+                entry.app_id.clone(),
+                entry.digest.clone(),
             )
-                .cmp(&(
-                    &right.name,
-                    &right.package_version,
-                    &right.app_id,
-                    &right.digest,
-                ))
         });
         Ok(listed)
     }

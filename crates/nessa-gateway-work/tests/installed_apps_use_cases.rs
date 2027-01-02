@@ -4170,6 +4170,11 @@ async fn spec_companion_003_a_view_stands_beside_chats_while_declared_and_instal
         }]},
         {"id": "list", "title": "List", "places": ["pane"]},
     ]);
+    manifest["tools"] = serde_json::json!([{
+        "name": "find",
+        "description": "Find a person",
+        "call": {"method": "messages.findPeople"},
+    }]);
     let package = InlinePackage {
         manifest_base64: STANDARD.encode(serde_json::to_vec(&manifest).unwrap()),
         assets: plain.assets.clone(),
@@ -4188,6 +4193,11 @@ async fn spec_companion_003_a_view_stands_beside_chats_while_declared_and_instal
         .iter()
         .map(|tools| tools.iter().map(LentTool::name).collect::<Vec<_>>());
     assert_eq!(names.collect::<Vec<_>>(), [vec!["tap"], vec![], vec![]]);
+    assert_eq!(apps.lend_everywhere().await, Ok(vec![id("notes")]));
+    let everywhere = apps.lent_everywhere_by(&[id("notes"), id("other")]).await;
+    let everywhere = everywhere.unwrap();
+    assert_eq!(everywhere[0][0].name(), "find");
+    assert!(everywhere[1].is_empty());
 
     changes.borrow_and_update();
     apps.set_permission(
@@ -4209,4 +4219,5 @@ async fn spec_companion_003_a_view_stands_beside_chats_while_declared_and_instal
     assert!(changes.has_changed().unwrap());
     assert_eq!(apps.stand_beside_chats(&asked).await, none);
     assert_eq!(apps.lent_by(&asked).await, Ok(vec![vec![]; 3]));
+    assert_eq!(apps.lend_everywhere().await, Ok(vec![]));
 }

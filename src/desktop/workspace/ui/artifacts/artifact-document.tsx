@@ -105,6 +105,10 @@ import { ArtifactMerge } from "./artifact-merge-view"
 import { appWriterNote } from "../../model/artifact-writer"
 import { HtmlPage } from "./html-page"
 import { DashboardArtifact } from "./dashboard/dashboard-artifact"
+import { InvestigationArtifact } from "./investigation/investigation-artifact"
+import { isStillLooking } from "../../model/investigation/wording"
+import { outlineWriter } from "../../model/outline-writer"
+import { useAskInChat } from "./investigation/use-ask-in-chat"
 import {
   useArtifact,
   useArtifactDraft,
@@ -272,7 +276,17 @@ export function ArtifactDocument({
   const isListed = useWorkspaceSelector(
     (state) => sessionId !== undefined && selectSession(state, sessionId) !== undefined,
   )
+  const askInChat = useAskInChat(sessionId)
   const { sessionId: madeIn } = key
+  const isRunning = useWorkspaceSelector((state) =>
+    isStillLooking(
+      madeIn ? selectSession(state, madeIn) : undefined,
+      heldVersion?.recordedAt,
+    ),
+  )
+  const writtenBy = useWorkspaceSelector((state) =>
+    outlineWriter(madeIn ? selectSession(state, madeIn) : undefined, version),
+  )
   const chatTitle = useWorkspaceSelector(
     (state) => (madeIn ? selectSession(state, madeIn) : undefined)?.title,
   )
@@ -846,6 +860,7 @@ export function ArtifactDocument({
           base={shownBase}
           session={live?.session}
           onPeople={setPeople}
+          writtenBy={writtenBy}
           editing={editing}
           editor={editor}
           onChange={edit}
@@ -874,6 +889,13 @@ export function ArtifactDocument({
           railOpen={railShown}
           mayOpenTrace={railShown ? releaseRail : undefined}
           editedBy={chatTitle}
+        />
+      ) : kind === "investigation" ? (
+        <InvestigationArtifact
+          text={shownText}
+          onOpenLink={openLink}
+          onAsk={isListed ? askInChat : undefined}
+          isRunning={isRunning}
         />
       ) : kind === "page" ? (
         <HtmlPage
@@ -936,6 +958,7 @@ const copyLabels: Readonly<Record<ArtifactKind, string>> = {
   document: "Copy as Markdown",
   page: "Copy HTML",
   dashboard: "Copy JSON",
+  investigation: "Copy JSON",
   file: "Copy text",
 }
 
@@ -1036,6 +1059,7 @@ function MarkdownArtifact({
   base,
   session,
   onPeople,
+  writtenBy,
   editing,
   editor,
   onChange,
@@ -1060,6 +1084,7 @@ function MarkdownArtifact({
   base: ArtifactBase | undefined
   session: DocSession | undefined
   onPeople: (people: readonly LivePerson[]) => void
+  writtenBy: string | undefined
   editing: boolean
   editor: RefObject<Editor | null>
   onOpenLink: (url: string) => void
@@ -1162,6 +1187,7 @@ function MarkdownArtifact({
   const shared = {
     className: "artifact-document",
     readOnly: !editing,
+    outlineWriter: writtenBy,
     onMarkdownChange: (next: string) => onChange(next, loadedBase),
     onOpenLink: (href: string) => {
       try {

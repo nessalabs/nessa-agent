@@ -39,3 +39,4 @@ export const areaMethodGrants = {
   "apiRequests.list": "terminals.manage",
   "apiRequests.get": "terminals.manage",
 } as const
+export const areaEventNames = {} as const

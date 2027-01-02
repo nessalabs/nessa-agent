@@ -1,0 +1,45 @@
+import assert from "node:assert/strict"
+import { FIRST_PAGE_MS, startPreviewServer } from "../enterprise/preview-server.ts"
+import type { CheckContext } from "../src/index.ts"
+import { waitFor } from "../src/index.ts"
+import { screens } from "./coherence-helpers/screens/small-window.mjs"
+import { motionSettled } from "./pages/motion.ts"
+import type { Engine } from "./sample-window.ts"
+
+const STEP_MS = 30_000
+
+export async function smallestWindowHolds(
+  engine: Engine,
+  { people, abort }: Pick<CheckContext, "people" | "abort">,
+) {
+  const preview = await startPreviewServer(abort)
+  try {
+    const window = await people.owner.window(engine)
+    const browser = window.page.context().browser()
+    assert.ok(browser, "browser handle available")
+    for (const screen of screens) {
+      const context = await browser.newContext({
+        viewport: screen.size,
+        reducedMotion: "reduce",
+      })
+      try {
+        const page = await context.newPage()
+        page.setDefaultTimeout(STEP_MS)
+        await page.goto(`${preview.url}${screen.page}`, { timeout: FIRST_PAGE_MS })
+        await page.locator(screen.ready).first().waitFor()
+        await screen.open(page)
+        await motionSettled(page, abort, `${screen.name} to settle`)
+        await waitFor(
+          () => screen.check(page),
+          (findings: readonly string[]) => findings.length === 0,
+          AbortSignal.any([abort, AbortSignal.timeout(STEP_MS)]),
+          `${screen.name} to fit ${screen.size.width}x${screen.size.height}`,
+        )
+      } finally {
+        await context.close()
+      }
+    }
+  } finally {
+    await preview.close()
+  }
+}

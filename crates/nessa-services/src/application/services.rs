@@ -268,6 +268,11 @@ impl Services {
         chats
     }
 
+    pub fn sessions(&self) -> HashSet<u32> {
+        let slots = self.parts.slots();
+        slots.values().filter_map(|slot| slot.session()).collect()
+    }
+
     pub async fn stays_still(&self, chat: &ConversationId) -> Option<StaysStill> {
         let still = {
             let mut leaving = self.parts.leaving();

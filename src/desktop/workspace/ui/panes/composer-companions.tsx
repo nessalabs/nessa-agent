@@ -1,5 +1,4 @@
 import { useState } from "react"
-import { useFeature } from "../../../app-mode"
 import { appName } from "../../../installed-apps/model/app-name"
 import { useClearsComposer } from "../../../ui/clears-composer"
 import { AppIcon } from "../../../ui/app-face/app-icon"
@@ -28,6 +27,7 @@ import {
 import { useDatabaseBeside } from "./use-database-beside"
 import { useRequestsBeside } from "./use-requests-beside"
 import { useKeysBeside } from "./use-keys-beside"
+import { useServicesBeside } from "./use-services-beside"
 import { sharedHere } from "../share-people"
 
 function CompanionFace({ companion }: { companion: Companion }) {
@@ -43,18 +43,16 @@ export function ComposerCompanions({ sessionId }: { sessionId: string }) {
   const dispatch = useWorkspaceDispatch()
   const [isOpen, setIsOpen] = useState(false)
   const { trigger, side, sideOffset } = useClearsComposer(isOpen, "top")
-  const services = useFeature("services")
   const all = useWorkspaceSelector(
     (state) => selectTranscript(state, sessionId)?.companions,
   )
+  const services = useServicesBeside(sessionId)
   const keys = useKeysBeside(sessionId)
   const database = useDatabaseBeside(sessionId)
   const requests = useRequestsBeside(sessionId)
   const [first, ...others] = [
-    ...opensFrom(all ?? [], {
-      services,
-      isHere: sharedHere(sessionId) !== undefined,
-    }),
+    ...opensFrom(all ?? [], { isHere: sharedHere(sessionId) !== undefined }),
+    ...(services ? [services] : []),
     ...(keys ? [keys] : []),
     ...(database ? [database] : []),
     ...(requests ? [requests] : []),

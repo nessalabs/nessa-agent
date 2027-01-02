@@ -37,7 +37,9 @@ export function CardTrips({ trips: { title, rows, source } }: { trips: HostTrips
           })}
         </ul>
       </section>
-      <p className="screen-card-quiet nessa-text-4">Found by Nessa on {source}</p>
+      {source ? (
+        <p className="screen-card-quiet nessa-text-4">Found by Nessa on {source}</p>
+      ) : null}
     </>
   )
 }

@@ -35,6 +35,16 @@
   object-fit: contain;
 }
 
+.app-face[data-face="glyph"]:has(> [data-whole]) {
+  background: none;
+  box-shadow: none;
+}
+
+.app-face[data-face="glyph"] > svg[data-whole] {
+  width: 100%;
+  height: 100%;
+}
+
 .app-face[data-face="monogram"] {
   background: oklch(0.62 0.13 var(--face-hue));
   color: #fff;

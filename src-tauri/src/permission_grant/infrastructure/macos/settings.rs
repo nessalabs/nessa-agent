@@ -1,31 +1,21 @@
-use std::ffi::c_void;
 use std::time::Duration;
 
+use block2::RcBlock;
 use objc2::msg_send;
-use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
-use objc2_app_kit::{NSRunningApplication, NSScreen, NSWorkspace};
-use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSRect, NSString, NSURL};
+use objc2_app_kit::{NSRunningApplication, NSScreen, NSWorkspace, NSWorkspaceOpenConfiguration};
+use objc2_foundation::{NSError, NSRect, NSString, NSURL};
 use tauri::AppHandle;
 
-use super::main_thread::{on_main, primary_height};
 use crate::permission_grant::application::{SettingsFailure, SystemSettings};
-use nessa_permission_grant_core::{display_holding, Display, Permission, Rect, SettingsWindow};
+use crate::platform::{app_window, app_windows, on_main, primary_height, ListedWindow};
+use nessa_permission_grant_core::{
+    display_holding, Display, FoundWindow, Permission, Rect, SettingsWindow,
+};
 
 const SETTINGS_BUNDLE: &str = "com.apple.systempreferences";
-const QUIT_LOOK_EVERY: Duration = Duration::from_millis(50);
-const QUIT_LOOKS: u32 = 40;
-const ON_SCREEN_ONLY: u32 = 1;
-const EXCLUDE_DESKTOP: u32 = 1 << 4;
-const NO_WINDOW: u32 = 0;
+const QUIT_LOOK_EVERY: Duration = Duration::from_millis(20);
+const QUIT_LOOKS: u32 = 100;
 const SMALLEST_SETTINGS_WIDTH: f64 = 200.0;
-
-#[link(name = "CoreGraphics", kind = "framework")]
-extern "C" {
-    fn CGWindowListCopyWindowInfo(option: u32, relative_to_window: u32) -> *mut c_void;
-}
-
-type WindowEntry = NSDictionary<NSString, AnyObject>;
 
 pub(crate) struct Settings {
     app: AppHandle,
@@ -45,42 +35,38 @@ fn settings_pids() -> Vec<i32> {
         .collect()
 }
 
-fn number(entry: &WindowEntry, key: &str) -> Option<f64> {
-    let value = entry.objectForKey(&NSString::from_str(key))?;
-    value
-        .downcast::<NSNumber>()
-        .ok()
-        .map(|number| number.doubleValue())
+fn holds_a_list(window: &ListedWindow) -> bool {
+    window.is_ordinary && window.width >= SMALLEST_SETTINGS_WIDTH
 }
 
-fn bounds(entry: &WindowEntry) -> Option<Rect> {
-    let value = entry.objectForKey(&NSString::from_str("kCGWindowBounds"))?;
-    let bounds = value.downcast::<NSDictionary>().ok()?;
-    let bounds: Retained<WindowEntry> = unsafe { Retained::cast_unchecked(bounds) };
-    Some(Rect::new(
-        number(&bounds, "X")?,
-        number(&bounds, "Y")?,
-        number(&bounds, "Width")?,
-        number(&bounds, "Height")?,
-    ))
-}
-
-fn windows() -> Option<Retained<NSArray<WindowEntry>>> {
-    let list = unsafe { CGWindowListCopyWindowInfo(ON_SCREEN_ONLY | EXCLUDE_DESKTOP, NO_WINDOW) };
-    unsafe { Retained::from_raw(list.cast::<NSArray<WindowEntry>>()) }
+fn frame_of(window: &ListedWindow) -> Rect {
+    Rect::new(window.x, window.y, window.width, window.height)
 }
 
 impl SystemSettings for Settings {
     fn open(&self, permission: Permission) -> Result<(), SettingsFailure> {
-        let address = NSString::from_str(&super::super::catalog::settings_url(permission));
+        let address = NSString::from_str(
+            &crate::permission_grant::infrastructure::catalog::settings_url(permission),
+        );
         let url = NSURL::URLWithString(&address).ok_or(SettingsFailure::Refused)?;
-        let opened = on_main(&self.app, move |_| {
-            NSWorkspace::sharedWorkspace().openURL(&url)
-        });
-        match opened {
-            Some(true) => Ok(()),
-            Some(false) | None => Err(SettingsFailure::Refused),
-        }
+        on_main(&self.app, move |_| {
+            let told = RcBlock::new(move |_: *mut NSRunningApplication, failure: *mut NSError| {
+                if let Some(failure) = unsafe { failure.as_ref() } {
+                    tracing::warn!(
+                        target: "nessa.permission_grant",
+                        permission = permission.id(),
+                        failure = %failure.localizedDescription(),
+                        "System Settings did not open"
+                    );
+                }
+            });
+            NSWorkspace::sharedWorkspace().openURL_configuration_completionHandler(
+                &url,
+                &NSWorkspaceOpenConfiguration::configuration(),
+                Some(&told),
+            );
+        })
+        .ok_or(SettingsFailure::Refused)
     }
 
     fn quit(&self) {
@@ -100,25 +86,32 @@ impl SystemSettings for Settings {
         );
     }
 
-    fn window(&self) -> Option<SettingsWindow> {
+    fn window(&self) -> Option<FoundWindow> {
         let pids = settings_pids();
         if pids.is_empty() {
             return None;
         }
-        windows()?
-            .iter()
-            .filter_map(|entry| {
-                let owner = number(&entry, "kCGWindowOwnerPID")? as i32;
-                let layer = number(&entry, "kCGWindowLayer")?;
-                let frame = bounds(&entry)?;
-                (pids.contains(&owner) && layer == 0.0 && frame.width >= SMALLEST_SETTINGS_WIDTH)
-                    .then_some(frame)
-            })
+        app_windows()
+            .into_iter()
+            .filter(|window| pids.contains(&window.process))
+            .filter(holds_a_list)
             .max_by(|one, other| (one.width * one.height).total_cmp(&(other.width * other.height)))
-            .map(|frame| SettingsWindow {
-                frame,
-                screen: display_holding(frame, &self.displays()),
+            .map(|window| {
+                let frame = frame_of(&window);
+                FoundWindow {
+                    id: window.id,
+                    window: SettingsWindow {
+                        frame,
+                        screen: display_holding(frame, &self.displays()),
+                    },
+                }
             })
+    }
+
+    fn frame(&self, id: u32) -> Option<Rect> {
+        app_window(id)
+            .filter(holds_a_list)
+            .map(|window| frame_of(&window))
     }
 
     fn home_screen(&self) -> Rect {

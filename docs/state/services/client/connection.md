@@ -6,7 +6,7 @@ status: "implemented"
 summary: "The client opens a connection, checks that the gateway speaks the
   expected protocol, and authenticates before it becomes connected."
 parent: "client"
-sourceRevision: "b1b576914ae3284f6ccf9dc07a862187faf5ee4d"
+sourceRevision: "c08c74a98a73efbb6bdd11a33c8d32750a180b72"
 sources:
   - "packages/nessa-client/src/application/managed-session.ts"
   - "packages/nessa-client/src/application/product-connect-flow.ts"
@@ -26,6 +26,7 @@ sources:
   - "crates/nessa-server/tests/composition/read_only_online/relay_reading/product/recovery.rs"
   - "packages/nessa-client/src/application/managed-session.test.ts"
   - "packages/nessa-client/src/entrances/connect-retry.test.ts"
+  - "packages/nessa-client/src/entrances/load-product-shapes.ts"
 diagramLinks: {}
 model:
   spec: tla/services/client/Connection.tla
@@ -48,7 +49,7 @@ modelCheck:
 ---
 # Managed connection
 
-The client opens a connection, checks that the gateway speaks the expected protocol, and authenticates before it becomes connected. A lost connection starts a limited retry process. Closing the client ends that process.
+The client opens a connection, checks that the gateway speaks the expected protocol, and authenticates before it becomes connected. Before it opens, it also loads the descriptions of what the gateway answers and the rules an answer is held to, which are not part of the first load of a window. An attempt that cannot load them within ten seconds fails and is tried again like any other. A lost connection starts a limited retry process. Closing the client ends that process.
 
 An old or already-closed connection cannot replace a working one. Reconnecting restores future subscriptions, but it does not recover every missed event. It sends nothing again by itself either. [One call](call.md) decides that for the typed requests, and looks at this connection to do so. Work already accepted by the gateway may continue while the client is disconnected.
 

@@ -1,3 +1,4 @@
+use futures_util::FutureExt;
 use nessa_agent_ports::agent_execution::mcp_servers::{CallGate, GrantedSession, McpOwner};
 use nessa_mcp_protocol::{
     answered_protocol_version, handle_skill_method, insert_server_skills_capabilities,
@@ -5,11 +6,13 @@ use nessa_mcp_protocol::{
 use nessa_mcp_servers::application::{
     BuiltInAnswer, BuiltInServer, MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES,
 };
-use nessa_telemetry::{Runs, StartedBy};
+use nessa_telemetry::{Run, Runs, StartedBy};
 use serde_json::{json, Map, Value};
 use std::{
     collections::HashMap,
+    future::Future,
     io,
+    panic::AssertUnwindSafe,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 use tokio::{
@@ -33,7 +36,7 @@ pub(super) async fn serve(
         return;
     };
     let mut over = calls.over.subscribe();
-    let (answers, mut answered) = mpsc::channel::<(String, BuiltInAnswer)>(MAX_BUILT_IN_CALLS);
+    let (answers, mut answered) = mpsc::channel::<Finished>(MAX_BUILT_IN_CALLS);
     let mut line = Vec::new();
     loop {
         tokio::select! {
@@ -51,11 +54,20 @@ pub(super) async fn serve(
                     continue;
                 }
                 let id: Value = serde_json::from_str(&id).unwrap_or(Value::Null);
-                let message = json!({"jsonrpc": "2.0", "id": id, "result": answer.result});
+                let (message, delivered) = match answer {
+                    Ok(answer) => (
+                        json!({"jsonrpc": "2.0", "id": id, "result": answer.result}),
+                        answer.delivered,
+                    ),
+                    Err(Crashed) => (
+                        error(id, -32603, "the tool crashed; part of its work may be done"),
+                        None,
+                    ),
+                };
                 if write(&mut output, &message).await.is_err() {
                     break;
                 }
-                if let Some(delivered) = answer.delivered {
+                if let Some(delivered) = delivered {
                     delivered();
                 }
             }
@@ -63,6 +75,24 @@ pub(super) async fn serve(
         }
     }
     calls.end();
+}
+
+struct Crashed;
+type Finished = (String, Result<BuiltInAnswer, Crashed>);
+
+fn answer_later(
+    run: Run,
+    answers: mpsc::Sender<Finished>,
+    key: String,
+    work: impl Future<Output = BuiltInAnswer> + Send + 'static,
+) {
+    tokio::spawn(run.carry(async move {
+        let answer = AssertUnwindSafe(work).catch_unwind().await.map_err(|_| {
+            tracing::error!("a built-in tool crashed");
+            Crashed
+        });
+        let _ = answers.send((key, answer)).await;
+    }));
 }
 
 #[derive(Default)]
@@ -75,6 +105,17 @@ enum NotStarted {
     Running,
     Full,
     Over,
+}
+
+impl NotStarted {
+    fn told(self, id: Value) -> Option<Value> {
+        let (code, why) = match self {
+            Self::Running => (-32600, "a call with this id is already running"),
+            Self::Full => (-32000, "too many calls are running on this server"),
+            Self::Over => return None,
+        };
+        Some(error(id, code, why))
+    }
 }
 
 impl Calls {
@@ -127,7 +168,7 @@ impl GrantedSession for Calls {
 fn handle(
     served: &Served,
     calls: &Calls,
-    answers: &mpsc::Sender<(String, BuiltInAnswer)>,
+    answers: &mpsc::Sender<Finished>,
     message: &[u8],
 ) -> Option<Value> {
     let Served {
@@ -173,7 +214,19 @@ fn handle(
             })
         }
         Some("ping") => json!({}),
-        Some("tools/list") => json!({"tools": server.tools()}),
+        Some("tools/list") => {
+            let key = id.to_string();
+            if let Err(why) = calls.start(key.clone()) {
+                return why.told(id);
+            }
+            let server = server.clone();
+            let session = owner.session().clone();
+            let run = runs.begin(None, StartedBy::Request("agent tools listed"));
+            answer_later(run, answers.clone(), key, async move {
+                json!({"tools": server.offered(&session).await}).into()
+            });
+            return None;
+        }
         Some("tools/call") => {
             let key = id.to_string();
             let Some(tool) = params.get("name").and_then(Value::as_str) else {
@@ -182,30 +235,19 @@ fn handle(
             let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
             let stopped = match calls.start(key.clone()) {
                 Ok(stopped) => stopped,
-                Err(NotStarted::Running) => {
-                    return Some(error(id, -32600, "a call with this id is already running"));
-                }
-                Err(NotStarted::Full) => {
-                    return Some(error(
-                        id,
-                        -32000,
-                        "too many calls are running on this server",
-                    ));
-                }
-                Err(NotStarted::Over) => return None,
+                Err(why) => return why.told(id),
             };
             let server = server.clone();
             let session = owner.session().clone();
             let tool = tool.to_owned();
             let gate = gate.clone();
-            let answers = answers.clone();
             let run = runs.begin(None, StartedBy::Request("agent tool"));
-            tokio::spawn(run.carry(async move {
+            answer_later(run, answers.clone(), key, async move {
                 let admitted = match gate {
                     Some(gate) => gate.admit("tools/call").await,
                     None => Ok(()),
                 };
-                let result = match admitted {
+                match admitted {
                     Ok(()) => {
                         server
                             .call(
@@ -222,9 +264,8 @@ fn handle(
                         "isError": true,
                     })
                     .into(),
-                };
-                let _ = answers.send((key, result)).await;
-            }));
+                }
+            });
             return None;
         }
         Some(other) => {

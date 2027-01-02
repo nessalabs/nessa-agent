@@ -1,5 +1,5 @@
 import * as React from "react"
-import { isImageFile, type useConversation } from "../../conversation"
+import { isImageFile, takesImages, type useConversation } from "../../conversation"
 import type { AttachmentResources } from "../adapters/attachment-resources"
 import { nextUploads, uploadImage } from "../application/upload-image"
 
@@ -28,7 +28,7 @@ export function useAttachmentUploads(
   const pump = React.useCallback(() => {
     const { chat, resources, digest, queue } = latest.current
     const waiting = chat.conversations.flatMap((conversation) =>
-      conversation.remote?.capabilities.imageInput === false
+      takesImages(conversation) === false
         ? []
         : conversation.draft.flatMap((part) =>
             part.type === "file" &&

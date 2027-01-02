@@ -1,23 +1,17 @@
-import type { BrowserAgentChanged } from "@nessa/client/internal"
+import type { ClientFollows } from "@nessa/client/internal"
 
-export interface BrowserAgentListener {
-  on(
-    event: "window.agentTabsChanged",
-    handler: (signal: BrowserAgentChanged) => void,
-  ): () => void
-  onConnectionStateChange(handler: (state: { status: string }) => void): () => void
+export interface BrowserAgentFollowClient {
+  readonly window: Pick<ClientFollows["window"], "followAgentTabs">
 }
 
 export interface AgentTabs {
   hold(id: string): () => void
   active(id: string): boolean
   subscribe(listener: () => void): () => void
-  applySignal(signal: BrowserAgentChanged): void
+  replace(tabs: readonly string[]): void
   clear(): void
-  follow<C>(
-    clients: (listener: (client: C) => void) => () => void,
-    listen: (client: C, handler: (signal: BrowserAgentChanged) => void) => () => void,
-    watch: (client: C, handler: (state: { status: string }) => void) => () => void,
+  follow(
+    clients: (listener: (client: BrowserAgentFollowClient) => void) => () => void,
   ): () => void
 }
 
@@ -55,53 +49,61 @@ export function createAgentTabs(): AgentTabs {
     }
   }
 
-  function applySignal(signal: BrowserAgentChanged): void {
-    if (signal.reset) {
-      for (const release of holds.values()) release()
-      holds.clear()
-      for (const tab of signal.tabs) {
-        if (tab.length > 0) holds.set(tab, hold(tab))
-      }
-      return
-    }
-    const current = holds.get(signal.tab)
-    if (signal.active) {
-      if (!current) holds.set(signal.tab, hold(signal.tab))
-      return
-    }
-    if (current) {
-      current()
-      holds.delete(signal.tab)
+  function replace(tabs: readonly string[]): void {
+    for (const release of holds.values()) release()
+    holds.clear()
+    for (const tab of tabs) {
+      if (tab.length > 0 && !holds.has(tab)) holds.set(tab, hold(tab))
     }
   }
 
   function clear(): void {
-    applySignal({ tab: "", active: false, reset: true, tabs: [] })
+    replace([])
   }
 
-  function follow<C>(
-    clients: (listener: (client: C) => void) => () => void,
-    listen: (client: C, handler: (signal: BrowserAgentChanged) => void) => () => void,
-    watch: (client: C, handler: (state: { status: string }) => void) => () => void,
+  function follow(
+    clients: (listener: (client: BrowserAgentFollowClient) => void) => () => void,
   ): () => void {
-    let unsubscribe: (() => void) | undefined
-    let unwatch: (() => void) | undefined
+    let stopped = false
+    let abort: AbortController | undefined
     const unfollow = clients((client) => {
+      if (stopped) return
+      abort?.abort()
+      abort = undefined
       clear()
-      unsubscribe?.()
-      unwatch?.()
-      unsubscribe = listen(client, (signal) => applySignal(signal))
-      unwatch = watch(client, (state) => {
-        if (state.status === "reconnecting" || state.status === "closed") clear()
-      })
+      if (stopped) return
+      const controller = new AbortController()
+      abort = controller
+      void (async () => {
+        try {
+          const stream = client.window.followAgentTabs({
+            signal: controller.signal,
+            onState: (state) => {
+              if (stopped || abort !== controller) return
+              if (state === "waiting") clear()
+            },
+          })
+          for await (const { changes } of stream) {
+            if (stopped || abort !== controller) break
+            const latest = changes.at(-1)
+            if (latest) replace(latest.tabs)
+          }
+        } catch {
+          return
+        } finally {
+          if (abort === controller && !stopped) clear()
+        }
+      })()
     })
     return () => {
+      if (stopped) return
+      stopped = true
       unfollow()
-      unsubscribe?.()
-      unwatch?.()
+      abort?.abort()
+      abort = undefined
       clear()
     }
   }
 
-  return { hold, active, subscribe, applySignal, clear, follow }
+  return { hold, active, subscribe, replace, clear, follow }
 }

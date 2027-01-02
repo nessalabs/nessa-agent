@@ -16,7 +16,7 @@
   --icon-button-glyph: 13px;
 }
 
-.workspace-message[data-role="agent"] > .workspace-message-link {
+.workspace-message:is([data-role="agent"], [data-answer]) > .workspace-message-link {
   top: 100%;
   left: -4px;
 }

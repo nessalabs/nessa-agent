@@ -43,6 +43,27 @@ const barScreen = (name, act, seen = true) => ({
 
 const missing = () => window.__fakeHostSpeechModel({ kind: "missing", problem: null })
 
+const settingsScreen = (id, category, sources) => ({
+  name: `settings-${id}`,
+  page: "/settings-preview.html",
+  ready: css.settings,
+  size: { width: 1440, height: 900 },
+  open: async (page) => {
+    const isDark = await withHost(page)
+    await page.locator(css.settings).first().waitFor()
+    await page.evaluate(
+      (dark) => document.documentElement.classList.toggle("dark", dark),
+      isDark,
+    )
+    await page.getByRole("tab", { name: "General", exact: true }).click()
+    await page.locator(css.settingsCategory, { hasText: category }).click()
+    const row = page.locator(`[data-setting="${id}"]`)
+    await row.waitFor()
+    await row.scrollIntoViewIfNeeded()
+  },
+  sources: sources.map((name) => `src/desktop/settings/ui/${name}.tsx`),
+})
+
 export const screens = [
   barScreen("listening", {}),
   barScreen("words", { words: "Is this answer right? Check the steps" }),
@@ -58,27 +79,6 @@ export const screens = [
     after: () =>
       window.__fakeHostSpeechModel({ kind: "missing", problem: "unreachable" }),
   }),
-  {
-    name: "settings-hold-to-ask",
-    page: "/settings-preview.html",
-    ready: css.settings,
-    size: { width: 1440, height: 900 },
-    open: async (page) => {
-      const isDark = await withHost(page)
-      await page.locator(css.settings).first().waitFor()
-      await page.evaluate(
-        (dark) => document.documentElement.classList.toggle("dark", dark),
-        isDark,
-      )
-      await page.getByRole("tab", { name: "General", exact: true }).click()
-      await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-      const row = page.locator('[data-setting="hold-to-ask"]')
-      await row.waitFor()
-      await row.scrollIntoViewIfNeeded()
-    },
-    sources: [
-      "src/desktop/settings/ui/ask-keys-row.tsx",
-      "src/desktop/settings/ui/workspace-tab.tsx",
-    ],
-  },
+  settingsScreen("hold-to-ask", "Workspace", ["ask-keys-row", "workspace-tab"]),
+  settingsScreen("card-text-size", "Appearance", ["card-text-size", "appearance-tab"]),
 ]

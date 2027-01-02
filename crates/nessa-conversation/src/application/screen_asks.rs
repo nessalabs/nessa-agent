@@ -1,8 +1,11 @@
-use super::{SCREEN_OFFERED_ALL, SCREEN_OFFERED_POINT};
+use super::{SCREEN_MISSED, SCREEN_OFFERED_ALL, SCREEN_OFFERED_POINT, SCREEN_SHOWN};
 use nessa_agent_domain::agent_execution::{executions::ExecutionId, prompts::TurnOffer};
 use nessa_agent_ports::agent_execution::sessions::TurnOffers;
 use nessa_conversation_core::ConversationId;
-use nessa_workspace_windows::{ScreenAction, ScreenAnswer, ScreenEnd, ScreenTold};
+use nessa_workspace_windows::{
+    Mark, ScreenAction, ScreenAnswer, ScreenEnd, ScreenShown, ScreenSpot, ScreenTold,
+};
+use serde_json::{json, Value};
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -38,6 +41,8 @@ impl ScreenReach {
 pub struct SubmittedScreen {
     pub app: String,
     pub reach: ScreenReach,
+    pub shown: Option<ScreenShown>,
+    pub missed: Vec<String>,
     pub connection: u64,
 }
 
@@ -227,17 +232,57 @@ pub struct ChatScreenOffers {
     pub conversation: ConversationId,
 }
 
+fn told_of(shown: &ScreenShown) -> Value {
+    let spot = |ScreenSpot { x, y }: ScreenSpot| json!({ "x": x, "y": y });
+    let plain = |words: &str| words.replace(char::is_control, " ");
+    let mark = |mark: &Mark| {
+        let kind = mark.kind.as_str();
+        let mut told = json!({ "kind": kind, "from": spot(mark.from), "to": spot(mark.to) });
+        if let Some(label) = &mark.label {
+            told["label"] = json!(plain(label));
+        }
+        told
+    };
+    let mut told = json!({ "text": plain(&shown.text) });
+    if let Some(body) = shown.body {
+        told["body"] = json!(body.as_str());
+    }
+    if let Some(at) = shown.at {
+        told["at"] = spot(at);
+    }
+    if !shown.marks.is_empty() {
+        told["marks"] = shown.marks.iter().map(mark).collect();
+    }
+    if let Some(step) = shown.step {
+        told["step"] = json!(step);
+    }
+    if let Some(guess) = shown.guess {
+        told["guess"] = json!(guess);
+    }
+    told
+}
+
 impl TurnOffers for ChatScreenOffers {
     fn offer(&self, turn: &ExecutionId) -> Option<TurnOffer> {
         let offered = self.asks.offered(&ScreenTurn {
             conversation: self.conversation.clone(),
             execution: turn.as_str().to_owned(),
         })?;
-        TurnOffer::new(match offered.reach {
+        let can_use = match offered.reach {
             ScreenReach::Point => SCREEN_OFFERED_POINT,
             ScreenReach::All => SCREEN_OFFERED_ALL,
-        })
-        .ok()
+        };
+        let shown = offered.shown.as_ref().map(told_of);
+        let missed = (!offered.missed.is_empty()).then(|| json!(offered.missed));
+        let more = [(SCREEN_SHOWN, shown), (SCREEN_MISSED, missed)];
+        let mut told = TurnOffer::new(can_use).ok()?;
+        for (about, what) in more {
+            let with = what.map(|what| format!("{} {about}{what}", told.text()));
+            if let Some(with) = with.and_then(|text| TurnOffer::new(&text).ok()) {
+                told = with;
+            }
+        }
+        Some(told)
     }
 }
 

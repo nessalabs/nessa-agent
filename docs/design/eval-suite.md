@@ -42,6 +42,7 @@ verification/eval/
   enterprise/       area A2
   issues/           area A3
   desktop/          area A4
+  mac-app/          no area: a program that uses an installed Nessa.app on a throwaway Mac
   clock-clean/      one empty file per crate whose time goes only through nessa_timer, named after the crate (a test holds it to the scanner)
 ```
 
@@ -142,7 +143,7 @@ in one table in its `plan` job; `tiers.test.ts` holds it to every tier a
 
 | Tier | Runs on |
 |---|---|
-| `pr` | every `local-auth.yml` run (pull requests, pushes to `main`, its six-hourly schedule), in its `evals` job, in four parts |
+| `pr` | every `local-auth.yml` run (pull requests, pushes to `main`, its six-hourly schedule), in its `evals` job, in eight parts |
 | `merge` | every push to `main` |
 | `full` | every six hours |
 | `nightly`, `chaos` | nightly; `chaos` runs the brutal profile |
@@ -158,6 +159,14 @@ toolchain, the Rust cache, Node, the pnpm install, and the gateway built with
 `pr` tier in `local-auth.yml` use it, so a check meets the same gateway
 everywhere, and a phase whose capability needs a build, a browser or a
 service adds it there once.
+
+`.github/actions/eval-programs` compiles all of it in one job at the start of a
+run, with the eval binary, the web window and the fixtures, and uploads the
+result. Every eval job of that run passes `built: eval-programs` to eval-world
+and compiles none of it. That job is also the one writer of the shared Rust
+cache, and it saves only after everything was built: a cache is never replaced
+under the same key, so a cancelled job that saved what it had would leave every
+later run to compile cold.
 
 `eval.yml` runs the `enterprise` area as root, because a sandbox gets its own
 network, processes and users. The step hands its variables to root by name and
@@ -334,7 +343,8 @@ const world = await World.start({
   stopped before the gateway, launching the browser the capability check
   found. The eval-world action builds the web window and installs both
   browsers, and the desktop area's tiers require the engines they run. A window gives
-  `page`, `errors()` (page errors and console errors) and `close()`. Picking a
+  `page`, `errors()` (page errors and console errors, without the imports
+  WebKit cuts off when the page is left or reloaded) and `close()`. Picking a
   layout or a place is app state, so an area does it through the page or the
   client. Behaviour that only the native host has (the vault, the tray, the
   window's own controls) is outside the served window, except what the
@@ -344,7 +354,13 @@ const world = await World.start({
   (`src/desktop-host.mjs`, the one owner; its contract is
   [the faked desktop host](eval-suite/desktop-host.md)) installed before the page's
   scripts, as Tauri installs its IPC, signed in with the desktop window's own
-  credential. Its `host` handle reads what the fake host itself recorded
+  credential. This window opens with the browser's content policy off. In
+  WebKit that also switches off the policy of the pages framed in it, so a
+  check of what a framed page may reach asks for `keepsPagePolicy: true`: the
+  served policy stays on. As in the desktop app, it lets the window frame the app
+  sandbox and connect to any port of 127.0.0.1, for which Chromium is also granted
+  local network access; so this window cannot show what the served policy refuses
+  there. Its `host` handle reads what the fake host itself recorded
   (`asked()`: app dialogs, launchers placed, opened and removed, app
   credentials and grants, pickers, zooms, setup replays asked from
   Settings) and what it holds
@@ -613,16 +629,16 @@ Full checks run.
 **Build.** `CARGO_TARGET_DIR=target/eval-binary cargo build -p nessa-server
 --features nessa-server/terminals,nessa-server/eval -p nessa-mcp
 -p nessa-eval-control`, so it never shares artifacts with the normal build
-(nor with `target/eval`, where the runner writes its receipts), and its CI
-cache has its own key (`eval-binary`). The world finds it at
+(nor with `target/eval`, where the runner writes its receipts), and only
+the `eval-programs` action builds it in CI. The world finds it at
 `target/eval-binary/debug/nessa`, or at `NESSA_EVAL_BINARY`. The `eval`
 feature of `nessa-server` turns on `nessa-eval-control/active`, which turns on
 `nessa-timer/sim-clock`; the crates that call `nessa-eval-control` (the store
 statements in `nessa-data`, the agent environment in `nessa-server`'s
 composition) then run its active code. `nessa-mcp` is built in the same command, so it gets `sim-clock`
 too, but it starts no control reader and so runs on real time. The eval-world
-action builds it when its `eval-binary` input is set; the nightly and chaos
-tiers set it.
+action builds or unpacks it when its `eval-binary` input is set; the `pr`,
+nightly and chaos tiers and the enterprise area set it.
 
 **Never in a release.** `nessa-eval-control/active` refuses to compile without
 `debug_assertions`, so no release profile can carry a fault flag or a sim

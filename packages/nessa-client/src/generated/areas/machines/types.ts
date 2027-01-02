@@ -2692,7 +2692,7 @@ export interface SimulatorFailedDetails {
   /** Why, in the words of Apple's Simulator or of the helper. At most 600 characters. */
   reason: string
 }
-/** Why a simulator method did not do what was asked. simulators_not_ready: this computer lacks something; details say what. simulator_not_found: no such simulator. simulator_off: start it first. simulator_stopped: it was stopped while this was waiting or running. simulator_element_gone: the element is no longer on the screen, so nothing was touched; read the screen again. simulator_touch_off: Apple's Device Hub has switched off touch and keys on it, so the phone took nothing, though a paste may already be on its clipboard; simulators.repair switches them on again and closes the open apps. simulator_failed: Apple's Simulator or the helper failed; details say why. */
+/** Why a simulator method did not do what was asked. simulators_not_ready: this computer lacks something; details say what. simulator_not_found: no such simulator. simulator_off: start it first. simulator_stopped: it was stopped while this was waiting or running. simulator_element_gone: the element is no longer on the screen, so nothing was touched; read the screen again. simulator_touch_off: Apple's Device Hub has switched off touch and keys on it, so the phone took nothing, though a paste may already be on its clipboard; simulators.repair switches them on again and closes the open apps, and answers this when something switched them off again at once. simulator_failed: Apple's Simulator or the helper failed; details say why. */
 export const SimulatorErrorCode = {
   SimulatorsNotReady: "simulators_not_ready",
   SimulatorNotFound: "simulator_not_found",
@@ -2746,7 +2746,7 @@ export interface SimulatorParams {
   /** The simulator, from simulators.list. */
   simulatorId: string
 }
-/** Turn one simulator on or off, or make it take touches again (simulators.start, simulators.stop, simulators.repair). */
+/** Turn one simulator on or off, or check that it takes touches and mend it when it doesn't (simulators.start, simulators.stop, simulators.repair). */
 export interface SimulatorPowerParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -3266,17 +3266,21 @@ export interface PhoneAlertsRemoveParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
 }
-/** The change to make to how the gateway makes worktrees for chats. */
+/** The change to make to how the gateway makes worktrees for chats and clears them up. What is left out stays as it is. */
 export interface WorktreeSettingsChange {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Whether the worktrees made from now on share the files they have in common with the project's folder, on a disk that can. */
-  shareDiskSpace: boolean
+  shareDiskSpace?: boolean
+  /** Whether a worktree whose chat was deleted is removed by itself, once nothing in it changed for a week. */
+  clearOldWorktrees?: boolean
 }
-/** How the gateway makes worktrees for chats. A change holds for the worktrees made after it. */
+/** How the gateway makes worktrees for chats and clears them up. Sharing disk space holds for the worktrees made after a change. */
 export interface WorktreeSettings {
   /** Whether a new worktree shares the files it has in common with the project's folder, on a disk that can. It is on until it is turned off. */
   shareDiskSpace: boolean
+  /** Whether a worktree whose chat was deleted is removed by itself, once nothing in it changed for a week. What is in it is saved first, except files Git ignores. It is on until it is turned off. */
+  clearOldWorktrees: boolean
 }
 /** What gets a repository's worktrees ready. */
 export interface WorktreeSetup {
@@ -3318,6 +3322,8 @@ export interface Worktree {
   stands: WorktreeStands
   /** Unix epoch timestamp in milliseconds when it was removed. Only for a removed one. */
   removedAtMs?: number
+  /** Unix epoch timestamp in milliseconds when it is removed by itself, if nothing in it changes until then and it can be saved. Only for a kept one, while clearing up is on. */
+  goesAtMs?: number
 }
 /** The worktrees Nessa made on this computer. */
 export interface WorktreesListResult {
@@ -3441,6 +3447,31 @@ export interface MessagesFindPeopleParams {
   /** How many people at most. 20 when left out. */
   limit?: number
 }
+/** A kind of picture. */
+export const MessagePictureKind = { Jpeg: "jpeg", Png: "png" } as const
+export type MessagePictureKind =
+  (typeof MessagePictureKind)[keyof typeof MessagePictureKind]
+/** A small picture of a person in Contacts. */
+export interface MessagePicture {
+  /** What kind of picture it is. */
+  kind: MessagePictureKind
+  /** The picture in base64. At most 256 KiB before that. */
+  data: string
+}
+/** Whom Contacts has behind a number or address (messages.getPerson). */
+export interface MessageContact {
+  /** Their name. Empty when Contacts does not have it, and more than one when several people share it. At most 5. */
+  names: string[]
+  /** False when more people share it than are named. */
+  complete: boolean
+  /** Their picture. There when it is one person who has one. */
+  picture?: MessagePicture
+}
+/** Whose number or address it is (messages.getPerson). */
+export interface MessagesGetPersonParams {
+  /** A phone number, however it is written, or an email address. */
+  address: string
+}
 /** Someone in a talk. */
 export interface MessageMember {
   /** Their number or address in Messages. */
@@ -3462,6 +3493,8 @@ export interface MessageTalk {
   unread: number
   /** When its last message was. */
   last?: MessageMoment
+  /** Its last message or reaction. Of its words the first 200 letters, of its files the first. */
+  newest?: MessageEntry
   /** How many more are in it than fit. Absent when all are here. */
   morePeople?: number
 }
@@ -3568,11 +3601,51 @@ export interface MessagesFailedDetails {
   /** Why. At most 600 characters. */
   reason: string
 }
-/** Why a call about the person's text messages was refused. messages_not_ready: something is missing first; its details say what. messages_nobody_found: nobody in Contacts and no talk goes by that name, number or address. messages_failed: Messages or Contacts could not be read; its details say why. */
+/** Send the text of an open message card to the number or address it shows, through Messages (messages.send). The card's agent asked for a button that sends. Only the person whose Mac it is may ask, and no plugin. What the agent last wrote on a card goes out once at most. revision_moved when the card is no longer the one that was shown. */
+export interface MessagesSendParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The session that shows the card. */
+  sessionId: string
+  /** The card, kept through every change. */
+  viewId: string
+  /** The version of the card the person saw. */
+  version: string
+  /** The words the card shows, exactly as they are sent. */
+  text: string
+}
+/** sent: Messages took it. unknown: Messages did not say whether it went out, so the same request is not tried again. */
+export const MessageOutcome = { Sent: "sent", Unknown: "unknown" } as const
+export type MessageOutcome = (typeof MessageOutcome)[keyof typeof MessageOutcome]
+/** How sending a text ended (messages.send). */
+export interface MessageSent {
+  /** How it ended. */
+  outcome: MessageOutcome
+  /** The words that went out, or may have. They are not the ones asked for when the card's text already went out with others. */
+  text: string
+}
+/** What stood in the way. not_on_this_computer: Nessa does not run on a Mac of one person. waits_for_their_yes: macOS asked whether Nessa may use Messages, and nobody answered in time. not_allowed: they said no. failed: anything else. */
+export const MessagesNotSentWhy = {
+  NotOnThisComputer: "not_on_this_computer",
+  WaitsForTheirYes: "waits_for_their_yes",
+  NotAllowed: "not_allowed",
+  Failed: "failed",
+} as const
+export type MessagesNotSentWhy =
+  (typeof MessagesNotSentWhy)[keyof typeof MessagesNotSentWhy]
+/** Attached to a refusal coded messages_not_sent. */
+export interface MessagesNotSentDetails {
+  /** What stood in the way. */
+  why: MessagesNotSentWhy
+  /** What the computer said about it. At most 600 characters. */
+  reason?: string
+}
+/** Why a call about the person's text messages was refused. messages_not_ready: something is missing first; its details say what. messages_nobody_found: nobody in Contacts and no talk goes by that name, number or address. messages_failed: Messages or Contacts could not be read; its details say why. messages_not_sent: the text surely did not go out; its details say what stood in the way. */
 export const MessagesErrorCode = {
   MessagesNotReady: "messages_not_ready",
   MessagesNobodyFound: "messages_nobody_found",
   MessagesFailed: "messages_failed",
+  MessagesNotSent: "messages_not_sent",
 } as const
 export type MessagesErrorCode = (typeof MessagesErrorCode)[keyof typeof MessagesErrorCode]
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const

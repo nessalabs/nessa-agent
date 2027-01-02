@@ -1,4 +1,5 @@
 export {
+  type AgentTabsFollowed,
   BookmarkErrorCode,
   type BookmarkItem,
   type BookmarksChangeResult,
@@ -10,7 +11,6 @@ export {
   type RemindersFollowed,
   type RemindersListResult,
   type RemindersSetResult,
-  type BrowserAgentChanged,
   type ScreenAction,
   type ScreenAsk,
   type ScreenClicked,
@@ -20,7 +20,6 @@ export {
   type ScreenEnded,
   type ScreenField,
   type ScreenPicture,
-  type ScreenMarkKind,
   type ScreenRefusal,
   type ServerHealthResult,
   type TerminalListed,
@@ -56,3 +55,4 @@ export {
   type WorkspaceWindow,
 } from "../generated/areas/desk/types.js"
 export { LocalPageMethod } from "../generated/areas/desk/types.js"
+export type { ScreenMarkKind } from "../generated/areas/shared/types.js"

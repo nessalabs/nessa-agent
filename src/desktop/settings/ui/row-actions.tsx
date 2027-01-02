@@ -9,7 +9,7 @@ import {
   MenuSeparator,
 } from "../../ui/menu"
 import { Working } from "../../ui/working"
-import { Question } from "./question"
+import { Question } from "../../ui/question"
 import { RowAction } from "./settings-controls"
 
 export type RowChoice = {

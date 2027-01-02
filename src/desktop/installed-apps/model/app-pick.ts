@@ -28,6 +28,10 @@ const accountServices: Readonly<Record<AccountService, AccountService>> = {
   lambda: "lambda",
 }
 
+export interface PickedAccess {
+  readonly to: AskedAccess
+}
+
 export interface PickedAccount {
   readonly service: AccountService
 }
@@ -41,6 +45,9 @@ export type AppPick =
     }
   | { readonly kind: "model"; readonly value?: AskedModel }
   | { readonly kind: "account"; readonly service: AccountService }
+  | { readonly kind: "access"; readonly to: AskedAccess }
+
+export type AskedAccess = "messages"
 
 export const longestAsk = 200
 const longestPart = 4_096
@@ -106,5 +113,7 @@ export function pickAskOf(params: unknown): AppPick | undefined {
     const service = Object.values(accountServices).find((each) => each === given.service)
     return service === undefined ? undefined : { kind: "account", service }
   }
+  if (given?.kind === "access" && onlyHas(given, ["kind", "to"]))
+    return given.to === "messages" ? { kind: "access", to: given.to } : undefined
   return undefined
 }

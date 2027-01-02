@@ -12,15 +12,15 @@ sources:
   - crates/nessa-away/src/infrastructure/worktrees/same_files.rs
   - crates/nessa-away/src/infrastructure/copy_records.rs
   - design/features/gateway/worktree-list.md
-sourceRevision: "3e4d5684ab0f0e2613c54f552f8188efe00ca3b6"
+sourceRevision: "284e09f26cd985f026cce6456cefc2c73b9413cd"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/RemovedCopies.tla
   config: tla/services/gateway/RemovedCopies.cfg
 modelCheck:
-  sourceRevision: "3e4d5684ab0f0e2613c54f552f8188efe00ca3b6"
+  sourceRevision: "284e09f26cd985f026cce6456cefc2c73b9413cd"
   checker: tlc-1.7.4
-  date: 2026-12-31T00:18:06.137Z
+  date: 2026-12-31T23:56:56.090Z
   config: tla/services/gateway/RemovedCopies.cfg
   modelDigest: 1c09f35249b62d7c1c7dc5d70505fc32832477fde0e743a75bc7f9de55c119e8
   states: 172
@@ -38,13 +38,13 @@ modelCheck:
 # Removing a kept worktree and bringing it back
 
 A worktree whose chat was deleted while it had work is [kept](own-copies.md). A person can
-remove it. Nessa saves what is in it first, so it can come back.
+remove it, and Nessa does [after a week](old-worktrees.md). It saves what is in it first, so it can come back.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Kept
     Kept --> Aside: moved to Nessa's own place, and Git is told
-    Aside --> Kept: it can't be saved whole, or Nessa stopped
+    Aside --> Kept: it can't be saved whole, it changed while Nessa removed it by itself, or Nessa stopped
     Aside --> Saved: a folder built from what was saved is the same
     Saved --> Kept: Nessa stopped
     Saved --> Clears: the kept record goes

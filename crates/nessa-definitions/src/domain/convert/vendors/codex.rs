@@ -3,7 +3,7 @@ use toml::{Table, Value};
 use super::super::super::skill::described;
 use super::super::super::{Agent, Invalid, Why, AGENT_FILE, MAX_AGENT_DESCRIPTION_CHARACTERS};
 use super::super::{asides, plain_name, runs_on, takes_model, Fate, Reported};
-use super::Tool;
+use super::{AgentFiles, Tool};
 
 const FILE: &str = "Codex agent";
 pub(super) const TOOL: Tool = Tool {
@@ -12,6 +12,10 @@ pub(super) const TOOL: Tool = Tool {
     read,
     write,
     is_its_model: |model| !(super::claude::TOOL.is_its_model)(model),
+    agents: AgentFiles {
+        ending: "toml",
+        in_subfolders: false,
+    },
 };
 const INSTRUCTIONS: &str = "developer_instructions";
 const EFFORT: &str = "model_reasoning_effort";

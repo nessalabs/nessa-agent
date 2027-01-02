@@ -108,13 +108,17 @@ import type {
   MachineFoldersSearchParams,
   MachineFoldersSearchResult,
   MachinesGetOverviewResult,
+  MessageContact,
   MessageEntries,
   MessagePeople,
+  MessageSent,
   MessageTalks,
   MessagesAccess,
   MessagesFindPeopleParams,
+  MessagesGetPersonParams,
   MessagesListParams,
   MessagesListTalksParams,
+  MessagesSendParams,
   ModelAccountChangeResult,
   ModelAccountView,
   ModelKeysDeleteParams,
@@ -1528,6 +1532,7 @@ export interface AreaMethods {
       | "simulator_not_found"
       | "simulator_off"
       | "simulator_stopped"
+      | "simulator_touch_off"
       | "simulators_not_ready"
   }
   "simulators.install": {
@@ -1552,6 +1557,11 @@ export interface AreaMethods {
     result: MessagePeople
     errors: "messages_failed" | "messages_not_ready"
   }
+  "messages.getPerson": {
+    params: MessagesGetPersonParams
+    result: MessageContact
+    errors: "messages_failed" | "messages_not_ready"
+  }
   "messages.listTalks": {
     params: MessagesListTalksParams
     result: MessageTalks
@@ -1561,6 +1571,12 @@ export interface AreaMethods {
     params: MessagesListParams
     result: MessageEntries
     errors: "messages_failed" | "messages_nobody_found" | "messages_not_ready"
+  }
+  "messages.send": {
+    params: Omit<MessagesSendParams, "requestId">
+    result: MessageSent
+    requestId: true
+    errors: "messages_not_sent"
   }
 }
 
@@ -1731,8 +1747,10 @@ export const areaMethodNames = {
   SimulatorsCancelInstall: "simulators.cancelInstall",
   MessagesGetAccess: "messages.getAccess",
   MessagesFindPeople: "messages.findPeople",
+  MessagesGetPerson: "messages.getPerson",
   MessagesListTalks: "messages.listTalks",
   MessagesList: "messages.list",
+  MessagesSend: "messages.send",
 } as const
 export const areaReadyMethods = [
   "agentAccounts.list",
@@ -1901,8 +1919,10 @@ export const areaReadyMethods = [
   "simulators.cancelInstall",
   "messages.getAccess",
   "messages.findPeople",
+  "messages.getPerson",
   "messages.listTalks",
   "messages.list",
+  "messages.send",
 ] as const
 export const areaMethodGrants = {
   "agentAccounts.list": "agents.read",
@@ -2071,6 +2091,13 @@ export const areaMethodGrants = {
   "simulators.cancelInstall": "simulators.manage",
   "messages.getAccess": "messages.manage",
   "messages.findPeople": "messages.manage",
+  "messages.getPerson": "messages.manage",
   "messages.listTalks": "messages.manage",
   "messages.list": "messages.manage",
+  "messages.send": "messages.manage",
+} as const
+export const areaEventNames = {
+  PairingsWaitingChanged: "pairings.waitingChanged",
+  RemoteGatewaysListChanged: "remoteGateways.listChanged",
+  HandoversListChanged: "handovers.listChanged",
 } as const

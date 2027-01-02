@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "The native host starts or reconciles the configured gateway."
 parent: "host-startup"
-sourceRevision: "ff5a2574322e4a98fd6671ada3163f27aea6c894"
+sourceRevision: "a87f81770dfbc12e0650323cf6e1bcbda56e0915"
 sources:
   - "src-tauri/src/gateway/application/service.rs"
   - "src-tauri/src/gateway/application/ports.rs"
@@ -32,6 +32,8 @@ sources:
   - "src-tauri/tests/gateway/infrastructure/control.rs"
   - "src-tauri/tests/gateway/infrastructure/generation.rs"
   - "src-tauri/tests/gateway/infrastructure/staging.rs"
+  - "src-tauri/tests/gateway/infrastructure/recovery.rs"
+  - "src-tauri/tests/gateway/infrastructure/pruning.rs"
 diagramLinks:
   Monitor: gateway-startup-observation
 model:
@@ -90,14 +92,14 @@ modelCheck:
 
 The native host starts or reconciles the configured gateway. It reports starting, ready or failed. Ready requires a matching service process and live gateway identity, rather than just an HTTP response.
 
-Panel and setup credential loads check readiness again. The desktop window only reads the ready startup snapshot; it does not reconcile the gateway. While the snapshot is starting, its read is held until it is ready, up to a bounded wait; a failed snapshot, or one still starting when the wait ends, is refused. Recovery observes recorded progress before repeating effects, and old processes must be safely retired. On macOS `launchctl bootout` can return while launchd is still removing the old service, and a start in that moment is refused with error 5, so the unload step ends only when launchd no longer lists the service, or fails after 40 seconds. The record keeps the two apart: what the command answered (accepted, refused, failed, or no answer in time), and then whether the service is still listed. A failure can preserve the existing service for investigation. Browser and unmanaged debug paths have no native service owner. Configuration-change handling exists as a test path, not a live settings subscription.
+Panel and setup credential loads check readiness again. The desktop window only reads the ready startup snapshot; it does not reconcile the gateway. While the snapshot is starting, its read is held until it is ready, up to a bounded wait; a failed snapshot, or one still starting when the wait ends, is refused. Recovery observes recorded progress before repeating effects, and old processes must be safely retired. On macOS `launchctl bootout` can return while launchd is still removing the old service, and a start in that moment is refused with error 5, so the unload step ends only when launchd no longer lists the service, or fails after 40 seconds. The record keeps the two apart: what the command answered (accepted, refused, failed, or no answer in time), and then whether the service is still listed. A failure can preserve the existing service for investigation. Browser and unmanaged debug paths have no native service owner. On macOS a service that answers as this build under launchd's process, and runs it from the app bundle, is kept, even when a published copy of the same build exists. Once the service is matched, Ready is published before old copies are removed; removal keeps the per-label lock but yields the journal's writer gate, so quitting does not wait for it. If a removal cannot be recorded, the attempt fails and a newer Failed revision replaces Ready. An attempt about to make its copy removes nothing; after a failed copy, the next registration removes old copies before it tries again, without an early Ready. Configuration-change handling exists as a test path, not a live settings subscription.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Starting: Managed host start
     Starting --> Ready: Reconciliation and identity probe confirmed
     Starting --> Failed: Typed failure or retained unresolved effect
-    Ready --> Failed: Deferred stage audit fails / publish a newer revision
+    Ready --> Failed: Deferred stage or removal audit fails / publish a newer revision
     Failed --> Starting: Panel/setup retry or credential-load reconciliation
     Ready --> Starting: Panel/setup credential load / revalidate service
     state Starting {
@@ -111,7 +113,8 @@ stateDiagram-v2
     }
     note right of Ready
         On a macOS bundle launch, Ready may come before
-        the deferred copy starts or records its result.
+        the deferred copy starts or records its result,
+        and before old copies are removed.
         Same confirmed identity keeps ready revision.
         Changed identity, failure and recovery advance it.
         Monitor ignores older revisions.
@@ -122,6 +125,19 @@ stateDiagram-v2
         Unmanaged debug/browser has no native machine.
     end note
 ```
+
+## Ready before removal
+
+| What happens during removal on macOS | What follows |
+| --- | --- |
+| Every removal is recorded, including one that failed. | Ready stays at its revision. |
+| A plan, result or observation cannot be recorded. | The attempt fails and a newer Failed replaces Ready. |
+| The person quits. | The stop uses the gateway already reported ready; it waits for a record being written, not for a removal. Only a try after a failed copy removes before Ready, and quitting then waits for it up to its own limit. |
+| Another surface asks for the gateway. | It joins the attempt and returns at once, because the surface wait was released. |
+| The service stopped between the first check and the observation. | No Ready is published for it, nothing is removed, and the attempt fails. |
+| Nessa exits in the middle of a removal. | What is left carries a `.staging-` name, and a later registration removes it. |
+
+[Ready before removal](../../../../../src-tauri/tests/gateway/application.rs) · [Registration](../../../../../src-tauri/tests/gateway/infrastructure/recovery.rs) · [Interrupted removal](../../../../../src-tauri/tests/gateway/infrastructure/pruning.rs)
 
 ## Surface observation
 
@@ -143,9 +159,9 @@ native installed-app acceptance remains separate.
 
 ## Bounded rule model
 
-On macOS, the gateway can serve from the app bundle before a copy of that runtime exists on disk. Registration holds the per-label lock and prepares a one-shot launch for that copy. When registration fails, the owner drops the launch at once: no plan, no copy, and the label lock is free, so Failed is published without a wait and Try again starts straight away. When registration returns a reconciled gateway, the attempt owner asks the journal to record `stage-runtime` / `primary` for the acknowledged intent and the same runtime fingerprint. Without acknowledgement the owner drops the launch without starting a copy or publishing Ready. That refusal concerns what the caller was allowed to do, not proof that no journal record survived a failed write or lost acknowledgement. [Registration and lock transfer](../../../../../src-tauri/src/gateway/infrastructure/macos.rs#L1726-L1785) · [Plan admission](../../../../../src-tauri/src/gateway/application/service.rs#L700-L716) · [Fingerprint check](../../../../../src-tauri/src/gateway/domain/value_objects/lifecycle_journal.rs#L1042-L1051)
+On macOS, the gateway can serve from the app bundle before a copy of that runtime exists on disk. Registration holds the per-label lock and prepares a one-shot launch for that copy. When registration fails, the owner drops the launch at once: no plan, no copy, and the label lock is free, so Failed is published without a wait and Try again starts straight away. When registration returns a reconciled gateway, the attempt owner asks the journal to record `stage-runtime` / `primary` for the acknowledged intent and the same runtime fingerprint. Without acknowledgement the owner drops the launch without starting a copy or publishing Ready. That refusal concerns what the caller was allowed to do, not proof that no journal record survived a failed write or lost acknowledgement. [Registration and lock transfer](../../../../../src-tauri/src/gateway/infrastructure/macos.rs#L1666-L1688) · [Plan admission](../../../../../src-tauri/src/gateway/application/service.rs#L743-L759) · [Fingerprint check](../../../../../src-tauri/src/gateway/domain/value_objects/lifecycle_journal.rs#L1042-L1051)
 
-After plan acceptance, the current attempt can publish early Ready. A port response alone does not establish that match: the managed health identity must agree with launchd's process and the expected fingerprint and generation. The host releases the surface wait and dispatches Ready before it invokes the deferred launch. That is host-side order, not a guarantee that the renderer has received or painted Ready before the worker starts. If the attempt cannot publish early Ready, the accepted plan still takes the copy path. The journal can yield its in-process writer gate on the early Ready path; that does not release the separate label lock, which the worker keeps until it reports its result. [Identity check](../../../../../src-tauri/src/gateway/infrastructure/macos/control.rs#L59-L92) · [Ready and launch order](../../../../../src-tauri/src/gateway/application/service.rs#L662-L690) · [Worker and lock release](../../../../../src-tauri/src/gateway/infrastructure/macos.rs#L1278-L1307)
+After plan acceptance, the current attempt can publish early Ready. A port response alone does not establish that match: the managed health identity must agree with launchd's process and the expected fingerprint and generation. The host releases the surface wait and dispatches Ready before it invokes the deferred launch. That is host-side order, not a guarantee that the renderer has received or painted Ready before the worker starts. If the attempt cannot publish early Ready, the accepted plan still takes the copy path. The journal can yield its in-process writer gate on the early Ready path; that does not release the separate label lock, which the worker keeps until it reports its result. [Identity check](../../../../../src-tauri/src/gateway/infrastructure/macos/control.rs#L59-L92) · [Ready and launch order](../../../../../src-tauri/src/gateway/application/service.rs#L700-L733) · [Worker and lock release](../../../../../src-tauri/src/gateway/infrastructure/macos.rs#L1336-L1377)
 
 | What happened | What it means for startup |
 | --- | --- |
@@ -153,7 +169,7 @@ After plan acceptance, the current attempt can publish early Ready. A port respo
 | The stage completion or artifact observation cannot be recorded. | The attempt fails. If it published early Ready, it restores the prior snapshot internally so that the Failed snapshot is published at a newer revision. A later reconciliation outcome delivery failure also prevents final Ready. |
 | The process stops with the stage step unresolved. | Recovery observes the recorded effect and closes it without relaunching the copy. This plan declares no cleanup, so recovering it does not prune the stage. Pruning during normal registration is separately protected by the per-label lock. |
 
-[Result handling](../../../../../src-tauri/src/gateway/application/service.rs#L281-L295) · [Completion and observation](../../../../../src-tauri/src/gateway/application/service.rs#L718-L748) · [Outcome delivery](../../../../../src-tauri/src/gateway/application/service.rs#L1654-L1686) · [Stage recovery](../../../../../src-tauri/src/gateway/infrastructure/macos.rs#L354-L378)
+[Result handling](../../../../../src-tauri/src/gateway/application/service.rs#L283-L297) · [Completion and observation](../../../../../src-tauri/src/gateway/application/service.rs#L761-L791) · [Outcome delivery](../../../../../src-tauri/src/gateway/application/service.rs#L1702-L1734) · [Stage recovery](../../../../../src-tauri/src/gateway/infrastructure/macos.rs#L335-L359)
 
 The model starts after registration has prepared a deferred launch. It checks plan and identity correlation, that the early Ready decision precedes launch dispatch, and that command result and audit do different jobs. A failed worker with an acknowledged completion, observation and outcome leaves the established Ready revision unchanged; a failed audit replaces early Ready with a newer Failed revision. It treats native reconciliation and the attempt's ability to publish as inputs and assumes the writer gate can be yielded and reacquired.
 

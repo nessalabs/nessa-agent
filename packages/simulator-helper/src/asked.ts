@@ -8,6 +8,7 @@ export interface Spot {
 export type PhoneButton = "home" | "side" | "delete" | "return"
 
 export type Asked = { readonly id: number } & (
+  | { readonly ask: "ready"; readonly isTouchOff: boolean }
   | { readonly ask: "describe" }
   | { readonly ask: "tapElement"; readonly element: string }
   | { readonly ask: "tapSpot"; readonly at: Spot }

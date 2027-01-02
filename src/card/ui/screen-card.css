@@ -14,12 +14,15 @@ html:has(.screen-card-page) body {
 }
 
 .screen-card {
+  --tool: max(26px, 1.25rem);
+  --tool-out: -11px;
+  --side: max(1rem, 16px);
   position: absolute;
   width: max-content;
-  max-width: 340px;
-  gap: 11px;
-  padding: 13px 16px;
-  border-radius: 22px;
+  max-width: calc(19.25rem + 2 * var(--side));
+  gap: 0.6875rem;
+  padding: 0.8125rem var(--side);
+  border-radius: 1.375rem;
   box-shadow:
     inset 0 0 0 1px var(--hairline),
     0 1px 2px #00000033,
@@ -36,8 +39,7 @@ html:has(.screen-card-page) body {
   color: var(--muted-foreground);
 }
 
-.screen-card,
-.screen-card-pointer {
+.screen-card {
   opacity: 0;
   transition: opacity 120ms ease;
 }
@@ -46,8 +48,7 @@ html:has(.screen-card-page) body {
   transform: scale(0.96);
 }
 
-.screen-card-in[data-in] .screen-card,
-.screen-card-in[data-in] .screen-card-pointer {
+.screen-card-in[data-in] .screen-card {
   opacity: 1;
   transition:
     opacity 180ms var(--screen-card-ease),
@@ -58,9 +59,11 @@ html:has(.screen-card-page) body {
   transform: none;
 }
 
-.screen-card-pointer {
+.screen-card-marks .screen-card-pointer {
   position: absolute;
+  inset: 0 auto auto 0;
   z-index: 1;
+  opacity: 0;
   margin: -4px 0 0 -4px;
   overflow: visible;
   filter: drop-shadow(0 2px 4px #00000044);
@@ -88,11 +91,11 @@ html:has(.screen-card-page) body {
 .screen-card-choices button {
   position: relative;
   display: grid;
-  gap: 1px;
+  gap: 0.0625rem;
   align-content: center;
-  padding: 8px 10px;
+  padding: 0.5rem 0.625rem;
   border: 0;
-  border-radius: 14px;
+  border-radius: 0.875rem;
   background: none;
   color: inherit;
   font: inherit;
@@ -113,22 +116,22 @@ html:has(.screen-card-page) body {
 }
 
 .screen-card-choices:not([data-track]) {
-  width: 328px;
-  margin: 0 -10px -5px;
+  width: 20.5rem;
+  margin: 0 -0.625rem -0.3125rem;
 }
 
 .screen-card-choices[data-track] {
-  margin: 0 -4px -1px;
-  padding: 3px;
-  border-radius: 15px;
+  margin: 0 -0.25rem -0.0625rem;
+  padding: 0.1875rem;
+  border-radius: 0.9375rem;
   background: color-mix(in oklab, var(--foreground) 7%, transparent);
 }
 
 .screen-card-choices[data-track] button {
-  min-width: 58px;
-  min-height: 42px;
-  padding: 0 12px;
-  border-radius: 12px;
+  min-width: 3.625rem;
+  min-height: 2.625rem;
+  padding: 0 0.75rem;
+  border-radius: 0.75rem;
   justify-items: center;
   white-space: nowrap;
 }
@@ -142,7 +145,7 @@ html:has(.screen-card-page) body {
   transform: scale(var(--screen-card-press, 1));
   top: 0;
   left: 0;
-  border-radius: 14px;
+  border-radius: 0.875rem;
   background: color-mix(in oklab, var(--foreground) 15%, transparent);
   opacity: 0;
   transition:
@@ -153,7 +156,7 @@ html:has(.screen-card-page) body {
 }
 
 .screen-card-choices[data-track] i {
-  border-radius: 12px;
+  border-radius: 0.75rem;
 }
 
 .screen-card-choices i[data-on] {
@@ -179,7 +182,7 @@ html:has(.screen-card-page) body {
 .screen-card-copy {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .screen-card-copy p {
@@ -193,25 +196,25 @@ html:has(.screen-card-page) body {
 }
 
 .screen-card-copy button {
-  min-width: 100px;
+  min-width: 6.25rem;
 }
 
 .screen-card:has(.screen-card-reply) {
-  width: 340px;
+  width: 21.25rem;
 }
 
 .screen-card-reply {
   display: grid;
-  gap: 10px;
-  margin: 0 -4px -1px;
+  gap: 0.625rem;
+  margin: 0 -0.25rem -0.0625rem;
 }
 
 .screen-card-reply textarea {
-  height: 66px;
-  padding: 0 12px;
+  height: 4.125rem;
+  padding: 0 0.75rem;
   border: solid transparent;
   border-width: 9px 0;
-  border-radius: 14px;
+  border-radius: 0.875rem;
   background: color-mix(in oklab, var(--foreground) 7%, transparent);
   color: inherit;
   font-family: inherit;
@@ -235,27 +238,27 @@ html:has(.screen-card-page) body {
 }
 
 .screen-card-reply > .screen-card-quiet {
-  padding-left: 4px;
+  padding-left: 0.25rem;
 }
 
 .screen-card-reply-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .screen-card-reply-row p {
   flex: 1;
-  padding-left: 4px;
+  padding-left: 0.25rem;
 }
 
 .screen-card:has(.screen-card-click) {
-  width: 316px;
+  width: 19.75rem;
 }
 
 .screen-card-asks {
   display: grid;
-  gap: 3px;
+  gap: 0.1875rem;
 }
 
 .screen-card-asks > p:first-child {
@@ -265,12 +268,12 @@ html:has(.screen-card-page) body {
 .screen-card-click {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0 -4px -1px;
+  gap: 0.5rem;
+  margin: 0 -0.25rem -0.0625rem;
 }
 
 .screen-card-click button {
-  gap: 7px;
+  gap: 0.4375rem;
   font-variant-numeric: tabular-nums;
   transition:
     opacity 160ms ease,
@@ -296,20 +299,20 @@ html:has(.screen-card-page) body {
 }
 
 .screen-card-choices + .screen-card-quiet {
-  margin-top: 5px;
+  margin-top: 0.3125rem;
 }
 
-.screen-card-close {
+.screen-card-tool {
   position: absolute;
   top: -9px;
-  right: -9px;
+  right: var(--tool-out);
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: var(--tool);
+  height: var(--tool);
   padding: 0;
   border: 0;
-  border-radius: 13px;
+  border-radius: calc(var(--tool) / 2);
   background: color-mix(in oklab, var(--foreground) 22%, var(--card));
   color: var(--foreground);
   box-shadow: 0 1px 4px #00000055;
@@ -320,23 +323,37 @@ html:has(.screen-card-page) body {
     transform 140ms var(--screen-card-ease);
 }
 
-.screen-card-close[data-left] {
+.screen-card-tool[data-left] {
   right: auto;
-  left: -9px;
+  left: var(--tool-out);
 }
 
-.screen-card-close svg {
-  width: 13px;
-  height: 13px;
+.screen-card-tool svg {
+  width: 50%;
+  height: 50%;
 }
 
-.screen-card[data-over] .screen-card-close,
-.screen-card-close:focus-visible {
+.screen-card-text-size {
+  top: calc(var(--tool) - 5px);
+  z-index: 1;
+  font-family: inherit;
+  font-size: max(11.5px, 0.6rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.screen-card-text-size[data-stays] {
+  right: auto;
+  translate: -50% -50%;
+}
+
+.screen-card[data-over] .screen-card-tool,
+.screen-card-tool:focus-visible {
   opacity: 1;
   transform: none;
 }
 
-.screen-card[data-over] .screen-card-close:active,
+.screen-card[data-over] .screen-card-tool:active,
 .screen-card-choices button:active:not(:disabled) {
   transform: scale(0.97);
 }
@@ -352,32 +369,28 @@ html:has(.screen-card-page) body {
   pointer-events: none;
 }
 
-.screen-card-marks svg {
+.screen-card-marks > svg:first-child {
   position: absolute;
   inset: 0;
   overflow: visible;
 }
 
-.screen-card-marks path {
+.screen-card-marks g path {
   fill: none;
-  stroke: var(--screen-card-mark);
+  stroke: var(--ink, var(--screen-card-mark));
   stroke-width: 3.5;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-dasharray: 1 2;
-  animation: screen-card-ink 460ms cubic-bezier(0.77, 0, 0.175, 1) backwards;
-  animation-delay: calc(var(--at) * 120ms);
 }
 
-.screen-card-marks path[data-edge] {
+.screen-card-marks g path[data-edge] {
   stroke: #ffffffb3;
   stroke-width: 6;
 }
 
-.screen-card-marks path[data-edge] + path[data-edge],
-.screen-card-marks path:not([data-edge]) + path:not([data-edge]) {
-  animation-delay: calc(var(--at) * 120ms + 340ms);
-  animation-duration: 120ms;
+.screen-card-marks g[data-color="white"] path[data-edge] {
+  stroke: #46474cb3;
 }
 
 .screen-card-marks g {
@@ -385,15 +398,24 @@ html:has(.screen-card-page) body {
   transition: opacity 120ms ease;
 }
 
+.screen-card-marks span[data-color="white"] {
+  --ink: #46474c;
+}
+
+.screen-card-in:not([data-in]) .screen-card-pointer path {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
 .screen-card-in[data-in] .screen-card-marks g,
-.screen-card-in[data-in] .screen-card-marks span[data-put] {
+.screen-card-in[data-in] .screen-card-marks span[data-put][data-drawn] {
   opacity: 1;
 }
 
 .screen-card-marks span {
   position: absolute;
-  padding: 0 3px;
-  color: #c22c3b;
+  padding: 0 0.1875rem;
+  color: var(--ink, #c22c3b);
   font-weight: 600;
   white-space: nowrap;
   text-shadow:
@@ -409,32 +431,22 @@ html:has(.screen-card-page) body {
   transition: opacity 120ms ease;
 }
 
-.screen-card-in[data-in] .screen-card-marks span[data-put] {
-  transition: opacity 180ms ease calc(var(--at) * 120ms + 200ms);
-}
-
-@keyframes screen-card-ink {
-  from {
-    stroke-dashoffset: 1;
-  }
-}
-
 .screen-card:has(.screen-card-drawing) {
-  width: 420px;
-  max-width: 420px;
+  width: 26.25rem;
+  max-width: 26.25rem;
 }
 
 .screen-card-drawing {
   display: grid;
-  gap: 11px;
+  gap: 0.6875rem;
 }
 
 .screen-card-picture {
   --move: 1100ms cubic-bezier(0.77, 0, 0.175, 1);
   position: relative;
   overflow: hidden;
-  margin: -3px -6px 0;
-  border-radius: 13px;
+  margin: -0.1875rem -0.375rem 0;
+  border-radius: 0.8125rem;
   background: #f6f4ef;
 }
 
@@ -550,8 +562,6 @@ html:has(.screen-card-page) body {
 }
 
 .screen-card-drawing g {
-  --ink: #46474c;
-  --fill: #5a5c62;
   fill: none;
   stroke: var(--ink);
   stroke-width: 8;
@@ -571,7 +581,7 @@ html:has(.screen-card-page) body {
   stroke: #46474c;
 }
 
-.screen-card-drawing g :is([data-open], text) {
+.screen-card-drawing g [data-open] {
   fill: none;
   stroke: var(--ink);
 }
@@ -596,41 +606,6 @@ html:has(.screen-card-page) body {
   transition: transform var(--move);
 }
 
-.screen-card-drawing [data-color="gray"] {
-  --ink: #777b83;
-  --fill: #c3c7ce;
-}
-
-.screen-card-drawing [data-color="white"] {
-  --ink: #fff;
-  --fill: #fff;
-}
-
-.screen-card-drawing [data-color="blue"] {
-  --ink: #2f74ab;
-  --fill: #8fc1e8;
-}
-
-.screen-card-drawing [data-color="green"] {
-  --ink: #3f7f4a;
-  --fill: #a4cf9f;
-}
-
-.screen-card-drawing [data-color="yellow"] {
-  --ink: #96700f;
-  --fill: #f2cf6d;
-}
-
-.screen-card-drawing [data-color="red"] {
-  --ink: #b53a35;
-  --fill: #c94f45;
-}
-
-.screen-card-drawing [data-color="brown"] {
-  --ink: #7b6b56;
-  --fill: #d8cdbd;
-}
-
 .screen-card-lines {
   display: grid;
 }
@@ -646,19 +621,19 @@ html:has(.screen-card-page) body {
 .screen-card-steps {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .screen-card-steps span {
   display: flex;
   flex: 1;
-  gap: 5px;
+  gap: 0.3125rem;
 }
 
 .screen-card-steps i {
-  width: 18px;
-  height: 4px;
-  border-radius: 2px;
+  width: 1.125rem;
+  height: 0.25rem;
+  border-radius: 0.125rem;
   background: color-mix(in oklab, var(--foreground) 18%, transparent);
   transition: background-color 200ms ease;
 }
@@ -668,18 +643,18 @@ html:has(.screen-card-page) body {
 }
 
 .screen-card-steps button:last-child {
-  min-width: 112px;
+  min-width: 7rem;
 }
 
 .screen-card:has(.screen-card-sign) {
-  width: 400px;
-  max-width: 400px;
+  width: 25rem;
+  max-width: 25rem;
 }
 
 .screen-card-sign {
   overflow: hidden;
-  padding: 11px 0 6px;
-  border-radius: 14px;
+  padding: 0.6875rem 0 0.375rem;
+  border-radius: 0.875rem;
   background: #000;
   color: #fff;
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -688,11 +663,11 @@ html:has(.screen-card-page) body {
 
 .screen-card-sign h2 {
   margin: 0;
-  padding: 9px 16px 6px;
+  padding: 0.5625rem 1rem 0.375rem;
   border-top: 2px solid #fff;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 700;
-  line-height: 24px;
+  line-height: 1.5rem;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
@@ -700,9 +675,9 @@ html:has(.screen-card-page) body {
 .screen-card-sign ul {
   display: grid;
   grid-template-columns: auto 1fr auto auto;
-  column-gap: 11px;
+  column-gap: 0.6875rem;
   margin: 0;
-  padding: 0 16px;
+  padding: 0 1rem;
   list-style: none;
 }
 
@@ -711,11 +686,11 @@ html:has(.screen-card-page) body {
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
-  min-height: 28px;
-  padding: 4px 0;
-  font-size: 16px;
+  min-height: 1.75rem;
+  padding: 0.25rem 0;
+  font-size: 1rem;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 1.25rem;
 }
 
 .screen-card-sign li span {
@@ -747,13 +722,13 @@ html:has(.screen-card-page) body {
   display: grid;
   place-items: center;
   justify-self: start;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 3px;
-  border-radius: 14px;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 0.1875rem;
+  border-radius: 0.875rem;
   background: var(--line);
   color: #fff;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
@@ -773,24 +748,16 @@ html:has(.screen-card-page) body {
 }
 
 .screen-card-sign b[data-letters="2"] {
-  font-size: 15px;
+  font-size: 0.9375rem;
 }
 
 .screen-card-sign b[data-letters="3"] {
-  padding: 0 8px;
-  border-radius: 7px;
-  font-size: 16px;
+  padding: 0 0.5rem;
+  border-radius: 0.4375rem;
+  font-size: 1rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .screen-card-marks path {
-    animation: none;
-  }
-
-  .screen-card-in[data-in] .screen-card-marks span[data-put] {
-    transition-delay: 0ms;
-  }
-
   .screen-card-drawing g,
   .screen-card-drawing rect,
   .screen-card-guess > i[data-on] {
@@ -799,8 +766,8 @@ html:has(.screen-card-page) body {
 
   .screen-card,
   .screen-card-guess > :active span,
-  .screen-card[data-over] .screen-card-close:active,
-  .screen-card-close,
+  .screen-card[data-over] .screen-card-tool:active,
+  .screen-card-tool,
   .screen-card-choices button:active:not(:disabled),
   .screen-card-choices i {
     transform: none;

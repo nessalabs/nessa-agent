@@ -20,7 +20,7 @@ CREATE TABLE message_attachment_join(message_id INTEGER, attachment_id INTEGER);
 
 const CONTACTS: &str = "
 CREATE TABLE ZABCDRECORD(Z_PK INTEGER PRIMARY KEY, ZFIRSTNAME VARCHAR, ZLASTNAME VARCHAR,
-  ZNICKNAME VARCHAR, ZORGANIZATION VARCHAR);
+  ZNICKNAME VARCHAR, ZORGANIZATION VARCHAR, ZTHUMBNAILIMAGEDATA BLOB);
 CREATE TABLE ZABCDPHONENUMBER(Z_PK INTEGER PRIMARY KEY, ZOWNER INTEGER, ZFULLNUMBER VARCHAR,
   ZLABEL VARCHAR);
 CREATE TABLE ZABCDEMAILADDRESS(Z_PK INTEGER PRIMARY KEY, ZOWNER INTEGER, ZADDRESS VARCHAR,
@@ -109,6 +109,11 @@ impl Mac {
         chat
     }
 
+    pub fn lose_date(&self, id: &str) {
+        let lose = "update message set date = null where guid = ?1";
+        assert_eq!(self.messages.execute(lose, [id]).unwrap(), 1);
+    }
+
     pub fn say(&self, said: Said<'_>) {
         let seconds: i64 = self
             .messages
@@ -161,6 +166,11 @@ pub fn contact(book: &Connection, first: &str, last: &str, nickname: Option<&str
     let add = "insert into ZABCDRECORD(ZFIRSTNAME, ZLASTNAME, ZNICKNAME) values(?1, ?2, ?3)";
     book.execute(add, params![first, last, nickname]).unwrap();
     book.last_insert_rowid()
+}
+
+pub fn picture(book: &Connection, person: i64, kept: &[u8]) {
+    let add = "update ZABCDRECORD set ZTHUMBNAILIMAGEDATA = ?2 where Z_PK = ?1";
+    book.execute(add, params![person, kept]).unwrap();
 }
 
 pub fn phone(book: &Connection, owner: i64, number: &str) {

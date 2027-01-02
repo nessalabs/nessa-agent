@@ -10,13 +10,30 @@ interface Scene {
   readonly people: number
   readonly canWrite?: boolean
   readonly then?: (session: MemorySession) => void
+  readonly outline?: string
 }
+
+const outline = `# Lisbon notes
+
+Three days in June, four people.
+
+## Where we stay
+
+A two-bedroom flat in Alfama, a short walk from the cathedral.
+
+## Getting around
+
+## What it costs
+
+## Still to decide
+`
 
 const scenes: Readonly<Record<string, Scene>> = {
   alone: { people: 0 },
   together: { people: 5 },
   reading: { people: 2, canWrite: false },
   away: { people: 2, then: (session) => session.drop() },
+  outline: { people: 0, outline },
   closed: { people: 2, then: (session) => session.end("no_access") },
 }
 
@@ -48,7 +65,7 @@ export function sampleDocScene(search: string): Scene | undefined {
 }
 
 export function sampleDocs(
-  { people, canWrite, then }: Scene,
+  { people, canWrite, then, outline }: Scene,
   {
     textOf,
     saveVersion,
@@ -63,7 +80,7 @@ export function sampleDocs(
   const roomOf = (key: LiveDocKey) => {
     const held = rooms.get(key.artifactId)
     if (held) return held
-    const text = textOf(key)
+    const text = outline ?? textOf(key)
     if (text === undefined) return undefined
     const made = new MemoryRoom(text, (run) => queueMicrotask(run))
     rooms.set(key.artifactId, made)

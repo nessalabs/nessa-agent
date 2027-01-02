@@ -1,5 +1,4 @@
 import type { SecretStep, StepEvent } from "../model/secret-step"
-import { saysVault } from "../model/vault-word"
 import type { SecretStepRun, StepPorts } from "./secret-step-run"
 
 interface StepParts {
@@ -54,8 +53,7 @@ export class SecretStepDoor {
     this.left = false
     const run = this.ready()
     if (run) return run.typed(text)
-    const [before, asked = text] = this.heard
-    this.heard = before !== undefined && saysVault(text) ? [before, asked, text] : [text]
+    this.heard = [...this.heard.slice(-1), text]
     if (this.view.kind === "failed") this.show(shut)
     else if (text !== "") this.load()
   }

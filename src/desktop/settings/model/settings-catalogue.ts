@@ -6,6 +6,7 @@ import { agentsPage } from "./pages/agents"
 import { appearancePage } from "./pages/appearance"
 import { browserPage } from "./pages/browser"
 import { chatPage } from "./pages/chat"
+import { definitionsPage } from "./pages/definitions"
 import { devicesPage } from "./pages/devices"
 import { enterprisePage } from "./pages/enterprise"
 import { integrationsPage } from "./pages/integrations"
@@ -17,6 +18,7 @@ import { securityPage } from "./pages/security"
 import { spacesPage } from "./pages/spaces"
 import { teamsPage } from "./pages/teams"
 import { terminalPage } from "./pages/terminal"
+import { toolsPage } from "./pages/tools"
 import { usagePage } from "./pages/usage"
 import { webhooksPage } from "./pages/webhooks"
 import { workspacePage } from "./pages/workspace"
@@ -41,6 +43,8 @@ export const settingsCategories = [
   appearancePage,
   workspacePage,
   chatPage,
+  definitionsPage,
+  toolsPage,
   pluginsPage,
   terminalPage,
   browserPage,
