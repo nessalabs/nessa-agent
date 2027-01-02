@@ -902,8 +902,10 @@ export function initialWorkspaceFrom({
   channels,
   paths,
   activeWorkspace,
+  workspace,
 }: Pick<
   WorkspaceDependencies,
+  | "workspace"
   | "overviewFilter"
   | "outputPins"
   | "outputs"
@@ -921,6 +923,7 @@ export function initialWorkspaceFrom({
     outputsDeletable: outputs !== undefined,
     overview: { ...initialWorkspace.overview, filter: overviewFilter.read() },
     shareable: sharing !== undefined,
+    pinnable: workspace.setPinned !== undefined,
     chatsMove: chatPlaces !== undefined,
     foldersLink: linkedFolders !== undefined,
     channelMaking: {

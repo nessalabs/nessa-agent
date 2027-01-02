@@ -149,6 +149,7 @@ export {
   type QuestionOutcome,
   type ComposerElementAdded,
   type SendOutcome,
+  type StopOutcome,
 } from "./session-commands"
 export {
   askRevoke,

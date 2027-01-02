@@ -25,6 +25,7 @@ import {
   settle,
   shownIn,
   testIndex,
+  silentChatActs,
 } from "../../workspace/testing"
 import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
 import { openLibrary } from "../../library"
@@ -115,6 +116,7 @@ async function mount() {
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
   })
   listCatalog(store)
   store.dispatch(followWorkspace())

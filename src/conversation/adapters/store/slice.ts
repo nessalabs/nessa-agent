@@ -263,6 +263,19 @@ async function admit(
   await dispatch(refollowConversation(id))
 }
 
+async function finishTurn(
+  turn: ControlTurn,
+  id: string,
+  { dispatch, getState }: Pick<GetThunkAPI<ThunkConfig>, "dispatch" | "getState">,
+) {
+  try {
+    const now = getState().conversation.conversations.find((item) => item.id === id)
+    if (now && now.readRequest === undefined) await dispatch(refollowConversation(id))
+  } finally {
+    if (turn.end()) dispatch(controlFinished(id))
+  }
+}
+
 const expecting = (model: TurnModel | undefined) =>
   model === undefined
     ? {}
@@ -498,9 +511,7 @@ export const sendWaiting = createAsyncThunk<
     )
     throw error
   } finally {
-    const now = getState().conversation.conversations.find((item) => item.id === id)
-    if (now && now.readRequest === undefined) await dispatch(refollowConversation(id))
-    if (control.end()) dispatch(controlFinished(id))
+    await finishTurn(control, id, api)
   }
 })
 
@@ -606,7 +617,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
         return rejectWithValue({ kind: "question-changed" })
       throw error
     } finally {
-      if (turn?.end()) dispatch(controlFinished(id))
+      if (turn) await finishTurn(turn, id, { dispatch, getState })
     }
   },
 )
@@ -1192,7 +1203,7 @@ export const controlConversation = createAsyncThunk<
         retryOperation.inflight = false
         extra.preparedOperations.prune(getState().conversation.conversations)
       }
-      if (turn.end()) dispatch(controlFinished(id))
+      await finishTurn(turn, id, { dispatch, getState })
     }
   },
 )

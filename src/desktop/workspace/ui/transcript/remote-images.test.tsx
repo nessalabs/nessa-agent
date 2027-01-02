@@ -20,6 +20,7 @@ import {
   roomyGrid,
   testIndex,
   testStore,
+  silentChatActs,
 } from "../../testing"
 import { HeldFilesProvider } from "../../../../conversation"
 import { firstArtifactChoices } from "../../model/chat-details"
@@ -118,6 +119,7 @@ const artifactStore = () =>
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     artifacts,
   })
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { ShownWindow } from "../../model/shown-window"
-import { fakeSource, keptFilter, roomyGrid, settle } from "../../testing"
+import { fakeSource, keptFilter, roomyGrid, settle, silentChatActs } from "../../testing"
 import {
   arrangementShown,
   loadWorkspace,
@@ -23,6 +23,7 @@ function storeTelling(told: (ShownWindow | null)[]) {
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     windowPublisher: {
       windowId: "7d9f2a4e-1b3c-4d5e-8f60-718293a4b5c6",
       publish: (window) => told.push(window),

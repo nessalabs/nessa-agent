@@ -9,7 +9,7 @@ import { ClockProvider } from "../../../../clock"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
 import { LinkedFolderError, type LinkedFolders } from "../../application/ports"
-import { fakeSource, keptFilter, roomyGrid, settle } from "../../testing"
+import { fakeSource, keptFilter, roomyGrid, settle, silentChatActs } from "../../testing"
 import { LinkedFoldersSetting } from "./linked-folders"
 
 let host: HTMLDivElement
@@ -56,6 +56,7 @@ async function shown({
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     linkedFolders: folders,
   })
   await act(async () =>

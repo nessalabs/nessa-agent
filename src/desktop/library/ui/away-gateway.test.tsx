@@ -13,7 +13,13 @@ import {
   selectOpensChat,
 } from "../../workspace/adapters/store/selectors"
 import type { GatewaySnapshot } from "../../workspace/model/gateway-id"
-import { fakeSource, keptFilter, roomyGrid, testStore } from "../../workspace/testing"
+import {
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  testStore,
+  silentChatActs,
+} from "../../workspace/testing"
 import { everything } from "../model/library-ask"
 import { rowsDrawn } from "../model/library-feed"
 import { useLibraryFeed } from "./use-library-feed"
@@ -54,6 +60,7 @@ it("[DOCAWAY-005|test|answered-again] lists what is kept of a gateway only while
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     artifacts,
     liveDocs,
   })

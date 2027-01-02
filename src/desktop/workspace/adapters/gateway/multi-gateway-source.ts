@@ -131,7 +131,11 @@ function offlineError(status: GatewayConnectionState): WorkspaceSourceError {
   if (status === "auth-refused") {
     return new WorkspaceSourceError("signed-out")
   }
-  return new WorkspaceSourceError("unavailable")
+  return notAsked()
+}
+
+function notAsked(): WorkspaceSourceError {
+  return new WorkspaceSourceError("unavailable", undefined, undefined, false)
 }
 
 export function multiGatewaySource(
@@ -208,7 +212,7 @@ export function multiGatewaySource(
   } {
     const gateway = backing.entry(gatewayId)
     if (!gateway) {
-      throw new WorkspaceSourceError("unavailable")
+      throw notAsked()
     }
     if (
       gateway.gatewayId !== LOCAL_GATEWAY_ID &&
@@ -562,15 +566,6 @@ export function multiGatewaySource(
       const local = backing.entry(LOCAL_GATEWAY_ID)
       if (!local) throw new WorkspaceSourceError("unavailable")
       await local.workspace.setUsageLimitAutoContinue(enabled, initiator)
-    },
-
-    async setPinned(
-      sessionId: string,
-      pinned: boolean,
-      initiator: Initiator,
-    ): Promise<void> {
-      const { gateway, rawId } = keeper(sessionId)
-      await gateway.workspace.setPinned(rawId, pinned, initiator)
     },
 
     async archive(sessionId: string, initiator: Initiator): Promise<void> {

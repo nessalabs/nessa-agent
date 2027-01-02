@@ -26,7 +26,14 @@ import {
   terminalOpenFailureWords,
   type TerminalEntry,
 } from "../../model/terminal"
-import { fakeSource, keptFilter, settle, testIndex, testStore } from "../../testing"
+import {
+  fakeSource,
+  keptFilter,
+  settle,
+  testIndex,
+  testStore,
+  silentChatActs,
+} from "../../testing"
 import { PaneMenuItems } from "../panes/pane-menu"
 import { TerminalBranchRows, TerminalRows } from "./terminal-rows"
 import { TerminalSourceProvider } from "./terminal-source"
@@ -142,6 +149,7 @@ describe("opening terminals beside chats", () => {
       measure: () => ({ width: 1400, height: 900, spare: 240 }),
       overviewFilter: keptFilter(),
       questionFlights: createQuestionFlights(),
+      chatActs: silentChatActs,
     })
     await store.dispatch(loadWorkspace())
     await settle()
@@ -311,6 +319,7 @@ describe("opening terminals beside chats", () => {
       measure: () => ({ width: 2000, height: 1200, spare: 240 }),
       overviewFilter: keptFilter(),
       questionFlights: createQuestionFlights(),
+      chatActs: silentChatActs,
     })
     await store.dispatch(loadWorkspace())
     await settle()

@@ -6,7 +6,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react"
-import { LatePartBoundary } from "./late-part-boundary"
+import { ShownBoundary } from "./shown-boundary"
 
 type PartModule<P> = { readonly default: ComponentType<P> }
 
@@ -27,8 +27,9 @@ export function latePart<P extends object>(
     const [Waiting, setWaiting] = useState(() => newest)
     const Drawn = (loaded ?? Waiting) as ComponentType<P>
     return (
-      <LatePartBoundary
-        name={name}
+      <ShownBoundary
+        of={name}
+        what={name}
         onAgain={() => {
           if (newest === Waiting) newest = late()
           setWaiting(() => newest)
@@ -37,7 +38,7 @@ export function latePart<P extends object>(
         <Suspense fallback={waiting ?? null}>
           <Drawn {...(part as P & ComponentProps<ComponentType<P>>)} />
         </Suspense>
-      </LatePartBoundary>
+      </ShownBoundary>
     )
   }
   return { LatePart, load }

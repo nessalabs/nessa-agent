@@ -94,7 +94,10 @@ export interface AuditEntry {
   readonly settledAt?: number
 }
 
-export interface InMemorySource extends WorkspaceSource {
+export interface InMemorySource
+  extends
+    Omit<WorkspaceSource, "setPinned">,
+    Required<Pick<WorkspaceSource, "setPinned">> {
   appMessage(sessionId: string, app: MessageApp, text: string): Promise<void>
   audit(): readonly AuditEntry[]
   dispose(): void

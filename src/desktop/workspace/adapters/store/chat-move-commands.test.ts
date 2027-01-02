@@ -7,7 +7,14 @@ import {
 } from "../../application/ports"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { ChatPlace } from "../../model/chat-place"
-import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
+import {
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  settle,
+  testIndex,
+  silentChatActs,
+} from "../../testing"
 import { chatHeadsFor, chatMoveOf, moveChat, retryChatMove } from "./chat-move-commands"
 import { loadWorkspace, resendMessage, sendMessage, sendWaits } from "./commands"
 import { workspaceActions } from "./slice"
@@ -74,6 +81,7 @@ async function setUp(
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     cloudPlaces,
     chatPlaces,
   })

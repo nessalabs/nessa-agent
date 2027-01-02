@@ -15,7 +15,14 @@ import {
 } from "../../adapters/store/selectors"
 import type { ChatPlace } from "../../model/chat-place"
 import { desktopEventBus } from "../../../adapters/desktop-event-bus"
-import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
+import {
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  settle,
+  testIndex,
+  silentChatActs,
+} from "../../testing"
 import { ChatPlaceRow } from "./chat-place"
 import { CloudSign } from "./cloud-sign"
 
@@ -57,6 +64,7 @@ async function shown({
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     cloudPlaces,
     ...(canMove
       ? {

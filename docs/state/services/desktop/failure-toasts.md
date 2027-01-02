@@ -23,6 +23,7 @@ sources:
   - src/desktop/workspace/ui/terminals/command-terminal.tsx
   - src/desktop/workspace/ui/terminals/use-open-terminal.ts
   - src/desktop/workspace/ui/chat-views/outputs-menu.tsx
+  - src/desktop/workspace/model/chat-act.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/DesktopFailureToasts.tla
@@ -71,7 +72,7 @@ is due, which stays as a card with `seen` does
 | Fact | Owner | How others learn it |
 | --- | --- | --- |
 | Which toasts are shown, in what order, and each one's countdown | the window's one toast store (`createToasts`, `toasts/application/toasts.ts`), made in `dependencies.ts` | `subscribe`; the `Toaster` draws what it says |
-| What a failure says | the place that failed: `failureNote` for SSH hosts, `terminalOpenFailureNote` (`model/terminal.ts`) for terminal opens, the Outputs menu's | `raise(failure)` with a key that names the failing thing |
+| What a failure says | the place that failed: `failureNote` for SSH hosts, `terminalOpenFailureNote` (`model/terminal.ts`) for terminal opens, `chatActNote` (`model/chat-act.ts`) for what is done to a chat, the Outputs menu's | `raise(failure)` with a key that names the failing thing |
 | Whether the countdowns stand still | the `Toaster`: `pointer` while the pointer is over the stack, `focus` while focus is inside it (checked again whenever a card leaves), `hidden` while the document is hidden | `hold` / `release`; the stack fans out while `pointer` or `focus` holds |
 | How far above the corner the stack stands | `liftOver` (`toasts/model/lift.ts`), measured by `useLift` on every frame while a card is shown, because panes and boxes also move without changing size. A fanned-out stack stands still, and comes down only if it would leave the window | the stack's `--toast-lift` |
 | Which places must not be covered | the chat's dock and the decision's (`useKeptClear`), and every box that can be spoken into, through its field (`useFieldKeptClear`, `ui/clear-places.ts`), while it is drawn | `ClearPlaces`; places under a cover (`underCover`) do not count |

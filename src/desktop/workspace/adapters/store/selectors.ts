@@ -170,6 +170,7 @@ export const selectOverviewGroup = (state: Root): AgentsGroup | null =>
   state.workspace.overview.group
 export const selectReady = (state: Root) => state.workspace.status === "ready"
 export const selectShareable = (state: Root) => state.workspace.shareable
+export const selectPinnable = (state: Root) => state.workspace.pinnable
 export const selectShareDialog = (state: Root) => state.workspace.share
 export const selectChannelMaking = (state: Root) => state.workspace.channelMaking
 export const selectChannelCreation = (state: Root) => state.workspace.channelCreation

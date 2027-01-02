@@ -10,6 +10,7 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 import { useNow } from "../../../clock"
+import { ShownBoundary } from "../../../conversation"
 import { useFeature } from "../../app-mode"
 import { useBrowserOverlay } from "../../browser/browser-runtime"
 import { useGithubOpenUrl } from "../../github-issues/ui/github-issues-context"
@@ -45,11 +46,9 @@ export function ChatCards() {
   }, [])
   return shown
     ? createPortal(
-        <PointedChatCard
-          key={shown.key}
-          shown={shown}
-          onDone={() => watch.current?.close()}
-        />,
+        <ShownBoundary key={shown.key} of={shown} what="card" failed={() => null}>
+          <PointedChatCard shown={shown} onDone={() => watch.current?.close()} />
+        </ShownBoundary>,
         shown.anchor.closest("[data-surface]") ?? document.body,
       )
     : null

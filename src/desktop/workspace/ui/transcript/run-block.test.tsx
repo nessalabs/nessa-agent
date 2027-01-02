@@ -10,7 +10,7 @@ import type { TerminalSource, TerminalView } from "../../application/ports"
 import { createQuestionFlights } from "../../application/question-flights"
 import { runRequestId } from "../../model/run-block"
 import type { TerminalEntry } from "../../model/terminal"
-import { fakeSource, keptFilter, testIndex } from "../../testing"
+import { fakeSource, keptFilter, testIndex, silentChatActs } from "../../testing"
 import { TerminalSourceProvider } from "../terminals/terminal-source"
 import { RunBlock } from "./run-block"
 
@@ -95,6 +95,7 @@ it.each(["workspace-transcript", "agents-peek"])(
       measure: () => ({ width: 1400, height: 900, spare: 240 }),
       overviewFilter: keptFilter(),
       questionFlights: createQuestionFlights(),
+      chatActs: silentChatActs,
     })
     store.dispatch(terminalsListed({ terminals: { [running.id]: running } }))
     await act(async () => {

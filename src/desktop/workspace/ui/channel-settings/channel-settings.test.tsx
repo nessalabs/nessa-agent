@@ -16,7 +16,14 @@ import {
 } from "../../model/gateway-id"
 import { loadWorkspace } from "../../adapters/store/commands"
 import { workspaceActions } from "../../adapters/store/slice"
-import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
+import {
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  settle,
+  testIndex,
+  silentChatActs,
+} from "../../testing"
 import type { WorktreeSettingsGateway } from "../../../settings/adapters/worktree-settings-gateway"
 import { sampleWorktrees } from "../../../settings/adapters/sample-worktrees"
 import type { Worktree } from "../../../settings/model/worktree-list"
@@ -92,6 +99,7 @@ async function sheetShown(
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     channels: {
       create: () => Promise.reject(new Error("unused")),
       ...channels,
@@ -542,6 +550,7 @@ it("clears the host request when its channel disappears from the workspace", asy
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
   })
   await store.dispatch(loadWorkspace())
   await settle()
