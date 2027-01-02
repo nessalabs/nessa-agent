@@ -1515,7 +1515,7 @@ async fn spec_storerec_002_a_write_that_was_kept_although_it_answered_failure_is
         "a sign-out that was written is not taken back"
     );
     store
-        .insert("d".repeat(64), session(None).await, None, 300)
+        .insert("d".repeat(64), session(None).await, None, 100)
         .await
         .unwrap();
 }

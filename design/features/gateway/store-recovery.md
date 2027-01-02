@@ -29,8 +29,8 @@ Three things do not change:
   Required scenarios: a-failed-write-is-refused-and-the-next-call-reads-the-journal-again, a-write-that-was-kept-although-it-answered-failure-is-found-again, sign-in-stays-off-while-the-journal-can-not-be-read, a-panic-inside-one-call-does-not-turn-sign-in-off
 - **STOREREC-003**: A crash while reading a chat's records, the list of chats or an attachment fails that one read. Later reads work, and stopping still reports the crash.
   Required scenarios: a-panicked-read-fails-alone
-- **STOREREC-004**: When the store of chat records stops after a fault, the next call closes it, opens the same file again and goes on, for a chat that was already open too. A write that had landed is found and not repeated. Calls at the same time share one try. A file that still can't be opened, or is gone or empty, is refused with its reason and left as it is, and the next call tries again. A store that was shut down, or that a newer gateway took over, is not opened again.
-  Required scenarios: the-records-work-again-after-a-fault-that-stopped-them, a-record-file-that-is-gone-is-not-started-over, a-write-that-landed-is-not-repeated-and-one-try-serves-all, a-dropped-wait-or-a-shutdown-leaves-one-owner-of-the-file
+- **STOREREC-004**: When the store of chat records stops after a fault, the next call closes it, opens the same file again and goes on, for a chat that was already open too. A write that had landed is found and not repeated. A write or a reset whose end the store could not tell is settled the same way. Calls at the same time share one try. A file that still can't be opened, or is gone or empty, is refused with its reason and left as it is, and the next call tries again. A store that was shut down, or that a newer gateway took over, is not opened again.
+  Required scenarios: the-records-work-again-after-a-fault-that-stopped-them, a-record-file-that-is-gone-is-not-started-over, a-write-that-landed-is-not-repeated-and-one-try-serves-all, a-dropped-wait-or-a-shutdown-leaves-one-owner-of-the-file, a-file-that-stays-bad-is-refused-at-once-each-time, a-reset-whose-end-is-not-known-does-not-keep-its-chat-shut, a-replaced-gateway-does-not-open-the-store-again
 - **STOREREC-005**: An operation on the list of chats waits for the link between a person and their linked computers only when that link may have changed: after the saved enrollments changed, when a credential expires, and after a try that failed. Otherwise it takes no turn at the file of grants.
   Required scenarios: a-chat-operation-asks-for-links-only-when-they-are-owed
 
@@ -42,12 +42,13 @@ The same for any small store on `nessa_data::SqliteEngine` is [DATA-004](data-cr
 | --- | --- |
 | A call is told that the store stopped | Waits its turn, closes the old one (at most 10 s), opens the same file, and makes the call once more |
 | Another call was told the same meanwhile | Finds the store already opened and uses it, or gets the same refusal. It opens nothing itself |
-| A write landed and its answer was lost | The same write is made again under its own id, and the store answers with the first receipt |
+| The store could not tell whether a write or a reset landed | The file is opened again and the same change is made under its own id. If it had landed, the store answers with the first receipt |
 | The caller stops waiting | The opening goes on to its end |
-| The old one still holds the file after 10 s | The opening is refused as busy; the next call tries again |
+| The old one still holds the file after 10 s | The opening is refused; the next call tries again. The store never says that someone else has the chat open |
+| The opening was refused before | The old one is not closed a second time, so each further try answers at once |
 | The file is bad, gone or empty | Refused with the reason and left alone; the next call tries again |
 | Nessa shuts the store down during an opening | Waits for the opening, closes what it opened, and nothing opens after it |
-| A newer gateway holds the store | Refused each time; this one can't take it back |
+| A newer gateway took the store over | Refused each time; this one can't take it back |
 
 ## Verification
 
@@ -60,4 +61,5 @@ The same for any small store on `nessa_data::SqliteEngine` is [DATA-004](data-cr
 ## Not covered
 
 - A power cut. What the files promise then is measured and decided in [#3520](https://github.com/nessalabs/nessa-agent/issues/3520).
-- A record store file with a bad page that stays bad. Nessa refuses it, as before, and doesn't repair it.
+- Repair of a record store file with a bad page. Where the page belongs to one chat, reading that chat stops the store each time and the next call opens it again; where it belongs to all, the file is refused.
+- A record store on a Postgres server whose tables are gone. Opening it creates them empty, as at any start. Only a file is checked first.
