@@ -66,8 +66,8 @@ last turn's "after".
 
 | Fact | Owner |
 | --- | --- |
-| The files before and after a turn | Git, in `refs/nessa/turns/<chat>/<turn>`: a start commit, then an end commit whose parent is the start |
-| Whether a turn was kept | the same ref. A start without an end, once no turn runs, was not kept |
+| The files before and after a turn | Git, in `refs/nessa/turns/<chat>/<turn>`: a mark that says it is not kept, then a start commit in its place, then an end commit whose parent is the start |
+| Whether a turn was kept | the same ref. A mark, or a start without an end once no turn runs, was not kept |
 | Whether a turn runs, and when it ends | the agent engine, through its invocation hook |
 | Which folder a chat works in | `ConversationService` |
 | Which look runs in a folder | `TurnChanges`, one lock for each folder |

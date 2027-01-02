@@ -11,7 +11,7 @@ use nessa_changes::domain::{
     KeptFiles, KeptTurn, ObjectId, OwnFiles, RepoPath, TurnCounts, TurnName,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -90,15 +90,18 @@ fn is_under(paths: &BTreeSet<RepoPath>, path: &RepoPath) -> bool {
         .any(|each| paths.contains(&each))
 }
 
-fn is_still_there(repository: &RepositoryRoot, path: &RepoPath, new: &[RepoPath]) -> bool {
+fn is_still_there(
+    repository: &RepositoryRoot,
+    path: &RepoPath,
+    new: &HashMap<String, Vec<RepoPath>>,
+) -> bool {
     let Some((full, metadata)) = inside(repository, path) else {
         return false;
     };
-    let lower = path.as_str().to_lowercase();
-    let has_new_case = new.iter().any(|new| {
-        new.as_str().to_lowercase() == lower
-            && std::fs::canonicalize(&full).ok()
-                == std::fs::canonicalize(repository.root.join(new.as_str())).ok()
+    let same_letters = new.get(&path.as_str().to_lowercase());
+    let has_new_case = same_letters.into_iter().flatten().any(|new| {
+        std::fs::canonicalize(&full).ok()
+            == std::fs::canonicalize(repository.root.join(new.as_str())).ok()
     });
     !metadata.is_dir() && (metadata.is_symlink() || !has_new_case)
 }
@@ -334,12 +337,11 @@ impl Git {
         let start = before.commit.clone();
         let left_out = self.left_out_at(repository, &before)?;
         let changed = self.between_now(repository, &start, &look.tree, Renames::Apart)?;
-        let new: Vec<RepoPath> = changed
-            .rows
-            .iter()
-            .filter(|row| row.old_blob.is_none())
-            .map(|row| row.path.clone())
-            .collect();
+        let mut new: HashMap<String, Vec<RepoPath>> = HashMap::new();
+        for row in changed.rows.iter().filter(|row| row.old_blob.is_none()) {
+            let letters = row.path.as_str().to_lowercase();
+            new.entry(letters).or_default().push(row.path.clone());
+        }
         let (not_kept, changed): (Vec<_>, Vec<_>) = changed.rows.into_iter().partition(|row| {
             (row.old_blob.is_none() && is_under(&left_out, &row.path))
                 || (row.new_blob.is_none() && is_still_there(repository, &row.path, &new))
