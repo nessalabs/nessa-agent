@@ -1,14 +1,15 @@
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_changes::application::{FileRequest, FileSide};
 use nessa_changes::domain::PullName;
 use nessa_contract_sessions::methods::{
-    ChangesGetGuide, ChangesList, ChangesReadFile, ChangesSetGuide, PullGuidesGet,
+    ChangesGetGuide, ChangesList, ChangesListTurns, ChangesReadFile, ChangesSetGuide, PullGuidesGet,
 };
 use nessa_contract_sessions::shapes::ChangesErrorDetails;
 use nessa_contract_sessions::shapes::{
     ChangeGuide, ChangesErrorCode, ChangesGetGuideParams, ChangesGetGuideResult, ChangesListParams,
-    ChangesReadFileParams, ChangesSetGuideParams, ChangesSetGuideResult, PullGuidesGetParams,
-    PullGuidesGetResult,
+    ChangesListTurnsParams, ChangesReadFileParams, ChangesSetGuideParams, ChangesSetGuideResult,
+    PullGuidesGetParams, PullGuidesGetResult,
 };
 use nessa_conversation::application::{ChangesFailure, ConversationChanges};
 use nessa_conversation::changes_wire;
@@ -61,12 +62,31 @@ impl Handle<ChangesList> for ChangesArea {
             None => (None, 0),
         };
         let by = this_request(caller);
-        let read = self.changes.read(&by, &chat, version).await;
+        let read = match (&params.turn_id, version) {
+            (Some(turn), None) => {
+                let turn = ExecutionId::new(turn.as_str()).map_err(|_| invalid())?;
+                self.changes.turn(&by, &chat, &turn).await
+            }
+            _ => self.changes.read(&by, &chat, version).await,
+        };
         let page = match read.map_err(refused)? {
             ConversationChanges::Elsewhere => changes_wire::read_result(None, offset),
             ConversationChanges::Read(read) => changes_wire::read_result(Some(&read), offset),
         };
         page.ok_or_else(invalid)
+    }
+}
+
+#[async_trait]
+impl Handle<ChangesListTurns> for ChangesArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: ChangesListTurnsParams,
+    ) -> Answer<ChangesListTurns> {
+        let chat = chat(&params.session_id)?;
+        let turns = self.changes.turns(&this_request(caller), &chat).await;
+        Ok(changes_wire::turns_result(&turns.map_err(refused)?))
     }
 }
 

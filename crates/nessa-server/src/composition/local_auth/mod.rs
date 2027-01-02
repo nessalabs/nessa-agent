@@ -40,6 +40,7 @@ use self::providers::github_provider;
 use self::providers::issue_provider;
 use self::restore::{accepted_restore_live, bind_restored_catalogue_owner};
 use self::terminal_runtime::prepare_terminal_runtime;
+use nessa_changes::application::{ChangesService, ProjectFiles, TurnChanges};
 use nessa_deployment::application::each_run;
 
 use super::agent::AgentsConfig;
@@ -2634,16 +2635,14 @@ async fn conversations(
                 )
             })?,
     );
-    let repository_reader = Arc::new(nessa_changes_git::GitRepositoryReader::new("git"));
-    let changes_service = Arc::new(nessa_changes::application::ChangesService::new(
-        repository_reader.clone(),
+    let repository = Arc::new(nessa_changes_git::GitRepositoryReader::new("git"));
+    let changes_service = Arc::new(ChangesService::new(
+        repository.clone(),
         channel_file.clone(),
         Arc::new(nessa_conversation::changes_wire::SchemaGuideShape::new()),
     ));
-    let project_files = Arc::new(nessa_changes::application::ProjectFiles::new(
-        repository_reader,
-        changes_service.clone(),
-    ));
+    let turns = TurnChanges::of(repository.clone());
+    let project_files = Arc::new(ProjectFiles::new(repository, changes_service.clone()));
     let channel_folders = Arc::new(
         nessa_conversation_stores::infrastructure::LocalChannelFolders::new(
             directory
@@ -2897,6 +2896,7 @@ async fn conversations(
             changes: Some(changes_service),
             changes_audit: Some(changes_audit),
             project_files: Some(project_files),
+            turns: Some(turns),
             folder_files: Some(folder_files),
             ownership: Some(crate::conversation::application::OwnershipWiring::new(
                 move |factory| {

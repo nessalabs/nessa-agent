@@ -1,5 +1,5 @@
 import { chatGateway } from "../../application/workspace-state"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { ChangeReview } from "../../../ui/change-review"
 import type { DiffFileText } from "@nessa-ui/react/diff-file"
@@ -20,6 +20,9 @@ import {
 import type { ChatView } from "../../model/chat-details"
 import { atWork } from "../../model/transcript"
 import { useChanges } from "../chrome/changes-source"
+import { useTurnsReadOnOpen } from "../chrome/changed-turns-source"
+import { AlsoChanged } from "./also-changed"
+import { TurnPicker } from "./turn-picker"
 import type { ViewFrame } from "./view-frame"
 
 type ChangesChatView = Extract<ChatView, { kind: "changes" }>
@@ -31,19 +34,27 @@ export function ChangesView({
   view: ChangesChatView
   frame: ViewFrame
 }) {
-  const changes = useChanges(view.sessionId, { readOnOpen: true })
+  const { sessionId, turnId } = view
+  const changes = useChanges(sessionId, { readOnOpen: true, turnId })
+  const turns = useTurnsReadOnOpen(sessionId)
+  const scope =
+    turns.length === 0 && turnId === null ? undefined : (
+      <TurnPicker sessionId={sessionId} turnId={turnId} turns={turns} />
+    )
   useReadWhenTurnSettles(view.sessionId, changes?.refresh)
   const listing = changes?.state.listing ?? null
   const close = (open: boolean) => {
     if (!open) frame.onClose()
   }
-  if (listing?.state === "ready" && changes)
+  const isEmpty = listing?.state === "ready" && listing.files.length === 0
+  if (listing?.state === "ready" && changes && !isEmpty)
     return (
       <Review
         view={view}
         frame={frame}
         listing={listing}
         state={changes.state}
+        scope={scope}
         need={changes.need}
         retry={changes.refresh}
       />
@@ -56,6 +67,7 @@ export function ChangesView({
       title="Changes"
       data-changes-view=""
       sideChat={frame.sideChat}
+      toolbar={scope ? <div className="turn-picker-alone">{scope}</div> : undefined}
     >
       <Unavailable
         listing={listing}
@@ -71,6 +83,7 @@ function Review({
   frame,
   listing,
   state,
+  scope,
   need,
   retry,
 }: {
@@ -78,6 +91,7 @@ function Review({
   frame: ViewFrame
   listing: Extract<ChangeListing, { state: "ready" }>
   state: NonNullable<ReturnType<typeof useChanges>>["state"]
+  scope: ReactNode
   need: (paths: readonly string[]) => void
   retry: () => void
 }) {
@@ -126,6 +140,9 @@ function Review({
         const file = byPath.get(path)
         if (file) mark(reviewMark(gateway, listing.root, file), on)
       }}
+      scope={scope}
+      hideModes={view.turnId !== null}
+      afterFiles={listing.others ? <AlsoChanged others={listing.others} /> : null}
       mode={view.mode}
       onModeChange={(mode) => dispatch(setChangesMode({ mode }))}
       layout={layout}
@@ -178,11 +195,26 @@ function Unavailable({
       />
     )
   if (!listing) return null
+  if (listing.state === "ready") {
+    const nothing = (
+      <EmptyState
+        data-changes-unavailable="none"
+        title={listing.truncated ? "Not tracked" : "No changes to show"}
+      />
+    )
+    if (!listing.others) return nothing
+    return (
+      <div className="h-full overflow-y-auto px-5">
+        {nothing}
+        <AlsoChanged others={listing.others} />
+      </div>
+    )
+  }
   const words = {
-    ready: null,
     notRepository: "This chat's folder is not in a git repository.",
     elsewhere: "This chat's folder is on another computer.",
     folderMissing: "This chat's folder no longer exists.",
+    turnNotKept: "What this turn changed was not tracked.",
   }[listing.state]
   return words ? (
     <EmptyState

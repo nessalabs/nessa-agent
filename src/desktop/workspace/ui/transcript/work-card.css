@@ -1,4 +1,5 @@
 .work-card {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   padding: 8px 8px 8px 12px;
@@ -54,6 +55,36 @@ button.work-card-standing:focus-visible {
 
 .work-card-counts {
   flex: none;
+}
+
+.work-card-value {
+  flex: none;
+  color: var(--desktop-muted);
+}
+
+@container (max-width: 380px) {
+  .work-card-row:has(.work-card-acts)
+    .work-card-standing:has(.work-card-value)
+    :is(.work-card-counts, .work-card-changed),
+  .work-card-since {
+    display: none;
+  }
+}
+
+.work-card-merged {
+  color: var(--desktop-muted);
+}
+
+.work-card-merged > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.work-card-merge > span {
+  overflow: hidden;
+  max-width: 32ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .work-card-acts {

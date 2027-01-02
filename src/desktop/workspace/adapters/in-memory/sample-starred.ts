@@ -1,5 +1,6 @@
 import {
   edited,
+  asTurns,
   exchange,
   models,
   ran,
@@ -154,7 +155,7 @@ export const starredSamples: readonly SampleSession[] = [
     preview:
       "Opacity below 1 made the peek its own backdrop root. Fixed by sliding instead.",
     pinned: true,
-    messages: [
+    messages: asTurns("frost", [
       ...exchange(
         "When the sidebar peeks in, the blur switches off for a few frames. Why?",
         "An ancestor with opacity below 1 becomes the backdrop root for the glass inside it, so while the peek faded in, the blur had nothing behind it to sample. It now slides fully opaque, like the Dock, and only turns invisible once it is off-screen.",
@@ -162,7 +163,7 @@ export const starredSamples: readonly SampleSession[] = [
         [read("src/desktop/styles.css")],
       ),
       ["note", 50, [text("Looks right on the Mac now, thanks.")]],
-    ],
+    ]),
   },
   {
     id: "traffic-lights",
@@ -172,12 +173,25 @@ export const starredSamples: readonly SampleSession[] = [
     updated: 130,
     preview:
       "Centres the native buttons on the same 24px row as the titlebar's controls.",
-    messages: exchange(
-      "The traffic lights sit a few pixels higher than the sidebar toggle.",
-      "The window's `trafficLightPosition` now centres them 24px below the top, on the same row as the toggle, measured through the accessibility frames of the close button.",
-      130,
-      [read("src-tauri/tauri.conf.json")],
-    ),
+    messages: asTurns("traffic-lights", [
+      ...exchange(
+        "The traffic lights sit a few pixels higher than the sidebar toggle.",
+        "The window's `trafficLightPosition` now centres them 24px below the top, on the same row as the toggle, measured through the accessibility frames of the close button.",
+        150,
+        [read("src-tauri/tauri.conf.json")],
+      ),
+      ...exchange(
+        "Does the toggle move as well?",
+        "No, it was already on that row.",
+        140,
+      ),
+      ...exchange(
+        "Keep them there when a second pane opens, and add a test.",
+        "The panes leave that row alone now, and a test holds the distance.",
+        130,
+        [read("src/desktop/workspace/ui/panes/split-panes.tsx")],
+      ),
+    ]),
   },
   {
     id: "page-mode",

@@ -4938,6 +4938,7 @@ dependencies = [
  "sha1",
  "sha2 0.10.9",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -4947,6 +4948,7 @@ dependencies = [
  "libc",
  "nessa-changes",
  "nessa-local-storage",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
@@ -5232,6 +5234,7 @@ dependencies = [
  "nessa-browser-contracts",
  "nessa-cedar",
  "nessa-changes",
+ "nessa-changes-git",
  "nessa-chat-artifacts",
  "nessa-chat-ports",
  "nessa-contract-sessions",

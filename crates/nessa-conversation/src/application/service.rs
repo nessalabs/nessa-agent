@@ -1366,6 +1366,7 @@ impl ConversationService {
             changes,
             changes_audit,
             project_files,
+            turns,
             folder_files,
             ownership,
             chat_parts,
@@ -1501,7 +1502,12 @@ impl ConversationService {
                         provider_sessions,
                         fence_capture,
                     ),
-                    reading: reading::ReadingState::new(changes, changes_audit, project_files),
+                    reading: reading::ReadingState::new(
+                        changes,
+                        changes_audit,
+                        project_files,
+                        turns,
+                    ),
                     publishing: publishing::PublishingState::new(parts, agent_pages, folder_files),
                     tasks: nessa_deployment::TermTasks::new(),
                 }

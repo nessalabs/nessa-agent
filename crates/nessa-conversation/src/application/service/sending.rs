@@ -3,6 +3,7 @@ pub(super) mod background_tasks;
 mod continuation_prompt;
 pub(super) mod drive_turns;
 pub(super) mod host_notes;
+pub(super) mod kept_turns;
 mod message_room;
 pub(super) mod mutation;
 pub(super) mod named_file_nudge;

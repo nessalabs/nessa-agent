@@ -66,7 +66,7 @@ function fake(overrides: Answers = {}) {
 
 it("reads every page of a listing into one, by the conversation's own id and gateway", async () => {
   const { source, reads, gateways } = fake()
-  const answer = await source.read(qualifyEntityId("box", conversationId))
+  const answer = await source.read(qualifyEntityId("box", conversationId), null)
   expect(gateways).toEqual(["box"])
   expect(reads()).toEqual([
     { sessionId: conversationId },
@@ -86,7 +86,7 @@ it("answers moved when a later page is no longer kept", async () => {
       return params.page ? { state: "moved" } : ready([row("a")], 0, 1)
     },
   })
-  expect(await source.read(conversationId)).toEqual({ state: "moved" })
+  expect(await source.read(conversationId, null)).toEqual({ state: "moved" })
 })
 
 it("a glance reads the first page alone and keeps no files", async () => {
@@ -104,7 +104,7 @@ it("a glance reads the first page alone and keeps no files", async () => {
 
 it("passes a listing that is not ready through", async () => {
   const { source } = fake({ "changes.list": () => ({ state: "notRepository" }) })
-  expect(await source.read(conversationId)).toEqual({ state: "notRepository" })
+  expect(await source.read(conversationId, null)).toEqual({ state: "notRepository" })
 })
 
 it("reads a side range by range and joins the bytes before decoding them", async () => {
@@ -209,7 +209,7 @@ it("says plainly when git is too old where the folder is", async () => {
       throw refusing("changes_git_unavailable")
     },
   })
-  await expect(source.read(conversationId)).rejects.toThrow("Git 2.44 or newer")
+  await expect(source.read(conversationId, null)).rejects.toThrow("Git 2.44 or newer")
 })
 
 it("says what git said, which comes beside the code", async () => {
@@ -219,5 +219,44 @@ it("says what git said, which comes beside the code", async () => {
       throw refusing("changes_git_failed", { details: { message: said } })
     },
   })
-  await expect(source.read(conversationId)).rejects.toThrow(said)
+  await expect(source.read(conversationId, null)).rejects.toThrow(said)
+})
+
+it("[TURNCARD-004|test|named-on-its-gateway] reads one turn on every page and names the other chat as this window knows it", async () => {
+  const otherId = "0b9cf6cb-8f5d-4bb8-8a3e-2f1f0a6d7c11"
+  const others = { files: 2, items: [{ path: "b", sessionId: otherId }, { path: "c" }] }
+  const { source, reads } = fake({
+    "changes.list": ({ page }) =>
+      page ? ready([row("c")], 2) : { ...ready([row("a"), row("b")], 0, 2), others },
+  })
+  const answer = await source.read(qualifyEntityId("box", conversationId), "turn")
+  expect(reads()).toEqual([
+    { sessionId: conversationId, turnId: "turn" },
+    { sessionId: conversationId, turnId: "turn", page: { version, offset: 2 } },
+  ])
+  expect(answer.state === "ready" && answer.others).toEqual({
+    files: 2,
+    items: [{ path: "b", sessionId: qualifyEntityId("box", otherId) }, { path: "c" }],
+  })
+})
+
+it("reads a turn that was not kept apart from one that changed nothing", async () => {
+  const changed = { files: 0, additions: 0, deletions: 0 }
+  const { source } = fake({
+    "changes.listTurns": () => ({
+      items: [
+        { turnId: "one", state: "kept", changed, others: 1, truncated: false },
+        { turnId: "two", state: "notKept" },
+      ],
+      earlier: false,
+      keeping: true,
+    }),
+  })
+  expect(await source.turns(conversationId)).toEqual({
+    turns: [
+      { turnId: "one", changed, others: 1, isWhole: true },
+      { turnId: "two", changed: null, others: 0, isWhole: true },
+    ],
+    isKeeping: true,
+  })
 })

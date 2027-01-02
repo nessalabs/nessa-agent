@@ -26,6 +26,16 @@ export interface ChangeTotals {
   readonly deletions: number
 }
 
+export interface OtherChange {
+  readonly path: string
+  readonly sessionId?: string
+}
+
+export interface OtherChanges {
+  readonly files: number
+  readonly items: readonly OtherChange[]
+}
+
 export interface ReadyListing {
   readonly state: "ready"
   readonly version: string
@@ -34,14 +44,21 @@ export interface ReadyListing {
   readonly files: readonly ChangedFile[]
   readonly totals: ChangeTotals
   readonly truncated: boolean
+  readonly others?: OtherChanges
 }
 
 export type ChangesGlance =
   | Pick<ReadyListing, "state" | "repository" | "totals" | "truncated">
-  | { readonly state: "notRepository" | "elsewhere" | "folderMissing" | "moved" }
+  | {
+      readonly state:
+        "notRepository" | "elsewhere" | "folderMissing" | "turnNotKept" | "moved"
+    }
 
 export type ChangeListing =
-  ReadyListing | { readonly state: "notRepository" | "elsewhere" | "folderMissing" }
+  | ReadyListing
+  | {
+      readonly state: "notRepository" | "elsewhere" | "folderMissing" | "turnNotKept"
+    }
 
 export interface FileLines {
   readonly start: number

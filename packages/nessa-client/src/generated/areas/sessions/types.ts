@@ -420,6 +420,8 @@ export interface ChangesErrorDetails {
 export interface ChangesListParams {
   /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
   sessionId: string
+  /** Read what this one turn changed instead: from the files as they were when it started to the files when it ended. A turn that continues a cut-off one is the same turn. Later pages and changes.readFile need only the version. */
+  turnId?: string
   /** Absent for a fresh listing. Later pages name the version and the next offset the previous page answered. */
   page?: ChangesReadPage
 }
@@ -473,10 +475,11 @@ export interface ChangesTotals {
   /** Lines removed. */
   deletions: number
 }
-/** One page of the change as it stands. ready: the folder is in a git repository and the rest is present. moved: the gateway no longer keeps a listing with the version asked for; read again without page. notRepository: the folder is not in one. elsewhere: the session's folder is on another machine. folderMissing: the folder no longer exists. Only ready carries anything else. The gateway ends a page before its JSON would pass 61,440 bytes, and every page holds at least one row unless the listing is empty. */
+/** One page of the change as it stands. ready: the folder is in a git repository and the rest is present. moved: the gateway no longer keeps a listing with the version asked for; read again without page. notRepository: the folder is not in one. elsewhere: the session's folder is on another machine. folderMissing: the folder no longer exists. turnNotKept: the files before or after the turn asked for were not kept, so what it changed is not known; it never means that it changed nothing. Only ready carries anything else. The gateway ends a page before its JSON would pass 61,440 bytes, and every page holds at least one row unless the listing is empty. */
 export interface ChangesListResult {
   /** Whether there is a change to show. */
-  state: "ready" | "moved" | "notRepository" | "elsewhere" | "folderMissing"
+  state:
+    "ready" | "moved" | "notRepository" | "elsewhere" | "folderMissing" | "turnNotKept"
   /** This listing's version. Present exactly when ready. */
   version?: ChangesVersion
   /** Absolute path of the repository's top folder (git rev-parse --show-toplevel). Every path is relative to it, and guides and reviewed marks are kept by it. Present exactly when ready. */
@@ -493,6 +496,49 @@ export interface ChangesListResult {
   totals?: ChangesTotals
   /** Not every changed file is listed: more than 2,000 changed, more than 500 untracked, or a path is over 1,024 bytes, not UTF-8, or holds a backslash. Present exactly when ready. */
   truncated?: boolean
+  /** What else changed in the folder while the turn ran, when the folder is shared with others. Present only on the first page of a turn's listing, and absent when there is nothing else. */
+  others?: ChangesOthers
+}
+/** Files that changed while a turn ran and that its agent did not report writing. The gateway can't tell who wrote them: a command the agent ran, the person, or another session. */
+export interface ChangesOthers {
+  /** How many there are, listed here or not. */
+  files: number
+  /** The first of them in path order: at most 50, and fewer when their paths are long. */
+  items: ChangesOtherFile[]
+}
+/** One file that changed while a turn ran and is not counted as the turn's own. */
+export interface ChangesOtherFile {
+  /** Where the file is now, or was for a deleted file. */
+  path: ChangesPath
+  /** The session whose turn, running at the same time in the same folder, changed the file. Absent when none did, and when the caller may not see that session. */
+  sessionId?: string
+}
+/** Read which turns of a session have their files kept, and how much each changed. Waits up to 5 seconds for a turn that just ended. Owner only. */
+export interface ChangesListTurnsParams {
+  /** Canonical lowercase hyphenated UUID identifying the session within the authenticated organization. */
+  sessionId: string
+}
+/** One turn that started in a git repository. */
+export interface ChangesTurn {
+  /** The turn. For one that was cut off and continued, the last turn that continued it. */
+  turnId: string
+  /** kept: its files before and after are kept and the counts are known. notKept: they are not, so what it changed is not known. */
+  state: "kept" | "notKept"
+  /** What it changed. Present exactly when kept. */
+  changed?: ChangesTotals
+  /** How many other files changed in the folder while it ran. Present exactly when kept. */
+  others?: number
+  /** Some of its files could not be kept: larger than 20 MiB, unreadable, or with a path that can't be named. Present exactly when kept. */
+  truncated?: boolean
+}
+/** The session's turns, oldest first. A turn that is still running, that ran outside a git repository, or that is older than the 200 kept is not among them. Empty when the session's folder is on another machine, missing, or in no repository. */
+export interface ChangesListTurnsResult {
+  /** At most the latest 200, and fewer when their ids are long. */
+  items: ChangesTurn[]
+  /** Older turns are kept that are not among these. */
+  earlier: boolean
+  /** A turn has ended and its files are still being kept, so it is not among these yet; ask again. */
+  keeping: boolean
 }
 /** Read one range of one side of a file of a kept listing, to show its diff. version, path, oldBlob and newBlob name a row of that listing, which must be for the session's current root, and the gateway answers from the row it keeps, not from what the request says. A reader asks the ranges in order from offset 0 and joins them; every range is checked against the row, so the joined bytes are one side's bytes. */
 export interface ChangesReadFileParams {

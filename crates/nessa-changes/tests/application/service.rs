@@ -103,6 +103,7 @@ impl RepositoryReader for Disk {
                     deletions: 1,
                     binary: false,
                     old_blob: Some(blob_id(repository.format, old)),
+                    new_blob: None,
                     old_mode: 0o100_644,
                     new_mode: if new.is_some() { 0o100_644 } else { 0 },
                     kind: if new.is_some() {
@@ -644,6 +645,7 @@ fn at_most_sixteen_listings_are_kept_across_roots() {
     let kept = Kept::default();
     let ready = |root: usize| {
         Arc::new(ReadyChange {
+            turn: None,
             root: PathBuf::from(format!("/root{root}")),
             repository: BaseFacts {
                 name: "r".into(),

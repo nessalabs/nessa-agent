@@ -58,6 +58,7 @@ pub struct TrackedRow {
     pub deletions: u64,
     pub binary: bool,
     pub old_blob: Option<ObjectId>,
+    pub new_blob: Option<ObjectId>,
     pub kind: WorktreeKind,
     pub old_mode: u32,
     pub new_mode: u32,

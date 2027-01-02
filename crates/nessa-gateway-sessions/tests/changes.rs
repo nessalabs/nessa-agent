@@ -3,7 +3,7 @@ use std::sync::Arc;
 use nessa_changes::application::{ChangesError, SourceError};
 use nessa_changes::domain::{ChangedStatus, PullChange, PullFile, PullName};
 use nessa_contract_sessions::methods::{
-    ChangesGetGuide, ChangesList, ChangesReadFile, ChangesSetGuide, PullGuidesGet,
+    ChangesGetGuide, ChangesList, ChangesListTurns, ChangesReadFile, ChangesSetGuide, PullGuidesGet,
 };
 use nessa_conversation::application::ConversationCaller;
 use nessa_gateway_frame::testing::{owner, person};
@@ -16,8 +16,9 @@ use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};
 
 const CHAT: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
-const METHODS: [&str; 4] = [
+const METHODS: [&str; 5] = [
     "changes.list",
+    "changes.listTurns",
     "changes.readFile",
     "changes.getGuide",
     "changes.setGuide",
@@ -79,6 +80,7 @@ async fn call(setup: &Setup, method: &str) -> Told {
     let on = json!({ "sessionId": setup.chat });
     match method {
         "changes.list" => by::<ChangesList>(area, on).await,
+        "changes.listTurns" => by::<ChangesListTurns>(area, on).await,
         "changes.readFile" => {
             let params = json!({ "sessionId": setup.chat, "version": setup.version,
                 "path": "notes.txt", "side": "new", "oldBlob": null, "newBlob": null,
@@ -107,6 +109,34 @@ async fn spec_sessarea_067_a_guide_is_kept_and_told() {
     assert_eq!(kept["guide"]["overview"]["title"], "A note is added");
     let by = setup.kept.asked_by();
     assert!(by.iter().all(|by| by.principal_id.as_str() == "person"));
+}
+
+#[tokio::test]
+async fn spec_turnkeep_005_a_turn_is_listed_and_read() {
+    let setup = setup().await;
+    setup.kept.turn_starts(&chat(), "first").await;
+    setup.kept.repository.put("notes.txt", b"one\ntwo\n");
+    setup.kept.turn_ends(&chat(), "first");
+    let told = call(&setup, "changes.listTurns").await.unwrap();
+    let changed = json!({ "files": 1, "additions": 2, "deletions": 1 });
+    let first = json!({ "turnId": "first", "state": "kept", "changed": changed,
+        "others": 0, "truncated": false });
+    assert_eq!(
+        told,
+        json!({ "items": [first], "earlier": false, "keeping": false })
+    );
+    let on = |turn: &str| json!({ "sessionId": CHAT, "turnId": turn });
+    let read = by::<ChangesList>(&setup.area, on("first")).await.unwrap();
+    assert_eq!(read["state"], "ready");
+    assert_eq!(read["totals"], changed);
+    assert_eq!(read["items"][0]["path"], "notes.txt");
+    assert_eq!(read.get("others"), None);
+    let later = json!({ "sessionId": CHAT, "turnId": "first",
+        "page": { "version": read["version"], "offset": 0 } });
+    let later = by::<ChangesList>(&setup.area, later).await.unwrap();
+    assert_eq!(later["items"], read["items"]);
+    let other = by::<ChangesList>(&setup.area, on("second")).await;
+    assert_eq!(other, Ok(json!({ "state": "turnNotKept" })));
 }
 
 #[tokio::test]

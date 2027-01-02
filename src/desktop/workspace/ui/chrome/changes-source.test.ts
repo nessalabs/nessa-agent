@@ -25,6 +25,7 @@ function source() {
   let most = 0
   const changes: ChangesSource = {
     glance: async () => ({ state: "notRepository" }),
+    turns: async () => ({ turns: [], isKeeping: false }),
     async read() {
       return {
         state: "ready",
@@ -60,10 +61,13 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 it("reads at most two sides at once per gateway and the rest as each answers", async () => {
   const { changes, pending, most } = source()
   const reads = new ChangeReads(changes)
-  const session = qualifyEntityId("box", "6f1e7a52-4d0b-4c4e-9f62-6a3b1d2c9e01")
-  reads.refresh(session)
+  const at = {
+    sessionId: qualifyEntityId("box", "6f1e7a52-4d0b-4c4e-9f62-6a3b1d2c9e01"),
+    turnId: null,
+  }
+  reads.refresh(at)
   await settle()
-  reads.need(session, paths)
+  reads.need(at, paths)
   await settle()
   expect(pending).toHaveLength(sideReadsAtOnce)
   while (pending.length > 0) {
@@ -71,7 +75,7 @@ it("reads at most two sides at once per gateway and the rest as each answers", a
     await settle()
   }
   expect(most()).toBe(sideReadsAtOnce)
-  const texts = reads.get(session).texts
+  const texts = reads.get(at).texts
   for (const path of paths)
     for (const side of ["old", "new"] as const)
       expect(texts.get(sideKey(path, side))).toEqual({ state: "ready", text: "x" })
@@ -80,16 +84,16 @@ it("reads at most two sides at once per gateway and the rest as each answers", a
 it("skips a queued side whose listing changed before its turn", async () => {
   const { changes, pending } = source()
   const reads = new ChangeReads(changes)
-  const session = "6f1e7a52-4d0b-4c4e-9f62-6a3b1d2c9e01"
-  reads.refresh(session)
+  const at = { sessionId: "6f1e7a52-4d0b-4c4e-9f62-6a3b1d2c9e01", turnId: null }
+  reads.refresh(at)
   await settle()
-  reads.need(session, paths)
+  reads.need(at, paths)
   await settle()
   const original = changes.read
-  changes.read = async (id) => ({ ...(await original(id)), version: "v2" })
-  reads.refresh(session)
+  changes.read = async (...of) => ({ ...(await original(...of)), version: "v2" })
+  reads.refresh(at)
   await settle()
-  expect(reads.get(session).texts.size).toBe(0)
+  expect(reads.get(at).texts.size).toBe(0)
   pending.splice(0).forEach((each) => each.resolve({ state: "ready", text: "x" }))
   await settle()
   expect(pending).toHaveLength(0)

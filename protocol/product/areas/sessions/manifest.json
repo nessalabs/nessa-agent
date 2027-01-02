@@ -655,6 +655,13 @@
       "lane": "changeReads",
       "result": "ChangesListResult"
     },
+    "changes.listTurns": {
+      "params": "ChangesListTurnsParams",
+      "grant": "projects.read",
+      "right": "projects.read",
+      "lane": "changeReads",
+      "result": "ChangesListTurnsResult"
+    },
     "changes.readFile": {
       "params": "ChangesReadFileParams",
       "grant": "projects.read",

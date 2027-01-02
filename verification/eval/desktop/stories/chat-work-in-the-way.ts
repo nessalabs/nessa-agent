@@ -37,7 +37,7 @@ export default story(
 
       const window = await people.owner.window("chromium")
       const card = await workCardOf(window.page, "Base eval", "where are you?")
-      const add = card.getByRole("button", { name: "Add to project" })
+      const add = card.getByRole("button", { name: "Merge into main" })
       const isFocused = (button: Locator) =>
         waitFor(
           () => button.evaluate((each) => each === document.activeElement),
@@ -55,8 +55,8 @@ export default story(
 
       writeFileSync(inProject("a.txt"), "second\n")
       await window.page.keyboard.press("Enter")
-      await cardReads(card, "Added to main", abort)
-      await isFocused(card.getByRole("button", { name: "Undo" }))
+      await cardReads(card, "Merged into main", abort)
+      await isFocused(card.getByRole("button", { name: "Merged" }))
       assert.equal((await card.innerText()).includes("in the way"), false)
       assert.equal(readFileSync(inProject("a.txt"), "utf8"), "the chat's\n")
       assert.deepEqual(window.errors(), [])

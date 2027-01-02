@@ -659,6 +659,7 @@ async fn spec_chatbase_009_work_that_status_does_not_show() {
         ("not-whole", Some(HeldWork::NotWhole)),
         ("sparse", None),
         ("rebased", None),
+        ("kept-turns", None),
     ] {
         let folder = copies.root.join(name);
         let branch = format!("nessa/{name}");
@@ -676,6 +677,11 @@ async fn spec_chatbase_009_work_that_status_does_not_show() {
                 };
                 git(&folder, &["update-index", flag, "app/a.txt"]);
                 std::fs::write(&file, "work\n").unwrap();
+            }
+            "kept-turns" => {
+                let state = git(&folder, &["rev-parse", "--absolute-git-dir"]);
+                let index = Path::new(state.trim()).join("nessa-turns-index-2941");
+                std::fs::write(index, "").unwrap();
             }
             "rebase" => {
                 std::fs::write(&file, "work\n").unwrap();

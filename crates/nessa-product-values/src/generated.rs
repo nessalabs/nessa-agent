@@ -115,6 +115,7 @@ impl ProductLane {
             "attachments.read" | "artifacts.read" | "docs.join" | "docs.keep" | "docs.getPart"
             | "copies.read" => Self::ArtifactReads,
             "changes.list"
+            | "changes.listTurns"
             | "changes.readFile"
             | "changes.getGuide"
             | "pullGuides.get"
@@ -208,6 +209,7 @@ impl TimeLimit {
             | "modelKeys.set"
             | "attachments.beginUpload"
             | "changes.list"
+            | "changes.listTurns"
             | "changes.readFile"
             | "changes.getGuide"
             | "pullGuides.get"

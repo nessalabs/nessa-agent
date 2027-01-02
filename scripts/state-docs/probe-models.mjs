@@ -103,6 +103,7 @@ import { probes as sharedFiles } from "./probes/shared-files.mjs"
 import { probes as worktreeSetup } from "./probes/worktree-setup.mjs"
 import { probes as chatWork } from "./probes/chat-work.mjs"
 import { probes as chatWorkCombine } from "./probes/chat-work-combine.mjs"
+import { probes as turnChanges } from "./probes/turn-changes.mjs"
 import { probes as worktreeDatabases } from "./probes/worktree-databases.mjs"
 import { probes as setBackDatabase } from "./probes/set-back-database.mjs"
 import { probes as worktreeServerDatabases } from "./probes/worktree-server-databases.mjs"
@@ -342,6 +343,7 @@ const probes = [
   ...worktreeSetup,
   ...chatWork,
   ...chatWorkCombine,
+  ...turnChanges,
   ...worktreeDatabases,
   ...setBackDatabase,
   ...worktreeServerDatabases,

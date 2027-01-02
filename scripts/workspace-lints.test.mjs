@@ -62,6 +62,8 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-away/src/infrastructure/worktrees.rs",
   "crates/nessa-changes-git/src/project_folder.rs",
   "crates/nessa-changes-git/src/reader.rs",
+  "crates/nessa-changes-git/src/room.rs",
+  "crates/nessa-changes-git/src/turns.rs",
   "crates/nessa-compute/src/infrastructure/programs.rs",
   "crates/nessa-databases/src/infrastructure/programs.rs",
   "crates/nessa-found-servers/src/platform/macos.rs",

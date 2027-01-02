@@ -5,11 +5,11 @@ use crate::application::{
 };
 use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_changes::application::{
-    BaseFacts, BlobRead, ChangesFuture, ChangesService, ComparedWith, GuideStore, Opened,
-    RepositoryReader, RepositoryRoot, SourceError, StoreFuture, StoredGuide, Tracked, Untracked,
-    WorktreeRead,
+    BaseFacts, BlobRead, ChangesFuture, ChangesService, ComparedWith, Opened, RepositoryReader,
+    RepositoryRoot, SourceError, Tracked, Untracked, WorktreeRead,
 };
 use nessa_changes::domain::{ObjectFormat, ObjectId, Push, PushCommand, PushedCommit, RepoPath};
+use nessa_changes::plain_guides::NoGuides;
 use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -131,22 +131,6 @@ impl RepositoryReader for Repository {
         _: u64,
     ) -> ChangesFuture<'a, BlobRead> {
         not_asked()
-    }
-}
-
-struct NoGuides;
-
-impl GuideStore for NoGuides {
-    fn guide<'a>(&'a self, _: &'a Path) -> StoreFuture<'a, Option<StoredGuide>> {
-        Box::pin(async { Ok(None) })
-    }
-
-    fn put<'a>(&'a self, _: &'a Path, _: StoredGuide) -> StoreFuture<'a, ()> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn forget_written_by<'a>(&'a self, _: &'a str) -> StoreFuture<'a, ()> {
-        Box::pin(async { Ok(()) })
     }
 }
 

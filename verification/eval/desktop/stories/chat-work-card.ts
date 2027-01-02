@@ -7,7 +7,7 @@ import {
   projectOf,
   repository,
 } from "../../turns/chats-with-a-base.ts"
-import { cardReads, workCardOf } from "../pages/work-card.ts"
+import { cardReads, undoTheMerge, workCardOf } from "../pages/work-card.ts"
 
 export default story(
   {
@@ -45,21 +45,21 @@ export default story(
       await diff.waitFor({ state: "detached" })
       assert.equal(existsSync(inProject("made.txt")), false)
 
-      await card.getByRole("button", { name: "Add to project" }).click()
-      await cardReads(card, "Added to main", abort)
+      await card.getByRole("button", { name: "Merge into main" }).click()
+      await cardReads(card, "Merged into main", abort)
       assert.equal(readFileSync(inProject("made.txt"), "utf8"), "the chat's\n")
       assert.equal(readFileSync(inProject("a.txt"), "utf8"), "the chat's\n")
 
-      await card.getByRole("button", { name: "Undo" }).click()
-      await card.getByRole("button", { name: "Add to project" }).waitFor()
+      await undoTheMerge(card)
+      await card.getByRole("button", { name: "Merge into main" }).waitFor()
       await cardReads(card, "2 files changed", abort)
       assert.equal(existsSync(inProject("made.txt")), false)
       assert.equal(readFileSync(inProject("a.txt"), "utf8"), "second\n")
 
-      await card.getByRole("button", { name: "Add to project" }).click()
-      await cardReads(card, "Added to main", abort)
+      await card.getByRole("button", { name: "Merge into main" }).click()
+      await cardReads(card, "Merged into main", abort)
       assert.equal(readFileSync(inProject("made.txt"), "utf8"), "the chat's\n")
-      await card.getByRole("button", { name: /Added to main/ }).click()
+      await card.getByRole("button", { name: /Nothing left to merge/ }).click()
       await diff.getByText("made.txt").first().waitFor()
       assert.deepEqual(window.errors(), [])
     } finally {

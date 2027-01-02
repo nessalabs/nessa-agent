@@ -17,6 +17,7 @@ pub(super) struct ReadingState {
     changes: Option<Arc<nessa_changes::application::ChangesService>>,
     changes_audit: Option<Arc<dyn crate::application::ChangesAudit>>,
     project_files: Option<Arc<nessa_changes::application::ProjectFiles>>,
+    turns: Option<Arc<nessa_changes::application::TurnChanges>>,
     drain: std::sync::Mutex<Option<oneshot::Sender<()>>>,
 }
 
@@ -25,13 +26,19 @@ impl ReadingState {
         changes: Option<Arc<nessa_changes::application::ChangesService>>,
         changes_audit: Option<Arc<dyn crate::application::ChangesAudit>>,
         project_files: Option<Arc<nessa_changes::application::ProjectFiles>>,
+        turns: Option<Arc<nessa_changes::application::TurnChanges>>,
     ) -> Self {
         Self {
             changes,
             changes_audit,
             project_files,
+            turns,
             drain: std::sync::Mutex::new(None),
         }
+    }
+
+    pub(super) fn turns(&self) -> Option<Arc<nessa_changes::application::TurnChanges>> {
+        self.turns.clone()
     }
 
     pub(super) fn changes(&self) -> Option<Arc<nessa_changes::application::ChangesService>> {

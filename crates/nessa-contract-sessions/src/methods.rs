@@ -108,6 +108,7 @@ pub mod names {
     pub const VOICE_RENEW_CALL: &str = "voice.renewCall";
     pub const VOICE_END_CALL: &str = "voice.endCall";
     pub const CHANGES_LIST: &str = "changes.list";
+    pub const CHANGES_LIST_TURNS: &str = "changes.listTurns";
     pub const CHANGES_READ_FILE: &str = "changes.readFile";
     pub const CHANGES_GET_GUIDE: &str = "changes.getGuide";
     pub const PULL_GUIDES_GET: &str = "pullGuides.get";
@@ -218,6 +219,7 @@ pub mod names {
         VOICE_RENEW_CALL,
         VOICE_END_CALL,
         CHANGES_LIST,
+        CHANGES_LIST_TURNS,
         CHANGES_READ_FILE,
         CHANGES_GET_GUIDE,
         PULL_GUIDES_GET,
@@ -4436,6 +4438,35 @@ impl ReadBack for ChangesListError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangesListTurnsError {
+    SessionNotFound,
+    NotARepository,
+    ChangesGitUnavailable,
+    ChangesGitFailed,
+}
+impl ErrorCode for ChangesListTurnsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::SessionNotFound => "session_not_found",
+            Self::NotARepository => "not_a_repository",
+            Self::ChangesGitUnavailable => "changes_git_unavailable",
+            Self::ChangesGitFailed => "changes_git_failed",
+        }
+    }
+}
+impl ReadBack for ChangesListTurnsError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "not_a_repository" => Some(Self::NotARepository),
+            "changes_git_unavailable" => Some(Self::ChangesGitUnavailable),
+            "changes_git_failed" => Some(Self::ChangesGitFailed),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChangesReadFileError {
     SessionNotFound,
     NotARepository,
@@ -5790,6 +5821,17 @@ impl Method for ChangesList {
     type Params = shapes::ChangesListParams;
     type Answer = shapes::ChangesListResult;
     type Error = WithDetails<ChangesListError, shapes::ChangesErrorDetails>;
+}
+pub struct ChangesListTurns;
+impl Method for ChangesListTurns {
+    const NAME: &'static str = names::CHANGES_LIST_TURNS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
+    type Params = shapes::ChangesListTurnsParams;
+    type Answer = shapes::ChangesListTurnsResult;
+    type Error = WithDetails<ChangesListTurnsError, shapes::ChangesErrorDetails>;
 }
 pub struct ChangesReadFile;
 impl Method for ChangesReadFile {

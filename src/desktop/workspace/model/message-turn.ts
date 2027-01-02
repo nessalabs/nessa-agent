@@ -18,6 +18,21 @@ export function turnOf(message: Message): TurnPlace | undefined {
   return turnId ? { turnId, reply } : undefined
 }
 
+export function turnIdsOf(message: Message): readonly string[] {
+  const place = turnOf(message)
+  if (!place) return []
+  const retriedAs = "retriedAs" in message ? message.retriedAs : undefined
+  return [place.turnId, ...(retriedAs ?? [])]
+}
+
+export function latestTurnIds(messages: readonly Message[]): readonly string[] {
+  for (let at = messages.length - 1; at >= 0; at--) {
+    const message = messages[at]
+    if (message && turnOf(message)) return turnIdsOf(message)
+  }
+  return []
+}
+
 export function messageAt<M extends Message>(
   messages: readonly M[],
   { turnId, reply }: TurnPlace,

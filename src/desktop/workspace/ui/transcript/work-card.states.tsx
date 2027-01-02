@@ -1,10 +1,13 @@
 import type { Feature, State } from "@nessalabs/lightbox"
 import { useEffect, useState } from "react"
 import { Provider } from "react-redux"
+import { workspaceActions } from "../../adapters/store/slice"
 import { loadWorkspace, openSession } from "../../adapters/store/commands"
 import type { ChangesSource, WorkSource } from "../../application/ports"
 import type { ChangeListing } from "../../model/changes"
+import type { ChangedTurn } from "../../model/changed-turns"
 import type { ChatWork, WorkRefusal } from "../../model/chat-work"
+import { emptyTranscript, type Message } from "../../model/transcript"
 import { fakeSource, settle, testStore } from "../../testing"
 import { ChangesProvider } from "../chrome/changes-source"
 import { WorkProvider } from "../chrome/work-source"
@@ -12,7 +15,15 @@ import { WorkCard } from "./work-card"
 
 const sessionId = "c"
 
-function changesOf(files: number): ChangesSource {
+const replyOf = (turnId: string): Message => ({
+  id: `${turnId}/reply`,
+  role: "agent",
+  at: 1,
+  turn: 1,
+  parts: [{ kind: "text", text: "Done." }],
+})
+
+function changesOf(files: number, turns: readonly ChangedTurn[]): ChangesSource {
   const listing: ChangeListing = {
     state: "ready",
     version: "v1",
@@ -40,14 +51,24 @@ function changesOf(files: number): ChangesSource {
   }
   return {
     glance: async () => listing,
+    turns: async () => ({ turns, isKeeping: false }),
     read: async () => listing,
     file: async () => ({ state: "binary" }),
     guide: async () => null,
   }
 }
 
-function Card({ files, source }: { files: number; source: WorkSource }) {
+function Card({
+  files,
+  turns,
+  source,
+}: {
+  files: number
+  turns: readonly ChangedTurn[]
+  source: WorkSource
+}) {
   const [store, setStore] = useState<ReturnType<typeof testStore>>()
+  const latest = turns.at(-1)?.turnId ?? "none"
   useEffect(() => {
     let gone = false
     void (async () => {
@@ -55,13 +76,22 @@ function Card({ files, source }: { files: number; source: WorkSource }) {
       await made.dispatch(loadWorkspace())
       made.dispatch(openSession({ sessionId }))
       await settle()
+      made.dispatch(
+        workspaceActions.transcriptLoaded({
+          transcript: {
+            ...emptyTranscript(sessionId),
+            revision: 2,
+            messages: [replyOf(latest)],
+          },
+        }),
+      )
       if (!gone) setStore(made)
     })()
     return () => {
       gone = true
     }
-  }, [])
-  const [changes] = useState(() => changesOf(files))
+  }, [latest])
+  const [changes] = useState(() => changesOf(files, turns))
   if (!store) return null
   return (
     <Provider store={store}>
@@ -90,18 +120,20 @@ const notAdded: ChatWork = {
   combining: false,
   unsolved: [],
 }
-const lastButton = ".work-card-acts button:last-child"
+const lastButton = ".work-card button:last-child"
 
 function state(
-  work: ChatWork,
+  work: ChatWork | null,
   {
     files = 3,
+    turns = [],
     refusal,
     held = false,
     until,
     after,
   }: {
     files?: number
+    turns?: readonly ChangedTurn[]
     refusal?: WorkRefusal
     held?: boolean
     until?: string
@@ -113,7 +145,7 @@ function state(
     change: () => (held ? new Promise(() => {}) : Promise.resolve(refusal ?? "settled")),
   }
   return {
-    render: () => <Card files={files} source={source} />,
+    render: () => <Card files={files} turns={turns} source={source} />,
     play: async ({ canvas }) => {
       const button = await shown(canvas, lastButton)
       if (after) await shown(canvas, after)
@@ -191,3 +223,15 @@ export const LongBranch = state(
     until: "[data-chat-work-refused]",
   },
 )
+
+const turn = (turnId: string, files: number, others = 0): ChangedTurn => ({
+  turnId,
+  changed: { files, additions: files * 9, deletions: files },
+  others,
+  isWhole: true,
+})
+export const LatestTurn = state(notAdded, { turns: [turn("one", 1), turn("two", 3)] })
+export const AfterAQuestion = state(notAdded, {
+  turns: [turn("one", 2), turn("two", 0)],
+})
+export const SharedFolder = state(null, { turns: [turn("one", 2, 2)] })

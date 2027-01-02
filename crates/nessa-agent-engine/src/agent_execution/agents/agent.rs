@@ -1699,11 +1699,11 @@ impl Agent {
             })
             .await
         {
-            Ok((evaluation, initiation)) => evaluation
-                .map_or(Ok(()), |evaluation| {
-                    hooks.before(&session_id, &input, &evaluation, &initiation)
-                })
+            Ok((Some(evaluation), initiation)) => hooks
+                .admit(&session_id, &input, &evaluation, &initiation, &stop_notice)
+                .await
                 .map(|()| initiation),
+            Ok((None, initiation)) => Ok(initiation),
             Err(error) => Err(AgentError::Storage(error)),
         };
         let admitted = before_gate.is_ok();

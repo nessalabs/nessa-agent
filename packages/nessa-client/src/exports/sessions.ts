@@ -19,6 +19,7 @@ export {
   type ChangesSetGuideParams,
   type ChangesSetGuideResult,
   type ChangesTotals,
+  type ChangesTurn,
   channelRules,
   type CompactionReportingSupport,
   type DecisionAgentGuess,

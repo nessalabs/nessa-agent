@@ -1,0 +1,41 @@
+.also-changed {
+  margin: 20px 12px 8px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-body);
+  line-height: 20px;
+}
+
+.also-changed > h3 {
+  margin: 0 0 4px;
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 500;
+}
+
+.also-changed > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.also-changed li {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.also-changed li > :last-child:not(:first-child) {
+  flex: none;
+  max-width: 50%;
+}
+
+.also-changed code {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--foreground);
+  font-size: var(--desktop-text-footnote);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

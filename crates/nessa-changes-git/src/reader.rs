@@ -73,17 +73,21 @@ impl Git {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         command.arg("--no-lazy-fetch");
+        let mut overrides = vec![("core.hooksPath".to_owned(), "/dev/null")];
         if let Some(format) = format {
             command.arg(format!("--attr-source={}", empty_tree(format)));
             let filters = self.filters.lock().unwrap_or_else(PoisonError::into_inner);
             for driver in filters.get(directory).into_iter().flatten() {
                 for key in ["clean", "smudge", "process"] {
-                    command.arg("-c").arg(format!("filter.{driver}.{key}="));
+                    overrides.push((format!("filter.{driver}.{key}"), ""));
                 }
-                command
-                    .arg("-c")
-                    .arg(format!("filter.{driver}.required=false"));
+                overrides.push((format!("filter.{driver}.required"), "false"));
             }
+        }
+        command.env("GIT_CONFIG_COUNT", overrides.len().to_string());
+        for (nth, (key, value)) in overrides.into_iter().enumerate() {
+            command.env(format!("GIT_CONFIG_KEY_{nth}"), key);
+            command.env(format!("GIT_CONFIG_VALUE_{nth}"), value);
         }
         command.args([
             "-c",
@@ -224,7 +228,10 @@ impl Git {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
-    fn settings(&self, repository: &RepositoryRoot) -> Result<Vec<(String, String)>, SourceError> {
+    pub(crate) fn settings(
+        &self,
+        repository: &RepositoryRoot,
+    ) -> Result<Vec<(String, String)>, SourceError> {
         let listed = self.as_the_person_runs_it(repository, &["config", "--null", "--list"])?;
         let entries = listed.split('\0').filter(|entry| !entry.is_empty());
         Ok(entries
@@ -442,27 +449,30 @@ impl Git {
         base: Option<&ObjectId>,
     ) -> Result<Tracked, SourceError> {
         let against = base.map_or(empty_tree(repository.format), ObjectId::as_str);
-        let output = self.must(
-            &repository.root,
-            Some(repository.format),
-            &[
-                "diff",
-                "--raw",
-                "--numstat",
-                "-z",
-                "--no-abbrev",
-                "-M",
-                "--find-renames=50%",
-                "-l",
-                "1000",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--no-color",
-                "--ignore-submodules=none",
-                against,
-                "--",
-            ],
-        )?;
+        self.diff(
+            repository,
+            &["-M", "--find-renames=50%", "-l", "1000"],
+            &[against],
+        )
+    }
+
+    pub(crate) fn diff(
+        &self,
+        repository: &RepositoryRoot,
+        renames: &[&str],
+        between: &[&str],
+    ) -> Result<Tracked, SourceError> {
+        let mut args = vec!["diff", "--raw", "--numstat", "-z", "--no-abbrev"];
+        args.extend(renames);
+        args.extend([
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--ignore-submodules=none",
+        ]);
+        args.extend(between);
+        args.push("--");
+        let output = self.must(&repository.root, Some(repository.format), &args)?;
         parse_diff(&output)
             .ok_or_else(|| SourceError::GitFailed("git diff answered what this cannot read".into()))
     }
@@ -692,7 +702,10 @@ pub(crate) struct Ran {
     stderr: Vec<u8>,
 }
 
-fn inside(repository: &RepositoryRoot, path: &RepoPath) -> Option<(PathBuf, std::fs::Metadata)> {
+pub(crate) fn inside(
+    repository: &RepositoryRoot,
+    path: &RepoPath,
+) -> Option<(PathBuf, std::fs::Metadata)> {
     let mut full = repository.root.clone();
     let parts: Vec<&str> = path.parts().collect();
     let (last, folders) = parts.split_last()?;
@@ -746,7 +759,7 @@ fn is_not_a_file(error: &std::io::Error) -> bool {
     }
 }
 
-fn spawn_failure(error: std::io::Error) -> SourceError {
+pub(crate) fn spawn_failure(error: std::io::Error) -> SourceError {
     if error.kind() == ErrorKind::NotFound {
         SourceError::GitFailed("git or the repository's folder is gone".into())
     } else {
@@ -754,7 +767,7 @@ fn spawn_failure(error: std::io::Error) -> SourceError {
     }
 }
 
-fn failed(stderr: &[u8]) -> SourceError {
+pub(crate) fn failed(stderr: &[u8]) -> SourceError {
     let text = String::from_utf8_lossy(stderr);
     SourceError::GitFailed(
         text.lines()
@@ -769,7 +782,7 @@ pub(crate) fn trimmed(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).unwrap_or("").trim()
 }
 
-fn empty_tree(format: ObjectFormat) -> &'static str {
+pub(crate) fn empty_tree(format: ObjectFormat) -> &'static str {
     match format {
         ObjectFormat::Sha1 => SHA1_EMPTY_TREE,
         ObjectFormat::Sha256 => SHA256_EMPTY_TREE,
@@ -838,6 +851,7 @@ fn parse_diff(output: &[u8]) -> Option<Tracked> {
         old_mode: u32,
         new_mode: u32,
         old_blob: Option<ObjectId>,
+        new_blob: Option<ObjectId>,
         status: char,
         old_path: Option<RepoPath>,
         path: Option<RepoPath>,
@@ -846,7 +860,7 @@ fn parse_diff(output: &[u8]) -> Option<Tracked> {
     while tokens.peek().is_some_and(|token| token.starts_with(b":")) {
         let header = std::str::from_utf8(tokens.next()?).ok()?;
         let fields: Vec<&str> = header[1..].split(' ').collect();
-        let [old_mode, new_mode, old_sha, _, status] = fields[..] else {
+        let [old_mode, new_mode, old_sha, new_sha, status] = fields[..] else {
             return None;
         };
         let mode = |text: &str| u32::from_str_radix(text, 8).ok();
@@ -863,6 +877,7 @@ fn parse_diff(output: &[u8]) -> Option<Tracked> {
             old_mode: mode(old_mode)?,
             new_mode: mode(new_mode)?,
             old_blob: ObjectId::parse(old_sha).filter(|id| !id.is_null()),
+            new_blob: ObjectId::parse(new_sha).filter(|id| !id.is_null()),
             status,
             old_path,
             path,
@@ -919,17 +934,18 @@ fn parse_diff(output: &[u8]) -> Option<Tracked> {
             deletions: count(deleted)?,
             binary,
             old_blob: raw.old_blob,
+            new_blob: raw.new_blob,
             kind,
         });
     }
     Some(Tracked { rows, left_out })
 }
 
-fn named(bytes: &[u8]) -> Option<RepoPath> {
+pub(crate) fn named(bytes: &[u8]) -> Option<RepoPath> {
     RepoPath::parse(std::str::from_utf8(bytes).ok()?)
 }
 
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, SourceError> + Send + 'static,
 ) -> Result<T, SourceError> {
     tokio::task::spawn_blocking(work)

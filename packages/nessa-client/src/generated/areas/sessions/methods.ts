@@ -10,6 +10,8 @@ import type {
   ChangesGetGuideResult,
   ChangesListParams,
   ChangesListResult,
+  ChangesListTurnsParams,
+  ChangesListTurnsResult,
   ChangesReadFileParams,
   ChangesReadFileResult,
   ChangesSetGuideParams,
@@ -1624,6 +1626,15 @@ export interface AreaMethods {
       | "changes_git_unavailable"
       | "changes_git_failed"
   }
+  "changes.listTurns": {
+    params: ChangesListTurnsParams
+    result: ChangesListTurnsResult
+    errors:
+      | "session_not_found"
+      | "not_a_repository"
+      | "changes_git_unavailable"
+      | "changes_git_failed"
+  }
   "changes.readFile": {
     params: ChangesReadFileParams
     result: ChangesReadFileResult
@@ -1804,6 +1815,7 @@ export const areaMethodNames = {
   VoiceRenewCall: "voice.renewCall",
   VoiceEndCall: "voice.endCall",
   ChangesList: "changes.list",
+  ChangesListTurns: "changes.listTurns",
   ChangesReadFile: "changes.readFile",
   ChangesGetGuide: "changes.getGuide",
   PullGuidesGet: "pullGuides.get",
@@ -1915,6 +1927,7 @@ export const areaReadyMethods = [
   "voice.renewCall",
   "voice.endCall",
   "changes.list",
+  "changes.listTurns",
   "changes.readFile",
   "changes.getGuide",
   "pullGuides.get",
@@ -2026,6 +2039,7 @@ export const areaMethodGrants = {
   "voice.renewCall": "voice.change",
   "voice.endCall": "voice.change",
   "changes.list": "projects.read",
+  "changes.listTurns": "projects.read",
   "changes.readFile": "projects.read",
   "changes.getGuide": "projects.read",
   "pullGuides.get": "issues.manage",

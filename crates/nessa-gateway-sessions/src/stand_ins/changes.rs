@@ -3,14 +3,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, Resumption};
 use nessa_changes::application::{
-    BaseFacts, BlobRead, ChangesError, ChangesFuture, ChangesRead, ChangesService, ComparedWith,
-    FileAnswer, FileRequest, GuideStore, Opened, RepositoryReader, RepositoryRoot, SourceError,
-    StoreError, StoreFuture, StoredGuide, Tracked, Untracked, UntrackedPath, WorktreeRead,
+    BaseFacts, BlobRead, ChangesError, ChangesFuture, ChangesRead, ChangesService, ChatTurns,
+    ComparedWith, FileAnswer, FileRequest, GuideStore, Opened, RepositoryReader, RepositoryRoot,
+    SourceError, StoreError, StoreFuture, StoredGuide, Tracked, TurnChanges, TurnPlace, Untracked,
+    UntrackedPath, WorktreeRead,
 };
 use nessa_changes::domain::{
-    blob_id, ChangeVersion, ObjectFormat, ObjectId, PullName, Push, PushCommand, RepoPath,
+    blob_id, ChangeVersion, ObjectFormat, ObjectId, PullName, Push, PushCommand, RepoPath, TurnName,
 };
+use nessa_changes::plain_turns::PlainTurns;
 use nessa_conversation::application::{ChangesFailure, ConversationCaller, ConversationChanges};
 use nessa_conversation::changes_wire::SchemaGuideShape;
 use nessa_product_values::Applied;
@@ -201,6 +204,7 @@ struct Chats {
 pub struct KeptChanges {
     pub repository: Arc<SmallRepository>,
     service: ChangesService,
+    turns: Arc<TurnChanges>,
     chats: Mutex<Chats>,
 }
 
@@ -209,10 +213,22 @@ impl Default for KeptChanges {
         let repository = Arc::new(SmallRepository::default());
         Self {
             service: repository.service(),
+            turns: TurnChanges::new(
+                repository.clone(),
+                Arc::new(PlainTurns::of({
+                    let repository = repository.clone();
+                    move || repository.held().files.clone()
+                })),
+            ),
             repository,
             chats: Mutex::default(),
         }
     }
+}
+
+fn turn_of(chat: &ConversationId, turn: &ExecutionId) -> TurnName {
+    let root = Resumption::of(turn).root().to_owned();
+    TurnName::new(&chat.to_string(), &root).expect("a turn's name")
 }
 
 fn person(by: &ConversationCaller) -> Person {
@@ -237,6 +253,23 @@ impl KeptChanges {
     pub fn put(&self, chat: ConversationId, owner: &ConversationCaller, elsewhere: bool) {
         let kept = (person(owner), elsewhere);
         self.chats().owners.insert(chat, kept);
+    }
+
+    pub async fn turn_starts(&self, chat: &ConversationId, turn: &str) {
+        let execution = ExecutionId::new(turn).expect("a turn's id");
+        let at = TurnPlace {
+            folder: FOLDER.into(),
+            is_own_copy: true,
+        };
+        let at = move || std::future::ready(Ok(Some(at.clone())));
+        let name = turn_of(chat, &execution);
+        self.turns.starts(name, turn.to_owned(), at).await;
+    }
+
+    pub fn turn_ends(&self, chat: &ConversationId, turn: &str) {
+        let execution = ExecutionId::new(turn).expect("a turn's id");
+        let name = turn_of(chat, &execution);
+        self.turns.ends(&name, std::future::ready(Vec::new()));
     }
 
     pub fn next(&self, fault: BookFault) {
@@ -284,6 +317,36 @@ impl ChatChanges for KeptChanges {
             None => self.service.read(Path::new(FOLDER), None).await,
         };
         read.map(ConversationChanges::Read).map_err(no)
+    }
+
+    async fn turn(
+        &self,
+        by: &ConversationCaller,
+        chat: &ConversationId,
+        turn: &ExecutionId,
+    ) -> Result<ConversationChanges, ChangesRefused> {
+        self.reads()?;
+        if self.open(by, chat)? {
+            return Ok(ConversationChanges::Elsewhere);
+        }
+        let name = turn_of(chat, turn);
+        let read = self
+            .service
+            .read_turn(Path::new(FOLDER), &self.turns, &name);
+        read.await.map(ConversationChanges::Read).map_err(no)
+    }
+
+    async fn turns(
+        &self,
+        by: &ConversationCaller,
+        chat: &ConversationId,
+    ) -> Result<ChatTurns, ChangesRefused> {
+        self.reads()?;
+        if self.open(by, chat)? {
+            return Ok(ChatTurns::default());
+        }
+        let read = self.turns.turns(Path::new(FOLDER), &chat.to_string()).await;
+        read.map_err(|error| no(ChangesError::from(error)))
     }
 
     async fn file(

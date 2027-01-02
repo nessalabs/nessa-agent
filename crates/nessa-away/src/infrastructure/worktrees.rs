@@ -201,6 +201,7 @@ impl GitWorktrees {
             }
             if !AT_REST.contains(&name.as_ref())
                 && !name.starts_with("sharedindex.")
+                && !name.starts_with("nessa-turns-index")
                 && !name.starts_with("fsmonitor--daemon")
                 && !name.ends_with(".lock")
             {

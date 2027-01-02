@@ -18,11 +18,15 @@ export type AreaShapeName =
   | "ChangedStatus"
   | "ChangesGetGuideResult"
   | "ChangesListResult"
+  | "ChangesListTurnsResult"
+  | "ChangesOtherFile"
+  | "ChangesOthers"
   | "ChangesPath"
   | "ChangesReadFileResult"
   | "ChangesRepository"
   | "ChangesSetGuideResult"
   | "ChangesTotals"
+  | "ChangesTurn"
   | "ChangesVersion"
   | "CompactionReportingSupport"
   | "CompanionLends"
@@ -314,7 +318,13 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
   ChangesGetGuideResult:
     '{"type":"object","additionalProperties":false,"properties":{"root":{"type":"string","minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"guide":{"$ref":"ChangeGuide"},"version":{"$ref":"ChangesVersion"}},"required":[],"allOf":[{"oneOf":[{"required":["root","guide","version"]},{"not":{"anyOf":[{"required":["guide"]},{"required":["version"]}]}}]}]}',
   ChangesListResult:
-    '{"type":"object","additionalProperties":false,"properties":{"state":{"type":"string","enum":["ready","moved","notRepository","elsewhere","folderMissing"]},"version":{"$ref":"ChangesVersion"},"root":{"type":"string","minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"repository":{"$ref":"ChangesRepository"},"items":{"type":"array","items":{"$ref":"ChangedFile"},"maxItems":256},"offset":{"type":"integer","minimum":0,"maximum":1999},"next":{"type":"integer","minimum":1,"maximum":1999},"totals":{"$ref":"ChangesTotals"},"truncated":{"type":"boolean"}},"required":["state"],"allOf":[{"if":{"properties":{"state":{"const":"ready"}},"required":["state"]},"then":{"required":["version","root","repository","items","offset","totals","truncated"]},"else":{"not":{"anyOf":[{"required":["version"]},{"required":["root"]},{"required":["repository"]},{"required":["items"]},{"required":["offset"]},{"required":["next"]},{"required":["totals"]},{"required":["truncated"]}]}}}]}',
+    '{"type":"object","additionalProperties":false,"properties":{"state":{"type":"string","enum":["ready","moved","notRepository","elsewhere","folderMissing","turnNotKept"]},"version":{"$ref":"ChangesVersion"},"root":{"type":"string","minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"repository":{"$ref":"ChangesRepository"},"items":{"type":"array","items":{"$ref":"ChangedFile"},"maxItems":256},"offset":{"type":"integer","minimum":0,"maximum":1999},"next":{"type":"integer","minimum":1,"maximum":1999},"totals":{"$ref":"ChangesTotals"},"truncated":{"type":"boolean"},"others":{"$ref":"ChangesOthers"}},"required":["state"],"allOf":[{"if":{"properties":{"state":{"const":"ready"}},"required":["state"]},"then":{"required":["version","root","repository","items","offset","totals","truncated"]},"else":{"not":{"anyOf":[{"required":["version"]},{"required":["root"]},{"required":["repository"]},{"required":["items"]},{"required":["offset"]},{"required":["next"]},{"required":["totals"]},{"required":["truncated"]},{"required":["others"]}]}}}]}',
+  ChangesListTurnsResult:
+    '{"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","maxItems":200,"items":{"$ref":"ChangesTurn"}},"earlier":{"type":"boolean"},"keeping":{"type":"boolean"}},"required":["items","earlier","keeping"]}',
+  ChangesOtherFile:
+    '{"type":"object","additionalProperties":false,"properties":{"path":{"$ref":"ChangesPath"},"sessionId":{"type":"string","minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["path"]}',
+  ChangesOthers:
+    '{"type":"object","additionalProperties":false,"properties":{"files":{"type":"integer","minimum":1},"items":{"type":"array","maxItems":50,"items":{"$ref":"ChangesOtherFile"}}},"required":["files","items"]}',
   ChangesPath:
     '{"type":"string","minLength":1,"maxLength":1024,"x-utf8MaxBytes":1024,"pattern":"^(?!\\\\.{1,2}(?:/|$))[^/\\\\u0000]+(?:/(?!\\\\.{1,2}(?:/|$))[^/\\\\u0000]+)*$"}',
   ChangesReadFileResult:
@@ -325,6 +335,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":"object","additionalProperties":false,"properties":{"root":{"type":"string","minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"version":{"$ref":"ChangesVersion"}},"required":["root","version"]}',
   ChangesTotals:
     '{"type":"object","additionalProperties":false,"properties":{"files":{"type":"integer","minimum":0},"additions":{"type":"integer","minimum":0},"deletions":{"type":"integer","minimum":0}},"required":["files","additions","deletions"]}',
+  ChangesTurn:
+    '{"type":"object","additionalProperties":false,"properties":{"turnId":{"type":"string","minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"state":{"type":"string","enum":["kept","notKept"]},"changed":{"$ref":"ChangesTotals"},"others":{"type":"integer","minimum":0},"truncated":{"type":"boolean"}},"required":["turnId","state"],"allOf":[{"if":{"properties":{"state":{"const":"kept"}},"required":["state"]},"then":{"required":["changed","others","truncated"]},"else":{"not":{"anyOf":[{"required":["changed"]},{"required":["others"]},{"required":["truncated"]}]}}}]}',
   ChangesVersion:
     '{"type":"string","minLength":64,"maxLength":64,"pattern":"^[0-9a-f]{64}$"}',
   CompactionReportingSupport:
@@ -924,6 +936,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "voice.renewCall": ["VoiceRenewCallResult"],
   "voice.endCall": ["EmptyResult"],
   "changes.list": ["ChangesListResult"],
+  "changes.listTurns": ["ChangesListTurnsResult"],
   "changes.readFile": ["ChangesReadFileResult"],
   "changes.getGuide": ["ChangesGetGuideResult"],
   "pullGuides.get": ["PullGuidesGetResult"],
@@ -1996,6 +2009,12 @@ export const areaMethodErrors: Readonly<Record<string, readonly string[]>> = {
   "voice.renewCall": ["voice_grant_unknown"],
   "voice.endCall": ["voice_grant_unknown", "audit_unavailable"],
   "changes.list": [
+    "session_not_found",
+    "not_a_repository",
+    "changes_git_unavailable",
+    "changes_git_failed",
+  ],
+  "changes.listTurns": [
     "session_not_found",
     "not_a_repository",
     "changes_git_unavailable",

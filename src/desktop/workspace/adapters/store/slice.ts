@@ -170,6 +170,8 @@ const workspaceSlice = createSlice({
       chatDetails.setViewFileTabs(state, payload),
     changesModeSet: (state, { payload }: Payload<{ mode: ChangesMode }>) =>
       chatDetails.setChangesMode(state, payload),
+    changesTurnSet: (state, { payload }: Payload<{ turnId: string | null }>) =>
+      chatDetails.setChangesTurn(state, payload),
     focusPane: (state, { payload }: Payload<{ pane: PaneKey }>) =>
       panes.focusPane(state, payload.pane),
     openSession: (

@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_changes::application::{FileAnswer, FileRequest, StoredGuide};
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_changes::application::{ChatTurns, FileAnswer, FileRequest, StoredGuide};
 use nessa_changes::domain::{ChangeVersion, PullName};
 use nessa_conversation::application::{ChangesFailure, ConversationCaller, ConversationChanges};
 use nessa_gateway_frame::Routes;
@@ -27,6 +28,19 @@ pub trait ChatChanges: Send + Sync {
         chat: &ConversationId,
         kept_version: Option<&str>,
     ) -> Result<ConversationChanges, ChangesRefused>;
+
+    async fn turn(
+        &self,
+        by: &ConversationCaller,
+        chat: &ConversationId,
+        turn: &ExecutionId,
+    ) -> Result<ConversationChanges, ChangesRefused>;
+
+    async fn turns(
+        &self,
+        by: &ConversationCaller,
+        chat: &ConversationId,
+    ) -> Result<ChatTurns, ChangesRefused>;
 
     async fn file(
         &self,
@@ -61,6 +75,7 @@ impl ChangesArea {
         let area = Arc::new(self);
         Routes::new()
             .on::<nessa_contract_sessions::methods::ChangesList, _>(&area)
+            .on::<nessa_contract_sessions::methods::ChangesListTurns, _>(&area)
             .on::<nessa_contract_sessions::methods::ChangesReadFile, _>(&area)
             .on::<nessa_contract_sessions::methods::ChangesGetGuide, _>(&area)
             .on::<nessa_contract_sessions::methods::PullGuidesGet, _>(&area)

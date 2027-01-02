@@ -5,3 +5,7 @@ pub mod domain;
 #[cfg(any(test, feature = "test-support"))]
 #[path = "../tests/plain_guides.rs"]
 pub mod plain_guides;
+
+#[cfg(any(test, feature = "test-support"))]
+#[path = "../tests/plain_turns.rs"]
+pub mod plain_turns;

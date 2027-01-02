@@ -545,6 +545,12 @@
       "permission": "projects.read",
       "right": "projects.read"
     },
+    "changes.listTurns": {
+      "area": "sessions",
+      "client": "sessions.listChangeTurns",
+      "permission": "projects.read",
+      "right": "projects.read"
+    },
     "changes.readFile": {
       "area": "sessions",
       "client": "sessions.readChangeFile",

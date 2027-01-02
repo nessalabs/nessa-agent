@@ -1,6 +1,7 @@
-use crate::application::GuideShape;
+use crate::application::{GuideShape, GuideStore, StoreFuture, StoredGuide};
 use crate::domain::{GuideOutline, GuideRef, SequenceOutline};
 use serde_json::Value;
+use std::path::Path;
 
 pub const REFUSED_TITLE: &str = "refused by the published shape";
 
@@ -55,4 +56,20 @@ fn items(value: &Value) -> impl Iterator<Item = &Value> {
 
 fn text(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_owned()
+}
+
+pub struct NoGuides;
+
+impl GuideStore for NoGuides {
+    fn guide<'a>(&'a self, _: &'a Path) -> StoreFuture<'a, Option<StoredGuide>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn put<'a>(&'a self, _: &'a Path, _: StoredGuide) -> StoreFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn forget_written_by<'a>(&'a self, _: &'a str) -> StoreFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
 }

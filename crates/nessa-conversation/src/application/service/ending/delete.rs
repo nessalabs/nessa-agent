@@ -609,6 +609,7 @@ impl ConversationService {
                     failures.history = Some(ConversationError::Storage(error));
                 }
             }
+            self.forget_turns_of(&id).await;
             self.forget_thread_reports_of(&id).await;
             self.forget_project_notices_of(&id).await;
             if failures.history.is_none() && !failures.history_leased_elsewhere {

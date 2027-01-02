@@ -3,6 +3,7 @@ use super::ports::{
     BaseFacts, BlobRead, ComparedWith, GuideShape, GuideStore, Opened, RepositoryReader,
     RepositoryRoot, SourceError, StoredGuide, WorktreeKind, WorktreeRead,
 };
+use super::turn_reading::TurnFacts;
 use crate::domain::{
     blob_id, check_range, is_binary, line_count, ChangeVersion, ChangedFile, ChangedStatus,
     GuideOutline, GuideRefusal, Listing, NewSide, PullChange, PullName, Push, PushCommand,
@@ -39,6 +40,7 @@ pub struct ReadyChange {
     pub root: PathBuf,
     pub repository: BaseFacts,
     pub listing: Listing,
+    pub turn: Option<TurnFacts>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +49,7 @@ pub enum ChangesRead {
     Moved,
     NotRepository,
     FolderMissing,
+    TurnNotKept,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,10 +92,10 @@ pub const KEPT_LISTINGS_TOTAL: usize = 16;
 pub const KEPT_LISTING_IDLE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 #[derive(Default)]
-struct Kept(Mutex<Vec<(Arc<ReadyChange>, nessa_timer::clock::Instant)>>);
+pub(super) struct Kept(Mutex<Vec<(Arc<ReadyChange>, nessa_timer::clock::Instant)>>);
 
 impl Kept {
-    fn keep(&self, ready: Arc<ReadyChange>) {
+    pub(super) fn keep(&self, ready: Arc<ReadyChange>) {
         let now = nessa_timer::clock::now();
         let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         Self::sweep(&mut kept, now);
@@ -134,11 +137,11 @@ impl Kept {
 type Listed = Result<Arc<ReadyChange>, SourceError>;
 
 pub struct ChangesService {
-    reader: Arc<dyn RepositoryReader>,
+    pub(super) reader: Arc<dyn RepositoryReader>,
     guides: Arc<dyn GuideStore>,
     shape: Arc<dyn GuideShape>,
     listings: Listings<(RepositoryRoot, Option<ComparedWith>), Listed>,
-    kept: Arc<Kept>,
+    pub(super) kept: Arc<Kept>,
     guide_locks: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
 }
 
@@ -277,12 +280,13 @@ impl ChangesService {
             return Ok(FileAnswer::Binary);
         }
         let side = match request.side {
-            FileSide::New => self.new_side(&repository, row).await?,
-            FileSide::Old => {
-                let id = row
-                    .old_blob
-                    .as_ref()
-                    .ok_or_else(|| invalid("the row has no old side"))?;
+            FileSide::New if ready.turn.is_none() => self.new_side(&repository, row).await?,
+            side => {
+                let id = match side {
+                    FileSide::Old => row.old_blob.as_ref(),
+                    FileSide::New => row.new_blob(),
+                };
+                let id = id.ok_or_else(|| invalid("the row has no such side"))?;
                 match self.reader.blob(&repository, id, MAX_TEXT_BYTES).await? {
                     BlobRead::Missing => return Ok(FileAnswer::Missing),
                     BlobRead::NotBlob => Held::Binary,
@@ -654,6 +658,7 @@ async fn list(
             truncated,
         ),
         repository: facts,
+        turn: None,
     })
 }
 

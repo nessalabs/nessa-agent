@@ -990,6 +990,17 @@
       "anyErrorDetails": "ChangesErrorDetails",
       "answeredWithin": 60
     },
+    "changes.listTurns": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        {
+          "group": "readingChanges"
+        }
+      ],
+      "anyErrorDetails": "ChangesErrorDetails",
+      "answeredWithin": 60
+    },
     "changes.readFile": {
       "changes": false,
       "repeat": "safe",
