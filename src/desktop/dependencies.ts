@@ -839,10 +839,19 @@ export function createDesktopDependencies(
               const known = gatewayRegistry
                 ?.list()
                 .find((each) => each.gatewayId === gatewayId)
-              const rawUrl =
-                (known?.isLocal ? options.ownGatewayUrl : known?.url) ??
-                ((await clientOf(gatewayId)) as WindowGatewayClient).sessionUrl
-              return mod.mintBinaryWsEndpoint({ rawUrl })
+              const isLocal = known?.isLocal ?? gatewayId === LOCAL_GATEWAY_ID
+              const sessionUrl = ((await clientOf(gatewayId)) as WindowGatewayClient)
+                .sessionUrl
+              const rawUrl = (isLocal ? options.ownGatewayUrl : known?.url) ?? sessionUrl
+              const bearerToken = await mod.resolveBinaryWsToken({
+                isLocal,
+                gatewayId,
+                sessionUrl,
+                wsUrl: mod.binaryWsUrlOf(rawUrl),
+                bridged: options.bridged,
+                registryToken: (id) => gatewayRegistry?.bearerToken?.(id),
+              })
+              return mod.mintBinaryWsEndpoint({ rawUrl, bearerToken })
             }),
           gateways: docGateways,
           after,

@@ -50,6 +50,41 @@ export function binaryWsUrlOf(rawUrl: string | undefined): string | undefined {
   return binaryWsEndpointsOf(rawUrl)?.wsUrl
 }
 
+export async function resolveBinaryWsToken({
+  isLocal,
+  gatewayId,
+  sessionUrl,
+  wsUrl,
+  bridged,
+  registryToken,
+}: {
+  readonly isLocal: boolean
+  readonly gatewayId: string
+  readonly sessionUrl?: string | undefined
+  readonly wsUrl?: string | undefined
+  readonly bridged?: {
+    readonly credentialSource: {
+      load(context: { clientId: string; stage: string; url: string }): Promise<string>
+    }
+    readonly stage: string
+  }
+  readonly registryToken?: (gatewayId: string) => string | undefined
+}): Promise<string | undefined> {
+  if (!isLocal) return registryToken?.(gatewayId)
+  const targetUrl = sessionUrl ?? wsUrl
+  if (!bridged || !targetUrl) return undefined
+  try {
+    const token = await bridged.credentialSource.load({
+      clientId: "nessa-panel",
+      stage: bridged.stage,
+      url: targetUrl,
+    })
+    return token.length > 0 ? token : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export async function mintBinaryWsEndpoint({
   rawUrl,
   bearerToken,

@@ -8,6 +8,7 @@ import {
   docsConnectionFor,
   isBinaryWsEnabled,
   mintBinaryWsEndpoint,
+  resolveBinaryWsToken,
 } from "./window-live-docs"
 
 function fakeSocket() {
@@ -276,6 +277,68 @@ describe("mintBinaryWsEndpoint", () => {
       await mintBinaryWsEndpoint({
         rawUrl: "local",
         fetchFn: unauthorized,
+      }),
+    ).toBeUndefined()
+  })
+})
+
+describe("resolveBinaryWsToken", () => {
+  it("loads local bridged surface credentials and remote gateway bearer tokens for ticket minting", async () => {
+    const load = vi.fn(async () => "local-surface-token")
+    const localToken = await resolveBinaryWsToken({
+      isLocal: true,
+      gatewayId: "local",
+      sessionUrl: "ws://127.0.0.1:7421/session",
+      wsUrl: "ws://127.0.0.1:7421/ws/live-docs",
+      bridged: { credentialSource: { load }, stage: "dev" },
+    })
+    expect(localToken).toBe("local-surface-token")
+    expect(load).toHaveBeenCalledWith({
+      clientId: "nessa-panel",
+      stage: "dev",
+      url: "ws://127.0.0.1:7421/session",
+    })
+
+    const remoteToken = await resolveBinaryWsToken({
+      isLocal: false,
+      gatewayId: "gw-remote",
+      registryToken: (id) => (id === "gw-remote" ? "remote-jwt-token" : undefined),
+    })
+    expect(remoteToken).toBe("remote-jwt-token")
+
+    const fetchFn = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ ticket: "minted-remote" }), { status: 200 }),
+    ) as unknown as typeof fetch
+    const endpoint = await mintBinaryWsEndpoint({
+      rawUrl: "https://remote.example.com",
+      bearerToken: remoteToken,
+      fetchFn,
+    })
+    expect(endpoint).toEqual({
+      url: "wss://remote.example.com/ws/live-docs",
+      ticket: "minted-remote",
+    })
+    expect(fetchFn).toHaveBeenCalledWith(
+      "https://remote.example.com/ws/live-docs/ticket",
+      {
+        method: "POST",
+        credentials: "include",
+        headers: { Authorization: "Bearer remote-jwt-token" },
+      },
+    )
+  })
+
+  it("returns undefined cleanly when local credential loading fails", async () => {
+    const failing = vi.fn(async () => {
+      throw new Error("no credential")
+    })
+    expect(
+      await resolveBinaryWsToken({
+        isLocal: true,
+        gatewayId: "local",
+        sessionUrl: "ws://127.0.0.1:7421/session",
+        bridged: { credentialSource: { load: failing }, stage: "prod" },
       }),
     ).toBeUndefined()
   })
