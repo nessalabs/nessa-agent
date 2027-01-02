@@ -310,7 +310,10 @@ function MessageRow({
           if (Array.isArray(group))
             return (
               <KeptState key={index} name={`tools-${index}`}>
-                <div className="workspace-turn-head">
+                <div
+                  className="workspace-turn-head"
+                  data-counted={(earlier && index === firstTools) || undefined}
+                >
                   <ToolSteps
                     steps={group}
                     settled={runSettled(

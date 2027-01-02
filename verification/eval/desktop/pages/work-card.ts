@@ -16,6 +16,11 @@ export async function workCardOf(
   return card
 }
 
+export async function undoTheMerge(card: Locator): Promise<void> {
+  await card.getByRole("button", { name: "Merged" }).click()
+  await card.page().getByRole("menuitem", { name: "Undo merge" }).click()
+}
+
 export async function cardReads(
   card: Locator,
   words: string,

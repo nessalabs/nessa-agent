@@ -94,7 +94,7 @@ async function openWorkCard(page, title) {
 
 async function openCombiningWork(page) {
   await openWorkCard(page, "Composer page mode threshold")
-  await page.getByRole("button", { name: "Add to project" }).click()
+  await page.getByRole("button", { name: /^Merge into/ }).click()
   await page.locator("[data-chat-work-combining]").waitFor()
 }
 

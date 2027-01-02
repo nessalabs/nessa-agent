@@ -4,7 +4,7 @@
 
 Saurav, 2026-12-31, on conflicts that are solved without the person: "Yes let's do the
 conflicts first". Two chats that work side by side often change the same lines. The person
-presses "Add to project" once. The chat's agent combines both versions, and the project
+presses "Merge into main" once. The chat's agent combines both versions, and the project
 changes only when that worked.
 
 Sources: [issue 3421](https://github.com/nessalabs/nessa-agent/issues/3421),

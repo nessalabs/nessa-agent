@@ -47,7 +47,7 @@ export default story(
           { do: "end" },
         ],
       })
-      await button("Add to project").click()
+      await button("Merge into main").click()
       await page.getByText("I can't tell which one is right.").waitFor()
       await cardReads(card, "Both versions are still in these files", abort)
       await cardReads(card, "a.txt", abort)
@@ -65,7 +65,7 @@ export default story(
       })
       await button("Combine again").click()
       await page.getByText("Both are in now.").waitFor()
-      await cardReads(card, "Added to main", abort)
+      await cardReads(card, "Merged into main", abort)
       assert.equal(reads("a.txt"), "both\n")
       assert.equal(reads("made.txt"), "the chat's\n")
       assert.deepEqual(window.errors(), [])

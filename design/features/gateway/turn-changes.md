@@ -83,4 +83,6 @@ them all.
 - `crates/nessa-changes/tests/application/turns.rs`
 - `crates/nessa-changes-git/tests/turns.rs`
 - `crates/nessa-conversation/tests/conversation/kept_turns.rs`
-- `verification/eval/turns/stories/turn-changes-shown.ts`
+- `crates/nessa-gateway-sessions/tests/changes.rs`
+- `crates/nessa-agent-engine/tests/application/agent_execution/hooks.rs`
+- `verification/eval/turns/stories/turn-changes-kept.ts`

@@ -1,13 +1,34 @@
-.workspace-turn-head {
+.workspace-turn-head[data-counted] {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   column-gap: 4px;
 }
 
-.workspace-turn-head > :first-child {
+.workspace-turn-head[data-counted] > :first-child {
   min-width: 0;
+}
+
+.workspace-turn-head[data-counted] > :first-child:has([aria-expanded="true"]) {
+  flex-basis: 100%;
+}
+
+.workspace-turn-head[data-counted]
+  > :first-child:not(:has([aria-expanded="true"]))
+  [data-slot="tool-trace"] {
+  width: auto;
+}
+
+.workspace-turn-head[data-counted]
+  > :first-child:not(:has([aria-expanded="true"]))
+  [data-slot="tool-trace-body"] {
+  width: 0;
+  min-width: 100%;
+}
+
+.workspace-turn-head[data-counted] [data-slot="tool-trace-line"] {
+  max-width: calc(100% + var(--spacing) * 2);
 }
 
 .workspace-turn-count {

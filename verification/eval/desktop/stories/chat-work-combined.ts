@@ -7,7 +7,7 @@ import {
   projectOf,
   repository,
 } from "../../turns/chats-with-a-base.ts"
-import { cardReads, workCardOf } from "../pages/work-card.ts"
+import { cardReads, undoTheMerge, workCardOf } from "../pages/work-card.ts"
 
 export default story(
   {
@@ -48,18 +48,18 @@ export default story(
           { do: "end" },
         ],
       })
-      await button("Add to project").click()
+      await button("Merge into main").click()
       await page.getByText("Both are in now.").waitFor()
-      await cardReads(card, "Added to main", abort)
+      await cardReads(card, "Merged into main", abort)
       assert.equal(reads("a.txt"), "both\n")
       assert.equal(reads("made.txt"), "the chat's\n")
 
-      await button("Undo").click()
-      await button("Add to project").waitFor()
+      await undoTheMerge(card)
+      await button("Merge into main").waitFor()
       assert.equal(reads("a.txt"), "somebody's\n")
       assert.equal(existsSync(inProject("made.txt")), false)
-      await button("Add to project").click()
-      await cardReads(card, "Added to main", abort)
+      await button("Merge into main").click()
+      await cardReads(card, "Merged into main", abort)
       assert.equal(reads("a.txt"), "both\n")
       assert.deepEqual(window.errors(), [])
     } finally {

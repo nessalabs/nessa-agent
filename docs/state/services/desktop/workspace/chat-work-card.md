@@ -43,8 +43,8 @@ stateDiagram-v2
     Unknown --> Nothing: no worktree of its own, or nothing to add or undo
     Unknown --> NotAdded: there is work that is not in the project
     Unknown --> Added: the last thing was an add
-    NotAdded --> Asked: Add to project
-    Added --> Asked: Undo
+    NotAdded --> Asked: Merge into the branch
+    Added --> Asked: Undo merge
     Asked --> Unknown: any answer, or none, and it asks the gateway again
     Nothing --> Unknown: a turn ends, or the gateway or the person is back
     NotAdded --> Unknown: a turn ends, or the gateway or the person is back

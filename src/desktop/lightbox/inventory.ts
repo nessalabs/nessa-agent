@@ -201,7 +201,12 @@ export const inventory: Inventory = {
     "Without a count",
     "Adding",
     "Files in the way",
+    "Combining",
+    "Still open",
     "Long branch",
+    "Latest turn",
+    "After a question",
+    "Shared folder",
   ],
   "Transcript/Sample transcripts": [
     "Samples",

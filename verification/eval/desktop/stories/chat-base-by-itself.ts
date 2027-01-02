@@ -41,8 +41,8 @@ export default story(
       await cardReads(card, "1 file changed", abort)
       assert.doesNotMatch(await chat.innerText(), /worktree/i)
       assert.equal(existsSync(join(folder, "made.txt")), false)
-      await card.getByRole("button", { name: "Add to project" }).click()
-      await cardReads(card, "Added to main", abort)
+      await card.getByRole("button", { name: "Merge into main" }).click()
+      await cardReads(card, "Merged into main", abort)
       assert.equal(readFileSync(join(folder, "made.txt"), "utf8"), "the chat's\n")
       assert.deepEqual(window.errors(), [])
     } finally {
