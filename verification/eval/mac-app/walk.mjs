@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs"
 import { INSTALLED, KEYCHAIN_PASSWORD, openMac, sleep, until } from "./mac.mjs"
 import { judge } from "./judge.mjs"
 import { makeNextBuild } from "./next-build.mjs"
+import { whatIsWrong } from "./reading.mjs"
 import { firstShown, following, prompts, readTimeline, startMarks } from "./timeline.mjs"
 
 const PASSWORD = "739164"
@@ -56,10 +57,6 @@ async function quit() {
   if (!(await until(() => mac.nessa().length === 0, 15_000)))
     throw new Error("Nessa did not quit")
 }
-
-const reconnecting = ({ role, text }) =>
-  role === "AXStaticText" &&
-  /reconnecting|starting…|connecting to|not connected/i.test(text)
 
 await step("first-start", async () => {
   mac.clear()
@@ -163,23 +160,21 @@ await step("reconnect", async () => {
   await sleep(1500)
   show("window")
   dump("window", mac.words(pid))
+  const [panel] = mac.panels()
+  const already = whatIsWrong(mac.words(pid), mac.words(panel.pid))
+  if (already !== "") throw new Error(`it was not connected before the cut: ${already}`)
   const gateways = mac.gateways()
-  note("gateways", gateways)
   const from = Date.now()
   mac.kill(gateways[0].pid)
   let said = ""
   let lost
   let back
   let server
-  const [panel] = mac.panels()
   while (Date.now() - from < 30_000) {
     server ??= mac.gateways().some((one) => one.pid !== gateways[0].pid)
       ? Date.now() - from
       : undefined
-    const now = [...mac.words(pid), ...mac.words(panel.pid)]
-      .filter(reconnecting)
-      .map(({ text }) => text)
-      .join(" | ")
+    const now = whatIsWrong(mac.words(pid), mac.words(panel.pid))
     if (now !== said) note("the window says", Date.now() - from, now)
     if (now !== "" && lost === undefined) lost = Date.now() - from
     if (now === "" && said !== "") back = Date.now() - from
