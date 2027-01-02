@@ -5,7 +5,7 @@ use crate::shell::{
 use serde::Deserialize;
 use serde_json::{json, value::RawValue, Value};
 use std::fmt;
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     sync::watch,
@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 type Error = Box<dyn std::error::Error>;
 const MAX_FRAME: u64 = 65536;
+const READER_PATIENCE: Duration = Duration::from_secs(60);
 #[derive(Deserialize)]
 struct Request {
     jsonrpc: String,
@@ -106,10 +107,19 @@ pub async fn serve(
     workspace: PathBuf,
     owner: String,
 ) -> Result<(), Error> {
+    let mut terminated = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let mut active = None;
-    let result = serve_loop(service, workspace, owner, &mut active).await;
-    let cleanup = finish(&mut active, StopCause::ClientClosed).await;
-    result.and(cleanup)
+    let (served, stop) = tokio::select! {
+        biased;
+        _ = terminated.recv() => (Ok(()), StopCause::HostShutdown),
+        _ = tokio::signal::ctrl_c() => (Ok(()), StopCause::HostShutdown),
+        served = serve_loop(service, workspace, owner, &mut active) => (served, StopCause::ClientClosed),
+    };
+    let cleanup = finish(&mut active, stop).await;
+    if let (Err(_), Err(error)) = (&served, &cleanup) {
+        tracing::error!(%error, "the command running at shutdown did not stop cleanly");
+    }
+    served.and(cleanup)
 }
 async fn serve_loop(
     service: Arc<ShellService>,
@@ -119,28 +129,25 @@ async fn serve_loop(
 ) -> Result<(), Error> {
     let mut stdin = BufReader::new(tokio::io::stdin());
     let mut initialized = false;
-    let mut signal = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let mut frame = Vec::new();
     loop {
         let mut bounded_input = (&mut stdin).take(MAX_FRAME + 1 - frame.len() as u64);
         tokio::select! {
             biased;
-            _ = signal.recv() => { finish(active, StopCause::HostShutdown).await?; break; }
-            _ = tokio::signal::ctrl_c() => { finish(active, StopCause::HostShutdown).await?; break; }
             result = async { match active.as_mut() { Some(a) => (&mut a.task).await, None => std::future::pending().await } } => {
                 *active = None;
                 let completion = result?;
                 let unclean = completion.unclean();
                 let verified = completion.cleanup_verified;
-                write(completion.response).await?;
                 if let Some(reason) = unclean { tracing::error!(%reason, "command did not stop cleanly"); }
+                write(completion.response).await?;
                 if !verified { break; }
             }
             read = bounded_input.read_until(b'\n', &mut frame) => {
                 match read {
-                    Ok(0) => { finish(active, StopCause::ClientClosed).await?; break; }
-                    Err(error) => { return Err(finish_after(active, StopCause::ClientClosed, error.into()).await); }
-                    Ok(_) if frame.len() as u64 > MAX_FRAME => { return Err(finish_after(active, StopCause::ClientClosed, "MCP frame exceeds 64 KiB".into()).await); }
+                    Ok(0) => break,
+                    Err(error) => return Err(error.into()),
+                    Ok(_) if frame.len() as u64 > MAX_FRAME => return Err("MCP frame exceeds 64 KiB".into()),
                     Ok(_) => {}
                 }
                 let received = std::mem::take(&mut frame);
@@ -193,7 +200,7 @@ async fn serve_loop(
                     }
                     _ => error(id, -32601, "method not supported"),
                 };
-                if let Err(error) = write(response).await { return Err(finish_after(active, StopCause::ClientClosed, error).await); }
+                write(response).await?;
             }
         }
     }
@@ -216,12 +223,6 @@ async fn finish(active: &mut Option<Active>, cause: StopCause) -> Result<(), Err
     Ok(())
 }
 
-async fn finish_after(active: &mut Option<Active>, stop: StopCause, cause: Error) -> Error {
-    if let Err(error) = finish(active, stop).await {
-        tracing::error!(%error, "the command running at shutdown did not stop cleanly");
-    }
-    cause
-}
 fn completion(
     reply_id: Value,
     command_id: &str,
@@ -258,7 +259,7 @@ async fn write(value: Value) -> Result<(), Error> {
     let mut bytes = serde_json::to_vec(&value)?;
     bytes.push(b'\n');
     let mut stdout = tokio::io::stdout();
-    nessa_timer::clock::timeout(std::time::Duration::from_secs(1), async {
+    nessa_timer::clock::timeout(READER_PATIENCE, async {
         stdout.write_all(&bytes).await?;
         stdout.flush().await
     })

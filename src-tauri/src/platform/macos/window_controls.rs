@@ -30,7 +30,7 @@ pub fn zoom(window: &tauri::WebviewWindow, zoom: f64) -> Result<(), String> {
     window
         .run_on_main_thread(move || {
             if let Err(error) = place(&target) {
-                eprintln!("[nessa] could not place the traffic lights: {error}");
+                crate::host_log::warn(format!("could not place the traffic lights: {error}"));
             }
         })
         .map_err(|error| error.to_string())

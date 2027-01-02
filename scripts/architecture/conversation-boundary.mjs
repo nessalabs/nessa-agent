@@ -10,6 +10,6 @@ export function conversationImportAllowed(from, specifier, inComposition = false
     return true
   return (
     /(?:^|\/)conversation(?:\/index)?$/.test(specifier) ||
-    /(?:^|\/)conversation\/resources$/.test(specifier)
+    /(?:^|\/)conversation\/(?:ask|resources)$/.test(specifier)
   )
 }

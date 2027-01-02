@@ -73,6 +73,7 @@ impl BuiltInServer for Fake {
         let stopped = self.stopped.clone();
         let (delivered, let_go) = (self.delivered.clone(), self.let_go.clone());
         Box::pin(async move {
+            assert_ne!(tool, CRASHING_TOOL);
             if tool == "wait" {
                 let _ = stop.wait_for(|stop| *stop).await;
                 let name = arguments["name"].as_str().unwrap().to_owned();
@@ -85,6 +86,27 @@ impl BuiltInServer for Fake {
             marked(result, tool, &delivered, &let_go)
         })
     }
+}
+
+const CRASHING_TOOL: &str = "crash";
+
+#[tokio::test]
+async fn a_call_that_crashes_is_answered_with_an_error_and_its_id_is_free_again() {
+    let opened = opened();
+    let mut client = opened.admitted().await;
+    let call = |tool: &str| {
+        json!({
+            "jsonrpc": "2.0",
+            "id": "c",
+            "method": "tools/call",
+            "params": {"name": tool, "arguments": {}},
+        })
+    };
+    let crashed = client.ask(call(CRASHING_TOOL)).await;
+    assert_eq!(crashed["id"], "c");
+    assert_eq!(crashed["error"]["code"], -32603);
+    let answered = client.ask(call("echo")).await;
+    assert!(answered["result"].is_object(), "{answered}");
 }
 
 fn key() -> ConfigurationKey {

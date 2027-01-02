@@ -36,6 +36,16 @@ Live documents (`src/desktop/live-docs/adapters/window-live-docs.ts`) are asked 
 as soon as the window is put together, because they send what a closed window left.
 When they do not load, a document says that it can't be opened right now.
 
+The question on a chat's message box (`panes/use-chat-ask.tsx`) is asked for as
+soon as something waits for an answer. Until its code is there, the box keeps
+what the person sends, so words never go out as a message beside a question that
+is about to show. When the code did not load, they go out as a message.
+
+A part of a chat that both the window and the panel draw is a **late part**
+(`src/conversation/ui/late-part.tsx`): a drawing, and the weather, flight and
+pull request cards (`fact-card.tsx`). It fails in its own place and can be tried
+again there. The window preloads the cards with its surfaces.
+
 Search (⌘K) stays in the startup code. It takes the keys that follow the
 shortcut, and while its code loaded those keys would go to the composer.
 

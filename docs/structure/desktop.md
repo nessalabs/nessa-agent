@@ -56,7 +56,10 @@ writing the full defaults on first launch is buying.
   `src/conversation/ui/`. Host subscriptions live in `src/panel/adapters/`.
   A decision or an agent's own question in a window chat is
   `src/desktop/workspace/ui/panes/chat-ask.tsx` on the message box, over the pure
-  `src/desktop/workspace/model/chat-ask.ts`; a sent answer is drawn as its folded
+  `src/desktop/workspace/model/chat-ask.ts`. That card is code of its own: startup
+  has only `panes/use-chat-ask.tsx`, which asks for it once something waits. What
+  only a question needs is exported from `src/conversation/ask.ts`, not from the
+  index. A sent answer is drawn as its folded
   card by `src/desktop/workspace/model/sent-answer.ts`
   ([rules](../../design/features/desktop/window-question-card.md)).
   A permission question is `src/conversation/ui/permission-question.tsx`, drawn on
@@ -101,7 +104,8 @@ writing the full defaults on first launch is buying.
   `src/panel/adapters/card-writing.ts` hands the lines of a running turn to the
   card, `src/card/` draws them on the screen, and
   `src/conversation/ui/written-screen.tsx` shows the small picture in a chat,
-  `screen-picture.tsx`, which loads with the first answer that has one.
+  `screen-picture.tsx`, which loads with the first answer that has one
+  (`late-part.tsx`, which offers Try again when it does not).
 - What macOS must allow the panel is one list, `src/panel/model/access.ts`. It
   decides when the list stands in for the chat, `src/panel/ui/use-panel-access.ts`
   asks macOS through `src/panel/adapters/panel-access.ts`, and

@@ -18,7 +18,7 @@ pub fn run() -> Result<(), String> {
     }
     let directory = tempfile::tempdir()
         .map_err(|error| format!("create temporary fixture directory: {error}"))?;
-    host_log::install(None);
+    host_log::install(None, "page load acceptance");
     let log = host_log::open(&directory.path().join("logs"))
         .map_err(|error| format!("open temporary startup log: {error}"))?;
     let server = Server::start()?;

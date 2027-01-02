@@ -287,6 +287,25 @@ export default tseslint.config(
     },
   },
   {
+    files: ["src/**/main.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          ...tauriSeam["no-restricted-imports"][1],
+          paths: [
+            ...tauriSeam["no-restricted-imports"][1].paths,
+            {
+              name: "react-dom/client",
+              message:
+                "Draw a window through recordedWindow (src/diagnostics/recorded-window.ts), so its errors reach the log.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["src/**/*.test.ts", "packages/**/*.test.ts"],
     rules: {
       "@typescript-eslint/no-non-null-assertion": "off",

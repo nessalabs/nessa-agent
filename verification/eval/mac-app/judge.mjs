@@ -117,6 +117,22 @@ export const CHECKS = {
       ? works(note)
       : broken(note)
   },
+  "panel-crash": ({ panelCrash }) => {
+    if (panelCrash === undefined) return unknown("the panel was not made to crash")
+    if (panelCrash.back === undefined)
+      return broken("the panel did not come back within 15 s after a crash")
+    return worstOf([
+      works(`the panel was back ${seconds(panelCrash.back)} after a crash`),
+      panelCrash.said?.some((line) => line.includes("Nessa Panel crashed: signal"))
+        ? works("the log says how it ended")
+        : broken("the log does not say that it crashed"),
+      panelCrash.stayedAway === undefined
+        ? unknown("it was not ended on purpose afterwards")
+        : panelCrash.stayedAway
+          ? works("it stayed away when it was ended on purpose")
+          : broken("it came back although it was ended on purpose"),
+    ])
+  },
   quits: ({ quit }) => {
     if (quit === undefined) return unknown("Nessa was not quit")
     const left = `still running: ${quit.left.join(" and ") || "nothing"}`

@@ -8,7 +8,7 @@ pub fn place(window: &WebviewWindow) {
     let handle = match window.ns_window() {
         Ok(handle) => handle,
         Err(error) => {
-            eprintln!("[nessa] could not place setup window: {error}");
+            crate::host_log::warn(format!("could not place setup window: {error}"));
             return;
         }
     };
@@ -39,7 +39,7 @@ pub fn reveal(window: &WebviewWindow) {
     let handle = match window.ns_window() {
         Ok(handle) => handle,
         Err(error) => {
-            eprintln!("[nessa] could not bring setup to the front: {error}");
+            crate::host_log::warn(format!("could not bring setup to the front: {error}"));
             return;
         }
     };
@@ -68,7 +68,7 @@ pub fn set_above_overlay(window: &WebviewWindow, _above: bool) {
     let handle = match window.ns_window() {
         Ok(handle) => handle,
         Err(error) => {
-            eprintln!("[nessa] could not restack the panel: {error}");
+            crate::host_log::warn(format!("could not restack the panel: {error}"));
             return;
         }
     };

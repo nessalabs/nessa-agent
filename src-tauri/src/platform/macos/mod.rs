@@ -94,7 +94,9 @@ impl Host for Macos {
         let handle = match window.ns_window() {
             Ok(handle) => handle,
             Err(error) => {
-                eprintln!("[nessa] could not float a window beside fullscreen apps: {error}");
+                crate::host_log::warn(format!(
+                    "could not float a window beside fullscreen apps: {error}"
+                ));
                 return;
             }
         };
@@ -128,7 +130,9 @@ impl Host for Macos {
                     let native = unsafe { &*handle.cast::<NSWindow>() };
                     native.orderFrontRegardless();
                 }
-                Err(error) => eprintln!("[nessa] could not show a window quietly: {error}"),
+                Err(error) => {
+                    crate::host_log::warn(format!("could not show a window quietly: {error}"))
+                }
             })
             .map_err(|error| error.to_string())
     }
@@ -137,7 +141,9 @@ impl Host for Macos {
         let handle = match window.ns_window() {
             Ok(handle) => handle,
             Err(error) => {
-                eprintln!("[nessa] could not configure fullscreen Space visibility: {error}");
+                crate::host_log::warn(format!(
+                    "could not configure fullscreen Space visibility: {error}"
+                ));
                 return;
             }
         };

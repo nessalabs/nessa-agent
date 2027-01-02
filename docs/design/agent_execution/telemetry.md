@@ -119,19 +119,20 @@ Facts that matter for the design:
 ### 2.3 The desktop host logs startup; the shell has no logging framework
 
 - Host: startup lines go through `tracing` to `{data}/logs/host.log`
-  (`src-tauri/src/host_log.rs`), beside `gateway.log`. Other
-  `eprintln!("[nessa] ...")` calls remain, and in a packaged app that stderr
-  is still lost. The reconciliation audit
+  (`src-tauri/src/host_log.rs`), beside `gateway.log`. So do every warning of
+  the host and a panic in Nessa or Nessa Panel
+  ([the host's log](../../../design/features/host/host-log.md)). The
+  reconciliation audit
   (`src-tauri/src/gateway/infrastructure/reconciliation_audit.rs`) and the
   credential-save audit are JSON files under the config root.
 - Shell: `console.warn/error` with a `[nessa]` prefix; a dev-only bridge
   forwards warn/error to the terminal (`src-tauri/src/diagnostics.rs`,
   `src/diagnostics/dev-console.ts`). An error
-  nothing in the desktop window handled is the exception: its name, its frames
+  nothing in a window handled is the exception: its name, its frames
   and where it was drawn go to `host.log` in every build
   (`src/diagnostics/window-failures.ts`, through the `record_window_failure`
-  command in `src-tauri/src/diagnostics.rs`, one escaped line, desktop window
-  only). Its words stay out, because they can hold what the page was showing.
+  command in `src-tauri/src/diagnostics.rs`, one escaped line that names the
+  window). Its words stay out, because they can hold what the page was showing.
   A part that stops working also shows a card that copies the whole error. The shell has no timing of its own.
   Host startup durations are the `nessa.timing` lines in `host.log`. The last
   few launch-to-gateway-ready and message-to-first-token samples are also files
@@ -467,8 +468,7 @@ each hop below says which of the two it delivers.
   opened. Launch, window, login-item, retry, and timing lines use `tracing`.
   The startup `eprintln!` calls on that path go through the same subscriber.
   If a subscriber is already installed, `install` leaves it and says so on
-  stderr. The remaining host `eprintln!` calls, the spans below, and the tray
-  item are still this slice.
+  stderr. The spans below and the tray item are still this slice.
 - Spans where the host already has correlation IDs: gateway reconciliation
   and readiness (`macos/control.rs:870-921`), update check, summon-to-shown.
   No port: the subscriber is composition's, exactly as in the gateway.

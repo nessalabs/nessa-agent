@@ -14,7 +14,8 @@
 //! Failed startup and live teardown retain uncertain resource ownership for
 //! cleanup retry; confirmation cannot erase a separately failed audit delivery.
 //! Losing the final recovery handle transfers the resource to a physical cleanup
-//! supervisor, including when an opening caller disappears. `deletion` opens a
+//! supervisor, including when an opening caller disappears. `events` is the one
+//! public reader of every process generation in turn. `deletion` opens a
 //! connection of its own, never resuming the session it asks the agent to
 //! delete. `thought_level` reads the reasoning effort option an agent
 //! advertises, whatever it calls it. `stand_ins` holds the host's grant for
@@ -27,6 +28,7 @@ pub(crate) mod cleanup;
 mod config;
 pub(crate) mod configuration;
 pub(crate) mod deletion;
+mod events;
 pub(crate) mod identity;
 pub(crate) mod thought_level;
 pub use config::{AcpConfig, McpServerList, McpServerSource, ProviderSettings};

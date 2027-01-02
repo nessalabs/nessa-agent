@@ -41,7 +41,7 @@ import { Transcript } from "../transcript/transcript"
 import { useSecretStep, withoutTheTellingLine } from "../../../secrets"
 import { useComposerVoice, VoiceDock } from "../../../voice"
 import { useComposerDictation } from "../../../dictation"
-import { useChatAsk } from "./chat-ask"
+import { useChatAsk } from "./use-chat-ask"
 import { useComposerAccess } from "./composer-access"
 import { useComposerBase } from "./composer-base"
 import { ComposerCompanions } from "./composer-companions"
@@ -346,9 +346,7 @@ const DockComposer = memo(function DockComposer({ sessionId }: { sessionId: stri
         companions={<ComposerCompanions sessionId={sessionId} />}
         onPress={asking.onPress}
         {...(asking.ask ? { ask: asking.ask } : {})}
-        placeholder={
-          asking.ask?.placeholder ?? (nothingSaid ? "Ask something…" : "Reply…")
-        }
+        placeholder={asking.placeholder ?? (nothingSaid ? "Ask something…" : "Reply…")}
       />
     </>
   )

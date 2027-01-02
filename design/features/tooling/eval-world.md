@@ -73,7 +73,7 @@ and the TLA+ models.
 - [x] `control` `nessa-eval-control`, the one reader of the control folder in a Rust process: clock lines, `faults.json`, acknowledgements in `seen/` (EVALWORLD-007, 008).
 - [x] `slow-store` Seeded statement delay in `nessa_data` (EVALWORLD-009).
 - [x] `flags` Runtime fault flags and the first one, `store-fence-off` (EVALWORLD-010).
-- [x] `binary` The `eval` feature on `nessa-server`, built into `target/eval-binary` with its own cache key; build cost measured (EVALWORLD-007).
+- [x] `binary` The `eval` feature on `nessa-server`, built into `target/eval-binary`; build cost measured (EVALWORLD-007).
 - [x] `proxy` The fault proxy in the eval core, people's requests through it when a world needs `fault.proxy` (EVALWORLD-011, 012).
 - [x] `canary` The canary in the runner's process: MCP server and filesystem sentinel, one writer of `effects.jsonl` (EVALWORLD-013).
 - [x] `window-clock` `ClockHandle.bridge` (EVALWORLD-014).

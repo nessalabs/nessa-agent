@@ -39,7 +39,7 @@ pub trait Host: Send + Sync {
 
     fn place_overlay(&self, window: &WebviewWindow) {
         if let Err(error) = window.center() {
-            eprintln!("[nessa] could not centre setup: {error}");
+            crate::host_log::warn(format!("could not centre setup: {error}"));
         }
     }
 
@@ -146,16 +146,16 @@ pub fn current() -> &'static dyn Host {
 pub fn bind_window(window: &WebviewWindow, settings: &Settings) {
     let host = current();
     if let Err(error) = host.set_frosted(window, true) {
-        eprintln!("[nessa] could not frost the panel: {error}");
+        crate::host_log::warn(format!("could not frost the panel: {error}"));
     }
     if let Err(error) = host.fit_viewport(window) {
-        eprintln!("[nessa] could not fit the panel's viewport: {error}");
+        crate::host_log::warn(format!("could not fit the panel's viewport: {error}"));
     }
     if let Err(error) = host.watch_viewport(window) {
-        eprintln!("[nessa] could not watch the panel's viewport: {error}");
+        crate::host_log::warn(format!("could not watch the panel's viewport: {error}"));
     }
     if let Err(error) = host.watch_live_resize(window) {
-        eprintln!("[nessa] could not watch live resize: {error}");
+        crate::host_log::warn(format!("could not watch live resize: {error}"));
     }
     host.after_attach(window, settings);
 }

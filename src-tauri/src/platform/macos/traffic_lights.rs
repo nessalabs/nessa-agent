@@ -237,8 +237,9 @@ fn observe(name: &NSNotificationName, object: &AnyObject, then: impl Fn() + 'sta
 fn report(placed: Result<(), String>) {
     let error = placed.err();
     if error.is_some() && error != REPORTED.take() {
-        eprintln!(
-            "[nessa] could not place the traffic lights: {}",
+        tracing::warn!(
+            target: "nessa",
+            "could not place the traffic lights: {}",
             error.as_deref().unwrap_or_default()
         );
     }

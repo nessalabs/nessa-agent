@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { createPullChecks } from "../application/pull-checks"
 import type { AgentView } from "../model/agent-view"
 import { pullFreshMs, type PullRead } from "../model/pull-checks"
-import { AgentViewCard } from "./agent-view"
-import { PullChecksProvider, type ReadsPullChecks } from "./pull-checks-card"
+import { AgentViewCard, loadFactCards } from "./agent-view"
+import { PullChecksProvider, type ReadsPullChecks } from "./pull-checks-context"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -38,6 +38,8 @@ let host: HTMLDivElement
 let root: Root
 let visibility: DocumentVisibilityState = "visible"
 const read = vi.fn<() => Promise<PullRead>>()
+
+beforeAll(loadFactCards)
 
 beforeEach(() => {
   vi.useFakeTimers()

@@ -180,7 +180,7 @@ that passed lands.
 The one check a merge waits for is `Required checks passed`. It names every
 job that can find a break in what we ship: workflow lint, `gateway-contract`,
 `frontend`, the Linux and macOS tests, SDK coverage, one live gateway and
-window (`live-world`), the evaluation tier (`evals`, in five parts),
+window (`live-world`), the evaluation tier (`evals`, in eight parts),
 `conversation-checks`, the native Linux window, the state models and Kani
 proofs, and `windows-compile`, which only compiles every crate and test on
 Windows. `Every check passed` adds the jobs a merge does not wait for: the
@@ -203,8 +203,8 @@ runs, as separate steps (format, lint, protocol and generated-file checks, type
 checks, unit tests, build), and workflow lint runs as always. `state-models`
 checks what the entry changed since the queue's base. `linux-tests` runs every
 crate's tests, `live-world` starts the product, and `macos-tests` lints every
-crate and runs its smoke and platform checks without the shared Rust suite
-(`platform_tests=false`). `windows-compile` runs, and the
+crate and runs its smoke and platform checks. The shared Rust suite on macOS,
+`macos-rust-tests`, is skipped (`platform_tests=false`). `windows-compile` runs, and the
 nightly Windows tests do not. The long behaviour suites (the evaluation
 tier, scripted and chaos, the native desktop job and SDK coverage) say `false`
 and are skipped there too.

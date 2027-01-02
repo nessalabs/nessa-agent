@@ -418,3 +418,17 @@
   .desktop-composer {
   animation: none;
 }
+.desktop-composer:has(> .desktop-surface-failure) {
+  flex-wrap: wrap;
+}
+.desktop-composer > .desktop-surface-failure {
+  order: -1;
+  flex: 0 0 100%;
+  block-size: auto;
+  max-height: min(var(--nessa-window-height, 100vh) * 0.6, 60cqh);
+  overflow-y: auto;
+}
+.desktop-composer[data-shape="rows"] > .desktop-surface-failure {
+  inline-size: calc(100% + 10px);
+  margin: -6px 0 8px -10px;
+}

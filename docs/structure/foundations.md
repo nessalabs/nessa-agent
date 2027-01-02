@@ -50,11 +50,14 @@ src/                      composition root (`main.tsx`, `store.ts`)
   session/                wire session to nessa-server (@nessa/client)
   panel/                  floating-window chrome (model / application / adapters / UI)
   host/                   injected OS features + the window seam
-  diagnostics/            development page-console forwarding
+  diagnostics/            errors a window did not handle, told to the host's log,
+                          and development page-console forwarding
 src-tauri/src/
-  diagnostics.rs          debug-only page-to-terminal diagnostic bridge
-  host_log.rs             desktop startup log (`{data}/logs/host.log`) and the
-                          launch-to-gateway-ready samples beside it
+  diagnostics.rs          a window's error written to the log, and the debug-only
+                          page-to-terminal diagnostic bridge
+  host_log.rs             the log of Nessa and Nessa Panel (`{data}/logs/host.log`),
+                          their panics included, and the launch-to-gateway-ready
+                          samples beside it
   host_refusal.rs         typed startup refusals shared with the page
   host_refusal/copy.rs    startup copy consumed by refusals and the load document
   links/policy.rs         navigation decisions; links.rs owns the opener/plugin
