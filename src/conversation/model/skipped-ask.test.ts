@@ -45,11 +45,15 @@ it("[PANELASK-010|test|says-what-was-missed] leaves a script, a link and anythin
   for (const missed of [
     script,
     bash("ls\npwd"),
+    bash("ls\rpwd"),
     bash("curl https://example.com"),
+    bash("curl www.example.com/a"),
     bash("x".repeat(81)),
   ])
     expect(askAgainWords([missed, missed], "Claude")).toBe(plainAsk)
   expect(askAgainWords([bash("x".repeat(80))], "Claude")).toContain("x".repeat(80))
+  const read = call("Read", JSON.stringify({ file_path: `/a/${"b".repeat(5000)}` }))
+  expect(askAgainWords([read], "Claude").length).toBeLessThan(400)
   expect(askAgainWords([script, bash("ls\npwd"), script], "Claude")).toBe(
     "I missed this question: Run this command? (2 different ones)\nPlease ask me again.",
   )

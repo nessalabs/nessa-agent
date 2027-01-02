@@ -50,14 +50,13 @@ export function skippedLine(call: MissedCall, agent: string): string {
 const readsInAMessage = (about: string | undefined) =>
   about !== undefined &&
   about.length <= LONGEST_REPEATED &&
-  !about.includes("\n") &&
-  !about.includes("://")
+  !/[\r\n]|:\/\/|www\./i.test(about)
 
 export function askAgainWords(calls: readonly MissedCall[], agent: string): string {
   const missed = new Map<string, Set<string>>()
   for (const call of calls) {
     const { title, about } = asked(call, agent)
-    const said = joined(title, readsInAMessage(about) ? about : undefined).replace(
+    const said = short(joined(title, readsInAMessage(about) ? about : undefined)).replace(
       /[\u2068\u2069]/g,
       "",
     )
