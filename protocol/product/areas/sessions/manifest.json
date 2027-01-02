@@ -58,6 +58,12 @@
       "lane": "requests",
       "result": "SessionReceipt"
     },
+    "reviews.retry": {
+      "params": "ReviewsRetryParams",
+      "grant": "sessions.change",
+      "lane": "requests",
+      "result": "SessionMutationResult"
+    },
     "turns.remove": {
       "params": "TurnsRemoveParams",
       "grant": "sessions.change",

@@ -16,14 +16,8 @@
       "RevisionConflictDetails",
       "SessionViewCursor"
     ],
-    "people": [
-      "IdentityProviderDiscovery"
-    ],
-    "machines": [
-      "BoatRuntimeSelection",
-      "VmLifetimeMode",
-      "VmLifetimeSeconds"
-    ],
+    "people": ["IdentityProviderDiscovery"],
+    "machines": ["BoatRuntimeSelection", "VmLifetimeMode", "VmLifetimeSeconds"],
     "sessions": [
       "ChangesErrorDetails",
       "SessionPermission",

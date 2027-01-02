@@ -97,6 +97,7 @@ pub async fn running_contract(harness: &dyn RunningHarness) {
     a_chat_whose_agent_runs_is_not_started_afresh(harness).await;
     a_chat_without_a_sandbox_gets_no_new_one(harness).await;
     waiting_turns_change_places_and_leave(harness).await;
+    a_turn_that_missed_nothing_is_not_asked_again(harness).await;
     a_closed_chat_can_be_closed_again(harness).await;
     nobody_runs_a_chat_that_is_not_theirs(harness).await;
     a_request_without_an_id_runs_nothing(harness).await;
@@ -225,6 +226,17 @@ async fn waiting_turns_change_places_and_leave(harness: &dyn RunningHarness) {
     );
 }
 
+async fn a_turn_that_missed_nothing_is_not_asked_again(harness: &dyn RunningHarness) {
+    let asking = Asking::new(harness, "missed").await;
+    asking.ask(&["now"]).await;
+    for turn in ["now", "never"] {
+        let asked = harness
+            .turns()
+            .ask_again(asking.by("again"), turn.to_owned());
+        assert_eq!(asked.await, refused(Code::InvalidRequest));
+    }
+}
+
 async fn a_closed_chat_can_be_closed_again(harness: &dyn RunningHarness) {
     let asking = Asking::new(harness, "close").await;
     let turns = harness.turns();
@@ -246,6 +258,7 @@ async fn every_answer(harness: &dyn RunningHarness, by: impl Fn() -> Opened) -> 
             .unwrap_err(),
         runs.start_fresh(by()).await.unwrap_err(),
         turns.reorder(by(), Vec::new()).await.unwrap_err(),
+        turns.ask_again(by(), "turn".to_owned()).await.unwrap_err(),
         turns.remove(by(), "turn".to_owned()).await.unwrap_err(),
         turns.close(by()).await.unwrap_err(),
     ]
@@ -261,7 +274,7 @@ async fn nobody_runs_a_chat_that_is_not_theirs(harness: &dyn RunningHarness) {
             chat: chat.clone(),
             acting: harness.person(principal, "take"),
         };
-        assert_eq!(every_answer(harness, by).await, vec![unseen.clone(); 7]);
+        assert_eq!(every_answer(harness, by).await, vec![unseen.clone(); 8]);
         assert_eq!(
             harness.runs().reset_sandbox(by(), None).await,
             Err(unseen.clone())
@@ -274,7 +287,7 @@ async fn a_request_without_an_id_runs_nothing(harness: &dyn RunningHarness) {
     let invalid = refused::<()>(Code::InvalidRequest).unwrap_err();
 
     let answers = every_answer(harness, || asking.by(" ")).await;
-    assert_eq!(answers, vec![invalid; 7]);
+    assert_eq!(answers, vec![invalid; 8]);
 }
 
 async fn a_deleted_chat_says_it_is_deleted(harness: &dyn RunningHarness) {
@@ -284,7 +297,7 @@ async fn a_deleted_chat_says_it_is_deleted(harness: &dyn RunningHarness) {
     harness.delete(&owner, &asking.chat).await;
 
     let answers = every_answer(harness, || asking.by("late")).await;
-    assert_eq!(answers, vec![deleted.clone(); 7]);
+    assert_eq!(answers, vec![deleted.clone(); 8]);
     assert_eq!(
         harness.runs().reset_sandbox(asking.by("late"), None).await,
         Err(deleted)

@@ -344,6 +344,10 @@ impl WaitingTurns for NoConversations {
         Err(NOT_RUN)
     }
 
+    async fn ask_again(&self, _: Opened, _: String) -> Result<(), NotRun> {
+        Err(NOT_RUN)
+    }
+
     async fn remove(&self, _: Opened, _: String) -> Result<bool, NotRun> {
         Err(NOT_RUN)
     }

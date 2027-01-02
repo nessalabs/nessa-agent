@@ -270,6 +270,7 @@ impl TimeLimit {
             "sessions.create"
             | "sessions.send"
             | "sessions.steer"
+            | "reviews.retry"
             | "turns.remove"
             | "turns.stop"
             | "sessions.addNote"

@@ -44,8 +44,10 @@ owns the chart and the model.
   Required scenarios: access-in-the-same-place, access-refused, own-words-for-access, warned-before-allow
 - **PANELASK-008**: From the real panel against a real gateway, a person allows one question and types while the next one waits. The question stays, a press answers it, and the agent then gets the words. A question answered in another window leaves without an error.
   Required scenarios: panel-asks-one-at-a-time-and-takes-words, panel-asks-one-at-a-time-and-takes-words-webkit
-- **PANELASK-010**: A question nobody answered in time leaves one quiet line in the chat that says what it was; for a command, the command itself. While that is the newest turn and the person has said nothing since, nothing else waits for the person, the agent's own question to its owner included, and the gateway answers, the last such line of the turn offers Ask again, which tells the agent, as the person, every question missed since the person last spoke and to ask again. The gateway names the question; the panel never reads it out of a sentence.
-  Required scenarios: the-gateway-names-what-was-skipped, says-what-was-missed, asks-again-as-the-person, when-ask-again-is-offered, asks-again-against-a-gateway
+- **PANELASK-010**: A question nobody answered in time leaves one quiet line in the chat that says what it was; for a command, the command itself. While that is the newest turn and the person has said nothing since, nothing else waits for the person, the agent's own question to its owner included, and the gateway answers, the last such line of the turn offers Ask again. Pressing it shows no message: the line says it is asking again until the agent's next answer begins, and says so when it didn't work. The gateway names the question; the panel never reads it out of a sentence.
+  Required scenarios: the-gateway-names-what-was-skipped, says-what-was-missed, asks-again-without-a-message, when-ask-again-is-offered, asks-again-against-a-gateway, asks-again-against-a-gateway-webkit
+- **PANELASK-020**: To ask again, the panel names the turn (`reviews.retry`). The gateway reads which questions of that turn ran out since the person last spoke, tells the agent in words of its own, short whatever the questions held, and starts an answer with the owner's standing. The chat shows that input as no message. However often and from wherever it is pressed, a turn is asked again once. A turn that missed nothing, and a chat that isn't the person's, are refused and nothing is sent.
+  Required scenarios: the-agent-is-asked-and-the-chat-shows-no-message, pressing-twice-asks-once, only-a-missed-question-of-ones-own-chat-is-asked-again, only-what-was-missed-since-the-person-spoke-is-asked-again, the-agent-is-told-which-questions-in-bounded-words, one-turn-has-one-id
 - **PANELASK-011**: The agent's own question asks in the same place, one card at a time, with the others tucked behind it and a way to move between them. It waits behind a permission question and a request for more access. A press, Enter or words count only once the card in front was drawn for half a second and while the gateway can be reached. A newer question waits its turn, and each keeps what was picked on it, in its own chat.
   Required scenarios: question-keeps-its-place, question-press-too-soon, double-press, question-offline, one-card-at-a-time, another-chat, question-loading
 - **PANELASK-012**: One question with one pick is answered by the press. Anything else is sent once, whole, by Send or Enter. Enter goes on with what is picked: to the next open card, and to Send when every card is done. On an option that is not picked, Enter picks it first. Skipping a required question declines them all, and its button says so.
@@ -74,6 +76,7 @@ owns the chart and the model.
 - [x] `words` Send a typed message while the question keeps waiting (`#3497`).
 - [x] `access` Ask for more access in the same place.
 - [x] `missed` The line for a question nobody answered, and Ask again.
+- [x] `ask-again` Asked again by the gateway, with no message in the chat (`#3513`).
 - [x] `question-card` The agent's own question on the message box (`#3388`).
 - [x] `question-record` What was answered stays in the chat (`#3388`).
 - [x] `folded` The folded card, the letters, and what a message answered (`#3499`).
@@ -129,10 +132,11 @@ folder or a site.
 - `src/conversation/adapters/store/question-targets.test.ts`
 - `verification/eval/desktop/stories/panel-agent-question.ts` and `verification/eval/desktop/stories/panel-agent-question-webkit.ts`
 - `src/conversation/model/panel-asks.test.ts`: every order of three questions on the real reducer.
+- `crates/nessa-conversation/tests/conversation/ask_again.rs`, `crates/nessa-session-view/src/ask_again.rs` and `crates/nessa-projection/tests/projection.rs`
 - `src/conversation/model/permission-words.test.ts` and `src/conversation/model/skipped-ask.test.ts`
 - `src/conversation/ui/permission-question.test.tsx` and `src/conversation/ui/skipped-question.test.tsx`
 - `src/conversation/adapters/store/words-and-questions.test.ts`
 - `src/conversation/adapters/gateway/effects.test.ts`
 - `src/panel/ui/access-ask.test.tsx`
-- `verification/eval/desktop/stories/panel-ask-again.ts`, `verification/eval/desktop/stories/panel-permission-question.ts` and `verification/eval/desktop/stories/panel-permission-question-webkit.ts`
+- `verification/eval/desktop/stories/panel-ask-again.ts`, `verification/eval/desktop/stories/panel-ask-again-webkit.ts`, `verification/eval/desktop/stories/panel-permission-question.ts` and `verification/eval/desktop/stories/panel-permission-question-webkit.ts`
 - The TLC run of the state page's model and its probes.

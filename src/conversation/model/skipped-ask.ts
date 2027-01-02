@@ -44,17 +44,6 @@ export function skippedLine(call: MissedCall, agent: string): string {
   return `Not answered: ${command === undefined ? question : short(oneLine(command))}`
 }
 
-export function askAgainWords(calls: readonly MissedCall[], agent: string): string {
-  const questions = [
-    ...new Set(
-      calls.map((call) => asked(call, agent).question.replace(/[\u2068\u2069]/g, "")),
-    ),
-  ]
-  return questions.length === 1
-    ? `I missed this question: ${questions[0]}\nPlease ask me again.`
-    : `I missed these questions:\n${questions.map((question) => `- ${question}`).join("\n")}\nPlease ask me again.`
-}
-
 export function offersAskAgain(chat: {
   readonly newest: boolean
   readonly waiting: number

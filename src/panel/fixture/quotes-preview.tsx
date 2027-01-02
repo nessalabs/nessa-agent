@@ -19,6 +19,9 @@ Is that safe across restarts?
 
 Please check.`
 
+const LINK = `Look at https://customerservice.example.com/app/results/${"kw/opening-hours/".repeat(4)} today`
+const SAID: Readonly<Record<string, string>> = { sent: WRITTEN, link: LINK }
+
 const nothing = () => {}
 const dictation = sampleDictation()
 
@@ -28,7 +31,7 @@ export function QuotesPreview({ name }: { name: string }) {
     <div data-quotes={name} className="relative flex min-h-0 flex-1 flex-col">
       <DictationProvider dictation={dictation}>
         <ChatPreview
-          asked={name === "sent" ? WRITTEN : "Where is the cache?"}
+          asked={(Object.hasOwn(SAID, name) && SAID[name]) || "Where is the cache?"}
           answered={`${PASSAGE} and resets on restart.`}
           running={false}
           shows={{}}

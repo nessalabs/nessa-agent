@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_contract_sessions::methods::{
-    SessionsClose, SessionsReorderTurns, SessionsResetSandbox, SessionsSetAgent,
+    ReviewsRetry, SessionsClose, SessionsReorderTurns, SessionsResetSandbox, SessionsSetAgent,
     SessionsSetApprovalMode, SessionsSetModel, SessionsStartFresh, TurnsRemove,
 };
 use nessa_conversation::application::ConversationModelSelection;
@@ -57,6 +57,8 @@ pub trait WaitingTurns: Send + Sync {
         turns: Vec<String>,
     ) -> Result<ConversationReorderOutcome, NotRun>;
 
+    async fn ask_again(&self, chat: Opened, turn: String) -> Result<(), NotRun>;
+
     async fn remove(&self, chat: Opened, turn: String) -> Result<bool, NotRun>;
 
     async fn close(&self, chat: Opened) -> Result<(), NotRun>;
@@ -78,6 +80,7 @@ impl RunningArea {
             .on::<SessionsStartFresh, _>(&area)
             .on::<SessionsResetSandbox, _>(&area)
             .on::<SessionsReorderTurns, _>(&area)
+            .on::<ReviewsRetry, _>(&area)
             .on::<TurnsRemove, _>(&area)
             .on::<SessionsClose, _>(&area)
     }

@@ -91,6 +91,13 @@
       "destructive": false
     },
     {
+      "name": "reviews.retry",
+      "params": "ReviewsRetryParams",
+      "grant": "sessions.change",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "turns.remove",
       "params": "TurnsRemoveParams",
       "grant": "sessions.change",

@@ -36,6 +36,12 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
     requestId: true,
     answeredWithin: { ms: 363000 },
   },
+  "reviews.retry": {
+    changes: true,
+    repeat: "remembered",
+    requestId: true,
+    answeredWithin: { ms: 363000 },
+  },
   "turns.remove": {
     changes: true,
     repeat: "once",

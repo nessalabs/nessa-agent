@@ -4,7 +4,7 @@ use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
 use nessa_agent_ports::agent_execution::permissions::PermissionSelectionState;
 use nessa_auth_ports::domain::PrincipalId;
 use nessa_contract_sessions::methods::{
-    SessionsClose, SessionsReorderTurns, SessionsResetSandbox, SessionsSetAgent,
+    ReviewsRetry, SessionsClose, SessionsReorderTurns, SessionsResetSandbox, SessionsSetAgent,
     SessionsSetApprovalMode, SessionsSetModel, SessionsStartFresh, TurnsRemove,
 };
 use nessa_conversation::application::{error_code, ConversationCaller, ConversationError};
@@ -21,13 +21,14 @@ use serde_json::{json, Value};
 
 const CHAT: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
 
-const METHODS: [&str; 8] = [
+const METHODS: [&str; 9] = [
     "sessions.setModel",
     "sessions.setAgent",
     "sessions.setApprovalMode",
     "sessions.startFresh",
     "sessions.resetSandbox",
     "sessions.reorderTurns",
+    "reviews.retry",
     "turns.remove",
     "sessions.close",
 ];
@@ -88,6 +89,7 @@ async fn call(area: &RunningArea, method: &str, chat: &str) -> Result<Value, Tol
         "sessions.reorderTurns" => {
             on::<SessionsReorderTurns>(area, with(json!({ "turnIds": ["b", "a"] }))).await
         }
+        "reviews.retry" => on::<ReviewsRetry>(area, with(json!({ "turnId": "late" }))).await,
         "turns.remove" => on::<TurnsRemove>(area, with(json!({ "turnId": "a" }))).await,
         _ => on::<SessionsClose>(area, with(json!({}))).await,
     }
@@ -119,6 +121,7 @@ fn setup(door: StandInDoor) -> Setup {
     };
     let mut chat = RunningChat::of(&owner, AgentId::CLAUDE, model);
     chat.waiting = vec!["a".to_owned(), "b".to_owned()];
+    chat.missed = vec!["late".to_owned()];
     chat.context_lost = true;
     chat.sandbox = Some((7, sandbox));
     kept.put(self::chat(), chat);
@@ -152,6 +155,7 @@ async fn spec_sessarea_032_each_change_is_made_and_told() {
             "sandbox": { "state": "ready", "generation": 2, "sinceMs": 5, "wakeBudgetMs": 9 },
         }),
         json!({ "requestId": "request", "outcome": "applied" }),
+        applied.clone(),
         applied.clone(),
         applied,
     ]) {

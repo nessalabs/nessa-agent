@@ -182,6 +182,7 @@ export const methodErrorEnums = {
     "sessions.addWork",
     "sessions.undoWork",
     "sessions.reorderTurns",
+    "reviews.retry",
     "turns.remove",
     "sessions.close",
     "sessions.resetSandbox",

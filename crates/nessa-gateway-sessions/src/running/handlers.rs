@@ -1,18 +1,18 @@
 use async_trait::async_trait;
 use nessa_contract_sessions::methods::{
-    SessionsClose, SessionsReorderTurns, SessionsResetSandbox, SessionsSetAgent,
+    ReviewsRetry, SessionsClose, SessionsReorderTurns, SessionsResetSandbox, SessionsSetAgent,
     SessionsSetApprovalMode, SessionsSetModel, SessionsStartFresh, TurnsRemove,
 };
 use nessa_contract_sessions::methods::{
-    SessionsCloseError, SessionsReorderTurnsError, SessionsResetSandboxError,
+    ReviewsRetryError, SessionsCloseError, SessionsReorderTurnsError, SessionsResetSandboxError,
     SessionsStartFreshError, TurnsRemoveError,
 };
 use nessa_contract_sessions::shapes::{
-    ModelChangeEffect, SessionReorderOutcome as WireOutcome, SessionSandbox, SessionsCloseParams,
-    SessionsReorderTurnsParams, SessionsReorderTurnsResult, SessionsResetSandboxParams,
-    SessionsResetSandboxResult, SessionsSetAgentParams, SessionsSetAgentResult,
-    SessionsSetApprovalModeParams, SessionsSetApprovalModeResult, SessionsSetModelParams,
-    SessionsSetModelResult, SessionsStartFreshParams, TurnsRemoveParams,
+    ModelChangeEffect, ReviewsRetryParams, SessionReorderOutcome as WireOutcome, SessionSandbox,
+    SessionsCloseParams, SessionsReorderTurnsParams, SessionsReorderTurnsResult,
+    SessionsResetSandboxParams, SessionsResetSandboxResult, SessionsSetAgentParams,
+    SessionsSetAgentResult, SessionsSetApprovalModeParams, SessionsSetApprovalModeResult,
+    SessionsSetModelParams, SessionsSetModelResult, SessionsStartFreshParams, TurnsRemoveParams,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::{ApprovalMode as WireMode, SessionMutationResult};
@@ -224,6 +224,21 @@ impl Handle<SessionsReorderTurns> for RunningArea {
             request_id: request,
             outcome: wire_outcome(moved.map_err(refused)?),
         })
+    }
+}
+
+#[async_trait]
+impl Handle<ReviewsRetry> for RunningArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: ReviewsRetryParams,
+    ) -> Changed<ReviewsRetryError> {
+        let (chat, request) = (&params.session_id, params.request_id);
+        let chat = self.opened::<ReviewsRetry>(caller, chat, &request).await?;
+        let asked = self.turns.ask_again(chat, params.turn_id).await;
+        asked.map_err(refused)?;
+        changed(request, true)
     }
 }
 

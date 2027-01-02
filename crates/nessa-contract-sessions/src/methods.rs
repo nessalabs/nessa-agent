@@ -17,6 +17,7 @@ pub mod names {
     pub const SESSIONS_LIST_ALL: &str = "sessions.listAll";
     pub const SESSIONS_SEND: &str = "sessions.send";
     pub const SESSIONS_STEER: &str = "sessions.steer";
+    pub const REVIEWS_RETRY: &str = "reviews.retry";
     pub const TURNS_REMOVE: &str = "turns.remove";
     pub const TURNS_STOP: &str = "turns.stop";
     pub const SESSIONS_GET_RECEIPT: &str = "sessions.getReceipt";
@@ -125,6 +126,7 @@ pub mod names {
         SESSIONS_LIST_ALL,
         SESSIONS_SEND,
         SESSIONS_STEER,
+        REVIEWS_RETRY,
         TURNS_REMOVE,
         TURNS_STOP,
         SESSIONS_GET_RECEIPT,
@@ -924,6 +926,181 @@ impl ErrorCode for SessionsSteerError {
     }
 }
 impl ReadBack for SessionsSteerError {
+    fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
+        match code {
+            "session_not_found" => Some(Self::SessionNotFound),
+            "session_deleted" => Some(Self::SessionDeleted),
+            "capabilities_refused" => Some(Self::CapabilitiesRefused),
+            "session_unreadable" => Some(Self::SessionUnreadable),
+            "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
+            "deferred_source_changed" => Some(Self::DeferredSourceChanged),
+            "session_limit_reached" => Some(Self::SessionLimitReached),
+            "session_closed" => Some(Self::SessionClosed),
+            "session_setup_changed" => Some(Self::SessionSetupChanged),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            "context_not_restored" => Some(Self::ContextNotRestored),
+            "agent_not_configured" => Some(Self::AgentNotConfigured),
+            "agent_unsupported" => Some(Self::AgentUnsupported),
+            "agent_unavailable" => Some(Self::AgentUnavailable),
+            "agent_sign_in_required" => Some(Self::AgentSignInRequired),
+            "agent_startup_deadline" => Some(Self::AgentStartupDeadline),
+            "agent_exited" => Some(Self::AgentExited(
+                details.and_then(|details| serde_json::from_value(details).ok()),
+            )),
+            "agent_operation_failed" => Some(Self::AgentOperationFailed),
+            "sandbox_unavailable" => Some(Self::SandboxUnavailable),
+            "environment_not_configured" => Some(Self::EnvironmentNotConfigured),
+            "environment_unavailable" => Some(Self::EnvironmentUnavailable),
+            "model_unavailable" => Some(Self::ModelUnavailable),
+            "model_not_offered_by_provider" => Some(Self::ModelNotOfferedByProvider),
+            "approval_mode_unavailable" => Some(Self::ApprovalModeUnavailable),
+            "approval_mode_uncertain" => Some(Self::ApprovalModeUncertain),
+            "model_change_uncertain" => Some(Self::ModelChangeUncertain),
+            "submission_unresolved" => Some(Self::SubmissionUnresolved),
+            "steering_unconfirmed" => Some(Self::SteeringUnconfirmed),
+            "revoked" => Some(Self::Revoked),
+            "revoked_after_save" => Some(Self::RevokedAfterSave),
+            "unavailable_after_save" => Some(Self::UnavailableAfterSave),
+            "share_comment_only" => Some(Self::ShareCommentOnly),
+            "stale_permission" => Some(Self::StalePermission),
+            "ask_not_settled" => Some(Self::AskNotSettled),
+            "selection_changed" => Some(Self::SelectionChanged),
+            "turn_running" => Some(Self::TurnRunning),
+            "approval_mode_not_applied" => Some(Self::ApprovalModeNotApplied),
+            "model_change_not_applied" => Some(Self::ModelChangeNotApplied),
+            "profile_required" => Some(Self::ProfileRequired),
+            "profile_not_usable" => Some(Self::ProfileNotUsable),
+            "owner_required" => Some(Self::OwnerRequired),
+            "model_account_missing" => Some(Self::ModelAccountMissing),
+            "drive_policy_unenforceable" => Some(Self::DrivePolicyUnenforceable),
+            "plugin_limit_reached" => Some(Self::PluginLimitReached),
+            "image_input_unsupported" => Some(Self::ImageInputUnsupported),
+            "attachment_not_found" => Some(Self::AttachmentNotFound),
+            "attachment_unavailable" => Some(Self::AttachmentUnavailable),
+            "comment_target_gone" => Some(Self::CommentTargetGone),
+            "note_limit_reached" => Some(Self::NoteLimitReached),
+            "output_limit_reached" => Some(Self::OutputLimitReached),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReviewsRetryError {
+    SessionNotFound,
+    SessionDeleted,
+    CapabilitiesRefused,
+    SessionUnreadable,
+    DeferredSourceUnavailable,
+    DeferredSourceChanged,
+    SessionLimitReached,
+    SessionClosed,
+    SessionSetupChanged,
+    AuditUnavailable,
+    ContextNotRestored,
+    AgentNotConfigured,
+    AgentUnsupported,
+    AgentUnavailable,
+    AgentSignInRequired,
+    AgentStartupDeadline,
+    AgentExited(Option<nessa_product_values::shapes::SessionAgentExit>),
+    AgentOperationFailed,
+    SandboxUnavailable,
+    EnvironmentNotConfigured,
+    EnvironmentUnavailable,
+    ModelUnavailable,
+    ModelNotOfferedByProvider,
+    ApprovalModeUnavailable,
+    ApprovalModeUncertain,
+    ModelChangeUncertain,
+    SubmissionUnresolved,
+    SteeringUnconfirmed,
+    Revoked,
+    RevokedAfterSave,
+    UnavailableAfterSave,
+    ShareCommentOnly,
+    StalePermission,
+    AskNotSettled,
+    SelectionChanged,
+    TurnRunning,
+    ApprovalModeNotApplied,
+    ModelChangeNotApplied,
+    ProfileRequired,
+    ProfileNotUsable,
+    OwnerRequired,
+    ModelAccountMissing,
+    DrivePolicyUnenforceable,
+    PluginLimitReached,
+    ImageInputUnsupported,
+    AttachmentNotFound,
+    AttachmentUnavailable,
+    CommentTargetGone,
+    NoteLimitReached,
+    OutputLimitReached,
+}
+impl ErrorCode for ReviewsRetryError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SessionNotFound => "session_not_found",
+            Self::SessionDeleted => "session_deleted",
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::SessionUnreadable => "session_unreadable",
+            Self::DeferredSourceUnavailable => "deferred_source_unavailable",
+            Self::DeferredSourceChanged => "deferred_source_changed",
+            Self::SessionLimitReached => "session_limit_reached",
+            Self::SessionClosed => "session_closed",
+            Self::SessionSetupChanged => "session_setup_changed",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ContextNotRestored => "context_not_restored",
+            Self::AgentNotConfigured => "agent_not_configured",
+            Self::AgentUnsupported => "agent_unsupported",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentStartupDeadline => "agent_startup_deadline",
+            Self::AgentExited(_) => "agent_exited",
+            Self::AgentOperationFailed => "agent_operation_failed",
+            Self::SandboxUnavailable => "sandbox_unavailable",
+            Self::EnvironmentNotConfigured => "environment_not_configured",
+            Self::EnvironmentUnavailable => "environment_unavailable",
+            Self::ModelUnavailable => "model_unavailable",
+            Self::ModelNotOfferedByProvider => "model_not_offered_by_provider",
+            Self::ApprovalModeUnavailable => "approval_mode_unavailable",
+            Self::ApprovalModeUncertain => "approval_mode_uncertain",
+            Self::ModelChangeUncertain => "model_change_uncertain",
+            Self::SubmissionUnresolved => "submission_unresolved",
+            Self::SteeringUnconfirmed => "steering_unconfirmed",
+            Self::Revoked => "revoked",
+            Self::RevokedAfterSave => "revoked_after_save",
+            Self::UnavailableAfterSave => "unavailable_after_save",
+            Self::ShareCommentOnly => "share_comment_only",
+            Self::StalePermission => "stale_permission",
+            Self::AskNotSettled => "ask_not_settled",
+            Self::SelectionChanged => "selection_changed",
+            Self::TurnRunning => "turn_running",
+            Self::ApprovalModeNotApplied => "approval_mode_not_applied",
+            Self::ModelChangeNotApplied => "model_change_not_applied",
+            Self::ProfileRequired => "profile_required",
+            Self::ProfileNotUsable => "profile_not_usable",
+            Self::OwnerRequired => "owner_required",
+            Self::ModelAccountMissing => "model_account_missing",
+            Self::DrivePolicyUnenforceable => "drive_policy_unenforceable",
+            Self::PluginLimitReached => "plugin_limit_reached",
+            Self::ImageInputUnsupported => "image_input_unsupported",
+            Self::AttachmentNotFound => "attachment_not_found",
+            Self::AttachmentUnavailable => "attachment_unavailable",
+            Self::CommentTargetGone => "comment_target_gone",
+            Self::NoteLimitReached => "note_limit_reached",
+            Self::OutputLimitReached => "output_limit_reached",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AgentExited(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+impl ReadBack for ReviewsRetryError {
     fn from_wire(code: &str, details: Option<Value>) -> Option<Self> {
         match code {
             "session_not_found" => Some(Self::SessionNotFound),
@@ -4596,6 +4773,17 @@ impl Method for SessionsSteer {
     type Params = shapes::SessionSendParams;
     type Answer = shapes::SessionReceipt;
     type Error = SessionsSteerError;
+}
+pub struct ReviewsRetry;
+impl Method for ReviewsRetry {
+    const NAME: &'static str = names::REVIEWS_RETRY;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
+    type Params = shapes::ReviewsRetryParams;
+    type Answer = nessa_product_values::shapes::SessionMutationResult;
+    type Error = ReviewsRetryError;
 }
 pub struct TurnsRemove;
 impl Method for TurnsRemove {

@@ -22,6 +22,7 @@ pub struct RunningChat {
     pub model: ConversationModelId,
     pub mode: ConversationApprovalMode,
     pub waiting: Vec<String>,
+    pub missed: Vec<String>,
     pub context_lost: bool,
     pub sandbox: Option<(u64, ConversationSandboxView)>,
     pub closed: bool,
@@ -40,6 +41,7 @@ impl RunningChat {
             model,
             mode: ConversationApprovalMode::Ask,
             waiting: Vec::new(),
+            missed: Vec::new(),
             context_lost: false,
             sandbox: None,
             closed: false,
@@ -258,6 +260,16 @@ impl WaitingTurns for KeptRunning {
             }
             chat.waiting = turns;
             Ok(ConversationReorderOutcome::Applied)
+        })
+    }
+
+    async fn ask_again(&self, chat: Opened, turn: String) -> Result<(), NotRun> {
+        self.on(chat, |chat, _| {
+            if chat.missed.contains(&turn) {
+                Ok(())
+            } else {
+                Err(nothing(Code::InvalidRequest))
+            }
         })
     }
 
