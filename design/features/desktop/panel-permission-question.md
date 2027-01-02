@@ -132,7 +132,7 @@ folder or a site.
 - `src/conversation/adapters/store/question-targets.test.ts`
 - `verification/eval/desktop/stories/panel-agent-question.ts` and `verification/eval/desktop/stories/panel-agent-question-webkit.ts`
 - `src/conversation/model/panel-asks.test.ts`: every order of three questions on the real reducer.
-- `crates/nessa-conversation/tests/conversation/ask_again.rs`, `crates/nessa-session-view/src/ask_again.rs` and `crates/nessa-projection/tests/projection.rs`
+- `crates/nessa-conversation-stores/tests/conversation/ask_again.rs`, `crates/nessa-session-view/src/ask_again.rs` and `crates/nessa-projection/tests/projection.rs`
 - `src/conversation/model/permission-words.test.ts` and `src/conversation/model/skipped-ask.test.ts`
 - `src/conversation/ui/permission-question.test.tsx` and `src/conversation/ui/skipped-question.test.tsx`
 - `src/conversation/adapters/store/words-and-questions.test.ts`

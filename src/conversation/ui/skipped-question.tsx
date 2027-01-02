@@ -7,6 +7,8 @@ import { askAgain } from "../adapters/store/ask-again"
 import { useConversationDispatch } from "../adapters/store/hooks"
 import { offersAskAgain, skippedLine, type SkippedAsk } from "../model/skipped-ask"
 
+const ASK_LABEL = { no: "Ask again", sent: "Asking again…", failed: "Try again" } as const
+
 export function SkippedQuestion({
   skipped,
   turnId,
@@ -25,7 +27,7 @@ export function SkippedQuestion({
   agentName: string
 }) {
   const dispatch = useConversationDispatch()
-  const [asking, setAsking] = useState<"no" | "sent" | "failed">("no")
+  const [asking, setAsking] = useState<keyof typeof ASK_LABEL>("no")
   const line = skippedLine(
     {
       skipped,
@@ -62,21 +64,18 @@ export function SkippedQuestion({
           <span aria-hidden="true" className="nessa-text-2 text-muted-foreground">
             ·
           </span>
-          {asking === "sent" ? (
-            <span className="nessa-text-2 shrink-0 text-muted-foreground">
-              Asking again…
-            </span>
-          ) : (
-            <Button
-              variant="plain"
-              size="22"
-              shape="pill"
-              className="shrink-0 text-foreground"
-              onClick={() => ask(turnId)}
-            >
-              {asking === "failed" ? "Didn’t work, try again" : "Ask again"}
-            </Button>
-          )}
+          <Button
+            variant="plain"
+            size="22"
+            shape="pill"
+            aria-disabled={asking === "sent"}
+            className="shrink-0 text-foreground"
+            onClick={() => {
+              if (asking !== "sent") ask(turnId)
+            }}
+          >
+            {ASK_LABEL[asking]}
+          </Button>
         </>
       ) : null}
     </span>

@@ -67,14 +67,15 @@ it("[PANELASK-010|test|asks-again-without-a-message] says the question from the 
   const said = vi.spyOn(console, "error").mockImplementation(() => {})
   await press()
   expect(container.textContent).toBe("Not answered: git push·Asking again…")
-  expect(button()).toBeNull()
+  await press()
+  expect(askAgain).toHaveBeenCalledTimes(1)
   await React.act(async () => answers[0]?.reject(new Error("away")))
   expect(said).toHaveBeenCalledWith(
     "[nessa] a missed question was not asked again",
     new Error("away"),
   )
   said.mockRestore()
-  expect(button()?.textContent).toBe("Didn’t work, try again")
+  expect(button()?.textContent).toBe("Try again")
   await press()
   await React.act(async () => answers[1]?.resolve())
   expect(container.textContent).toBe("Not answered: git push·Asking again…")
