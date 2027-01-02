@@ -333,7 +333,8 @@ export function artifactsGateway(
       try {
         const api = await client(key.gatewayId)
         const conversationId = parseQualifiedId(key.sessionId).rawId
-        const bytes = new Blob([commit.text], { type: commit.mimeType })
+        const body = commit.text.length === 0 ? "\n" : commit.text
+        const bytes = new Blob([body], { type: commit.mimeType })
         const stored = await stageFile(
           () => api,
           conversationId,

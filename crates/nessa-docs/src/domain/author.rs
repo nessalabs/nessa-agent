@@ -4,7 +4,17 @@ use super::PersonId;
 pub enum AuthorKind {
     Person,
     Agent { lease: String, turn: Option<String> },
-    Outside,
+    Outside { name: Option<String>, agent: bool },
+}
+
+impl AuthorKind {
+    #[must_use]
+    pub const fn outside() -> Self {
+        Self::Outside {
+            name: None,
+            agent: false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

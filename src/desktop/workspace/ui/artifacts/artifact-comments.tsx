@@ -504,9 +504,12 @@ export function SelectionActions({
     top: number
     below: boolean
   }>()
+  const shown = useRef(false)
+  shown.current = place !== undefined
   useEffect(() => {
     const root = surface.current
     if (!root) return
+    let frame: number | undefined
     const locate = () => {
       const selection = root.ownerDocument.getSelection()
       if (
@@ -519,15 +522,46 @@ export function SelectionActions({
       }
       const quote = selection.toString().trim()
       if (!quote) return setPlace(undefined)
-      setPlace({
+      const rangeRect = selection.getRangeAt(0).getBoundingClientRect()
+      const rootRect = root.getBoundingClientRect()
+      if (
+        rootRect.height > 0 &&
+        (rangeRect.bottom <= rootRect.top || rangeRect.top >= rootRect.bottom)
+      ) {
+        setPlace(undefined)
+        return
+      }
+      const next = {
         quote,
-        ...selectionPlace(
-          selection.getRangeAt(0).getBoundingClientRect(),
-          root.getBoundingClientRect(),
-          root.scrollTop,
-          SELECTION_ACTIONS_PILL,
-        ),
+        ...selectionPlace(rangeRect, rootRect, root.scrollTop, SELECTION_ACTIONS_PILL),
+      }
+      setPlace((before) =>
+        before &&
+        before.quote === next.quote &&
+        before.left === next.left &&
+        before.top === next.top &&
+        before.below === next.below
+          ? before
+          : next,
+      )
+    }
+    const scheduleLocate = () => {
+      if (!shown.current || frame !== undefined) return
+      frame = requestAnimationFrame(() => {
+        frame = undefined
+        if (shown.current) locate()
       })
+    }
+    const onMutation = (records: MutationRecord[]) => {
+      if (!shown.current) return
+      const ignored = records.every((record) => {
+        const node = record.target
+        const element = node instanceof Element ? node : node.parentElement
+        return Boolean(
+          element?.closest(".nessa-live-carets, .artifact-selection-actions"),
+        )
+      })
+      if (!ignored) scheduleLocate()
     }
     const clear = (event: Event) => {
       if ((event.target as Element | null)?.closest?.(".artifact-selection-actions"))
@@ -535,13 +569,32 @@ export function SelectionActions({
       setPlace(undefined)
     }
     const doc = root.ownerDocument
+    const view = doc.defaultView
+    const mutationObserver = new MutationObserver(onMutation)
+    mutationObserver.observe(root, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    })
+    const resizeObserver =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(scheduleLocate)
+    resizeObserver?.observe(root)
     doc.addEventListener("pointerup", locate)
     root.addEventListener("keyup", locate)
     root.addEventListener("pointerdown", clear)
+    root.addEventListener("scroll", scheduleLocate, { passive: true })
+    view?.addEventListener("resize", scheduleLocate)
     return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      mutationObserver.disconnect()
+      resizeObserver?.disconnect()
       doc.removeEventListener("pointerup", locate)
       root.removeEventListener("keyup", locate)
       root.removeEventListener("pointerdown", clear)
+      root.removeEventListener("scroll", scheduleLocate)
+      view?.removeEventListener("resize", scheduleLocate)
     }
   }, [surface])
   if (!place) return null

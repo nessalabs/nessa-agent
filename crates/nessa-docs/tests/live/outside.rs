@@ -46,7 +46,10 @@ async fn spec_shareddoc_006_outside_person_is_the_author() {
         panic!("ben was not shown the change");
     };
     let author = Author {
-        kind: AuthorKind::Outside,
+        kind: AuthorKind::Outside {
+            name: None,
+            agent: false,
+        },
         person: PersonId::new("mia"),
         surface: "nessa_page".into(),
     };
@@ -175,6 +178,8 @@ async fn spec_shareddoc_005_outside_cursors_are_shown_and_not_kept() {
     let shown = |writer, data| OutsidePresence {
         person: PersonId::new("mia"),
         writer: WriterId::new(writer),
+        name: Some("Mia".into()),
+        agent: false,
         data,
     };
     let live = &world.live;
@@ -183,7 +188,16 @@ async fn spec_shareddoc_005_outside_cursors_are_shown_and_not_kept() {
     let Some(LiveEvent::Presence { by, here, data, .. }) = ben.event().await else {
         panic!("ben was not shown the cursor");
     };
-    assert_eq!((by.kind, here), (AuthorKind::Outside, true));
+    assert_eq!(
+        (by.kind, here),
+        (
+            AuthorKind::Outside {
+                name: Some("Mia".into()),
+                agent: false,
+            },
+            true
+        )
+    );
     assert_eq!(data, Some(vec![1]));
     let inside = live.show_outside(carrier.live(), shown(5, None)).await;
     assert_eq!(inside, Err(DocRefusal::InvalidChange));
