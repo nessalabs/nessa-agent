@@ -1169,7 +1169,10 @@ test("the eval checks job uses the shared eval-world setup and runs each check o
   assert.match(jobs["eval-programs"], /uses: \.\/\.github\/actions\/eval-programs\r?\n/)
   const programs = readFileSync(".github/actions/eval-programs/action.yml", "utf8")
   assert.match(programs, /uses: \.\/\.github\/actions\/eval-fixtures\r?\n/)
-  assert.match(programs, /^ {8}save-cache: "true"\r?$/m)
+  assert.match(
+    programs,
+    /shared-key: eval-programs\r?\n\s+save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/,
+  )
   assert.match(
     readFileSync(".github/actions/eval-fixtures/action.yml", "utf8"),
     /cargo build -p nessa-sync-client --example read_only_sync/,
@@ -1179,10 +1182,7 @@ test("the eval checks job uses the shared eval-world setup and runs each check o
     assert.equal(workflow.split(check).length - 1, 1, check)
   assert.doesNotMatch(checks, /--devices\b/)
   assert.ok(checks.includes("pnpm test:e2e:chaos"))
-  assert.match(
-    evalWorld,
-    /shared-key: eval-programs\r?\n\s+save-if: \$\{\{ github\.ref == 'refs\/heads\/main' && inputs\.save-cache == 'true' \}\}/,
-  )
+  assert.match(evalWorld, /shared-key: eval-programs\r?\n\s+save-if: false\r?\n/)
 })
 
 test("desktop release and Linux native smoke jobs build and cache Ghostty before runtime assembly", () => {
