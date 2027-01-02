@@ -2638,6 +2638,10 @@ async fn conversations(
         channel_file.clone(),
         Arc::new(nessa_conversation::changes_wire::SchemaGuideShape::new()),
     ));
+    let turns = nessa_changes::application::TurnChanges::new(
+        repository_reader.clone(),
+        repository_reader.clone(),
+    );
     let project_files = Arc::new(nessa_changes::application::ProjectFiles::new(
         repository_reader,
         changes_service.clone(),
@@ -2895,6 +2899,7 @@ async fn conversations(
             changes: Some(changes_service),
             changes_audit: Some(changes_audit),
             project_files: Some(project_files),
+            turns: Some(turns),
             folder_files: Some(folder_files),
             ownership: Some(crate::conversation::application::OwnershipWiring::new(
                 move |factory| {

@@ -77,6 +77,13 @@ export function setArtifactChoices(
   return step(state, { kind: "setArtifactChoices", choices })
 }
 
+export function setChangesTurn(
+  state: WorkspaceState,
+  { turnId }: { readonly turnId: string | null },
+): WorkspaceState {
+  return step(state, { kind: "setChangesTurn", turnId })
+}
+
 export function setChangesMode(
   state: WorkspaceState,
   { mode }: { mode: ChangesMode },

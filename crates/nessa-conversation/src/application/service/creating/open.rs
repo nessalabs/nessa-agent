@@ -277,6 +277,12 @@ impl ConversationService {
                                     lease: opening.lease.clone(),
                                 },
                             ));
+                            if !place.is_decision_helper {
+                                hooks.push(Arc::new(super::super::sending::kept_turns::KeptTurnHook {
+                                    service: service.downgrade(),
+                                    conversation: id.clone(),
+                                }));
+                            }
                             let agent = Agent::open(AgentParts {
                                 provider: opening.fence.clone(),
                                 session: manager,

@@ -56,6 +56,22 @@ button.work-card-standing:focus-visible {
   flex: none;
 }
 
+.work-card-value {
+  flex: none;
+  color: var(--desktop-muted);
+}
+
+.work-card-merged {
+  color: var(--desktop-muted);
+}
+
+.work-card-merge > span {
+  overflow: hidden;
+  max-width: 32ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .work-card-acts {
   display: flex;
   min-width: 0;

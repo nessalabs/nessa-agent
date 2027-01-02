@@ -1,5 +1,7 @@
+import type { StandingTurn } from "../../model/changed-turns"
 import {
   isAdded,
+  type ChatWork,
   type WorkObstacle,
   type WorkRefusal,
   type WorkState,
@@ -44,9 +46,25 @@ export function filesInTheWay({ files, more }: Pick<WorkRefusal, "files" | "more
 }
 
 export function standing(state: WorkState, files: number | null): string {
-  if (isAdded(state)) return `Added to ${state.work?.into ?? ""}`
+  if (isAdded(state)) return "Nothing left to merge"
   if (files === null) return ""
   if (files === 0)
-    return state.work?.canAdd ? `Not in ${state.work.into} yet` : "Nothing to add"
-  return files === 1 ? "1 file changed" : `${files} files changed`
+    return state.work?.canAdd ? `Not in ${state.work.into} yet` : "Nothing to merge"
+  return changedWords(files)
+}
+
+export const filesWords = (files: number): string =>
+  files === 1 ? "1 file" : `${files} files`
+
+export const changedWords = (files: number): string => `${filesWords(files)} changed`
+
+export function besideTheCount({ turn, isEarlier }: StandingTurn): string | null {
+  if (turn.others > 0) return turn.others === 1 ? "1 other" : `${turn.others} others`
+  return isEarlier ? "earlier turn" : null
+}
+
+export function mergeWords(isMerging: boolean, work: ChatWork): string {
+  if (isMerging) return "Merging…"
+  if (work.combining) return "Combining…"
+  return work.unsolved.length > 0 ? "Combine again" : `Merge into ${work.into}`
 }

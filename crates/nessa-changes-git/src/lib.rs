@@ -3,5 +3,6 @@ mod base;
 mod branch;
 mod project_folder;
 mod reader;
+mod turns;
 
 pub use reader::GitRepositoryReader;

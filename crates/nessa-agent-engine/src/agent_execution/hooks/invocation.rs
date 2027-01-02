@@ -13,11 +13,14 @@ use nessa_agent_domain::agent_execution::{
 };
 use nessa_agent_ports::runner::cap_hook_reason;
 use std::{
+    future::{poll_fn, Future},
     panic::{catch_unwind, AssertUnwindSafe},
+    pin::Pin,
     sync::{
         atomic::{AtomicUsize, Ordering},
         Arc,
     },
+    task::Poll,
     time::Duration,
 };
 
@@ -206,6 +209,9 @@ impl ToolVerdict {
     }
 }
 
+/// What a hook awaits before the backend is called.
+pub type DispatchStep = Pin<Box<dyn Future<Output = ()> + Send>>;
+
 /// Synchronous callbacks must return promptly and must not block on session work.
 /// They may notify scheduling observers, but are not an audit sink or an authority
 /// to mutate domain state. Cloned clients can invoke a shared hook concurrently.
@@ -216,6 +222,17 @@ pub trait InvocationHook: Send + Sync {
     /// valid only for this call. The hook must not re-enter the session.
     fn before_invocation(&self, _context: &InvocationContext<'_>) -> Result<(), HookError> {
         Ok(())
+    }
+
+    /// Work to finish before the backend is called, or [`None`] for none.
+    ///
+    /// Called once per attempt, after every [`Self::before_invocation`] has
+    /// accepted it. The runtime awaits the steps of all hooks in registration
+    /// order, and drops what is left when the turn is stopped. A step cannot
+    /// reject the attempt and has no deadline here, so it must bound its own
+    /// wait. A hook that panics while making or running its step is skipped.
+    fn before_dispatch(&self, _context: &InvocationContext<'_>) -> Option<DispatchStep> {
+        None
     }
 
     /// Runs when a permission-gated tool review is about to be retained.
@@ -349,6 +366,29 @@ impl InvocationHooks {
         Ok(())
     }
 
+    pub(crate) fn before_dispatch(
+        &self,
+        session_id: &ExecutionSessionId,
+        request: &ExecutionRequest,
+        evaluation: &EvaluationSuffix,
+        initiation: &Initiation,
+    ) -> Vec<DispatchStep> {
+        let context = InvocationContext {
+            session_id,
+            request,
+            observations: evaluation.window(),
+            initiation: Some(initiation),
+        };
+        self.handlers
+            .iter()
+            .filter_map(|handler| {
+                catch_unwind(AssertUnwindSafe(|| handler.before_dispatch(&context)))
+                    .ok()
+                    .flatten()
+            })
+            .collect()
+    }
+
     /// Decide the proposed call against the retained prefix.
     ///
     /// Only hooks that review permissions are called. The first refusal wins,
@@ -444,6 +484,16 @@ impl InvocationHooks {
             }
             .bounded())
         }
+    }
+}
+
+pub(crate) async fn finish_dispatch_steps(steps: Vec<DispatchStep>) {
+    for mut step in steps {
+        poll_fn(|context| {
+            catch_unwind(AssertUnwindSafe(|| step.as_mut().poll(context)))
+                .unwrap_or(Poll::Ready(()))
+        })
+        .await;
     }
 }
 

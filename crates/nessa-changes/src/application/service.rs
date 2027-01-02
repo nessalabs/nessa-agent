@@ -3,11 +3,12 @@ use super::ports::{
     BaseFacts, BlobRead, ComparedWith, GuideShape, GuideStore, Opened, RepositoryReader,
     RepositoryRoot, SourceError, StoredGuide, WorktreeKind, WorktreeRead,
 };
+use super::turns::{OtherChange, TurnChanges};
 use crate::domain::{
     blob_id, check_range, is_binary, line_count, ChangeVersion, ChangedFile, ChangedStatus,
     GuideOutline, GuideRefusal, Listing, NewSide, PullChange, PullName, Push, PushCommand,
-    RangeCheck, RepoPath, Side, GITLINK_MODE, MAX_GUIDE_BYTES, MAX_HASHED_BYTES, MAX_LISTED_FILES,
-    MAX_PATH_BYTES, MAX_TEXT_BYTES, MAX_UNTRACKED_FILES,
+    RangeCheck, RepoPath, Side, TurnName, GITLINK_MODE, MAX_GUIDE_BYTES, MAX_HASHED_BYTES,
+    MAX_LISTED_FILES, MAX_PATH_BYTES, MAX_TEXT_BYTES, MAX_UNTRACKED_FILES,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -39,6 +40,13 @@ pub struct ReadyChange {
     pub root: PathBuf,
     pub repository: BaseFacts,
     pub listing: Listing,
+    pub turn: Option<TurnFacts>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TurnFacts {
+    pub others: Vec<OtherChange>,
+    pub is_whole: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +55,7 @@ pub enum ChangesRead {
     Moved,
     NotRepository,
     FolderMissing,
+    TurnNotKept,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -174,6 +183,66 @@ impl ChangesService {
         }
     }
 
+    pub async fn read_turn(
+        &self,
+        folder: &Path,
+        turns: &TurnChanges,
+        name: &TurnName,
+    ) -> Result<ChangesRead, ChangesError> {
+        let repository = match self.reader.open(folder).await? {
+            Opened::FolderMissing => return Ok(ChangesRead::FolderMissing),
+            Opened::NotRepository => return Ok(ChangesRead::NotRepository),
+            Opened::Repository(repository) => repository,
+        };
+        let found = turns.turn(&repository, name).await?;
+        let Some((kept, others)) = found.and_then(|(turn, others)| Some((turn.kept?, others)))
+        else {
+            return Ok(ChangesRead::TurnNotKept);
+        };
+        let changed = turns.between(&repository, &kept.from, &kept.to).await?;
+        let facts = BaseFacts {
+            base_ref: None,
+            base_commit: Some(kept.from.clone()),
+            ..self.reader.base(&repository, None).await?
+        };
+        let files = changed.rows.into_iter().map(|row| ChangedFile {
+            new_side: match row.new_blob {
+                Some(id) if row.new_mode == GITLINK_MODE => NewSide::Commit(Some(id)),
+                Some(id) => NewSide::Blob(id),
+                None => NewSide::Absent,
+            },
+            path: row.path,
+            old_path: row.old_path,
+            status: row.status,
+            additions: row.additions,
+            deletions: row.deletions,
+            binary: row.binary,
+            old_blob: row.old_blob,
+            old_mode: row.old_mode,
+            new_mode: row.new_mode,
+        });
+        let is_whole = kept.is_whole && !changed.left_out;
+        let listing = Listing::new(
+            &[
+                Some(repository.root.to_string_lossy().as_ref()),
+                Some(name.chat()),
+                Some(name.turn()),
+                Some(kept.to.as_str()),
+            ],
+            facts.base_commit.clone(),
+            files.collect(),
+            !is_whole,
+        );
+        let ready = Arc::new(ReadyChange {
+            root: repository.root,
+            repository: facts,
+            listing,
+            turn: Some(TurnFacts { others, is_whole }),
+        });
+        self.kept.keep(ready.clone());
+        Ok(ChangesRead::Ready(ready))
+    }
+
     pub async fn push(
         &self,
         folder: &Path,
@@ -277,12 +346,13 @@ impl ChangesService {
             return Ok(FileAnswer::Binary);
         }
         let side = match request.side {
-            FileSide::New => self.new_side(&repository, row).await?,
-            FileSide::Old => {
-                let id = row
-                    .old_blob
-                    .as_ref()
-                    .ok_or_else(|| invalid("the row has no old side"))?;
+            FileSide::New if ready.turn.is_none() => self.new_side(&repository, row).await?,
+            side => {
+                let id = match side {
+                    FileSide::Old => row.old_blob.as_ref(),
+                    FileSide::New => row.new_blob(),
+                };
+                let id = id.ok_or_else(|| invalid("the row has no such side"))?;
                 match self.reader.blob(&repository, id, MAX_TEXT_BYTES).await? {
                     BlobRead::Missing => return Ok(FileAnswer::Missing),
                     BlobRead::NotBlob => Held::Binary,
@@ -654,6 +724,7 @@ async fn list(
             truncated,
         ),
         repository: facts,
+        turn: None,
     })
 }
 

@@ -1,0 +1,57 @@
+.workspace-turn-head {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+}
+
+.workspace-turn-head > :first-child {
+  min-width: 0;
+}
+
+.workspace-turn-count {
+  display: inline-flex;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 8px;
+  border-radius: var(--desktop-radius-sm);
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-body);
+  line-height: 1;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+
+.workspace-turn-count:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -1px;
+}
+
+.workspace-turn-count[data-under] {
+  position: absolute;
+  top: 100%;
+  left: 24px;
+  height: 24px;
+  opacity: 0;
+  transition: opacity var(--desktop-fast) ease;
+}
+
+.workspace-message:is(:hover, :focus-within) .workspace-turn-count[data-under] {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .workspace-turn-count:hover {
+    background: var(--desktop-hover);
+    color: var(--foreground);
+  }
+}
+
+@media (hover: none) {
+  .workspace-turn-count[data-under] {
+    opacity: 1;
+  }
+}

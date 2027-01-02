@@ -669,6 +669,13 @@
       "destructive": false
     },
     {
+      "name": "changes.listTurns",
+      "params": "ChangesListTurnsParams",
+      "grant": "projects.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "changes.readFile",
       "params": "ChangesReadFileParams",
       "grant": "projects.read",

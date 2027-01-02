@@ -26,6 +26,7 @@ fn ready(count: usize) -> ConversationChanges {
         .map(|at| file(&format!("f{at:03}.txt")))
         .collect();
     ConversationChanges::Read(ChangesRead::Ready(Arc::new(ReadyChange {
+        turn: None,
         root: PathBuf::from("/repo"),
         repository: BaseFacts {
             name: "repo".to_owned(),

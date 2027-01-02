@@ -76,7 +76,7 @@ export interface SampleSession {
     "user" | "agent" | "note",
     number,
     readonly Part[],
-    Pick<TurnMessage, "artifact" | "threadAsk" | "views">?,
+    Pick<TurnMessage, "artifact" | "threadAsk" | "views" | "retriedAs">?,
   ])[]
 }
 
@@ -91,3 +91,13 @@ export function exchange(
     ["agent", at, [...steps, text(reply)]],
   ]
 }
+
+export const asTurns = (
+  sessionId: string,
+  messages: SampleSession["messages"],
+): SampleSession["messages"] =>
+  messages.map(([role, at, parts, asked], index) =>
+    role === "agent"
+      ? [role, at, parts, { ...asked, retriedAs: [`${sessionId}-${index}`] }]
+      : [role, at, parts, asked],
+  )

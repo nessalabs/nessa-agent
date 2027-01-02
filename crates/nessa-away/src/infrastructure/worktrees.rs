@@ -30,7 +30,7 @@ pub struct GitWorktrees {
     dropping: tokio::sync::Mutex<()>,
 }
 
-const AT_REST: [&str; 16] = [
+const AT_REST: [&str; 17] = [
     "COMMIT_EDITMSG",
     "FETCH_HEAD",
     "HEAD",
@@ -45,6 +45,7 @@ const AT_REST: [&str; 16] = [
     "info",
     "locked",
     "logs",
+    "nessa-turns-index",
     "refs",
     "reftable",
 ];

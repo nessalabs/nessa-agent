@@ -1,0 +1,86 @@
+# Feature: What each turn changed
+
+## User intent
+
+Saurav, 2027-01-01: "we don't keep track of what that turn changed in terms of files or
+things in the workspace", "we should be able to edit or revert those specific changes for
+that turn, and that should only be allowed for the latest turn", and "we should be
+allowed to go back to a state of the x turn in a chat".
+
+Sources: [issue 3546](https://github.com/nessalabs/nessa-agent/issues/3546),
+[keeping a turn](../../../docs/state/services/gateway/turn-snapshots.md), and
+[the plan for undo and going back](../../../docs/state/services/gateway/turn-undo.md).
+
+This file holds what is built: keeping and showing a turn's changes. Undo, parts of a
+file and going back each add their rules here when they are built.
+
+## Observations and assumptions
+
+- A turn is the message a person or an app sent, with everything steered into it and
+  every time it was resumed.
+- Git lists the files of a folder, without those it ignores, and keeps a copy of them
+  that no branch shows. Nobody sees it in `git log`, `git status` or a push.
+- The files are kept byte for byte. Git's filters are not run: they are programs, and a
+  repository's own settings name them.
+- An agent reports the files it edits with its own tools. What a command it ran changed
+  is not reported.
+- In a folder only one turn worked in, and that is the chat's own copy, all that changed
+  is the turn's. In any other folder a person or another chat can have changed it.
+- A person's edit in the instant between the end of a turn and the look at the files
+  counts as the turn's.
+- What runs on after the turn has ended, such as a program it left running, is not the
+  turn's.
+
+## Requirements
+
+- **TURNKEEP-001**: The files of the chat's repository are kept right before a turn starts and right after it ends, and the turn's changes are the difference. A message steered into the turn, and a turn resumed after Nessa stopped, belong to the same turn. Files Git ignores are not kept.
+  Required scenarios: before-and-after, a-resumed-turn-is-one-turn, a-turn-that-changed-nothing, ignored-files-stay-out, kept-through-the-gateway
+  Model rules: gateway-turn-snapshots#StartHasNothingOfTheTurn, gateway-turn-snapshots#EndHasAllOfTheTurn, gateway-turn-snapshots#EndHasNothingLater
+- **TURNKEEP-002**: The agent waits at most two seconds for the files to be kept, and stopping the turn does not wait. A turn that was not kept is told as not kept, never as one that changed nothing. In a folder that is in no repository nothing is kept and nothing is told.
+  Required scenarios: a-slow-folder-does-not-hold-the-turn, a-late-start-is-dropped, a-start-without-an-end, no-repository-no-turns, stop-does-not-wait
+  Model rules: gateway-turn-snapshots#MissingIsNotEmpty
+- **TURNKEEP-003**: Keeping changes nothing a person or the agent can see: not the files, not what is staged, not a branch, not the stash. Files over 20 MiB are left out, and the turn says that not everything was kept.
+  Required scenarios: nothing-else-moves, bytes-stay-as-they-are, a-large-file-is-left-out
+- **TURNKEEP-004**: In a folder others can work in, the turn's changes are only the files its agent reported. The other files that changed meanwhile are told apart, with the chat whose turn changed them when the asker may see that chat, and otherwise without a name.
+  Required scenarios: unreported-files-are-apart, the-other-chat-is-named, two-turns-at-once-in-one-copy, a-name-only-its-owner-sees
+- **TURNKEEP-005**: A chat's turns are listed with their counts, and one turn's changes and both sides of its files can be read later, whatever became of the files since. Only the chat's owner reads them.
+  Required scenarios: turns-are-listed, a-turn-reads-the-same-later, only-the-owner-reads
+- **TURNKEEP-006**: The 200 latest turns of a chat are kept. Deleting the chat removes them.
+  Required scenarios: old-turns-go, deleting-removes-them
+
+## Plan
+
+`InvocationHook` gains a step the engine waits for before it hands the turn to the agent.
+`nessa-conversation` uses it, and the hook that follows a turn, to tell `TurnChanges` in
+`nessa-changes` where a turn starts and ends. `TurnChanges` owns the order of looks in one
+folder and the two seconds. Git is reached only through the `TurnKeeper` port, which
+`nessa-changes-git` carries out.
+
+Git is the only record. Each turn is one ref, `refs/nessa/turns/<chat>/<turn>`: first a
+commit of the files before, then a commit of the turn's files whose parent is that one.
+When others changed files too, a second parent has the folder as it was at the end.
+
+`changes.listTurns` lists the turns. `changes.list` takes a turn, and answers it as it
+answers the whole change, so the window shows it with the view it has.
+
+Each look reads the state of every file in the repository once, `O(files)`, and the
+content only of files that changed since the last look. The first look in a folder reads
+them all.
+
+### In this pull request, and later
+
+| Now | Later |
+| --- | --- |
+| Keep and show what a turn changed | Undo and redo the latest turn |
+| Both models | Undo or edit one file or part |
+| The card's count and the turn picker | Go back, bring back, open later turns as a chat |
+| | Folders without Git, artifacts, databases |
+
+## Verification
+
+- `docs/state/tla/services/gateway/TurnSnapshots.tla`, `TurnUndo.tla`
+- `scripts/state-docs/probes/turn-changes.mjs`
+- `crates/nessa-changes/tests/application/turns.rs`
+- `crates/nessa-changes-git/tests/turns.rs`
+- `crates/nessa-conversation/tests/conversation/kept_turns.rs`
+- `verification/eval/turns/stories/turn-changes-shown.ts`

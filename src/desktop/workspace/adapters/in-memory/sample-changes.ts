@@ -1,5 +1,11 @@
 import type { ChangesSource } from "../../application/ports"
-import type { ChangeGuide, ChangedFile, ChangeListing } from "../../model/changes"
+import type {
+  ChangeGuide,
+  ChangedFile,
+  ChangeListing,
+  OtherChanges,
+  ReadyListing,
+} from "../../model/changes"
 import {
   sampleChangedFiles,
   sampleChangeGuide,
@@ -9,7 +15,7 @@ import {
 
 const root = "/Users/sam/code/nessa-agent"
 
-function listingOf(files: readonly ChangedFile[], version: string): ChangeListing {
+function listingOf(files: readonly ChangedFile[], version: string): ReadyListing {
   return {
     state: "ready",
     version,
@@ -52,12 +58,45 @@ const changes: Readonly<Record<string, { listing: ChangeListing; guide?: ChangeG
     },
   }
 
+const turnOf = (
+  files: readonly ChangedFile[],
+  version: string,
+  others: OtherChanges["items"] = [],
+): ReadyListing => ({
+  ...listingOf(files, version),
+  ...(others.length > 0 ? { others: { files: others.length, items: others } } : {}),
+})
+
+const turns: Readonly<Record<string, Readonly<Record<string, ReadyListing>>>> = {
+  "traffic-lights": {
+    "traffic-lights-1": turnOf(sampleChangedFiles.slice(1, 3), "sample-lights-1"),
+    "traffic-lights-3": turnOf(sampleChangedFiles.slice(0, 1), "sample-lights-2"),
+  },
+  frost: {
+    "frost-1": turnOf(sampleChangedFiles.slice(2, 4), "sample-frost", [
+      {
+        path: "src/desktop/workspace/ui/panes/split-panes.tsx",
+        sessionId: "split-panes",
+      },
+      { path: "README.md" },
+    ]),
+  },
+}
+
 export function sampleChanges(): ChangesSource {
   return {
+    async turns(sessionId) {
+      return Object.entries(turns[sessionId] ?? {}).map(([turnId, listing]) => ({
+        turnId,
+        changed: listing.totals,
+        others: listing.others?.files ?? 0,
+      }))
+    },
     async glance({ rawId }) {
       return changes[rawId]?.listing ?? { state: "notRepository" }
     },
-    async read(sessionId) {
+    async read(sessionId, turnId) {
+      if (turnId !== null) return turns[sessionId]?.[turnId] ?? { state: "turnNotKept" }
       return changes[sessionId]?.listing ?? { state: "notRepository" }
     },
     async file(_, __, file, side) {

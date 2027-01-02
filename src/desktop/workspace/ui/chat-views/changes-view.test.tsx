@@ -19,6 +19,7 @@ import {
   setChangesMode,
   toggleChatDetails,
 } from "../../adapters/store/commands"
+import type { ChangedTurn } from "../../model/changed-turns"
 import type {
   ChangedFile,
   ChangeListing,
@@ -113,15 +114,18 @@ function changesSource() {
     listing: ChangeListing
     guide: GuideAnswer | null
     refused: string | null
+    turns: readonly ChangedTurn[]
   } = {
     listing: listing("v1", [file("src/a.ts", "a1"), file("src/b.ts", "b1")]),
     guide: null,
     refused: null,
+    turns: [],
   }
   const source: ChangesSource = {
     glance: async () => state.listing,
-    async read(sessionId) {
-      reads.push(sessionId)
+    turns: async () => state.turns,
+    async read(sessionId, turnId) {
+      reads.push(turnId === null ? sessionId : `${sessionId} ${turnId}`)
       if (state.refused) throw new Error(state.refused)
       return state.listing
     },
@@ -325,4 +329,82 @@ it("says a later read failed over the listing it still shows, with Try again", a
   await frames()
   expect(reads).toEqual(["a", "a", "a"])
   expect(document.querySelector("[data-changes-failure]")).toBeNull()
+})
+
+const shownTurn = (turnId: string, files = 1): ChangedTurn => ({
+  turnId,
+  changed: { files, additions: 5, deletions: 2 },
+  others: 0,
+})
+const picker = () => document.querySelector<HTMLElement>("[data-turn-picker]")
+const openPicker = async () => {
+  await act(async () => {
+    picker()?.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
+    )
+  })
+  await frames()
+  return [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+}
+
+it("[TURNCARD-003|test|picks-a-turn] shows one turn on its diff and every turn to pick from", async () => {
+  const { source, state, reads } = changesSource()
+  state.turns = [shownTurn("one"), shownTurn("two", 0), shownTurn("three")]
+  const { store } = await render(source)
+  const view = { kind: "changes", sessionId: "a", turnId: "three" } as const
+  await act(async () => void store.dispatch(openView(view)))
+  await settle()
+  await frames()
+  expect(reads).toEqual(["a three"])
+  expect(picker()?.textContent).toBe("Latest turn")
+  expect(document.querySelector('[data-changes-mode="diff"]')).not.toBeNull()
+  expect(document.querySelector('[aria-label="Review mode"]')).toBeNull()
+  const offered = await openPicker()
+  expect(offered.map((each) => each.getAttribute("aria-checked"))).toEqual([
+    "true",
+    "false",
+    "false",
+    "false",
+  ])
+  expect(offered[1]?.textContent).toContain("No changes")
+  await act(async () => offered[3]?.click())
+  await settle()
+  await frames()
+  expect(reads).toEqual(["a three", "a"])
+  expect(picker()?.textContent).toBe("All of this chat")
+  expect(document.querySelector('[aria-label="Review mode"]')).not.toBeNull()
+})
+
+it("[TURNCARD-003|test|not-tracked] says that a turn was not tracked and still lets another be picked", async () => {
+  const { source, state } = changesSource()
+  state.turns = [shownTurn("one"), { turnId: "two", changed: null, others: 0 }]
+  state.listing = { state: "turnNotKept" }
+  const { store } = await render(source)
+  const view = { kind: "changes", sessionId: "a", turnId: "two" } as const
+  await act(async () => void store.dispatch(openView(view)))
+  await settle()
+  await frames()
+  const empty = document.querySelector('[data-changes-unavailable="turnNotKept"]')
+  expect(empty?.textContent).toContain("was not tracked")
+  expect((await openPicker())[0]?.textContent).toContain("Not tracked")
+})
+
+it("[TURNCARD-004|test|others-are-listed-apart] lists what else changed under the turn's own files", async () => {
+  const { source, state } = changesSource()
+  const ready = listing("v1", [file("src/a.ts", "a1")])
+  if (ready.state !== "ready") throw new Error("not ready")
+  const items = [{ path: "split.tsx", sessionId: "b" }, { path: "README.md" }]
+  state.listing = { ...ready, others: { files: 3, items } }
+  const { store } = await render(source)
+  const view = { kind: "changes", sessionId: "a", turnId: "one" } as const
+  await act(async () => void store.dispatch(openView(view)))
+  await settle()
+  await frames()
+  const rows = [...document.querySelectorAll(".also-changed li")]
+  expect(rows[0]?.querySelector('[data-chat-pill="b"]')).not.toBeNull()
+  expect(rows.slice(1).map((row) => row.textContent)).toEqual([
+    "README.mdNot sure who",
+    "1 more",
+  ])
+  expect(progress()?.textContent).toBe("0/1")
 })

@@ -5,6 +5,7 @@ import {
   type ChangesErrorDetails,
   type ChangesReadFileResult,
   type ChangesListResult,
+  type ChangesTurn,
   type ClientGroups,
 } from "@nessa/client/internal"
 import type { ChangesSource } from "../../application/ports"
@@ -16,12 +17,13 @@ import type {
   Side,
   SideAnswer,
 } from "../../model/changes"
+import type { ChangedTurn } from "../../model/changed-turns"
 import type { ChatIds } from "../../model/chat-place"
 
 export type ChangesCalls = {
   readonly sessions: Pick<
     ClientGroups["sessions"],
-    "listChanges" | "readChangeFile" | "getChangeGuide"
+    "listChanges" | "listChangeTurns" | "readChangeFile" | "getChangeGuide"
   >
 }
 
@@ -29,7 +31,7 @@ export const rangeBytes = 32_768
 
 export function changesGateway(
   connected: (gatewayId: string) => Promise<ChangesCalls>,
-  { runsOn }: Pick<ChatIds, "runsOn">,
+  { runsOn, knownAs }: Pick<ChatIds, "runsOn" | "knownAs">,
 ): ChangesSource {
   const reach = async (sessionId: string) => {
     const { gatewayId, rawId } = runsOn(sessionId)
@@ -45,9 +47,25 @@ export function changesGateway(
         return { state: "ready", repository, totals, truncated }
       })
     },
-    async read(sessionId) {
+    async turns(sessionId) {
       const { sessions, sessionId: conversationId } = await reach(sessionId)
-      return refused(() => readListing(sessions, conversationId))
+      return refused(async () => {
+        const told = await sessions.listChangeTurns({ sessionId: conversationId })
+        return told.items.map(changedTurn)
+      })
+    },
+    async read(sessionId, turnId) {
+      const { gatewayId } = runsOn(sessionId)
+      const { sessions, sessionId: conversationId } = await reach(sessionId)
+      const of = turnId === null ? {} : { turnId }
+      const read = await refused(() =>
+        readListing(sessions, { sessionId: conversationId, ...of }),
+      )
+      if (read.state !== "ready" || !read.others) return read
+      const items = read.others.items.map(({ path, sessionId: other }) =>
+        other === undefined ? { path } : { path, sessionId: knownAs(gatewayId, other) },
+      )
+      return { ...read, others: { files: read.others.files, items } }
     },
     async file(sessionId, version, file, side) {
       const { sessions, sessionId: conversationId } = await reach(sessionId)
@@ -62,18 +80,26 @@ export function changesGateway(
   }
 }
 
+function changedTurn(turn: ChangesTurn): ChangedTurn {
+  return {
+    turnId: turn.turnId,
+    changed: turn.changed ?? null,
+    others: turn.others ?? 0,
+  }
+}
+
 async function readListing(
   sessions: ChangesCalls["sessions"],
-  conversationId: string,
+  of: { readonly sessionId: string; readonly turnId?: string },
 ): Promise<ReadAnswer> {
-  const first = await sessions.listChanges({ sessionId: conversationId })
+  const first = await sessions.listChanges(of)
   if (first.state !== "ready") return { state: first.state }
   const head = readyPage(first)
   const files: ChangedFile[] = [...head.files]
   let next = first.next
   while (next !== undefined) {
     const page = await sessions.listChanges({
-      sessionId: conversationId,
+      ...of,
       page: { version: head.version, offset: next },
     })
     if (page.state !== "ready" || page.version !== head.version) return { state: "moved" }
@@ -88,6 +114,7 @@ async function readListing(
     files,
     totals: head.totals,
     truncated: head.truncated,
+    ...(first.others ? { others: first.others } : {}),
   }
 }
 

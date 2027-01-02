@@ -47,6 +47,7 @@ export type ChatView =
   | (ViewBase & {
       readonly kind: "changes"
       readonly mode: ChangesMode
+      readonly turnId: string | null
       readonly chosen: SidebarChoice
     })
   | (ViewBase & { readonly kind: "image"; readonly image: OpenedImage })
@@ -59,7 +60,11 @@ export type ChatViewRequest =
       readonly askId?: string | null
     }
   | { readonly kind: "outputs"; readonly sessionId: string; readonly file?: string }
-  | { readonly kind: "changes"; readonly sessionId: string }
+  | {
+      readonly kind: "changes"
+      readonly sessionId: string
+      readonly turnId?: string
+    }
   | { readonly kind: "image"; readonly sessionId: string; readonly image: OpenedImage }
   | {
       readonly kind: "companion"
@@ -102,12 +107,29 @@ export type ChatDetailsEvent =
   | { readonly kind: "setSidebarHidden"; readonly hidden: boolean }
   | { readonly kind: "setFileTabs"; readonly tabs: FileTabs }
   | { readonly kind: "setChangesMode"; readonly mode: ChangesMode }
+  | { readonly kind: "setChangesTurn"; readonly turnId: string | null }
   | { readonly kind: "setArtifactChoices"; readonly choices: Partial<ArtifactChoices> }
   | {
       readonly kind: "keep"
       readonly panes: readonly number[]
       readonly left: readonly string[]
     }
+
+type ChangesChatView = Extract<ChatView, { kind: "changes" }>
+
+const inMode = (view: ChangesChatView, mode: ChangesMode): ChangesChatView => ({
+  ...view,
+  mode,
+  sidebarHidden:
+    mode === "diff"
+      ? view.chosen === "unset" || view.chosen === "hidden"
+      : view.sidebarHidden,
+})
+
+const ofTurn = (view: ChangesChatView, turnId: string | null): ChangesChatView =>
+  turnId === null || view.mode === "diff"
+    ? { ...view, turnId }
+    : { ...inMode(view, "diff"), turnId }
 
 export function chatViewOf(request: ChatViewRequest): ChatView {
   const base = { sessionId: request.sessionId, sideChat: false, sidebarHidden: false }
@@ -133,7 +155,10 @@ export function chatViewOf(request: ChatViewRequest): ChatView {
         artifact: { ...firstArtifactChoices, ...request.choices },
       }
     case "changes":
-      return { ...base, kind: "changes", mode: "overview", chosen: "unset" }
+      return ofTurn(
+        { ...base, kind: "changes", mode: "overview", turnId: null, chosen: "unset" },
+        request.turnId ?? null,
+      )
     case "image":
       return { ...base, kind: "image", image: request.image }
     case "companion":
@@ -198,11 +223,12 @@ export function stepChatDetails(
     case "setChangesMode": {
       const view = state.view
       if (view?.kind !== "changes" || view.mode === event.mode) return state
-      const sidebarHidden =
-        event.mode === "diff"
-          ? view.chosen === "unset" || view.chosen === "hidden"
-          : view.sidebarHidden
-      return { ...state, view: { ...view, mode: event.mode, sidebarHidden } }
+      return { ...state, view: inMode(view, event.mode) }
+    }
+    case "setChangesTurn": {
+      const view = state.view
+      if (view?.kind !== "changes" || view.turnId === event.turnId) return state
+      return { ...state, view: ofTurn(view, event.turnId) }
     }
     case "setFileTabs": {
       if (state.view?.kind !== "outputs") return state

@@ -359,6 +359,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "changes.listTurns": {
+    "readOnly": true,
+    "destructive": false
+  },
   "changes.readFile": {
     "readOnly": true,
     "destructive": false

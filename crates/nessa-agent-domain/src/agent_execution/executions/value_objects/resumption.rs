@@ -46,6 +46,13 @@ impl Resumption {
         self.attempt
     }
 
+    /// The name every turn of one chain shares: the lowercase hexadecimal
+    /// SHA-256 of the original turn's identity. Two turns are the same work
+    /// continued exactly when this is equal.
+    pub fn root(&self) -> &str {
+        &self.root
+    }
+
     /// The identity of the turn that continues this one, or `None` once the
     /// chain has had its [`Self::MAX_RESUMES`] successors.
     pub fn successor(&self) -> Option<ExecutionId> {

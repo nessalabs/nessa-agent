@@ -1,17 +1,20 @@
 use super::super::{
-    load_conversation, ConversationCaller, ConversationError, ConversationFolder,
-    ConversationService,
+    load_conversation, sending::kept_turns::turn_name, ConversationCaller, ConversationError,
+    ConversationFolder, ConversationService,
 };
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     AgentToolSource, ChangesAuditRecord, RequestShape,
 };
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_changes::application::{
-    ChangesError, ChangesRead, ChangesService, ComparedWith, FileAnswer, FileRequest, StoredGuide,
+    ChangesError, ChangesRead, ChangesService, ComparedWith, FileAnswer, FileRequest, OtherChange,
+    ReadyChange, StoredGuide, TurnFacts,
 };
-use nessa_changes::domain::{ChangeVersion, ObjectId, PullChange, PullName};
+use nessa_changes::domain::{ChangeVersion, KeptTurn, ObjectId, PullChange, PullName};
 use nessa_conversation_core::ConversationId;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -54,6 +57,85 @@ impl ConversationService {
         self.admit_changes(caller, id, AccessAction::ChangesRead)
             .await?;
         self.changes_of(id, page).await
+    }
+
+    pub async fn read_turn_changes(
+        &self,
+        caller: &ConversationCaller,
+        id: &ConversationId,
+        turn: &ExecutionId,
+    ) -> Result<ConversationChanges, ChangesFailure> {
+        self.admit_changes(caller, id, AccessAction::ChangesRead)
+            .await?;
+        let changes = self.changes_service()?;
+        let turns = self.turn_changes().ok_or(ChangesFailure::Unavailable)?;
+        let name = turn_name(id, turn).ok_or(ChangesFailure::Unavailable)?;
+        let read = match self.conversation_folder(id).await? {
+            ConversationFolder::Folder(folder) => changes.read_turn(&folder, &turns, &name).await?,
+            ConversationFolder::Elsewhere => return Ok(ConversationChanges::Elsewhere),
+            ConversationFolder::Missing => ChangesRead::FolderMissing,
+        };
+        Ok(ConversationChanges::Read(match read {
+            ChangesRead::Ready(ready) => {
+                ChangesRead::Ready(self.only_chats_seen_by(caller, ready).await?)
+            }
+            read => read,
+        }))
+    }
+
+    async fn only_chats_seen_by(
+        &self,
+        caller: &ConversationCaller,
+        ready: Arc<ReadyChange>,
+    ) -> Result<Arc<ReadyChange>, ChangesFailure> {
+        let Some(facts) = ready.turn.clone() else {
+            return Ok(ready);
+        };
+        let mut seen: HashMap<String, bool> = HashMap::new();
+        for chat in facts.others.iter().filter_map(|other| other.chat.as_ref()) {
+            if !seen.contains_key(chat) {
+                seen.insert(chat.clone(), self.sees(caller, chat).await?);
+            }
+        }
+        let others = facts.others.into_iter().map(|other| OtherChange {
+            chat: other.chat.filter(|chat| seen.get(chat) == Some(&true)),
+            path: other.path,
+        });
+        let turn = Some(TurnFacts {
+            others: others.collect(),
+            is_whole: facts.is_whole,
+        });
+        Ok(Arc::new(ReadyChange {
+            turn,
+            ..ReadyChange::clone(&ready)
+        }))
+    }
+
+    async fn sees(&self, caller: &ConversationCaller, chat: &str) -> Result<bool, ChangesFailure> {
+        let Ok(chat) = ConversationId::new(chat) else {
+            return Ok(false);
+        };
+        let Some(record) = load_conversation(self.inner.metadata.as_ref(), &chat).await? else {
+            return Ok(false);
+        };
+        let (organization, principal) = (&caller.organization_id, &caller.principal_id);
+        let located = self.access().locates(&record, organization, principal);
+        located.map_err(|_| ChangesFailure::Unavailable)
+    }
+
+    pub async fn list_kept_turns(
+        &self,
+        caller: &ConversationCaller,
+        id: &ConversationId,
+    ) -> Result<Vec<KeptTurn>, ChangesFailure> {
+        self.admit_changes(caller, id, AccessAction::ChangesRead)
+            .await?;
+        let turns = self.turn_changes().ok_or(ChangesFailure::Unavailable)?;
+        let ConversationFolder::Folder(folder) = self.conversation_folder(id).await? else {
+            return Ok(Vec::new());
+        };
+        let kept = turns.turns(&folder, &id.to_string()).await;
+        Ok(kept.map_err(ChangesError::from)?)
     }
 
     pub async fn read_change_file(

@@ -68,6 +68,7 @@ import { AgentProse, RichText } from "./rich-text"
 import { SetupTrace } from "./setup-trace"
 import { ThreadAskRow } from "./thread-ask-row"
 import { ToolSteps } from "./tool-steps"
+import { TurnCount, useEarlierTurn } from "./turn-count"
 import { BrowserFoldedLines } from "./browser-approval"
 import { UnsentRow } from "./unsent-row"
 import type { DraftImage } from "../../model/draft-images"
@@ -154,6 +155,10 @@ function MessageRow({
   refusalCard?: boolean
   linkable?: boolean
 }) {
+  const earlier = useEarlierTurn(
+    sessionId,
+    linkable && message.role === "agent" && !message.working ? message : null,
+  )
   const place = linkable ? turnOf(message) : undefined
   const link = place ? <MessageLink sessionId={sessionId} place={place} /> : null
   if (message.role === "note")
@@ -282,6 +287,10 @@ function MessageRow({
     )
   }
   const groups = visibleGroups(message.parts, view)
+  const firstTools =
+    earlier && view === "detailed"
+      ? groups.findIndex((group) => Array.isArray(group))
+      : -1
   const widgetOccurrences = new Map<string, number>()
   let filesGroups = 0
   if (
@@ -301,14 +310,19 @@ function MessageRow({
           if (Array.isArray(group))
             return (
               <KeptState key={index} name={`tools-${index}`}>
-                <ToolSteps
-                  steps={group}
-                  settled={runSettled(
-                    group,
-                    index === groups.length - 1,
-                    message.working === true,
-                  )}
-                />
+                <div className="workspace-turn-head">
+                  <ToolSteps
+                    steps={group}
+                    settled={runSettled(
+                      group,
+                      index === groups.length - 1,
+                      message.working === true,
+                    )}
+                  />
+                  {earlier && index === firstTools ? (
+                    <TurnCount sessionId={sessionId} turn={earlier} />
+                  ) : null}
+                </div>
                 {group.some((step) => step.browser) ? (
                   <BrowserFoldedLines sessionId={sessionId} steps={group} />
                 ) : null}
@@ -381,6 +395,9 @@ function MessageRow({
         <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
       ) : null}
       {message.working ? null : link}
+      {earlier && firstTools < 0 ? (
+        <TurnCount sessionId={sessionId} turn={earlier} under />
+      ) : null}
     </div>
   )
 }

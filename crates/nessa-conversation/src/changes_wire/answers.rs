@@ -1,13 +1,18 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
-use nessa_changes::application::{ChangesError, ChangesRead, FileAnswer};
-use nessa_changes::domain::{ChangedFile, ChangedStatus, GuideRefusal, MAX_TEXT_BYTES};
+use nessa_changes::application::{ChangesError, ChangesRead, FileAnswer, TurnFacts};
+use nessa_changes::domain::{
+    ChangedFile, ChangedStatus, GuideRefusal, KeptTurn, MAX_KEPT_TURNS, MAX_TEXT_BYTES,
+};
 use nessa_contract_sessions::shapes::{
-    ChangesErrorCode, ChangesListResult, ChangesReadFileResult, ChangesRepository, ChangesTotals,
+    ChangesErrorCode, ChangesListResult, ChangesListTurnsResult, ChangesOtherFile, ChangesOthers,
+    ChangesReadFileResult, ChangesRepository, ChangesTotals, ChangesTurn,
 };
 use serde_json::{json, Value};
 
 pub const MAX_PAGE_BYTES: usize = 61_440;
 pub const MAX_PAGE_ROWS: usize = 256;
+const MAX_OTHERS: usize = 50;
+const MAX_OTHERS_BYTES: usize = 16_384;
 
 pub fn read_result(read: Option<&ChangesRead>, offset: u64) -> Option<ChangesListResult> {
     let state = |state: &str| ChangesListResult {
@@ -20,12 +25,14 @@ pub fn read_result(read: Option<&ChangesRead>, offset: u64) -> Option<ChangesLis
         next: None,
         totals: None,
         truncated: None,
+        others: None,
     };
     let ready = match read {
         None => return Some(state("elsewhere")),
         Some(ChangesRead::Moved) => return Some(state("moved")),
         Some(ChangesRead::NotRepository) => return Some(state("notRepository")),
         Some(ChangesRead::FolderMissing) => return Some(state("folderMissing")),
+        Some(ChangesRead::TurnNotKept) => return Some(state("turnNotKept")),
         Some(ChangesRead::Ready(ready)) => ready,
     };
     let rows = ready.listing.files();
@@ -58,6 +65,7 @@ pub fn read_result(read: Option<&ChangesRead>, offset: u64) -> Option<ChangesLis
             deletions: totals.deletions,
         }),
         truncated: Some(ready.listing.truncated()),
+        others: ready.turn.as_ref().filter(|_| offset == 0).and_then(others),
     };
     let mut bytes = json_bytes(&page);
     let mut taken = Vec::new();
@@ -74,6 +82,56 @@ pub fn read_result(read: Option<&ChangesRead>, offset: u64) -> Option<ChangesLis
     page.items = Some(taken);
     page.next = (end < rows.len()).then_some(end as u64);
     Some(page)
+}
+
+fn others(turn: &TurnFacts) -> Option<ChangesOthers> {
+    let mut items = Vec::new();
+    let mut bytes = 0;
+    for other in turn.others.iter().take(MAX_OTHERS) {
+        let row = ChangesOtherFile {
+            path: other.path.to_string(),
+            session_id: other.chat.clone(),
+        };
+        bytes += json_bytes(&row) + 1;
+        if bytes > MAX_OTHERS_BYTES {
+            break;
+        }
+        items.push(row);
+    }
+    (!turn.others.is_empty()).then(|| ChangesOthers {
+        files: turn.others.len() as u64,
+        items,
+    })
+}
+
+pub fn turns_result(turns: &[KeptTurn]) -> ChangesListTurnsResult {
+    let mut told = ChangesListTurnsResult { items: Vec::new() };
+    let mut bytes = json_bytes(&told);
+    for turn in turns.iter().rev().take(MAX_KEPT_TURNS) {
+        let row = changes_turn(turn);
+        bytes += json_bytes(&row) + 1;
+        if bytes > MAX_PAGE_BYTES {
+            break;
+        }
+        told.items.push(row);
+    }
+    told.items.reverse();
+    told
+}
+
+fn changes_turn(turn: &KeptTurn) -> ChangesTurn {
+    let kept = turn.kept.as_ref();
+    ChangesTurn {
+        turn_id: turn.execution.clone(),
+        state: kept.map_or("notKept", |_| "kept").to_owned(),
+        changed: kept.map(|kept| ChangesTotals {
+            files: kept.counts.files,
+            additions: kept.counts.additions,
+            deletions: kept.counts.deletions,
+        }),
+        others: kept.map(|kept| kept.counts.others),
+        truncated: kept.map(|kept| !kept.is_whole),
+    }
 }
 
 fn json_bytes<T: serde::Serialize>(value: &T) -> usize {

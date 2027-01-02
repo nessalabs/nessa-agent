@@ -364,6 +364,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "voice.renewCall",
     "voice.endCall",
     "changes.list",
+    "changes.listTurns",
     "changes.readFile",
     "changes.getGuide",
     "pullGuides.get",
@@ -2030,6 +2031,16 @@ const META: &[MethodMeta] = &[
         false,
         false,
     ),
+    meta::<nessa_contract_sessions::methods::ChangesListTurns>(
+        Some(nessa_types::app_rights::AppMethodRight {
+            group: nessa_types::app_rights::AppRightGroup::Projects,
+            access: nessa_types::app_rights::AppRightAccess::Read,
+            reach: nessa_types::app_rights::AppRightReach::Own,
+        }),
+        false,
+        false,
+        false,
+    ),
     meta::<nessa_contract_sessions::methods::ChangesReadFile>(
         Some(nessa_types::app_rights::AppMethodRight {
             group: nessa_types::app_rights::AppRightGroup::Projects,
@@ -3251,6 +3262,7 @@ pub enum ProductMethod {
     VoiceRenewCall,
     VoiceEndCall,
     ChangesList,
+    ChangesListTurns,
     ChangesReadFile,
     ChangesGetGuide,
     PullGuidesGet,
@@ -3871,6 +3883,7 @@ impl ProductMethod {
         ProductMethod::VoiceRenewCall,
         ProductMethod::VoiceEndCall,
         ProductMethod::ChangesList,
+        ProductMethod::ChangesListTurns,
         ProductMethod::ChangesReadFile,
         ProductMethod::ChangesGetGuide,
         ProductMethod::PullGuidesGet,
@@ -4491,6 +4504,7 @@ impl ProductMethod {
             "voice.renewCall" => Some(ProductMethod::VoiceRenewCall),
             "voice.endCall" => Some(ProductMethod::VoiceEndCall),
             "changes.list" => Some(ProductMethod::ChangesList),
+            "changes.listTurns" => Some(ProductMethod::ChangesListTurns),
             "changes.readFile" => Some(ProductMethod::ChangesReadFile),
             "changes.getGuide" => Some(ProductMethod::ChangesGetGuide),
             "pullGuides.get" => Some(ProductMethod::PullGuidesGet),

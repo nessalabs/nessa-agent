@@ -4,7 +4,7 @@ mod observation_window;
 use super::agents::MemoryStorage;
 use super::support::*;
 use nessa_agent_engine::agent_execution::hooks::{
-    AfterInvocation, AfterInvocationEvent, BeforeInvocation, HookError, HookFailure,
+    AfterInvocation, AfterInvocationEvent, BeforeInvocation, DispatchStep, HookError, HookFailure,
     InvocationContext, InvocationHook,
 };
 use nessa_agent_engine::agent_execution::providers::HarnessHostIdentity;
@@ -510,6 +510,84 @@ async fn dropping_the_wait_preserves_hooks_until_confirmed_close_settlement() {
             .result,
         Some(Ok(ExecutionOutcome::Cancelled))
     );
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Step {
+    Quick,
+    Slow,
+    Panics,
+    PanicsAtOnce,
+}
+
+struct Stepping {
+    step: Step,
+    order: Arc<Mutex<Vec<&'static str>>>,
+    entered: Arc<Notify>,
+    prompts: Arc<RecordingSession>,
+}
+impl InvocationHook for Stepping {
+    fn before_dispatch(&self, _: &InvocationContext<'_>) -> Option<DispatchStep> {
+        let (step, order) = (self.step, self.order.clone());
+        let (entered, prompts) = (self.entered.clone(), self.prompts.clone());
+        assert!(step != Step::PanicsAtOnce, "no step");
+        Some(Box::pin(async move {
+            order.lock().unwrap().push("begins");
+            entered.notify_one();
+            assert!(step != Step::Panics, "step panicked");
+            if step == Step::Slow {
+                std::future::pending::<()>().await;
+            }
+            tokio::task::yield_now().await;
+            assert_eq!(prompts.prompts.load(Ordering::SeqCst), 0);
+            order.lock().unwrap().push("ends");
+        }))
+    }
+}
+fn stepping(step: Step, backend: &Arc<RecordingSession>) -> Arc<Stepping> {
+    Arc::new(Stepping {
+        step,
+        order: Arc::default(),
+        entered: Arc::default(),
+        prompts: backend.clone(),
+    })
+}
+
+#[tokio::test]
+async fn a_dispatch_step_ends_before_the_backend_is_called() {
+    let backend = recording();
+    let quick = stepping(Step::Quick, &backend);
+    let hooks: Vec<Arc<dyn InvocationHook>> = vec![
+        stepping(Step::Panics, &backend),
+        stepping(Step::PanicsAtOnce, &backend),
+        quick.clone(),
+    ];
+    let session = client(backend.clone(), hooks).await;
+    let ran = session.invoke(request("steps"), Submitter::owner(close_action()));
+    assert_eq!(ran.await, Ok(ExecutionOutcome::Completed));
+    assert_eq!(*quick.order.lock().unwrap(), ["begins", "ends"]);
+    assert_eq!(backend.prompts.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn spec_turnkeep_002_stop_does_not_wait() {
+    let backend = recording();
+    let slow = stepping(Step::Slow, &backend);
+    let session = client(backend.clone(), vec![slow.clone()]).await;
+    let running = tokio::spawn({
+        let session = session.clone();
+        async move {
+            let submitter = Submitter::owner(close_action());
+            session.invoke(request("steps"), submitter).await
+        }
+    });
+    slow.entered.notified().await;
+    let closing = session.close(close_action());
+    let closed = tokio::time::timeout(Duration::from_secs(2), closing);
+    closed.await.unwrap().unwrap();
+    assert!(running.await.unwrap().is_err());
+    assert_eq!(*slow.order.lock().unwrap(), ["begins"]);
+    assert_eq!(backend.prompts.load(Ordering::SeqCst), 0);
 }
 
 struct PanickingBefore;

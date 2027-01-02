@@ -26,6 +26,7 @@ fn a_page_fits_the_frame_and_the_next_page_follows_on() {
     let listing = Listing::new(&[Some("/repo")], None, files, false);
     let rows = listing.files().len();
     let read = ChangesRead::Ready(Arc::new(ReadyChange {
+        turn: None,
         root: PathBuf::from("/repo"),
         repository: BaseFacts {
             name: "repo".into(),
