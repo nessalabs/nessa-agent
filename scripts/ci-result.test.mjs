@@ -18,12 +18,14 @@ function needs(code, jobs, plan = {}) {
 const REQUIRED = [
   "changes",
   "conversation-checks",
+  "eval-programs",
   "evals",
   "frontend",
   "gateway-contract",
   "linux-desktop",
   "linux-tests",
   "live-world",
+  "macos-rust-tests",
   "macos-tests",
   "sdk-domain-coverage",
   "state-models",
@@ -36,9 +38,11 @@ const compileJobs = {
   workflows: "success",
   "gateway-contract": "success",
   frontend: "success",
+  "eval-programs": "success",
   "live-world": "success",
   "linux-tests": "success",
   "macos-tests": "success",
+  "macos-rust-tests": "success",
   "windows-compile": "success",
   evals: "success",
   "linux-desktop": "success",
@@ -223,16 +227,10 @@ test("a failed step does not hide the checks after it", () => {
     "state-models": ["uses", "id: scope", "name: Build the checker"],
     "conversation-checks": [
       "uses",
-      "id: gateway-build",
-      "id: fixture-builds",
+      "id: eval-world",
       "name: Keep the evidence of a failed run",
     ],
-    evals: [
-      "uses",
-      "id: gateway-build",
-      "id: fixture-builds",
-      "name: Keep the evidence of a failed run",
-    ],
+    evals: ["uses", "id: eval-world", "name: Keep the evidence of a failed run"],
     "model-controls": ["uses", "name: Build the checker"],
     "linux-desktop": [
       "uses",
@@ -257,16 +255,16 @@ test("a failed step does not hide the checks after it", () => {
   }
 })
 
-test("the live gateway check runs its test, required, and saves no cache", () => {
+test("the live gateway check runs its test, required, on the programs the run built", () => {
   const workflow = readFileSync(
     new URL("../.github/workflows/local-auth.yml", import.meta.url),
     "utf8",
   )
   const { text } = jobBlocks(workflow).find((block) => block.id === "live-world")
-  assert.match(text, /^ {10}save-cache: "false"\r?$/m)
+  assert.match(text, /^ {10}built: eval-programs\r?$/m)
   assert.match(
     text,
-    /NESSA_EVAL_LIVE: required\r?\n {8}run: node --test verification\/eval\/src\/live\.test\.ts\r?\n/,
+    /NESSA_EVAL_LIVE: required\r?\n {8}run: \|\r?\n(?: {10}.*\r?\n)* {10}pnpm eval:test\r?\n/,
   )
 })
 
@@ -332,10 +330,7 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
     )
     assert.equal(serverCommand[3], undefined)
     assert.equal(serverCommand[4], "CRATES")
-    assert.equal(
-      localCommand[3],
-      "${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}",
-    )
+    assert.equal(localCommand[3], undefined)
     assert.equal(localCommand[4], "CRATES")
     assert.ok(
       local.includes(
@@ -378,8 +373,11 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       assert.match(block, /node-version: 24/)
       assert.doesNotMatch(block, /permissions:|continue-on-error:|--test-threads|--skip/)
     }
-    assert.match(local, /save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/)
-    assert.match(server, /shared-key: local-auth\r?\n\s+save-if: false/)
+    assert.match(
+      local,
+      /save-if: \$\{\{ github\.ref == 'refs\/heads\/main' && runner\.os == 'Linux' \}\}/,
+    )
+    assert.match(server, /shared-key: windows-compile\r?\n\s+save-if: false/)
     assert.match(checkout, /permissions:\r?\n  contents: read\r?\n/)
     assert.match(
       checkout,
@@ -389,7 +387,7 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       local,
       /if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: pnpm build\n(?:\s+#.*\n)*\s+- name: [^\n]+\n\s+if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: cargo check -p nessa-app --release --all-targets\n/,
     )
-    assert.equal(checkout.match(/runs-on: macos-latest/g), null)
+    assert.equal(checkout.match(/runs-on: macos-latest/g)?.length, 1)
     for (const block of [local, server])
       assert.match(
         block,
@@ -518,6 +516,7 @@ test("a merge queue entry passes with only the long suites and the platform legs
     "evals",
     "linux-desktop",
     "local-auth",
+    "macos-rust-tests",
     "sdk-domain-coverage",
     "windows-server-tests",
   ])
@@ -587,9 +586,11 @@ test("a main run that a newer main commit replaced plans nothing and still repor
     "state-models": { result: "success" },
     "gateway-contract": skipped,
     frontend: skipped,
+    "eval-programs": skipped,
     "live-world": skipped,
     "linux-tests": skipped,
     "macos-tests": skipped,
+    "macos-rust-tests": skipped,
     "windows-compile": skipped,
     evals: skipped,
     "local-auth": skipped,
@@ -612,4 +613,26 @@ test("a release is tagged only from a main run that compiled the commit", () => 
     workflow,
     /select\(\.name == "gateway-contract" and \.conclusion == "success"\)\] \| length'\)"\r?\n\s+if \[ "\$checked" = 0 \]; then[\s\S]*?exit 0\r?\n\s+fi\r?\n\s+version=/,
   )
+})
+
+test("the macOS Rust tests run in halves that together are the whole suite", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/local-auth.yml", import.meta.url),
+    "utf8",
+  )
+  const { text } = jobBlocks(workflow).find((block) => block.id === "macos-rust-tests")
+  const parts = text.match(/^ {8}part: \[([^\]]+)\]/m)[1].split(",")
+  assert.deepEqual(parts.map(Number), [1, 2])
+  assert.match(
+    text,
+    new RegExp(
+      `cargo nextest run --profile ci --partition "count:\\$\\{\\{ matrix\\.part \\}\\}/${parts.length}" CRATES`,
+    ),
+  )
+  assert.match(text, /^ {6}fail-fast: false\r?$/m)
+  assert.match(
+    text,
+    /if: \$\{\{ !cancelled\(\) && matrix\.part == 1 \}\}\r?\n {8}run: [^\n]*cargo test --doc CRATES/,
+  )
+  assert.match(text, /cache-on-failure: false/)
 })
