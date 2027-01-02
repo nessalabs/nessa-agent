@@ -649,7 +649,12 @@ export function App({
             ref={transcriptRegion}
             className="nessa-transcript-region relative flex min-h-0 flex-1 flex-col"
           >
-            <ShownBoundary of={chat.active} what="chat" className="m-auto p-4">
+            <ShownBoundary
+              key={selectedId}
+              of={chat.active}
+              what="chat"
+              className="m-auto p-4"
+            >
               {update.viewing && update.tab ? (
                 <UpdateTab tab={update.tab} onRetry={update.install} />
               ) : messages === "viewing" ? (

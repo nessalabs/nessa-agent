@@ -7,6 +7,7 @@ import { ClockProvider } from "../../clock"
 import { createDependencies } from "../../composition/dependencies"
 import { textContent } from "../../conversation"
 import { scenarioEffects, sendDraft } from "../../conversation/testing"
+import type { QuoteSelection } from "../../conversation/ui/quote-selection"
 import type { MessageContentView } from "../../conversation/ui/message-content"
 import type { useViewsInSight } from "../../conversation/ui/use-views-in-sight"
 import { RootBoundary } from "../../startup/ui/root-boundary"
@@ -15,7 +16,11 @@ import { createAttachmentResources } from "../adapters/attachment-resources"
 import type { PanelAccessAsk } from "./access-ask"
 import { App } from "./app"
 
-const broken = vi.hoisted(() => ({ cards: false, question: false }))
+const broken = vi.hoisted(() => ({
+  cards: false,
+  question: false,
+  chat: false,
+}))
 
 vi.mock("../../conversation/ui/message-content", async (original) => {
   const real = await original<{ MessageContentView: typeof MessageContentView }>()
@@ -37,6 +42,16 @@ vi.mock("../../conversation/ui/use-views-in-sight", async (original) => {
     },
   }
 })
+vi.mock("../../conversation/ui/quote-selection", async (original) => {
+  const real = await original<{ QuoteSelection: typeof QuoteSelection }>()
+  return {
+    ...real,
+    QuoteSelection: (props: ComponentProps<typeof QuoteSelection>) => {
+      if (broken.chat) throw new Error("This chat cannot be drawn.")
+      return createElement(real.QuoteSelection, props)
+    },
+  }
+})
 vi.mock("./access-ask", async (original) => {
   const real = await original<{ PanelAccessAsk: typeof PanelAccessAsk }>()
   return {
@@ -53,11 +68,12 @@ class Observer {
   disconnect() {}
 }
 
-it.each(["message", "card", "question"])(
+it.each(["message", "card", "question", "chat"])(
   "[SAFETYNET-003|test|one-bad-%s] the panel stays around one it cannot draw",
   async (what) => {
     broken.cards = what === "card"
     broken.question = what === "question"
+    broken.chat = what === "chat"
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     vi.stubGlobal("ResizeObserver", Observer)
     vi.stubGlobal("IntersectionObserver", Observer)
@@ -111,10 +127,14 @@ it.each(["message", "card", "question"])(
     await say("hello BOOM")
     const notes = [...host.querySelectorAll("[data-not-shown]")]
     expect(new Set(notes.map((each) => each.getAttribute("data-not-shown")))).toEqual(
-      new Set(["message", what]),
+      new Set(what === "chat" ? ["chat"] : ["message", what]),
     )
-    expect(host.textContent).toContain("a healthy neighbour")
+    if (what !== "chat") expect(host.textContent).toContain("a healthy neighbour")
     expect(host.querySelector(".nessa-composer")).not.toBeNull()
+    const messages = host.querySelector<HTMLElement>('button[aria-label="Messages"]')
+    await act(async () => messages?.click())
+    expect(document.getElementById("chat-tab-panel-nessa:messages")).not.toBeNull()
+    expect(host.querySelector('[data-not-shown="chat"]')).toBeNull()
     await act(async () => root.unmount())
     host.remove()
   },
