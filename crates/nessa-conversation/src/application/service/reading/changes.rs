@@ -56,7 +56,7 @@ impl ConversationService {
     ) -> Result<ConversationChanges, ChangesFailure> {
         self.admit_changes(caller, id, AccessAction::ChangesRead)
             .await?;
-        self.changes_of(id, page).await
+        self.changes_of(id, page, Some(caller)).await
     }
 
     pub async fn read_turn_changes(
@@ -75,9 +75,17 @@ impl ConversationService {
             ConversationFolder::Elsewhere => return Ok(ConversationChanges::Elsewhere),
             ConversationFolder::Missing => ChangesRead::FolderMissing,
         };
+        self.told_to(Some(caller), read).await
+    }
+
+    async fn told_to(
+        &self,
+        person: Option<&ConversationCaller>,
+        read: ChangesRead,
+    ) -> Result<ConversationChanges, ChangesFailure> {
         Ok(ConversationChanges::Read(match read {
             ChangesRead::Ready(ready) => {
-                ChangesRead::Ready(self.only_chats_seen_by(caller, ready).await?)
+                ChangesRead::Ready(self.only_chats_seen_by(person, ready).await?)
             }
             read => read,
         }))
@@ -85,7 +93,7 @@ impl ConversationService {
 
     async fn only_chats_seen_by(
         &self,
-        caller: &ConversationCaller,
+        person: Option<&ConversationCaller>,
         ready: Arc<ReadyChange>,
     ) -> Result<Arc<ReadyChange>, ChangesFailure> {
         let Some(facts) = ready.turn.clone() else {
@@ -94,7 +102,11 @@ impl ConversationService {
         let mut seen: HashMap<String, bool> = HashMap::new();
         for chat in facts.others.iter().filter_map(|other| other.chat.as_ref()) {
             if !seen.contains_key(chat) {
-                seen.insert(chat.clone(), self.sees(caller, chat).await?);
+                let is_seen = match person {
+                    Some(person) => self.sees(person, chat).await?,
+                    None => false,
+                };
+                seen.insert(chat.clone(), is_seen);
             }
         }
         let others = facts.others.into_iter().map(|other| OtherChange {
@@ -181,7 +193,7 @@ impl ConversationService {
         source: &AgentToolSource,
         page: Option<&str>,
     ) -> Result<ConversationChanges, ChangesFailure> {
-        self.changes_of(source.conversation(), page).await
+        self.changes_of(source.conversation(), page, None).await
     }
 
     pub async fn agent_set_change_guide(
@@ -218,19 +230,21 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         page: Option<&str>,
+        person: Option<&ConversationCaller>,
     ) -> Result<ConversationChanges, ChangesFailure> {
         let changes = self.changes_service()?;
-        Ok(match self.conversation_folder(id).await? {
-            ConversationFolder::Folder(folder) => ConversationChanges::Read(match page {
+        let read = match self.conversation_folder(id).await? {
+            ConversationFolder::Folder(folder) => match page {
                 None => {
                     let with = self.compared_with(id, &folder).await?;
                     changes.read(&folder, with.as_ref()).await?
                 }
                 Some(version) => changes.read_page(&folder, version).await?,
-            }),
-            ConversationFolder::Elsewhere => ConversationChanges::Elsewhere,
-            ConversationFolder::Missing => ConversationChanges::Read(ChangesRead::FolderMissing),
-        })
+            },
+            ConversationFolder::Elsewhere => return Ok(ConversationChanges::Elsewhere),
+            ConversationFolder::Missing => ChangesRead::FolderMissing,
+        };
+        self.told_to(person, read).await
     }
 
     async fn write_guide(

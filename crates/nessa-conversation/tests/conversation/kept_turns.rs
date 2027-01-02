@@ -143,7 +143,16 @@ impl Shared {
     }
 
     async fn others(&self, ended: &Ended) -> Vec<(String, Option<String>)> {
-        let facts = self.read(ended).await.turn.clone().unwrap();
+        let first = self.read(ended).await;
+        let version = first.listing.version().to_string();
+        let next = self
+            .service
+            .read_changes(&ended.by, &ended.chat, Some(&version));
+        let ConversationChanges::Read(ChangesRead::Ready(next)) = next.await.unwrap() else {
+            panic!("the next page is there");
+        };
+        assert_eq!(next.turn, first.turn);
+        let facts = first.turn.clone().unwrap();
         let others = facts.others.into_iter();
         others
             .map(|other| (other.path.to_string(), other.chat))
