@@ -239,10 +239,7 @@ describe("tier matrix", () => {
       action,
       /cargo build -p nessa-server --features nessa-server\/terminals -p nessa-mcp/,
     )
-    assert.match(
-      action,
-      /shared-key: eval-programs\n\s+save-if: \$\{\{ github\.ref == 'refs\/heads\/main' && inputs\.save-cache == 'true' \}\}/,
-    )
+    assert.match(action, /shared-key: eval-programs\n\s+save-if: false\n/)
   })
 
   test("several tiers make one matrix, in the order given", () => {
