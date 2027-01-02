@@ -524,7 +524,10 @@ it("[SIM-020|test|first-fold] gets the hinge going when the phone opens, and kee
       ...unused,
       folds: true,
       poses: { ...unused.poses, folding: (fold) => fold() },
-      get: async () => ({ status: 200, body: { width: 1_398, height: 2_034, ...screen } }),
+      get: async () => ({
+        status: 200,
+        body: { width: 1_398, height: 2_034, ...screen },
+      }),
       pasteboard: notAsked,
       input: {
         ...unused.input,
