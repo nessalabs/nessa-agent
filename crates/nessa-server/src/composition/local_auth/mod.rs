@@ -55,8 +55,9 @@ use crate::{
     },
 };
 #[cfg(unix)]
-use nessa_conversation_stores::infrastructure::BrowserBridgeClient;
-use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
+use nessa_conversation_stores::infrastructure::{
+    BrowserBridgeClient, LocalChannelStore, ShepherdBackgroundTasks,
+};
 use nessa_device_pairing::alerts::application::PhoneAlerts;
 use nessa_device_pairing::alerts::infrastructure::FilePhoneAlerts;
 #[cfg(unix)]
