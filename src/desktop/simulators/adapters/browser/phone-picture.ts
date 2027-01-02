@@ -1,6 +1,7 @@
 import type { DrawPictures, PictureSize } from "../../application/ports"
 import { codecOf, type PicturePacket } from "../../model/picture-packet"
 import { filmOf } from "./phone-film"
+import { stillReader } from "./still-reader"
 
 const mostWaiting = 2
 
@@ -33,6 +34,7 @@ function photoOf(canvas: HTMLCanvasElement, turn: number): Promise<Blob | undefi
 
 export const drawOnCanvas: DrawPictures = (canvas, wanted) => {
   const pen = canvas.getContext("2d")
+  const stills = stillReader()
   let decoder: VideoDecoder | undefined
   let isClosed = false
   let isWhole = false
@@ -59,7 +61,8 @@ export const drawOnCanvas: DrawPictures = (canvas, wanted) => {
   }
   const still = async (bytes: Uint8Array<ArrayBuffer>) => {
     stopVideo()
-    const picture = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }))
+    const picture = await stills.read(bytes)
+    if (!picture) return
     paint(picture, picture.width, picture.height)
     picture.close()
   }
@@ -104,6 +107,7 @@ export const drawOnCanvas: DrawPictures = (canvas, wanted) => {
     close: () => {
       isClosed = true
       caughtUp()
+      stills.close()
       stopVideo()
     },
   }
