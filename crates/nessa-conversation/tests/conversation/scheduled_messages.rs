@@ -241,6 +241,8 @@ struct RecordingStore {
     lose_settle: AtomicBool,
     fail_revert: AtomicBool,
     fail_outcome: AtomicUsize,
+    crash_outcome: AtomicUsize,
+    released: AtomicUsize,
     outcome_missing: AtomicBool,
     fail_defer: AtomicBool,
     fail_begin: AtomicBool,
@@ -276,6 +278,8 @@ impl RecordingStore {
             lose_settle: AtomicBool::new(false),
             fail_revert: AtomicBool::new(false),
             fail_outcome: AtomicUsize::new(0),
+            crash_outcome: AtomicUsize::new(0),
+            released: AtomicUsize::new(0),
             outcome_missing: AtomicBool::new(false),
             fail_defer: AtomicBool::new(false),
             fail_begin: AtomicBool::new(false),
@@ -485,6 +489,7 @@ impl ScheduledMessageStore for RecordingStore {
         Box::pin(async { Ok(false) })
     }
     fn release_submit(&self, _: &str) -> ConversationFuture<'_, ()> {
+        self.released.fetch_add(1, Ordering::SeqCst);
         refused()
     }
     fn preference_command(
@@ -721,6 +726,7 @@ impl ScheduledMessageStore for RecordingStore {
         if self.outcome_missing.swap(false, Ordering::SeqCst) {
             return Box::pin(async { Err(ConversationError::NotFound) });
         }
+        assert!(!failing(&self.crash_outcome), "the outcome crashed");
         if failing(&self.fail_outcome) {
             return Box::pin(async { Err(ConversationError::Metadata) });
         }
@@ -1638,6 +1644,26 @@ async fn a_continuation_is_sent_soon_after_a_machine_that_slept_past_it_wakes() 
 }
 
 #[tokio::test]
+async fn spec_keptjob_005_a_delivery_that_crashed_is_let_go_and_sent_later() {
+    let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
+    let store = Arc::new(RecordingStore::new(true));
+    store.crash_outcome.store(1, Ordering::SeqCst);
+    let service = delivering(&clock, &store, "owner");
+
+    service.deliver_due_scheduled().await;
+    assert_eq!(store.submits.load(Ordering::SeqCst), 1);
+    assert_eq!(store.released.load(Ordering::SeqCst), 1);
+
+    service.deliver_due_scheduled().await;
+    assert_eq!(store.submits.load(Ordering::SeqCst), 1, "it waits first");
+
+    clock.0.fetch_add(10 * SCHEDULE_RETRY_MS, Ordering::SeqCst);
+    service.deliver_due_scheduled().await;
+    assert_eq!(store.submits.load(Ordering::SeqCst), 2);
+    assert_eq!(store.outcomes.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn a_failed_outcome_after_submit_is_not_due_again_immediately() {
     let clock = Arc::new(ShiftClock(AtomicU64::new(5_000)));
     let store = Arc::new(RecordingStore::new(true));
@@ -2108,7 +2134,7 @@ async fn a_failed_schedule_plan_does_not_submit() {
         tools_checked: false,
         retry_failures: 0,
     };
-    service.deliver_scheduled(store.clone(), row).await;
+    service.deliver_scheduled(store.clone(), &row).await;
     assert_eq!(store.opens.load(Ordering::SeqCst), 1);
     assert_eq!(store.submits.load(Ordering::SeqCst), 0);
     assert_eq!(

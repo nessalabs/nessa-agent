@@ -33,6 +33,7 @@ use nessa_agent_ports::agent_execution::commands::{
 };
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_auth_ports::application::ports::Clock;
+use nessa_timer::again::contained;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -1535,7 +1536,7 @@ impl ConversationService {
         let mut held = 0_usize;
         for row in rows {
             claimed += 1;
-            match self.deliver_scheduled(store.clone(), row).await {
+            match self.deliver_contained(&store, row).await {
                 DeliveredStep::Held => held += 1,
                 DeliveredStep::Quiet => {}
             }
@@ -1640,10 +1641,31 @@ impl ConversationService {
         }
     }
 
+    async fn deliver_contained(
+        &self,
+        store: &Arc<dyn ScheduledMessageStore>,
+        row: ScheduledMessage,
+    ) -> DeliveredStep {
+        match contained(self.deliver_scheduled(store.clone(), &row)).await {
+            Ok(step) => step,
+            Err(reason) => {
+                let wait = self.note_uncommitted_submit(&row);
+                tracing::warn!(
+                    execution_id = %row.execution_id,
+                    %reason,
+                    retry_ms = wait,
+                    "a scheduled delivery crashed; it is tried again"
+                );
+                let _ = store.release_submit(&row.execution_id).await;
+                DeliveredStep::Held
+            }
+        }
+    }
+
     async fn deliver_scheduled(
         &self,
         store: Arc<dyn ScheduledMessageStore>,
-        row: ScheduledMessage,
+        row: &ScheduledMessage,
     ) -> DeliveredStep {
         let Ok(id) = ConversationId::new(&row.conversation) else {
             return DeliveredStep::Quiet;
@@ -1669,7 +1691,7 @@ impl ConversationService {
         let enabled = match store.preference().await {
             Ok(reading) => reading.enabled,
             Err(_) => {
-                self.note_uncommitted_submit(&row);
+                self.note_uncommitted_submit(row);
                 return DeliveredStep::Held;
             }
         };
@@ -1677,17 +1699,17 @@ impl ConversationService {
             Ok(Some(status)) => status == "submitting",
             Ok(None) => false,
             Err(_) => {
-                self.note_uncommitted_submit(&row);
+                self.note_uncommitted_submit(row);
                 return DeliveredStep::Held;
             }
         };
         if !submitting
             && self
-                .recover_scheduled_selection(SelectionHeld::of_permit(&selection), &id, &row)
+                .recover_scheduled_selection(SelectionHeld::of_permit(&selection), &id, row)
                 .await
                 .is_err()
         {
-            self.note_uncommitted_submit(&row);
+            self.note_uncommitted_submit(row);
             return DeliveredStep::Held;
         }
         if enabled
@@ -1711,7 +1733,7 @@ impl ConversationService {
             Ok(true) => {}
             Ok(false) => return DeliveredStep::Quiet,
             Err(error) => {
-                let wait = self.note_uncommitted_submit(&row);
+                let wait = self.note_uncommitted_submit(row);
                 tracing::warn!(
                     execution_id = %row.execution_id,
                     %error,
@@ -1723,7 +1745,7 @@ impl ConversationService {
         }
         let lease_until = now.saturating_add(FENCE_LEASE_MS);
         let held = self
-            .finish_fenced_submit(store.clone(), id, &row, lease_until, selection)
+            .finish_fenced_submit(store.clone(), id, row, lease_until, selection)
             .await;
         let _ = store.release_submit(&row.execution_id).await;
         if held {
