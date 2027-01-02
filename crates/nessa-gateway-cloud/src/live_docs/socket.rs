@@ -1,4 +1,5 @@
 use super::desk::{DocHub, DocOwner};
+use super::ticket_cors;
 use async_trait::async_trait;
 use axum::{
     extract::{
@@ -340,40 +341,33 @@ pub fn binary_ws_router(
         said_within,
     };
     Router::new()
-        .route(LIVE_DOCS_TICKET_PATH, post(issue_ticket))
+        .route(
+            LIVE_DOCS_TICKET_PATH,
+            post(issue_ticket).options(preflight_ticket),
+        )
         .route(LIVE_DOCS_WS_PATH, get(upgrade))
         .with_state(state)
-}
-
-fn status_for_access(error: AccessError) -> StatusCode {
-    match error {
-        AccessError::InvalidCredential
-        | AccessError::CredentialExpired
-        | AccessError::IdentityMismatch => StatusCode::UNAUTHORIZED,
-        AccessError::Denied
-        | AccessError::CredentialRevoked
-        | AccessError::InactiveMembership
-        | AccessError::StaleRevision => StatusCode::FORBIDDEN,
-        AccessError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-    }
-}
-
-fn status_for_library(refusal: SharedRefusal) -> StatusCode {
-    match refusal {
-        SharedRefusal::NotSignedIn => StatusCode::UNAUTHORIZED,
-        SharedRefusal::NotAllowed => StatusCode::FORBIDDEN,
-        _ => StatusCode::SERVICE_UNAVAILABLE,
-    }
 }
 
 fn docs_action(name: &'static str) -> Action {
     Action::new(name).expect("static docs action is valid")
 }
 
+async fn preflight_ticket(headers: HeaderMap, State(state): State<LiveDocsWsState>) -> Response {
+    ticket_cors::preflight(&state.served, &headers)
+}
+
 async fn issue_ticket(headers: HeaderMap, State(state): State<LiveDocsWsState>) -> Response {
-    if state.served.bearer(&headers) == BearerOrigin::Refused {
-        return StatusCode::FORBIDDEN.into_response();
-    }
+    let allowed = state.served.bearer(&headers);
+    let response = if allowed == BearerOrigin::Refused {
+        StatusCode::FORBIDDEN.into_response()
+    } else {
+        issue_ticket_body(&headers, &state).await
+    };
+    ticket_cors::with_cors(response, allowed)
+}
+
+async fn issue_ticket_body(headers: &HeaderMap, state: &LiveDocsWsState) -> Response {
     let Some(auth) = &state.auth else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
@@ -399,7 +393,7 @@ async fn issue_ticket(headers: HeaderMap, State(state): State<LiveDocsWsState>) 
     .await
     {
         Ok(session) => session,
-        Err(error) => return status_for_access(error).into_response(),
+        Err(error) => return ticket_cors::status_for_access(error).into_response(),
     };
     let read_decision = (AuthorizeAction {
         access: auth.access.as_ref(),
@@ -411,10 +405,10 @@ async fn issue_ticket(headers: HeaderMap, State(state): State<LiveDocsWsState>) 
     match read_decision {
         Ok(Decision::Allow) => {}
         Ok(Decision::Deny) => return StatusCode::FORBIDDEN.into_response(),
-        Err(error) => return status_for_access(error).into_response(),
+        Err(error) => return ticket_cors::status_for_access(error).into_response(),
     }
     if let Err(refusal) = auth.library.open(&session).await {
-        return status_for_library(refusal).into_response();
+        return ticket_cors::status_for_library(refusal).into_response();
     }
     let owner = DocOwner {
         organization: session.context().organization_id().clone(),

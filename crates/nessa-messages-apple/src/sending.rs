@@ -89,7 +89,7 @@ impl ThroughMessages {
     }
 
     fn talk_with(&self, to: &str) -> Option<String> {
-        let (chats, _) = self.library.chats(false, MOST_CHATS).ok()?;
+        let (chats, _) = self.library.chats(None, false, MOST_CHATS).ok()?;
         chats
             .into_iter()
             .find(|chat| match chat.people.as_slice() {

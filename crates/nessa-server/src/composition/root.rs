@@ -522,7 +522,7 @@ impl CompositionRoot {
         let mut router = http::router(product).merge(preview_routes(desk.previews).merge(live));
         if let Some(hub) = documents {
             let tickets =
-                std::sync::Arc::new(nessa_gateway_cloud::live_docs::BinaryDocTickets::new());
+                super::live_docs_ws::tickets(&leader, deployment_secrets.as_ref()).await?;
             router = router.merge(nessa_gateway_cloud::live_docs::binary_ws_router(
                 hub,
                 tickets,

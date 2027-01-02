@@ -1,4 +1,4 @@
-import type { BaseChoice } from "../model/chat-base"
+import type { BaseChoice, BranchesRead } from "../model/chat-base"
 import type { TurnPlace } from "../../model/chat-address"
 import type { LinkPreview } from "../../browser/model/link-preview"
 import type { AgentRuntimeStatus } from "@nessa/client/internal"
@@ -253,6 +253,8 @@ export interface WorkspaceState {
   readonly baseChoices: Readonly<Record<string, BaseChoice>>
   readonly startingAccess: AccessMode
   readonly startsByItself: boolean
+  readonly startsInOwnWorktree: boolean
+  readonly branchReads: Readonly<Record<string, BranchesRead>>
   readonly composerText: Readonly<Record<string, ComposerDraft>>
   readonly composerRevision: number
   readonly composerImages: Readonly<Record<string, readonly DraftImage[]>>
@@ -426,6 +428,8 @@ export const initialWorkspace: WorkspaceState = {
   baseChoices: {},
   startingAccess: defaultAccess,
   startsByItself: false,
+  startsInOwnWorktree: false,
+  branchReads: {},
   composerText: {},
   composerRevision: 0,
   composerImages: {},
