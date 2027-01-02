@@ -23,6 +23,7 @@ import {
   shown,
   summary,
   testIndex,
+  silentChatActs,
 } from "../../testing"
 import { chooseBase } from "./base-commands"
 import {
@@ -77,6 +78,7 @@ function openApp(
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
     ...(branches ? { channels: { branches } as unknown as ChannelSource } : {}),
+    chatActs: silentChatActs,
     draftKeeper: createDraftKeeper({
       store: kept,
       gateways: {

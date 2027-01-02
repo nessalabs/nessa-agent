@@ -5,7 +5,7 @@ use nessa_auth_ports::{application::ports::Clock, domain::CredentialId};
 use nessa_device_pairing::alerts::application::{
     AlertChange, AlertKind, DeviceToken, PhoneAlerts, PushService, WantedAlerts,
 };
-use nessa_timer::clock;
+use nessa_timer::{again::contained, clock};
 use sha2::{Digest, Sha256};
 
 use super::{
@@ -115,7 +115,7 @@ impl TellsPhones {
         }
     }
 
-    pub async fn run(mut self, mut changes: Box<dyn SomethingChanged>) {
+    pub async fn run(&mut self, changes: &mut dyn SomethingChanged) {
         loop {
             let gathered = clock::now() + GATHERS;
             let wait = self.look().await;
@@ -208,7 +208,11 @@ impl TellsPhones {
                     chat,
                     thing: named(thing),
                 };
-                self.sends.send(alert).await
+                let sending = contained(self.sends.send(alert)).await;
+                sending.unwrap_or_else(|crash| {
+                    tracing::error!(%crash, "telling a phone crashed; it is told later");
+                    Sent::Later(READS_AGAIN)
+                })
             }
             Ok(_) => {
                 told.watched.knows(news);

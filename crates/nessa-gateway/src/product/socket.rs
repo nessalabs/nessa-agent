@@ -2,7 +2,7 @@ use super::admission::{Admitted, Request};
 use super::event_sequence::EventSequence;
 use super::following::{Asker, ConnectionFollows, NoRoom};
 use super::passive_read::deadlines::PASSIVE_READ_TIMEOUT;
-use super::provider_board::Delivers;
+use super::provider_board::{Delivers, Ticket};
 use super::provider_connection::ProviderConnection;
 use super::refusals::{from_handler, nothing_done};
 use super::request_runs::refused;
@@ -32,7 +32,7 @@ use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use tokio::sync::{mpsc, oneshot, watch, Semaphore};
+use tokio::sync::{mpsc, oneshot, watch, OwnedSemaphorePermit, Semaphore};
 use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
@@ -47,9 +47,9 @@ mod sign_in_steps;
 mod standing;
 mod writer;
 
-use self::app_mounts::{reserve_app_mount, MountCap};
+use self::app_mounts::{reserve_app_mount, AppMountGuard, MountCap};
 pub(super) use self::app_writer::{AnswerRoom, AppWriter};
-use self::forwarding::{forward_pairing_waiting, forward_review_notices, forward_rule_changes};
+use self::forwarding::{forward_pairing_waiting, forward_review_notices};
 use self::passive_reads::dispatch_passive_read;
 use self::replies::correlatable_invalid_request;
 pub(super) use self::replies::{
@@ -105,12 +105,6 @@ where
                 handshake,
             } = *admitted;
             record_authenticated_surface(session.context().principal_id().as_str(), &handshake);
-            let rule_changes = state
-                .conversation
-                .service
-                .as_ref()
-                .filter(|_| !is_outside(&session))
-                .map(|service| service.subscribe_rule_changes());
             let ready = session_ready(&state, &session, &standing);
             let response = bounded_success(&request_id, &ready);
             let accepted = response.is_success();
@@ -121,15 +115,7 @@ where
             {
                 return;
             }
-            serve_authenticated(
-                socket,
-                state,
-                session,
-                handshake.client_id.into(),
-                journal,
-                rule_changes,
-            )
-            .await;
+            serve_authenticated(socket, state, session, handshake.client_id.into(), journal).await;
         }
     }
 }
@@ -167,21 +153,7 @@ where
         .await
         .map(Arc::new)
         .expect("the test session is journaled");
-    let rule_changes = state
-        .conversation
-        .service
-        .as_ref()
-        .filter(|_| !is_outside(&session))
-        .map(|service| service.subscribe_rule_changes());
-    serve_authenticated(
-        socket,
-        state,
-        session,
-        "test-client".into(),
-        journal,
-        rule_changes,
-    )
-    .await;
+    serve_authenticated(socket, state, session, "test-client".into(), journal).await;
 }
 
 async fn serve_authenticated<S>(
@@ -190,9 +162,6 @@ async fn serve_authenticated<S>(
     session: AuthenticatedSession,
     client: Arc<str>,
     journal: Arc<SocketJournal>,
-    rule_changes: Option<
-        tokio::sync::broadcast::Receiver<crate::conversation::application::RuleChangeNotice>,
-    >,
 ) where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
@@ -251,6 +220,7 @@ async fn serve_authenticated<S>(
             authority_updates,
         ));
     }
+    let boards = Arc::new(tokio::sync::Mutex::new(()));
     let mut forwarders = tokio::task::JoinSet::new();
     if let Some(commands) = state
         .linking
@@ -260,22 +230,6 @@ async fn serve_authenticated<S>(
     {
         forwarders.spawn(forward_pairing_waiting(
             commands.introductions_changed(),
-            ordinary_send.clone(),
-            Arc::clone(&ordinary_slots),
-            state.clone(),
-            session.clone(),
-        ));
-    }
-    if let Some((service, updates)) = state
-        .conversation
-        .service
-        .as_ref()
-        .filter(|_| !is_outside(&session))
-        .zip(rule_changes)
-    {
-        forwarders.spawn(forward_rule_changes(
-            Arc::clone(service),
-            updates,
             ordinary_send.clone(),
             Arc::clone(&ordinary_slots),
             state.clone(),
@@ -364,14 +318,14 @@ async fn serve_authenticated<S>(
                 close = Some(ConnectionCloseReason::TemporaryUnavailable);
                 break;
             }
-            Some(result) = requests.next(), if !requests.is_empty() => {
+            Some((result, asked)) = requests.next(), if !requests.is_empty() => {
                 let (message, class, slot, record_work, mount) = match result {
                     Ok(Ok(response)) => response,
                     Ok(Err(reason)) => {
                         close = Some(reason);
                         break;
                     }
-                    Err(_) => break,
+                    Err(_) => Asked::broke(asked, &state.runs),
                 };
                 let queued = QueuedResponse {
                     message,
@@ -589,6 +543,16 @@ async fn serve_authenticated<S>(
             continue;
         };
         let slot = Arc::new(slot);
+        let asked = Asked {
+            frame: RequestFrame {
+                kind: request.frame().kind.clone(),
+                id: request.frame().id.clone(),
+                method: request.frame().method.clone(),
+                params: serde_json::Value::Null,
+            },
+            class,
+            slot: Arc::clone(&slot),
+        };
         let admitted = match state.admission.admit(request) {
             Ok(admitted) => admitted,
             Err(full) => {
@@ -624,6 +588,7 @@ async fn serve_authenticated<S>(
         let request_session = session.clone();
         let request_client = client.clone();
         let request_journal = journal.clone();
+        let request_boards = Arc::clone(&boards);
         let task = tokio::spawn(async move {
             if matches!(class, ResponseClass::Record) {
                 let (request, place) = admitted.into_parts();
@@ -673,13 +638,21 @@ async fn serve_authenticated<S>(
                         } else {
                             Delivers::Board
                         };
-                        WireResponse::Board(Box::new(super::provider_board::Ticket {
+                        let ticket = Ticket {
                             state: request_state.clone(),
                             session: request_session.clone(),
                             params,
                             delivers,
                             response,
-                        }))
+                        };
+                        let _one_read_at_a_time = match ticket.delivers {
+                            Delivers::Board => Some(request_boards.lock().await),
+                            Delivers::Close(_) => None,
+                        };
+                        match ticket.read().await {
+                            Ok(ready) => WireResponse::Board(Box::new(ready)),
+                            Err(message) => WireResponse::Ordinary(message),
+                        }
                     }
                     (_, message) => WireResponse::ordinary(message),
                 };
@@ -690,7 +663,7 @@ async fn serve_authenticated<S>(
             app_calls.retain(|call| !call.is_finished());
             app_calls.push(task.abort_handle());
         }
-        requests.push(task);
+        requests.push(async move { (task.await, asked) });
     }
     if let Some(providers) = state.provider_connections.find(connection_id) {
         providers.end();
@@ -720,6 +693,31 @@ async fn serve_authenticated<S>(
         let _ = writer.await;
     }
 }
+
+type Answered = (
+    WireResponse,
+    ResponseClass,
+    Arc<OwnedSemaphorePermit>,
+    Option<RecordReadLease>,
+    Option<AppMountGuard>,
+);
+
+struct Asked {
+    frame: RequestFrame,
+    class: ResponseClass,
+    slot: Arc<OwnedSemaphorePermit>,
+}
+
+impl Asked {
+    fn broke(self, runs: &nessa_telemetry::Runs) -> Answered {
+        refused(runs, &self.frame, BROKE);
+        let answer = from_handler(&self.frame.method, failure(&self.frame.id, BROKE));
+        let answer = WireResponse::ordinary(answer);
+        (answer, self.class, self.slot, None, None)
+    }
+}
+
+const BROKE: &str = "internal_error";
 
 pub(super) const FULL: &str = "busy";
 
@@ -882,7 +880,6 @@ mod tests {
     use nessa_timer::clock::{timeout, timeout_at, Instant};
     use std::task::Poll;
     use std::time::Duration;
-    use tokio::sync::OwnedSemaphorePermit;
 
     fn no_close() -> oneshot::Receiver<ConnectionCloseReason> {
         oneshot::channel().1
@@ -1132,6 +1129,9 @@ mod tests {
     }
     mod permission_rules_tests {
         include!("../../tests/product/socket/permission_rules.rs");
+    }
+    mod broken_requests_tests {
+        include!("../../tests/product/socket/broken_requests.rs");
     }
     mod rule_changes_tests {
         include!("../../tests/product/socket/rule_changes.rs");

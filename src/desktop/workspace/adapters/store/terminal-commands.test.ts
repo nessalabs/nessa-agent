@@ -10,6 +10,7 @@ import {
   settle,
   shownIn,
   listCatalog,
+  silentChatActs,
 } from "../../testing"
 import {
   closeTerminal,
@@ -84,6 +85,7 @@ async function store(terminals?: TerminalSource) {
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     terminals,
   })
   listCatalog(made)

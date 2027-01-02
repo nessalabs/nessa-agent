@@ -89,6 +89,7 @@ export type AreaShapeName =
   | "ProjectRuleProposal"
   | "ProjectRuleRecord"
   | "ProjectRuleSource"
+  | "ProjectRulesFollowed"
   | "ProjectTool"
   | "ProjectTools"
   | "ProjectTwin"
@@ -116,7 +117,6 @@ export type AreaShapeName =
   | "ReplyStyleRoles"
   | "ReplyStyles"
   | "ReviewsReadResult"
-  | "RuleChanged"
   | "Sequence"
   | "SequenceActor"
   | "SequenceStep"
@@ -453,6 +453,8 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":"object","additionalProperties":false,"properties":{"ruleId":{"type":"string","minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"projectId":{"type":"string","minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"text":{"type":"string","minLength":1,"maxLength":240,"x-utf8MaxBytes":240},"state":{"type":"string","enum":["confirmed","retired","declined"]},"revision":{"type":"integer","minimum":1,"maximum":9007199254740991},"source":{"$ref":"ProjectRuleSource"},"updatedAtMs":{"type":"integer","minimum":0,"maximum":9007199254740991},"history":{"type":"array","maxItems":64,"items":{"$ref":"ProjectRuleHistoryEntry"}}},"required":["ruleId","projectId","text","state","revision","source","updatedAtMs"]}',
   ProjectRuleSource:
     '{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string","enum":["vision_doc","decision_ask","confirmed_assumption","rule_question","helper_note","manual"]},"label":{"type":"string","minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"askId":{"type":"string","pattern":"^[0-9a-f]{32}$"},"assumption":{"type":"integer","minimum":0,"maximum":3},"visionUrl":{"type":"string","minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"contentHash":{"type":"string","minLength":1,"maxLength":128,"x-utf8MaxBytes":128}},"required":["kind","label"]}',
+  ProjectRulesFollowed:
+    '{"type":"object","additionalProperties":false,"properties":{"revision":{"type":"integer","minimum":0,"maximum":9007199254740991}},"required":["revision"]}',
   ProjectTool: '{"type":"string","enum":["services","keys","database","api"]}',
   ProjectTools:
     '{"type":"object","additionalProperties":false,"required":["usual","effective","suggestions"],"properties":{"projectId":{"type":"string","minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"usual":{"$ref":"ToolWayChoices"},"project":{"$ref":"ToolWayChoices"},"effective":{"$ref":"ToolWaysInUse"},"suggestions":{"type":"boolean"},"suggestion":{"$ref":"ToolSuggestion"}}}',
@@ -505,8 +507,6 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
     '{"type":"object","additionalProperties":false,"required":["nessa","effective"],"properties":{"projectId":{"type":"string","minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"nessa":{"$ref":"ReplyStyleRoles"},"project":{"$ref":"ReplyStyleRoles"},"effective":{"$ref":"ReplyStyleEffective"}}}',
   ReviewsReadResult:
     '{"type":"object","additionalProperties":false,"properties":{"offset":{"type":"integer","minimum":0},"totalBytes":{"type":"integer","minimum":0,"maximum":268435456},"data":{"type":"string","maxLength":43692}},"required":["offset","totalBytes","data"]}',
-  RuleChanged:
-    '{"type":"object","additionalProperties":false,"properties":{"projectId":{"type":"string","minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"ruleId":{"type":"string","minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"revision":{"type":"integer","minimum":0,"maximum":9007199254740991}},"required":["projectId","revision"]}',
   Sequence:
     '{"type":"object","additionalProperties":false,"properties":{"actors":{"type":"array","items":{"$ref":"SequenceActor"},"maxItems":8,"minItems":1},"steps":{"type":"array","items":{"$ref":"SequenceStep"},"maxItems":14,"minItems":1}},"required":["actors","steps"]}',
   SequenceActor:
@@ -823,7 +823,6 @@ export const areaShapeSources: Readonly<Record<AreaShapeName, string>> = {
 }
 export const areaEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
   "reviews.waitingChanged": ["PermissionReviewWaiting"],
-  "projects.ruleChanged": ["RuleChanged"],
 }
 export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "sessions.create": ["SessionCreateResult"],
@@ -864,6 +863,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "decisions.deleteHelperNote": ["DecisionsDeleteHelperNoteResult"],
   "projects.listRules": ["ProjectsListRulesResult"],
   "projects.changeRule": ["ProjectsChangeRuleResult"],
+  "projects.followRules": ["EmptyResult"],
   "sessions.delete": ["SessionMutationResult"],
   "sessions.reorderTurns": ["SessionsReorderTurnsResult"],
   "attachments.beginUpload": ["AttachmentsBeginUploadResult"],
@@ -936,6 +936,7 @@ export const areaMethodResults: Readonly<Record<string, readonly string[]>> = {
   "sessions.setProfile": ["SessionMutationResult"],
 }
 export const areaMethodChanges = {
+  "projects.followRules": "ProjectRulesFollowed",
   "sessions.followView": "SessionViewFollowed",
   "turns.followView": "TurnFollowed",
   "sessions.followList": "SessionsListFollowed",
@@ -1521,6 +1522,7 @@ export const areaMethodErrors: Readonly<Record<string, readonly string[]>> = {
     "deferred_source_unavailable",
     "deferred_source_changed",
   ],
+  "projects.followRules": ["follow_limit_reached"],
   "sessions.reorderTurns": [
     "session_not_found",
     "session_deleted",

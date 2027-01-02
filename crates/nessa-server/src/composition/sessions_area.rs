@@ -302,6 +302,7 @@ impl FollowDoor for Door {
     fn live_record_changes(&self) -> Option<watch::Receiver<u64>> { self.0.live_record_changes() }
     fn hold_live_record(&self, route: LiveRoute) -> Option<Box<dyn Send + 'static>> { self.0.hold_live_record(route.downcast_ref::<PeerLiveRecordSelection>()?.clone()) }
     async fn admit_list(&self, s: &AuthenticatedSession) -> Result<FollowListScope, &'static str> { self.0.admit_follow_list(s).await }
+    async fn admit_rules(&self, s: &AuthenticatedSession) -> Result<(), &'static str> { self.0.admit_follow_rules(s).await }
     fn access_policy_built_from(&self) -> String { self.0.access_policy_built_from() }
     async fn paired_grant_reach(&self, r: &str) -> Result<Option<Vec<PairedGrantEntry>>, ConversationError> { self.0.paired_grant_reach(r).await }
     async fn sees_shared_catalogue(&self, s: &AuthenticatedSession) -> Result<bool, ConversationError> { self.0.sees_shared_catalogue(s).await }

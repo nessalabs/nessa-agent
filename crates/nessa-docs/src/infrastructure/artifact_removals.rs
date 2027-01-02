@@ -31,6 +31,7 @@ pub async fn follow_removals_with_reconcile(
     mut reconciliations: watch::Receiver<u64>,
 ) {
     let mut watch_open = true;
+    docs.reconcile_removals().await;
     loop {
         tokio::select! {
             received = removals.recv() => match received {

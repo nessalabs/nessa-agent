@@ -23,6 +23,7 @@ import {
   type VoiceGateway,
   type VoiceTimers,
   type VoiceWindow,
+  type StopAnswer,
 } from "./ports"
 
 export const TRANSCRIPT_WAIT_MS = 5_000
@@ -59,13 +60,7 @@ export interface VoiceSnapshot {
 }
 
 export type ToolOutcome =
-  | "sent"
-  | "not_sent"
-  | "unknown"
-  | "nothing_heard"
-  | "stopped"
-  | "nothing_running"
-  | "unknown_tool"
+  "sent" | "not_sent" | "unknown" | "nothing_heard" | StopAnswer | "unknown_tool"
 
 const idle: VoiceSnapshot = {
   phase: "idle",
@@ -806,7 +801,7 @@ export class VoiceController {
           call.stops++
           await call.dispatching
           if (!this.current(call)) return
-          outcome = (await call.conversation.stop()) ? "stopped" : "nothing_running"
+          outcome = await call.conversation.stop()
           break
         case VoiceToolName.OpenBrowserTab:
         case VoiceToolName.OpenPlace:

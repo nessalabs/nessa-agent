@@ -584,6 +584,26 @@ async fn spec_provider_013_board_delivery() {
 }
 
 #[tokio::test]
+async fn spec_connwork_013_a_slow_issue_service_holds_back_only_its_own_request() {
+    let (root, state, session, _) = setup("board", "default").await;
+    let mut client = connect(state, &session);
+    assert_eq!(select(&mut client, selection(0)).await["ok"], true);
+    let params = json!({"projectId":"default","ifSourceRevision":1});
+    client.send("sync", "issues.syncSource", params.clone());
+    assert_eq!(client.reply("sync").await.0["ok"], true);
+    fs::write(root.path().join("scenario"), "hold-read").unwrap();
+    client.send("slow", "issues.list", params);
+    started(&root).await;
+    client.send("other", "connection.get", json!({}));
+    let (other, before) = client.reply("other").await;
+    assert_eq!(other["ok"], true);
+    assert!(before.iter().all(|frame| frame["id"] != "slow"));
+    fs::write(root.path().join("release"), "").unwrap();
+    assert_eq!(client.reply("slow").await.0["ok"], true);
+    client.close().await;
+}
+
+#[tokio::test]
 async fn revoked_after_visible_request_prevents_the_read() {
     let (root, state, session, authority) = setup("board", "default").await;
     let mut client = connect(state, &session);
@@ -705,6 +725,44 @@ async fn pending_board_holds_the_registration_through_delivery() {
     assert_eq!(second.reply("again").await.0["ok"], true);
     first.close().await;
     second.close().await;
+}
+
+#[tokio::test]
+async fn spec_connwork_013_a_board_whose_source_moved_while_it_waited_is_not_sent() {
+    use nessa_data::local::rusqlite::{params, Connection};
+    let (root, mut state, session, authority) = setup("board", "default").await;
+    let mut client = connect(state.clone(), &session);
+    assert_eq!(select(&mut client, selection(0)).await["ok"], true);
+    let board = json!({"projectId":"default","ifSourceRevision":1});
+    client.send("sync", "issues.syncSource", board.clone());
+    assert_eq!(client.reply("sync").await.0["ok"], true);
+    let admission = Arc::new(SelectionAdmission {
+        authority,
+        wait: Some((Notify::new(), Notify::new())),
+        observe: None,
+    });
+    state.accounts.group_admission = Some(admission.clone());
+    let (entered, resume) = admission.wait.as_ref().unwrap();
+    let mut waiting = connect(state, &session);
+    for (id, moves, is_sent) in [("still", false, true), ("moved", true, false)] {
+        waiting.send(id, "issues.list", board.clone());
+        timeout(EXPECTED, entered.notified()).await.unwrap();
+        if moves {
+            let db = Connection::open(root.path().join("private/issues.sqlite3")).unwrap();
+            let read = "SELECT provider_checkpoint FROM project_sources WHERE project='default'";
+            let saved: String = db.query_row(read, [], |row| row.get(0)).unwrap();
+            let mut saved: Value = serde_json::from_str(&saved).unwrap();
+            saved["revision"] = json!(saved["revision"].as_u64().unwrap() + 1);
+            let write = "UPDATE project_sources SET provider_checkpoint=?1 WHERE project='default'";
+            db.execute(write, params![saved.to_string()]).unwrap();
+        }
+        resume.notify_one();
+        let answer = waiting.reply(id).await.0;
+        assert_eq!(answer["ok"], is_sent, "{answer}");
+        assert_eq!(answer.to_string().contains("synthetic card"), is_sent);
+    }
+    client.close().await;
+    waiting.close().await;
 }
 
 #[tokio::test]

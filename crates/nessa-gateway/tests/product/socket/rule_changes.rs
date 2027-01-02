@@ -1,27 +1,40 @@
 use super::*;
 
-struct DelayedUnpairedBinding {
-    entered: Arc<tokio::sync::Notify>,
-    release: Arc<tokio::sync::Notify>,
-    delayed: AtomicBool,
-}
+use crate::conversation::application::{
+    ChannelFolders, ChannelsWiring, ConversationCaller, ConversationDependencies,
+    ConversationLimits, ConversationService, ConversationWiring, FolderRefusal, RuleChangeOp,
+    RuleChangeRequest,
+};
+use crate::conversation::domain::{
+    ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPath, ChannelRequest,
+    ChannelResources,
+};
+use crate::product::ProductDependencies;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_conversation_stores::infrastructure::{
+    CedarOwnerPhonePolicyEvaluator, LocalChannelStore,
+};
+use nessa_conversation_stores::owner_phone_test_support::{self, ActualHolding};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 
-impl ReceiverAuthority for DelayedUnpairedBinding {
-    fn resolve<'a>(
-        &'a self,
-        _: &'a CredentialId,
-    ) -> Pin<Box<dyn Future<Output = Result<Option<ReceiverBinding>, ReadRefusal>> + Send + 'a>>
-    {
-        let should_delay = !self.delayed.swap(true, Ordering::SeqCst);
-        let entered = Arc::clone(&self.entered);
-        let release = Arc::clone(&self.release);
-        Box::pin(async move {
-            if should_delay {
-                entered.notify_one();
-                release.notified().await;
-            }
-            Ok(None)
-        })
+struct AllowAnyFolder;
+
+impl ChannelFolders for AllowAnyFolder {
+    fn make(&self, id: &ChannelId) -> Result<ChannelPath, FolderRefusal> {
+        Ok(ChannelPath::new(format!("/tmp/{}", id.as_str()).into()).unwrap())
+    }
+
+    fn let_go(&self, _: &ChannelId) -> Result<(), FolderRefusal> {
+        Ok(())
+    }
+
+    fn accept_folder(&self, chosen: &ChannelPath) -> Result<ChannelPath, FolderRefusal> {
+        Ok(chosen.clone())
+    }
+
+    fn accept_resource(&self, path: &ChannelPath) -> Result<ChannelPath, FolderRefusal> {
+        Ok(path.clone())
     }
 }
 
@@ -38,67 +51,30 @@ impl ReceiverAuthority for FailingReceiverBinding {
     }
 }
 
-struct ReadyGateSocket {
-    inner: TestSocket,
-    flushes: usize,
-    ready_gate: Option<oneshot::Receiver<()>>,
-    ready_sent: Option<oneshot::Sender<()>>,
+struct GateUnpairedBinding {
+    delay_on_call: usize,
+    calls: std::sync::atomic::AtomicUsize,
+    entered: Arc<tokio::sync::Notify>,
+    release: Arc<tokio::sync::Notify>,
 }
 
-impl Stream for ReadyGateSocket {
-    type Item = Result<Message, Error>;
-
-    fn poll_next(
-        mut self: Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> Poll<Option<Self::Item>> {
-        Pin::new(&mut self.inner).poll_next(cx)
-    }
-}
-
-impl Sink<Message> for ReadyGateSocket {
-    type Error = std::io::Error;
-
-    fn poll_ready(
-        mut self: Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> Poll<Result<(), Self::Error>> {
-        Pin::new(&mut self.inner).poll_ready(cx)
-    }
-
-    fn start_send(mut self: Pin<&mut Self>, item: Message) -> Result<(), Self::Error> {
-        Pin::new(&mut self.inner).start_send(item)
-    }
-
-    fn poll_flush(
-        mut self: Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> Poll<Result<(), Self::Error>> {
-        match Pin::new(&mut self.inner).poll_flush(cx) {
-            Poll::Ready(Ok(())) => {
-                self.flushes += 1;
-                if self.flushes >= 2 {
-                    if let Some(sent) = self.ready_sent.take() {
-                        let _ = sent.send(());
-                    }
-                    if let Some(gate) = &mut self.ready_gate {
-                        if Future::poll(Pin::new(gate), cx).is_pending() {
-                            return Poll::Pending;
-                        }
-                        self.ready_gate = None;
-                    }
-                }
-                Poll::Ready(Ok(()))
+impl ReceiverAuthority for GateUnpairedBinding {
+    fn resolve<'a>(
+        &'a self,
+        _: &'a CredentialId,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<ReceiverBinding>, ReadRefusal>> + Send + 'a>>
+    {
+        let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
+        let should_delay = call == self.delay_on_call;
+        let entered = Arc::clone(&self.entered);
+        let release = Arc::clone(&self.release);
+        Box::pin(async move {
+            if should_delay {
+                entered.notify_one();
+                release.notified().await;
             }
-            other => other,
-        }
-    }
-
-    fn poll_close(
-        mut self: Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> Poll<Result<(), Self::Error>> {
-        Pin::new(&mut self.inner).poll_close(cx)
+            Ok(None)
+        })
     }
 }
 
@@ -112,488 +88,78 @@ fn rule_change_authorized_fixture() -> (ProductRouteState, Arc<Authority>) {
     (state, authority)
 }
 
-fn default_rule_notice(
-    session: &AuthenticatedSession,
-    rule_id: &str,
-    rev: u64,
-) -> crate::conversation::application::RuleChangeNotice {
-    crate::conversation::application::RuleChangeNotice {
-        organization_id: session.context().organization_id().clone(),
-        project_id: crate::conversation::domain::ChannelId::DEFAULT.to_owned(),
-        owner_principal: Some(session.context().principal_id().clone()),
-        rule_id: Some(rule_id.to_owned()),
-        rev,
-    }
-}
-
-#[tokio::test]
-async fn forward_rule_changes_delivers_notices_buffered_before_paired_binding_resolves() {
-    let (service, _, _, _) = conversation_support::fixture(
-        crate::conversation::application::ConversationLimits::default(),
-    );
-    let service = Arc::new(service);
-    let entered = Arc::new(tokio::sync::Notify::new());
-    let release = Arc::new(tokio::sync::Notify::new());
-    let (state, _) = rule_change_authorized_fixture();
-    let state = state.with_passive_read(
-        Arc::new(DelayedUnpairedBinding {
-            entered: Arc::clone(&entered),
-            release: Arc::clone(&release),
-            delayed: AtomicBool::new(false),
-        }),
-        repository_of(vec![]),
-        Arc::new(GrantedConversation(String::new())),
-        conversation_support::access_policy(),
-    );
-    let session = authenticate(&state).await;
-    let (tx, updates) = tokio::sync::broadcast::channel(8);
-    let first_notice = default_rule_notice(&session, "rule-pre-spawn", 1);
-    let second_notice = default_rule_notice(&session, "rule-during-binding", 2);
-    tx.send(first_notice.clone()).unwrap();
-
-    let (send, mut recv) = mpsc::channel(4);
-    let task = tokio::spawn(forward_rule_changes(
-        Arc::clone(&service),
-        updates,
-        send,
-        Arc::new(Semaphore::new(4)),
-        state,
-        session,
-    ));
-    timeout(Duration::from_secs(2), entered.notified())
-        .await
-        .expect("forward_rule_changes enters paired_binding");
-    tx.send(second_notice.clone()).unwrap();
-    release.notify_one();
-
-    for expected in [&first_notice, &second_notice] {
-        let queued = timeout(Duration::from_secs(2), recv.recv())
-            .await
-            .expect("buffered rule change arrives")
-            .expect("forwarder stays alive while sender is open");
-        match queued.message {
-            WireResponse::RuleChanged { payload } => {
-                assert_eq!(payload.project_id, expected.project_id);
-                assert_eq!(payload.rule_id, expected.rule_id);
-                assert_eq!(payload.revision, expected.rev);
-            }
-            _ => panic!("expected RuleChanged"),
-        }
-    }
-
-    drop(tx);
-    timeout(Duration::from_secs(2), task)
-        .await
-        .expect("forwarder exits when broadcast closes")
+fn send_follow_rules(peer: &mut TestPeer, id: &str, follow_id: &str) {
+    peer.input
+        .send(Ok(Message::Text(
+            json!({
+                "type": "req",
+                "id": id,
+                "method": "projects.followRules",
+                "params": { "followId": follow_id }
+            })
+            .to_string()
+            .into(),
+        )))
         .unwrap();
 }
 
-#[tokio::test]
-async fn forward_rule_changes_drops_buffered_notices_for_paired_binding() {
-    let (service, _, _, _) = conversation_support::fixture(
-        crate::conversation::application::ConversationLimits::default(),
-    );
-    let service = Arc::new(service);
-    let (state, _) = rule_change_authorized_fixture();
-    let state = state.with_passive_read(
-        Arc::new(DeviceBinding),
-        repository_of(vec![]),
-        Arc::new(GrantedConversation(String::new())),
-        conversation_support::access_policy(),
-    );
-    let session = authenticate(&state).await;
-    let (tx, updates) = tokio::sync::broadcast::channel(8);
-    tx.send(default_rule_notice(&session, "rule-paired-drop", 1))
-        .unwrap();
-
-    let (send, mut recv) = mpsc::channel(4);
-    timeout(
-        Duration::from_secs(2),
-        forward_rule_changes(
-            Arc::clone(&service),
-            updates,
-            send,
-            Arc::new(Semaphore::new(4)),
-            state,
-            session,
-        ),
-    )
-    .await
-    .expect("paired binding exits immediately");
-
-    assert_eq!(tx.receiver_count(), 0);
-    assert!(timeout(Duration::from_secs(2), recv.recv())
+async fn next_event(peer: &mut TestPeer) -> Value {
+    let Message::Text(frame) = timeout(Duration::from_secs(2), peer.message())
         .await
-        .expect("receiver closes")
-        .is_none());
+        .expect("event arrives")
+    else {
+        panic!("text frame expected");
+    };
+    serde_json::from_str(&frame).unwrap()
 }
 
-#[tokio::test]
-async fn forward_rule_changes_drops_buffered_notices_on_paired_binding_error() {
-    for refusal in [ReadRefusal::Unauthorized, ReadRefusal::Unverifiable] {
-        let (service, _, _, _) = conversation_support::fixture(
-            crate::conversation::application::ConversationLimits::default(),
-        );
-        let service = Arc::new(service);
-        let (state, _) = rule_change_authorized_fixture();
-        let state = state.with_passive_read(
-            Arc::new(FailingReceiverBinding(refusal)),
-            repository_of(vec![]),
-            Arc::new(GrantedConversation(String::new())),
-            conversation_support::access_policy(),
-        );
-        let session = authenticate(&state).await;
-        let (tx, updates) = tokio::sync::broadcast::channel(8);
-        tx.send(default_rule_notice(&session, "rule-binding-err", 1))
-            .unwrap();
+fn caller_for(org: &str, principal: &str) -> ConversationCaller {
+    ConversationCaller {
+        organization_id: OrganizationId::new(org).unwrap(),
+        principal_id: PrincipalId::new(principal).unwrap(),
+        surface_id: "credential".to_owned(),
+        action_id: "confirm-rule".to_owned(),
+        person: None,
+    }
+}
 
-        let (send, mut recv) = mpsc::channel(4);
-        timeout(
-            Duration::from_secs(2),
-            forward_rule_changes(
-                Arc::clone(&service),
-                updates,
-                send,
-                Arc::new(Semaphore::new(4)),
-                state,
-                session,
-            ),
+async fn confirm_rule_for(
+    service: &ConversationService,
+    org: &str,
+    principal: &str,
+    project_id: &str,
+    text: &str,
+) -> String {
+    let outcome = service
+        .change_rule(
+            caller_for(org, principal),
+            RuleChangeRequest {
+                project_id: project_id.to_owned(),
+                op: RuleChangeOp::Confirm,
+                rule_id: None,
+                proposal_id: None,
+                base_rev: None,
+                text: Some(text.to_owned()),
+                source: None,
+            },
         )
         .await
-        .expect("binding error exits immediately");
-
-        assert_eq!(tx.receiver_count(), 0, "{refusal:?}");
-        assert!(
-            timeout(Duration::from_secs(2), recv.recv())
-                .await
-                .expect("receiver closes")
-                .is_none(),
-            "{refusal:?}"
-        );
-    }
+        .expect("rule confirmed");
+    outcome.rule.expect("confirmed rule returned").id
 }
 
-#[tokio::test]
-async fn forward_rule_changes_emits_coalesced_refresh_on_lag_for_authorized_session() {
-    let (service, _, _, _) = conversation_support::fixture(
-        crate::conversation::application::ConversationLimits::default(),
-    );
-    let service = Arc::new(service);
-    let entered = Arc::new(tokio::sync::Notify::new());
-    let release = Arc::new(tokio::sync::Notify::new());
-    let (state, _) = rule_change_authorized_fixture();
-    let state = state.with_passive_read(
-        Arc::new(DelayedUnpairedBinding {
-            entered: Arc::clone(&entered),
-            release: Arc::clone(&release),
-            delayed: AtomicBool::new(false),
-        }),
-        repository_of(vec![]),
-        Arc::new(GrantedConversation(String::new())),
-        conversation_support::access_policy(),
-    );
-    let session = authenticate(&state).await;
-    let (tx, updates) = tokio::sync::broadcast::channel(2);
-    let (send, mut recv) = mpsc::channel(4);
-    let task = tokio::spawn(forward_rule_changes(
-        Arc::clone(&service),
-        updates,
-        send,
-        Arc::new(Semaphore::new(4)),
-        state,
-        session.clone(),
-    ));
-    timeout(Duration::from_secs(2), entered.notified())
-        .await
-        .expect("startup enters paired_binding");
-
-    tx.send(default_rule_notice(&session, "rule-evicted", 1))
-        .unwrap();
-    let other_org = OrganizationId::new("other-organization").unwrap();
-    for rev in 1..=2 {
-        tx.send(crate::conversation::application::RuleChangeNotice {
-            organization_id: other_org.clone(),
-            project_id: "secret-project".to_owned(),
-            owner_principal: None,
-            rule_id: Some(format!("other-rule-{rev}")),
-            rev,
-        })
-        .unwrap();
-    }
-    release.notify_one();
-
-    let queued = timeout(Duration::from_secs(2), recv.recv())
-        .await
-        .expect("coalesced refresh arrives after lag")
-        .expect("forwarder emits coalesced refresh");
-    match queued.message {
-        WireResponse::RuleChanged { payload } => {
-            assert_eq!(
-                payload.project_id,
-                crate::conversation::domain::ChannelId::DEFAULT
-            );
-            assert_eq!(payload.rule_id, None);
-            assert_eq!(payload.revision, 0);
-        }
-        _ => panic!("expected RuleChanged"),
-    }
-
-    drop(tx);
-    assert!(timeout(Duration::from_secs(2), recv.recv())
-        .await
-        .expect("no cross-org frames follow")
-        .is_none());
-    timeout(Duration::from_secs(2), task)
-        .await
-        .expect("forwarder exits cleanly")
-        .unwrap();
-}
-
-#[tokio::test]
-async fn forward_rule_changes_drops_updates_on_lag_after_revocation() {
-    let (service, _, _, _) = conversation_support::fixture(
-        crate::conversation::application::ConversationLimits::default(),
-    );
-    let service = Arc::new(service);
-    let (state, authority) = rule_change_authorized_fixture();
-    let session = authenticate(&state).await;
-    let (tx, updates) = tokio::sync::broadcast::channel(2);
-    let (send, mut recv) = mpsc::channel(4);
-    let task = tokio::spawn(forward_rule_changes(
-        Arc::clone(&service),
-        updates,
-        send,
-        Arc::new(Semaphore::new(4)),
-        state,
-        session.clone(),
-    ));
-
-    tx.send(default_rule_notice(&session, "rule-initial", 1))
-        .unwrap();
-    let initial = timeout(Duration::from_secs(2), recv.recv())
-        .await
-        .expect("initial notice arrives")
-        .expect("forwarder active");
-    assert!(matches!(initial.message, WireResponse::RuleChanged { .. }));
-
-    revoke(&authority);
-    for rev in 2..=5 {
-        tx.send(default_rule_notice(&session, "rule-after-revoke", rev))
-            .unwrap();
-    }
-
-    assert!(timeout(Duration::from_secs(2), recv.recv())
-        .await
-        .expect("sender closes after revoked lag")
-        .is_none());
-    timeout(Duration::from_secs(2), task)
-        .await
-        .expect("forwarder exits on revoked lag")
-        .unwrap();
-    assert_eq!(tx.receiver_count(), 0);
-}
-
-#[tokio::test]
-async fn forward_rule_changes_denies_credential_without_conversation_write() {
-    for actions in [
-        &["machines.read", "agents.read"][..],
-        &["sessions.history", "artifacts.read"][..],
-    ] {
-        let (service, _, _, _) = conversation_support::fixture(
-            crate::conversation::application::ConversationLimits::default(),
-        );
-        let service = Arc::new(service);
-        let (state, authority) = fixture(MembershipRole::Member);
-        *authority.snapshot.lock().unwrap() =
-            snapshot_with(MembershipRole::Member, MembershipStatus::Active, actions);
-        let session = authenticate(&state).await;
-        let (tx, updates) = tokio::sync::broadcast::channel(8);
-        tx.send(default_rule_notice(&session, "rule-no-write", 1))
-            .unwrap();
-
-        let (send, mut recv) = mpsc::channel(4);
-        timeout(
-            Duration::from_secs(2),
-            forward_rule_changes(
-                Arc::clone(&service),
-                updates,
-                send,
-                Arc::new(Semaphore::new(4)),
-                state,
-                session,
-            ),
-        )
-        .await
-        .expect("missing grant exits immediately");
-
-        assert_eq!(tx.receiver_count(), 0, "{actions:?}");
-        assert!(
-            timeout(Duration::from_secs(2), recv.recv())
-                .await
-                .expect("receiver closes")
-                .is_none(),
-            "{actions:?}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn forward_rule_changes_stops_after_revocation_deactivation_or_browser_logout() {
-    enum Invalidation {
-        RevokeCredential,
-        DeactivateMember,
-        LogoutBrowserSession,
-    }
-
-    for case in [
-        Invalidation::RevokeCredential,
-        Invalidation::DeactivateMember,
-        Invalidation::LogoutBrowserSession,
-    ] {
-        let (service, _, _, _) = conversation_support::fixture(
-            crate::conversation::application::ConversationLimits::default(),
-        );
-        let service = Arc::new(service);
-        let (mut state, authority) = rule_change_authorized_fixture();
-        let session = authenticate(&state).await;
-        let browser_present = Arc::new(AtomicBool::new(true));
-        if matches!(case, Invalidation::LogoutBrowserSession) {
-            let origin = "https://127.0.0.1:1443";
-            state.browser.sessions = Some(Arc::new(PresenceStore {
-                present: Arc::clone(&browser_present),
-                session: BrowserSessionState::new(
-                    session.context().credential_id().clone(),
-                    BrowserSessionOrigin::new(origin.to_owned()).unwrap(),
-                    100,
-                )
-                .unwrap(),
-            }));
-            state.browser.session_id = Some("a".repeat(64));
-            state.browser.session_origin = Some(origin.to_owned());
-        }
-
-        let (tx, updates) = tokio::sync::broadcast::channel(8);
-        let (send, mut recv) = mpsc::channel(4);
-        let task = tokio::spawn(forward_rule_changes(
-            Arc::clone(&service),
-            updates,
-            send,
-            Arc::new(Semaphore::new(4)),
-            state,
-            session.clone(),
-        ));
-
-        tx.send(default_rule_notice(&session, "rule-before-invalidation", 1))
-            .unwrap();
-        let first = timeout(Duration::from_secs(2), recv.recv())
-            .await
-            .expect("pre-invalidation notice arrives")
-            .expect("forwarder active");
-        assert!(matches!(first.message, WireResponse::RuleChanged { .. }));
-
-        match case {
-            Invalidation::RevokeCredential => revoke(&authority),
-            Invalidation::DeactivateMember => {
-                *authority.snapshot.lock().unwrap() = snapshot_with(
-                    MembershipRole::Member,
-                    MembershipStatus::Disabled,
-                    &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
-                );
-            }
-            Invalidation::LogoutBrowserSession => {
-                browser_present.store(false, Ordering::SeqCst);
-            }
-        }
-
-        tx.send(default_rule_notice(&session, "rule-after-invalidation", 2))
-            .unwrap();
-        assert!(timeout(Duration::from_secs(2), recv.recv())
-            .await
-            .expect("receiver closes after invalidation")
-            .is_none());
-        timeout(Duration::from_secs(2), task)
-            .await
-            .expect("forwarder exits after invalidation")
-            .unwrap();
-        assert_eq!(tx.receiver_count(), 0);
-    }
-}
-
-#[tokio::test]
-async fn forward_rule_changes_denies_owner_phone_without_passive_read() {
-    struct FixedPhoneClock;
-    impl Clock for FixedPhoneClock {
-        fn unix_milliseconds(&self) -> u64 {
-            110_001
-        }
-    }
-    impl UptimeClock for FixedPhoneClock {
-        fn elapsed_ms(&self) -> u64 {
-            1
-        }
-    }
-
-    let phone = nessa_conversation_stores::owner_phone_test_support::fixture().await;
-    let (service, _, _, _) = conversation_support::fixture(
-        crate::conversation::application::ConversationLimits::default(),
-    );
-    let service = Arc::new(service);
-    let clock = Arc::new(FixedPhoneClock);
-    let state = ProductRouteState::new(
-        ResourceId::new("gateway").unwrap(),
-        OrganizationId::new("org").unwrap(),
-        AudienceId::new("gateway").unwrap(),
-        crate::product::ProductDependencies {
-            verifier: phone.registry.clone(),
-            access: phone.registry.clone(),
-            clock: clock.clone(),
-            policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
-            owner_phone_purpose: phone.devices.clone(),
-            owner_phone_policy: Arc::new(
-                nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new()
-                    .unwrap(),
-            ),
-            owner_phone_receivers: Some(Arc::new(
-                nessa_conversation_stores::owner_phone_test_support::ActualHolding(
-                    phone.receivers.clone(),
-                ),
-            )),
-            uptime_clock: clock,
-            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
-        },
+async fn confirm_default_rule(service: &ConversationService, text: &str) {
+    let _ = confirm_rule_for(
+        service,
+        "organization",
+        "principal",
+        ChannelId::DEFAULT,
+        text,
     )
-    .with_conversations(Arc::clone(&service));
-    assert!(state.reads.passive_read.is_none());
-
-    let (tx, updates) = tokio::sync::broadcast::channel(8);
-    tx.send(default_rule_notice(&phone.session, "rule-owner-phone", 1))
-        .unwrap();
-    let (send, mut recv) = mpsc::channel(4);
-    timeout(
-        Duration::from_secs(2),
-        forward_rule_changes(
-            Arc::clone(&service),
-            updates,
-            send,
-            Arc::new(Semaphore::new(4)),
-            state,
-            phone.session,
-        ),
-    )
-    .await
-    .expect("owner phone denied immediately");
-
-    assert_eq!(tx.receiver_count(), 0);
-    assert!(timeout(Duration::from_secs(2), recv.recv())
-        .await
-        .expect("receiver closes")
-        .is_none());
+    .await;
 }
 
-pub(super) fn stored_conversations() -> (
-    tempfile::TempDir,
-    Arc<crate::conversation::application::ConversationService>,
-) {
+pub(super) fn stored_conversations() -> (tempfile::TempDir, Arc<ConversationService>) {
     let dir = tempfile::tempdir().unwrap();
     let private = dir.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -605,8 +171,8 @@ pub(super) fn stored_conversations() -> (
     );
     let provider = Arc::new(conversation_support::ProviderFactory::default());
     let service = Arc::new(
-        crate::conversation::application::ConversationService::new(
-            crate::conversation::application::ConversationDependencies {
+        ConversationService::with_wiring(
+            ConversationDependencies {
                 input_files: None,
                 access_policy: policy,
                 agents: conversation_support::only(Arc::new(conversation_support::Provider::new(
@@ -626,115 +192,55 @@ pub(super) fn stored_conversations() -> (
                 deletion_audit: Arc::new(conversation_support::AcceptingDeletionAudit),
                 provider_sessions: conversation_support::claude_erasers(),
                 deletion_budgets: conversation_support::DELETION_BUDGETS,
-                message_commit_clock: Arc::new(
-                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
-                ),
+                message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
                 clock: Arc::new(conversation_support::TestClock),
                 environment: conversation_support::in_process_environment(),
             },
-            crate::conversation::application::ConversationLimits::default(),
+            ConversationLimits::default(),
             None,
+            ConversationWiring {
+                channels: Some(ChannelsWiring {
+                    store: Arc::new(
+                        LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap(),
+                    ),
+                    folders: Arc::new(AllowAnyFolder),
+                }),
+                ..Default::default()
+            },
         )
         .unwrap(),
     );
     (dir, service)
 }
 
-#[tokio::test(flavor = "current_thread")]
-async fn serve_session_delivers_rule_change_immediately_after_ready() {
+#[tokio::test]
+async fn follow_rules_delivers_initial_picture_and_advances_on_admitted_rule_change() {
     let (_dir, service) = stored_conversations();
     let (state, _) = rule_change_authorized_fixture();
     let state = state.with_conversations(Arc::clone(&service));
-    let (inner_socket, mut peer) = test_socket(None);
-    let (release_ready, ready_gate) = oneshot::channel();
-    let (ready_sent_tx, ready_sent_rx) = oneshot::channel();
-    let socket = ReadyGateSocket {
-        inner: inner_socket,
-        flushes: 0,
-        ready_gate: Some(ready_gate),
-        ready_sent: Some(ready_sent_tx),
-    };
-    let task = tokio::spawn(handle_socket(socket, state));
+    let session = authenticate(&state).await;
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(run_authenticated(socket, state, session));
 
-    let Message::Text(challenge) = timeout(Duration::from_secs(2), peer.message())
+    send_follow_rules(&mut peer, "open-1", "rules-1");
+    let answer = timeout(Duration::from_secs(2), peer.message())
         .await
-        .expect("challenge arrives")
-    else {
-        panic!("challenge expected");
-    };
-    let challenge: Value = serde_json::from_str(&challenge).unwrap();
-    peer.input
-        .send(Ok(Message::Text(
-            json!({
-                "type": "req",
-                "id": "auth",
-                "method": "connection.authenticate",
-                "params": {
-                    "minVersion": 1,
-                    "maxVersion": 1,
-                    "nonce": challenge["payload"]["nonce"],
-                    "credential": "secret",
-                    "client": { "id": "test" },
-                    "surface": { "kind": "desktop", "instance": "test" }
-                }
-            })
-            .to_string()
-            .into(),
-        )))
-        .unwrap();
+        .expect("open answer arrives");
+    assert_success(answer, "open-1");
 
-    let ready = timeout(Duration::from_secs(2), peer.message())
-        .await
-        .expect("ready arrives");
-    assert_success(ready, "auth");
-    timeout(Duration::from_secs(2), ready_sent_rx)
-        .await
-        .expect("ready flush paused before serve_authenticated")
-        .unwrap();
+    let initial = next_event(&mut peer).await;
+    assert_eq!(initial["event"], "follows.changed");
+    assert_eq!(initial["payload"]["followId"], "rules-1");
+    assert_eq!(initial["payload"]["whole"], true);
+    assert_eq!(initial["payload"]["change"]["revision"], 0);
 
-    let caller = crate::conversation::application::ConversationCaller {
-        organization_id: OrganizationId::new("organization").unwrap(),
-        principal_id: PrincipalId::new("principal").unwrap(),
-        surface_id: "credential".to_owned(),
-        action_id: "confirm-rule".to_owned(),
-        person: None,
-    };
-    let outcome = service
-        .change_rule(
-            caller,
-            crate::conversation::application::RuleChangeRequest {
-                project_id: crate::conversation::domain::ChannelId::DEFAULT.to_owned(),
-                op: crate::conversation::application::RuleChangeOp::Confirm,
-                rule_id: None,
-                proposal_id: None,
-                base_rev: None,
-                text: Some("Always keep ledger order".to_owned()),
-                source: None,
-            },
-        )
-        .await
-        .expect("rule confirmed");
-    let expected_rule_id = outcome
-        .rule
-        .as_ref()
-        .expect("confirmed rule returned")
-        .id
-        .clone();
+    confirm_default_rule(&service, "Always keep ledger order").await;
 
-    let _ = release_ready.send(());
-
-    let Message::Text(frame) = timeout(Duration::from_secs(2), peer.message())
-        .await
-        .expect("projects.ruleChanged arrives on websocket")
-    else {
-        panic!("event frame expected");
-    };
-    let event: Value = serde_json::from_str(&frame).unwrap();
-    assert_eq!(event["type"], "event");
-    assert_eq!(event["event"], "projects.ruleChanged");
-    assert_eq!(event["payload"]["projectId"], "default");
-    assert_eq!(event["payload"]["ruleId"], expected_rule_id);
-    assert_eq!(event["payload"]["revision"], 1);
+    let updated = next_event(&mut peer).await;
+    assert_eq!(updated["event"], "follows.changed");
+    assert_eq!(updated["payload"]["followId"], "rules-1");
+    assert_eq!(updated["payload"]["whole"], true);
+    assert_eq!(updated["payload"]["change"]["revision"], 1);
 
     drop(peer);
     timeout(Duration::from_secs(2), task)
@@ -743,23 +249,440 @@ async fn serve_session_delivers_rule_change_immediately_after_ready() {
         .unwrap();
 }
 
-#[test]
-fn rule_changed_push_event_stays_bounded_within_frame() {
-    let worst_event = nessa_protocol::protocol::EventFrame::push(
-        nessa_contract_sessions::events::PROJECTS_RULE_CHANGED,
-        &nessa_contract_sessions::shapes::RuleChanged {
-            project_id: "\"".repeat(128),
-            rule_id: Some("\"".repeat(64)),
-            revision: 9_007_199_254_740_991,
-        },
-        u64::MAX,
-        0,
+#[tokio::test]
+async fn follow_rules_ignores_cross_org_other_principal_and_unadmitted_channel_notices() {
+    let (_dir, service) = stored_conversations();
+    let (state, _) = rule_change_authorized_fixture();
+    let state = state.with_conversations(Arc::clone(&service));
+    let session = authenticate(&state).await;
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(run_authenticated(socket, state, session));
+
+    send_follow_rules(&mut peer, "open-iso", "rules-iso");
+    let answer = timeout(Duration::from_secs(2), peer.message())
+        .await
+        .expect("open answer arrives");
+    assert_success(answer, "open-iso");
+
+    let initial = next_event(&mut peer).await;
+    assert_eq!(initial["event"], "follows.changed");
+    assert_eq!(initial["payload"]["change"]["revision"], 0);
+
+    let _ = confirm_rule_for(
+        &service,
+        "organization",
+        "other-principal",
+        ChannelId::DEFAULT,
+        "Other principal default rule",
     )
-    .expect("projects.ruleChanged event encodes");
-    let wire_len = OutgoingMessage::Event(worst_event)
-        .to_wire_text()
-        .unwrap()
-        .len();
-    assert!(wire_len < 1_024);
-    assert!(wire_len <= MAX_PAYLOAD_BYTES as usize);
+    .await;
+    let _ = confirm_rule_for(
+        &service,
+        "organization",
+        "other-principal",
+        "all",
+        "Other principal all-projects rule",
+    )
+    .await;
+    let _ = confirm_rule_for(
+        &service,
+        "other-org",
+        "principal",
+        ChannelId::DEFAULT,
+        "Other org rule",
+    )
+    .await;
+
+    let other_caller = caller_for("organization", "other-principal");
+    let private_channel = service
+        .create_channel(
+            other_caller.clone(),
+            other_caller.owner(),
+            "private-chan-req".to_owned(),
+            ChannelRequest {
+                name: ChannelName::new("private-chan").unwrap(),
+                folder: None,
+                defaults: ChannelDefaults {
+                    agent: AgentId::CLAUDE,
+                    model: ConversationModelId::new("test").unwrap(),
+                    mode: ConversationApprovalMode::Auto,
+                },
+                notes: ChannelNotes::new("").unwrap(),
+                resources: ChannelResources::new(vec![]).unwrap(),
+                coordinator_on: true,
+                twin_of: None,
+                made_for: None,
+            },
+        )
+        .await
+        .expect("other principal private channel created");
+    let _ = confirm_rule_for(
+        &service,
+        "organization",
+        "other-principal",
+        private_channel.id().as_str(),
+        "Other principal private channel rule",
+    )
+    .await;
+
+    assert!(
+        timeout(Duration::from_millis(150), peer.message())
+            .await
+            .is_err(),
+        "unauthorized rule changes must not emit a follow frame"
+    );
+
+    confirm_default_rule(&service, "Admitted rule").await;
+
+    let updated = next_event(&mut peer).await;
+    assert_eq!(updated["event"], "follows.changed");
+    assert_eq!(updated["payload"]["followId"], "rules-iso");
+    assert_eq!(updated["payload"]["change"]["revision"], 1);
+
+    drop(peer);
+    timeout(Duration::from_secs(2), task)
+        .await
+        .expect("socket exits cleanly")
+        .unwrap();
+}
+
+#[tokio::test]
+async fn follow_rules_advances_once_on_broadcast_lag_and_stops_on_revocation() {
+    let (_dir, service) = stored_conversations();
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let (state, authority) = rule_change_authorized_fixture();
+    let state = state
+        .with_conversations(Arc::clone(&service))
+        .with_passive_read(
+            Arc::new(GateUnpairedBinding {
+                delay_on_call: 1,
+                calls: std::sync::atomic::AtomicUsize::new(0),
+                entered: Arc::clone(&entered),
+                release: Arc::clone(&release),
+            }),
+            repository_of(vec![]),
+            Arc::new(GrantedConversation(String::new())),
+            conversation_support::access_policy(),
+        );
+    let session = authenticate(&state).await;
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(run_authenticated(socket, state, session));
+
+    send_follow_rules(&mut peer, "open-lag", "rules-lag");
+    let answer = timeout(Duration::from_secs(2), peer.message())
+        .await
+        .expect("open answer arrives");
+    assert_success(answer, "open-lag");
+
+    timeout(Duration::from_secs(2), entered.notified())
+        .await
+        .expect("admit_rules enters delayed binding");
+
+    for i in 0..70u64 {
+        let _ = confirm_rule_for(
+            &service,
+            &format!("other-org-{i}"),
+            "principal",
+            ChannelId::DEFAULT,
+            "Lag seed",
+        )
+        .await;
+    }
+    release.notify_one();
+
+    let lagged = next_event(&mut peer).await;
+    assert_eq!(lagged["event"], "follows.changed");
+    assert_eq!(lagged["payload"]["followId"], "rules-lag");
+    assert_eq!(lagged["payload"]["change"]["revision"], 1);
+
+    revoke(&authority);
+    for i in 70..140u64 {
+        let _ = confirm_rule_for(
+            &service,
+            &format!("other-org-{i}"),
+            "principal",
+            ChannelId::DEFAULT,
+            "Lag after revoke",
+        )
+        .await;
+    }
+
+    let ended = next_event(&mut peer).await;
+    assert_eq!(ended["event"], "follows.ended");
+    assert_eq!(ended["payload"]["followId"], "rules-lag");
+    assert_eq!(ended["payload"]["again"], false);
+
+    drop(peer);
+    timeout(Duration::from_secs(2), task)
+        .await
+        .expect("socket exits cleanly")
+        .unwrap();
+}
+
+#[tokio::test]
+async fn follow_rules_refuses_paired_binding() {
+    let (_dir, service) = stored_conversations();
+    let (state, _) = rule_change_authorized_fixture();
+    let state = state
+        .with_conversations(Arc::clone(&service))
+        .with_passive_read(
+            Arc::new(DeviceBinding),
+            repository_of(vec![]),
+            Arc::new(GrantedConversation(String::new())),
+            conversation_support::access_policy(),
+        );
+    let session = authenticate(&state).await;
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(run_authenticated(socket, state, session));
+
+    send_follow_rules(&mut peer, "open-paired", "rules-paired");
+    let answer = timeout(Duration::from_secs(2), peer.message())
+        .await
+        .expect("open answer arrives");
+    assert_success(answer, "open-paired");
+
+    let ended = next_event(&mut peer).await;
+    assert_eq!(ended["event"], "follows.ended");
+    assert_eq!(ended["payload"]["followId"], "rules-paired");
+    assert_eq!(ended["payload"]["again"], false);
+    assert_eq!(ended["payload"]["refusal"]["code"], "not_allowed");
+
+    drop(peer);
+    timeout(Duration::from_secs(2), task)
+        .await
+        .expect("socket exits cleanly")
+        .unwrap();
+}
+
+#[tokio::test]
+async fn follow_rules_handles_paired_binding_error() {
+    for (refusal, expected_again, expected_code) in [
+        (ReadRefusal::Unauthorized, false, Some("not_signed_in")),
+        (ReadRefusal::Unverifiable, true, Some("busy")),
+    ] {
+        let (_dir, service) = stored_conversations();
+        let (state, _) = rule_change_authorized_fixture();
+        let state = state
+            .with_conversations(Arc::clone(&service))
+            .with_passive_read(
+                Arc::new(FailingReceiverBinding(refusal)),
+                repository_of(vec![]),
+                Arc::new(GrantedConversation(String::new())),
+                conversation_support::access_policy(),
+            );
+        let session = authenticate(&state).await;
+        let (socket, mut peer) = test_socket(None);
+        let task = tokio::spawn(run_authenticated(socket, state, session));
+
+        send_follow_rules(&mut peer, "open-err", "rules-err");
+        let answer = timeout(Duration::from_secs(2), peer.message())
+            .await
+            .expect("open answer arrives");
+        assert_success(answer, "open-err");
+
+        let ended = next_event(&mut peer).await;
+        assert_eq!(ended["event"], "follows.ended");
+        assert_eq!(ended["payload"]["followId"], "rules-err");
+        assert_eq!(ended["payload"]["again"], expected_again);
+        assert_eq!(ended["payload"]["refusal"]["code"].as_str(), expected_code);
+
+        drop(peer);
+        timeout(Duration::from_secs(2), task)
+            .await
+            .expect("socket exits cleanly")
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn follow_rules_refuses_credential_without_projects_read() {
+    let (_dir, service) = stored_conversations();
+    let (state, authority) = fixture(MembershipRole::Member);
+    *authority.snapshot.lock().unwrap() = snapshot_with(
+        MembershipRole::Member,
+        MembershipStatus::Active,
+        &["machines.read"],
+    );
+    let state = state.with_conversations(Arc::clone(&service));
+    let session = authenticate(&state).await;
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(run_authenticated(socket, state, session));
+
+    send_follow_rules(&mut peer, "open-denied", "rules-denied");
+    let answer = timeout(Duration::from_secs(2), peer.message())
+        .await
+        .expect("open answer arrives");
+    assert_success(answer, "open-denied");
+
+    let ended = next_event(&mut peer).await;
+    assert_eq!(ended["event"], "follows.ended");
+    assert_eq!(ended["payload"]["followId"], "rules-denied");
+    assert_eq!(ended["payload"]["again"], false);
+    assert_eq!(ended["payload"]["refusal"]["code"], "not_allowed");
+
+    drop(peer);
+    timeout(Duration::from_secs(2), task)
+        .await
+        .expect("socket exits cleanly")
+        .unwrap();
+}
+
+#[tokio::test]
+async fn follow_rules_stops_after_revocation_deactivation_or_browser_logout() {
+    #[derive(Clone, Copy)]
+    enum Invalidation {
+        RevokeCredential,
+        DeactivateMembership,
+        LogoutBrowserSession,
+    }
+
+    for kind in [
+        Invalidation::RevokeCredential,
+        Invalidation::DeactivateMembership,
+        Invalidation::LogoutBrowserSession,
+    ] {
+        let (_dir, service) = stored_conversations();
+        let (mut state, authority) = rule_change_authorized_fixture();
+        state = state.with_conversations(Arc::clone(&service));
+        let session = authenticate(&state).await;
+        let browser_present = Arc::new(AtomicBool::new(true));
+        if matches!(kind, Invalidation::LogoutBrowserSession) {
+            let origin = "https://127.0.0.1:1443";
+            state.browser.sessions = Some(Arc::new(PresenceStore {
+                present: Arc::clone(&browser_present),
+                session: BrowserSessionState::new(
+                    session.context().credential_id().clone(),
+                    BrowserSessionOrigin::new(origin.to_owned()).unwrap(),
+                    100,
+                )
+                .unwrap(),
+            }));
+            state.browser.session_id = Some("a".repeat(64));
+            state.browser.session_origin = Some(origin.to_owned());
+        }
+        let (socket, mut peer) = test_socket(None);
+        let task = tokio::spawn(run_authenticated(socket, state, session));
+
+        send_follow_rules(&mut peer, "open-inv", "rules-inv");
+        let answer = timeout(Duration::from_secs(2), peer.message())
+            .await
+            .expect("open answer arrives");
+        assert_success(answer, "open-inv");
+
+        let initial = next_event(&mut peer).await;
+        assert_eq!(initial["event"], "follows.changed");
+        assert_eq!(initial["payload"]["change"]["revision"], 0);
+
+        match kind {
+            Invalidation::RevokeCredential => revoke(&authority),
+            Invalidation::DeactivateMembership => {
+                *authority.snapshot.lock().unwrap() = snapshot_with(
+                    MembershipRole::Member,
+                    MembershipStatus::Disabled,
+                    &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
+                );
+            }
+            Invalidation::LogoutBrowserSession => {
+                browser_present.store(false, Ordering::SeqCst);
+            }
+        }
+
+        confirm_default_rule(&service, "Rule after invalidation").await;
+
+        let ended = next_event(&mut peer).await;
+        assert_eq!(ended["event"], "follows.ended");
+        assert_eq!(ended["payload"]["followId"], "rules-inv");
+        assert_eq!(ended["payload"]["again"], false);
+
+        drop(peer);
+        timeout(Duration::from_secs(2), task)
+            .await
+            .expect("socket exits cleanly")
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn follow_rules_refuses_owner_phone_without_passive_read() {
+    struct FixedPhoneClock;
+    impl Clock for FixedPhoneClock {
+        fn unix_milliseconds(&self) -> u64 {
+            110_001
+        }
+    }
+    impl UptimeClock for FixedPhoneClock {
+        fn elapsed_ms(&self) -> u64 {
+            1
+        }
+    }
+
+    let phone = owner_phone_test_support::fixture().await;
+    let (_dir, service) = stored_conversations();
+    let clock = Arc::new(FixedPhoneClock);
+    let state = ProductRouteState::new(
+        ResourceId::new("gateway").unwrap(),
+        OrganizationId::new("org").unwrap(),
+        AudienceId::new("gateway").unwrap(),
+        ProductDependencies {
+            verifier: phone.registry.clone(),
+            access: phone.registry.clone(),
+            clock: clock.clone(),
+            policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            owner_phone_purpose: phone.devices.clone(),
+            owner_phone_policy: Arc::new(CedarOwnerPhonePolicyEvaluator::new().unwrap()),
+            owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
+            uptime_clock: clock,
+            agents: Arc::new(crate::product::shown_agents::stand_in::ListedAgents::default()),
+        },
+    )
+    .with_conversations(Arc::clone(&service));
+    assert!(state.reads.passive_read.is_none());
+
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(run_authenticated(socket, state, phone.session));
+
+    send_follow_rules(&mut peer, "open-phone", "rules-phone");
+    let answer = timeout(Duration::from_secs(2), peer.message())
+        .await
+        .expect("open answer arrives");
+    assert_success(answer, "open-phone");
+
+    let ended = next_event(&mut peer).await;
+    assert_eq!(ended["event"], "follows.ended");
+    assert_eq!(ended["payload"]["followId"], "rules-phone");
+    assert_eq!(ended["payload"]["again"], true);
+    assert_eq!(ended["payload"]["refusal"]["code"], "busy");
+
+    drop(peer);
+    timeout(Duration::from_secs(2), task)
+        .await
+        .expect("socket exits cleanly")
+        .unwrap();
+}
+
+#[tokio::test]
+async fn follow_rules_refuses_not_supported_when_conversations_unconfigured() {
+    let (state, _) = rule_change_authorized_fixture();
+    let session = authenticate(&state).await;
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(run_authenticated(socket, state, session));
+
+    send_follow_rules(&mut peer, "open-none", "rules-none");
+    let answer = timeout(Duration::from_secs(2), peer.message())
+        .await
+        .expect("open answer arrives");
+    assert_success(answer, "open-none");
+
+    let ended = next_event(&mut peer).await;
+    assert_eq!(ended["event"], "follows.ended");
+    assert_eq!(ended["payload"]["followId"], "rules-none");
+    assert_eq!(ended["payload"]["again"], false);
+    assert_eq!(ended["payload"]["refusal"]["code"], "not_supported");
+
+    drop(peer);
+    timeout(Duration::from_secs(2), task)
+        .await
+        .expect("socket exits cleanly")
+        .unwrap();
 }

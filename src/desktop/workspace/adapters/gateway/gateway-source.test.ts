@@ -4171,12 +4171,10 @@ describe("writes", () => {
     ])
   })
 
-  it("W7: marking read asks nothing of the gateway; pinning is not supported", async () => {
+  it("W7: marking read asks nothing of the gateway, and it says it can’t pin", async () => {
     const { gateway, source } = started()
     await source.markRead(conversationA)
-    await expect(source.setPinned(conversationA, true, "person")).rejects.toMatchObject({
-      reason: "not-supported",
-    })
+    expect(source.setPinned).toBeUndefined()
     expect(gateway.calls).toEqual([])
   })
 

@@ -11,7 +11,7 @@ use crate::infrastructure::{cedar::CedarIssuePolicyEvaluator, LocalIssueStore};
 use nessa_auth_ports::application::owner_moves::OwnerMoves;
 use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use tokio::sync::{oneshot, Notify};
 
 struct Clock(AtomicI64);
@@ -34,6 +34,7 @@ struct Github {
     issues: Mutex<BTreeMap<u64, (String, Status)>>,
     calls: AtomicUsize,
     paging: AtomicUsize,
+    crashes: AtomicBool,
     hold: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
     bindings: Mutex<Vec<(MirrorBinding, u64)>>,
 }
@@ -46,6 +47,7 @@ impl Github {
             issues: Mutex::new(BTreeMap::new()),
             calls: AtomicUsize::new(0),
             paging: AtomicUsize::new(0),
+            crashes: AtomicBool::new(false),
             hold: Mutex::new(None),
             bindings: Mutex::new(Vec::new()),
         })
@@ -210,6 +212,10 @@ impl GithubMirrors for Hub {
                 .unwrap()
                 .clone();
             github.calls.fetch_add(1, Ordering::SeqCst);
+            assert!(
+                !github.crashes.swap(false, Ordering::SeqCst),
+                "this sync crashes"
+            );
             github
                 .bindings
                 .lock()
@@ -889,4 +895,23 @@ fn own_issue(external: Vec<crate::domain::ExternalIssue>) -> CreateIssue {
         external,
         lead: None,
     }
+}
+
+#[tokio::test]
+async fn spec_keptjob_007_a_crashed_sync_ends_and_the_next_one_runs() {
+    let world = world();
+    world.sources.set_autorun(true);
+    world.a.open(1, "Fix export");
+    world.a.crashes.store(true, Ordering::SeqCst);
+    world.track("nessalabs/alpha").await;
+    settled(&world).await;
+    let crashed = world.sources.view(owner(), project()).await.unwrap();
+    assert!(crashed.runner != RunnerState::Syncing);
+    let calls = world.a.calls.load(Ordering::SeqCst);
+    assert!(calls > 0);
+
+    world.sources.trigger(owner(), project());
+    settled(&world).await;
+
+    assert!(world.a.calls.load(Ordering::SeqCst) > calls);
 }

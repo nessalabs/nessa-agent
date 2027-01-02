@@ -41,6 +41,10 @@ how this moves and its TLA+ model. How one request is allowed and answered is
   Required scenarios: a-guest-connects
 - **CONNWORK-011**: What areas tell a connection never takes the room of its answers. At most two events wait to be written, however many areas tell it something and however fast.
   Required scenarios: events-leave-room-for-answers
+- **CONNWORK-012**: A request that breaks while it is answered gets `internal_error`, which says whether it may have taken effect, and is counted as a failed run. The connection, its other requests and the next ones go on.
+  Required scenarios: a-request-that-breaks
+- **CONNWORK-013**: The one writer of a connection never waits for another service. What an answer needs from an issue service is read in the request's own task, one such read at a time for a connection, so a slow service holds back those answers and no other. Just before it is sent, the writer checks with the gateway's own stores, for no longer than one write may take, that the person may still see it, and holds that until it is written.
+  Required scenarios: a-slow-issue-service
 
 ## Plan
 

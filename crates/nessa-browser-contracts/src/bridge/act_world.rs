@@ -10,6 +10,8 @@ use super::ActBatch;
 use super::ActStep;
 
 const ACT: &str = r#"(function(){
+var until=__NESSA_UNTIL__;
+if(Date.now()>=until){return {mismatch:false,steps:0,fault:"before"};}
 var expected=__NESSA_EXPECTED__;
 var key="__nessaDocument";
 var current=Object.prototype.hasOwnProperty.call(globalThis,key)?globalThis[key]:null;
@@ -28,6 +30,7 @@ function miss(){
   return {mismatch:false,steps:done,fault:done===0?"before":"after"};
 }
 for(var i=0;i<steps.length;i++){
+  if(Date.now()>=until)return miss();
   var step=steps[i];
   var node=step.element?list[step.element-1]:null;
   if(step.kind==="click"){
@@ -79,10 +82,14 @@ pub fn act_world_source() -> &'static str {
 
 /// One script: refuse unless the world holds `expected` and every element
 /// in `prints` is still the one the person was shown, then run `batch`.
+///
+/// No step starts once the page's clock reads `until`, in milliseconds since
+/// 1970. A page that was busy when the script arrived runs none of it late.
 pub fn act_world_script(
     expected: DocumentToken,
     batch: &ActBatch,
     prints: &ElementPrints,
+    until: u64,
 ) -> String {
     let expected = serde_json::to_string(&expected.to_string()).expect("a document token is json");
     let steps = serde_json::to_string(&step_values(batch)).expect("act steps are json");
@@ -94,6 +101,7 @@ pub fn act_world_script(
             ("__NESSA_EXPECTED__", &expected),
             ("__NESSA_STEPS__", &steps),
             ("__NESSA_PRINTS__", &prints),
+            ("__NESSA_UNTIL__", &until.to_string()),
         ],
     )
 }
@@ -152,10 +160,17 @@ mod tests {
     use super::*;
     use crate::bridge::ActStep;
 
+    const UNTIL: u64 = 1_800_000_000_000;
+
     #[test]
     fn the_act_script_checks_the_token_before_it_clicks_and_skips_storage() {
         let batch = ActBatch::try_new(vec![ActStep::click(1).unwrap()], false).unwrap();
-        let script = act_world_script(DocumentToken::from_number(4), &batch, &ElementPrints::new());
+        let script = act_world_script(
+            DocumentToken::from_number(4),
+            &batch,
+            &ElementPrints::new(),
+            UNTIL,
+        );
         let check = script.find("current!==expected").unwrap();
         let click = script.find("node.click").unwrap();
         assert!(check < click);
@@ -168,10 +183,33 @@ mod tests {
     }
 
     #[test]
+    fn spec_browser_024_a_busy_page_runs_no_step_once_the_time_has_passed() {
+        let batch = ActBatch::try_new(vec![ActStep::click(1).unwrap()], false).unwrap();
+        let script = act_world_script(
+            DocumentToken::from_number(4),
+            &batch,
+            &ElementPrints::new(),
+            UNTIL,
+        );
+        assert!(script.contains("var until=1800000000000;"));
+        let checks: Vec<_> = script
+            .match_indices("Date.now()>=until")
+            .map(|(at, _)| at)
+            .collect();
+        let document = script.find("current!==expected").unwrap();
+        let steps = script.find("for(var i=0;i<steps.length").unwrap();
+        let click = script.find("node.click").unwrap();
+        assert!(matches!(
+            checks[..],
+            [first, each] if first < document && steps < each && each < click
+        ));
+    }
+
+    #[test]
     fn spec_browser_039_an_act_checks_the_shown_elements_before_any_step() {
         let batch = ActBatch::try_new(vec![ActStep::click(3).unwrap()], false).unwrap();
         let prints = ElementPrints::from([(3, "BUTTON\u{1}BUTTON\u{1}Submit\u{1}".to_owned())]);
-        let script = act_world_script(DocumentToken::from_number(4), &batch, &prints);
+        let script = act_world_script(DocumentToken::from_number(4), &batch, &prints, UNTIL);
         let checked = script.find("nessaPrint(seen)!==prints[shown]").unwrap();
         let click = script.find("node.click").unwrap();
         assert!(checked < click, "the print is checked before any step runs");
@@ -205,7 +243,7 @@ mod tests {
             ElementPrints::new(),
             ElementPrints::from([(2, "INPUT\u{1}\u{1}Name\u{1}".to_owned())]),
         ] {
-            let script = act_world_script(DocumentToken::from_number(4), &batch, &prints);
+            let script = act_world_script(DocumentToken::from_number(4), &batch, &prints, UNTIL);
             let typed = serde_json::to_string(spelled).unwrap();
             assert!(
                 script.contains(&typed),

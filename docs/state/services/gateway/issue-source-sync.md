@@ -17,6 +17,7 @@ sources:
   - crates/nessa-issues/src/infrastructure/issues_from_5.sql
   - crates/nessa-issues/src/application/provider.rs
   - crates/nessa-gateway/src/product/provider_board.rs
+  - crates/nessa-gateway/src/product/provider_board/ready.rs
   - crates/nessa-gateway/src/providers/board.rs
   - crates/nessa-gateway/src/providers/board/close.rs
   - crates/nessa-issues/src/infrastructure/issues_from_4.sql
@@ -145,6 +146,8 @@ stateDiagram-v2
 Triggers fold together. Before a read begins, a new trigger is the same
 read. Once it has begun, it may already have passed the change, so the
 runner notes one more run. Ten triggers during a run make one more run.
+A run that crashes ends like one that failed: the runner is free again, and
+a trigger that came during it still gets its run.
 There is one runner per owner and project, so a long read in one project
 never holds up another, a person's new issue, or a change of source.
 
@@ -204,8 +207,9 @@ runner. Existing issues remain. The GitHub runner model above covers
 GitHub only. With an explicit instance UUID and matching source version,
 an owner may request a single shareable page. Descriptors, cursor and
 receipt commit together. A failed transaction retains the prior revision.
-The writer opens a fresh session for each provider list, verifies every
-card and rechecks the source and authority before sending. Restriction or
+The request's own task opens a fresh session for each provider list and
+verifies every card. The writer only rechecks the source and authority in
+the gateway's own stores before sending. Restriction or
 loss of authority prevents the response. No provider text enters the feed.
 
 ```mermaid

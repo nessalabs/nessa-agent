@@ -1,4 +1,5 @@
 use super::runtime_config::TunnelConfig;
+use nessa_deployment::application::each_run;
 use nessa_device_pairing::tunnel::application::{
     CloudflareTunnel, LaunchRefusal, TunnelFailure, TunnelMode, TunnelProvider, TunnelSetting,
     TunnelStatus, TunnelView,
@@ -66,7 +67,7 @@ impl PreparedTunnel {
         self.running.send_replace(None);
         self.status
             .send_replace(TunnelStatus::Failed(TunnelFailure::Unavailable("ingress")));
-        scheduler.spawn("tunnel_release", Box::pin(release(self.files)));
+        scheduler.keep("tunnel_release", each_run(self.files, release));
     }
 }
 
@@ -249,9 +250,9 @@ pub(super) fn release_kept_on(
     namespace: &Path,
     scheduler: &dyn nessa_deployment::application::Scheduler,
 ) {
-    scheduler.spawn(
+    scheduler.keep(
         "tunnel_release_kept",
-        Box::pin(release(TunnelFiles::new(namespace))),
+        each_run(TunnelFiles::new(namespace), release),
     );
 }
 

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import {
   answerOutsideApp,
+  clearHistory,
   downloadRows,
   loadTrail,
   openTabFrom,
@@ -90,4 +91,13 @@ it("[PAGESWIPE-001|test] reads a stroke only with a known phase and real distanc
     { ...stroke, dy: Number.NaN },
   ])
     expect(swipeStrokeFrom(bad)).toBeNull()
+})
+
+it("says why clearing the history was refused", async () => {
+  let answer: unknown = { kind: "refused", message: "Some history is left" }
+  answerOutsideApp({ answer: () => answer, listen: () => () => undefined })
+  expect(await clearHistory()).toBe("Some history is left")
+  answer = { kind: "ok" }
+  expect(await clearHistory()).toBeNull()
+  answerOutsideApp(null)
 })

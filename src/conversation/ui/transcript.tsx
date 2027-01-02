@@ -32,6 +32,7 @@ import { TranscriptNotes } from "./transcript-note"
 import type { AnsweredAsk } from "../model/answered-ask"
 import { turnAnswer } from "../model/message-answer"
 import { AnsweredCard } from "./answered-card"
+import { ShownBoundary } from "./shown-boundary"
 import { SkippedQuestion } from "./skipped-question"
 import { UnreadableOverflowLine, UnreadableParts } from "./unreadable-part"
 import { AgentMarkdown } from "./agent-markdown"
@@ -269,98 +270,105 @@ export const Transcript = React.memo(function Transcript({
               return (
                 <React.Fragment key={row.key}>
                   {user && (
-                    <TurnRow
-                      turn={user}
-                      onSendAgain={onSendAgain}
-                      conversationId={conversation.serverConversationId}
-                      streaming={false}
-                      animateMount={animateMount}
-                      onOpenPaste={onOpenPaste}
-                      onOpenQuote={onOpenQuote}
-                    />
-                  )}
-                  {row.content.map((part) => (
-                    <React.Fragment key={part.key}>
-                      {part.work && (
-                        <WorkActivity
-                          work={part.work}
-                          running={!waits && (part.running ?? false)}
-                          seed={conversation.id}
-                          expanded={
-                            workFor?.conversationId === conversation.id &&
-                            workFor.key === part.key
-                          }
-                          sheetId={sheetId}
-                          onOpen={() =>
-                            setWorkFor({ conversationId: conversation.id, key: part.key })
-                          }
-                        />
-                      )}
-                      {part.text && (
-                        <AssistantPartRow
-                          text={part.text}
-                          streaming={row.status === "running" && streamText}
-                          animateMount={animateMount}
-                        />
-                      )}
-                      {part.skipped ? (
-                        <SkippedQuestion
-                          skipped={part.skipped}
-                          turnId={sourceTurn?.turnId}
-                          conversation={conversation}
-                          newest={part === lastMissed && waitingUsers.length === 0}
-                          ownerAsked={ownerAsked}
-                          reachable={gatewayAvailable}
-                          agentName={agentName}
-                        />
-                      ) : null}
-                      {part.notice !== undefined && !part.skipped && (
-                        <Notice
-                          text={part.notice}
-                          answered={answeredBy(part.questionNotice)}
-                        />
-                      )}
-                    </React.Fragment>
-                  ))}
-                  <PublishedFiles
-                    conversationId={conversation.serverConversationId}
-                    files={published.byRow.get(row.key) ?? []}
-                  />
-                  <TurnCards
-                    conversation={conversation}
-                    turns={cards.byRow.get(row.key)}
-                    gatewayAvailable={gatewayAvailable}
-                  />
-                  {usageLimit ? (
-                    <UsageLimitCard
-                      key={`${row.key}:usage-limit`}
-                      limit={usageLimit}
-                      enabled={conversation.remote?.usageLimitAutoContinue === true}
-                      onChange={onUsageLimitAutoContinue}
-                    />
-                  ) : null}
-                  {provider &&
-                  offersAuthenticationRecovery(
-                    recovery?.turnId,
-                    conversation.remote?.latestInputId,
-                    localInputs,
-                  ) ? (
-                    <React.Fragment key={`${row.key}:auth`}>
-                      <ProviderSignInCard
-                        provider={provider}
-                        onSignIn={onProviderSignIn}
-                        canSignIn={canSignInToProvider}
+                    <ShownBoundary of={user}>
+                      <TurnRow
+                        turn={user}
+                        onSendAgain={onSendAgain}
+                        conversationId={conversation.serverConversationId}
+                        streaming={false}
+                        animateMount={animateMount}
+                        onOpenPaste={onOpenPaste}
+                        onOpenQuote={onOpenQuote}
                       />
-                      {recovery?.requiredWorkFailed === true ? (
-                        <TurnStatus status={row.status} />
-                      ) : null}
-                    </React.Fragment>
-                  ) : user?.notSent ||
-                    (usageLimit && sourceTurn?.requiredWorkFailed !== true) ? null : (
-                    <TurnStatus key={`${row.key}:status`} status={row.status} />
+                    </ShownBoundary>
                   )}
-                  <UnreadableParts parts={unreadable.byRow.get(row.key) ?? []} />
-                  <TranscriptNotes notes={notes.byRow.get(row.key) ?? []} />
+                  <ShownBoundary of={sourceTurn ?? row.key}>
+                    {row.content.map((part) => (
+                      <React.Fragment key={part.key}>
+                        {part.work && (
+                          <WorkActivity
+                            work={part.work}
+                            running={!waits && (part.running ?? false)}
+                            seed={conversation.id}
+                            expanded={
+                              workFor?.conversationId === conversation.id &&
+                              workFor.key === part.key
+                            }
+                            sheetId={sheetId}
+                            onOpen={() =>
+                              setWorkFor({
+                                conversationId: conversation.id,
+                                key: part.key,
+                              })
+                            }
+                          />
+                        )}
+                        {part.text && (
+                          <AssistantPartRow
+                            text={part.text}
+                            streaming={row.status === "running" && streamText}
+                            animateMount={animateMount}
+                          />
+                        )}
+                        {part.skipped ? (
+                          <SkippedQuestion
+                            skipped={part.skipped}
+                            turnId={sourceTurn?.turnId}
+                            conversation={conversation}
+                            newest={part === lastMissed && waitingUsers.length === 0}
+                            ownerAsked={ownerAsked}
+                            reachable={gatewayAvailable}
+                            agentName={agentName}
+                          />
+                        ) : null}
+                        {part.notice !== undefined && !part.skipped && (
+                          <Notice
+                            text={part.notice}
+                            answered={answeredBy(part.questionNotice)}
+                          />
+                        )}
+                      </React.Fragment>
+                    ))}
+                    <PublishedFiles
+                      conversationId={conversation.serverConversationId}
+                      files={published.byRow.get(row.key) ?? []}
+                    />
+                    <TurnCards
+                      conversation={conversation}
+                      turns={cards.byRow.get(row.key)}
+                      gatewayAvailable={gatewayAvailable}
+                    />
+                    {usageLimit ? (
+                      <UsageLimitCard
+                        key={`${row.key}:usage-limit`}
+                        limit={usageLimit}
+                        enabled={conversation.remote?.usageLimitAutoContinue === true}
+                        onChange={onUsageLimitAutoContinue}
+                      />
+                    ) : null}
+                    {provider &&
+                    offersAuthenticationRecovery(
+                      recovery?.turnId,
+                      conversation.remote?.latestInputId,
+                      localInputs,
+                    ) ? (
+                      <React.Fragment key={`${row.key}:auth`}>
+                        <ProviderSignInCard
+                          provider={provider}
+                          onSignIn={onProviderSignIn}
+                          canSignIn={canSignInToProvider}
+                        />
+                        {recovery?.requiredWorkFailed === true ? (
+                          <TurnStatus status={row.status} />
+                        ) : null}
+                      </React.Fragment>
+                    ) : user?.notSent ||
+                      (usageLimit && sourceTurn?.requiredWorkFailed !== true) ? null : (
+                      <TurnStatus key={`${row.key}:status`} status={row.status} />
+                    )}
+                    <UnreadableParts parts={unreadable.byRow.get(row.key) ?? []} />
+                    <TranscriptNotes notes={notes.byRow.get(row.key) ?? []} />
+                  </ShownBoundary>
                 </React.Fragment>
               )
             })}
@@ -370,16 +378,18 @@ export const Transcript = React.memo(function Transcript({
             />
             {waitingUsers.map((turn) => (
               <React.Fragment key={`${turn.id}:waiting`}>
-                <TurnRow
-                  turn={turn}
-                  onTakeBack={onTakeBack}
-                  isSwitching={turn.id === switchingFor}
-                  conversationId={conversation.serverConversationId}
-                  streaming={false}
-                  animateMount={animateMount}
-                  onOpenPaste={onOpenPaste}
-                  onOpenQuote={onOpenQuote}
-                />
+                <ShownBoundary of={turn}>
+                  <TurnRow
+                    turn={turn}
+                    onTakeBack={onTakeBack}
+                    isSwitching={turn.id === switchingFor}
+                    conversationId={conversation.serverConversationId}
+                    streaming={false}
+                    animateMount={animateMount}
+                    onOpenPaste={onOpenPaste}
+                    onOpenQuote={onOpenQuote}
+                  />
+                </ShownBoundary>
                 <UnreadableParts
                   parts={unreadable.byWaiting.get(turn.turnId ?? "") ?? []}
                 />

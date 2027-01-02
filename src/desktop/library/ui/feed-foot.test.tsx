@@ -5,7 +5,12 @@ import { Provider } from "react-redux"
 import { afterEach, expect, it, vi } from "vitest"
 import { makeDesktopStore } from "../../store"
 import { createQuestionFlights } from "../../workspace/application/question-flights"
-import { fakeSource, keptFilter, roomyGrid } from "../../workspace/testing"
+import {
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  silentChatActs,
+} from "../../workspace/testing"
 import { noFeed, type LibraryFeed } from "../model/library-feed"
 import { FeedFoot } from "./library-gallery"
 
@@ -56,6 +61,7 @@ it("[LIBACT-006|test|pages-wait-for-places] asks for a further page only once th
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
   })
   const draw = (waiting: boolean) =>
     act(() =>

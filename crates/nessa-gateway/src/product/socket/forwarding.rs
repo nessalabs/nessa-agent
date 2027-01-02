@@ -4,14 +4,12 @@ use std::time::Duration;
 
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
-use nessa_contract_sessions::shapes::{
-    PermissionReviewNotice, PermissionReviewWaiting, RuleChanged,
-};
+use nessa_contract_sessions::shapes::{PermissionReviewNotice, PermissionReviewWaiting};
 use nessa_product_values::shapes::ConnectionCloseReason;
-use nessa_protocol::protocol::{RequestFrame, MAX_PAYLOAD_BYTES};
+use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 use tokio::sync::{mpsc, watch, Semaphore};
 
-use super::standing::{close_reason, current_session_now};
+use super::standing::close_reason;
 use super::writer::{QueuedResponse, WireResponse};
 use crate::conversation::application::{
     AccessDecision, ReviewBoard, ReviewNoticeAuditFailure, ReviewNoticeClaim,
@@ -59,106 +57,6 @@ pub(super) async fn forward_pairing_waiting(
         },
     )
     .await;
-}
-
-pub(super) async fn admit_rule_changes_session(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-) -> Result<AuthenticatedSession, &'static str> {
-    let current = current_session_now(state, session).await?;
-    let frame = RequestFrame {
-        kind: "req".to_owned(),
-        id: String::new(),
-        method: nessa_contract_sessions::methods::names::PROJECTS_LIST_RULES.to_owned(),
-        params: serde_json::Value::Null,
-    };
-    crate::product::read_access::admit_request(state, &current, &frame).await?;
-    Ok(current)
-}
-
-pub(super) async fn forward_rule_changes(
-    service: Arc<crate::conversation::application::ConversationService>,
-    mut updates: tokio::sync::broadcast::Receiver<
-        crate::conversation::application::RuleChangeNotice,
-    >,
-    send: mpsc::Sender<QueuedResponse>,
-    slots: Arc<Semaphore>,
-    state: ProductRouteState,
-    session: AuthenticatedSession,
-) {
-    let Ok(mut session) = admit_rule_changes_session(&state, &session).await else {
-        return;
-    };
-    loop {
-        let payload = match updates.recv().await {
-            Ok(notice) => {
-                if notice.organization_id != *session.context().organization_id() {
-                    continue;
-                }
-                if notice
-                    .owner_principal
-                    .as_ref()
-                    .is_some_and(|owner| owner != session.context().principal_id())
-                {
-                    continue;
-                }
-                let Ok(current) = admit_rule_changes_session(&state, &session).await else {
-                    return;
-                };
-                session = current;
-                if notice.organization_id != *session.context().organization_id() {
-                    continue;
-                }
-                if notice
-                    .owner_principal
-                    .as_ref()
-                    .is_some_and(|owner| owner != session.context().principal_id())
-                {
-                    continue;
-                }
-                let caller =
-                    crate::product::conversation::caller(&session, "rule-changed".to_owned());
-                let admitted = service
-                    .admits_rules_read(&caller, &notice.project_id)
-                    .await
-                    .unwrap_or(false);
-                if !admitted {
-                    continue;
-                }
-                RuleChanged {
-                    project_id: notice.project_id,
-                    rule_id: notice.rule_id,
-                    revision: notice.rev,
-                }
-            }
-            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                let Ok(current) = admit_rule_changes_session(&state, &session).await else {
-                    return;
-                };
-                session = current;
-                RuleChanged {
-                    project_id: crate::conversation::domain::ChannelId::DEFAULT.to_owned(),
-                    rule_id: None,
-                    revision: 0,
-                }
-            }
-            Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-        };
-        let Ok(permit) = slots.clone().acquire_owned().await else {
-            break;
-        };
-        let queued = QueuedResponse {
-            message: WireResponse::RuleChanged {
-                payload: Box::new(payload),
-            },
-            _slot: Arc::new(permit),
-            _record_work: None,
-            _mount: None,
-        };
-        if send.send(queued).await.is_err() {
-            break;
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

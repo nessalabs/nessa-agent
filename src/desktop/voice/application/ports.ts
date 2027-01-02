@@ -102,6 +102,8 @@ export interface AgentReply {
 
 export type SendResult = "sent" | "not_sent" | "unknown"
 
+export type StopAnswer = "stopped" | "nothing_running" | "could_not_stop" | "unknown"
+
 export type TurnState =
   | { readonly kind: "absent" }
   | { readonly kind: "open" }
@@ -114,7 +116,7 @@ export interface Sent {
 
 export interface VoiceConversation {
   send(text: string): Promise<Sent>
-  stop(): Promise<boolean>
+  stop(): Promise<StopAnswer>
   recentTurns(): string
   turnState(turn: string): TurnState
   onChange(listener: () => void): () => void

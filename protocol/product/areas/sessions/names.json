@@ -617,6 +617,12 @@
       "permission": "projects.read",
       "right": "projects.read"
     },
+    "projects.followRules": {
+      "area": "sessions",
+      "client": "projects.followRules",
+      "permission": "projects.read",
+      "right": null
+    },
     "projects.packFolder": {
       "area": "sessions",
       "client": "projects.packFolder",
@@ -758,9 +764,6 @@
   },
   "events": {
     "reviews.waitingChanged": {
-      "area": "sessions"
-    },
-    "projects.ruleChanged": {
       "area": "sessions"
     }
   }

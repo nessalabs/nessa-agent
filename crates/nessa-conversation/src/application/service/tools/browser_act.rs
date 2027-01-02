@@ -12,6 +12,7 @@ use nessa_browser_contracts::bridge::{
     EffectRequest, EffectSession, NavigateAsk, NavigateReport, Navigated, PageFault, PolicyReport,
     TabActivitySink,
 };
+use nessa_browser_contracts::caps::BRIDGE_ALLOWANCE;
 use nessa_browser_contracts::identity::{
     Deadline, DocumentToken, PolicyRevision, RequestId, TabId,
 };
@@ -336,6 +337,7 @@ impl DesktopPage {
             request: armed.request.clone(),
             document: armed.document,
             revision: armed.revision,
+            allowed: BRIDGE_ALLOWANCE,
         };
         let request = navigate_request(&ask).map_err(|_| PageFault::Before)?;
         let line = self.link.exchange(request)?;
@@ -371,6 +373,7 @@ impl DesktopPage {
             revision: armed.revision,
             site: armed.site,
             batch: batch.clone(),
+            allowed: BRIDGE_ALLOWANCE,
         };
         let request = act_request(&ask).map_err(|_| PageFault::Before)?;
         let line = self.link.exchange(request)?;

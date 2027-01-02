@@ -6,7 +6,7 @@ use serde_json::Value;
 use tokio::sync::mpsc::{channel, Receiver};
 use wry::WebView;
 
-use super::agent;
+use nessa_browser_desk::read_world;
 
 const MOST_KEPT: usize = 64;
 const LONGEST_MARK: usize = 64;
@@ -57,7 +57,7 @@ pub(super) fn ask(
         .map_err(|error| error.to_string())?;
     }
     let (told_element, element) = channel(1);
-    view.evaluate_script_in_world_with_callback(agent::read_world(), &script, move |raw| {
+    view.evaluate_script_in_world_with_callback(read_world(), &script, move |raw| {
         let _ = told_element.try_send(raw);
     })
     .map_err(|error| error.to_string())?;

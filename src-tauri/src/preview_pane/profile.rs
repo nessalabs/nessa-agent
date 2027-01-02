@@ -22,6 +22,7 @@ pub(super) enum ProfileRefusal {
     NotReady,
     ViewsOpen,
     NotCleared,
+    HistoryStays,
 }
 
 pub(super) fn refusal_message(refusal: ProfileRefusal) -> &'static str {
@@ -30,6 +31,7 @@ pub(super) fn refusal_message(refusal: ProfileRefusal) -> &'static str {
         ProfileRefusal::NotReady => "The browser profile is not ready.",
         ProfileRefusal::ViewsOpen => "Sign-out waits until every browser view is closed.",
         ProfileRefusal::NotCleared => "The browser profile could not be cleared.",
+        ProfileRefusal::HistoryStays => super::everyday::NOT_FORGOTTEN,
     }
 }
 
@@ -37,6 +39,7 @@ pub(super) fn refusal_code(refusal: ProfileRefusal) -> &'static str {
     match refusal {
         ProfileRefusal::NeedsMacos14 => "needs-macos-14",
         ProfileRefusal::ViewsOpen => "views-open",
+        ProfileRefusal::HistoryStays => "history-stays",
         ProfileRefusal::NotReady | ProfileRefusal::NotCleared => "unavailable",
     }
 }
@@ -192,6 +195,8 @@ mod tests {
             serde_json::to_value(super::super::refused(ProfileRefusal::NotReady)).expect("ready"),
             serde_json::to_value(super::super::refused(ProfileRefusal::NotCleared))
                 .expect("cleared"),
+            serde_json::to_value(super::super::refused(ProfileRefusal::HistoryStays))
+                .expect("history"),
         ];
         assert_eq!(expected, produced);
     }

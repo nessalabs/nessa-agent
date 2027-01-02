@@ -54,6 +54,10 @@ impl Host for Macos {
         overlay::set_above_overlay(window, above)
     }
 
+    fn after_this_event(&self, work: Box<dyn FnOnce()>) {
+        main_thread::after_this_event(work);
+    }
+
     fn tap_trackpad(&self, tap: TrackpadTap) {
         trackpad_tap::perform(tap)
     }

@@ -9,7 +9,9 @@ use nessa_workflows_keel::{
     WorkflowDatabase,
 };
 
-use super::local_auth::conversation_root;
+use nessa_timer::again::until_done;
+
+use super::{local_auth::conversation_root, root::tried_again};
 
 pub(super) fn compose(
     namespace: &Path,
@@ -68,12 +70,10 @@ pub(super) fn run(scheduler: &dyn Scheduler, workflows: Option<Arc<Workflows>>) 
             |due| async move { due.keep_time().await },
         ),
     );
-    scheduler.spawn(
+    scheduler.keep(
         "workflow_runs",
-        Box::pin(async move {
-            if let Err(problem) = workflows.go_on_with_all().await {
-                tracing::error!(?problem, "workflow runs could not be read to go on");
-            }
+        each_run(workflows, |workflows| async move {
+            until_done(|| workflows.go_on_with_all(), tried_again("workflow_runs")).await;
         }),
     );
 }

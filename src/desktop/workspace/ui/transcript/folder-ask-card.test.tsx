@@ -9,7 +9,7 @@ import { workspaceActions } from "../../adapters/store/slice"
 import { createQuestionFlights } from "../../application/question-flights"
 import { LinkedFolderError, type LinkedFolders } from "../../application/ports"
 import type { ChatPlace, FolderAsk } from "../../model/chat-place"
-import { fakeSource, keptFilter, roomyGrid, settle } from "../../testing"
+import { fakeSource, keptFilter, roomyGrid, settle, silentChatActs } from "../../testing"
 import { FolderAskCard } from "./folder-ask-card"
 
 const ask: FolderAsk = {
@@ -44,6 +44,7 @@ async function shown(answer: LinkedFolders["answer"]) {
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     linkedFolders: {
       list: async () => [],
       link: async () => {},

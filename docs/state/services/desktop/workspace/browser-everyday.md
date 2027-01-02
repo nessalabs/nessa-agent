@@ -104,6 +104,13 @@ first in pages of 200, searches it, forgets one visit by id, or clears it
 keeps a journal of its own in memory, never saved and never listed. The
 journal is outside this chart: it has one owner and no step that waits.
 
+The journal, the stacks, the saved downloads and the site answers share one
+file, `everyday.json`. A damaged one is kept beside the new one as
+`everyday.unread.json`, and what could be read of it is carried over. One that
+cannot be opened is left alone, and nothing is saved until Nessa opens again.
+Clearing the history and signing out remove both, and are refused with a reason
+when a file stays (BROWSER-044).
+
 ## Downloads
 
 The downloads list owns the slot. A download goes from empty to going, then

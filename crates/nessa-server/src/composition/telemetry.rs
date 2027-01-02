@@ -4,6 +4,8 @@ use nessa_telemetry::{OtelSettings, OtelSink, RunLog, Runs, Sink, Telemetry, DEF
 use serde::Deserialize;
 use std::{path::Path, sync::OnceLock, time::Duration};
 
+pub(crate) const FLUSH_WAIT: Duration = Duration::from_secs(5);
+
 #[derive(Default, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct TelemetryConfig {
@@ -79,7 +81,7 @@ pub(crate) fn flush_at_exit() {
     let Some(telemetry) = STARTED.get() else {
         return;
     };
-    if !telemetry.shutdown(Duration::from_secs(5)) {
+    if !telemetry.shutdown(FLUSH_WAIT) {
         tracing::warn!("telemetry could not all be sent before exit");
     }
     let dropped = telemetry.dropped();

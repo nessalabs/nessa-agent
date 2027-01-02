@@ -77,6 +77,14 @@ stateDiagram-v2
     Refused --> [*]
 ```
 
+## What the last run left
+
+At start the gateway reads which tasks the last run left, once. From then on agents can start new
+ones. Each leftover is then settled as interrupted and its result sent, one by one. One that fails
+or crashes stays on that list and is tried again, each time a little later, and the others don't
+wait for it. The list is never read a second time, so a task started since is never taken for a
+leftover.
+
 ## Running beyond an agent turn
 
 The gateway binds the task to the calling conversation, execution and native tool
@@ -234,3 +242,6 @@ was not inspected in a Nessa Docs renderer.
 On 2 January 2027 only "An interrupted gateway" was checked again, against
 `8897a6e59973daee3bdbe13b1c325e6ee00e886b`, for entries that can't be read. The
 rest of the page was not, so its checkpoint stays where it was.
+
+On 2 January 2027 "What the last run left" was added and checked against
+`990ab4bd1c8e317b70abe996bcc53d147361908a`. The rest of the page was not checked then.

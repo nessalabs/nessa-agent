@@ -42,6 +42,10 @@ impl ConversationService {
     pub async fn shutdown(&self) -> Result<(), ConversationError> {
         self.retire("server_shutdown", &Uuid::new_v4().to_string())
             .await?;
+        self.close_store().await
+    }
+
+    pub async fn close_store(&self) -> Result<(), ConversationError> {
         self.inner
             .storage
             .shutdown()
@@ -87,16 +91,15 @@ impl ConversationService {
                 Err(ConversationError::RetirementAdmission { cleanup_error })
             }
         };
-        if !self.app_calls_finished(APP_CALLS_SETTLE).await {
+        let gateway = super::super::sending::background_tasks::CommandStop::Gateway;
+        let (are_app_calls_finished, (), background) = tokio::join!(
+            self.app_calls_finished(APP_CALLS_SETTLE),
+            self.inner.ending.provider_sessions.settled(),
+            self.stop_background_tasks(gateway, actor),
+        );
+        if !are_app_calls_finished {
             tracing::warn!("MCP App calls were still running when the gateway stopped");
         }
-        self.inner.ending.provider_sessions.settled().await;
-        let background = self
-            .stop_background_tasks(
-                super::super::sending::background_tasks::CommandStop::Gateway,
-                actor,
-            )
-            .await;
         let _ = self.inner.tasks.drain(SERVICE_TASKS_DRAIN).await;
         if let Err(error) = background {
             tracing::error!(?error, "background task cleanup remains unconfirmed");

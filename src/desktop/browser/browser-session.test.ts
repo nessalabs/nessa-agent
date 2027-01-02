@@ -53,4 +53,19 @@ describe("sign out of all sites", () => {
     expect(tries).toBe(2)
     expect(left.of(tab, "https://a.test/")).toBeNull()
   })
+
+  it("reopens the pages when only some history could not be removed", async () => {
+    const session = createBrowserSession(new LeftPages())
+    const order: string[] = []
+    session.register({
+      close: async () => void order.push("close"),
+      reopen: async () => void order.push("reopen"),
+    })
+    const stays = { kind: "refused", code: "history-stays", message: "left" } as const
+    expect(await session.signOutAll(async () => stays)).toEqual(stays)
+    expect(order).toEqual(["close", "reopen"])
+    order.length = 0
+    await session.signOutAll(async () => ({ ...stays, code: "unavailable" }))
+    expect(order).toEqual(["close"])
+  })
 })

@@ -9,6 +9,7 @@ import {
   type RealtimeConnection,
   type RealtimeEvent,
   type SendResult,
+  type StopAnswer,
   type TurnState,
   type VoiceConversation,
   type VoiceDecisionsSession,
@@ -109,7 +110,7 @@ class FakeConversation implements VoiceConversation {
   readonly turnsSent: string[] = []
   readonly ends = new Map<string, AgentReply>()
   sendAnswer: SendResult = "sent"
-  stopAnswer = true
+  stopAnswer: StopAnswer = "stopped"
   stops = 0
   turns = "Person: hi\nAgent: hello"
   listeners = new Set<() => void>()
@@ -487,13 +488,21 @@ describe("VoiceController", () => {
     await controller.start("s-1")
     calls(connection, "stop_agent", "c1")
     await settle()
-    conversation.stopAnswer = false
-    calls(connection, "stop_agent", "c2")
-    await settle()
+    for (const answer of ["nothing_running", "could_not_stop", "unknown"] as const) {
+      conversation.stopAnswer = answer
+      calls(connection, "stop_agent", answer)
+      await settle()
+    }
     calls(connection, "rm_rf", "c3")
     await settle()
-    expect(conversation.stops).toBe(2)
-    expect(connection.outputs()).toEqual(["stopped", "nothing_running", "unknown_tool"])
+    expect(conversation.stops).toBe(4)
+    expect(connection.outputs()).toEqual([
+      "stopped",
+      "nothing_running",
+      "could_not_stop",
+      "unknown",
+      "unknown_tool",
+    ])
   })
 
   it("V15: muting the microphone clears what was half heard", async () => {
@@ -680,7 +689,7 @@ describe("VoiceController", () => {
     }
     conversation.stop = async () => {
       order.push("stop")
-      return true
+      return "stopped"
     }
     await controller.start("s-1")
     says(connection, "i1", "first")

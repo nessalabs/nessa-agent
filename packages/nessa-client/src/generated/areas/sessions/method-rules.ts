@@ -86,6 +86,7 @@ export const areaMethodRules: { readonly [method: string]: ProductMethodRule } =
   "decisions.setHelper": { changes: true, repeat: "safe", requestId: false },
   "decisions.getHelperQueue": { changes: false, repeat: "safe", requestId: false },
   "projects.listRules": { changes: false, repeat: "safe", requestId: false },
+  "projects.followRules": { changes: false, repeat: "safe", requestId: false },
   "sessions.delete": {
     changes: true,
     repeat: "safe",

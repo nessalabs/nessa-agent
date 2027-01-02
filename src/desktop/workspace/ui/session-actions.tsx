@@ -16,6 +16,7 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../adapters/store/ho
 import {
   selectPaneCount,
   selectPanes,
+  selectPinnable,
   selectSession,
   selectShareable,
   selectTakesMessages,
@@ -87,6 +88,7 @@ export function SessionMenuItems({
     }
   }, shallowEqual)
   const shareable = useWorkspaceSelector(selectShareable)
+  const isPinnable = useWorkspaceSelector(selectPinnable)
   const isTaking = useWorkspaceSelector((state) => selectTakesMessages(state, sessionId))
   const sharing = useSharePeople()
   const here = sharedHere(sessionId)
@@ -126,16 +128,18 @@ export function SessionMenuItems({
           Rename
         </MenuItem>
       ) : null}
-      <MenuItem
-        data-close-immediately=""
-        disabled={!begun}
-        onSelect={() =>
-          void dispatch(pinSession({ sessionId, pinned: !pinned, initiator: "person" }))
-        }
-      >
-        <DesktopIcon name={pinned ? "unpin" : "pin"} />
-        {pinned ? "Unpin" : "Pin"}
-      </MenuItem>
+      {isPinnable ? (
+        <MenuItem
+          data-close-immediately=""
+          disabled={!begun}
+          onSelect={() =>
+            void dispatch(pinSession({ sessionId, pinned: !pinned, initiator: "person" }))
+          }
+        >
+          <DesktopIcon name={pinned ? "unpin" : "pin"} />
+          {pinned ? "Unpin" : "Pin"}
+        </MenuItem>
+      ) : null}
       <RemindItem sessionId={sessionId} />
       <MenuItem
         disabled={!begun || !isTaking}

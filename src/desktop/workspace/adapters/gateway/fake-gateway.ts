@@ -10,6 +10,7 @@ import {
   type Following,
   NativeHooksAgent,
   type Project as WireChannel,
+  type ProjectRulesFollowed,
   type ConnectionState,
   CallFailed,
   Refusal,
@@ -47,15 +48,15 @@ export type FakeGatewayClient = GatewayClient &
   BrowserPagesClient &
   WindowCommandClient &
   TerminalClient & {
+    readonly projects: Pick<
+      import("@nessa/client/internal").ClientFollows["projects"],
+      "followRules"
+    >
     readonly window: Pick<ClientGroups["window"], "openPreview"> &
       Pick<import("@nessa/client/internal").ClientFollows["window"], "followAgentTabs">
     on(
       event: "pairings.waitingChanged",
       handler: (payload: import("@nessa/client/internal").PairingWaiting) => void,
-    ): () => void
-    on(
-      event: "projects.ruleChanged",
-      handler: (payload: import("@nessa/client/internal").RuleChanged) => void,
     ): () => void
     on(
       event: "remoteGateways.listChanged",
@@ -882,6 +883,28 @@ export function fakeGateway(
             ...(complete ? {} : { next: page.at(-1)?.projectId }),
           }
         }),
+      followRules: (options?: { readonly signal?: AbortSignal }) => {
+        const iterator: Following<ProjectRulesFollowed> = {
+          [Symbol.asyncIterator]() {
+            return iterator
+          },
+          next: () =>
+            new Promise((resolve) => {
+              if (options?.signal?.aborted) {
+                resolve({ value: undefined, done: true })
+                return
+              }
+              options?.signal?.addEventListener(
+                "abort",
+                () => resolve({ value: undefined, done: true }),
+                { once: true },
+              )
+            }),
+          return: () => Promise.resolve({ value: undefined, done: true }),
+          throw: (error) => Promise.reject(error),
+        }
+        return iterator
+      },
     },
     connection: {
       setGatewayAutoContinue: ({ enabled }) =>

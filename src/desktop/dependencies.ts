@@ -225,6 +225,7 @@ import { issueGateway, type IssueClient } from "./issues/adapters/gateway/issue-
 import { keptTabsStorage } from "./issues/adapters/storage/kept-tabs"
 import type { SampleParts, SampleTimers, SampleWorkspace } from "./sample-workspace"
 import { createToasts, type Toasts } from "./toasts"
+import { chatActKey, chatActNote } from "./workspace/model/chat-act"
 import {
   createQuestionFlights,
   defaultGatewayTiming,
@@ -243,7 +244,6 @@ import {
   draftStoreHere,
   keptDraftStoreHere,
   decisionsGateway,
-  type DecisionInsightsClient,
   gatewaysReadIn,
   type DecisionSource,
   type DecisionInsightsSource,
@@ -1310,6 +1310,10 @@ export function createDesktopDependencies(
     outputPins: options.outputPins ?? rememberedPins(),
     openTabs: options.openTabs ?? keptTabsStorage(),
     questionFlights: createQuestionFlights(),
+    chatActs: {
+      failed: (failure) => toasts.raise(chatActNote(failure)),
+      asked: (act, sessionId) => toasts.resolve(chatActKey(act, sessionId)),
+    },
     widgets,
     subagents,
     issueTimers: { now, after },
@@ -1687,8 +1691,7 @@ type WindowGatewayClient = ClientGroups &
   WindowCommandClient &
   TerminalClient &
   IssueClient &
-  ArtifactFollowClient &
-  Required<Pick<DecisionInsightsClient, "on">> & {
+  ArtifactFollowClient & {
     readonly files: ClientFiles
     on(event: ListChanged, handler: () => void): () => void
     readonly live: LiveFeeds
