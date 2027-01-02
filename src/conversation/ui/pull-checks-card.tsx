@@ -1,15 +1,7 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react"
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { Check, GitMerge, GitPullRequest, X } from "lucide-react"
 import { ActivityRings } from "@nessa-ui/react/activity-rings"
 import { MiniView, MiniViewNote, MiniViewTile } from "@nessa-ui/react/mini-view"
-import type { PullChecks, PullPlace } from "../application/pull-checks"
 import type { AgentView } from "../model/agent-view"
 import {
   checksSaid,
@@ -20,16 +12,8 @@ import {
   type PullRead,
 } from "../model/pull-checks"
 import { useOnScreen } from "./use-on-screen"
+import { PullChecksContext } from "./pull-checks-context"
 import "./pull-checks-card.css"
-
-export type ReadsPullChecks = {
-  readonly checks: PullChecks
-  readonly placeOf: (sessionId: string | undefined) => PullPlace
-}
-
-const PullChecksContext = createContext<ReadsPullChecks | undefined>(undefined)
-
-export const PullChecksProvider = PullChecksContext.Provider
 
 const notTheirs: PullRead = { kind: "notTheirs" }
 const unread = () => undefined

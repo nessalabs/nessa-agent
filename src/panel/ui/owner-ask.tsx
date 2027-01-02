@@ -6,12 +6,11 @@ import {
   OwnerAskScreening,
   ownerQuestion,
   questionGone,
-  useSettling,
   type AnswerOutcome,
   type MessageContent,
   type OwnerAskView,
-  type QuestionAsks,
 } from "../../conversation"
+import { useSettling, type QuestionAsks } from "../../conversation/ask"
 
 const FOLDER_HINT = "Pick it in Nessa's window, or write the folder's path below."
 const NOT_SENT = "This choice was not sent. Pick it again, or write your answer."

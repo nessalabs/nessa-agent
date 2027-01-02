@@ -342,6 +342,9 @@ export default story(
         await pane.locator("[data-owner-ask-decide]").click({ timeout: STEP_MS })
         const decisions = page.locator(chat.decisionsView)
         await decisions
+          .getByRole("button", { name: /^Back to the options/ })
+          .click({ timeout: STEP_MS })
+        await decisions
           .locator('[data-decisions-choice="Keep it"]')
           .click({ timeout: STEP_MS })
         const decide = decisions.locator("[data-decisions-send]")
