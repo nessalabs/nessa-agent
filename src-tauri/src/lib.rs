@@ -316,7 +316,8 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
         .plugin(diagnostics::init());
     #[cfg(target_os = "macos")]
     let builder = builder.menu(app_menu::build);
-    builder
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut app = builder
         .on_menu_event(|app, event| {
             let browser_menu = preview_pane::take_browser_menu(app, event.id().as_ref());
             #[cfg(target_os = "macos")]
@@ -542,69 +543,73 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             platform::current().on_window_event(window, event);
         })
         .build(context)
-        .expect("error while building Nessa")
-        .run(move |app, event| {
-            static BRIDGE_STARTED: std::sync::atomic::AtomicBool =
-                std::sync::atomic::AtomicBool::new(false);
-            if role.owns(app_link::Duty::BrowserBridge)
-                && BRIDGE_STARTED
-                    .compare_exchange(
-                        false,
-                        true,
-                        std::sync::atomic::Ordering::SeqCst,
-                        std::sync::atomic::Ordering::SeqCst,
-                    )
-                    .is_ok()
+        .expect("error while building Nessa");
+    #[cfg(target_os = "macos")]
+    if role == app_link::Role::Panel {
+        app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    }
+    app.run(move |app, event| {
+        static BRIDGE_STARTED: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        if role.owns(app_link::Duty::BrowserBridge)
+            && BRIDGE_STARTED
+                .compare_exchange(
+                    false,
+                    true,
+                    std::sync::atomic::Ordering::SeqCst,
+                    std::sync::atomic::Ordering::SeqCst,
+                )
+                .is_ok()
+        {
+            preview_pane::listen(app.clone(), bridge_commands.clone());
+        }
+        if matches!(event, tauri::RunEvent::MainEventsCleared) {
+            browser_loop.drain();
+        }
+        #[cfg(target_os = "macos")]
+        if matches!(
+            event,
+            tauri::RunEvent::Reopen { .. } | tauri::RunEvent::Opened { .. }
+        ) {
+            roles::reopened(app, role);
+        }
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
+            if !startup::allow_exit(app) {
+                api.prevent_exit();
+            }
+        }
+        if matches!(event, tauri::RunEvent::Exit) {
+            if let Some(link) = app.try_state::<roles::PanelLink>() {
+                link.forget_link_file();
+            }
+            if let Some(ask) = app.try_state::<ask::infrastructure::AskDeps>() {
+                ask.fields.give_back();
+            }
+            browser_loop.clear();
+            if let Some(vault) = app.try_state::<VaultDeps>() {
+                vault.vault.close();
+            }
+            if let Some(browser) = app.try_state::<BrowserDeps>() {
+                browser.ssh_hosts.end();
+            }
+            review_notices::infrastructure::leave_before_exit(app);
+            if let (Some(shell), Some(gateway)) =
+                (app.try_state::<ShellDeps>(), app.try_state::<GatewayDeps>())
             {
-                preview_pane::listen(app.clone(), bridge_commands.clone());
+                stop_agents_if_asked(&*shell.settings, gateway.gateway.as_deref());
             }
-            if matches!(event, tauri::RunEvent::MainEventsCleared) {
-                browser_loop.drain();
-            }
-            #[cfg(target_os = "macos")]
-            if matches!(
-                event,
-                tauri::RunEvent::Reopen { .. } | tauri::RunEvent::Opened { .. }
-            ) {
-                roles::reopened(app, role);
-            }
-            #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
-                if !startup::allow_exit(app) {
-                    api.prevent_exit();
+            if app
+                .try_state::<startup::Relaunch>()
+                .is_some_and(|relaunch| relaunch.is_asked())
+            {
+                if let Err(error) = relauncher.launch(app_link::Role::Nessa) {
+                    host_log::error(format!("Nessa did not open again: {error}"));
+                    host_log::flush();
                 }
             }
-            if matches!(event, tauri::RunEvent::Exit) {
-                if let Some(link) = app.try_state::<roles::PanelLink>() {
-                    link.forget_link_file();
-                }
-                if let Some(ask) = app.try_state::<ask::infrastructure::AskDeps>() {
-                    ask.fields.give_back();
-                }
-                browser_loop.clear();
-                if let Some(vault) = app.try_state::<VaultDeps>() {
-                    vault.vault.close();
-                }
-                if let Some(browser) = app.try_state::<BrowserDeps>() {
-                    browser.ssh_hosts.end();
-                }
-                review_notices::infrastructure::leave_before_exit(app);
-                if let (Some(shell), Some(gateway)) =
-                    (app.try_state::<ShellDeps>(), app.try_state::<GatewayDeps>())
-                {
-                    stop_agents_if_asked(&*shell.settings, gateway.gateway.as_deref());
-                }
-                if app
-                    .try_state::<startup::Relaunch>()
-                    .is_some_and(|relaunch| relaunch.is_asked())
-                {
-                    if let Err(error) = relauncher.launch(app_link::Role::Nessa) {
-                        host_log::error(format!("Nessa did not open again: {error}"));
-                        host_log::flush();
-                    }
-                }
-            }
-        });
+        }
+    });
 }
 
 fn startup_log_directory() -> Option<std::path::PathBuf> {
