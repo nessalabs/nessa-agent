@@ -123,6 +123,42 @@ fn deployment_prefix_never_double_prefixes_cdk_iam_namespace() {
         explicit_tenant.key_for(blob),
         format!("cell-a/blobs/{}/{}/{name}", &name[0..2], &name[2..4])
     );
+
+    let explicit_blobs = S3ArtifactBytes::from_settings_with_env(
+        "nessa-unit",
+        "us-east-1",
+        Some("http://127.0.0.1:4566"),
+        "blobs",
+        test_keys(),
+        Duration::from_secs(5),
+        |key| match key {
+            "NESSA_DEPLOYMENT_ID" => Some("dep1".into()),
+            _ => None,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        explicit_blobs.key_for(blob),
+        format!("blobs/{}/{}/{name}", &name[0..2], &name[2..4])
+    );
+
+    let default_scoped = S3ArtifactBytes::from_settings_with_env(
+        "nessa-unit",
+        "us-east-1",
+        Some("http://127.0.0.1:4566"),
+        "",
+        test_keys(),
+        Duration::from_secs(5),
+        |key| match key {
+            "NESSA_DEPLOYMENT_ID" => Some("dep1".into()),
+            _ => None,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        default_scoped.key_for(blob),
+        format!("dep1/blobs/{}/{}/{name}", &name[0..2], &name[2..4])
+    );
 }
 
 type CapturedEntry = (String, HashMap<String, String>);

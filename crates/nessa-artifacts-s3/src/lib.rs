@@ -119,8 +119,7 @@ impl S3ArtifactBytes {
     ) -> Result<Self, String> {
         let sse = ServerSideEncryption::from_env_vars(&read)?;
         let s3 = S3Bucket::new(bucket, region, endpoint, credentials, timeout)?.with_sse(sse);
-        let explicit_prefix_set = !prefix.trim().trim_matches('/').is_empty()
-            && prefix.trim().trim_matches('/') != DEFAULT_PREFIX;
+        let explicit_prefix_set = !prefix.trim().trim_matches('/').is_empty();
         let base = Self::with_prefix(Arc::new(s3), prefix);
         let resolved = resolve_tenant_prefix(&base.prefix, explicit_prefix_set, &read);
         Ok(Self {
