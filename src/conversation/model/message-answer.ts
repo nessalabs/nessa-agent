@@ -11,6 +11,11 @@ export interface MessageAnswered {
 
 export type AskedDecision = Omit<MessageAnswered, "picked">
 
+export type EarlierMessage = Pick<
+  UserTurn,
+  "from" | "sentWhileAsked" | "answered" | "receipt" | "notSent"
+>
+
 const MOST_WORDS = 500
 
 const startsWith = (said: string, label: string) =>
@@ -19,7 +24,7 @@ const startsWith = (said: string, label: string) =>
 export function expectedAnswer(
   { askId, question, options }: AskedDecision,
   content: MessageContent,
-  turns: readonly Turn[],
+  turns: readonly (Turn | EarlierMessage)[],
 ): MessageAnswered | undefined {
   const answeredAlready = turns.some(
     (turn) =>

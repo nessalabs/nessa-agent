@@ -31,7 +31,7 @@ export default story(
       client,
       (turn) => codex.queueTurn(turn),
       "codex",
-      "chat that asks twice how to retry webhooks",
+      "chat that asks three times how to retry webhooks",
       abort,
     )
     const seen = async () =>
@@ -80,7 +80,7 @@ export default story(
       await waitForTurn(client, conversationId, before, text, abort, "the answer turn")
     }
     const pickInPill = (askId: string, label: string) => async () => {
-      const pill = page.locator(`[data-owner-ask="${askId}"] .decision-chat-pill`)
+      const pill = page.locator(`[data-owner-ask="${askId}"] .ask-card`)
       await pill.waitFor({ state: "visible", timeout: STEP_MS })
       await pill.locator("[data-owner-ask-decide]").click({ timeout: STEP_MS })
       const decide = page
@@ -92,7 +92,7 @@ export default story(
         .click({ timeout: STEP_MS })
       await decide.locator("[data-decisions-send]").click({ timeout: STEP_MS })
     }
-    const typeInChat = (text: string) => async () => {
+    const typeOnCard = (text: string) => async () => {
       const modal = page.locator(`${chat.decisionsView}[data-place="modal"]`)
       if ((await modal.count()) > 0) {
         await page.keyboard.press("Escape")
@@ -100,7 +100,10 @@ export default story(
       }
       const dock = page.locator(chat.dock)
       const field = dock.getByRole("textbox", { name: "Message" })
-      await field.waitFor({ state: "visible", timeout: STEP_MS })
+      await dock
+        .locator('.ask-card-option[aria-disabled="false"]')
+        .first()
+        .waitFor({ state: "visible", timeout: STEP_MS })
       await field.fill(text)
       await dock.getByRole("button", { name: "Send" }).click({ timeout: STEP_MS })
     }
@@ -134,8 +137,16 @@ export default story(
       assert.equal(byPill?.choice, 1)
 
       const second = await asks("And for failed emails?")
-      await answered("Add a retry queue", typeInChat("Add a retry queue"))
-      const byChat = await outcome(second)
+      await answered("Add a retry queue", typeOnCard("Add a retry queue"))
+      const byCard = await outcome(second)
+      assert.equal(byCard?.settledBy, "pill")
+      assert.equal(byCard?.choice, 0)
+
+      const third = await asks("And for failed exports?")
+      await answered("Add a retry queue", () =>
+        sendText(client, conversationId, "Add a retry queue").then(() => {}),
+      )
+      const byChat = await outcome(third)
       assert.equal(byChat?.settledBy, "session")
       assert.equal(byChat?.choice, 0)
       assert.deepEqual(window.errors(), [])

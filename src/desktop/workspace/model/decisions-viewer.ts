@@ -9,7 +9,7 @@ export type ViewerDraft =
       readonly fromCall?: true
       readonly noting?: true
     }
-  | { readonly picks: readonly number[] }
+  | { readonly picks: readonly number[]; readonly note?: string }
   | {
       readonly own: string
       readonly fromCall?: true
@@ -28,7 +28,19 @@ export function notedChoice(draft: ViewerDraft | undefined, index: number): View
   return { choice: index, noting: true, ...(note ? { note } : {}) }
 }
 
+export function writtenIn(draft: ViewerDraft | undefined): string {
+  if (!draft || "none" in draft || ("fromCall" in draft && draft.fromCall)) return ""
+  if ("own" in draft) return draft.rethink ? "" : draft.own.trim()
+  return draft.note?.trim() ?? ""
+}
+
+export function writtenOn(state: ViewerState, decision: WaitingDecision): string {
+  const { askId } = decision.ask
+  return writtenIn(entryOf(state.locks, askId)?.draft ?? entryOf(state.drafts, askId))
+}
+
 export function ownDraft(draft: ViewerDraft | undefined): ViewerDraft {
+  if (draft && "picks" in draft) return { own: draft.note ?? "" }
   return { own: draft && "own" in draft && !draft.rethink ? draft.own : "" }
 }
 
@@ -145,6 +157,7 @@ export type ViewerEvent =
       readonly askId: string
       readonly listed: readonly WaitingDecision[]
     }
+  | { readonly type: "dismissed"; readonly item: string }
   | {
       readonly type: "refused"
       readonly item: string
@@ -364,7 +377,8 @@ function pageChoice(page: QuestionPage, draft: ViewerDraft): QuestionChoice | un
     const option = page.field.options[index]
     return option ? [option.value] : []
   })
-  return { key: page.field.key, values }
+  const ownWords = draft.note?.trim()
+  return { key: page.field.key, values, ...(ownWords ? { ownWords } : {}) }
 }
 
 function keptDraft(page: QuestionPage, draft: ViewerDraft | undefined): ViewerDraft {
@@ -387,7 +401,9 @@ export function pickWords(decision: WaitingDecision, draft: ViewerDraft): string
   if ("none" in draft) return "Left unanswered"
   if ("own" in draft) return draft.own.trim()
   const at = "picks" in draft ? draft.picks : [draft.choice]
-  return at.flatMap((index) => decision.ask.choices[index]?.label ?? []).join(", ")
+  const labels = at.flatMap((index) => decision.ask.choices[index]?.label ?? [])
+  const note = draft.note?.trim()
+  return [...labels, ...(note ? [note] : [])].join(", ")
 }
 
 function answeredRows(
@@ -514,6 +530,10 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
       return going(state, itemOfDraft(state, event.askId))
         ? state
         : { ...state, drafts: without(state.drafts, event.askId) }
+    case "dismissed":
+      return state.unsure.includes(event.item)
+        ? state
+        : { ...state, failures: without(state.failures, event.item) }
     case "refused":
       return entryOf(state.failures, event.item) === event.outcome
         ? state

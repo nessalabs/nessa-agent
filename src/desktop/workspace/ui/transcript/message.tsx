@@ -54,6 +54,7 @@ import { appName } from "../../../installed-apps/model/app-name"
 import { openingOf } from "../../model/long-message"
 import { retryCaptionText, saidUnderMessage, type RetryCaption } from "../../model/retry"
 import { turnOf } from "../../model/message-turn"
+import { sentAnswer } from "../../model/sent-answer"
 import { ChatPill, WrittenIn } from "./chat-pill"
 import { MessageLink } from "./message-link"
 import {
@@ -230,10 +231,12 @@ function MessageRow({
     const threadAsk = message.artifact?.commentId
       ? { ...message.artifact, commentId: message.artifact.commentId }
       : undefined
+    const answer = threadAsk ? undefined : sentAnswer(message)
     return (
       <div
         className="workspace-message"
         data-role="user"
+        data-answer={answer ? message.answered?.askId : undefined}
         data-thread-ask={threadAsk?.commentId}
         data-new={isNew || undefined}
         data-sending={message.delivery?.state === "sending" || undefined}
@@ -252,6 +255,14 @@ function MessageRow({
                 .flatMap((part) => (part.kind === "text" ? [part.text] : []))
                 .join(" ")}
             />
+          </>
+        ) : answer ? (
+          <>
+            <UserCaption message={message} />
+            <div className="workspace-answer">
+              <AnsweredCard ask={answer} />
+            </div>
+            {link}
           </>
         ) : (
           <SentWords sessionId={sessionId} message={message} link={link} />

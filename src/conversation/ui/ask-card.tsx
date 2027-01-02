@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, type KeyboardEvent } from "react"
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react"
 import { Check, ChevronLeft, ChevronRight } from "lucide-react"
 import { fieldSettled, givenTo, type AskedField } from "../model/question-deck"
 import { LoadingDock } from "./question-dock"
@@ -16,11 +16,13 @@ export const ANSWER_HINT = "Type a letter or your own answer"
 export function AskCard({
   asks,
   named,
+  corner,
   gatewayAvailable,
   onEnd,
 }: {
   asks: QuestionAsks
   named?: string
+  corner?: ReactNode
   gatewayAvailable: boolean
   onEnd: () => void
 }) {
@@ -46,6 +48,7 @@ export function AskCard({
       fields={front.questions}
       field={field}
       named={named}
+      corner={corner}
       onEnd={onEnd}
     />
   )
@@ -80,9 +83,11 @@ function AskedCard({
   fields,
   field,
   named,
+  corner,
   onEnd,
 }: {
   named: string | undefined
+  corner: ReactNode
   asks: QuestionAsks
   message: string
   fields: readonly AskedField[]
@@ -113,6 +118,7 @@ function AskedCard({
           asks={asks}
           field={field}
           named={named}
+          corner={corner}
           message={several && deck.at > 0 ? field.prompt : message}
           skip={several && field.required ? "Skip all" : "Skip"}
           onLeave={onEnd}
@@ -177,11 +183,13 @@ function Face({
   asks,
   field,
   named,
+  corner,
   message,
   skip,
   onLeave,
 }: {
   named: string | undefined
+  corner: ReactNode
   id: string
   asks: QuestionAsks
   field: AskedField
@@ -225,6 +233,7 @@ function Face({
         <p id={`${id}-title`} className="question-dock-title" role="status">
           {field.prompt}
         </p>
+        {corner}
         {asks.skips ? (
           <button
             type="button"

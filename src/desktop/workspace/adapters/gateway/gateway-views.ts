@@ -777,6 +777,7 @@ export function transcriptFrom(
       ...(retry ? { retry } : {}),
       ...(first.artifact ? { artifact: first.artifact } : {}),
       ...(first.personWords ? { personWords: first.personWords } : {}),
+      ...(first.answered ? { answered: first.answered } : {}),
       ...(answering
         ? {
             threadAsk: {
