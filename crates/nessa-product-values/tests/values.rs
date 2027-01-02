@@ -151,3 +151,98 @@ fn spec_contract_025_details_beside_any_reason() {
     assert_eq!(read("busy", None), None);
     assert_eq!(read("another", Some(outcome)), None);
 }
+
+#[test]
+fn shared_schema_embeds_meta_and_shared_defs() {
+    let schema = nessa_product_values::schema::shared_schema();
+    assert_eq!(schema["$id"], "nessa://protocol/product/v1");
+    let shared: Value =
+        serde_json::from_str(nessa_product_values::schema::SHARED_SCHEMA_JSON).unwrap();
+    let expected_defs = shared["$defs"].as_object().unwrap();
+    let assembled_defs = schema["$defs"].as_object().unwrap();
+    assert!(!expected_defs.is_empty());
+    for key in expected_defs.keys() {
+        assert!(assembled_defs.contains_key(key), "missing shared def {key}");
+    }
+}
+
+#[test]
+fn area_schema_merges_shared_and_area_defs() {
+    let area_json = r#"{"$defs":{"SyntheticAreaShape":{"type":"object"}}}"#;
+    let schema = nessa_product_values::schema::area_schema("synthetic", area_json);
+    let defs = schema["$defs"].as_object().unwrap();
+    assert!(defs.contains_key("SyntheticAreaShape"));
+    let shared: Value =
+        serde_json::from_str(nessa_product_values::schema::SHARED_SCHEMA_JSON).unwrap();
+    for key in shared["$defs"].as_object().unwrap().keys() {
+        assert!(defs.contains_key(key), "missing shared def {key}");
+    }
+}
+
+#[test]
+#[should_panic(expected = "duplicate schema.$defs key `DupShape` in area `second`")]
+fn assemble_schema_panics_on_duplicate_def() {
+    let first = r#"{"$defs":{"DupShape":{"type":"string"}}}"#;
+    let second = r#"{"$defs":{"DupShape":{"type":"integer"}}}"#;
+    let _ = nessa_product_values::schema::assemble_schema(&[("first", first), ("second", second)]);
+}
+
+#[test]
+fn assemble_manifest_merges_meta_shared_and_areas() {
+    let first = r#"{"methods":{"alpha.get":{}},"events":{"alpha.changed":{}}}"#;
+    let second = r#"{"methods":{"beta.set":{}},"events":{"beta.changed":{}}}"#;
+    let manifest =
+        nessa_product_values::schema::assemble_manifest(&[("first", first), ("second", second)]);
+    assert_eq!(manifest["version"], 1);
+    assert!(manifest["methods"]
+        .as_object()
+        .unwrap()
+        .contains_key("alpha.get"));
+    assert!(manifest["methods"]
+        .as_object()
+        .unwrap()
+        .contains_key("beta.set"));
+    assert!(manifest["events"]
+        .as_object()
+        .unwrap()
+        .contains_key("alpha.changed"));
+    assert!(manifest["events"]
+        .as_object()
+        .unwrap()
+        .contains_key("beta.changed"));
+}
+
+#[test]
+#[should_panic(expected = "duplicate manifest.methods key `dup.get` in area `second`")]
+fn assemble_manifest_panics_on_duplicate_method() {
+    let first = r#"{"methods":{"dup.get":{}},"events":{}}"#;
+    let second = r#"{"methods":{"dup.get":{}},"events":{}}"#;
+    let _ =
+        nessa_product_values::schema::assemble_manifest(&[("first", first), ("second", second)]);
+}
+
+#[test]
+#[should_panic(expected = "duplicate manifest.events key `dup.event` in area `second`")]
+fn assemble_manifest_panics_on_duplicate_event() {
+    let first = r#"{"methods":{},"events":{"dup.event":{}}}"#;
+    let second = r#"{"methods":{},"events":{"dup.event":{}}}"#;
+    let _ =
+        nessa_product_values::schema::assemble_manifest(&[("first", first), ("second", second)]);
+}
+
+#[test]
+fn assemble_surface_catalog_concatenates_areas_in_order() {
+    let first = r#"{"methods":[{"name":"a.one"}],"excluded":[{"method":"a.skip"}]}"#;
+    let second = r#"{"methods":[{"name":"b.two"}],"excluded":[{"method":"b.skip"}]}"#;
+    let catalog = nessa_product_values::schema::assemble_surface_catalog(&[
+        ("first", first),
+        ("second", second),
+    ]);
+    assert_eq!(
+        catalog,
+        json!({
+            "methods": [{"name": "a.one"}, {"name": "b.two"}],
+            "excluded": [{"method": "a.skip"}, {"method": "b.skip"}]
+        })
+    );
+}

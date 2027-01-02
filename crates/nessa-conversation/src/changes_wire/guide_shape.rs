@@ -2,7 +2,15 @@ use nessa_changes::application::GuideShape;
 use nessa_changes::domain::GuideOutline;
 use serde_json::{json, Value};
 
-const SCHEMA_JSON: &str = nessa_product_values::schema::V1_JSON;
+fn sessions_schema() -> &'static Value {
+    static SCHEMA: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    SCHEMA.get_or_init(|| {
+        nessa_product_values::schema::area_schema(
+            "sessions",
+            nessa_contract_sessions::schema::SCHEMA_JSON,
+        )
+    })
+}
 
 pub struct SchemaGuideShape {
     validator: jsonschema::Validator,
@@ -10,7 +18,7 @@ pub struct SchemaGuideShape {
 
 impl SchemaGuideShape {
     pub fn new() -> Self {
-        let schema: Value = serde_json::from_str(SCHEMA_JSON).expect("the product schema is JSON");
+        let schema = sessions_schema();
         let root = json!({
             "$ref": "#/$defs/ChangeGuide",
             "$defs": schema["$defs"].clone(),
@@ -41,7 +49,7 @@ impl GuideShape for SchemaGuideShape {
 }
 
 pub fn guide_input_schema() -> Value {
-    let schema: Value = serde_json::from_str(SCHEMA_JSON).expect("the product schema is JSON");
+    let schema = sessions_schema();
     inline(&schema["$defs"]["ChangeGuide"], &schema["$defs"])
 }
 

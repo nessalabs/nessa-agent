@@ -8,8 +8,10 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 
 fn schema() -> Value {
-    serde_json::from_str(nessa_product_values::schema::V1_JSON)
-        .expect("the product schema is valid JSON")
+    nessa_product_values::schema::area_schema(
+        "sessions",
+        nessa_contract_sessions::schema::SCHEMA_JSON,
+    )
 }
 fn definition<'a>(schema: &'a Value, name: &str) -> &'a Value {
     &schema["$defs"][name]

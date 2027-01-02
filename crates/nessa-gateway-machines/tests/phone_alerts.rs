@@ -175,7 +175,7 @@ async fn spec_phonealerts_006_what_is_no_token_is_refused() {
 
 #[tokio::test]
 async fn spec_phonealerts_006_a_token_is_as_long_as_the_contract_says() {
-    let schema: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
+    let schema: Value = serde_json::from_str(nessa_contract_machines::schema::SCHEMA_JSON).unwrap();
     let token = &schema["$defs"]["PhoneAlertsSetParams"]["properties"]["deviceToken"];
     let length = |bound: &str| usize::try_from(token[bound].as_u64().unwrap()).unwrap();
     let (least, most) = (length("minLength"), length("maxLength"));

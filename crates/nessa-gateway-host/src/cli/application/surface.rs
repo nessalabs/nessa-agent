@@ -2,9 +2,6 @@ use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Mutex, OnceLock};
 
-const CATALOG_JSON: &str = nessa_product_values::schema::SURFACE_CATALOG_JSON;
-const SCHEMA_JSON: &str = nessa_product_values::schema::V1_JSON;
-
 struct Method {
     name: String,
     params: Option<String>,
@@ -22,14 +19,14 @@ struct Catalog {
 fn catalog() -> &'static Catalog {
     static CATALOG: OnceLock<Catalog> = OnceLock::new();
     CATALOG.get_or_init(|| {
-        let schema: Value = serde_json::from_str(SCHEMA_JSON).expect("product schema is JSON");
+        let schema = nessa_gateway::product_schema::v1();
         let defs = schema["$defs"]
             .as_object()
             .expect("product schema defines $defs")
             .clone();
         let mut methods = Vec::new();
         let mut excluded = HashMap::new();
-        let document: Value = serde_json::from_str(CATALOG_JSON).expect("surface catalog is JSON");
+        let document = nessa_gateway::product_schema::surface_catalog();
         for method in document["methods"]
             .as_array()
             .expect("surface catalog lists methods")

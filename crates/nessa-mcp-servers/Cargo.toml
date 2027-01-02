@@ -24,6 +24,7 @@ uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
+nessa-contract-work = { path = "../nessa-contract-work" }
 
 [lints]
 workspace = true

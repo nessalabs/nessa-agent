@@ -4,7 +4,20 @@ use nessa_types::agents::{self, AgentDescriptor, Credential};
 use serde_json::{json, Value};
 
 fn schema() -> Value {
-    serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap()
+    nessa_product_values::schema::assemble_schema(&[
+        (
+            "machines",
+            include_str!("../../../protocol/product/areas/machines/schema.json"),
+        ),
+        (
+            "people",
+            include_str!("../../../protocol/product/areas/people/schema.json"),
+        ),
+        (
+            "sessions",
+            include_str!("../../../protocol/product/areas/sessions/schema.json"),
+        ),
+    ])
 }
 
 fn definition(name: &str) -> Value {

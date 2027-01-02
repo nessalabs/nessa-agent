@@ -23,6 +23,7 @@ ring = "=0.17.14"
 
 [dev-dependencies]
 nessa-auth = { path = ".", features = ["contract-tests"] }
+nessa-contract-people = { path = "../nessa-contract-people" }
 nessa-product-values = { path = "../nessa-product-values" }
 tokio = { version = "1", features = ["sync", "time", "rt", "rt-multi-thread", "macros"] }
 

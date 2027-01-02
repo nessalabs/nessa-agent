@@ -347,7 +347,7 @@ async fn the_owner_installs_the_reviewed_package_reads_it_back_and_removes_it() 
 
 #[tokio::test]
 async fn spec_plugcmd_001_commands_are_listed_once_setup_has_finished() {
-    use base64::{engine::general_purpose::STANDARD, Engine};
+    use base64::{Engine, engine::general_purpose::STANDARD};
     use nessa_apps_core::setup::SetupStep;
     use nessa_types::app_identity::ExtensionAppId;
 
@@ -489,10 +489,7 @@ async fn spec_plugin_013_an_unfinished_setup_is_listed_at_its_recorded_step() {
 #[test]
 fn spec_apppane_001_the_schema_carries_the_bounds_a_view_is_checked_against() {
     use nessa_types::app_identity::{AppViewId, MAX_APP_VIEW_ID_BYTES};
-    let schema: Value = serde_json::from_str(
-        nessa_product_values::schema::V1_JSON,
-    )
-    .unwrap();
+    let schema = crate::product::schema::v1();
     let view = &schema["$defs"]["PluginView"]["properties"];
     let shown = &schema["$defs"]["WorkspacePluginView"]["properties"]["view"];
     assert_eq!(
@@ -516,10 +513,7 @@ fn spec_apppane_001_the_schema_carries_the_bounds_a_view_is_checked_against() {
 
 #[test]
 fn spec_plugcmd_001_the_schema_carries_the_bounds_a_command_is_checked_against() {
-    let schema: Value = serde_json::from_str(
-        nessa_product_values::schema::V1_JSON,
-    )
-    .unwrap();
+    let schema = crate::product::schema::v1();
     let view = &schema["$defs"]["PluginView"]["properties"];
     let command = &schema["$defs"]["PluginCommand"]["properties"];
     for (checked, against) in [("id", "id"), ("view", "id"), ("title", "title")] {
@@ -532,12 +526,9 @@ fn spec_plugcmd_001_the_schema_carries_the_bounds_a_command_is_checked_against()
 #[test]
 fn spec_lent_001_the_schema_carries_the_bounds_a_tool_is_checked_against() {
     use nessa_app_package::{
-        MAX_TOOLS, MAX_TOOL_DESCRIPTION_CHARS, MAX_TOOL_NAME_BYTES, MAX_VIEWS,
+        MAX_TOOL_DESCRIPTION_CHARS, MAX_TOOL_NAME_BYTES, MAX_TOOLS, MAX_VIEWS,
     };
-    let schema: Value = serde_json::from_str(
-        nessa_product_values::schema::V1_JSON,
-    )
-    .unwrap();
+    let schema = crate::product::schema::v1();
     let tool = &schema["$defs"]["PluginTool"]["properties"];
     let tools = &schema["$defs"]["PluginReview"]["properties"]["tools"];
     assert_eq!(tool["name"]["maxLength"], MAX_TOOL_NAME_BYTES);
@@ -547,7 +538,7 @@ fn spec_lent_001_the_schema_carries_the_bounds_a_tool_is_checked_against() {
 
 #[tokio::test]
 async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
-    use base64::{engine::general_purpose::STANDARD, Engine};
+    use base64::{Engine, engine::general_purpose::STANDARD};
     let (state, session, _kept, _folder) =
         owner(&nessa_types::permissions::owner(), MembershipRole::Admin).await;
     let page = format!(
@@ -696,7 +687,11 @@ async fn shapes_are_checked_before_anything_is_kept() {
             json!({ "pluginId": "nessa", "packageVersion": "1" }),
         ),
         ("2", "plugins.createStarter", json!({ "pluginId": "notes" })),
-        ("3", "plugins.getPackage", json!({ "pluginId": "Not An Id" })),
+        (
+            "3",
+            "plugins.getPackage",
+            json!({ "pluginId": "Not An Id" }),
+        ),
         ("4", "plugins.uninstall", json!({ "pluginId": "notes" })),
         ("5", "plugins.list", json!({ "extra": true })),
         (

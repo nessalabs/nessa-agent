@@ -242,7 +242,7 @@ async fn a_gateway_with_no_chats_supports_neither() {
 fn the_words_of_a_companion_are_as_long_as_the_schema_says() {
     use nessa_gateway_sessions::{MAX_AT_BYTES, MAX_STATUS_CHARS, MAX_TITLE_CHARS};
     let schema: serde_json::Value =
-        serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
+        serde_json::from_str(nessa_contract_sessions::schema::SCHEMA_JSON).unwrap();
     for shape in ["SessionCompanion", "SessionsSetCompanionParams"] {
         let words = &schema["$defs"][shape]["properties"];
         let limit = |word: &str, kind: &str| words[word][kind].as_u64().unwrap() as usize;

@@ -1142,8 +1142,7 @@ mod tests {
 
     #[test]
     fn manifest_methods_are_the_advertised_methods_and_have_grants() {
-        let manifest: Value =
-            serde_json::from_str(nessa_product_values::schema::MANIFEST_JSON).unwrap();
+        let manifest = crate::product::schema::manifest();
         let advertised = manifest["methods"]
             .as_object()
             .unwrap()
@@ -1233,8 +1232,7 @@ mod tests {
 
     #[test]
     fn action_for_method_is_the_manifest_grant() {
-        let manifest: Value =
-            serde_json::from_str(nessa_product_values::schema::MANIFEST_JSON).unwrap();
+        let manifest = crate::product::schema::manifest();
         for (method, spec) in manifest["methods"].as_object().unwrap() {
             assert!(
                 spec.get("grant").is_some(),
@@ -2328,8 +2326,7 @@ mod tests {
 
     #[tokio::test]
     async fn passive_read_gateway_asks_for_the_manifest_grant() {
-        let manifest: Value =
-            serde_json::from_str(nessa_product_values::schema::MANIFEST_JSON).unwrap();
+        let manifest = crate::product::schema::manifest();
         let grants = manifest["methods"].as_object().unwrap();
         let routed = PRODUCT_READY_METHODS
             .iter()

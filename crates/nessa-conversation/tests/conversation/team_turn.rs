@@ -167,7 +167,7 @@ fn the_profile_id_rule_is_the_product_wire_pattern() {
         }
     }
     let wire: serde_json::Value =
-        serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
+        serde_json::from_str(nessa_contract_sessions::schema::SCHEMA_JSON).unwrap();
     let mut patterns = std::collections::BTreeSet::new();
     collect(&wire, &mut patterns);
     assert_eq!(

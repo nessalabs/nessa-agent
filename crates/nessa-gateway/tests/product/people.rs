@@ -640,7 +640,8 @@ mod hosted {
 
     #[test]
     fn spec_idp_006_the_schema_carries_the_invite_id_the_registry_parses() {
-        let schema: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
+        let schema: Value =
+            serde_json::from_str(nessa_contract_people::schema::SCHEMA_JSON).unwrap();
         let sites = [
             ("PersonInvite", "inviteId"),
             ("InvitesCreateResult", "inviteId"),

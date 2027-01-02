@@ -7,6 +7,7 @@ publish = false
 description = "GitHub as Nessa's built-in issue provider: a stdio MCP server that speaks the provider_* contract (protocol/providers/mcp)"
 
 [dependencies]
+nessa-contract-work = { path = "../nessa-contract-work" }
 nessa-github = { path = "../nessa-github" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }

@@ -416,8 +416,7 @@ async fn a_surface_call_without_the_grant_is_forbidden_by_cedar() {
 
 #[test]
 fn every_method_of_every_area_is_offered_or_left_out_for_a_reason() {
-    let manifest: Value = serde_json::from_str(nessa_product_values::schema::MANIFEST_JSON)
-        .expect("the manifest is JSON");
+    let manifest = nessa_gateway::product::schema::manifest();
     let unknown: Vec<_> = manifest["methods"]
         .as_object()
         .expect("the manifest lists methods")

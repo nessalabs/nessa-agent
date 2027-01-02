@@ -330,7 +330,9 @@ pub fn decisions_tools() -> Vec<ToolSpec> {
         ToolSpec {
             name: VoiceToolName::ListFiles.as_str(),
             description: "List a folder inside the chat's folder for askId.",
-            parameters: path_parameter("Relative to the chat's folder; empty for the folder itself."),
+            parameters: path_parameter(
+                "Relative to the chat's folder; empty for the folder itself.",
+            ),
         },
         ToolSpec {
             name: VoiceToolName::ReadFile.as_str(),
@@ -361,7 +363,8 @@ mod tests {
 
     #[test]
     fn each_read_tool_takes_the_arguments_voice_read_takes() {
-        let schema: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
+        let schema: Value =
+            serde_json::from_str(nessa_contract_sessions::schema::SCHEMA_JSON).unwrap();
         let arguments = &schema["$defs"]["VoiceReadArguments"]["properties"];
         let read_params = &schema["$defs"]["VoiceCallToolParams"]["properties"];
         let read_names = [

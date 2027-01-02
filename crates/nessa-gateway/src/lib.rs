@@ -10,6 +10,7 @@ pub mod health;
 pub mod limits;
 pub mod mcp_servers;
 pub mod product;
+pub use product::schema as product_schema;
 pub mod providers;
 pub mod server;
 pub use nessa_conversation::timer;

@@ -878,7 +878,7 @@ async fn webhooks_that_cannot_be_read_change_nothing() {
 
 #[test]
 fn the_schema_states_the_bounds_the_domain_keeps() {
-    let schema = nessa_product_values::schema::V1_JSON;
+    let schema = nessa_contract_people::schema::SCHEMA_JSON;
     let schema: Value = serde_json::from_str(schema).unwrap();
     let shapes = &schema["$defs"];
     for list in ["allow", "deny"] {

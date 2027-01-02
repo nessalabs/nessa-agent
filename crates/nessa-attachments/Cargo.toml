@@ -34,6 +34,7 @@ tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-product-values = { path = "../nessa-product-values" }
 tokio = { version = "1", features = ["test-util"] }

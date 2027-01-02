@@ -12,8 +12,10 @@ use nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES;
 use serde_json::Value;
 
 fn schema() -> Value {
-    serde_json::from_str(nessa_product_values::schema::V1_JSON)
-        .expect("the product schema is valid JSON")
+    nessa_product_values::schema::area_schema(
+        "sessions",
+        nessa_contract_sessions::schema::SCHEMA_JSON,
+    )
 }
 
 #[test]

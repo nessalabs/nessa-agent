@@ -451,7 +451,8 @@ async fn spec_threadkey_003_only_a_machine_of_a_thread_can_be_lent_a_key() {
 
 #[test]
 fn spec_threadkey_006_the_protocol_takes_the_same_keys() {
-    let protocol: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
+    let protocol: Value =
+        serde_json::from_str(nessa_contract_machines::schema::SCHEMA_JSON).unwrap();
     for (params, field, shortest, longest) in [
         ("AwayKeySetParams", "key", 32, 512),
         ("AwayKeyLendParams", "key", 32, 512),
