@@ -30,6 +30,7 @@ mod installed_apps;
 mod launch;
 #[path = "launch/location.rs"]
 mod launch_location;
+mod leaving;
 mod linger;
 mod links;
 mod local_data;
@@ -586,15 +587,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                 if let Some(vault) = app.try_state::<VaultDeps>() {
                     vault.vault.close();
                 }
-                if let Some(browser) = app.try_state::<BrowserDeps>() {
-                    browser.ssh_hosts.end();
-                }
-                review_notices::infrastructure::leave_before_exit(app);
-                if let (Some(shell), Some(gateway)) =
-                    (app.try_state::<ShellDeps>(), app.try_state::<GatewayDeps>())
-                {
-                    stop_agents_if_asked(&*shell.settings, gateway.gateway.as_deref());
-                }
+                leaving::all_at_once(QUIT_WITHIN, last_steps(app));
                 if app
                     .try_state::<startup::Relaunch>()
                     .is_some_and(|relaunch| relaunch.is_asked())
@@ -694,15 +687,41 @@ fn assemble_host(
     HostComposition::assemble(app, stage.to_owned(), browser_commands, role, place)
 }
 
-fn stop_agents_if_asked(settings: &dyn SettingsStore, gateway: Option<&Gateway>) {
+const QUIT_WITHIN: Duration = Duration::from_secs(6);
+
+fn last_steps(app: &tauri::AppHandle) -> Vec<leaving::LastStep> {
+    let mut steps = Vec::new();
+    if let Some(browser) = app.try_state::<BrowserDeps>() {
+        let hosts = browser.ssh_hosts.clone();
+        steps.push(leaving::LastStep::new("ssh hosts", move |until| {
+            hosts.end(until);
+        }));
+    }
+    if let Some(shell) = app.try_state::<ShellDeps>() {
+        steps.push(startup::take_notices_back(shell.review_notices.clone()));
+        let settings = shell.settings.clone();
+        let gateway = app
+            .try_state::<GatewayDeps>()
+            .and_then(|deps| deps.gateway.clone());
+        steps.push(leaving::LastStep::new("agents", move |until| {
+            stop_agents_if_asked(&*settings, gateway.as_deref(), until);
+        }));
+    }
+    steps
+}
+
+fn stop_agents_if_asked(
+    settings: &dyn SettingsStore,
+    gateway: Option<&Gateway>,
+    until: std::time::Instant,
+) {
     let Some(gateway) = gateway else {
         return;
     };
     if !settings.load().stop_agents_on_quit {
         return;
     }
-    if let Err(error) = gateway.stop_agents(nessa_timer::clock::os::now() + Duration::from_secs(5))
-    {
+    if let Err(error) = gateway.stop_agents(until) {
         crate::host_log::warn(format!("could not request agent shutdown: {error}"));
     }
 }
@@ -811,20 +830,24 @@ mod tests {
         gateway
     }
 
+    fn soon() -> std::time::Instant {
+        nessa_timer::clock::os::now() + Duration::from_secs(5)
+    }
+
     #[test]
     fn agents_are_asked_to_stop_only_when_the_settings_file_says_so() {
         let host = Arc::new(FakeHost::default());
         let gateway = reconciled_gateway(host.clone());
         let settings = in_memory();
 
-        stop_agents_if_asked(&settings.store, Some(&gateway));
+        stop_agents_if_asked(&settings.store, Some(&gateway), soon());
         assert_eq!(host.calls(), ["register"]);
 
         settings
             .store
             .update(&mut |chosen| chosen.stop_agents_on_quit = true)
             .expect("an absent file takes the change");
-        stop_agents_if_asked(&settings.store, Some(&gateway));
+        stop_agents_if_asked(&settings.store, Some(&gateway), soon());
         assert_eq!(host.calls(), ["register", "stop"]);
     }
 
@@ -837,7 +860,7 @@ mod tests {
             .expect("an absent file takes the change");
         *settings.storage.read_error.lock().unwrap() = Some(std::io::ErrorKind::PermissionDenied);
 
-        stop_agents_if_asked(&settings.store, None);
+        stop_agents_if_asked(&settings.store, None, soon());
 
         assert_eq!(
             *settings.storage.read_error.lock().unwrap(),
@@ -857,7 +880,7 @@ mod tests {
             .update(&mut |chosen| chosen.stop_agents_on_quit = true)
             .expect("an absent file takes the change");
 
-        stop_agents_if_asked(&settings.store, Some(&gateway));
+        stop_agents_if_asked(&settings.store, Some(&gateway), soon());
 
         assert_eq!(host.calls(), ["register", "stop"]);
     }
@@ -869,7 +892,7 @@ mod tests {
         let settings = in_memory();
         settings.storage.put(&settings.path, b"{");
 
-        stop_agents_if_asked(&settings.store, Some(&gateway));
+        stop_agents_if_asked(&settings.store, Some(&gateway), soon());
 
         assert_eq!(host.calls(), ["register"]);
     }
