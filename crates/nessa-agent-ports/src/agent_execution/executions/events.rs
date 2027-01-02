@@ -7,7 +7,10 @@ use super::{
 };
 use crate::agent_execution::agents::AgentError;
 use crate::agent_execution::{
-    permissions::{CancellationOrigin, DeclinedReview, PermissionCancellation},
+    permissions::{
+        ActionContext, CancellationOrigin, DeclinedReview, PermissionAnswerBasis,
+        PermissionCancellation,
+    },
     tools::ToolReviewInput,
 };
 use nessa_agent_domain::agent_execution::{
@@ -89,6 +92,25 @@ impl ExecutionEvent {
                         .saturating_add(tool_id.as_str().len().saturating_mul(2)),
                 )
             }
+            ExecutionUpdate::PermissionAnswered {
+                id,
+                tool_id,
+                effect: _,
+                basis,
+            } => {
+                validate_observation_id(id.as_str())?;
+                validate_observation_id(tool_id.as_str())?;
+                if let PermissionAnswerBasis::Rule { rule_id } = basis {
+                    if rule_id.trim().is_empty()
+                        || rule_id.len() > ActionContext::MAX_IDENTITY_BYTES
+                    {
+                        return Err(AgentError::Protocol(
+                            "permission answer rule ID is empty or exceeds identity limit".into(),
+                        ));
+                    }
+                }
+                Ok(())
+            }
             ExecutionUpdate::PermissionCancelled(record) => {
                 let request = record.request();
                 ExecutionController::validate_review_payload(
@@ -165,6 +187,22 @@ impl ExecutionEvent {
                         .as_ref()
                         .map_or(0, |deadline| deadline.reason().len()),
                 ),
+            ExecutionUpdate::PermissionAnswered {
+                id,
+                tool_id,
+                effect: _,
+                basis,
+            } => id
+                .as_str()
+                .len()
+                .saturating_add(tool_id.as_str().len())
+                .saturating_add(match basis {
+                    PermissionAnswerBasis::Rule { rule_id } => rule_id.len(),
+                    PermissionAnswerBasis::Person
+                    | PermissionAnswerBasis::Mode
+                    | PermissionAnswerBasis::Hook { .. }
+                    | PermissionAnswerBasis::Deadline => 0,
+                }),
             ExecutionUpdate::PermissionCancelled(record) => {
                 let actor = match record.origin() {
                     CancellationOrigin::Client(actor) => actor
@@ -330,6 +368,18 @@ pub enum ExecutionUpdate {
         /// When this review answers itself if nobody does, and as what.
         /// Absent means the review waits for a person.
         deadline: Option<PermissionReviewDeadline>,
+    },
+    /// Durable observation that a pending review was answered, recording the
+    /// settled effect and decision basis alongside the event's arrival timestamp.
+    PermissionAnswered {
+        /// Review identity, scoped to this execution.
+        id: PermissionId,
+        /// Tool call the review was about.
+        tool_id: ToolCallId,
+        /// Whether the answer allowed or denied the proposed action.
+        effect: PermissionEffect,
+        /// Who or what selected this answer.
+        basis: PermissionAnswerBasis,
     },
     /// The review's deadline passed and selected `effect`.
     ///

@@ -65,6 +65,7 @@ impl VendorWire for Antigravity {
                 .host()
                 .is_none()
                 .then(|| Arc::new(usage::AgyUsage::new(binding.config()))),
+            tools: Default::default(),
         }
     }
 

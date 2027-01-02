@@ -40,6 +40,7 @@ pub use configuration::{
 };
 mod request;
 mod submission;
+pub use crate::agent_execution::permissions::PermissionAnswerBasis;
 pub use audit::{
     AdmissionAuditCause, AdmissionAuditStage, AttachmentAuditCause, AttachmentAuditRecord,
     AttachmentAuditStage, EffortChangeOutcome, EffortChangeStage, EffortLevelChange,

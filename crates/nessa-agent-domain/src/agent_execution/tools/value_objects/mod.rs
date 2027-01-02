@@ -15,9 +15,11 @@ mod identity;
 /// context (`prompts::AppModelContext`), so it is shared within the context.
 pub(in crate::agent_execution) mod json;
 mod mcp;
+mod outcome;
 mod tool;
 pub use identity::ToolCallId;
 pub use mcp::{McpTool, MAX_MCP_NAME_BYTES};
+pub use outcome::{is_valid_tool_name, validate_tool_name, ToolOutcomeClass, MAX_TOOL_NAME_BYTES};
 #[doc(hidden)]
 pub use tool::ToolObservationUndo;
 pub use tool::{

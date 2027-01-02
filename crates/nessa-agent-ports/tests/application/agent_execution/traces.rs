@@ -1586,3 +1586,89 @@ fn stored_text_bytes(span: &GenAiSpan) -> usize {
     }
     total
 }
+
+#[test]
+fn permission_wait_is_recorded_and_excluded_from_execute_tool_duration() {
+    let store = LocalTraceStore::new();
+    let mut recorder = turn(&store);
+    recorder.begin_turn(at(1), identity(), "");
+
+    let call =
+        |id: &str, name: &str, p: ToolProgress| ToolFact::new(id, name, "function", p, None, None);
+    let request = |id: &str, tool_id: &str, name: &str| PermissionFact::Requested {
+        id: id.into(),
+        tool_id: tool_id.into(),
+        tool_name: name.into(),
+        arguments: None,
+        tool_type: "function".into(),
+        category_name: false,
+    };
+
+    recorder.tool(at(10), call("call-human", "Write", ToolProgress::Running));
+    recorder.permission(at(12), request("review-human", "call-human", "Write"));
+    recorder.permission(
+        at(5012),
+        PermissionFact::Answered {
+            id: "review-human".into(),
+            tool_id: "call-human".into(),
+            effect: "allow".into(),
+            decider: "person".into(),
+        },
+    );
+    recorder.tool(
+        at(5050),
+        call("call-human", "Write", ToolProgress::Completed),
+    );
+
+    recorder.tool(
+        at(6000),
+        call("call-deadline", "Edit", ToolProgress::Running),
+    );
+    recorder.permission(
+        at(6010),
+        request("review-deadline", "call-deadline", "Edit"),
+    );
+    recorder.permission(
+        at(9010),
+        PermissionFact::Deadline {
+            id: "review-deadline".into(),
+            effect: "deny".into(),
+        },
+    );
+    recorder.tool(
+        at(9015),
+        call("call-deadline", "Edit", ToolProgress::Failed),
+    );
+
+    recorder.tool(
+        at(9100),
+        call("call-cancelled", "Read", ToolProgress::Running),
+    );
+    recorder.permission(
+        at(9105),
+        request("review-cancelled", "call-cancelled", "Read"),
+    );
+    recorder.permission(
+        at(9305),
+        PermissionFact::Cancelled {
+            id: "review-cancelled".into(),
+            tool_id: "call-cancelled".into(),
+            decider: "person".into(),
+        },
+    );
+    recorder.tool(
+        at(9310),
+        call("call-cancelled", "Read", ToolProgress::Failed),
+    );
+    recorder.finish(at(9320), FinishReason::Stop);
+
+    for (id, wait, start, end) in [
+        ("call-human", 5000, 5012, 5050),
+        ("call-deadline", 3000, 9010, 9015),
+        ("call-cancelled", 200, 9305, 9310),
+    ] {
+        let span = tool_named(&store, id);
+        assert_eq!(span.int("nessa.permission.wait_ms"), Some(wait));
+        assert_eq!((span.start(), span.end()), (at(start), at(end)));
+    }
+}

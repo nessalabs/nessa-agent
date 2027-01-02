@@ -149,6 +149,7 @@ async fn blocked_worker(
         preset_revision: 0,
         preset_changing: false,
         traces: TraceRecorder::new(LocalTraceStore::new(), ContentCapture::off()),
+        turn_observations: Default::default(),
     };
     (worker, execution, receiver, recovery, clock)
 }
@@ -795,6 +796,7 @@ async fn a_second_stop_keeps_the_first_prompt_reply() {
         session_id: session_id.clone(),
         reply: first_reply,
         kind: StopKind::EndTurn,
+        usage: Default::default(),
     });
     worker.stopped_prompts.push(StoppedPrompt {
         prompt_id: 2,
@@ -802,6 +804,7 @@ async fn a_second_stop_keeps_the_first_prompt_reply() {
         session_id,
         reply: second_reply,
         kind: StopKind::EndTurn,
+        usage: Default::default(),
     });
     let first = serde_json::from_str::<Envelope>(
         r#"{"jsonrpc":"2.0","id":1,"result":{"stopReason":"cancelled"}}"#,
@@ -860,6 +863,7 @@ async fn a_stopped_prompts_counts_settle_with_the_stop() {
         session_id,
         reply,
         kind: StopKind::EndTurn,
+        usage: Default::default(),
     });
     let late = serde_json::from_str::<Envelope>(
         r#"{"jsonrpc":"2.0","id":4,"result":{"stopReason":"cancelled","usage":{"inputTokens":40,"outputTokens":2}}}"#,
@@ -896,6 +900,7 @@ async fn a_late_reply_after_the_stop_grace_does_not_fail_the_worker() {
         session_id,
         reply,
         kind: StopKind::EndTurn,
+        usage: Default::default(),
     });
     worker.expire_stopped_prompts();
     let ProviderExecutionReply::Finished(report) = reply_rx.try_recv().unwrap() else {
@@ -932,6 +937,7 @@ async fn an_update_after_the_stop_grace_does_not_fail_the_worker() {
         session_id: execution.id().clone(),
         reply,
         kind: StopKind::EndTurn,
+        usage: Default::default(),
     });
     worker.expire_stopped_prompts();
     assert!(reply_rx.try_recv().is_ok());

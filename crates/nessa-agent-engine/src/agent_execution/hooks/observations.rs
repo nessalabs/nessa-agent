@@ -10,8 +10,11 @@
 //! by the same caps, and it does not clone an oversized body.
 #![deny(missing_docs)]
 
-use crate::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
-use crate::agent_execution::tools::ToolReviewInput;
+use crate::agent_execution::{
+    executions::{ExecutionEvent, ExecutionUpdate},
+    permissions::PermissionAnswerBasis,
+    tools::ToolReviewInput,
+};
 use nessa_agent_domain::agent_execution::{
     executions::{Initiation, MessageKind},
     questions::QuestionChoice,
@@ -36,6 +39,8 @@ pub enum ObservationKind {
     ToolResult,
     /// A permission review the harness is asking about.
     PermissionReview,
+    /// A permission review that was answered.
+    PermissionAnswered,
     /// A permission review that was cancelled.
     PermissionCancelled,
     /// A permission review its deadline answered because nobody did.
@@ -71,6 +76,7 @@ impl ObservationKind {
                 }
             }
             ExecutionUpdate::PermissionRequested { .. } => Self::PermissionReview,
+            ExecutionUpdate::PermissionAnswered { .. } => Self::PermissionAnswered,
             ExecutionUpdate::PermissionCancelled(_) => Self::PermissionCancelled,
             ExecutionUpdate::DeadlineAnswered { .. } => Self::DeadlineAnswered,
             ExecutionUpdate::ReviewDeclined(_) => Self::ReviewDeclined,
@@ -559,6 +565,10 @@ fn payload_bytes(event: &ExecutionEvent) -> usize {
             .saturating_add(input.arguments_json.len())
             .saturating_add(observation.payload_bytes_up_to(limit))
             .saturating_add(options.payload_bytes_up_to(limit)),
+        ExecutionUpdate::PermissionAnswered { basis, .. } => match basis {
+            PermissionAnswerBasis::Rule { rule_id } => rule_id.len(),
+            _ => 0,
+        },
         ExecutionUpdate::PermissionCancelled(record) => record
             .input()
             .name

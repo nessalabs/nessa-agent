@@ -276,6 +276,7 @@ async fn worker_initial_and_fallback_cancellation_share_grace_with_a_full_pipe()
             preset_revision: 0,
             preset_changing: false,
             traces: TraceRecorder::new(LocalTraceStore::new(), ContentCapture::off()),
+            turn_observations: Default::default(),
         };
         if pending_permission {
             worker

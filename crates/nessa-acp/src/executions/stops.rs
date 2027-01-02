@@ -1,4 +1,4 @@
-use super::worker::ExecutionReply;
+use super::{usage::TurnUsage, worker::ExecutionReply};
 use nessa_agent_domain::agent_execution::{
     executions::ExecutionId,
     permissions::{RefusalOutcome, ReviewDeclineReason},
@@ -20,6 +20,7 @@ pub(super) struct StoppedPrompt {
     pub(super) session_id: ExecutionSessionId,
     pub(super) reply: ExecutionReply,
     pub(super) kind: StopKind,
+    pub(super) usage: TurnUsage,
 }
 pub(super) struct TurnCancel {
     pub(super) turn: ExecutionId,

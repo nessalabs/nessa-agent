@@ -7,7 +7,7 @@ use nessa_agent_ports::agent_execution::{
     providers::{
         CleanupReport, CloseOutcome, ExecutionReport, ExecutionReportSource,
         FinalizedExecutionProjection, FinalizedExecutionSource, FinalizedFailureComponent,
-        PromptUsage, ProviderSessionState, ResourceCleanup,
+        PromptUsage, ProviderSessionState, ResourceCleanup, UsageCost,
     },
     sessions::StorageError,
 };
@@ -43,7 +43,13 @@ pub(super) enum Settlement {
         projection: Vec<FinalizedComponent>,
     },
 }
-/// The tokens a prompt result reported, saved with the settlement it came in.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct SavedUsageCost {
+    amount: String,
+    currency: String,
+}
+/// The tokens, context window occupancy, and cost a prompt reported, saved with the settlement.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct SavedUsage {
@@ -57,6 +63,12 @@ pub(super) struct SavedUsage {
     reasoning: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cache_read: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    context_used: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    context_size: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cost: Option<SavedUsageCost>,
 }
 impl From<&PromptUsage> for SavedUsage {
     fn from(value: &PromptUsage) -> Self {
@@ -67,6 +79,12 @@ impl From<&PromptUsage> for SavedUsage {
             output: value.output(),
             reasoning: value.reasoning(),
             cache_read: value.cache_read(),
+            context_used: value.context_used(),
+            context_size: value.context_size(),
+            cost: value.cost().map(|cost| SavedUsageCost {
+                amount: cost.amount().to_owned(),
+                currency: cost.currency().to_owned(),
+            }),
         }
     }
 }
@@ -74,15 +92,21 @@ impl TryFrom<SavedUsage> for PromptUsage {
     type Error = StorageError;
 
     fn try_from(value: SavedUsage) -> Result<Self, Self::Error> {
-        Self::new(
+        let cost = value
+            .cost
+            .map(|cost| {
+                UsageCost::new(cost.amount, cost.currency)
+                    .ok_or_else(|| corrupt("saved usage carries an invalid cost"))
+            })
+            .transpose()?;
+        Self::from_settled(
             value.prompt_id,
             value.at_ms,
-            value.input,
-            value.output,
-            value.reasoning,
-            value.cache_read,
+            [value.input, value.output, value.reasoning, value.cache_read],
+            (value.context_used, value.context_size),
+            cost,
         )
-        .ok_or_else(|| corrupt("saved usage names no counts"))
+        .ok_or_else(|| corrupt("saved usage names no figures"))
     }
 }
 #[derive(Serialize, Deserialize)]
@@ -359,7 +383,7 @@ mod tests {
                 FinalizedExecutionProjection::new(Vec::new()).unwrap(),
             ),
         ] {
-            let report = report.with_usage(usage);
+            let report = report.with_usage(usage.clone());
             assert_eq!(round_trip(report.clone()), report);
             assert_eq!(round_trip(report).usage(), usage.as_ref());
         }
@@ -382,6 +406,37 @@ mod tests {
             "usage": {"promptId": 3, "atMs": 1}
         }});
         let settlement: Settlement = serde_json::from_value(saved).unwrap();
+        assert!(ExecutionReport::try_from(settlement).is_err());
+    }
+
+    #[test]
+    fn context_window_and_cost_survive_settlement_storage_even_without_token_counts() {
+        let context_only = PromptUsage::from_settled(
+            9,
+            2_500,
+            [None; 4],
+            (Some(18_400), Some(200_000)),
+            UsageCost::new("0.0425", "USD"),
+        );
+        let report = ExecutionReport::new(
+            Some(Ok(ExecutionOutcome::Completed)),
+            None,
+            ProviderSessionState::Usable,
+        )
+        .with_usage(context_only.clone());
+        let restored = round_trip(report);
+        assert_eq!(restored.usage(), context_only.as_ref());
+
+        let invalid_cost = serde_json::json!({"Provider": {
+            "result": null, "failure": null, "attachment": "Usable",
+            "usage": {
+                "promptId": 9,
+                "atMs": 2500,
+                "contextUsed": 100,
+                "cost": {"amount": "bad amount", "currency": "USD"}
+            }
+        }});
+        let settlement: Settlement = serde_json::from_value(invalid_cost).unwrap();
         assert!(ExecutionReport::try_from(settlement).is_err());
     }
 }

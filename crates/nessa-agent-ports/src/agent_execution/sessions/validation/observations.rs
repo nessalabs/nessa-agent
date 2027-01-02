@@ -165,6 +165,41 @@ impl Observations {
                 }
                 ObservationUndo::Declined(observation.id().clone(), previous)
             }
+            ExecutionUpdate::PermissionAnswered {
+                id,
+                tool_id,
+                effect,
+                basis: _,
+            } => {
+                let &previous = self
+                    .reviews
+                    .get(id)
+                    .ok_or_else(|| corrupt("permission answer has no preceding pending request"))?;
+                let ExecutionUpdate::PermissionRequested {
+                    tool_id: requested_tool,
+                    options,
+                    ..
+                } = record.events[previous].update()
+                else {
+                    unreachable!("review correlation index")
+                };
+                if requested_tool != tool_id
+                    || !options
+                        .choices()
+                        .iter()
+                        .any(|option| option.decision().effect() == *effect)
+                {
+                    return Err(corrupt(
+                        "permission answer differs from the original permission request",
+                    ));
+                }
+                let (id, previous) = self
+                    .reviews
+                    .remove_entry(id)
+                    .expect("validated prior request");
+                self.identity_bytes -= id.as_str().len();
+                ObservationUndo::Cancelled(id, previous)
+            }
             ExecutionUpdate::DeadlineAnswered { id, effect, reason } => {
                 let answered = self.reviews.get(id).is_some_and(|&previous| {
                     let ExecutionUpdate::PermissionRequested {

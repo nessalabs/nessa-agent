@@ -16,10 +16,10 @@ use crate::fields::identifier;
 use crate::json_rpc::protocol;
 use crate::profile::AcpProfile;
 use crate::sessions::AcpConfig;
-use crate::tools::wire::tool_call;
+use crate::tools::wire::{kind_spelling, tool_call};
 use crate::wire::{ErrorReading, StandardAcp};
 use nessa_agent_domain::agent_execution::leases::SandboxProfiles;
-use nessa_agent_domain::agent_execution::tools::ToolCallUpdate;
+use nessa_agent_domain::agent_execution::tools::{is_valid_tool_name, ToolCallUpdate};
 use nessa_agent_domain::common::value_objects::TokenLimits;
 use nessa_agent_domain::effective_capabilities::value_objects::{
     BindingRestrictions, EffectiveCapabilities,
@@ -235,7 +235,23 @@ impl AcpProfile for StandardProfile {
     fn begin_execution(&mut self) {}
 
     fn tool_call(&mut self, value: &Value) -> Result<ToolCallUpdate, AgentError> {
-        tool_call(value)
+        let mut update = tool_call(value)?;
+        if let Some(name) = value
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|name| is_valid_tool_name(name))
+        {
+            update = update.with_tool_name(name);
+        } else if let Some(title) = value
+            .get("title")
+            .and_then(Value::as_str)
+            .filter(|title| is_valid_tool_name(title))
+        {
+            update = update.with_tool_name(title);
+        } else if let Some(kind) = *update.kind() {
+            update = update.with_tool_name(kind_spelling(kind));
+        }
+        Ok(update)
     }
 
     fn permission_input(&self, request: &Value) -> Result<ToolReviewInput, AgentError> {

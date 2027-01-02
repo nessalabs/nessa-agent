@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
-use crate::agent_execution::agents::AgentError;
-use crate::agent_execution::tools::ToolReviewInput;
+use crate::agent_execution::{
+    agents::AgentError,
+    executions::{ExecutionEvent, ExecutionUpdate},
+    tools::ToolReviewInput,
+};
 use nessa_agent_domain::agent_execution::{
     permissions::{
         PermissionId, PermissionRequest, PermissionReviewDeadline, PermissionStateView,
@@ -395,6 +398,58 @@ impl PermissionResolution {
     /// Host-verified actor and evaluated decision basis.
     pub fn attribution(&self) -> &ApprovalAttribution {
         &self.attribution
+    }
+    /// Durable execution observation for this answered permission review.
+    pub fn answered_event(&self) -> ExecutionEvent {
+        let PermissionStateView::Answered { decision, .. } = self.request.state() else {
+            unreachable!("validated permission resolution is answered")
+        };
+        ExecutionEvent::new(
+            self.request.execution_id().clone(),
+            ExecutionUpdate::PermissionAnswered {
+                id: self.request.id().clone(),
+                tool_id: self.request.tool_id().clone(),
+                effect: decision.effect(),
+                basis: PermissionAnswerBasis::from(self.attribution.basis()),
+            },
+        )
+    }
+}
+
+/// Who or what settled an answered permission review on the saved session event.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PermissionAnswerBasis {
+    /// A verified person answered the review explicitly.
+    Person,
+    /// A stored permission rule settled the review without waiting on a person.
+    Rule {
+        /// Identifier of the rule that settled the review.
+        rule_id: Box<str>,
+    },
+    /// The session's effective approval mode preset settled the review.
+    Mode,
+    /// A permission-review hook settled the review.
+    Hook {
+        /// Zero-based registration index of the hook, or `None` for a runtime refusal.
+        index: Option<usize>,
+    },
+    /// The review's deadline elapsed and selected its published outcome.
+    Deadline,
+}
+
+impl From<&ApprovalBasis> for PermissionAnswerBasis {
+    fn from(basis: &ApprovalBasis) -> Self {
+        match basis {
+            ApprovalBasis::Explicit => Self::Person,
+            ApprovalBasis::Rule(rule) => Self::Rule {
+                rule_id: rule.rule_id().into(),
+            },
+            ApprovalBasis::Mode(_) => Self::Mode,
+            ApprovalBasis::Hook(refusal) => Self::Hook {
+                index: refusal.index(),
+            },
+            ApprovalBasis::Deadline(_) => Self::Deadline,
+        }
     }
 }
 

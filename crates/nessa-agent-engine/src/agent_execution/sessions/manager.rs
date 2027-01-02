@@ -21,7 +21,7 @@ use crate::agent_execution::{
         limits::ObservationUsage, ExecutionEvent, ExecutionRequest, ExecutionUpdate,
         SubmissionMode, Submitter,
     },
-    permissions::ActionContext,
+    permissions::{ActionContext, PermissionResolution},
     providers::{
         AgentProvider, ExecutionEventStream, ExecutionReport, ExecutionReportSource,
         FailedOpenCauseSource, FailedOpenCleanup, ModelChange, ModelChangeRecord,
@@ -1570,6 +1570,39 @@ impl SessionManager {
                 "permission receipt has no retained review".into(),
             )),
         }
+    }
+    pub(crate) async fn record_permission_answered(
+        &self,
+        resolution: &PermissionResolution,
+    ) -> Option<ExecutionEvent> {
+        let mut evidence = self.evidence.lock().await;
+        let still_open = evidence
+            .invocation(resolution.request().execution_id())
+            .is_some_and(|(_, record)| {
+                record.result.is_none()
+                    && !record
+                        .events
+                        .iter()
+                        .any(|e| matches!(e.update(), ExecutionUpdate::Finished(_)))
+            });
+        if still_open {
+            let answered = self.observed(resolution.answered_event());
+            if answered.validate_payload_size().is_ok()
+                && self.validate_observation_owner(&answered).is_ok()
+            {
+                if let Ok(usage) = Self::usage_after(&mut evidence, &answered) {
+                    let exec_id = answered.execution_id().clone();
+                    if evidence
+                        .record(vec![SessionChange::ProviderObservation(answered.clone())])
+                        .is_ok()
+                    {
+                        evidence.event_usage.insert(exec_id, usage);
+                        return Some(answered);
+                    }
+                }
+            }
+        }
+        None
     }
     /// Check the bounded session-level reorder budget before changing live order.
     pub(crate) async fn check_queue_reorder_capacity(&self) -> Result<(), StorageError> {

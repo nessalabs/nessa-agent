@@ -50,6 +50,11 @@ pub use resumption::Resumption;
 mod host_turn_facts;
 pub use host_turn_facts::HostTurnFacts;
 
+mod usage;
+pub use usage::{PromptUsage, ReportedUsage, UsageCost};
+#[doc(hidden)]
+pub use usage::{TurnObservations, TurnUsage};
+
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub use message::MESSAGE_CLONES;

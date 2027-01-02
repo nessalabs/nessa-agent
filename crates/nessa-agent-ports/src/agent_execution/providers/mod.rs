@@ -126,6 +126,7 @@ pub use reports::{
     ObservationFailureCause, PromptUsage, ProviderExecutionFuture, ProviderExecutionReply,
     ProviderObservationFuture, ProviderOperationFailure, ProviderOperationFuture,
     ProviderOperationResult, ProviderOperationStage, ProviderSessionState, ResourceCleanup,
+    UsageCost,
 };
 pub use session::ProviderSession;
 pub use session_line::{EndOfRun, Line, SessionLine};

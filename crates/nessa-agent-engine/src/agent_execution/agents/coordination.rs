@@ -1,10 +1,11 @@
 //! Agent-facing calls into the single attachment lifecycle owner.
 use super::lifecycle::{CloseAttempt, WorkPermit};
 use super::{Agent, AgentError};
-use crate::agent_execution::providers::{
-    ProviderOperationFailure, ProviderSessionState, SessionCloseRequest,
+use crate::agent_execution::{
+    permissions::PermissionResolution,
+    providers::{ProviderOperationFailure, ProviderSessionState, SessionCloseRequest},
+    tools::ToolReviewInput,
 };
-use crate::agent_execution::tools::ToolReviewInput;
 use nessa_agent_domain::agent_execution::permissions::PermissionRequest;
 use std::{future::Future, sync::Arc};
 
@@ -56,6 +57,23 @@ impl Agent {
                 .record_control_state(admission, &ProviderSessionState::CleanupRequired);
         }
         result
+    }
+    pub(super) async fn validate_and_record_permission_answer(
+        &self,
+        admission: &WorkPermit,
+        resolution: &PermissionResolution,
+    ) -> Result<(), AgentError> {
+        self.validate_permission_receipt(admission, resolution.request(), resolution.input())
+            .await?;
+        if let Some(answered) = self
+            .inner
+            .manager
+            .record_permission_answered(resolution)
+            .await
+        {
+            self.publish(answered);
+        }
+        Ok(())
     }
     pub(super) fn accept_preparation(&self) -> Result<AcceptedControl, AgentError> {
         self.inner.lifecycle.accept_preparation().map(Arc::new)

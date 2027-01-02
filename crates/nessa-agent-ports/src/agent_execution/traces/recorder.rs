@@ -45,6 +45,7 @@ const NESSA_PERMISSION_ID: &str = "nessa.permission.id";
 const NESSA_PERMISSION_EFFECT: &str = "nessa.permission.effect";
 const NESSA_PERMISSION_STATE: &str = "nessa.permission.state";
 const NESSA_PERMISSION_DECIDER: &str = "nessa.permission.decider";
+const NESSA_PERMISSION_WAIT_MS: &str = "nessa.permission.wait_ms";
 const NESSA_CONTEXT_USED: &str = "nessa.context.used_tokens";
 const NESSA_CONTEXT_SIZE: &str = "nessa.context.size_tokens";
 const NESSA_COST_AMOUNT: &str = "nessa.context.cost.amount";
@@ -63,12 +64,6 @@ pub struct TurnIdentity {
 
 impl TurnIdentity {
     /// Identity of one turn.
-    ///
-    /// `conversation_id` is the conversation the session was opened for.
-    /// `execution_id` is the turn. `provider_name` is the GenAI provider name
-    /// (`anthropic`, `openai`). `agent_name` is the harness (`claude`, `codex`).
-    /// `model` is the model the binding selected. `native_hooks` is the launch
-    /// choice for the harness's own hooks, when this binding has one.
     pub fn new(
         conversation_id: impl Into<String>,
         execution_id: impl Into<String>,
@@ -122,9 +117,6 @@ pub struct ToolFact {
 
 impl ToolFact {
     /// A tool call the profile has already named.
-    ///
-    /// `tool_type` is `function` for a harness tool and `extension` for an MCP
-    /// call. `arguments` and `result` are dropped unless content capture is on.
     pub fn new(
         id: impl Into<String>,
         name: impl Into<String>,
@@ -145,9 +137,6 @@ impl ToolFact {
     }
 
     /// `name` is a category label rather than the provider's own tool name.
-    ///
-    /// A later specific name replaces it. A specific name is not replaced by a
-    /// later category label.
     pub fn with_category_name(mut self, category_name: bool) -> Self {
         self.category_name = category_name;
         self
@@ -224,6 +213,8 @@ struct OpenTool {
     span: OpenSpan,
     id: String,
     permission_id: Option<String>,
+    permission_requested_at: Option<Duration>,
+    permission_resolved_at: Option<Duration>,
     /// Result text from a running update. A later patch may report only status.
     result: Option<String>,
     /// The current tool name is a category label, so a specific name may replace it.
@@ -442,8 +433,10 @@ impl TraceRecorder {
                 self.note_arguments(&tool_id, arguments.as_deref());
                 if self.permission_is_terminal(&tool_id) {
                     self.prefer_tool_name(&tool_id, &tool_name, category_name);
+                    self.record_late_request_wait(&tool_id, at);
                     return;
                 }
+                self.note_permission_requested(&tool_id, at);
                 self.mark_permission(&tool_id, &id, "requested", None, None);
             }
             PermissionFact::Answered {
@@ -460,12 +453,16 @@ impl TraceRecorder {
                     Some(effect.as_str()),
                     Some(decider.as_str()),
                 );
+                self.resolve_permission_wait(&tool_id, at);
             }
             PermissionFact::Cancelled {
                 id,
                 tool_id,
                 decider,
-            } => self.mark_permission(&tool_id, &id, "cancelled", None, Some(decider.as_str())),
+            } => {
+                self.mark_permission(&tool_id, &id, "cancelled", None, Some(decider.as_str()));
+                self.resolve_permission_wait(&tool_id, at);
+            }
             PermissionFact::Declined { id, tool_name } => {
                 if let Some(name) = tool_name.as_deref() {
                     self.mark_permission_by_name(name, &id, "declined");
@@ -480,6 +477,7 @@ impl TraceRecorder {
             }
             PermissionFact::Deadline { id, effect } => {
                 self.mark_permission_by_review(
+                    at,
                     &id,
                     "deadline",
                     Some(effect.as_str()),
@@ -497,7 +495,7 @@ impl TraceRecorder {
             if !self.accept_early_usage {
                 return;
             }
-            self.held_usage = merge_usage(self.held_usage.clone(), &usage);
+            self.held_usage = self.held_usage.clone().merged(usage);
             return;
         }
         self.apply_usage(usage);
@@ -684,6 +682,8 @@ impl TraceRecorder {
                 span,
                 id: fact.id.clone(),
                 permission_id: None,
+                permission_requested_at: None,
+                permission_resolved_at: None,
                 result: None,
                 category_name: fact.category_name && displayed_is_named,
             });
@@ -788,6 +788,39 @@ impl TraceRecorder {
         set_str(&mut tool.span.attributes, ATTR_TOOL_ARGUMENTS, arguments);
     }
 
+    fn note_permission_requested(&mut self, tool_id: &str, at: Duration) {
+        if let Some(tool) = self
+            .turn
+            .as_mut()
+            .and_then(|turn| turn.tools.iter_mut().find(|tool| tool.id == tool_id))
+        {
+            tool.permission_requested_at.get_or_insert(at);
+        }
+    }
+
+    fn resolve_permission_wait(&mut self, tool_id: &str, at: Duration) {
+        if let Some(tool) = self
+            .turn
+            .as_mut()
+            .and_then(|turn| turn.tools.iter_mut().find(|tool| tool.id == tool_id))
+        {
+            apply_resolved_wait(tool, at);
+        }
+    }
+
+    fn record_late_request_wait(&mut self, tool_id: &str, requested_at: Duration) {
+        let Some(tool) = self
+            .turn
+            .as_mut()
+            .and_then(|turn| turn.tools.iter_mut().find(|tool| tool.id == tool_id))
+        else {
+            return;
+        };
+        if let Some(resolved_at) = tool.permission_resolved_at {
+            record_wait_span(tool, requested_at, resolved_at);
+        }
+    }
+
     fn permission_is_terminal(&self, tool_id: &str) -> bool {
         self.turn.as_ref().is_some_and(|turn| {
             turn.tools.iter().any(|tool| {
@@ -863,6 +896,7 @@ impl TraceRecorder {
 
     fn mark_permission_by_review(
         &mut self,
+        at: Duration,
         review_id: &str,
         state: &str,
         effect: Option<&str>,
@@ -887,6 +921,7 @@ impl TraceRecorder {
         if let Some(decider) = decider {
             set_str(&mut tool.span.attributes, NESSA_PERMISSION_DECIDER, decider);
         }
+        apply_resolved_wait(tool, at);
     }
 
     fn open_span(
@@ -1090,29 +1125,20 @@ fn message_json(role: &str, text: &str) -> String {
     encoded
 }
 
-fn merge_usage(mut base: ReportedUsage, next: &ReportedUsage) -> ReportedUsage {
-    if let Some(tokens) = next.input_tokens() {
-        base = base.with_input_tokens(tokens);
+fn apply_resolved_wait(tool: &mut OpenTool, resolved_at: Duration) {
+    tool.permission_resolved_at = Some(resolved_at);
+    if let Some(requested_at) = tool.permission_requested_at.take() {
+        record_wait_span(tool, requested_at, resolved_at);
     }
-    if let Some(tokens) = next.output_tokens() {
-        base = base.with_output_tokens(tokens);
+}
+
+fn record_wait_span(tool: &mut OpenTool, requested_at: Duration, resolved_at: Duration) {
+    let wait_ms =
+        u64::try_from(resolved_at.saturating_sub(requested_at).as_millis()).unwrap_or(u64::MAX);
+    set_int(&mut tool.span.attributes, NESSA_PERMISSION_WAIT_MS, wait_ms);
+    if resolved_at > tool.span.start {
+        tool.span.start = resolved_at;
     }
-    if let Some(tokens) = next.reasoning_tokens() {
-        base = base.with_reasoning_tokens(tokens);
-    }
-    if let Some(tokens) = next.cache_read_tokens() {
-        base = base.with_cache_read_tokens(tokens);
-    }
-    if let Some(tokens) = next.context_used() {
-        base = base.with_context_used(tokens);
-    }
-    if let Some(tokens) = next.context_size() {
-        base = base.with_context_size(tokens);
-    }
-    if let (Some(amount), Some(currency)) = (next.cost_amount(), next.cost_currency()) {
-        base = base.with_cost(amount, currency);
-    }
-    base
 }
 
 fn trace_id(conversation_id: &str, execution_id: &str) -> String {

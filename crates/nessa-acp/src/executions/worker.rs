@@ -1,5 +1,8 @@
+use nessa_agent_domain::agent_execution::tools::{ToolCallId, ToolOutcomeClass};
 use nessa_agent_domain::model_metadata::value_objects::EffortLevel;
-use nessa_agent_ports::agent_execution::mcp_servers::{attach_arguments, attach_forwarded};
+use nessa_agent_ports::agent_execution::mcp_servers::{
+    attach_arguments, attach_forwarded, attach_outcome,
+};
 
 use super::super::{
     fields,
@@ -32,7 +35,11 @@ use super::{
         log_policy_stop, refusal_outcome, takes_no_input, ExpiredStop, StopCleanup, StoppedPrompt,
         TurnCancel,
     },
-    wire,
+    usage::TurnObservations,
+    wire::{
+        self, admitted_before_deadline, consumer_stall, next_with_room, plan_progress,
+        wait_for_deadline,
+    },
 };
 use nessa_agent_ports::agent_execution::agents::{
     AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
@@ -41,7 +48,7 @@ use nessa_agent_ports::agent_execution::agents::{
 use nessa_agent_ports::agent_execution::executions::{
     AdmittedQuestion, ExecutionAudit, ExecutionAuditRecord, ExecutionController, ExecutionEvent,
     ExecutionRequest, ExecutionUpdate, LateProviderResultRecord, NativeHooksLaunchCause,
-    NativeHooksLaunchRecord, PermissionAuthoritySource, PlanProgress, UntestedVersionLaunchRecord,
+    NativeHooksLaunchRecord, PermissionAuthoritySource, UntestedVersionLaunchRecord, MAX_TOOLS,
 };
 
 use crate::json_rpc::{self, Envelope, Reader, RpcError, RpcId};
@@ -81,7 +88,9 @@ use nessa_agent_ports::agent_execution::providers::{
 use nessa_agent_ports::agent_execution::traces::{
     FinishReason, LocalTraceStore, PermissionFact, TraceRecorder, TurnIdentity,
 };
-use nessa_agent_ports::clock::{within, Clock, ClockInstant, ClockSleep};
+#[cfg(test)]
+use nessa_agent_ports::clock::ClockSleep;
+use nessa_agent_ports::clock::{within, Clock, ClockInstant};
 use nessa_types::agents::runtimes::RuntimeRefusal;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -647,6 +656,7 @@ struct Worker<P> {
     admitted_version: Option<Arc<dyn ReportedVersion>>,
     /// Spans for the turns this process runs. Recording never fails the turn.
     traces: TraceRecorder,
+    turn_observations: TurnObservations,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -734,6 +744,7 @@ pub(crate) async fn run<P: AcpProfile>(
         session_key,
         admitted_version,
         traces: TraceRecorder::new(traces.clone(), traces.capture()),
+        turn_observations: TurnObservations::default(),
     };
     let mut execution = None;
     let startup_started = worker.config.clock.now();
@@ -2212,6 +2223,7 @@ impl<P: AcpProfile> Worker<P> {
         }
         let deadline = prompt.deadline;
         self.traces.accept_usage_before_turn();
+        self.turn_observations.accept_before_turn();
         let readiness = self
             .drain_ready_before_dispatch(execution, &DispatchCaller::Execution(&reply), deadline)
             .await;
@@ -2229,16 +2241,16 @@ impl<P: AcpProfile> Worker<P> {
                 ))
             };
             let _ = reply.send(report);
-            self.traces.release_usage_before_turn();
+            self.release_early_usage();
             return readiness.map(|_| ());
         }
         if reply.is_closed() {
-            self.traces.release_usage_before_turn();
+            self.release_early_usage();
             return Ok(());
         }
         if self.steering.is_some() {
             let _ = reply.send(ProviderExecutionReply::Rejected(AgentError::Busy));
-            self.traces.release_usage_before_turn();
+            self.release_early_usage();
             return Ok(());
         }
         let DispatchedPrompt {
@@ -2247,7 +2259,7 @@ impl<P: AcpProfile> Worker<P> {
         let _budget = images.take_charge();
         if let Err(error) = self.profile.validate_execution(&input, &self.capabilities) {
             let _ = reply.send(ProviderExecutionReply::Rejected(error));
-            self.traces.release_usage_before_turn();
+            self.release_early_usage();
             return Ok(());
         }
         if let Err(error) = self.config.executable.check_turn() {
@@ -2255,21 +2267,21 @@ impl<P: AcpProfile> Worker<P> {
                 "turn check",
                 &error,
             )));
-            self.traces.release_usage_before_turn();
+            self.release_early_usage();
             return Ok(());
         }
         let blocks = match self.prompt_blocks(&input.user_message, images) {
             Ok(blocks) => blocks,
             Err(error) => {
                 let _ = reply.send(ProviderExecutionReply::Rejected(error));
-                self.traces.release_usage_before_turn();
+                self.release_early_usage();
                 return Ok(());
             }
         };
         let id = match self.pending_id() {
             Ok(id) => id,
             Err(error) => {
-                self.traces.release_usage_before_turn();
+                self.release_early_usage();
                 return Err(error.into());
             }
         };
@@ -2284,7 +2296,7 @@ impl<P: AcpProfile> Worker<P> {
             Ok(frame) => frame,
             Err(error) => {
                 let _ = reply.send(ProviderExecutionReply::Rejected(error));
-                self.traces.release_usage_before_turn();
+                self.release_early_usage();
                 return Ok(());
             }
         };
@@ -2295,13 +2307,13 @@ impl<P: AcpProfile> Worker<P> {
         };
         if let Err(error) = handoff() {
             let _ = reply.send(ProviderExecutionReply::Rejected(error));
-            self.traces.release_usage_before_turn();
+            self.release_early_usage();
             return Ok(());
         }
         let execution_id = input.execution_id;
         if let Err(error) = execution.begin_execution(execution_id.clone()) {
             let _ = reply.send(ProviderExecutionReply::Rejected(error));
-            self.traces.release_usage_before_turn();
+            self.release_early_usage();
             return Ok(());
         }
         self.sequence = id;
@@ -2317,14 +2329,21 @@ impl<P: AcpProfile> Worker<P> {
         });
         self.provider_result = None;
         self.provider_usage = None;
+        self.turn_observations.begin_turn();
         self.steered = false;
         self.profile.begin_execution();
         if let Err(error) = self.send_encoded(frame, deadline).await {
             self.traces.release_usage_before_turn();
+            self.turn_observations.abort_dispatch();
             return Err(WorkerFailure::from(error));
         }
         self.begin_trace(&execution_id, &user_text);
         Ok(())
+    }
+    fn release_early_usage(&mut self) {
+        self.traces.release_usage_before_turn();
+        self.turn_observations
+            .release_before_turn(self.active.is_some());
     }
     /// Send one `_session/steering` request for `prompt`, after applying
     /// provider evidence that is already readable.
@@ -2485,6 +2504,15 @@ impl<P: AcpProfile> Worker<P> {
                 return Ok(());
             }
         };
+        let cancel_reason = match record.request().state() {
+            PermissionStateView::Cancelled { reason } => Some(reason.view()),
+            _ => None,
+        };
+        self.turn_observations.note_client_cancellation(
+            record.request().tool_id().clone(),
+            cancel_reason,
+            MAX_TOOLS,
+        );
         let wire_id = self
             .permissions
             .remove(record.request().id())
@@ -2633,16 +2661,13 @@ impl<P: AcpProfile> Worker<P> {
             }
         };
         if let PermissionStateView::Answered { decision, .. } = resolution.request().state() {
-            self.traces.permission(
-                self.trace_now(),
-                PermissionFact::Answered {
-                    id: resolution.request().id().as_str().to_owned(),
-                    tool_id: resolution.request().tool_id().as_str().to_owned(),
-                    effect: decision.effect().as_str().to_owned(),
-                    decider: super::gen_ai::permission_decider(resolution.attribution().basis())
-                        .to_owned(),
-                },
-            );
+            if decision.effect() == PermissionEffect::Deny {
+                let outcome = match resolution.attribution().basis() {
+                    ApprovalBasis::Explicit => ToolOutcomeClass::DeniedByPerson,
+                    _ => ToolOutcomeClass::DeniedByPolicy,
+                };
+                self.note_tool_decision(resolution.request().tool_id().clone(), outcome);
+            }
         }
         self.armed_permissions.remove(&permission_id);
         let correlation = self.next_correlation();
@@ -2654,6 +2679,7 @@ impl<P: AcpProfile> Worker<P> {
             )
             .await
         {
+            self.record_permission_trace(&resolution);
             let _ = reply.send(Err(ProviderOperationFailure::permission_answer(
                 error.error().clone(),
                 ProviderSessionState::CleanupRequired,
@@ -2693,6 +2719,7 @@ impl<P: AcpProfile> Worker<P> {
             .record_answer(resolution.clone(), delivery, correlation)
             .await
         {
+            self.record_permission_trace(&resolution);
             let failure = match delivery_failure {
                 Some(delivery_failure) => delivery_failure.combine(audit_failure).with_error(
                     AgentError::PermissionAnswerDeliveryAndAuditFailure {
@@ -2711,6 +2738,7 @@ impl<P: AcpProfile> Worker<P> {
             )));
             return Err(failure);
         }
+        self.record_permission_trace(&resolution);
         let _ = reply.send(result.clone().map(|()| resolution).map_err(|error| {
             ProviderOperationFailure::permission_answer(
                 error,
@@ -2919,6 +2947,8 @@ impl<P: AcpProfile> Worker<P> {
             PromptReply::Failed(error) => {
                 if message.result.is_some() {
                     self.record_reported_usage(prompt_id, &message);
+                } else {
+                    let _ = self.turn_observations.take_usage();
                 }
                 let error = self.settle_usage_limit(error, &message).await;
                 self.provider_result = Some(Err(error.clone()));
@@ -3074,7 +3104,13 @@ impl<P: AcpProfile> Worker<P> {
                 );
             }
             "usage_update" => {
-                self.traces.usage(super::usage::reported_usage(update));
+                let reported = super::usage::reported_usage_with_meta(
+                    update,
+                    self.profile.errors().own_metadata(),
+                );
+                self.turn_observations
+                    .observe_usage(self.active.is_some(), &reported);
+                self.traces.usage(reported);
                 if let Some(rate_limit) = self.profile.errors().rate_limit_report(update) {
                     self.observed_rate_limit.reported = Some(rate_limit.clone());
                 }
@@ -3164,12 +3200,27 @@ impl<P: AcpProfile> Worker<P> {
                 return Err(json_rpc::protocol("tool event in a text-only binding"));
             }
             let forwarded = self.config.stand_ins.forwarded();
-            let tool = attach_arguments(
-                attach_forwarded(
-                    tool_wire::attach_input(self.profile.tool_call(update)?, update),
+            let tool = tool_wire::attach_wire_outcome(
+                attach_outcome(
+                    attach_arguments(
+                        attach_forwarded(
+                            tool_wire::attach_input(self.profile.tool_call(update)?, update),
+                            forwarded,
+                        ),
+                        forwarded,
+                    ),
                     forwarded,
                 ),
-                forwarded,
+                update,
+            );
+            let turn_cancelled = self.turn_cancel_requested.as_ref().map(|c| &c.turn);
+            let stopping =
+                self.closing || self.close_for_stop || self.stop_cleanup != StopCleanup::None;
+            let tool = self.turn_observations.classify_terminal_tool(
+                &target,
+                turn_cancelled,
+                stopping,
+                tool,
             );
             let name = self.profile.traced_tool_name(tool.id().as_str());
             let arguments = self
@@ -3628,6 +3679,13 @@ impl<P: AcpProfile> Worker<P> {
                 .map_err(Into::into);
         };
         let decline_id = self.allocate_decline_id()?;
+        if let Some(tool_id) = params
+            .get("toolCall")
+            .and_then(|tool| fields::identifier(tool, "toolCallId").ok())
+            .and_then(|id| ToolCallId::new(id).ok())
+        {
+            self.note_tool_decision(tool_id, ToolOutcomeClass::DeniedByPolicy);
+        }
         let selected =
             execution.decline_review(&execution_id, decline_id.clone(), decline.clone(), None)?;
         let mut publication = self.begin_selected_notice(execution_id.clone(), &selected);
@@ -3773,6 +3831,7 @@ impl<P: AcpProfile> Worker<P> {
             session_id: session_id.clone(),
             reply: active.reply,
             kind,
+            usage: self.turn_observations.take_usage(),
         });
         if kind == StopKind::CloseSession {
             self.stop_cleanup = StopCleanup::Policy;
@@ -4112,13 +4171,14 @@ impl<P: AcpProfile> Worker<P> {
             ProviderSessionState::Usable
         };
         let at_ms = self.config.clock.unix_ms_at(self.config.clock.now());
-        let usage = message.result.as_ref().and_then(|value| {
-            super::usage::prompt_usage(
-                stopped.prompt_id,
-                at_ms,
-                &super::usage::reported_usage(value),
-            )
-        });
+        let own_meta = self.profile.errors().own_metadata();
+        let reported = message
+            .result
+            .as_ref()
+            .map(|value| super::usage::reported_usage_with_meta(value, own_meta));
+        let usage = stopped
+            .usage
+            .settle(stopped.prompt_id, at_ms, reported.as_ref());
         let _ = stopped.reply.send(ProviderExecutionReply::Finished(
             ExecutionReport::stopped_by_policy(session_state).with_usage(usage),
         ));
@@ -4183,6 +4243,24 @@ impl<P: AcpProfile> Worker<P> {
         }
         self.held_prompts = kept;
     }
+    fn note_tool_decision(&mut self, tool_id: ToolCallId, outcome: ToolOutcomeClass) {
+        self.turn_observations
+            .note_decision(tool_id, outcome, MAX_TOOLS);
+    }
+    fn record_permission_trace(&mut self, resolution: &PermissionResolution) {
+        if let PermissionStateView::Answered { decision, .. } = resolution.request().state() {
+            self.traces.permission(
+                self.trace_now(),
+                PermissionFact::Answered {
+                    id: resolution.request().id().as_str().to_owned(),
+                    tool_id: resolution.request().tool_id().as_str().to_owned(),
+                    effect: decision.effect().as_str().to_owned(),
+                    decider: super::gen_ai::permission_decider(resolution.attribution().basis())
+                        .to_owned(),
+                },
+            );
+        }
+    }
     /// A usage limit made final ([AGENT-021]): when the agent's error carries
     /// no window, the agent's own usage read, made once and bounded, decides
     /// the reset; the limit then names the account's plan. A session close or
@@ -4193,10 +4271,15 @@ impl<P: AcpProfile> Worker<P> {
     /// [AGENT-021]: ../../../../../../docs/state/services/sdk/runtime/antigravity-usage-limits.md
     fn record_reported_usage(&mut self, prompt_id: i64, message: &Envelope) {
         let at_ms = self.config.clock.unix_ms_at(self.config.clock.now());
-        let reported = message.result.as_ref().map(super::usage::reported_usage);
-        self.provider_usage = reported
+        let own_meta = self.profile.errors().own_metadata();
+        let reported = message
+            .result
             .as_ref()
-            .and_then(|reported| super::usage::prompt_usage(prompt_id, at_ms, reported));
+            .map(|value| super::usage::reported_usage_with_meta(value, own_meta));
+        self.provider_usage =
+            self.turn_observations
+                .take_usage()
+                .settle(prompt_id, at_ms, reported.as_ref());
         if let Some(reported) = reported {
             self.traces.usage(reported);
         }
@@ -5149,6 +5232,16 @@ impl<P: AcpProfile> Worker<P> {
                     return Ok(());
                 }
             };
+            if matches!(
+                resolution.request().state(),
+                PermissionStateView::Answered { decision, .. }
+                    if decision.effect() == PermissionEffect::Deny
+            ) {
+                self.note_tool_decision(
+                    resolution.request().tool_id().clone(),
+                    ToolOutcomeClass::DeniedByPolicy,
+                );
+            }
             let correlation = self.next_correlation();
             delivery_correlation = Some(correlation);
             if let Err(failure) = self
@@ -5186,6 +5279,10 @@ impl<P: AcpProfile> Worker<P> {
                 .cancel_deadline(&execution_id, &id, deadline)
                 .map_err(|error| self.record_failure(OperationEffectPhase::Worker, error))?
             {
+                self.note_tool_decision(
+                    record.request().tool_id().clone(),
+                    ToolOutcomeClass::DeniedByPolicy,
+                );
                 self.permission_context.remove(&id);
                 self.clear_review(&execution_id, &id);
                 if let Err(failure) = self
@@ -5227,51 +5324,6 @@ impl<P: AcpProfile> Worker<P> {
     }
 }
 
-/// How long a read waits for the event consumer to take one more event before
-/// it reads the agent's next frame anyway.
-const CONSUMER_PATIENCE: Duration = Duration::from_secs(1);
-/// The agent's next frame, read once the event queue has room for it, or once
-/// the consumer has taken nothing for [`CONSUMER_PATIENCE`]. A burst of output
-/// then waits in the pipe while a slow consumer catches up, instead of
-/// failing the turn with `Backpressure` on a full queue; a consumer that has
-/// stopped still fails it.
-async fn next_with_room(
-    events: &EventSender,
-    reader: &mut Reader<ProcessOutput>,
-    frame_bytes: usize,
-    clock: &dyn Clock,
-) -> Result<Envelope, AgentError> {
-    events.room(frame_bytes, || consumer_stall(clock)).await;
-    reader.next().await
-}
-fn consumer_stall(clock: &dyn Clock) -> ClockSleep {
-    clock.sleep_until(clock.now() + CONSUMER_PATIENCE)
-}
-/// No artificial far-future timestamp: no configured limit means no timer.
-fn wait_for_deadline(clock: &dyn Clock, deadline: Option<ClockInstant>) -> ClockSleep {
-    match deadline {
-        Some(deadline) => clock.sleep_until(deadline),
-        None => Box::pin(std::future::pending()),
-    }
-}
-
-/// The first `admitted` commands in `queue`: what it held when the deadline
-/// won, counted then, and nothing admitted after.
-///
-/// Taking a command frees its slot, and a sender waiting on a full queue
-/// fills it at once, so draining until the queue is empty could take a
-/// command that arrived after the deadline.
-fn admitted_before_deadline<T>(queue: &mut mpsc::Receiver<T>, admitted: usize) -> Vec<T> {
-    let mut ready = Vec::with_capacity(admitted);
-    while ready.len() < admitted {
-        match queue.try_recv() {
-            Ok(command) => ready.push(command),
-            Err(_) => break,
-        }
-    }
-    ready
-}
-
 #[cfg(test)]
 #[path = "../../tests/acp/executions/worker_remember.rs"]
 mod remember_tests;
@@ -5283,19 +5335,3 @@ mod snapshot_tests;
 #[cfg(all(test, unix))]
 #[path = "../../tests/acp/executions/worker.rs"]
 mod tests;
-
-fn plan_progress(update: &Value) -> Option<PlanProgress> {
-    let entries = update.get("entries")?.as_array()?;
-    let total = u16::try_from(entries.len()).ok()?;
-    let mut completed = 0u16;
-    let mut in_progress = 0u16;
-    for entry in entries {
-        match entry.get("status")?.as_str()? {
-            "completed" => completed += 1,
-            "in_progress" => in_progress += 1,
-            "pending" => {}
-            _ => return None,
-        }
-    }
-    PlanProgress::new(completed, in_progress, total)
-}

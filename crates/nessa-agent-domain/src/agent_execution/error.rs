@@ -177,6 +177,8 @@ pub enum ExecutionError {
     ReservedCancellationCode,
     /// A project rule context carries an invalid revision or control character.
     InvalidProjectRule(&'static str),
+    /// A retained provider tool name contains whitespace or non-graphic bytes.
+    InvalidToolName,
 }
 impl fmt::Display for ExecutionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
