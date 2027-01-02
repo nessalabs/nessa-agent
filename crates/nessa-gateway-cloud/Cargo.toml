@@ -24,6 +24,7 @@ nessa-chat-artifacts = { path = "../nessa-chat-artifacts" }
 nessa-chat-ports = { path = "../nessa-chat-ports" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-copies = { path = "../nessa-copies" }
+nessa-data = { path = "../nessa-data" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-docs = { path = "../nessa-docs" }
 nessa-docs-core = { path = "../nessa-docs-core" }
@@ -75,7 +76,7 @@ nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-suppo
 nessa-publish = { path = "../nessa-publish", features = ["stand-in"] }
 nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
 nessa-shared-docs = { path = "../nessa-shared-docs", features = ["stand-in"] }
-nessa-data = { path = "../nessa-data" }
+nessa-data = { path = "../nessa-data", features = ["postgres"] }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 nessa-vault = { path = "../nessa-vault", features = ["test-support"] }

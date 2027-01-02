@@ -1,0 +1,195 @@
+import { describe, expect, it, vi } from "vitest"
+import { decodeSyncFrame, encodeSyncFrame } from "./gateway/binary-sync-codec"
+import type { BinarySocket } from "./gateway/binary-ws-client"
+import type { DocClient } from "./gateway/gateway-docs"
+import {
+  BINARY_WS_STORAGE_KEY,
+  binaryWsUrlOf,
+  docsConnectionFor,
+  isBinaryWsEnabled,
+} from "./window-live-docs"
+
+function fakeSocket() {
+  const sent: (string | Uint8Array)[] = []
+  const listeners = new Map<string, ((event?: unknown) => void)[]>()
+  const socket: BinarySocket & {
+    emit(type: string, event?: unknown): void
+    readonly sent: (string | Uint8Array)[]
+    readyState: number
+  } = {
+    readyState: 1,
+    binaryType: "",
+    sent,
+    send(data) {
+      sent.push(data)
+    },
+    close() {
+      socket.readyState = 3
+      socket.emit("close")
+    },
+    addEventListener(type, listener) {
+      const list = listeners.get(type) ?? []
+      list.push(listener as (event?: unknown) => void)
+      listeners.set(type, list)
+    },
+    emit(type, event) {
+      for (const listener of listeners.get(type) ?? []) listener(event)
+    },
+  }
+  return socket
+}
+
+function fakeControl() {
+  const joinDoc = vi.fn(async () => ({
+    liveId: "rpc-live-1",
+    writerId: 3,
+    canWrite: true,
+    head: 4,
+    parts: 0,
+  }))
+  const saveDocVersion = vi.fn(async ({ liveId }: { liveId: string }) => ({
+    liveId,
+    version: 7,
+  }))
+  const control = {
+    cloud: {
+      joinDoc,
+      saveDocVersion,
+      keepDoc: vi.fn(),
+      getDocPersonKey: vi.fn(),
+      getDocPart: vi.fn(),
+      changeDoc: vi.fn(),
+      setDocPresence: vi.fn(),
+      leaveDoc: vi.fn(),
+    } as unknown as DocClient["cloud"],
+    docs: {
+      follow: vi.fn(() => () => {}),
+    },
+    connectionState: { status: "connected" as const },
+    onConnectionStateChange: () => () => {},
+  } satisfies DocClient
+  return { control, joinDoc, saveDocVersion }
+}
+
+describe("binaryWs feature flag and endpoint resolution", () => {
+  it("defaults to disabled when neither localStorage nor query flag is set", () => {
+    expect(isBinaryWsEnabled(undefined)).toBe(false)
+    expect(
+      isBinaryWsEnabled({
+        localStorage: { getItem: () => null } as unknown as Storage,
+        location: { search: "" } as Location,
+      }),
+    ).toBe(false)
+    expect(
+      isBinaryWsEnabled({
+        localStorage: { getItem: () => "0" } as unknown as Storage,
+        location: { search: "?binaryWs=0" } as Location,
+      }),
+    ).toBe(false)
+  })
+
+  it("enables binaryWs when opted in via localStorage or query param", () => {
+    expect(
+      isBinaryWsEnabled({
+        localStorage: {
+          getItem: (key: string) => (key === BINARY_WS_STORAGE_KEY ? "1" : null),
+        } as unknown as Storage,
+      }),
+    ).toBe(true)
+    expect(
+      isBinaryWsEnabled({
+        localStorage: {
+          getItem: () => {
+            throw new Error("storage blocked")
+          },
+        } as unknown as Storage,
+        location: { search: "?binaryWs=1" } as Location,
+      }),
+    ).toBe(true)
+  })
+
+  it("derives ws(s) /ws/live-docs URLs from http(s) and ws(s) gateway URLs", () => {
+    expect(binaryWsUrlOf("http://127.0.0.1:7421")).toBe(
+      "ws://127.0.0.1:7421/ws/live-docs",
+    )
+    expect(binaryWsUrlOf("https://gateway.example.com/team/session")).toBe(
+      "wss://gateway.example.com/ws/live-docs",
+    )
+    expect(binaryWsUrlOf("ws://localhost:8080/session")).toBe(
+      "ws://localhost:8080/ws/live-docs",
+    )
+    expect(binaryWsUrlOf("wss://docs.example.com:8443/session")).toBe(
+      "wss://docs.example.com:8443/ws/live-docs",
+    )
+    expect(binaryWsUrlOf("local")).toBeUndefined()
+    expect(binaryWsUrlOf("ftp://example.com")).toBeUndefined()
+    expect(binaryWsUrlOf(undefined)).toBeUndefined()
+  })
+})
+
+describe("docsConnectionFor transport selection", () => {
+  it("selects JSON-RPC docsConnection by default when endpoint is undefined", async () => {
+    const { control, joinDoc, saveDocVersion } = fakeControl()
+    const createSocket = vi.fn()
+    const conn = docsConnectionFor({
+      control,
+      endpoint: undefined,
+      createSocket,
+    })
+
+    const joined = await conn.docs.join("art-1")
+    expect(createSocket).not.toHaveBeenCalled()
+    expect(joinDoc).toHaveBeenCalledWith({ artifactId: "art-1" })
+    expect(joined.liveId).toBe("rpc-live-1")
+    expect(await conn.docs.saveVersion("rpc-live-1")).toBe(7)
+    expect(saveDocVersion).toHaveBeenCalledWith({ liveId: "rpc-live-1" })
+  })
+
+  it("selects binaryWsDocsConnection when opted in and delegates saveVersion through control.cloud", async () => {
+    const { control, joinDoc, saveDocVersion } = fakeControl()
+    const socket = fakeSocket()
+    const createSocket = vi.fn(() => socket)
+    const conn = docsConnectionFor({
+      control,
+      endpoint: { url: "wss://gateway.example.com/ws/live-docs", ticket: "t-123" },
+      createSocket,
+    })
+
+    expect(createSocket).toHaveBeenCalledWith("wss://gateway.example.com/ws/live-docs")
+    socket.emit("open")
+    expect(socket.sent[0]).toBe("t-123")
+
+    const joining = conn.docs.join("art-2")
+    const frame = decodeSyncFrame(socket.sent[1] as Uint8Array)
+    expect(frame).toEqual({
+      ok: true,
+      frame: {
+        docId: "art-2",
+        message: { kind: "sync_step_1", payload: new Uint8Array(0) },
+      },
+    })
+    socket.emit("message", {
+      data: encodeSyncFrame({
+        docId: "art-2",
+        message: {
+          kind: "sync_step_2",
+          writer: 11,
+          canWrite: true,
+          head: 9n,
+          payload: new Uint8Array([1, 2, 3]),
+        },
+      }),
+    })
+    const joined = await joining
+    expect(joinDoc).not.toHaveBeenCalled()
+    expect(joined).toEqual({
+      liveId: "art-2",
+      writer: 11,
+      canWrite: true,
+      head: 9,
+      parts: 1,
+    })
+    expect(await conn.docs.saveVersion("art-2")).toBe(7)
+    expect(saveDocVersion).toHaveBeenCalledWith({ liveId: "art-2" })
+  })
+})

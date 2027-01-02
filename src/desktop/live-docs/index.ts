@@ -38,3 +38,4 @@ export {
   type BinaryWsClientOptions,
   type BinaryWsDocClient,
 } from "./adapters/gateway/binary-ws-client"
+export type { BinaryWsEndpoint } from "./adapters/gateway/binary-ws-docs"
