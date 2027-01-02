@@ -125,6 +125,8 @@ Every stop is saved before it answers ok. When the store refuses it, the call sa
 that was cut and can go on, and what a crash leaves, is in
 [One message through every run](turn-goes-on.md).
 
-Whether an agent that was asked obeys, and when. Other turns are not in the model; tests
+Whether an agent that was asked obeys, and when. An agent program that Nessa runs and that
+does not end the turn within the shutdown grace is closed, which ends it
+([mid-turn input](mid-turn-input.md), rule 5). Other turns are not in the model; tests
 cover them. The model does not tell who stopped the turn when several people did, and
 a panic is the same step as an agent that dies; tests cover both. Messages sent into a running turn are in [mid-turn input](mid-turn-input.md).

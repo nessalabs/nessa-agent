@@ -240,7 +240,8 @@ for line in sys.stdin:
                     "rawOutput": {"formatted_output": "compiling\n2 passed\n", "exit_code": 0},
                     "_meta": {"terminal_exit": {"exit_code": 0, "signal": None, "terminal_id": "command-1"}}})
         elif mode in ("deadline-decline", "deadline-cancel-only", "deadline-decline-unasked-cancel",
-                      "deadline-allow-named-cancel", "declined-cancel-only"):
+                      "deadline-allow-named-cancel", "declined-cancel-only",
+                      "chosen-cancel-unanswered"):
             # A later prompt in the same session, after cancel already ended
             # the turn. The session is still open.
             if mode in ("deadline-cancel-only", "declined-cancel-only") and (root / "permission-outcome").exists():
@@ -345,11 +346,14 @@ for line in sys.stdin:
             pending = None
     elif msg.get("id") == "file-review":
         if mode in ("deadline-decline", "deadline-cancel-only", "deadline-decline-unasked-cancel",
-                    "deadline-allow-named-cancel", "declined-cancel-only"):
+                    "deadline-allow-named-cancel", "declined-cancel-only",
+                    "chosen-cancel-unanswered"):
             (root / "permission-outcome").write_text(json.dumps(msg["result"]))
         else:
             outcome = msg["result"]["outcome"]
             (root / "permission-outcome").write_text(json.dumps(outcome))
+        if mode == "chosen-cancel-unanswered":
+            continue
         if mode in ("deadline-cancel-only", "declined-cancel-only"):
             # Real Codex stops the turn when cancel is selected. The edit
             # does not complete and the prompt does not continue.

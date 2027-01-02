@@ -216,6 +216,76 @@ fn published_when_start_fails(allowed: bool) -> ProviderOperationCapabilities {
     published
 }
 
+async fn open_with(process: ProcessFactory) -> Result<OpenedProviderSession, ProviderOpenError> {
+    open(
+        process,
+        config(),
+        capabilities(),
+        HooksProfile { allowed: true },
+        Arc::new(QuietAudit),
+        ProviderOpenRequest::without_startup_control(None),
+        LocalTraceStore::new(),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn an_agent_start_that_waits_on_the_disk_leaves_the_runtime_free() {
+    let (released, release) = std::sync::mpsc::channel();
+    let release = ControlMutex::new(release);
+    let process: ProcessFactory = Arc::new(move |_| {
+        let freed = release.lock().unwrap().recv_timeout(Duration::from_secs(5));
+        Err(
+            AgentError::Configuration(freed.map_or("the runtime was held", |()| "freed").into())
+                .into(),
+        )
+    });
+    let (opened, ()) = tokio::join!(open_with(process), async {
+        tokio::task::yield_now().await;
+        released.send(()).unwrap();
+    });
+    let Err(refused) = opened else {
+        panic!("the process is refused");
+    };
+    assert_eq!(
+        refused.into_parts().0,
+        AgentError::Configuration("freed".into())
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_open_given_up_while_its_process_starts_still_ends_that_process() {
+    let (started, starting) = oneshot::channel();
+    let started = ControlMutex::new(Some(started));
+    let (released, release) = std::sync::mpsc::channel();
+    let release = ControlMutex::new(release);
+    let (spawned, mut process_id) = mpsc::unbounded_channel();
+    let process: ProcessFactory = Arc::new(move |_| {
+        started.lock().unwrap().take().unwrap().send(()).unwrap();
+        release.lock().unwrap().recv().unwrap();
+        let mut command = tokio::process::Command::new("/bin/sleep");
+        command.arg("60");
+        let scope = ProcessScope::spawn(command)?;
+        spawned.send(scope.group()).unwrap();
+        Ok(scope)
+    });
+    let opening = tokio::spawn(async move { open_with(process).await.map(|_| ()) });
+    starting.await.unwrap();
+    opening.abort();
+    assert!(opening.await.unwrap_err().is_cancelled());
+    released.send(()).unwrap();
+    let process_id = process_id.recv().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        // SAFETY: signal 0 only asks whether the process is there.
+        while unsafe { libc::kill(process_id as libc::pid_t, 0) } == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the process is ended and reaped");
+}
+
 #[test]
 fn a_start_that_fails_before_its_process_exists_keeps_the_previous_hooks_choice() {
     for allowed in [true, false] {

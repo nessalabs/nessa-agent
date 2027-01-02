@@ -43,6 +43,8 @@
 //! not failed by the one second meant for small frames.
 //! Steering waits for a correlated acknowledgement before admitting another prompt;
 //! an ambiguous result retires the worker and is never treated as unconsumed input.
+//! `stops` holds what a stop still waits for: the agent's end of a cancelled turn,
+//! or its reply to a prompt a refusal stopped.
 mod authentication;
 pub(crate) mod event_queue;
 mod failure;
@@ -50,6 +52,7 @@ mod gen_ai;
 mod press_text;
 pub(crate) mod prompt_content;
 pub(crate) mod steering;
+mod stops;
 pub(crate) mod usage;
 pub(crate) mod usage_limit;
 mod wire;

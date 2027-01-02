@@ -96,3 +96,30 @@ async fn spec_conn_008_call_gate() {
         "an app call is refused too"
     );
 }
+
+struct Crashes;
+
+#[async_trait::async_trait]
+impl CallGate for Crashes {
+    async fn admit(&self, method: &str) -> Result<(), String> {
+        assert_ne!(method, "prompts/list");
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_forwarded_call_that_crashes_is_answered_with_an_error_and_its_id_is_free_again() {
+    let (servers, _, _) = servers(Behaviour::default());
+    let owner = McpOwner::new(conversation()).gated(Arc::new(Crashes));
+    let session = servers.open("fixture", owner).await.unwrap();
+    let mut harness = Harness::attach(session);
+    harness.send(request(7, "prompts/list", json!({}))).await;
+    let crashed = harness.next().await.unwrap();
+    assert_eq!(
+        (crashed["id"].clone(), crashed["error"]["code"].clone()),
+        (json!(7), json!(-32603))
+    );
+    harness.send(request(7, "tools/list", json!({}))).await;
+    let answered = harness.next().await.unwrap();
+    assert!(answered["result"].is_object(), "{answered}");
+}
