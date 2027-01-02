@@ -1,4 +1,5 @@
 use super::desk::DocOwner;
+use nessa_auth_ports::domain::{AppNamespace, OrganizationId, PrincipalId};
 use nessa_docs::{
     application::{LiveDocs, LiveEvent, LiveEvents, LiveId, Piece},
     domain::{Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, WriterId},
@@ -17,6 +18,73 @@ use std::{
 use tokio::{sync::mpsc, task::JoinHandle};
 
 const BINARY_LANE: usize = 256;
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct BinaryLiveKey {
+    organization: OrganizationId,
+    principal: PrincipalId,
+    app: AppNamespace,
+    doc_id: Box<str>,
+}
+
+#[derive(Default)]
+pub(super) struct BinaryLives(Mutex<HashMap<BinaryLiveKey, Vec<LiveId>>>);
+
+impl BinaryLives {
+    fn register(self: &Arc<Self>, owner: &DocOwner, doc_id: &str, live: LiveId) -> BinaryLiveGuard {
+        let key = BinaryLiveKey {
+            organization: owner.organization.clone(),
+            principal: owner.principal.clone(),
+            app: owner.app.clone(),
+            doc_id: doc_id.into(),
+        };
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(key.clone())
+            .or_default()
+            .push(live.clone());
+        BinaryLiveGuard {
+            lives: self.clone(),
+            key,
+            live,
+        }
+    }
+
+    pub(super) fn latest(&self, owner: &DocOwner, doc_id: &str) -> Option<LiveId> {
+        let key = BinaryLiveKey {
+            organization: owner.organization.clone(),
+            principal: owner.principal.clone(),
+            app: owner.app.clone(),
+            doc_id: doc_id.into(),
+        };
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&key)
+            .and_then(|entries| entries.last().cloned())
+    }
+}
+
+struct BinaryLiveGuard {
+    lives: Arc<BinaryLives>,
+    key: BinaryLiveKey,
+    live: LiveId,
+}
+
+impl Drop for BinaryLiveGuard {
+    fn drop(&mut self) {
+        let mut map = self.lives.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(entries) = map.get_mut(&self.key) {
+            if let Some(pos) = entries.iter().position(|one| one == &self.live) {
+                entries.remove(pos);
+            }
+            if entries.is_empty() {
+                map.remove(&self.key);
+            }
+        }
+    }
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum BinarySyncError {
@@ -71,6 +139,7 @@ struct ActiveDoc {
     head: u64,
     cancelled: Arc<AtomicBool>,
     forwarder: JoinHandle<()>,
+    _registration: BinaryLiveGuard,
 }
 
 struct OutboundFrame {
@@ -111,17 +180,27 @@ impl BinaryOutbound {
 pub struct BinarySyncSession {
     docs: Arc<LiveDocs>,
     owner: DocOwner,
+    lives: Arc<BinaryLives>,
     state: Arc<Mutex<SessionState>>,
     outbound: mpsc::Sender<OutboundFrame>,
 }
 
 impl BinarySyncSession {
     pub fn connect(docs: Arc<LiveDocs>, owner: DocOwner) -> (Self, BinaryOutbound) {
+        Self::connect_with_lives(docs, owner, Arc::default())
+    }
+
+    pub(super) fn connect_with_lives(
+        docs: Arc<LiveDocs>,
+        owner: DocOwner,
+        lives: Arc<BinaryLives>,
+    ) -> (Self, BinaryOutbound) {
         let (outbound, rx) = mpsc::channel(BINARY_LANE);
         let state = Arc::new(Mutex::new(SessionState::default()));
         let session = Self {
             docs,
             owner,
+            lives,
             state: state.clone(),
             outbound,
         };
@@ -224,6 +303,8 @@ impl BinarySyncSession {
                             state_ref,
                             outbound,
                         ));
+                        let registration =
+                            self.lives.register(&self.owner, doc_id, live_id.clone());
                         let prev = state.docs.insert(
                             doc_key,
                             ActiveDoc {
@@ -231,6 +312,7 @@ impl BinarySyncSession {
                                 head,
                                 cancelled,
                                 forwarder,
+                                _registration: registration,
                             },
                         );
                         if let Some(prev) = &prev {

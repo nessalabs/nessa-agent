@@ -7,6 +7,7 @@ import {
   binaryWsUrlOf,
   docsConnectionFor,
   isBinaryWsEnabled,
+  mintBinaryWsEndpoint,
 } from "./window-live-docs"
 
 function fakeSocket() {
@@ -191,5 +192,91 @@ describe("docsConnectionFor transport selection", () => {
     })
     expect(await conn.docs.saveVersion("art-2")).toBe(7)
     expect(saveDocVersion).toHaveBeenCalledWith({ liveId: "art-2" })
+  })
+})
+
+describe("mintBinaryWsEndpoint", () => {
+  it("mints a fresh single-use ticket via POST /ws/live-docs/ticket on each call", async () => {
+    let minted = 0
+    const fetchFn = vi.fn(async () => {
+      minted += 1
+      return new Response(JSON.stringify({ ticket: `ticket-${minted}` }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }) as unknown as typeof fetch
+
+    const first = await mintBinaryWsEndpoint({
+      rawUrl: "https://gateway.example.com/team/session",
+      bearerToken: "tok-1",
+      fetchFn,
+    })
+    const second = await mintBinaryWsEndpoint({
+      rawUrl: "ws://127.0.0.1:7421/session",
+      fetchFn,
+    })
+
+    expect(first).toEqual({
+      url: "wss://gateway.example.com/ws/live-docs",
+      ticket: "ticket-1",
+    })
+    expect(second).toEqual({
+      url: "ws://127.0.0.1:7421/ws/live-docs",
+      ticket: "ticket-2",
+    })
+    expect(fetchFn).toHaveBeenNthCalledWith(
+      1,
+      "https://gateway.example.com/ws/live-docs/ticket",
+      {
+        method: "POST",
+        credentials: "include",
+        headers: { Authorization: "Bearer tok-1" },
+      },
+    )
+    expect(fetchFn).toHaveBeenNthCalledWith(
+      2,
+      "http://127.0.0.1:7421/ws/live-docs/ticket",
+      {
+        method: "POST",
+        credentials: "include",
+      },
+    )
+  })
+
+  it("returns undefined on non-2xx, invalid payload, or network error so caller falls back to JSON-RPC", async () => {
+    const unauthorized = vi.fn(
+      async () => new Response(null, { status: 401 }),
+    ) as unknown as typeof fetch
+    const emptyTicket = vi.fn(
+      async () => new Response(JSON.stringify({ ticket: "" }), { status: 200 }),
+    ) as unknown as typeof fetch
+    const broken = vi.fn(async () => {
+      throw new Error("network down")
+    }) as unknown as typeof fetch
+
+    expect(
+      await mintBinaryWsEndpoint({
+        rawUrl: "https://gateway.example.com",
+        fetchFn: unauthorized,
+      }),
+    ).toBeUndefined()
+    expect(
+      await mintBinaryWsEndpoint({
+        rawUrl: "https://gateway.example.com",
+        fetchFn: emptyTicket,
+      }),
+    ).toBeUndefined()
+    expect(
+      await mintBinaryWsEndpoint({
+        rawUrl: "https://gateway.example.com",
+        fetchFn: broken,
+      }),
+    ).toBeUndefined()
+    expect(
+      await mintBinaryWsEndpoint({
+        rawUrl: "local",
+        fetchFn: unauthorized,
+      }),
+    ).toBeUndefined()
   })
 })

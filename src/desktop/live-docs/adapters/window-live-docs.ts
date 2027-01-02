@@ -23,7 +23,9 @@ export function isBinaryWsEnabled(
   return new URLSearchParams(search).get("binaryWs") === "1"
 }
 
-export function binaryWsUrlOf(rawUrl: string | undefined): string | undefined {
+export function binaryWsEndpointsOf(
+  rawUrl: string | undefined,
+): { readonly wsUrl: string; readonly ticketUrl: string } | undefined {
   if (!rawUrl) return undefined
   try {
     const parsed = new URL(rawUrl)
@@ -34,9 +36,42 @@ export function binaryWsUrlOf(rawUrl: string | undefined): string | undefined {
       parsed.protocol !== "wss:"
     )
       return undefined
-    const protocol =
-      parsed.protocol === "https:" || parsed.protocol === "wss:" ? "wss:" : "ws:"
-    return `${protocol}//${parsed.host}/ws/live-docs`
+    const secure = parsed.protocol === "https:" || parsed.protocol === "wss:"
+    return {
+      wsUrl: `${secure ? "wss:" : "ws:"}//${parsed.host}/ws/live-docs`,
+      ticketUrl: `${secure ? "https:" : "http:"}//${parsed.host}/ws/live-docs/ticket`,
+    }
+  } catch {
+    return undefined
+  }
+}
+
+export function binaryWsUrlOf(rawUrl: string | undefined): string | undefined {
+  return binaryWsEndpointsOf(rawUrl)?.wsUrl
+}
+
+export async function mintBinaryWsEndpoint({
+  rawUrl,
+  bearerToken,
+  fetchFn = globalThis.fetch,
+}: {
+  readonly rawUrl: string | undefined
+  readonly bearerToken?: string | undefined
+  readonly fetchFn?: typeof fetch
+}): Promise<BinaryWsEndpoint | undefined> {
+  const urls = binaryWsEndpointsOf(rawUrl)
+  if (!urls || typeof fetchFn !== "function") return undefined
+  try {
+    const response = await fetchFn(urls.ticketUrl, {
+      method: "POST",
+      credentials: "include",
+      ...(bearerToken ? { headers: { Authorization: `Bearer ${bearerToken}` } } : {}),
+    })
+    if (!response.ok) return undefined
+    const body = (await response.json()) as { readonly ticket?: unknown } | null
+    if (!body || typeof body.ticket !== "string" || body.ticket.length === 0)
+      return undefined
+    return { url: urls.wsUrl, ticket: body.ticket }
   } catch {
     return undefined
   }

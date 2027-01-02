@@ -842,8 +842,7 @@ export function createDesktopDependencies(
               const rawUrl =
                 (known?.isLocal ? options.ownGatewayUrl : known?.url) ??
                 ((await clientOf(gatewayId)) as WindowGatewayClient).sessionUrl
-              const url = mod.binaryWsUrlOf(rawUrl)
-              return url ? { url } : undefined
+              return mod.mintBinaryWsEndpoint({ rawUrl })
             }),
           gateways: docGateways,
           after,
