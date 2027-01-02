@@ -9,13 +9,8 @@ import {
   useOwnerQuestion,
   type OwnerAnswer,
 } from "./owner-ask"
-import {
-  AskCard,
-  textContent,
-  type AnswerOutcome,
-  type OwnerAskView,
-  type QuestionAsks,
-} from "../../conversation"
+import { textContent, type AnswerOutcome, type OwnerAskView } from "../../conversation"
+import { AskCard, type QuestionAsks } from "../../conversation/ask"
 
 const SETTLE_MS = 500
 

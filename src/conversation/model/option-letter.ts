@@ -25,3 +25,5 @@ export function shownLetter(
   const named = optionNamed(options, letter)
   return named === undefined || named === options[index] ? letter : undefined
 }
+
+export const ANSWER_HINT = "Type a letter or your own answer"

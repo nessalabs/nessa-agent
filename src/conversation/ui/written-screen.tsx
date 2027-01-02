@@ -1,32 +1,18 @@
 import * as React from "react"
 
 import { piecesOf, readWritten, type Stroke } from "../../sketch"
-import { ScreenPictureBoundary } from "./screen-picture-boundary"
+import { latePart } from "./late-part"
 
-const late = () =>
-  React.lazy<React.ComponentType<{ strokes: readonly Stroke[] }>>(
-    () => import("./screen-picture"),
-  )
-
-let newest = late()
+const picture = latePart("drawing", () => import("./screen-picture"))
 
 function Drawing({ strokes }: { strokes: readonly Stroke[] }) {
-  const [Picture, setPicture] = React.useState(() => newest)
   return (
-    <ScreenPictureBoundary
-      onAgain={() => {
-        if (newest === Picture) newest = late()
-        setPicture(() => newest)
-      }}
-    >
-      <React.Suspense
-        fallback={
-          <div className="aspect-video w-68 max-w-full rounded-lg bg-foreground/5" />
-        }
-      >
-        <Picture strokes={strokes} />
-      </React.Suspense>
-    </ScreenPictureBoundary>
+    <picture.LatePart
+      part={{ strokes }}
+      waiting={
+        <div className="aspect-video w-68 max-w-full rounded-lg bg-foreground/5" />
+      }
+    />
   )
 }
 

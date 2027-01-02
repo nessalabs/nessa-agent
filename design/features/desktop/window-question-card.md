@@ -36,7 +36,7 @@ Mock: claude.ai/artifact/3krMdXzqtvuNYpaNsPeoAd. Part of `#3499`.
   Required scenarios: on-the-message-box
 - **WINASK-002**: A press picks, and so does a letter with Enter. One question with one pick is answered by it, once; several are sent together when each was answered. A press counts only after the card was drawn for half a second.
   Required scenarios: one-press-answers, letter-and-enter, answered-whole, goes-on-after-a-break, focus-goes-on, changed-before-sending, skipped, every-order
-- **WINASK-003**: Other words typed in the box answer in the person's own words when the question takes them. With a file or a quote, or when the question takes none, they are an ordinary message. What was sent before a question came, or for another one, never answers it: it stays in the box. Words are never lost: too soon, or while an answer is on its way, they stay in the box, and they come back to it when a pick replaces them or the question ends without them.
+- **WINASK-003**: Other words typed in the box answer in the person's own words when the question takes them. With a file or a quote, or when the question takes none, they are an ordinary message. What was sent before a question came, or for another one, never answers it: it stays in the box. Words are never lost: too soon, before the card is there, or while an answer is on its way, they stay in the box, and they come back to it when a pick replaces them or the question ends without them.
   Required scenarios: own-words, too-soon-keeps-words, words-beside-picks, ordinary-message, sent-before-it-was-asked, words-survive-a-skip, words-back, words-come-back, words-come-back-once, one-answer-on-its-way
 - **WINASK-004**: Details opens the question in the Decisions view. What was picked in one place shows in the other, except a half-written Rethink.
   Required scenarios: details-opens-decisions, picked-in-decisions, words-stay-beside-picks, half-written-rethink
@@ -57,5 +57,5 @@ Mock: claude.ai/artifact/3krMdXzqtvuNYpaNsPeoAd. Part of `#3499`.
 
 ## Verification
 
-- `pnpm vitest run src/desktop/workspace/model/chat-ask.test.ts src/desktop/workspace/ui/panes/chat-ask.test.tsx src/desktop/workspace/model/sent-answer.test.ts src/desktop/workspace/adapters/gateway/earlier-turns.test.ts`
+- `pnpm vitest run src/desktop/workspace/model/chat-ask.test.ts src/desktop/workspace/ui/panes/chat-ask.test.tsx src/desktop/workspace/ui/panes/use-chat-ask.test.tsx src/desktop/workspace/model/sent-answer.test.ts src/desktop/workspace/adapters/gateway/earlier-turns.test.ts`
 - `pnpm eval --only WINASK-005`, `pnpm eval --only DPILL-006`

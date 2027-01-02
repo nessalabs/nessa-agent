@@ -34,7 +34,6 @@ import {
   composerChips,
   ANSWER_HINT,
   askedDecision,
-  AskCard,
   ConversationTabMenu,
   ConversationDetails,
   AGENT_HUES,
@@ -48,7 +47,6 @@ import {
   shownAccess,
   takesAccessPick,
   usePermissionAsks,
-  useQuestionAsks,
   waitsForAnswer,
   OpenCards,
   OpenNessa,
@@ -63,6 +61,7 @@ import {
   AgentMessageMarkdown,
   writtenContent,
 } from "../../conversation"
+import { AskCard, useQuestionAsks } from "../../conversation/ask"
 import { host, startResizeFromLeftEdge, type CompositorKind } from "../../host"
 import { PanelAccessAsk } from "./access-ask"
 import { AccessView } from "./access-view"
