@@ -11,6 +11,7 @@ use zeroize::Zeroizing;
 const LIVE_DOCS_TICKET_SECRET_ENV: &str = "NESSA_LIVE_DOCS_TICKET_SECRET";
 const PRUNE_EVERY: u64 = 64;
 const PRUNE_BATCH: i64 = 512;
+const PRUNE_GRACE_MS: u64 = 5 * 60 * 1_000;
 
 pub const TICKET_REDEMPTIONS_SCHEMA: SqlSchema = SqlSchema {
     name: "live_doc_ticket_redemptions",
@@ -98,7 +99,9 @@ impl TicketRedemptions for SqlTicketRedemptions {
         if expires_at_ms <= now_ms {
             return false;
         }
-        let (Ok(expires_at_ms), Ok(now_ms)) = (i64::try_from(expires_at_ms), i64::try_from(now_ms))
+        let prune_before_ms = now_ms.saturating_sub(PRUNE_GRACE_MS);
+        let (Ok(expires_at_ms), Ok(prune_before_ms)) =
+            (i64::try_from(expires_at_ms), i64::try_from(prune_before_ms))
         else {
             return false;
         };
@@ -119,7 +122,7 @@ impl TicketRedemptions for SqlTicketRedemptions {
                              ORDER BY expires_at_ms
                              LIMIT ?
                          )",
-                        params![now_ms, PRUNE_BATCH],
+                        params![prune_before_ms, PRUNE_BATCH],
                     )?;
                 }
                 let inserted = tx.execute(

@@ -976,8 +976,29 @@ async fn sql_ticket_redemptions_sqlite_enforces_single_use_and_prunes_expired() 
     let expired_nonce = Uuid::new_v4();
     assert!(!redemptions.consume(expired_nonce, 1_000, 1_000).await);
     let active_nonce = Uuid::new_v4();
-    assert!(redemptions.consume(active_nonce, 2_000, 1_000).await);
-    assert!(!redemptions.consume(active_nonce, 2_000, 1_500).await);
+    let base_exp = 1_000_000u64;
+    assert!(
+        redemptions
+            .consume(active_nonce, base_exp, base_exp - 10_000)
+            .await
+    );
+    assert!(
+        !redemptions
+            .consume(active_nonce, base_exp, base_exp - 5_000)
+            .await
+    );
+
+    for _ in 0..64 {
+        let _ = redemptions
+            .consume(Uuid::new_v4(), base_exp + 120_000, base_exp + 60_000)
+            .await;
+    }
+    assert!(
+        !redemptions
+            .consume(active_nonce, base_exp, base_exp - 1)
+            .await,
+        "nonce within prune grace window must still reject clock-skewed replay"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

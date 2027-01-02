@@ -62,6 +62,8 @@ jobs:
       - name: Run nessa-artifacts-s3 against Floci S3 and Postgres 16
         run: cargo test -p nessa-artifacts-s3
       - name: Run cross-pod ticket redemption contract on Postgres 16
+        if: ${{ !cancelled() }}
         run: cargo test -p nessa-gateway-cloud --test live_docs_ws sql_ticket_redemptions
       - name: Run Cloudflare live-docs edge shard ring tests
+        if: ${{ !cancelled() }}
         run: node --test deploy/cloudflare/live-docs-edge/src/shard-ring.test.mjs
