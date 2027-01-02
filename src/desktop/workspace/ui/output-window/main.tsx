@@ -2,14 +2,16 @@ import { TooltipProvider } from "@nessa-ui/react/tooltip"
 import { followColorScheme } from "../../../adapters/color-scheme-preference"
 import { tooltipRestMs, tooltipWarmMs } from "../../../adapters/use-window-tooltips"
 import type { ReactNode } from "react"
-import { createRoot } from "react-dom/client"
-import { receiveOutputFile } from "../../../../host"
+import { receiveOutputFile, recordWindowFailure } from "../../../../host"
+import { recordedWindow } from "../../../../diagnostics/recorded-window"
 import "../../../styles.css"
 import { ColorSchemeCodeBlocks } from "../../../ui/color-scheme-code-blocks"
 import { OutputWindow } from "./output-window"
 
+const recorded = recordedWindow(recordWindowFailure)
+
 const token = window.location.hash.slice(1)
-const root = createRoot(document.getElementById("root") as HTMLElement)
+const root = recorded.rootIn(document.getElementById("root") as HTMLElement)
 const render = (window: ReactNode) =>
   root.render(
     <TooltipProvider delayDuration={tooltipRestMs} skipDelayDuration={tooltipWarmMs}>

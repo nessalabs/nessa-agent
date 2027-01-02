@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from "react"
-import { createRoot } from "react-dom/client"
 import {
   dragCallPill,
   onCallPillPicture,
   pressCallPill,
+  recordWindowFailure,
   type CallPicture,
 } from "../../../host"
+import { recordedWindow } from "../../../diagnostics/recorded-window"
 import { useMotionInEffect } from "../../adapters/motion-preference"
 import "../../styles.css"
 import { CallPill } from "./call-pill"
+
+const recorded = recordedWindow(recordWindowFailure)
 
 function CallPillPage() {
   useMotionInEffect()
@@ -45,7 +48,7 @@ function CallPillPage() {
 const container = document.getElementById("root")
 if (!container) throw new Error("missing #root")
 
-createRoot(container).render(
+recorded.rootIn(container).render(
   <React.StrictMode>
     <CallPillPage />
   </React.StrictMode>,

@@ -1,9 +1,11 @@
+mod ending;
 pub mod infrastructure;
 mod ports;
 mod replica;
 
+pub use ending::{Ending, EndingTeller, How, LaunchedApp, Restarts};
 pub use ports::{
-    AppLauncher, LaunchedApp, LinkFiles, LinkListener, LinkNetwork, LinkPorts, LinkStream, Pending,
+    AppLauncher, LinkFiles, LinkListener, LinkNetwork, LinkPorts, LinkStream, Pending,
 };
 pub use replica::{Applied, Replica};
 
@@ -50,6 +52,13 @@ impl Duty {
 }
 
 impl Role {
+    pub fn name(self) -> &'static str {
+        match self {
+            Role::Nessa => "Nessa",
+            Role::Panel => "Nessa Panel",
+        }
+    }
+
     pub fn owns(self, duty: Duty) -> bool {
         duty.owner() == self
     }
@@ -280,17 +289,30 @@ fn same_token(expected: &str, offered: &str) -> bool {
 pub const OPENED_BY_MACOS: &str = "NESSA_OPENED_BY_MACOS";
 
 pub const LAUNCHED_BY_NESSA: &str = "--nessa=launched";
+pub const BACK_AFTER_A_CRASH: &str = "--nessa=back-after-a-crash";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Launch {
     Plain,
     ByNessa,
+    AfterACrash,
+}
+
+impl Launch {
+    pub fn argument(self) -> Option<&'static str> {
+        match self {
+            Launch::Plain => None,
+            Launch::ByNessa => Some(LAUNCHED_BY_NESSA),
+            Launch::AfterACrash => Some(BACK_AFTER_A_CRASH),
+        }
+    }
 }
 
 pub fn read_arguments(role: Role, arguments: &[String]) -> Result<Launch, String> {
     match (role, arguments) {
         (_, []) => Ok(Launch::Plain),
         (Role::Panel, [only]) if only == LAUNCHED_BY_NESSA => Ok(Launch::ByNessa),
+        (Role::Panel, [only]) if only == BACK_AFTER_A_CRASH => Ok(Launch::AfterACrash),
         (_, [first, ..]) => Err(format!("unexpected argument {first:?}")),
     }
 }
@@ -327,7 +349,7 @@ impl Lineage {
     pub fn counts_as_nessa(self, role: Role, launch: Launch) -> bool {
         let (may_count, nessa) = match role {
             Role::Nessa => (true, self.own),
-            Role::Panel => (launch == Launch::ByNessa, self.parent),
+            Role::Panel => (launch != Launch::Plain, self.parent),
         };
         may_count
             && self

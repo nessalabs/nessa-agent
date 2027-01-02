@@ -324,6 +324,7 @@ export function scenarioEffects(scenario: "echo" | "offline"): ConversationEffec
       )
     },
     async cancel() {},
+    async askAgain() {},
     async pressTimer() {},
     async stop(target) {
       const id = executionTargetConversation(target)

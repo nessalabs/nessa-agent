@@ -3,10 +3,12 @@ use crate::host;
 use crate::platform::{InstallCopyReport, InstallSource, APP_INSTALL_DESTINATION};
 #[cfg(target_os = "macos")]
 use install::{FileInstallReceipt, InstallOffer, ReceiptCheckpoint, ReceiptFailure};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::{fmt, io};
 #[cfg(target_os = "macos")]
-use std::{path::Path, sync::Arc};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use std::{fmt, io};
 use tauri::{AppHandle, Manager, State};
 
 #[cfg(any(target_os = "macos", test))]
@@ -224,7 +226,7 @@ pub fn opens_again_through_macos(
     ) {
         return false;
     }
-    match launcher.launch(Role::Nessa) {
+    match launcher.launch(Role::Nessa, crate::app_link::Launch::Plain) {
         Ok(_) => {
             tracing::info!(
                 target: "nessa.launch",
@@ -261,14 +263,29 @@ impl Relaunch {
     }
 }
 
+const BEFORE_A_RELAUNCH: Duration = Duration::from_secs(2);
+
+pub fn take_notices_back(
+    notices: Arc<crate::review_notices::application::ReviewNotices>,
+) -> crate::leaving::LastStep {
+    crate::leaving::LastStep::new("review notices", move |_| notices.leave())
+}
+
 pub fn relaunch(app: &AppHandle) {
-    crate::review_notices::infrastructure::leave_before_exit(app);
     match app.try_state::<Relaunch>() {
         Some(relaunch) if relaunch.through_macos => {
             relaunch.is_asked.store(true, Ordering::SeqCst);
             app.exit(0);
         }
-        Some(_) | None => app.restart(),
+        Some(_) | None => {
+            if let Some(shell) = app.try_state::<crate::composition::ShellDeps>() {
+                crate::leaving::all_at_once(
+                    BEFORE_A_RELAUNCH,
+                    vec![take_notices_back(shell.review_notices.clone())],
+                );
+            }
+            app.restart()
+        }
     }
 }
 

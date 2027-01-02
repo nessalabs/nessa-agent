@@ -3025,6 +3025,44 @@ fn spec_panelask_010_the_gateway_names_what_was_skipped() {
     );
 }
 
+#[test]
+fn spec_panelask_020_only_what_was_missed_since_the_person_spoke_is_asked_again() {
+    use nessa_agent_domain::agent_execution::permissions::DeadlineReason;
+    use nessa_session_view::ask_again::{missed_questions, MissedQuestion};
+    let mut view = shown(vec![
+        event(ExecutionUpdate::Tool(ToolCallUpdate::new(
+            ToolCallId::new("tool").unwrap(),
+            Some("Write".into()),
+            None,
+            Some(ToolStatus::Running),
+            None,
+            None,
+        ))),
+        review_with_deadline(PermissionEffect::Deny, STANDARD_DENY_REASON),
+        event(ExecutionUpdate::DeadlineAnswered {
+            id: PermissionId::new("7").unwrap(),
+            effect: PermissionEffect::Deny,
+            reason: DeadlineReason::new(STANDARD_DENY_REASON).unwrap(),
+        }),
+    ]);
+    let missed = vec![MissedQuestion {
+        tool_name: "write_file".into(),
+        input: "{}".into(),
+    }];
+    assert_eq!(missed_questions(&view, "execution"), missed);
+    assert_eq!(missed_questions(&view, "another"), []);
+    let at = notices(&view.messages[0])[0].offset;
+    let mut steered = view.messages[0].clone();
+    steered.execution_id = "steered".into();
+    steered.parts.clear();
+    steered.steering_target = Some("execution".into());
+    steered.steering_offset = Some(at);
+    view.messages.push(steered);
+    assert_eq!(missed_questions(&view, "execution"), missed);
+    view.messages[1].steering_offset = Some(at + 1);
+    assert_eq!(missed_questions(&view, "execution"), []);
+}
+
 fn asked_two() -> ExecutionEvent {
     let options = |values: [&str; 2]| {
         values

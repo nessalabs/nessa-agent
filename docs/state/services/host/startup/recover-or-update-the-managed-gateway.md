@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "The native host starts or reconciles the configured gateway."
 parent: "host-startup"
-sourceRevision: "a87f81770dfbc12e0650323cf6e1bcbda56e0915"
+sourceRevision: "8d5c482a3809644a51729d2e1d67fbd02d8590d2"
 sources:
   - "src-tauri/src/gateway/application/service.rs"
   - "src-tauri/src/gateway/application/ports.rs"
@@ -134,6 +134,7 @@ stateDiagram-v2
 | A plan, result or observation cannot be recorded. | The attempt fails and a newer Failed replaces Ready. |
 | The person quits. | The stop uses the gateway already reported ready; it waits for a record being written, not for a removal. Only a try after a failed copy removes before Ready, and quitting then waits for it up to its own limit. |
 | Another surface asks for the gateway. | It joins the attempt and returns at once, because the surface wait was released. |
+| Another surface asks just as the attempt writes its outcome. | The attempt no longer takes anyone in. The surface waits until it has settled and then starts from what is true: Ready is answered as it is, anything else starts a new attempt. |
 | The service stopped between the first check and the observation. | No Ready is published for it, nothing is removed, and the attempt fails. |
 | Nessa exits in the middle of a removal. | What is left carries a `.staging-` name, and a later registration removes it. |
 

@@ -37,11 +37,12 @@ To try something new, add a step that writes a fact, and a check that reads it.
 - **MACWALK-007**: When the server ends, a new one runs, and a window that said so is connected again within five seconds.
 - **MACWALK-008**: A step that fails is written down with a picture, and the steps after it still run. The program fails when any check is broken.
 - **MACWALK-009**: Nessa is gone within fifteen seconds after it is told to quit. What still runs then is told with the result, since the panel and the server may stay on purpose.
+- **MACWALK-010**: A panel that crashes is running again within fifteen seconds and the log says how it ended (PANELAPP-015). One that was told to end stays away.
 
 ## Verification
 
 - `node --test verification/eval/mac-app/*.test.mjs`, in `pnpm scripts:test`:
-  MACWALK-001, MACWALK-002, and how MACWALK-004 to MACWALK-007 and MACWALK-009
+  MACWALK-001, MACWALK-002, and how MACWALK-004 to MACWALK-007, MACWALK-009 and MACWALK-010
   are judged.
 - `.github/workflows/mac-app.yml`: all of it on a real Mac, for the newest `main`
   four times a day, and for any branch when it is started by hand.

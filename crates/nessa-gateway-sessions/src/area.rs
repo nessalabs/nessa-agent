@@ -252,12 +252,14 @@ impl SessionsArea {
                     door,
                     runs: running.clone(),
                     turns: running,
+                    standings: self.standings(),
                 }
             }
             None => RunningArea {
                 door,
                 runs: Arc::new(NoConversations),
                 turns: Arc::new(NoConversations),
+                standings: self.standings(),
             },
         }
     }

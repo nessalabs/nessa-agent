@@ -1977,7 +1977,7 @@ impl Projection {
         Some((message, view.tools))
     }
 
-    fn record(&mut self, record: &InvocationRecord, restarted: bool) {
+    pub(crate) fn record(&mut self, record: &InvocationRecord, restarted: bool) {
         let id = record.request.execution_id.as_str();
         if let Some((target, offset)) = steering_point(record) {
             let points = self.steering_points.entry(target.to_owned()).or_default();

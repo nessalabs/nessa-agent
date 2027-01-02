@@ -150,6 +150,15 @@ Settle(t, how) ==
                   ELSE IF join[m] = t /\ st[m] = "Held" THEN "Queued"
                   ELSE st[m]]
 
+StopUnanswered ==
+  /\ turn = "Stopping"
+  /\ st' = Settle(cur, "Cancelled") /\ turn' = "Idle" /\ cur' = 0
+  /\ nAsk' = FALSE /\ steered' = FALSE /\ owed' = FALSE
+  /\ aAsk' = FALSE /\ aTurn' = 0 /\ aKind' = "none" /\ aInputs' = {} /\ aCancelled' = FALSE
+  /\ aLater' = {} /\ aReply' = <<>> /\ out' = <<>>
+  /\ UNCHANGED <<join, steer, ran, leaked, folded>>
+  /\ UNCHANGED <<given, regiven>>
+
 ReadOutput(r) ==
   /\ leaked' = (leaked \/ (turn = "Running" /\ r.id # cur /\ join[r.id] # cur))
   /\ UNCHANGED <<st, join, turn, cur, steer, steered, owed, nAsk>>
@@ -199,7 +208,7 @@ Next ==
   /\ ~folded /\ ~leaked
   /\ \/ \E m \in Msgs : Type(m) \/ Dispatch(m) \/ SendSteer(m) \/ Output(m)
      \/ TakeSteer \/ Reply \/ AdapterAsk \/ Answer \/ Finish \/ LaterJoins
-     \/ Stop \/ SteerTimeout \/ Read \/ Restart
+     \/ Stop \/ StopUnanswered \/ SteerTimeout \/ Read \/ Restart
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==

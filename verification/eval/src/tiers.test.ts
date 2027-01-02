@@ -186,7 +186,7 @@ describe("tier matrix", () => {
     assert.match(job, /^evals:\n/)
     assert.doesNotMatch(job.split("\n    steps:")[0], /outputs\.stress\b/)
     const shards = /^ {8}shard: \[([\d, ]+)\]$/m.exec(job)?.[1].split(", ")
-    assert.deepEqual(shards, ["1", "2", "3", "4", "5"])
+    assert.deepEqual(shards, ["1", "2", "3", "4", "5", "6", "7", "8"])
     assert.ok(step.includes(`--shard "\${{ matrix.shard }}/${shards?.length}"`))
   })
 
@@ -241,7 +241,7 @@ describe("tier matrix", () => {
     )
     assert.match(
       action,
-      /shared-key: conversation-stress\n\s+save-if: \$\{\{ github\.ref == 'refs\/heads\/main' && inputs\.save-cache != 'false' \}\}/,
+      /shared-key: eval-programs\n\s+save-if: \$\{\{ github\.ref == 'refs\/heads\/main' && inputs\.save-cache == 'true' \}\}/,
     )
   })
 

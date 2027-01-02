@@ -7,8 +7,9 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::app_link::infrastructure::socket;
 use crate::app_link::{
-    proof, proven, Build, Challenge, Hello, LaunchedApp, LinkFile, LinkPorts, NessaState,
-    PanelAnswer, PanelAsk, Peer, Proof, RelaunchWhy, Role, ToNessa, ToPanel, Welcome,
+    proof, proven, Build, Challenge, Ending, Hello, Launch, LaunchedApp, LinkFile, LinkPorts,
+    NessaState, PanelAnswer, PanelAsk, Peer, Proof, RelaunchWhy, Restarts, Role, ToNessa, ToPanel,
+    Welcome,
 };
 use crate::host_log;
 
@@ -38,6 +39,7 @@ struct Pending {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach {
     Start,
+    Return,
     IfRunning,
 }
 
@@ -85,7 +87,8 @@ struct Shared {
     peer: Peer,
     connection: Mutex<Option<Connection>>,
     connecting: tokio::sync::Mutex<()>,
-    launched: Mutex<Option<Box<dyn LaunchedApp>>>,
+    launched: Mutex<Option<LaunchedApp>>,
+    restarts: Mutex<Restarts>,
     generation: AtomicU64,
     pending: Mutex<HashMap<u64, Pending>>,
     next_ask: AtomicU64,
@@ -120,6 +123,7 @@ impl NessaLink {
                 connection: Mutex::new(None),
                 connecting: tokio::sync::Mutex::new(()),
                 launched: Mutex::new(None),
+                restarts: Mutex::new(Restarts::default()),
                 generation: AtomicU64::new(0),
                 pending: Mutex::new(HashMap::new()),
                 next_ask: AtomicU64::new(0),
@@ -239,7 +243,7 @@ impl Shared {
         wait: Duration,
     ) -> Result<PanelAnswer, String> {
         match reach {
-            Reach::Start => self.ask_once_ready(reach, ask, wait).await,
+            Reach::Start | Reach::Return => self.ask_once_ready(reach, ask, wait).await,
             Reach::IfRunning => {
                 nessa_timer::clock::timeout(wait, self.ask_once_ready(reach, ask, wait))
                     .await
@@ -354,15 +358,75 @@ impl Shared {
         }
     }
 
-    fn launch_unless_running(&self) -> std::io::Result<()> {
-        let mut launched = self
-            .launched
+    fn launched(&self) -> MutexGuard<'_, Option<LaunchedApp>> {
+        self.launched
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !launched.as_ref().is_some_and(|panel| panel.running()) {
-            *launched = Some(self.ports.launcher.launch(Role::Panel)?);
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn launch_unless_running(
+        self: &Arc<Self>,
+        launch: Launch,
+    ) -> std::io::Result<Option<LaunchedApp>> {
+        let mut launched = self.launched();
+        if launched.as_ref().is_some_and(LaunchedApp::running) {
+            return Ok(None);
         }
-        Ok(())
+        let panel = self.ports.launcher.launch(Role::Panel, launch)?;
+        let shared = Arc::downgrade(self);
+        let followed = panel.clone();
+        tokio::spawn(async move {
+            let Some(ending) = followed.ending().await else {
+                return;
+            };
+            if let Some(shared) = shared.upgrade() {
+                shared.panel_ended(&followed, ending).await;
+            }
+        });
+        *launched = Some(panel.clone());
+        Ok(Some(panel))
+    }
+
+    async fn panel_ended(self: Arc<Self>, panel: &LaunchedApp, ending: Ending) {
+        let how = ending.how();
+        if !ending.crashed() {
+            host_log::info(format!("Nessa Panel ended: {how}"));
+            return;
+        }
+        let pause = self
+            .restarts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .next(nessa_timer::clock::now());
+        let Some(pause) = pause else {
+            host_log::warn(format!(
+                "Nessa Panel crashed: {how}. It crashed too often and is not started again by itself"
+            ));
+            return;
+        };
+        host_log::warn(format!(
+            "Nessa Panel crashed: {how}. Starting it again in {} s",
+            pause.as_secs()
+        ));
+        nessa_timer::clock::sleep(pause).await;
+        let _turn = self.connecting.lock().await;
+        let is_the_latest = self
+            .launched()
+            .as_ref()
+            .is_some_and(|latest| latest.is(panel));
+        if self.connected() || !is_the_latest {
+            return;
+        }
+        if !self.is_still_on_disk() {
+            host_log::warn(
+                "The app was replaced on disk, so Nessa Panel waits for Nessa to restart",
+            );
+            return;
+        }
+        match self.connect(Reach::Return).await {
+            Ok(()) => host_log::info("Nessa Panel is back after a crash"),
+            Err(reason) => host_log::warn(format!("Nessa Panel is not back yet: {reason}")),
+        }
     }
 
     async fn connect(self: &Arc<Self>, reach: Reach) -> Result<(), String> {
@@ -425,6 +489,7 @@ impl Shared {
             .executable(Role::Panel)
             .ok_or_else(|| "Nessa Panel's executable was not found".to_owned())?;
         let mut attempt = 0;
+        let mut started = None;
         loop {
             let build = self
                 .ports
@@ -439,10 +504,20 @@ impl Shared {
                     Err(_) => {}
                 }
             }
-            let starts = reach == Reach::Start || self.replacing().is_some();
+            if started.as_ref().is_some_and(LaunchedApp::crashed) {
+                return Err("Nessa Panel crashed while it started".to_owned().into());
+            }
+            let waits_to_restart = self.launched().as_ref().is_some_and(LaunchedApp::crashed);
+            let starts =
+                reach != Reach::IfRunning || (self.replacing().is_some() && !waits_to_restart);
             if starts && attempt % LAUNCH_EVERY == 0 {
-                self.launch_unless_running()
+                let launched = self
+                    .launch_unless_running(match reach {
+                        Reach::Return => Launch::AfterACrash,
+                        Reach::Start | Reach::IfRunning => Launch::ByNessa,
+                    })
                     .map_err(|error| format!("could not start Nessa Panel: {error}"))?;
+                started = launched.or(started);
             }
             attempt += 1;
             if !starts || attempt >= ATTEMPTS {
@@ -465,6 +540,7 @@ impl Shared {
     }
 
     async fn open(self: &Arc<Self>, link: &LinkFile, build: Build) -> std::io::Result<Opened> {
+        let ended_before = self.launched().clone().filter(|panel| !panel.running());
         let stream = self.ports.network.dial(link.port).await?;
         let mut reader = stream.reader;
         let mut writer = stream.writer;
@@ -506,6 +582,9 @@ impl Shared {
             }
             Welcome::OtherVersion => return Ok(Opened::OtherVersion),
             Welcome::Accepted => {}
+        }
+        if let Some(ended) = ended_before {
+            self.launched().take_if(|latest| latest.is(&ended));
         }
 
         let replaced = self.replacing().take();

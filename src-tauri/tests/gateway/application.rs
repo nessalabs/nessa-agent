@@ -4873,3 +4873,86 @@ fn spec_gwstart_005_a_cleanup_that_cannot_be_recorded_replaces_ready() {
 
 #[path = "application/host_ownership.rs"]
 mod host_ownership_tests;
+
+struct ParkedOutcomeAudit {
+    outcomes: AtomicUsize,
+    joins: AtomicUsize,
+    parked: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>,
+}
+
+impl TestAuditBehavior for ParkedOutcomeAudit {
+    fn intent(&self, _: &GatewayReconciliationIntent) -> Result<(), GatewayError> {
+        Ok(())
+    }
+
+    fn outcome(&self, _: &GatewayReconciliationOutcome) -> Result<(), GatewayError> {
+        self.outcomes.fetch_add(1, Ordering::SeqCst);
+        if let Some((arrived, release)) = self.parked.lock().expect("parked").take() {
+            arrived.send(()).expect("outcome arrived");
+            release.recv().expect("outcome released");
+        }
+        Ok(())
+    }
+
+    fn joined(
+        &self,
+        _: &GatewayReconciliationAttempt,
+        _: &GatewayReconciliationRequest,
+    ) -> Result<(), GatewayError> {
+        self.joins.fetch_add(1, Ordering::SeqCst);
+        Err(GatewayError::Registration(
+            "Gateway lifecycle attempt is already settled".into(),
+        ))
+    }
+}
+
+#[test]
+fn spec_gwstart_008_a_window_that_asks_while_the_attempt_closes_starts_the_next_one() {
+    let (arrived_tx, arrived_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let audit = Arc::new(ParkedOutcomeAudit {
+        outcomes: AtomicUsize::new(0),
+        joins: AtomicUsize::new(0),
+        parked: Mutex::new(Some((arrived_tx, release_rx))),
+    });
+    let gateway = Arc::new(Gateway::bootstrap(
+        Arc::new(FakeHost {
+            registration: Ok(reconciled("late")),
+            stop_result: Ok(()),
+            calls: Mutex::new(Vec::new()),
+        }),
+        testing::discard_startup_events(),
+        testing::sequential_reconciliation_ids(),
+        audit.clone(),
+        "/runtime".into(),
+        "ci".into(),
+    ));
+    let starting = gateway.clone();
+    let started = thread::spawn(move || tauri::async_runtime::block_on(starting.start()));
+    arrived_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("the first attempt is closing");
+
+    let waiting = gateway.clone();
+    let (answer_tx, answer_rx) = mpsc::channel();
+    thread::spawn(move || {
+        let answer = tauri::async_runtime::block_on(waiting.wait_ready(BundledSurface::Setup));
+        let _ = answer_tx.send(answer);
+    });
+    assert!(
+        answer_rx.recv_timeout(Duration::from_millis(100)).is_err(),
+        "it waits for the first attempt to end"
+    );
+    release_tx.send(()).expect("release the outcome");
+
+    started
+        .join()
+        .expect("start ran")
+        .expect("the start succeeds");
+    answer_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("the window is answered")
+        .expect("the gateway is ready for the window");
+    assert_eq!(audit.joins.load(Ordering::SeqCst), 0);
+    assert_eq!(audit.outcomes.load(Ordering::SeqCst), 2);
+}

@@ -100,12 +100,27 @@ impl AccountAudit for Accounts {
     }
 }
 
+#[derive(Default)]
+struct Machines {
+    kept: Arc<MemoryAudit>,
+    crashes: AtomicBool,
+}
+
+#[async_trait]
+impl ComputeAudit for Machines {
+    async fn record(&self, event: ComputeEvent) -> Result<(), String> {
+        assert!(!self.crashes.load(Ordering::SeqCst), "the record crashed");
+        self.kept.record(event).await
+    }
+}
+
 struct World {
     desk: Arc<ComputeDesk>,
     provider: Arc<MemoryProvider>,
     entry: Arc<Entry>,
     accounts: Arc<Accounts>,
     machines: Arc<MemoryAudit>,
+    records: Arc<Machines>,
     _homes: tempfile::TempDir,
 }
 
@@ -114,11 +129,12 @@ fn world(ends_machines_itself: bool) -> World {
     let provider = Arc::new(MemoryProvider::new(homes.path().to_owned()));
     let entry = Arc::new(Entry::default());
     let accounts = Arc::new(Accounts::default());
-    let machines = Arc::new(MemoryAudit::default());
+    let records = Arc::new(Machines::default());
+    let machines = records.kept.clone();
     let account = ComputeAccount {
         cloud: CLOUD,
         ends_machines_itself,
-        compute: Compute::new(provider.clone(), machines.clone()),
+        compute: Compute::new(provider.clone(), records.clone()),
         key: AccountKey::Saved {
             entry: entry.clone(),
             maker: Arc::new(Maker),
@@ -130,6 +146,7 @@ fn world(ends_machines_itself: bool) -> World {
         entry,
         accounts,
         machines,
+        records,
         _homes: homes,
     }
 }
@@ -419,6 +436,21 @@ async fn spec_compute_019_the_sweep_goes_on_after_a_failure() {
         [AccountAction::SweepFailed(why), AccountAction::SweepWorksAgain] if why.contains("off")
     ));
     sweeping.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_keptjob_005_a_sweep_that_crashed_on_one_cloud_goes_on() {
+    let world = world(false);
+    world.connect("good").await.unwrap();
+    world.start().await;
+    world.time_is_up();
+    world.records.crashes.store(true, Ordering::SeqCst);
+    world.desk.sweep().await;
+    assert!(problem(&world.desk));
+    world.records.crashes.store(false, Ordering::SeqCst);
+    world.desk.sweep().await;
+    assert!(world.provider.machines().is_empty());
+    assert!(!problem(&world.desk));
 }
 
 #[tokio::test(start_paused = true)]

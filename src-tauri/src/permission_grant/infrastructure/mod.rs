@@ -6,6 +6,7 @@ mod macos;
 pub(crate) use macos::{may_use_accessibility, run_if_asked_for_messages};
 mod scheduler;
 mod surface;
+pub(crate) use surface::{GUIDE_LABEL, TARGET_LABEL};
 #[cfg(not(target_os = "macos"))]
 mod unsupported;
 mod wire;

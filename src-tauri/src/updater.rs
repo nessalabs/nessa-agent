@@ -4,6 +4,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
@@ -23,13 +24,8 @@ pub struct Release {
 pub enum Checked {
     Newer(Release),
     Current,
+    Installing,
     Failed(String),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Offering {
-    Nothing,
-    AnUpdate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,10 +34,12 @@ pub enum Offer {
     Nothing,
 }
 
-pub fn offer(checked: &Checked, offering: Offering) -> Offer {
-    match (checked, offering) {
-        (Checked::Newer(release), Offering::Nothing) => Offer::Announce(release.clone()),
-        (Checked::Newer(_), Offering::AnUpdate) | (Checked::Current | Checked::Failed(_), _) => {
+pub fn offer(checked: &Checked, offered: Option<&Release>) -> Offer {
+    match checked {
+        Checked::Newer(release) if offered.is_none_or(|held| held.version != release.version) => {
+            Offer::Announce(release.clone())
+        }
+        Checked::Newer(_) | Checked::Current | Checked::Installing | Checked::Failed(_) => {
             Offer::Nothing
         }
     }
@@ -52,7 +50,7 @@ pub trait ReleaseSource: Send + Sync {
 }
 
 trait CheckOutcome {
-    fn offering(&self) -> Offering;
+    fn offered(&self) -> Option<Release>;
 
     fn announce(&self, release: &Release);
 
@@ -78,7 +76,27 @@ async fn carry_out<I: Installer, R: Restarter, F: FnOnce(&str)>(
     }
 }
 
-const DOWNLOAD_BUDGET: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+const DOWNLOAD_BUDGET: Duration = Duration::from_secs(30 * 60);
+const NOTHING_ARRIVES: Duration = Duration::from_secs(60);
+const LOOKS_AT_THE_TIME: Duration = Duration::from_secs(5 * 60);
+const AFTER_A_CHECK: Duration = Duration::from_secs(6 * 60 * 60);
+const AFTER_FAILURES: [Duration; 4] = [
+    Duration::from_secs(60),
+    Duration::from_secs(5 * 60),
+    Duration::from_secs(30 * 60),
+    Duration::from_secs(2 * 60 * 60),
+];
+
+fn next_check(failures_in_a_row: usize) -> Duration {
+    match failures_in_a_row {
+        0 => AFTER_A_CHECK,
+        failures => AFTER_FAILURES[(failures - 1).min(AFTER_FAILURES.len() - 1)],
+    }
+}
+
+fn gives_up_when_stuck(client: reqwest::ClientBuilder, after: Duration) -> reqwest::ClientBuilder {
+    client.connect_timeout(after).read_timeout(after)
+}
 
 struct PluginReleases(AppHandle);
 
@@ -86,7 +104,14 @@ impl ReleaseSource for PluginReleases {
     fn check(&self) -> Pin<Box<dyn Future<Output = Checked> + Send>> {
         let app = self.0.clone();
         Box::pin(async move {
-            let found = match app.updater() {
+            if installing(&app) {
+                return Checked::Installing;
+            }
+            let updater = app
+                .updater_builder()
+                .configure_client(|client| gives_up_when_stuck(client, NOTHING_ARRIVES))
+                .build();
+            let found = match updater {
                 Ok(updater) => updater.check().await,
                 Err(error) => Err(error),
             };
@@ -99,8 +124,14 @@ impl ReleaseSource for PluginReleases {
                         notes: published_notes(update.body.as_deref()),
                     };
                     update.timeout = Some(DOWNLOAD_BUDGET);
-                    retain(&app, update);
-                    Checked::Newer(release)
+                    let held = app
+                        .try_state::<UpdateDeps>()
+                        .is_some_and(|deps| hold_offer(&deps.state.pending, update));
+                    if held {
+                        Checked::Newer(release)
+                    } else {
+                        Checked::Installing
+                    }
                 }
                 Ok(None) => Checked::Current,
                 Err(error) => Checked::Failed(error.to_string()),
@@ -164,10 +195,10 @@ impl ReleaseSource for SimulatedReleases {
                     *held = Some(version.clone());
                 }
             }
-            eprintln!(
-                "[nessa] {SIMULATED_UPDATE}={version}: offering a simulated update. \
+            crate::host_log::info(format!(
+                "{SIMULATED_UPDATE}={version}: offering a simulated update. \
                  The release endpoint was not asked and nothing was downloaded."
-            );
+            ));
             Checked::Newer(Release {
                 from: app.package_info().version.to_string(),
                 version,
@@ -180,15 +211,8 @@ impl ReleaseSource for SimulatedReleases {
 struct PanelOutcome(AppHandle);
 
 impl CheckOutcome for PanelOutcome {
-    fn offering(&self) -> Offering {
-        let offered = self
-            .0
-            .try_state::<UpdateDeps>()
-            .is_some_and(|deps| deps.state.announced.lock().is_ok_and(|held| held.is_some()));
-        match offered {
-            true => Offering::AnUpdate,
-            false => Offering::Nothing,
-        }
+    fn offered(&self) -> Option<Release> {
+        announced(&self.0)
     }
 
     fn announce(&self, release: &Release) {
@@ -201,7 +225,7 @@ impl CheckOutcome for PanelOutcome {
     }
 
     fn report_failure(&self, reason: &str) {
-        eprintln!("[nessa] could not check for an update: {reason}");
+        crate::host_log::warn(format!("could not check for an update: {reason}"));
     }
 }
 
@@ -229,6 +253,30 @@ fn retain(app: &AppHandle, update: Update) {
     *slot = Some(Arc::new(Mutex::new(Some(update))));
 }
 
+fn hold_offer<T>(offer: &Mutex<Option<Arc<Mutex<Option<T>>>>>, update: T) -> bool {
+    let Ok(mut slot) = offer.lock() else {
+        return false;
+    };
+    match slot.as_ref() {
+        Some(pending) => replace_unless_taken(pending, update),
+        None => {
+            *slot = Some(Arc::new(Mutex::new(Some(update))));
+            true
+        }
+    }
+}
+
+fn replace_unless_taken<T>(slot: &Mutex<Option<T>>, value: T) -> bool {
+    let Ok(mut held) = slot.lock() else {
+        return false;
+    };
+    let waits = held.is_some();
+    if waits {
+        *held = Some(value);
+    }
+    waits
+}
+
 fn refill<T>(slot: &Mutex<Option<T>>, value: T) {
     if let Ok(mut held) = slot.lock() {
         *held = Some(value);
@@ -244,10 +292,10 @@ pub fn release_source(app: &AppHandle) -> Arc<dyn ReleaseSource> {
                 version,
             })
         }
-        Simulated::Ignored(value) => eprintln!(
-            "[nessa] ignoring {SIMULATED_UPDATE}={value}: not a version like 9.9.9. \
+        Simulated::Ignored(value) => crate::host_log::warn(format!(
+            "ignoring {SIMULATED_UPDATE}={value}: not a version like 9.9.9. \
              Checking the real release endpoint instead."
-        ),
+        )),
         Simulated::Off => {}
     }
 
@@ -257,21 +305,47 @@ pub fn release_source(app: &AppHandle) -> Arc<dyn ReleaseSource> {
 pub fn check_in_background(app: &AppHandle, source: Arc<dyn ReleaseSource>) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        run_check(&*source, &PanelOutcome(app)).await;
+        keep_checking(&*source, &PanelOutcome(app)).await;
     });
 }
 
-async fn run_check(source: &dyn ReleaseSource, outcome: &impl CheckOutcome) {
-    let offering = outcome.offering();
+async fn keep_checking(source: &dyn ReleaseSource, outcome: &impl CheckOutcome) {
+    let mut failures = 0;
+    loop {
+        failures = match run_check(source, outcome).await {
+            Checked::Failed(_) => failures + 1,
+            Checked::Newer(_) | Checked::Current | Checked::Installing => 0,
+        };
+        rest(next_check(failures)).await;
+    }
+}
+
+async fn rest(period: Duration) {
+    let (awake, real) = (nessa_timer::clock::now(), nessa_timer::clock::wall_now());
+    loop {
+        let slept_too = nessa_timer::clock::wall_now()
+            .duration_since(real)
+            .unwrap_or_default();
+        let passed = slept_too.max(nessa_timer::clock::now() - awake);
+        let left = period.saturating_sub(passed);
+        if left.is_zero() {
+            return;
+        }
+        nessa_timer::clock::sleep(left.min(LOOKS_AT_THE_TIME)).await;
+    }
+}
+
+async fn run_check(source: &dyn ReleaseSource, outcome: &impl CheckOutcome) -> Checked {
     let checked = source.check().await;
 
     if let Checked::Failed(reason) = &checked {
         outcome.report_failure(reason);
     }
 
-    if let Offer::Announce(release) = offer(&checked, offering) {
+    if let Offer::Announce(release) = offer(&checked, outcome.offered().as_ref()) {
         outcome.announce(&release);
     }
+    checked
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -606,11 +680,8 @@ mod tests {
     }
 
     impl CheckOutcome for RecordedOutcome {
-        fn offering(&self) -> Offering {
-            match self.announced.lock().expect("announcements").is_empty() {
-                true => Offering::Nothing,
-                false => Offering::AnUpdate,
-            }
+        fn offered(&self) -> Option<Release> {
+            self.announced().pop()
         }
 
         fn announce(&self, release: &Release) {
@@ -740,14 +811,14 @@ mod tests {
         };
 
         assert_eq!(
-            offer(&Checked::Newer(found.clone()), Offering::Nothing),
+            offer(&Checked::Newer(found.clone()), None),
             Offer::Announce(found)
         );
     }
 
     #[test]
     fn the_latest_build_says_nothing() {
-        assert_eq!(offer(&Checked::Current, Offering::Nothing), Offer::Nothing);
+        assert_eq!(offer(&Checked::Current, None), Offer::Nothing);
     }
 
     #[test]
@@ -757,14 +828,14 @@ mod tests {
                 &Checked::Failed(
                     "error sending request for url (https://github.com/...)".to_string()
                 ),
-                Offering::Nothing
+                None
             ),
             Offer::Nothing
         );
         assert_eq!(
             offer(
                 &Checked::Failed("Updater does not have any endpoints set.".to_string()),
-                Offering::Nothing
+                None
             ),
             Offer::Nothing
         );
@@ -967,6 +1038,101 @@ mod tests {
 
         assert!(outcome.announced().is_empty());
         assert_eq!(outcome.failures(), vec!["connection refused".to_string()]);
+    }
+
+    struct Answers {
+        answers: Mutex<Vec<Checked>>,
+        asked: Mutex<Vec<nessa_timer::clock::Instant>>,
+    }
+
+    impl ReleaseSource for Answers {
+        fn check(&self) -> Pin<Box<dyn Future<Output = Checked> + Send>> {
+            self.asked.lock().unwrap().push(nessa_timer::clock::now());
+            let mut answers = self.answers.lock().unwrap();
+            let answer = match answers.len() {
+                0 => Checked::Current,
+                _ => answers.remove(0),
+            };
+            Box::pin(async move { answer })
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn spec_updates_001_a_failed_check_is_tried_again_and_a_newer_release_follows() {
+        let failed = || Checked::Failed("offline".to_string());
+        let source = Answers {
+            answers: Mutex::new(vec![
+                failed(),
+                failed(),
+                Checked::Newer(release("0.3.1")),
+                Checked::Newer(release("0.3.1")),
+                Checked::Newer(release("0.3.2")),
+            ]),
+            asked: Mutex::default(),
+        };
+        let outcome = RecordedOutcome::default();
+        let whole = AFTER_FAILURES[0] + AFTER_FAILURES[1] + AFTER_A_CHECK * 2;
+
+        let stopped = nessa_timer::clock::timeout(
+            whole + Duration::from_secs(1),
+            keep_checking(&source, &outcome),
+        )
+        .await;
+
+        assert!(stopped.is_err(), "it goes on checking");
+        assert_eq!(source.asked.lock().unwrap().len(), 5);
+        assert_eq!(outcome.versions(), ["0.3.1", "0.3.2"]);
+        assert_eq!(outcome.failures().len(), 2);
+    }
+
+    #[test]
+    fn spec_updates_001_checks_wait_longer_after_each_failure() {
+        let waits: Vec<_> = (1..7).map(next_check).collect();
+        assert!(waits.is_sorted());
+        assert_eq!(waits[5], AFTER_FAILURES[3]);
+        assert_eq!(next_check(0), AFTER_A_CHECK);
+    }
+
+    #[test]
+    fn spec_updates_002_a_check_leaves_an_install_that_runs_alone() {
+        let offer = Mutex::new(None);
+        assert!(hold_offer(&offer, "1.3.0"));
+        assert!(hold_offer(&offer, "1.4.0"));
+        let slot = offer.lock().unwrap().clone().expect("an offer");
+        assert_eq!(claim(&slot), Some("1.4.0"));
+        assert!(!hold_offer(&offer, "1.5.0"));
+        assert_eq!(claim(&slot), None);
+    }
+
+    #[tokio::test]
+    async fn spec_updates_003_a_download_that_gets_no_more_data_is_given_up() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = server.local_addr().unwrap();
+        let serving = tokio::spawn(async move {
+            let (mut stream, _) = server.accept().await.unwrap();
+            let mut request = [0; 1024];
+            let _ = stream.read(&mut request).await;
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nhalf")
+                .await
+                .unwrap();
+            std::future::pending::<()>().await;
+        });
+
+        let client = reqwest::Client::builder().no_proxy();
+        let response = gives_up_when_stuck(client, Duration::from_millis(200))
+            .build()
+            .unwrap()
+            .get(format!("http://{address}/"))
+            .send()
+            .await
+            .unwrap();
+        let body = nessa_timer::clock::timeout(Duration::from_secs(10), response.bytes()).await;
+
+        serving.abort();
+        assert!(body.expect("it ends by itself").unwrap_err().is_timeout());
     }
 
     #[test]

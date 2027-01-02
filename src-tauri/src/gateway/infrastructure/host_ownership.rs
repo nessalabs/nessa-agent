@@ -7,10 +7,10 @@ struct NativeHostLease(File);
 impl Drop for NativeHostLease {
     fn drop(&mut self) {
         if unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) } != 0 {
-            eprintln!(
-                "[nessa] could not release desktop host ownership: {}",
+            crate::host_log::warn(format!(
+                "could not release desktop host ownership: {}",
                 io::Error::last_os_error()
-            );
+            ));
         }
     }
 }

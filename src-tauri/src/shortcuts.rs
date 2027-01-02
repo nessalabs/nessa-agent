@@ -69,16 +69,19 @@ fn load_from(storage: &dyn Storage, path: &Path) -> ShortcutsDocument {
         Ok(raw) => match serde_json::from_str::<ShortcutsDocument>(&raw) {
             Ok(doc) if doc.version == 1 => doc,
             Ok(doc) => {
-                eprintln!(
-                    "[nessa] {} is shortcuts version {}, which this build does not read; \
+                crate::host_log::warn(format!(
+                    "{} is shortcuts version {}, which this build does not read; \
                      using defaults and leaving the file alone",
                     path.display(),
                     doc.version
-                );
+                ));
                 defaults()
             }
             Err(error) => {
-                eprintln!("[nessa] {} is not valid shortcuts: {error}", path.display());
+                crate::host_log::warn(format!(
+                    "{} is not valid shortcuts: {error}",
+                    path.display()
+                ));
                 defaults()
             }
         },
@@ -88,7 +91,7 @@ fn load_from(storage: &dyn Storage, path: &Path) -> ShortcutsDocument {
             doc
         }
         Err(error) => {
-            eprintln!("[nessa] could not read {}: {error}", path.display());
+            crate::host_log::warn(format!("could not read {}: {error}", path.display()));
             defaults()
         }
     }
@@ -98,13 +101,13 @@ fn write(storage: &dyn Storage, path: &Path, doc: &ShortcutsDocument) {
     match serde_json::to_string_pretty(doc) {
         Ok(raw) => {
             if let Err(error) = storage.write(path, format!("{raw}\n").as_bytes()) {
-                eprintln!(
-                    "[nessa] could not cache shortcuts in {}: {error}",
+                crate::host_log::warn(format!(
+                    "could not cache shortcuts in {}: {error}",
                     path.display()
-                );
+                ));
             }
         }
-        Err(error) => eprintln!("[nessa] could not serialise the shortcuts: {error}"),
+        Err(error) => crate::host_log::warn(format!("could not serialise the shortcuts: {error}")),
     }
 }
 
@@ -118,7 +121,7 @@ pub fn summon_accelerator(doc: &ShortcutsDocument) -> Option<&str> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn load_shortcuts(deps: State<'_, ShellDeps>) -> ShortcutsDocument {
     deps.shortcuts.load()
 }

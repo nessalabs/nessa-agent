@@ -9,7 +9,7 @@ summary: The app holds a loopback listener per SSH gateway until the gateway is
   we or the gateway can bind, so the credential, sent before the ready reply,
   reaches only the gateway.
 parent: desktop-workspace
-sourceRevision: "f77badd841e430d3c09dbcd446e3c2f23ddbf0c2"
+sourceRevision: "8d5c482a3809644a51729d2e1d67fbd02d8590d2"
 sources:
   - crates/nessa-ssh-forward/src/domain/owner.rs
   - crates/nessa-ssh-forward/tests/domain/owner.rs
@@ -303,8 +303,8 @@ ready, and one that spawns without waiting for the exit) each break a rule.
   gateway never has two masters, and the hold answers at once with what is
   held. Quitting closes the set (a hold in flight puts what it made into
   stopping instead of holding it), sends Remove to every forward, waits for
-  the hold in flight and then for Removed, five seconds in all, and kills what
-  is left. The processes live in the adapter
+  the hold in flight and then for Removed, and kills what is left. All of it
+  fits the limit that quitting gives it (HOSTQUIT-001). The processes live in the adapter
   `ssh_hosts/infrastructure/process.rs`; the ssh program and home are read
   once at composition.
 - The window's `createSshHosts` reads `remoteGateways.list` (R41), holds the forwards,

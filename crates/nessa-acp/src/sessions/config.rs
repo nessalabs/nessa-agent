@@ -329,7 +329,8 @@ pub struct AcpConfig {
     /// Positive shared grace interval for cooperative cancellation delivery and process exit.
     /// Initial and fallback cancellation writes consume the same interval; forced cleanup
     /// uses `kill_timeout` afterward. Each mandatory audit call has its own interval, so this
-    /// is not a total close deadline. Must fit the runtime clock.
+    /// is not a total close deadline. It is also how long a stopped turn has to
+    /// end before its agent is closed. Must fit the runtime clock.
     pub shutdown_grace: Duration,
     /// Positive wait interval for forced process cleanup and child reaping. Cleanup may use this
     /// bound for multiple stages; it is not a total shutdown deadline. Must fit the runtime

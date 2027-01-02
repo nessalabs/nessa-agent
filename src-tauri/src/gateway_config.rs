@@ -5,7 +5,7 @@ use tauri::State;
 use crate::composition::GatewayDeps;
 use crate::platform::Host;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_gateway_config(deps: State<'_, GatewayDeps>) -> Result<(), String> {
     open_config(deps.gateway_config.as_deref(), crate::platform::current())
 }

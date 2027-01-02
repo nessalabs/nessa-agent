@@ -78,7 +78,7 @@ fn command(method: &str) -> Option<ChatCommand> {
         names::SESSIONS_RESET_SANDBOX => ChatCommand::ResetSandbox,
         names::SESSIONS_CLOSE => ChatCommand::Close,
         names::REVIEWS_ANSWER => ChatCommand::Answer,
-        names::SESSIONS_SEND | names::SESSIONS_STEER => ChatCommand::Submit,
+        names::SESSIONS_SEND | names::SESSIONS_STEER | names::REVIEWS_RETRY => ChatCommand::Submit,
         names::SESSIONS_SET_APPROVAL_MODE
         | names::SESSIONS_START_FRESH
         | names::SESSIONS_REORDER_TURNS
@@ -126,6 +126,7 @@ mod tests {
             names::SESSIONS_RESET_SANDBOX,
             names::SESSIONS_REORDER_TURNS,
             names::TURNS_REMOVE,
+            names::REVIEWS_RETRY,
             names::SESSIONS_CLOSE,
         ]
         .into_iter()
@@ -146,7 +147,7 @@ mod tests {
             [names::SESSIONS_RESET_SANDBOX]
         );
         let gone = certain(|| ConversationError::not_started(&AgentError::AgentUnavailable));
-        assert_eq!(gone.len(), 7);
+        assert_eq!(gone.len(), 8);
         assert!(!gone.contains(&names::SESSIONS_CLOSE));
     }
 

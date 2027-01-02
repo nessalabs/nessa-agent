@@ -17,5 +17,5 @@ impl SshHosts {
         Err(UNSUPPORTED.into())
     }
 
-    pub fn end(&self) {}
+    pub fn end(&self, _until: std::time::Instant) {}
 }

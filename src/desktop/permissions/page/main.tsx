@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from "react"
-import { createRoot } from "react-dom/client"
 import {
   closePermissionGrant,
   dragPermissionGuide,
   onPermissionGuideView,
+  recordWindowFailure,
   type GuideView,
 } from "../../../host"
+import { recordedWindow } from "../../../diagnostics/recorded-window"
 import { useMotionInEffect } from "../../adapters/motion-preference"
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "../../styles.css"
 import { pillPicture } from "../ui/drag-picture"
 import { DropTarget, GuideCard } from "../ui/grant-guide"
+
+const recorded = recordedWindow(recordWindowFailure)
 
 type Surface = "guide" | "target"
 
@@ -63,7 +66,7 @@ function GrantPage({ app, surface }: { app: string; surface: Surface }) {
 const container = document.getElementById("root")
 if (!container) throw new Error("missing #root")
 
-createRoot(container).render(
+recorded.rootIn(container).render(
   <React.StrictMode>
     <GrantPage
       app={appOf(window.location.search)}

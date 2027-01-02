@@ -316,6 +316,9 @@ while True:
             effort = requested
         result(msg["id"], configs())
     elif method == "session/set_config_option":
+        if mode == "stop-then-setting" and pending is not None:
+            record("setting-asked", "asked")
+            continue
         if mode.startswith("live-approval"):
             requested = msg["params"]["value"]
             assert requested in ("default", "auto", "bypassPermissions")
@@ -905,7 +908,8 @@ while True:
                 pending = None
             else:
                 text("running")
-        elif mode in ("stall", "image-stall", "complete-on-stop", "ignore-stop", "late-tool-close", "consumer-loss-during-close"):
+        elif mode in ("stall", "image-stall", "complete-on-stop", "ignore-stop", "late-tool-close", "consumer-loss-during-close",
+                      "stop-then-setting", "stop-answered-late"):
             if mode == "late-tool-close":
                 update({"sessionUpdate": "tool_call", **tool()})
             if mode == "ignore-stop":
@@ -1047,13 +1051,15 @@ while True:
             elif mode != "refusal-silent":
                 result(pending, {"stopReason": "cancelled"})
                 pending = None
-        elif pending is not None and mode not in ("ignore-stop", "consumer-loss-during-close", "steering-slow-stop"):
+        elif pending is not None and mode not in ("ignore-stop", "consumer-loss-during-close", "steering-slow-stop", "stop-then-setting"):
+            if mode == "stop-answered-late":
+                wait_for_release("release-answer")
             if mode == "late-tool-close":
                 update({"sessionUpdate": "tool_call_update", "toolCallId": "file-1", "status": "completed", "content": []})
                 update({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "late message"}})
                 update({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "late thought"}})
                 update({"sessionUpdate": "current_mode_update", "currentModeId": "bypassPermissions"})
-            result(pending, {"stopReason": "end_turn" if mode == "complete-on-stop" else "cancelled"})
+            result(pending, {"stopReason": "end_turn" if mode in ("complete-on-stop", "stop-answered-late") else "cancelled"})
             pending = None
             if mode == "steering-hold":
                 # Claude runs a queued steer once the cancelled turn has ended.

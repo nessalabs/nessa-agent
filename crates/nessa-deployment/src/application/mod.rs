@@ -25,7 +25,7 @@ pub use registry::{
     Applied, ChangeNotify, RegistryError, RegistryScope, RegistryStore, Revision, StoredDocument,
 };
 pub use route::{admit, relay_target, Admission, LeaderRoute, Published, RelayTarget, Route};
-pub use scheduler::{Job, Scheduler};
+pub use scheduler::{each_run, Job, MakeJob, Scheduler};
 pub use tenancy::{
     decide, OrgTenancy, TenancyApplied, TenancyError, TenancyRefusal, TenancyState, TenancyStore,
     MAX_COUNTER,
