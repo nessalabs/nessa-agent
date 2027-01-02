@@ -830,16 +830,11 @@ async fn spec_dhlp_003_a_passed_deadline_or_a_helper_turned_off_shows_the_ask() 
 
 #[tokio::test]
 async fn spec_dhlp_003_a_helper_that_fails_or_says_nothing_shows_the_ask_at_once() {
-    for (failure, cause) in [
-        (None, "turn_ended"),
-        (Some(ConversationError::Unavailable), "dispatch_failed"),
-    ] {
+    for (notes_readable, cause) in [(true, "turn_ended"), (false, "dispatch_failed")] {
         let h = harness(None);
         let asking = chat(&h, 1, "owner").await;
-        if let Some(error) = failure {
-            *h.provider.target_error.lock().unwrap() = Some(error);
-            *h.provider.open_failure.lock().unwrap() =
-                Some(AgentError::Unsupported("no agent".into()));
+        if !notes_readable {
+            write(&h, "ALTER TABLE helper_notes RENAME TO lost_notes");
         }
         h.service
             .ask_owner(
