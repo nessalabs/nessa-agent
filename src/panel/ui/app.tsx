@@ -649,7 +649,7 @@ export function App({
             ref={transcriptRegion}
             className="nessa-transcript-region relative flex min-h-0 flex-1 flex-col"
           >
-            <ShownBoundary of={chat.active} what="chat">
+            <ShownBoundary of={chat.active} what="chat" className="m-auto p-4">
               {update.viewing && update.tab ? (
                 <UpdateTab tab={update.tab} onRetry={update.install} />
               ) : messages === "viewing" ? (
@@ -858,7 +858,11 @@ export function App({
               onSubmit={submit}
               onKeyDownCapture={takeReturn}
             >
-              <ShownBoundary of={chat.active} what="question">
+              <ShownBoundary
+                of={chat.active}
+                what="question"
+                className="px-2.5 pt-2.5 pb-2"
+              >
                 <PermissionQuestion
                   asks={permissions}
                   agent={agent}
@@ -866,7 +870,11 @@ export function App({
                   onEnd={focusComposer}
                 />
               </ShownBoundary>
-              <ShownBoundary of={chat.active} what="question">
+              <ShownBoundary
+                of={chat.active}
+                what="question"
+                className="px-2.5 pt-2.5 pb-2"
+              >
                 <PanelAccessAsk
                   key={`access:${chat.active.id}`}
                   chat={chat.active.id}
@@ -887,12 +895,20 @@ export function App({
                 />
               </ShownBoundary>
               {questioned && questions === decision ? (
-                <ShownBoundary of={chat.active} what="question">
+                <ShownBoundary
+                  of={chat.active}
+                  what="question"
+                  className="px-2.5 pt-2.5 pb-2"
+                >
                   <PanelOwnerScreening ask={ownerAsk} />
                 </ShownBoundary>
               ) : null}
               {questioned ? (
-                <ShownBoundary of={chat.active} what="question">
+                <ShownBoundary
+                  of={chat.active}
+                  what="question"
+                  className="px-2.5 pt-2.5 pb-2"
+                >
                   <AskCard
                     asks={questions}
                     named={named}

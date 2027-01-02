@@ -123,7 +123,7 @@ type OpenCardsProps = {
 
 export function OpenCards(props: OpenCardsProps) {
   return (
-    <ShownBoundary of={props.conversation} what="card">
+    <ShownBoundary of={props.conversation} what="card" className="pt-1.5 pb-2.5">
       <Cards {...props} />
     </ShownBoundary>
   )

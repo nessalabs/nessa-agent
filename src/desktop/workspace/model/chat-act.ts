@@ -28,15 +28,15 @@ const words: Record<ChatAct, { readonly refused: string; readonly unknown: strin
   },
   archive: {
     refused: "Couldn’t archive the chat",
-    unknown: "The chat may not be archived",
+    unknown: "The chat may not have been archived",
   },
   rename: {
     refused: "Couldn’t rename the chat",
-    unknown: "The chat may not be renamed",
+    unknown: "The chat may not have been renamed",
   },
   fork: {
     refused: "Couldn’t fork the chat",
-    unknown: "The chat may not be forked",
+    unknown: "The chat may not have been forked",
   },
   "side-chat": {
     refused: "Couldn’t start a side chat",
@@ -44,7 +44,7 @@ const words: Record<ChatAct, { readonly refused: string; readonly unknown: strin
   },
   delete: {
     refused: "Couldn’t delete the chat",
-    unknown: "The chat may not be deleted",
+    unknown: "The chat may not have been deleted",
   },
 }
 

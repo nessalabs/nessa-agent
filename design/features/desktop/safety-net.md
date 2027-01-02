@@ -21,7 +21,7 @@ caught the failure. This feature is the nets inside it.
 
 | Fact | Owner |
 | --- | --- |
-| That one message or card could not be drawn, and trying it again | `ShownBoundary` in `src/conversation/ui/shown-boundary.tsx` |
+| That one message, card or part that loads late could not be drawn, and trying it again | `ShownBoundary` in `src/conversation/ui/shown-boundary.tsx` |
 | That one chat or one layout could not be drawn | `SurfaceBoundary` in `src/desktop/lazy/lazy-surface.tsx` |
 | That the window could not be drawn | `RootBoundary` in `src/startup/ui/root-boundary.tsx` |
 

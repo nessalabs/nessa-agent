@@ -1,9 +1,12 @@
-import { Component, type ReactNode } from "react"
+import { Component, type ErrorInfo, type ReactNode } from "react"
+import { Button } from "@nessa-ui/react/button"
 
 interface Props {
   of: unknown
   failed?: (retry: () => void) => ReactNode
-  what?: "message" | "chat" | "question" | "card"
+  what?: string
+  className?: string
+  onAgain?: () => void
   children: ReactNode
 }
 
@@ -24,33 +27,36 @@ export class ShownBoundary extends Component<Props, State> {
     return of === state.of ? null : { of, failed: false }
   }
 
-  override componentDidCatch(error: unknown) {
+  override componentDidCatch(error: unknown, info: ErrorInfo) {
     const said = String(error)
     if (said === this.said) return
     this.said = said
-    console.error(`[nessa] a ${this.what} could not be shown`, error)
+    console.error(`[nessa] a ${this.what} in the chat is not shown`, error, info)
   }
 
   private get what() {
     return this.props.what ?? "message"
   }
 
-  private readonly retry = () => this.setState({ failed: false })
+  private readonly retry = () => {
+    this.props.onAgain?.()
+    this.setState({ failed: false })
+  }
 
   override render() {
     if (!this.state.failed) return this.props.children
     if (this.props.failed) return this.props.failed(this.retry)
     return (
-      <p
-        role="status"
+      <div
+        role="alert"
         data-not-shown={this.what}
-        className="m-0 min-w-0 font-sans nessa-text-1 text-muted-foreground"
+        className={`nessa-text-2 flex items-center gap-2 text-muted-foreground ${this.props.className ?? ""}`}
       >
-        Couldn’t show this {this.what}.{" "}
-        <button type="button" className="underline" onClick={this.retry}>
-          Try again
-        </button>
-      </p>
+        Couldn’t show this {this.what}
+        <Button variant="tinted" size="24" onClick={this.retry}>
+          <span className="nessa-text-2">Try again</span>
+        </Button>
+      </div>
     )
   }
 }
