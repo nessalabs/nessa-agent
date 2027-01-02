@@ -5,28 +5,30 @@ kind: statechart
 status: implemented
 parent: desktop-workspace
 summary: A person chooses the project's folder or a worktree before the first
-  message, starting from their usual place. The choice can't change once a message may have reached the gateway.
+  message, starting from their usual place. The choice can't change once a
+  message may have reached the gateway.
 sources:
   - src/desktop/workspace/model/chat-base.ts
   - src/desktop/workspace/application/usecases/chat-base.ts
   - src/desktop/workspace/adapters/store/session-commands.ts
   - design/features/desktop/chat-base-choice.md
-sourceRevision: "c9c580832d8b6d8d75f379e455b4c48c2815f9a8"
+sourceRevision: "97e09f6e8f8ea73213069b93a9caa8a560f1527a"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ChatBaseChoice.tla
   config: tla/services/desktop/workspace/ChatBaseChoice.cfg
 modelCheck:
-  sourceRevision: "c9c580832d8b6d8d75f379e455b4c48c2815f9a8"
+  sourceRevision: "97e09f6e8f8ea73213069b93a9caa8a560f1527a"
   checker: tlc-1.7.4
-  date: 2026-12-30T15:18:52.312Z
+  date: 2027-01-02T04:33:04.704Z
   config: tla/services/desktop/workspace/ChatBaseChoice.cfg
-  modelDigest: 74dce94f88a60a0eca0d714f540b78c7ddc4f5fd0671520ce832e5f25c375f5a
-  states: 578
+  modelDigest: c4aef7f21992abc7bc8dae385a8d82820c3747412a999ca14f657e616ddeff0d
+  states: 584
   held:
     - TypeOK
     - ChatIsWhereShown
     - OnePlaceAsked
+    - StartsInUsualPlace
     - LockHasReason
   broke: []
   unchecked: []
