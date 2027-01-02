@@ -6582,6 +6582,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-guard-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-handover-core"
 version = "0.1.0"
 

@@ -1,0 +1,10 @@
+[package]
+name = "nessa-guard-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure decision cores for permission-rule evolution proposals and cross-provider agent spin detection"
+
+[lints]
+workspace = true
