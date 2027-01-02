@@ -494,3 +494,74 @@ it("[UIPERF-004|unit|streaming-reuses-historical-tool-parse] reuses parsed histo
     parseSpy.mockRestore()
   }
 })
+
+it("populates usage, durationMs, numTurns, and permissionDenials on turn_completed", () => {
+  const deniedTool: ConversationView["tools"][number] = {
+    turnId: "run-usage",
+    toolId: "call-rm",
+    title: "bash",
+    kind: "execute",
+    status: "failed",
+    input: JSON.stringify({ command: "rm -rf /tmp/x" }),
+    details: "Denied by person",
+  }
+  const turns: Turn[] = [
+    {
+      id: "u-usage",
+      from: "user",
+      turnId: "run-usage",
+      content: textContent("Clean up"),
+      receipt: "delivered",
+    },
+    {
+      id: "a-usage",
+      from: "assistant",
+      turnId: "run-usage",
+      text: "Stopped after refusal.",
+      parts: [
+        { offset: 0, kind: "tool", text: "", toolId: "call-rm", noticeId: "" },
+        {
+          offset: 1,
+          kind: "text",
+          text: "Stopped after refusal.",
+          toolId: "",
+          noticeId: "",
+        },
+      ],
+      submittedAtMs: 1_000,
+      startedAtMs: 1_200,
+      endedAtMs: 4_700,
+      permissionDenials: 1,
+      usage: {
+        inputTokens: 12_000,
+        outputTokens: 800,
+        reasoningTokens: 200,
+        cacheReadTokens: 30_000,
+        costAmount: "0.0425",
+        costCurrency: "USD",
+      },
+      status: "completed",
+    },
+  ]
+  const completed = agentTranscript("usage-chat", turns, [deniedTool]).events.find(
+    (event) => event.payload.type === "turn_completed",
+  )
+  expect(completed?.payload).toMatchObject({
+    type: "turn_completed",
+    status: "completed",
+    usage: {
+      totalTokens: 43_000,
+      inputTokens: 12_000,
+      outputTokens: 800,
+      cacheReadTokens: 30_000,
+      cacheCreationTokens: null,
+      reasoningTokens: 200,
+      totalCostUsd: 0.0425,
+    },
+    durationMs: 3_500,
+    numTurns: 1,
+    permissionDenials: [
+      { toolName: "bash", callId: "call-rm", input: { command: "rm -rf /tmp/x" } },
+    ],
+  })
+})

@@ -6,6 +6,7 @@ pub mod projection;
 mod questions;
 pub mod records;
 pub mod tool_uis;
+mod traceability;
 pub mod transcript;
 mod usage_limits;
 mod view_of;

@@ -2230,6 +2230,34 @@
           "minItems": 1,
           "maxItems": 4,
           "description": "The views this turn's agent showed, in the order it showed them, each as it is now whatever turn changed it since. Listed with the turn's end, as plan is."
+        },
+        "submittedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix milliseconds when the turn was submitted."
+        },
+        "startedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix milliseconds when the turn entered active execution."
+        },
+        "endedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Unix milliseconds when the turn settled."
+        },
+        "permissionDenials": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Count of distinct tool calls denied by a person during this turn."
+        },
+        "usage": {
+          "$ref": "#/$defs/SessionPromptUsage",
+          "description": "Token counts, context window occupancy, and reported cost for this turn."
         }
       },
       "required": [
@@ -3406,6 +3434,10 @@
         "sandbox": {
           "$ref": "#/$defs/SessionSandbox",
           "description": "The org sandbox this session runs in, carried by its view. Absent for a session that does not run in an org sandbox."
+        },
+        "usage": {
+          "$ref": "#/$defs/SessionPromptUsage",
+          "description": "Session-wide folded token totals, latest context window occupancy, and reported cost."
         }
       },
       "required": [
@@ -12498,6 +12530,64 @@
           "required": ["approvalMode"]
         }
       }
+    },
+    "SessionPromptUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Token counts, context occupancy, and reported cost for a turn or session.",
+      "properties": {
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Input tokens reported for this turn or session."
+        },
+        "outputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Output tokens reported for this turn or session."
+        },
+        "reasoningTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Reasoning tokens reported separately by the provider."
+        },
+        "cacheReadTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Cached input tokens read during this turn or session."
+        },
+        "contextUsedTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Live context window tokens occupied after the turn."
+        },
+        "contextSizeTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Context window limit in tokens reported by the provider."
+        },
+        "costAmount": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "Provider-reported cost amount string."
+        },
+        "costCurrency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "x-utf8MaxBytes": 16,
+          "description": "ISO or provider currency code for costAmount."
+        }
+      },
+      "required": []
     }
   }
 }

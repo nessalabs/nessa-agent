@@ -3,11 +3,14 @@ use nessa_types::agents::AgentId;
 use serde::Serialize;
 
 mod artifacts;
+mod usage;
 
 pub use artifacts::{
     ConversationArtifact, ConversationArtifactActor, ConversationArtifactActorKind,
-    ConversationArtifactSource, ConversationArtifactSourceKind,
+    ConversationArtifactSource, ConversationArtifactSourceKind, ConversationSkippedAsk,
+    ConversationUploadedFile,
 };
+pub use usage::ConversationPromptUsage;
 
 pub const MAX_VIEW_BYTES: usize = 60_000;
 
@@ -79,6 +82,8 @@ pub struct ConversationView {
     #[serde(default)]
     pub unreadable: Vec<ConversationUnreadable>,
     pub unreadable_truncated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<ConversationPromptUsage>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -262,6 +267,16 @@ pub struct ConversationMessage {
     pub plan: Option<super::plan::ConversationAgentPlan>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub views: Vec<super::agent_view::ConversationAgentView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub submitted_at_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub started_at_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ended_at_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub permission_denials: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<ConversationPromptUsage>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -2013,21 +2028,4 @@ pub struct ConversationAnswerChoice {
     pub values: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub own_words: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConversationSkippedAsk {
-    pub tool_id: String,
-    pub tool_name: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConversationUploadedFile {
-    pub digest: String,
-    #[serde(rename = "mediaType")]
-    pub mime_type: String,
-    pub size: u64,
-    pub name: String,
 }

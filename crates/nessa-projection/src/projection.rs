@@ -5,6 +5,10 @@ use crate::posts::PostedTurns;
 use crate::questions::{answered_ask, answered_part};
 use crate::records;
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
+use crate::traceability::{
+    apply_invocation_metadata, session_usage_view, tool_kind_name, tool_status_name,
+    ProjectionUsage,
+};
 use crate::usage_limits::{
     published_usage_limit, usage_limit_independent_failure, usage_limit_refusal,
 };
@@ -26,7 +30,7 @@ use nessa_agent_domain::agent_execution::{
         ReviewDecline, ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage,
     },
     questions::{AgentQuestion, MAX_OPEN_QUESTIONS},
-    tools::{ToolContentView, ToolKind, ToolStatus},
+    tools::{ToolContentView, ToolStatus},
 };
 use nessa_agent_launch::protocol::{
     BudgetPeriodKind, BudgetScopeKind, PayerKind, TurnFactsRecord, TurnOutcomeRecord,
@@ -252,6 +256,7 @@ pub struct Projection {
     budget_refusals: HashMap<String, ConversationBudgetExhausted>,
     person_turns: HashSet<String>,
     posted: Option<Arc<PostedTurns>>,
+    usage_trace: ProjectionUsage,
 }
 
 #[derive(Clone, Debug)]
@@ -816,6 +821,7 @@ impl Projection {
             budget_refusals: snapshot.map_or_else(HashMap::new, budget_refusals),
             person_turns: HashSet::new(),
             posted: snapshot.and_then(PostedTurns::of).map(Arc::new),
+            usage_trace: ProjectionUsage::default(),
             view: ConversationView {
                 selection: None,
                 approval_mode_change: None,
@@ -883,6 +889,7 @@ impl Projection {
                 }),
                 unreadable: Vec::new(),
                 unreadable_truncated: false,
+                usage: snapshot.and_then(session_usage_view),
             },
         };
         if let Some(snapshot) = snapshot {
@@ -1294,6 +1301,11 @@ impl Projection {
             error: None,
             plan: self.turn_plans.get(id).map(|plan| turn_plan(id, plan)),
             views: self.turn_views.get(id).cloned().unwrap_or_default(),
+            submitted_at_ms: None,
+            started_at_ms: None,
+            ended_at_ms: None,
+            permission_denials: None,
+            usage: None,
         });
         self.view.messages.len() - 1
     }
@@ -1893,6 +1905,12 @@ impl Projection {
                 }
             }
         }
+        self.usage_trace.observe_event(
+            event,
+            &mut self.view.messages[index],
+            &mut self.view.tools,
+            &self.tool_rows,
+        );
         self.bump();
     }
     fn leave(&mut self, rows: &[usize]) {
@@ -1908,6 +1926,7 @@ impl Projection {
         for id in gone {
             self.tool_parts.remove(&id);
             self.execution_hooks.remove(&id);
+            self.usage_trace.remove(&id);
         }
         self.tool_rows = self
             .view
@@ -2063,10 +2082,13 @@ impl Projection {
         self.view.messages[index].steering_offset = None;
         self.view.messages[index].status = ConversationMessageStatus::Running;
         self.view.messages[index].error = None;
+        self.usage_trace
+            .begin_record(&mut self.view.messages[index], id);
         for event in &record.events {
             self.observe(event);
         }
         let index = self.ensure_message(id);
+        apply_invocation_metadata(&mut self.view.messages[index], record);
         match injected_place(record, restarted) {
             Some((target, offset)) => {
                 self.injected(id, target);
@@ -2782,30 +2804,6 @@ mod earlier_turn_tests;
 #[path = "../tests/plan.rs"]
 mod plan_tests;
 
-fn tool_kind_name(kind: ToolKind) -> &'static str {
-    match kind {
-        ToolKind::Read => "read",
-        ToolKind::Edit => "edit",
-        ToolKind::Search => "search",
-        ToolKind::Fetch => "fetch",
-        ToolKind::Execute => "execute",
-        ToolKind::Think => "think",
-        ToolKind::Delete => "delete",
-        ToolKind::Move => "move",
-        ToolKind::SwitchMode => "switch_mode",
-        ToolKind::Other => "other",
-    }
-}
-
-fn tool_status_name(status: ToolStatus) -> &'static str {
-    match status {
-        ToolStatus::Pending => "pending",
-        ToolStatus::Running => "running",
-        ToolStatus::Completed => "completed",
-        ToolStatus::Failed => "failed",
-    }
-}
-
 pub(crate) fn hidden_input(record: &InvocationRecord) -> bool {
     matches!(
         record.request.user_message.sender(),
@@ -2823,3 +2821,6 @@ mod agent_view_tests;
 #[cfg(test)]
 #[path = "../tests/posts.rs"]
 mod post_tests;
+#[cfg(test)]
+#[path = "../tests/traceability.rs"]
+mod traceability_tests;

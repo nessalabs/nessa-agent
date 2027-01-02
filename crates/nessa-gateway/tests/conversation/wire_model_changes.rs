@@ -255,6 +255,11 @@ async fn wire_control_budget(
             views: Vec::new(),
             press: None,
             answered: None,
+            submitted_at_ms: None,
+            started_at_ms: None,
+            ended_at_ms: None,
+            permission_denials: None,
+            usage: None,
         })
         .collect();
     view.permissions = (0..MAX_LISTED_REVIEWS)
@@ -547,6 +552,11 @@ fn limit_message(execution_id: &str) -> ConversationMessage {
         answered: None,
         status: ConversationMessageStatus::Failed,
         error: None,
+        submitted_at_ms: None,
+        started_at_ms: None,
+        ended_at_ms: None,
+        permission_denials: None,
+        usage: None,
     }
 }
 
