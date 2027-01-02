@@ -15,7 +15,6 @@ pub const END_WAIT: Duration = Duration::from_secs(5);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Look {
     pub tree: ObjectId,
-    pub is_whole: bool,
     pub skipped: ObjectId,
     pub left_out: BTreeSet<RepoPath>,
 }
@@ -40,7 +39,7 @@ pub struct TurnEnd {
 }
 
 pub trait TurnKeeper: Send + Sync {
-    fn look<'a>(&'a self, repository: &'a RepositoryRoot) -> ChangesFuture<'a, Look>;
+    fn look<'a>(&'a self, repository: &'a RepositoryRoot, at: u64) -> ChangesFuture<'a, Look>;
     fn keep_start<'a>(
         &'a self,
         repository: &'a RepositoryRoot,
@@ -252,7 +251,7 @@ impl TurnChanges {
             execution,
             started: now(),
         };
-        match self.keeper.look(&repository).await {
+        match self.keeper.look(&repository, now()).await {
             Ok(look) if !*too_late.borrow() => {
                 self.keeper
                     .keep_start(&repository, turn, start, &look)
@@ -341,7 +340,7 @@ impl TurnChanges {
             return Ok(());
         };
         let _one = self.one_look(&repository.root).await;
-        let look = self.keeper.look(&repository).await?;
+        let look = self.keeper.look(&repository, now()).await?;
         let all_placed = self.all_placed(turn.chat()).await;
         let Some(running) = self.find(id).filter(|found| found.stage == Stage::Ends) else {
             tracing::warn!(

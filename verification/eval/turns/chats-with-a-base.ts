@@ -12,10 +12,10 @@ export type Base = { readonly branch: string; readonly ownCopy: boolean }
 export function repository(owner: string) {
   const processes = systemProcesses()
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "nessa-eval-base-")))
-  const git = (...args: readonly string[]) => {
+  const gitIn = (at: string, ...args: readonly string[]) => {
     const ran = processes.run(
       "git",
-      ["-C", folder, "-c", "init.defaultBranch=main", ...args],
+      ["-C", at, "-c", "init.defaultBranch=main", ...args],
       {
         PATH: process.env.PATH ?? "",
         HOME: folder,
@@ -27,7 +27,9 @@ export function repository(owner: string) {
       `eval-git-${owner}`,
     )
     assert.equal(ran.status, 0, `git ${args.join(" ")}: ${ran.stderr}`)
+    return ran.stdout
   }
+  const git = (...args: readonly string[]) => gitIn(folder, ...args)
   git("init", "-q")
   writeFileSync(join(folder, "a.txt"), "first\n")
   git("add", ".")
@@ -37,6 +39,7 @@ export function repository(owner: string) {
   git("commit", "-qam", "second")
   return {
     folder,
+    gitIn,
     commit: (files: Readonly<Record<string, string>>) => {
       for (const [name, text] of Object.entries(files))
         writeFileSync(join(folder, name), text)

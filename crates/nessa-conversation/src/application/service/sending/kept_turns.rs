@@ -149,7 +149,3 @@ fn written_by(call: &Call) -> Vec<String> {
     });
     diffs.collect()
 }
-
-#[cfg(test)]
-#[path = "../../../../tests/conversation/kept_turns.rs"]
-mod tests;

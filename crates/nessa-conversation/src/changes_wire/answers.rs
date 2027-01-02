@@ -98,7 +98,7 @@ fn others(turn: &TurnFacts) -> Option<ChangesOthers> {
         }
         items.push(row);
     }
-    (!turn.others.is_empty()).then(|| ChangesOthers {
+    (!turn.others.is_empty()).then_some(ChangesOthers {
         files: turn.others.len() as u64,
         items,
     })

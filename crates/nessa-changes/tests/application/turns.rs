@@ -82,7 +82,7 @@ impl RepositoryReader for Folder {
 }
 
 impl TurnKeeper for Folder {
-    fn look<'a>(&'a self, _: &'a RepositoryRoot) -> ChangesFuture<'a, Look> {
+    fn look<'a>(&'a self, _: &'a RepositoryRoot, _: u64) -> ChangesFuture<'a, Look> {
         let slow = *self.slow.lock().unwrap();
         Box::pin(async move {
             self.looks.lock().unwrap().push("looks");
@@ -90,7 +90,6 @@ impl TurnKeeper for Folder {
             self.looks.lock().unwrap().push("saw");
             Ok(Look {
                 tree: id('a'),
-                is_whole: true,
                 skipped: id('0'),
                 left_out: BTreeSet::new(),
             })

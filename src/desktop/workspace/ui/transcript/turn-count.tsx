@@ -9,18 +9,13 @@ import { useChangedTurns, useStandingTurn } from "../chrome/changed-turns-source
 import { filesWords } from "./work-words"
 import "./turn-count.css"
 
-export function useEarlierTurn(
+export function useTurnOf(
   sessionId: string,
   message: TurnMessage | null,
 ): ChangedTurn | null {
   const turns = useChangedTurns(sessionId)
-  const standing = useStandingTurn(sessionId)
-  const isWorking = useWorkspaceSelector((state) => selectAtWork(state, sessionId))
-  if (!message) return null
-  const turn = turnWith(turns, turnIdsOf(message))
-  if (!turn?.changed || turn.changed.files === 0) return null
-  const onCard = !isWorking && standing?.turn.turnId === turn.turnId
-  return onCard ? null : turn
+  const turn = message ? turnWith(turns, turnIdsOf(message)) : undefined
+  return turn?.changed && turn.changed.files > 0 ? turn : null
 }
 
 export function TurnCount({
@@ -32,9 +27,12 @@ export function TurnCount({
   turn: ChangedTurn
   under?: boolean
 }) {
+  const standing = useStandingTurn(sessionId)
+  const isWorking = useWorkspaceSelector((state) => selectAtWork(state, sessionId))
   const dispatch = useWorkspaceDispatch()
   const { turnId, changed } = turn
-  if (!changed) return null
+  const isOnCard = !isWorking && standing?.turn.turnId === turnId
+  if (!changed || isOnCard) return null
   return (
     <button
       type="button"

@@ -68,6 +68,7 @@ function Card({
   source: WorkSource
 }) {
   const [store, setStore] = useState<ReturnType<typeof testStore>>()
+  const latest = turns.at(-1)?.turnId ?? "none"
   useEffect(() => {
     let gone = false
     void (async () => {
@@ -80,7 +81,7 @@ function Card({
           transcript: {
             ...emptyTranscript(sessionId),
             revision: 2,
-            messages: [replyOf(turns.at(-1)?.turnId ?? "none")],
+            messages: [replyOf(latest)],
           },
         }),
       )
@@ -89,7 +90,7 @@ function Card({
     return () => {
       gone = true
     }
-  }, [])
+  }, [latest])
   const [changes] = useState(() => changesOf(files, turns))
   if (!store) return null
   return (

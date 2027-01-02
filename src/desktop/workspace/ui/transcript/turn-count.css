@@ -1,4 +1,9 @@
-.workspace-turn-head[data-counted] {
+.workspace-turn-head:has(> .workspace-turn-count) {
+  --turn-tools-width: auto;
+  --turn-tools-body: 0;
+  --turn-tools-body-least: 100%;
+  --turn-tools-line: calc(100% + var(--spacing) * 2);
+
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
@@ -6,29 +11,30 @@
   column-gap: 4px;
 }
 
-.workspace-turn-head[data-counted] > :first-child {
+.workspace-turn-head:has(> .workspace-turn-count):has(
+    > :first-child [aria-expanded="true"]
+  ) {
+  --turn-tools-basis: 100%;
+  --turn-tools-width: 100%;
+  --turn-tools-body: auto;
+}
+
+.workspace-turn-head > :first-child {
   min-width: 0;
+  flex-basis: var(--turn-tools-basis, auto);
 }
 
-.workspace-turn-head[data-counted] > :first-child:has([aria-expanded="true"]) {
-  flex-basis: 100%;
+.workspace-turn-head [data-slot="tool-trace"] {
+  width: var(--turn-tools-width, 100%);
 }
 
-.workspace-turn-head[data-counted]
-  > :first-child:not(:has([aria-expanded="true"]))
-  [data-slot="tool-trace"] {
-  width: auto;
+.workspace-turn-head [data-slot="tool-trace-body"] {
+  width: var(--turn-tools-body, auto);
+  min-width: var(--turn-tools-body-least, 0);
 }
 
-.workspace-turn-head[data-counted]
-  > :first-child:not(:has([aria-expanded="true"]))
-  [data-slot="tool-trace-body"] {
-  width: 0;
-  min-width: 100%;
-}
-
-.workspace-turn-head[data-counted] [data-slot="tool-trace-line"] {
-  max-width: calc(100% + var(--spacing) * 2);
+.workspace-turn-head [data-slot="tool-trace-line"] {
+  max-width: var(--turn-tools-line, 100%);
 }
 
 .workspace-turn-count {

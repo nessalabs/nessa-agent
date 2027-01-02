@@ -68,7 +68,7 @@ import { AgentProse, RichText } from "./rich-text"
 import { SetupTrace } from "./setup-trace"
 import { ThreadAskRow } from "./thread-ask-row"
 import { ToolSteps } from "./tool-steps"
-import { TurnCount, useEarlierTurn } from "./turn-count"
+import { TurnCount, useTurnOf } from "./turn-count"
 import { BrowserFoldedLines } from "./browser-approval"
 import { UnsentRow } from "./unsent-row"
 import type { DraftImage } from "../../model/draft-images"
@@ -155,7 +155,7 @@ function MessageRow({
   refusalCard?: boolean
   linkable?: boolean
 }) {
-  const earlier = useEarlierTurn(
+  const changed = useTurnOf(
     sessionId,
     linkable && message.role === "agent" && !message.working ? message : null,
   )
@@ -288,7 +288,7 @@ function MessageRow({
   }
   const groups = visibleGroups(message.parts, view)
   const firstTools =
-    earlier && view === "detailed"
+    changed && view === "detailed"
       ? groups.findIndex((group) => Array.isArray(group))
       : -1
   const widgetOccurrences = new Map<string, number>()
@@ -307,23 +307,15 @@ function MessageRow({
           <SetupTrace sessionId={sessionId} setup={message.setup} />
         ) : null}
         {groups.map((group, index) => {
-          if (Array.isArray(group))
+          if (Array.isArray(group)) {
+            const isLast = index === groups.length - 1
+            const settled = runSettled(group, isLast, message.working === true)
             return (
               <KeptState key={index} name={`tools-${index}`}>
-                <div
-                  className="workspace-turn-head"
-                  data-counted={(earlier && index === firstTools) || undefined}
-                >
-                  <ToolSteps
-                    steps={group}
-                    settled={runSettled(
-                      group,
-                      index === groups.length - 1,
-                      message.working === true,
-                    )}
-                  />
-                  {earlier && index === firstTools ? (
-                    <TurnCount sessionId={sessionId} turn={earlier} />
+                <div className="workspace-turn-head">
+                  <ToolSteps steps={group} settled={settled} />
+                  {changed && index === firstTools ? (
+                    <TurnCount sessionId={sessionId} turn={changed} />
                   ) : null}
                 </div>
                 {group.some((step) => step.browser) ? (
@@ -331,6 +323,7 @@ function MessageRow({
                 ) : null}
               </KeptState>
             )
+          }
           if (group.kind === "text")
             return group.text.trim() ? (
               <AgentProse
@@ -398,8 +391,8 @@ function MessageRow({
         <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
       ) : null}
       {message.working ? null : link}
-      {earlier && firstTools < 0 ? (
-        <TurnCount sessionId={sessionId} turn={earlier} under />
+      {changed && firstTools < 0 ? (
+        <TurnCount sessionId={sessionId} turn={changed} under />
       ) : null}
     </div>
   )

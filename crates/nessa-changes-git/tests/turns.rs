@@ -8,6 +8,9 @@ use std::process::Stdio;
 use std::sync::Arc;
 use tempfile::TempDir;
 
+#[path = "turns/storm.rs"]
+mod storm;
+
 fn git(dir: &Path, args: &[&str]) -> String {
     let ran = Command::new("git")
         .current_dir(dir)
@@ -422,7 +425,7 @@ async fn a_file_changed_twice_in_one_instant_is_seen() {
     let mut trees = BTreeSet::new();
     for round in 0..20 {
         write(chats.path(), "a.txt", format!("{round:02}\n").as_bytes());
-        let look = chats.reader.look(&repository).await.unwrap();
+        let look = chats.reader.look(&repository, 0).await.unwrap();
         trees.insert(look.tree.to_string());
     }
     assert_eq!(trees.len(), 20);

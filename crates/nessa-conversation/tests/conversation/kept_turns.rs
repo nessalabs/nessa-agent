@@ -1,15 +1,9 @@
 use super::*;
-use crate::application::{
-    ChangesAudit, ChangesAuditRecord, ChangesFailure, ChatPartsWiring, ConversationChanges,
-    ConversationFuture, ConversationLimits, ConversationWiring, RequestedConversation,
-    SubmissionMode, SubmittedMessage,
-};
-use crate::conversation_test_support::{fixture_with_wiring, ProviderFactory};
+use crate::application::{ChatPartsWiring, SubmissionMode, SubmittedMessage};
 use nessa_agent_domain::agent_execution::tools::{
-    FileLocation, FilePath, ToolCallId, ToolCallUpdate, ToolStatus,
+    FileLocation, FilePath, ToolCallId, ToolCallUpdate, ToolKind, ToolStatus,
 };
 use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
-use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_changes::application::{ChangesRead, ChangesService, ReadyChange, TurnChanges};
 use nessa_changes::domain::KeptTurn;
 use nessa_changes::plain_guides::{NoGuides, PlainGuides};
@@ -19,25 +13,6 @@ use std::process::Command;
 use std::time::Duration;
 use tempfile::TempDir;
 use tokio::sync::oneshot;
-use uuid::Uuid;
-
-struct Audit;
-
-impl ChangesAudit for Audit {
-    fn record(&self, _: ChangesAuditRecord) -> ConversationFuture<'_, ()> {
-        Box::pin(async { Ok(()) })
-    }
-}
-
-fn caller(principal: &str) -> ConversationCaller {
-    ConversationCaller {
-        organization_id: OrganizationId::new("org").unwrap(),
-        principal_id: PrincipalId::new(principal).unwrap(),
-        surface_id: "desktop".into(),
-        action_id: Uuid::new_v4().to_string(),
-        person: None,
-    }
-}
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let ran = Command::new("git").current_dir(dir).args(args).output();
@@ -69,8 +44,8 @@ fn shared_folder() -> Shared {
     let wiring = ConversationWiring {
         chat_parts: Some(ChatPartsWiring::disabled()),
         changes: Some(Arc::new(changes)),
-        changes_audit: Some(Arc::new(Audit)),
-        turns: Some(TurnChanges::new(reader.clone(), reader)),
+        changes_audit: Some(Arc::new(Audit::default())),
+        turns: Some(TurnChanges::of(reader)),
         ..Default::default()
     };
     let (mut service, provider, _, _) = fixture_with_wiring(ConversationLimits::default(), wiring);
@@ -107,6 +82,9 @@ impl Shared {
         let begins = self.provider.execution_started.notified();
         let begins = tokio::time::timeout(Duration::from_secs(10), begins);
         begins.await.unwrap();
+        while self.provider.execution_gate.lock().unwrap().is_some() {
+            tokio::task::yield_now().await;
+        }
         Working {
             chat,
             turn,

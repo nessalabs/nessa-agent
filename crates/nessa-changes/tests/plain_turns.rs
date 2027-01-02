@@ -40,13 +40,12 @@ impl PlainTurns {
 }
 
 impl TurnKeeper for PlainTurns {
-    fn look<'a>(&'a self, repository: &'a RepositoryRoot) -> ChangesFuture<'a, Look> {
+    fn look<'a>(&'a self, repository: &'a RepositoryRoot, _: u64) -> ChangesFuture<'a, Look> {
         let files = (self.files)();
         let tree = blob_id(repository.format, format!("{files:?}").as_bytes());
         self.held().trees.insert(tree.clone(), files);
         done(Look {
             tree,
-            is_whole: true,
             skipped: blob_id(repository.format, b""),
             left_out: BTreeSet::new(),
         })
@@ -65,7 +64,7 @@ impl TurnKeeper for PlainTurns {
             everything: None,
             ended: start.started,
             counts: TurnCounts::default(),
-            is_whole: look.is_whole,
+            is_whole: true,
         };
         let noted = self.note_unkept(repository, turn, start);
         if let Some(turn) = self.held().turns.get_mut(turn) {

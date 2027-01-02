@@ -10,17 +10,20 @@ use nessa_changes::domain::{
     blob_id, KeptFiles, KeptTurn, ObjectId, OwnFiles, RepoPath, TurnCounts, TurnName,
     MAX_KEPT_FILE_BYTES,
 };
-use nessa_timer::clock;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use std::fs::File;
+#[cfg(unix)]
+use std::ffi::OsStr;
+use std::fs::{File, Metadata};
 use std::io::{ErrorKind, Seek, Write};
+#[cfg(unix)]
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const KEPT_UNDER: &str = "refs/nessa/turns";
 const KEPT_INDEX: &str = "nessa-turns-index";
-const INDEX_SECONDS: u64 = 7 * 24 * 60 * 60;
+const INDEX_AGE_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 const LEFT_OUT: &str = "left-out";
 const OWN_INDEX: [&str; 4] = [
     "-c",
@@ -89,10 +92,8 @@ fn is_under(paths: &BTreeSet<RepoPath>, path: &RepoPath) -> bool {
         .any(|each| paths.contains(&each))
 }
 
-fn index_name() -> String {
-    let since = clock::wall_now().duration_since(std::time::UNIX_EPOCH);
-    let age = since.map_or(0, |since| since.as_secs() / INDEX_SECONDS);
-    format!("{KEPT_INDEX}-{age}")
+fn index_name(at: u64) -> String {
+    format!("{KEPT_INDEX}-{}", at / INDEX_AGE_MS)
 }
 
 fn remove_other_indexes(folder: &Path, kept: &Path) {
@@ -115,11 +116,29 @@ fn listed(paths: &BTreeSet<RepoPath>) -> Result<File, SourceError> {
     Ok(list)
 }
 
-fn paths_of(output: &[u8]) -> impl Iterator<Item = Option<RepoPath>> + '_ {
+fn names_of(output: &[u8]) -> impl Iterator<Item = &[u8]> {
     output
         .split(|byte| *byte == 0)
         .filter(|name| !name.is_empty() && !name.ends_with(b"/"))
-        .map(named)
+}
+
+fn stamp(metadata: &Metadata) -> String {
+    let changed = metadata.modified().ok();
+    let changed = changed.and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok());
+    format!(
+        "{} {changed:?} {:?}",
+        metadata.len(),
+        metadata.permissions()
+    )
+}
+
+fn unnamed(repository: &RepositoryRoot, name: &[u8]) -> String {
+    #[cfg(unix)]
+    let at = repository.root.join(OsStr::from_bytes(name));
+    #[cfg(not(unix))]
+    let at = repository.root.join(&*String::from_utf8_lossy(name));
+    let seen = std::fs::symlink_metadata(at).map(|found| stamp(&found));
+    format!("{name:?} {}\0", seen.unwrap_or_default())
 }
 
 enum Keeping {
@@ -135,13 +154,14 @@ fn keeping(repository: &RepositoryRoot, path: &RepoPath) -> Keeping {
     if metadata.file_type().is_symlink() {
         return Keeping::Take;
     }
+    if metadata.is_dir() {
+        return Keeping::Gone;
+    }
     if !metadata.is_file() {
         return Keeping::LeaveOut(String::new());
     }
     if metadata.len() > MAX_KEPT_FILE_BYTES || File::open(full).is_err() {
-        let changed = metadata.modified().ok();
-        let changed = changed.and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok());
-        return Keeping::LeaveOut(format!("{} {changed:?}", metadata.len()));
+        return Keeping::LeaveOut(stamp(&metadata));
     }
     Keeping::Take
 }
@@ -163,13 +183,13 @@ impl Git {
         }
     }
 
-    fn look_now(&self, repository: &RepositoryRoot) -> Result<Look, SourceError> {
+    fn look_now(&self, repository: &RepositoryRoot, at: u64) -> Result<Look, SourceError> {
         let own = self.says(
             self.command(&repository.root, Some(repository.format))
                 .args(["rev-parse", "--absolute-git-dir"]),
         )?;
         let own = PathBuf::from(trimmed(&own));
-        let kept = own.join(index_name());
+        let kept = own.join(index_name(at));
         let scratch = tempfile::Builder::new()
             .prefix(KEPT_INDEX)
             .suffix(".lock")
@@ -211,24 +231,34 @@ impl Git {
             self.command(&repository.root, Some(repository.format))
                 .args(["ls-files", "-i", "-c", "--exclude-standard", "-z"]),
         )?;
-        let mut is_whole = true;
         let mut takes = BTreeSet::new();
+        let mut gone = BTreeSet::new();
         let mut left_out = BTreeSet::new();
         let mut skipped = String::new();
-        for path in paths_of(&changed).chain(paths_of(&ignored_but_tracked)) {
-            let Some(path) = path else {
-                is_whole = false;
+        for name in names_of(&changed).chain(names_of(&ignored_but_tracked)) {
+            let Some(path) = named(name) else {
+                skipped.push_str(&unnamed(repository, name));
                 continue;
             };
             match keeping(repository, &path) {
-                Keeping::Take | Keeping::Gone => {
+                Keeping::Take => {
                     takes.insert(path);
+                }
+                Keeping::Gone => {
+                    gone.insert(path);
                 }
                 Keeping::LeaveOut(seen) => {
                     skipped.push_str(&format!("{} {seen}\0", path.as_str()));
                     left_out.insert(path);
                 }
             }
+        }
+        if !gone.is_empty() {
+            self.says(
+                self.indexed(repository, index)
+                    .args(["update-index", "-z", "--force-remove", "--stdin"])
+                    .stdin(listed(&gone)?),
+            )?;
         }
         if !takes.is_empty() {
             self.says(
@@ -260,7 +290,6 @@ impl Git {
         left_out.extend(ignored.filter_map(named));
         Ok(Look {
             tree: read_id(&tree)?,
-            is_whole,
             skipped: blob_id(repository.format, skipped.as_bytes()),
             left_out,
         })
@@ -362,7 +391,7 @@ impl Git {
             self.command(&repository.root, Some(repository.format))
                 .args(["cat-file", "blob", &format!("{kept}:{LEFT_OUT}")]),
         )?;
-        Ok(paths_of(&list).flatten().collect())
+        Ok(names_of(&list).filter_map(named).collect())
     }
 
     fn resume_now(
@@ -415,7 +444,7 @@ impl Git {
             execution: start.execution,
             started: start.started,
             unkept: look.is_none().then_some(true),
-            whole: look.is_none_or(|look| look.is_whole),
+            whole: true,
             skipped: look.map(|look| look.skipped.to_string()),
             left_out: look.is_some_and(|look| !look.left_out.is_empty()),
             resumed: false,
@@ -486,7 +515,6 @@ impl Git {
                 others: others.len() as u64,
             }),
             whole: before.note.whole
-                && look.is_whole
                 && before.note.skipped.as_deref() == Some(look.skipped.as_str())
                 && !counted.left_out
                 && was_there.is_empty(),
@@ -615,9 +643,9 @@ fn read_turn(line: &str) -> Option<Found> {
 }
 
 impl TurnKeeper for GitRepositoryReader {
-    fn look<'a>(&'a self, repository: &'a RepositoryRoot) -> ChangesFuture<'a, Look> {
+    fn look<'a>(&'a self, repository: &'a RepositoryRoot, at: u64) -> ChangesFuture<'a, Look> {
         let (git, repository) = (self.0.clone(), repository.clone());
-        Box::pin(blocking(move || git.look_now(&repository)))
+        Box::pin(blocking(move || git.look_now(&repository, at)))
     }
 
     fn keep_start<'a>(
