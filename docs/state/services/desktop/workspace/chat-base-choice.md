@@ -10,6 +10,7 @@ summary: A person chooses the project's folder or a worktree before the first
 sources:
   - src/desktop/workspace/model/chat-base.ts
   - src/desktop/workspace/application/usecases/chat-base.ts
+  - src/desktop/workspace/adapters/store/base-commands.ts
   - src/desktop/workspace/adapters/store/session-commands.ts
   - design/features/desktop/chat-base-choice.md
 sourceRevision: "97e09f6e8f8ea73213069b93a9caa8a560f1527a"
@@ -46,7 +47,7 @@ stateDiagram-v2
     Usual --> Usual: the setting or the folder's branch changes
     Usual --> Open: a person picks a place
     Usual --> Reading: a message is sent, and the branches aren't read
-    Reading --> Usual: the branches are read, or can't be
+    Reading --> Usual: the branches are read, or can't be, or the setting changes
     Usual --> Asked: a message is sent with the usual place
     Open --> Open: choose another place
     Open --> Asked: a message is sent with the place
@@ -61,8 +62,8 @@ stateDiagram-v2
 `Usual` is the place from the setting "New chats work in": the project's folder, or a
 worktree from the branch that folder is on. Nothing is kept for the chat, so it is
 worked out again each time. With an own worktree as the usual place, a message waits in
-`Reading` until the branches are known, and goes on by itself after the answer. When the
-branches can't be read, the message stays and the person can send it again. Before a
+`Reading` until the branches are known, and goes on by itself after the answer, or at
+once when the setting no longer needs them. When the branches can't be read, the message stays and the person can send it again. Before a
 first message is asked for, a restart only means that the branches are read again.
 
 Only the gateway's own refusal of the place opens the choice again: the folder is not a

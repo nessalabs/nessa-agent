@@ -158,7 +158,7 @@ describe("the place new chats usually work in", () => {
     expect(chat.bases()).toEqual([{ branch: "main", ownCopy: true }])
   })
 
-  it("[BASECHOICE-008|unit|the-setting-changes-meanwhile] uses the setting as it is once the branches are read", async () => {
+  it("[BASECHOICE-008|unit|the-setting-changes-meanwhile] goes at once when the setting no longer needs the branches", async () => {
     let answer = (_branches: ProjectBranches) => {}
     const chat = await newChat(() => new Promise((resolve) => (answer = resolve)))
     const sent = chat.send()
