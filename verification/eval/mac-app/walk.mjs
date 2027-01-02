@@ -60,6 +60,9 @@ async function start() {
   return { at, windowMs: window && window.at - at, readyMs: ready?.ms }
 }
 
+const linesAbout = (log) =>
+  log.split("\n").filter((line) => /Nessa Panel (crashed|ended|is back)/.test(line))
+
 const running = () => ({
   windows: mac.nessa().length,
   panels: mac.panels().length,
@@ -297,6 +300,27 @@ await step("panel", async () => {
   await sleep(600)
   facts.card.follows = following(events(), settings.id, card.id, swept, Date.now())
   show("drag-card-after")
+})
+
+await step("panel-crash", async () => {
+  const [panel] = mac.panels()
+  if (!panel) throw new Error("no panel runs")
+  const before = mac.log().length
+  const from = Date.now()
+  mac.kill(panel.pid, "SIGABRT")
+  const back = await until(
+    () => mac.panels().find(({ pid }) => pid !== panel.pid),
+    15_000,
+  )
+  const ms = back ? Date.now() - from : undefined
+  await until(() => /back after a crash/.test(mac.log().slice(before)), 10_000)
+  facts.panelCrash = { back: ms, said: linesAbout(mac.log().slice(before)) }
+  if (!back) throw new Error("the panel did not come back")
+  mac.kill(back.pid, "SIGTERM")
+  await until(() => mac.panels().length === 0, 5000)
+  await sleep(5000)
+  facts.panelCrash.stayedAway = mac.panels().length === 0
+  note("panel lines", linesAbout(mac.log().slice(before)))
 })
 
 await step("quit", quit)

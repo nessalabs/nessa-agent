@@ -114,7 +114,7 @@ export function openMac(hands, directory) {
     closeSystemSettings: () =>
       run("osascript", ["-e", 'tell application "System Settings" to quit']),
     quit: () => run("osascript", ["-e", 'tell application "Nessa" to quit']),
-    kill: (pid) => processes.signal(pid, "SIGKILL"),
+    kill: (pid, how = "SIGKILL") => processes.signal(pid, how),
     freshKeychain() {
       const keychain = join(directory, "walk.keychain-db")
       rmSync(keychain, { force: true })
