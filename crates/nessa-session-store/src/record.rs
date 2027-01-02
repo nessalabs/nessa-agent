@@ -78,8 +78,9 @@ impl RecordStorage {
         let root = root.into();
         nessa_local_storage::create_directory(&root)
             .map_err(|error| StorageError::Io(error.to_string()))?;
-        let location =
-            RecordLocation::Sqlite(Box::new(SqliteOptions::new(root.join(RECORDS_FILE))));
+        let mut options = SqliteOptions::new(root.join(RECORDS_FILE));
+        options.flush_drive_cache = true;
+        let location = RecordLocation::Sqlite(Box::new(options));
         Ok(Self {
             root,
             location,

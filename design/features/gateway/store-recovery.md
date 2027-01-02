@@ -33,6 +33,8 @@ Three things do not change:
   Required scenarios: the-records-work-again-after-a-fault-that-stopped-them, a-record-file-that-is-gone-is-not-started-over, a-write-that-landed-is-not-repeated-and-one-try-serves-all, a-dropped-wait-or-a-shutdown-leaves-one-owner-of-the-file, a-file-that-stays-bad-is-refused-at-once-each-time, a-reset-whose-end-is-not-known-does-not-keep-its-chat-shut, a-replaced-gateway-does-not-open-the-store-again, a-store-that-closes-late-and-broken-is-opened-again
 - **STOREREC-005**: An operation on the list of chats waits for the link between a person and their linked computers only when that link may have changed: after the saved enrollments changed, when a credential expires, and after a try that failed. Otherwise it takes no turn at the file of grants.
   Required scenarios: a-chat-operation-asks-for-links-only-when-they-are-owed
+- **STOREREC-006**: Saving to a chat's record file asks the system to push the save through the drive's own cache before it counts as saved, as the small stores and the list of chats already do. It costs a few milliseconds a save on a Mac. Whether a drive obeys was not tried with a real power cut.
+  Required scenarios: each-save-is-asked-through-the-drive-cache
 
 The same for any small store on `nessa_data::SqliteEngine` is [DATA-004](data-crate.md).
 
@@ -58,9 +60,10 @@ The same for any small store on `nessa_data::SqliteEngine` is [DATA-004](data-cr
 - STOREREC-003: `spec_storerec_003_*` in `crates/nessa-local-storage/src/read_workers/tests.rs`.
 - STOREREC-004: `spec_storerec_004_*` in `crates/nessa-session-store/src/record/tests/reopening.rs` and `src/record_runtime.rs`.
 - STOREREC-005: `spec_storerec_005_*` in `crates/nessa-server/tests/device_pairing/infrastructure/person_links.rs`.
+- STOREREC-006: `spec_storerec_006_*` in `crates/nessa-session-store/src/record/tests/reopening.rs`; the library reads the effective SQLite settings back at every open.
 
 ## Not covered
 
-- A power cut. What the files promise then is measured and decided in [#3520](https://github.com/nessalabs/nessa-agent/issues/3520).
+- A real power cut. Nobody has tried one.
 - Repair of a record store file with a bad page. Where the page belongs to one chat, reading that chat stops the store each time and the next call opens it again; where it belongs to all, the file is refused.
 - A record store on a Postgres server whose tables are gone. Opening it creates them empty, as at any start. Only a file is checked first.

@@ -19,7 +19,7 @@ postgres = ["event-stream/postgres"]
 [dependencies]
 async-trait = "=0.1.92"
 data-encoding = "2.11"
-event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "d514862bcc4a3f914bd282c023bd80ed89caa3f5", default-features = false, features = ["codec", "sqlite"] }
+event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6b69feb63cdbf0256369e95f5a98d74757edf68b", default-features = false, features = ["codec", "sqlite"] }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-data = { path = "../nessa-data" }
@@ -36,7 +36,7 @@ uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 # Terminal discovery tests move a stream's retention floor.
-event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "d514862bcc4a3f914bd282c023bd80ed89caa3f5", default-features = false, features = ["codec", "sqlite", "retention"] }
+event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6b69feb63cdbf0256369e95f5a98d74757edf68b", default-features = false, features = ["codec", "sqlite", "retention"] }
 nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
 nessa-agent-engine = { path = "../nessa-agent-engine", features = ["test-support"] }
 nessa-agent-ports = { path = "../nessa-agent-ports", features = ["contract-tests", "test-support"] }

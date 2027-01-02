@@ -443,7 +443,7 @@ fn spec_dsec_004_a_reader_opens_a_store_under_a_linked_directory_but_not_a_linke
 }
 
 #[test]
-fn spec_data_004_a_panic_inside_a_transaction_undoes_it_and_leaves_the_store_usable() {
+fn spec_data_004_a_panic_inside_a_transaction_leaves_the_store_usable() {
     use std::panic::{catch_unwind, AssertUnwindSafe};
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("store/panicked.sqlite3");

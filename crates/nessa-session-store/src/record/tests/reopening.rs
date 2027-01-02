@@ -90,3 +90,11 @@ async fn spec_storerec_004_a_record_file_that_is_gone_is_not_started_over() {
         assert!(storage.read_committed(saved).await.unwrap().is_some());
     }
 }
+
+#[tokio::test]
+async fn spec_storerec_006_each_save_is_asked_through_the_drive_cache() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut storage = RecordStorage::new(directory.path().join("sessions")).unwrap();
+    assert!(storage.sqlite_options().flush_drive_cache);
+    save_opening(&storage, "saved").await.unwrap();
+}
