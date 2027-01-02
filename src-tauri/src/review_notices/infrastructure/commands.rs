@@ -59,7 +59,11 @@ async fn on_pool<T: Send + 'static>(
 }
 
 #[tauri::command]
-pub(crate) async fn review_notice_access(deps: State<'_, ShellDeps>) -> Result<AccessWire, String> {
+pub(crate) async fn review_notice_access(
+    window: tauri::WebviewWindow,
+    deps: State<'_, ShellDeps>,
+) -> Result<AccessWire, String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)?;
     on_pool(Arc::clone(&deps.review_notices), |notices| {
         notices.access().into()
     })
@@ -67,7 +71,11 @@ pub(crate) async fn review_notice_access(deps: State<'_, ShellDeps>) -> Result<A
 }
 
 #[tauri::command]
-pub(crate) async fn review_notice_ask(deps: State<'_, ShellDeps>) -> Result<AccessWire, String> {
+pub(crate) async fn review_notice_ask(
+    window: tauri::WebviewWindow,
+    deps: State<'_, ShellDeps>,
+) -> Result<AccessWire, String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)?;
     on_pool(Arc::clone(&deps.review_notices), |notices| {
         notices.ask().into()
     })
@@ -76,9 +84,11 @@ pub(crate) async fn review_notice_ask(deps: State<'_, ShellDeps>) -> Result<Acce
 
 #[tauri::command]
 pub(crate) async fn review_notice_sync(
+    window: tauri::WebviewWindow,
     reviews: Vec<ReviewWire>,
     deps: State<'_, ShellDeps>,
 ) -> Result<(), String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)?;
     let waiting = reviews
         .iter()
         .filter_map(|review| {

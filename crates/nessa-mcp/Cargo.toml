@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 nessa-timer = { path = "../nessa-timer" }
 nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
 nessa-types = { path = "../nessa-types" }
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "f3a1a65af2b89997e6ba7ba4ff5d398514590aa8" }
 serde = { version = "1", features = ["derive"] }

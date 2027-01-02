@@ -191,9 +191,9 @@ pub(crate) fn administration(
     shared: &nessa_gateway_host::env::DeploymentDatabase,
 ) -> Result<nessa_postgres::PostgresAdministration, RunError> {
     let refused = |error: &dyn std::fmt::Display| RunError::Runtime(error.to_string());
-    let pool =
-        nessa_postgres::Pool::new(&shared.database_url, nessa_postgres::PoolOptions::default())
-            .map_err(|error| refused(&error))?;
+    let options = nessa_postgres::PoolOptions::from_env().map_err(|error| refused(&error))?;
+    let pool = nessa_postgres::Pool::new(&shared.database_url, options)
+        .map_err(|error| refused(&error))?;
     let stores = SQL_STORES
         .iter()
         .map(|spec| {
@@ -210,9 +210,9 @@ pub(crate) async fn audit(
     shared: &nessa_gateway_host::env::DeploymentDatabase,
 ) -> Result<nessa_postgres::PostgresAudit, RunError> {
     let refused = |error: &dyn std::fmt::Display| RunError::Runtime(error.to_string());
-    let pool =
-        nessa_postgres::Pool::new(&shared.database_url, nessa_postgres::PoolOptions::default())
-            .map_err(|error| refused(&error))?;
+    let options = nessa_postgres::PoolOptions::from_env().map_err(|error| refused(&error))?;
+    let pool = nessa_postgres::Pool::new(&shared.database_url, options)
+        .map_err(|error| refused(&error))?;
     nessa_postgres::PostgresAudit::open(pool, &shared.deployment)
         .await
         .map_err(|error| refused(&error))
@@ -271,9 +271,10 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
         }
         _ => None,
     };
-    let pool =
-        nessa_postgres::Pool::new(&shared.database_url, nessa_postgres::PoolOptions::default())
-            .map_err(|error| RunError::Runtime(error.to_string()))?;
+    let options = nessa_postgres::PoolOptions::from_env()
+        .map_err(|error| RunError::Runtime(error.to_string()))?;
+    let pool = nessa_postgres::Pool::new(&shared.database_url, options.clone())
+        .map_err(|error| RunError::Runtime(error.to_string()))?;
     let schemas = nessa_postgres::DeploymentSchemas::for_deployment(&shared.deployment);
     let lease = Arc::new(
         nessa_postgres::PostgresLease::open(
@@ -327,11 +328,8 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
         start_older_stores_again(namespace, config.auth_directory.as_deref())?;
         accepted_restore = nessa_server_backup::startup_authority(namespace)?;
     }
-    let database = nessa_postgres::BlockingDatabase::open(
-        &shared.database_url,
-        nessa_postgres::PoolOptions::default(),
-    )
-    .map_err(|error| RunError::Runtime(error.to_string()))?;
+    let database = nessa_postgres::BlockingDatabase::open(&shared.database_url, options)
+        .map_err(|error| RunError::Runtime(error.to_string()))?;
     let registry = Arc::new(
         nessa_postgres::PostgresRegistry::open(
             database.clone(),

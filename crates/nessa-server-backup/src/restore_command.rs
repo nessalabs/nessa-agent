@@ -292,7 +292,12 @@ fn stage(
         let Some(text) = source.to_str() else {
             return refused(output, RestoreFault::Paths);
         };
-        if fs::write(destination.join("source.txt"), format!("{text}\n")).is_err() {
+        if write_private_atomic(
+            &destination.join("source.txt"),
+            format!("{text}\n").as_bytes(),
+        )
+        .is_err()
+        {
             return refused(output, RestoreFault::Unreadable);
         }
     }
@@ -306,6 +311,17 @@ fn stage(
         },
         0,
     )
+}
+
+fn write_private_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "missing parent"))?;
+    let mut temp = nessa_local_storage::PrivateTempFile::new_in(parent)?;
+    temp.as_file_mut().write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    temp.persist(path)?;
+    nessa_local_storage::sync_directory(parent)
 }
 
 fn accept(
@@ -368,7 +384,7 @@ fn accept(
         };
         if nessa_gateway_host::env::write_fresh_incarnation(namespace).is_err()
             || create_directory(&namespace.join("backup")).is_err()
-            || fs::write(&pointer, text).is_err()
+            || write_private_atomic(&pointer, text.as_bytes()).is_err()
         {
             return refused(output, RestoreFault::Unreadable);
         }

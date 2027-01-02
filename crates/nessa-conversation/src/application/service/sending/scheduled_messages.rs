@@ -1,14 +1,10 @@
 pub const FENCE_LEASE_MS: u64 = 30_000;
-
 pub const FENCE_RENEW_EVERY_MS: u64 = 10_000;
-
 pub const SCHEDULE_RETRY_MS: u64 = 1_000;
-
 pub const CATCH_UP_RETRY_MAX_MS: u64 = 60_000;
-
 const SCHEDULE_LOOK_AGAIN_MS: u64 = 30_000;
-
 pub const FENCE_RENEW_RETRY_MS: u64 = 1_000;
+const MAX_RETRY_MAP_ENTRIES: usize = 4_096;
 
 use super::super::records::SelectionHeld;
 use super::super::{
@@ -969,7 +965,7 @@ impl ConversationService {
             .sending
             .reconcile_retry_owed
             .lock()
-            .expect("reconcile retry")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(conversation)
             .copied()
     }
@@ -979,7 +975,7 @@ impl ConversationService {
             .sending
             .reconcile_retry_owed
             .lock()
-            .expect("reconcile retry")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
             .map(|(conversation, (failures, retry_at_ms))| ReconcileRetry {
                 conversation: conversation.clone(),
@@ -990,20 +986,20 @@ impl ConversationService {
     }
 
     fn remember_reconcile_retry(&self, conversation: &str, failures: u32, retry_at_ms: u64) {
-        self.inner
-            .sending
-            .reconcile_retry_owed
-            .lock()
-            .expect("reconcile retry")
-            .insert(conversation.to_owned(), (failures, retry_at_ms));
+        self.inner.sending.remember_reconcile_retry(
+            conversation,
+            failures,
+            retry_at_ms,
+            MAX_RETRY_MAP_ENTRIES,
+        );
     }
 
-    fn forget_memory_reconcile(&self, conversation: &str) {
+    pub(in crate::application::service) fn forget_memory_reconcile(&self, conversation: &str) {
         self.inner
             .sending
             .reconcile_retry_owed
             .lock()
-            .expect("reconcile retry")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(conversation);
     }
 
@@ -1012,7 +1008,7 @@ impl ConversationService {
             .sending
             .submit_retry_owed
             .lock()
-            .expect("submit retry")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
             .map(|(execution_id, (_, retry_at_ms))| (execution_id.clone(), *retry_at_ms))
             .collect()
@@ -1023,7 +1019,7 @@ impl ConversationService {
             .sending
             .submit_retry_owed
             .lock()
-            .expect("submit retry")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(execution_id)
             .map(|(failures, _)| *failures)
             .unwrap_or(0)
@@ -1035,19 +1031,29 @@ impl ConversationService {
             .sending
             .submit_retry_owed
             .lock()
-            .expect("submit retry")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(execution_id)
             .filter(|(_, retry_at)| *retry_at > now)
             .map(|(_, retry_at)| retry_at - now)
     }
 
     fn remember_submit_retry(&self, execution_id: &str, failures: u32, retry_at_ms: u64) {
-        self.inner
+        let mut map = self
+            .inner
             .sending
             .submit_retry_owed
             .lock()
-            .expect("submit retry")
-            .insert(execution_id.to_owned(), (failures, retry_at_ms));
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !map.contains_key(execution_id) && map.len() >= MAX_RETRY_MAP_ENTRIES {
+            if let Some(oldest) = map
+                .iter()
+                .min_by_key(|(_, (_, retry_at))| *retry_at)
+                .map(|(key, _)| key.clone())
+            {
+                map.remove(&oldest);
+            }
+        }
+        map.insert(execution_id.to_owned(), (failures, retry_at_ms));
     }
 
     fn forget_submit_retry(&self, execution_id: &str) {
@@ -1055,7 +1061,7 @@ impl ConversationService {
             .sending
             .submit_retry_owed
             .lock()
-            .expect("submit retry")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(execution_id);
     }
 
@@ -1356,10 +1362,11 @@ impl ConversationService {
         else {
             return Ok(None);
         };
-        let Ok(acting) = ConversationCaller::owner_of(&record, "", "") else {
+        let default_initiation = super::super::OwnerAuditInitiator::of(&record).initiation_label();
+        let Ok(person) = ConversationCaller::owner_of(&record, "", "").map(|c| c.principal_id)
+        else {
             return Ok(None);
         };
-        let person = &acting.principal_id;
         let Some(agent) = record.agent() else {
             return Ok(Some(UsageLimitFacts {
                 conversation: id.to_string(),
@@ -1371,7 +1378,7 @@ impl ConversationService {
                 principal_id: person.as_str().to_owned(),
                 surface_id: String::new(),
                 action_id: String::new(),
-                initiation: "owner".into(),
+                initiation: default_initiation.into(),
                 grant_id: None,
                 policy_revision: None,
                 tools_checked: false,
@@ -1448,7 +1455,7 @@ impl ConversationService {
             (
                 String::new(),
                 String::new(),
-                "owner".into(),
+                default_initiation.into(),
                 None,
                 None,
                 false,
@@ -1568,6 +1575,9 @@ impl ConversationService {
             }
             let wakeup = self.inner.sending.schedule_wakeup.notified();
             let mut catch_up_wait = None;
+            if self.inner.sending.take_reconcile_rescan_owed() {
+                caught_up = false;
+            }
             if !caught_up {
                 if let Some(store) = self.scheduled_messages() {
                     match store.preference().await {
@@ -1874,20 +1884,17 @@ impl ConversationService {
             Ok(_) => {}
             Err(_) => return !self.hold_submit_retry(&store, row).await,
         }
-        let change = match super::super::load_conversation(self.inner.metadata.as_ref(), &id).await
+        let record = match super::super::load_conversation(self.inner.metadata.as_ref(), &id).await
         {
-            Ok(Some(record))
-                if record
-                    .agent()
-                    .is_some_and(|agent| agent.name() != row.agent) =>
-            {
+            Ok(record) => record,
+            Err(_) => return !self.hold_submit_retry(&store, row).await,
+        };
+        let change = match record.as_ref() {
+            Some(r) if r.agent().is_some_and(|a| a.name() != row.agent) => {
                 Some(MutationPlan::AgentChanged)
             }
-            Ok(Some(record)) if record.model().as_str() != row.model => {
-                Some(MutationPlan::ModelChanged)
-            }
-            Ok(_) => None,
-            Err(_) => return !self.hold_submit_retry(&store, row).await,
+            Some(r) if r.model().as_str() != row.model => Some(MutationPlan::ModelChanged),
+            _ => None,
         };
         if let Some(change) = change {
             return self
@@ -1905,6 +1912,13 @@ impl ConversationService {
                     .await;
             }
         };
+        let access = match record.as_ref() {
+            Some(r) if row.principal_id.starts_with("group:") || row.principal_id == "system" => {
+                ConversationCaller::owner_of(r, &row.surface_id, &row.execution_id)
+                    .unwrap_or_else(|_| caller.clone())
+            }
+            _ => caller.clone(),
+        };
         if lost.load(Ordering::SeqCst) {
             return false;
         }
@@ -1912,7 +1926,7 @@ impl ConversationService {
             .submit_command_permitted(
                 commands,
                 id,
-                caller.clone(),
+                access,
                 caller,
                 initiation,
                 false,
@@ -2364,7 +2378,7 @@ fn invocation_limit(
 }
 
 pub fn continuation_initiation(row: &ScheduledMessage) -> Result<Initiation, ConversationError> {
-    if row.initiation == "owner" {
+    if matches!(row.initiation.as_str(), "owner" | "group" | "system") {
         return Ok(Initiation::owner());
     }
     if row.initiation != "grant" {
@@ -2414,54 +2428,16 @@ fn schedule_caller(row: &ScheduledMessage) -> Result<ConversationCaller, Convers
     })
 }
 
-fn settled_outcome(
-    error: &nessa_agent_ports::agent_execution::commands::MutationFailure<ConversationError>,
-) -> Option<(ScheduleSettlement, &'static str)> {
-    use nessa_agent_ports::agent_execution::commands::MutationFailure;
-    if matches!(error, MutationFailure::Interrupted(_)) {
-        return Some((
-            ScheduleSettlement::Unconfirmed,
-            ContinuationCause::SubmissionInterrupted.as_str(),
-        ));
-    }
-    let MutationFailure::Target(error) = error else {
-        return None;
-    };
-    match error.cause() {
-        ConversationError::Deleted => Some((ScheduleSettlement::Refused, "deleted")),
-        ConversationError::NotFound => Some((ScheduleSettlement::Refused, "not_found")),
-        ConversationError::Revoked | ConversationError::RevokedAfterSave => {
-            Some((ScheduleSettlement::Refused, "revoked"))
-        }
-        ConversationError::UnavailableAfterSave => {
-            Some((ScheduleSettlement::Refused, "unavailable"))
-        }
-        ConversationError::ModelNotOfferedByProvider => {
-            Some((ScheduleSettlement::Refused, "model_not_offered_by_provider"))
-        }
-        _ => None,
-    }
-}
+#[path = "scheduled_messages_helpers.rs"]
+mod helpers;
 
-pub fn initiation_fields(initiation: &Initiation) -> (String, Option<String>, Option<u64>, bool) {
-    match initiation.initiator() {
-        Initiator::Owner => ("owner".into(), None, None, false),
-        Initiator::Grant(grant) => (
-            "grant".into(),
-            Some(grant.grant().to_owned()),
-            Some(grant.policy_revision()),
-            initiation.tools() == ToolChecking::Checked,
-        ),
-        Initiator::Shared(person) => (
-            "shared".into(),
-            Some(person.person().to_owned()),
-            None,
-            true,
-        ),
-        Initiator::Agent(_) => ("agent".into(), None, None, false),
-    }
-}
+pub use helpers::initiation_fields;
+use helpers::settled_outcome;
 
 #[cfg(test)]
 #[path = "../../../../tests/conversation/scheduled_messages.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "scheduled_messages_tests.rs"]
+mod retry_bound_tests;

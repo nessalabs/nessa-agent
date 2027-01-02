@@ -24,14 +24,13 @@ use crate::{
 };
 use image::{
     codecs::{
-        gif::GifDecoder,
         jpeg::JpegEncoder,
         png::{PngDecoder, PngEncoder},
         webp::WebPDecoder,
     },
     imageops::FilterType,
     metadata::Orientation,
-    AnimationDecoder, ColorType, DynamicImage, ImageDecoder, ImageError, ImageFormat, ImageReader,
+    ColorType, DynamicImage, ImageDecoder, ImageError, ImageFormat, ImageReader,
     Limits as DecoderLimits, RgbImage, RgbaImage,
 };
 use std::{borrow::Cow, io::Cursor};
@@ -177,13 +176,93 @@ pub fn normalize_with(
 fn is_animated(encoding: Encoding, input: &[u8]) -> bool {
     let bytes = Cursor::new(input);
     match encoding {
-        Encoding::Gif => GifDecoder::new(bytes)
-            .is_ok_and(|decoder| decoder.into_frames().take(2).flatten().count() > 1),
+        Encoding::Gif => gif_has_multiple_frames(input),
         Encoding::Webp => WebPDecoder::new(bytes).is_ok_and(|decoder| decoder.has_animation()),
         Encoding::Png => {
             PngDecoder::new(bytes).is_ok_and(|decoder| decoder.is_apng().unwrap_or(false))
         }
         Encoding::Jpeg => false,
+    }
+}
+
+/// Counts GIF image descriptor blocks (`0x2C`) by walking block headers and
+/// sub-block lengths without decoding LZW streams or allocating pixel buffers.
+fn gif_has_multiple_frames(input: &[u8]) -> bool {
+    if input.len() < 13 || (!input.starts_with(b"GIF87a") && !input.starts_with(b"GIF89a")) {
+        return false;
+    }
+    let mut pos: usize = 13;
+    let packed = input[10];
+    if packed & 0x80 != 0 {
+        let gct_len = 3usize << ((packed & 0x07) + 1);
+        pos = match pos.checked_add(gct_len) {
+            Some(next) if next <= input.len() => next,
+            _ => return false,
+        };
+    }
+
+    let mut frames = 0u8;
+    while pos < input.len() {
+        let introducer = input[pos];
+        pos += 1;
+        match introducer {
+            0x2C => {
+                let Some(desc_end) = pos.checked_add(9) else {
+                    return false;
+                };
+                if desc_end > input.len() {
+                    return false;
+                }
+                frames += 1;
+                if frames > 1 {
+                    return true;
+                }
+                let local_packed = input[desc_end - 1];
+                pos = desc_end;
+                if local_packed & 0x80 != 0 {
+                    let lct_len = 3usize << ((local_packed & 0x07) + 1);
+                    pos = match pos.checked_add(lct_len) {
+                        Some(next) if next <= input.len() => next,
+                        _ => return false,
+                    };
+                }
+                if pos >= input.len() {
+                    return false;
+                }
+                pos += 1;
+                let Some(next) = skip_gif_sub_blocks(input, pos) else {
+                    return false;
+                };
+                pos = next;
+            }
+            0x21 => {
+                if pos >= input.len() {
+                    return false;
+                }
+                pos += 1;
+                let Some(next) = skip_gif_sub_blocks(input, pos) else {
+                    return false;
+                };
+                pos = next;
+            }
+            0x3B => return false,
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn skip_gif_sub_blocks(input: &[u8], mut pos: usize) -> Option<usize> {
+    loop {
+        let len = usize::from(*input.get(pos)?);
+        pos = pos.checked_add(1)?;
+        if len == 0 {
+            return Some(pos);
+        }
+        pos = pos.checked_add(len)?;
+        if pos > input.len() {
+            return None;
+        }
     }
 }
 

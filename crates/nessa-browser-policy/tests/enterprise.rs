@@ -244,6 +244,18 @@ fn spec_brent_002_mtls_custom_ca() {
         decide_tls(&client("vpn.example", 443, true, &[], &[]), &context).action(),
         TlsAction::Cancel
     );
+    let denied_policy = policy(&["allowed-only.example"], bundle_with_ca());
+    let denied_context = TlsContext {
+        policy: Some(&denied_policy),
+        auth: &enterprise,
+        pkcs12_presented: false,
+    };
+    let denied = decide_tls(
+        &client("vpn.example", 443, false, &[], &[]),
+        &denied_context,
+    );
+    assert_eq!(denied.action(), TlsAction::Cancel);
+    assert_eq!(denied.cause(), TlsCause::HostNotAllowed);
     assert_eq!(
         decide_tls(
             &client("vpn.example", 443, false, &["CN=Other"], &[]),

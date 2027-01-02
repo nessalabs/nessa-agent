@@ -483,6 +483,21 @@ async fn a_probe_other_than_401_needs_no_token() {
             }),
         )
         .await;
+    for well_known in [
+        "https://mcp.example:443/.well-known/oauth-protected-resource/mcp",
+        "https://mcp.example:443/.well-known/oauth-protected-resource",
+    ] {
+        memory
+            .push_route(
+                well_known,
+                Ok(OAuthResponse {
+                    status: 404,
+                    body: String::new(),
+                    www_authenticate: None,
+                }),
+            )
+            .await;
+    }
     let owner = Arc::new(owner(memory.clone()));
     let answer = owner
         .authorize(server(), "docs", "https://mcp.example/mcp")
@@ -492,6 +507,61 @@ async fn a_probe_other_than_401_needs_no_token() {
         .set_resource(server(), "https://mcp.example/mcp")
         .await;
     assert_eq!(owner.bearer(server()).await, Ok(None));
+}
+
+#[tokio::test]
+async fn a_405_probe_with_protected_resource_metadata_requires_consent() {
+    let memory = Arc::new(MemoryAuthorization::new());
+    memory
+        .push_route(
+            "https://mcp.example/mcp",
+            Ok(OAuthResponse {
+                status: 405,
+                body: String::new(),
+                www_authenticate: None,
+            }),
+        )
+        .await;
+    memory
+        .push_route(
+            "https://mcp.example:443/.well-known/oauth-protected-resource/mcp",
+            Ok(OAuthResponse {
+                status: 200,
+                body: r#"{"resource":"https://mcp.example/mcp","authorization_servers":["https://as.example"]}"#
+                    .into(),
+                www_authenticate: None,
+            }),
+        )
+        .await;
+    memory
+        .push_route(
+            "https://as.example/.well-known/oauth-authorization-server",
+            Ok(OAuthResponse {
+                status: 200,
+                body: r#"{"issuer":"https://as.example","authorization_endpoint":"https://as.example/authorize","token_endpoint":"https://as.example/token","registration_endpoint":"https://as.example/register","code_challenge_methods_supported":["S256"]}"#
+                    .into(),
+                www_authenticate: None,
+            }),
+        )
+        .await;
+    memory
+        .push_route(
+            "https://as.example/register",
+            Ok(OAuthResponse {
+                status: 201,
+                body: r#"{"client_id":"client-405"}"#.into(),
+                www_authenticate: None,
+            }),
+        )
+        .await;
+    let owner = Arc::new(owner(memory));
+    let answer = owner
+        .authorize(server(), "docs", "https://mcp.example/mcp")
+        .await;
+    assert!(
+        matches!(answer, AuthorizeAnswer::PendingConsent { .. }),
+        "expected PendingConsent for 405 server with OAuth metadata, got {answer:?}"
+    );
 }
 
 #[tokio::test]

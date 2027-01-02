@@ -68,7 +68,7 @@ tungstenite = "0.29"
 url = "2"
 uuid = { version = "1", features = ["v4"] }
 # Bounded native-only key correlation keeps its temporary seed copy zeroizing.
-zeroize = { version = "=1.9.0", features = ["serde"] }
+zeroize = { version = "=1.9.0", features = ["derive", "serde"] }
 
 [dev-dependencies]
 hex = "0.4"

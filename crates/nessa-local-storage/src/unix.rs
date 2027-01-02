@@ -10,9 +10,12 @@ use std::{
     path::Component,
 };
 mod retained_directory;
+mod sync;
 pub(crate) use retained_directory::{
     validate_native_name, RetainedDirectory, RetainedDirectoryEntries,
 };
+use sync::{fstatat_nofollow, read_directory_names};
+pub use sync::{sync_directory, sync_tree};
 pub fn open(path: &Path, mode: OpenMode) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options
@@ -33,8 +36,17 @@ pub fn open(path: &Path, mode: OpenMode) -> io::Result<File> {
     verify_file(&file)?;
     Ok(file)
 }
+fn lock_temporary(file: &File) -> io::Result<()> {
+    let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+    if locked != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
 pub fn open_temporary(path: &Path) -> io::Result<File> {
-    open(path, OpenMode::CreateNew)
+    let file = open(path, OpenMode::CreateNew)?;
+    lock_temporary(&file)?;
+    Ok(file)
 }
 pub fn open_beneath(root: &Path, relative: &Path, mode: OpenMode) -> io::Result<File> {
     let (parent, leaf) = open_parent_beneath(root, relative)?;
@@ -55,7 +67,9 @@ pub fn open_beneath(root: &Path, relative: &Path, mode: OpenMode) -> io::Result<
     Ok(file)
 }
 pub fn open_temporary_beneath(root: &Path, relative: &Path) -> io::Result<File> {
-    open_beneath(root, relative, OpenMode::CreateNew)
+    let file = open_beneath(root, relative, OpenMode::CreateNew)?;
+    lock_temporary(&file)?;
+    Ok(file)
 }
 pub fn verify_file(file: &File) -> io::Result<()> {
     match private_regular_file_metadata(file)?.nlink() {
@@ -459,20 +473,66 @@ pub fn sync_directory_beneath(root: &Path, relative: &Path) -> io::Result<()> {
     };
     directory.sync_all()
 }
-pub fn sync_directory(path: &Path) -> io::Result<()> {
-    File::open(path)?.sync_all()
-}
-pub fn sync_tree(root: &Path) -> io::Result<()> {
-    for entry in fs::read_dir(root)? {
-        let entry = entry?;
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            sync_tree(&entry.path())?;
-        } else if kind.is_file() {
-            File::open(entry.path())?.sync_all()?;
+
+pub fn clear_stale_temporaries(directory: &Path) -> io::Result<()> {
+    let dir = open_root(directory)?;
+    for name in read_directory_names(&dir)? {
+        if !crate::is_stale_temporary_name(std::ffi::OsStr::from_bytes(name.as_bytes())) {
+            continue;
+        }
+        let fd = unsafe {
+            libc::openat(
+                dir.as_raw_fd(),
+                name.as_ptr(),
+                libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC,
+            )
+        };
+        if fd < 0 {
+            let error = io::Error::last_os_error();
+            if error.kind() == io::ErrorKind::NotFound || error.raw_os_error() == Some(libc::ELOOP)
+            {
+                continue;
+            }
+            return Err(error);
+        }
+        let file = unsafe { File::from_raw_fd(fd) };
+        let metadata = file.metadata()?;
+        if !metadata.is_file() || metadata.uid() != unsafe { libc::geteuid() } {
+            continue;
+        }
+        let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+        if locked != 0 {
+            let error = io::Error::last_os_error();
+            if error.kind() == io::ErrorKind::WouldBlock
+                || error.raw_os_error() == Some(libc::EWOULDBLOCK)
+                || error.raw_os_error() == Some(libc::EAGAIN)
+            {
+                continue;
+            }
+            return Err(error);
+        }
+        let Some(current) = fstatat_nofollow(&dir, &name)? else {
+            continue;
+        };
+        #[cfg(target_vendor = "apple")]
+        let current_dev = current.st_dev as u64;
+        #[cfg(target_os = "linux")]
+        let current_dev = current.st_dev;
+        if current.st_mode & libc::S_IFMT != libc::S_IFREG
+            || current_dev != metadata.dev()
+            || current.st_ino != metadata.ino()
+        {
+            continue;
+        }
+        let removed = unsafe { libc::unlinkat(dir.as_raw_fd(), name.as_ptr(), 0) };
+        if removed != 0 {
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::NotFound {
+                return Err(error);
+            }
         }
     }
-    sync_directory(root)
+    Ok(())
 }
 pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     fs::rename(from, to)
@@ -606,177 +666,5 @@ pub(crate) fn tighten(object: &File, mode: u32) -> io::Result<()> {
     Ok(())
 }
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn created_directory(parent_path: &Path, name: &str) -> CreatedPrivateDirectory {
-        let parent = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY | libc::O_CLOEXEC)
-            .open(parent_path)
-            .unwrap();
-        let name = CString::new(name).unwrap();
-        let child = open_child_locator_directory(&parent, &name).unwrap();
-        let metadata = child.metadata().unwrap();
-        CreatedPrivateDirectory {
-            parent,
-            name,
-            device: metadata.dev(),
-            inode: metadata.ino(),
-            directory: Some(child),
-        }
-    }
-
-    #[test]
-    fn rollback_preserves_a_replacement_at_the_created_name() {
-        let root = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
-        let child = root.path().join("child");
-        create_directory(&child).unwrap();
-        let created = created_directory(root.path(), "child");
-        fs::rename(&child, root.path().join("original-child")).unwrap();
-        create_directory(&child).unwrap();
-
-        let failures = rollback_created_directories(vec![created]);
-        assert_eq!(
-            failures,
-            ["created private directory was replaced before rollback"]
-        );
-        assert!(child.is_dir());
-    }
-
-    #[test]
-    fn sync_failure_rolls_back_the_exact_new_leaf() {
-        let root = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
-        let private_root = root.path().join("private-root");
-        let child = private_root.join("child");
-        let mut syncs = 0;
-        let error =
-            create_private_directory_path_with(&child, open_child_locator_directory, |_| {
-                syncs += 1;
-                if syncs == 2 {
-                    Err(io::Error::other("injected sync failure"))
-                } else {
-                    Ok(())
-                }
-            })
-            .unwrap_err();
-
-        assert_eq!(error.to_string(), "injected sync failure");
-        assert!(!child.exists());
-        assert!(!private_root.exists());
-    }
-
-    #[test]
-    fn reopen_failure_after_creation_preserves_the_unretained_leaf() {
-        let root = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
-        let private_root = root.path().join("private-root");
-        let child = private_root.join("child");
-        let mut target_opens = 0;
-        let error = create_private_directory_path_with(
-            &child,
-            |parent, name| {
-                if name.as_bytes() == b"child" {
-                    target_opens += 1;
-                    if target_opens == 2 {
-                        return Err(io::Error::other("injected reopen failure"));
-                    }
-                }
-                open_child_locator_directory(parent, name)
-            },
-            File::sync_all,
-        )
-        .unwrap_err();
-
-        let message = error.to_string();
-        assert!(message.contains("injected reopen failure"));
-        assert!(message.contains("created private directory identity was not retained"));
-        assert!(message.contains("private directory rollback failed"));
-        assert!(child.is_dir());
-        assert!(private_root.is_dir());
-    }
-
-    #[test]
-    fn retained_open_failure_rolls_back_root_and_child_as_one_transaction() {
-        let parent = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
-        let private_root = parent.path().join("private-root");
-        let directory = private_root.join("journal");
-
-        let error = create_private_directory_path_and_then(&directory, || {
-            Err::<(), _>(io::Error::other("injected retained-open failure"))
-        })
-        .unwrap_err();
-
-        assert_eq!(error.to_string(), "injected retained-open failure");
-        assert!(!directory.exists());
-        assert!(!private_root.exists());
-    }
-
-    #[test]
-    fn retained_open_failure_preserves_a_preexisting_private_root() {
-        let parent = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
-        let private_root = parent.path().join("private-root");
-        create_directory(&private_root).unwrap();
-        let directory = private_root.join("journal");
-
-        create_private_directory_path_and_then(&directory, || {
-            Err::<(), _>(io::Error::other("injected retained-open failure"))
-        })
-        .unwrap_err();
-
-        assert!(private_root.is_dir());
-        assert!(!directory.exists());
-    }
-
-    #[test]
-    fn retained_open_failure_preserves_replacement_and_reports_cleanup_failure() {
-        let parent = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
-        let private_root = parent.path().join("private-root");
-        let directory = private_root.join("journal");
-        let original = private_root.join("original-journal");
-
-        let error = create_private_directory_path_and_then(&directory, || {
-            fs::rename(&directory, &original)?;
-            create_directory(&directory)?;
-            Err::<(), _>(io::Error::other("injected retained-open failure"))
-        })
-        .unwrap_err();
-
-        assert!(directory.is_dir());
-        let message = error.to_string();
-        assert!(message.contains("injected retained-open failure"));
-        assert!(message.contains("created private directory was replaced before rollback"));
-        assert!(message.contains("private directory rollback failed"));
-    }
-
-    #[test]
-    fn retained_open_failure_preserves_nonempty_tree_and_combines_diagnostics() {
-        let parent = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
-        let private_root = parent.path().join("private-root");
-        let directory = private_root.join("journal");
-        let occupant = directory.join("record");
-
-        let error = create_private_directory_path_and_then(&directory, || {
-            fs::write(&occupant, b"occupied")?;
-            Err::<(), _>(io::Error::other("injected retained-open failure"))
-        })
-        .unwrap_err();
-
-        assert!(occupant.is_file());
-        let message = error.to_string();
-        assert!(message.contains("injected retained-open failure"));
-        assert!(message.contains("private directory rollback failed"));
-    }
-
-    #[test]
-    fn rollback_reports_a_created_directory_that_became_nonempty() {
-        let root = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
-        let child = root.path().join("child");
-        create_directory(&child).unwrap();
-        let created = created_directory(root.path(), "child");
-        fs::write(child.join("later"), b"occupied").unwrap();
-
-        let failures = rollback_created_directories(vec![created]);
-        assert_eq!(failures.len(), 1);
-        assert!(child.join("later").is_file());
-    }
-}
+#[path = "unix_tests.rs"]
+mod tests;

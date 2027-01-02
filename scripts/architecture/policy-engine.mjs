@@ -1,5 +1,12 @@
 import { posix } from "node:path"
-import { maskRustNonCode, normalizedPath } from "./rust-boundaries.mjs"
+import {
+  hasTestCfg,
+  maskRustNonCode,
+  normalizedPath,
+  withoutTestItems,
+} from "./rust-boundaries.mjs"
+
+export { withoutTestItems }
 
 const ADAPTER = /(?:^|\/)cedar\//
 
@@ -10,78 +17,9 @@ const IMPLEMENTS =
 
 const RENAMED = /\b\w*PolicyEvaluator\s+as\s+(?!_\b)\w+/
 
-function testOnlyCfg(predicate) {
-  const text = predicate.trim()
-  if (text === "test") return true
-  const all = /^all\s*\(([\s\S]*)\)$/.exec(text)
-  if (!all) return false
-  const operands = []
-  let depth = 0
-  let start = 0
-  for (let index = 0; index < all[1].length; index += 1) {
-    const char = all[1][index]
-    if (char === "(") depth += 1
-    else if (char === ")") depth -= 1
-    else if (char === "," && depth === 0) {
-      operands.push(all[1].slice(start, index))
-      start = index + 1
-    }
-  }
-  operands.push(all[1].slice(start))
-  return operands.some(testOnlyCfg)
-}
-
-function hasTestCfg(attributes) {
-  for (const [, predicate] of attributes.matchAll(/#\[\s*cfg\s*\(([^\]]*)\)\s*\]/g))
-    if (testOnlyCfg(predicate)) return true
-  return false
-}
-
 const ATTRIBUTES = String.raw`((?:#\[[^\]]*\]\s*)*)`
 
 const MOD = String.raw`(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*`
-
-const testItemsCache = new Map()
-const MAX_TEST_ITEMS_CACHE = 16384
-
-export function withoutTestItems(text) {
-  if (!text.includes("cfg")) return text
-  const cached = testItemsCache.get(text)
-  if (cached !== undefined) return cached
-  const parts = []
-  let copyFrom = 0
-  const attributes = /((?:#\[[^\]]*\]\s*)+)/g
-  for (let match; (match = attributes.exec(text));) {
-    if (!hasTestCfg(match[1])) continue
-    let index = match.index + match[0].length
-    while (index < text.length && text[index] !== "{" && text[index] !== ";") index += 1
-    if (text[index] === "{") {
-      let depth = 1
-      for (index += 1; index < text.length && depth > 0; index += 1) {
-        if (text[index] === "{") depth += 1
-        else if (text[index] === "}") depth -= 1
-      }
-    } else index += 1
-    if (match.index > copyFrom) parts.push(text.slice(copyFrom, match.index))
-    const slice = text.slice(match.index, index)
-    parts.push(
-      slice.includes("\n")
-        ? slice.replace(/[^\n]/g, " ")
-        : " ".repeat(index - match.index),
-    )
-    copyFrom = index
-    attributes.lastIndex = index
-  }
-  let result
-  if (parts.length === 0) result = text
-  else {
-    if (copyFrom < text.length) parts.push(text.slice(copyFrom))
-    result = parts.join("")
-  }
-  if (testItemsCache.size >= MAX_TEST_ITEMS_CACHE) testItemsCache.clear()
-  testItemsCache.set(text, result)
-  return result
-}
 
 const DECLARATION = new RegExp(`${ATTRIBUTES}${MOD};`, "g")
 

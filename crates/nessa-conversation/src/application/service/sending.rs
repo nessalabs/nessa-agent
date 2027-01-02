@@ -49,6 +49,7 @@ pub(super) struct SendingState {
     >,
     schedule_wakeup: Arc<Notify>,
     reconcile_retry_owed: std::sync::Mutex<HashMap<String, (u32, u64)>>,
+    reconcile_rescan_owed: std::sync::atomic::AtomicBool,
     submit_retry_owed: std::sync::Mutex<HashMap<String, (u32, u64)>>,
     commands: Option<Arc<dyn CreationStorage>>,
     note_authors: Option<Arc<dyn crate::application::ShareGrants>>,
@@ -104,6 +105,7 @@ impl SendingState {
             preference_policy,
             schedule_wakeup: Arc::new(Notify::new()),
             reconcile_retry_owed: std::sync::Mutex::default(),
+            reconcile_rescan_owed: std::sync::atomic::AtomicBool::new(false),
             submit_retry_owed: std::sync::Mutex::default(),
             commands,
             note_authors,
@@ -115,6 +117,42 @@ impl SendingState {
             named_file_nudges,
             cards,
         }
+    }
+
+    pub(super) fn remember_reconcile_retry(
+        &self,
+        conversation: &str,
+        failures: u32,
+        retry_at_ms: u64,
+        limit: usize,
+    ) {
+        let mut map = self
+            .reconcile_retry_owed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut evicted = false;
+        if !map.contains_key(conversation) && map.len() >= limit {
+            if let Some(oldest) = map
+                .iter()
+                .min_by_key(|(_, (_, retry_at))| *retry_at)
+                .map(|(key, _)| key.clone())
+            {
+                map.remove(&oldest);
+                evicted = true;
+            }
+        }
+        map.insert(conversation.to_owned(), (failures, retry_at_ms));
+        drop(map);
+        if evicted {
+            self.reconcile_rescan_owed
+                .store(true, std::sync::atomic::Ordering::Release);
+            self.schedule_wakeup.notify_one();
+        }
+    }
+
+    pub(super) fn take_reconcile_rescan_owed(&self) -> bool {
+        self.reconcile_rescan_owed
+            .swap(false, std::sync::atomic::Ordering::AcqRel)
     }
 }
 pub(super) mod view_timers;

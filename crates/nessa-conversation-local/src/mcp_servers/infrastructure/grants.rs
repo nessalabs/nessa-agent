@@ -6,7 +6,7 @@ use nessa_mcp_servers::domain::{session_token, TokenDigest};
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 pub use nessa_types::mcp::{LENT_TOOLS_PASS_VARIABLE, LENT_TOOLS_SOCKET_VARIABLE};
@@ -31,6 +31,12 @@ struct Grants {
     tokens: Arc<dyn TokenSource>,
     live: Mutex<HashMap<TokenDigest, Pass>>,
     lending_at: Option<PathBuf>,
+}
+
+impl Grants {
+    fn live(&self) -> MutexGuard<'_, HashMap<TokenDigest, Pass>> {
+        self.live.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -74,21 +80,21 @@ impl ConversationGrants {
     }
 
     pub fn shell_environment(&self, token: &str) -> Vec<(String, String)> {
-        let live = self.inner.live.lock().expect("grants");
+        let live = self.inner.live();
         live.get(&TokenDigest::of(token))
             .map(|pass| pass.shell.clone())
             .unwrap_or_default()
     }
 
     fn opened_by(&self, token: &str, opens: Opens) -> Option<McpOwner> {
-        let live = self.inner.live.lock().expect("grants");
+        let live = self.inner.live();
         let pass = live.get(&TokenDigest::of(token))?;
         (pass.opens == opens).then(|| pass.owner.clone())
     }
 
     #[cfg(all(any(test, feature = "test-support"), unix))]
     pub fn live(&self) -> usize {
-        let live = self.inner.live.lock().expect("grants");
+        let live = self.inner.live();
         live.values()
             .filter(|pass| pass.opens == Opens::Servers)
             .count()
@@ -119,7 +125,7 @@ impl StandInGrants for ConversationGrants {
         let owner = McpOwner::new(session.clone());
         let mut digests = vec![digest];
         let mut agent_environment = Vec::new();
-        let mut live = self.inner.live.lock().expect("grants");
+        let mut live = self.inner.live();
         let pass = |opens, shell| Pass {
             owner: owner.clone(),
             opens,
@@ -155,11 +161,52 @@ struct Revoke {
 }
 impl Drop for Revoke {
     fn drop(&mut self) {
-        let mut live = self.grants.live.lock().expect("grants");
+        let mut live = self.grants.live();
         for digest in &self.digests {
             live.remove(digest);
         }
         drop(live);
         self.owner.revoke();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU8, Ordering};
+
+    struct CountingTokens(AtomicU8);
+
+    impl TokenSource for CountingTokens {
+        fn fill(&self, bytes: &mut [u8; 32]) -> Result<(), String> {
+            let next = self.0.fetch_add(1, Ordering::Relaxed);
+            bytes.fill(next);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn poisoned_grants_mutex_does_not_panic_on_drop_or_lookup() {
+        let grants = ConversationGrants::new(Arc::new(CountingTokens(AtomicU8::new(1))));
+        let session = SessionId::new("sess-poison").unwrap();
+        let issued = grants.grant(&session);
+        let token = issued
+            .environment()
+            .iter()
+            .find(|(k, _)| k == MCP_SESSION_VARIABLE)
+            .map(|(_, v)| v.clone())
+            .expect("session token");
+
+        let inner = grants.inner.clone();
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+            let _guard = inner.live.lock().unwrap();
+            panic!("poison grants mutex");
+        }));
+        assert!(grants.inner.live.is_poisoned());
+
+        assert!(grants.owner(&token).is_some());
+        assert!(grants.shell_environment(&token).is_empty());
+        drop(issued);
+        assert!(grants.owner(&token).is_none());
     }
 }

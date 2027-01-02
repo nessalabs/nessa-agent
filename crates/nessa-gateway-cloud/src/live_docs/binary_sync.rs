@@ -81,7 +81,31 @@ struct OutboundFrame {
 #[derive(Default)]
 struct SessionState {
     closed: bool,
+    in_flight: usize,
     docs: HashMap<Box<str>, ActiveDoc>,
+}
+
+struct InFlightJoinGuard<'a> {
+    state: &'a Mutex<SessionState>,
+    reserved: bool,
+}
+
+impl InFlightJoinGuard<'_> {
+    fn release(&mut self, state: &mut SessionState) {
+        if self.reserved {
+            self.reserved = false;
+            state.in_flight = state.in_flight.saturating_sub(1);
+        }
+    }
+}
+
+impl Drop for InFlightJoinGuard<'_> {
+    fn drop(&mut self) {
+        if self.reserved {
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            state.in_flight = state.in_flight.saturating_sub(1);
+        }
+    }
 }
 
 pub struct BinaryOutbound {
@@ -172,12 +196,26 @@ impl BinarySyncSession {
         let doc_id = frame.doc_id();
         match frame.message() {
             SyncMessage::SyncStep1(have) => {
-                {
-                    let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut guard = {
+                    let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
                     if state.closed {
                         return Err(BinarySyncError::Closed);
                     }
-                }
+                    if state.docs.contains_key(doc_id) {
+                        InFlightJoinGuard {
+                            state: &self.state,
+                            reserved: false,
+                        }
+                    } else if state.docs.len() + state.in_flight >= MAX_JOINED {
+                        return Ok(Some(error_frame(doc_id, SyncErrorCode::Full)?));
+                    } else {
+                        state.in_flight += 1;
+                        InFlightJoinGuard {
+                            state: &self.state,
+                            reserved: true,
+                        }
+                    }
+                };
                 let have_bytes = (!have.as_bytes().is_empty()).then_some(have.as_bytes());
                 let joined = match self
                     .docs
@@ -210,9 +248,12 @@ impl BinarySyncSession {
                 let outbound = self.outbound.clone();
                 let outcome = {
                     let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+                    guard.release(&mut state);
                     if state.closed {
                         Err(None)
-                    } else if !state.docs.contains_key(doc_id) && state.docs.len() >= MAX_JOINED {
+                    } else if !state.docs.contains_key(doc_id)
+                        && state.docs.len() + state.in_flight >= MAX_JOINED
+                    {
                         Err(Some(SyncErrorCode::Full))
                     } else {
                         let cancelled = Arc::new(AtomicBool::new(false));
@@ -221,6 +262,7 @@ impl BinarySyncSession {
                             live_id.clone(),
                             cancelled.clone(),
                             joined.events,
+                            self.docs.clone(),
                             state_ref,
                             outbound,
                         ));
@@ -432,6 +474,7 @@ async fn forward_binary(
     live_id: LiveId,
     cancelled: Arc<AtomicBool>,
     mut events: LiveEvents,
+    docs: Arc<LiveDocs>,
     state: Arc<Mutex<SessionState>>,
     outbound: mpsc::Sender<OutboundFrame>,
 ) {
@@ -543,6 +586,7 @@ async fn forward_binary(
         });
     }
     remove_active(&state, doc_id.as_ref(), &live_id);
+    docs.leave(&live_id).await;
 }
 
 #[cfg(test)]

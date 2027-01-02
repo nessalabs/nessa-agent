@@ -12,23 +12,17 @@ use nessa_gateway::conversation::application::model_accounts::ModelAccountStore;
 use nessa_gateway_host::cli::entrypoint::EGRESS_HELP;
 use nessa_gateway_host::env::{self as gateway_env, Environment};
 use nessa_gateway_machines::{Ledger as BudgetLedger, ModelKeys as SavedModelKeys};
+mod ledger;
+
+use ledger::LedgerOnUse;
 use nessa_model_egress::application::local_workload;
 use nessa_model_egress::application::reconcile::FINAL_AFTER_MS;
-use nessa_model_egress::application::{
-    AccountsAt, CostLimitStore, DayRecorded, EgressStoreError, LimitApplied, PayerDays,
-    ProviderDays, ProviderUsageReport, Reconciler, RowPage, RowQuery, UsageGrouping, UsageQuery,
-    UsageRead, UsageTotals, UsageWindow,
-};
-use nessa_model_egress::application::{
-    BudgetRefusal, BudgetRefusalWatch, NoRefusalWatch, TurnRevocations,
-};
+use nessa_model_egress::application::{BudgetRefusalWatch, NoRefusalWatch, TurnRevocations};
 use nessa_model_egress::application::{
     Egress, EgressParts, EgressStore, EpochView, Held, ModelGateway, ModelKeys, PriceSource,
     TokenVerifier,
 };
-use nessa_model_egress::domain::{
-    BudgetScope, CostLimitChange, CostMicros, LimitActor, LimitPeriod, LimitsAt, RunRef, UtcDay,
-};
+use nessa_model_egress::application::{ProviderDays, ProviderUsageReport, Reconciler, UsageQuery};
 use nessa_model_egress::infrastructure::anthropic::{self, AnthropicGateway};
 use nessa_model_egress::infrastructure::openai::{self, OpenaiGateway};
 use nessa_model_egress::infrastructure::route_term::CachedTerm;
@@ -36,7 +30,7 @@ use nessa_model_egress::infrastructure::usage_reports::{
     AnthropicCostReport, FileReportAccounts, OpenaiCostReport, ProviderReports,
 };
 use nessa_model_egress::infrastructure::workload_tls::{
-    IssueServer, ServerCertificate, WorkloadListener,
+    IssueServer, RetiringClientRoot, ServerCertificate, WorkloadListener,
 };
 use nessa_model_egress::infrastructure::{http, Ledger, SCHEMA};
 use nessa_model_egress::LOCAL_DEPLOYMENT;
@@ -206,6 +200,95 @@ fn server_certificate_ttl(setting: Option<String>) -> Result<Duration, RunError>
     }
 }
 
+pub(crate) const RETIRING_ROOT_GRACE_SECS: u64 = 24 * 60 * 60;
+
+pub(crate) fn previous_sandbox_root_ca() -> nessa_sandbox::domain::SecretRef {
+    nessa_sandbox::domain::SecretRef {
+        scope: "cell".to_owned(),
+        name: "sandbox-root-ca-previous".to_owned(),
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RetiringRoot {
+    cert_pem: String,
+    expires_at_secs: u64,
+}
+
+pub(crate) fn record_retiring_root(
+    secrets: &dyn SandboxSecrets,
+    cert_pem: &str,
+    now: std::time::SystemTime,
+) {
+    let now_secs = now
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    let payload = match serde_json::to_vec(&RetiringRoot {
+        cert_pem: format!("{}\n", cert_pem.trim()),
+        expires_at_secs: now_secs.saturating_add(RETIRING_ROOT_GRACE_SECS),
+    }) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            tracing::warn!(%error, "could not serialize retiring sandbox root CA");
+            return;
+        }
+    };
+    if let Err(error) = secrets.write(&previous_sandbox_root_ca(), &payload) {
+        tracing::warn!(
+            %error,
+            "could not store retiring sandbox root CA for 24h dual-root trust"
+        );
+    }
+}
+
+fn retiring_workload_root(
+    secrets: &dyn SandboxSecrets,
+    current_root_pem: &str,
+    now: std::time::SystemTime,
+) -> Option<RetiringClientRoot> {
+    let now_secs = now
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    match secrets.read(&previous_sandbox_root_ca()) {
+        Ok(Some(bytes)) => match serde_json::from_slice::<RetiringRoot>(&bytes) {
+            Ok(retiring) if retiring.expires_at_secs > now_secs => {
+                let previous = retiring.cert_pem.trim();
+                if !previous.is_empty() && previous != current_root_pem.trim() {
+                    return Some(RetiringClientRoot {
+                        cert_pem: format!("{previous}\n"),
+                        expires_at_secs: retiring.expires_at_secs,
+                    });
+                }
+                None
+            }
+            Ok(_) => None,
+            Err(error) => {
+                tracing::warn!(%error, "ignoring unreadable retiring sandbox root CA record");
+                None
+            }
+        },
+        Ok(None) => None,
+        Err(error) => {
+            tracing::warn!(%error, "could not read retiring sandbox root CA record");
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+fn trusted_workload_roots(
+    secrets: &dyn SandboxSecrets,
+    current_root_pem: &str,
+    now: std::time::SystemTime,
+) -> String {
+    let mut bundle = format!("{}\n", current_root_pem.trim());
+    if let Some(retiring) = retiring_workload_root(secrets, current_root_pem, now) {
+        bundle.push_str(&retiring.cert_pem);
+    }
+    bundle
+}
+
 fn workload_listener(
     place: &Place,
     sandboxes: Arc<dyn SandboxSecrets>,
@@ -215,7 +298,11 @@ fn workload_listener(
         DeploymentId::new(place.deployment_name()).map_err(|error| failed("deployment")(&error))?;
     let first = issue_egress_server(sandboxes.as_ref(), &deployment, ttl)
         .map_err(|error| failed("egress certificate")(&format!("{error:?}")))?;
-    let root = first.workload_root_pem.clone();
+    let retiring = retiring_workload_root(
+        sandboxes.as_ref(),
+        &first.workload_root_pem,
+        nessa_timer::clock::wall_now(),
+    );
     let issue: IssueServer = Arc::new(move || {
         issue_egress_server(sandboxes.as_ref(), &deployment, ttl)
             .map(|issued| ServerCertificate {
@@ -225,8 +312,13 @@ fn workload_listener(
             })
             .map_err(|error| std::io::Error::other(format!("{error:?}")))
     });
-    WorkloadListener::new(issue, &root, &place.deployment_name())
-        .map_err(|error| failed("workload listener")(&error))
+    WorkloadListener::new_with_retiring_root(
+        issue,
+        &first.workload_root_pem,
+        retiring,
+        &place.deployment_name(),
+    )
+    .map_err(|error| failed("workload listener")(&error))
 }
 
 async fn serve_holding(
@@ -619,165 +711,6 @@ pub(super) fn ledger_routes(config: &Environment) -> Option<LedgerRoutes> {
         days: ledger.clone(),
         revocations: ledger,
     })
-}
-
-struct LedgerOnUse {
-    place: Place,
-    opened: tokio::sync::Mutex<Option<Arc<Ledger>>>,
-}
-
-impl LedgerOnUse {
-    async fn ledger(&self) -> Result<Arc<Ledger>, EgressStoreError> {
-        let mut opened = self.opened.lock().await;
-        if let Some(ledger) = opened.as_ref() {
-            return Ok(Arc::clone(ledger));
-        }
-        let ledger = Arc::new(
-            self.place
-                .ledger()
-                .await
-                .map_err(|error| EgressStoreError::Unavailable(error.to_string()))?,
-        );
-        *opened = Some(Arc::clone(&ledger));
-        Ok(ledger)
-    }
-}
-
-#[async_trait::async_trait]
-impl CostLimitStore for LedgerOnUse {
-    async fn list(&self) -> Result<LimitsAt, EgressStoreError> {
-        self.ledger().await?.list().await
-    }
-
-    async fn changes(&self) -> Result<Vec<CostLimitChange>, EgressStoreError> {
-        self.ledger().await?.changes().await
-    }
-
-    async fn put(
-        &self,
-        request: &str,
-        expected: u64,
-        scope: &BudgetScope,
-        period: LimitPeriod,
-        limit: CostMicros,
-        actor: &LimitActor,
-    ) -> Result<LimitApplied, EgressStoreError> {
-        self.ledger()
-            .await?
-            .put(request, expected, scope, period, limit, actor)
-            .await
-    }
-
-    async fn remove(
-        &self,
-        request: &str,
-        expected: u64,
-        scope: &BudgetScope,
-        period: LimitPeriod,
-        actor: &LimitActor,
-    ) -> Result<LimitApplied, EgressStoreError> {
-        self.ledger()
-            .await?
-            .remove(request, expected, scope, period, actor)
-            .await
-    }
-
-    async fn replayed(
-        &self,
-        request: &str,
-        fingerprint: &str,
-    ) -> Result<Option<LimitApplied>, EgressStoreError> {
-        self.ledger().await?.replayed(request, fingerprint).await
-    }
-}
-
-#[async_trait::async_trait]
-impl TurnRevocations for LedgerOnUse {
-    async fn revoke(&self, run: &RunRef) -> Result<(), EgressStoreError> {
-        self.ledger().await?.revoke(run).await
-    }
-
-    async fn refusal(
-        &self,
-        store: &nessa_deployment::StoreIncarnation,
-        conversation: &str,
-        turn: &str,
-    ) -> Result<Option<BudgetRefusal>, EgressStoreError> {
-        self.ledger()
-            .await?
-            .refusal(store, conversation, turn)
-            .await
-    }
-}
-
-#[async_trait::async_trait]
-impl ProviderDays for LedgerOnUse {
-    async fn last_day(&self, days: &PayerDays) -> Result<Option<UtcDay>, EgressStoreError> {
-        self.ledger().await?.last_day(days).await
-    }
-
-    async fn first_day(
-        &self,
-        days: &PayerDays,
-        proposed: UtcDay,
-    ) -> Result<UtcDay, EgressStoreError> {
-        self.ledger().await?.first_day(days, proposed).await
-    }
-
-    async fn record(
-        &self,
-        days: &PayerDays,
-        day: UtcDay,
-        provider: CostMicros,
-    ) -> Result<DayRecorded, EgressStoreError> {
-        self.ledger().await?.record(days, day, provider).await
-    }
-}
-
-#[async_trait::async_trait]
-impl UsageQuery for LedgerOnUse {
-    async fn summary(
-        &self,
-        window: &UsageWindow,
-        by: &UsageGrouping,
-    ) -> Result<UsageTotals, EgressStoreError> {
-        let reports = FileReportAccounts::new(self.place.report_accounts());
-        let payers = match reports.read().await {
-            Ok(file) => file.map_or_else(Vec::new, |file| file.accounts),
-            Err(error) => {
-                tracing::warn!(%error, "the report accounts file could not be read");
-                Vec::new()
-            }
-        };
-        let window = UsageWindow {
-            payers: payers
-                .into_iter()
-                .map(|account| PayerDays {
-                    organization: window.organization.clone(),
-                    payer_kind: account.payer_kind,
-                    payer_group: account.payer_group,
-                    provider: account.access.provider,
-                })
-                .collect(),
-            ..window.clone()
-        };
-        self.ledger().await?.summary(&window, by).await
-    }
-}
-
-#[async_trait::async_trait]
-impl UsageRead for LedgerOnUse {
-    async fn rows(&self, query: &RowQuery) -> Result<RowPage, EgressStoreError> {
-        self.ledger().await?.rows(query).await
-    }
-
-    async fn accounts(&self) -> Result<AccountsAt, EgressStoreError> {
-        self.ledger().await?.accounts().await
-    }
-
-    async fn spend(&self) -> Result<AccountsAt, EgressStoreError> {
-        self.ledger().await?.spend().await
-    }
 }
 
 async fn stopped() {

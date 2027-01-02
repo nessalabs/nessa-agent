@@ -2037,68 +2037,9 @@ fn push_bytes(
     }
 }
 
-const SECRET_JSON_KEYS: &[&str] = &["verifier", "privateKey", "private_key"];
-
-const PEM_BEGIN: &[u8] = b"-----BEGIN";
-const PRIVATE_KEY_LABEL: &[u8] = b"PRIVATE KEY";
-const PEM_HEADER_LIMIT: usize = 256;
-
-pub fn content_is_secret(bytes: &[u8]) -> bool {
-    bytes_hold_secret(bytes) || json_has_secret(bytes)
-}
-
-fn json_has_secret(bytes: &[u8]) -> bool {
-    let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
-        return false;
-    };
-    secret_key(&value)
-}
-
-fn bytes_hold_secret(bytes: &[u8]) -> bool {
-    holds_private_key_header(bytes)
-        || SECRET_JSON_KEYS.iter().any(|key| {
-            let quoted = format!("\"{key}\"");
-            find_bytes(bytes, quoted.as_bytes()).is_some()
-        })
-}
-
-fn holds_private_key_header(bytes: &[u8]) -> bool {
-    let mut rest = bytes;
-    while let Some(at) = find_bytes(rest, PEM_BEGIN) {
-        let after = at + PEM_BEGIN.len();
-        let line = &rest[after..];
-        let end = line
-            .iter()
-            .position(|byte| *byte == b'\n' || *byte == b'\r')
-            .unwrap_or(line.len())
-            .min(PEM_HEADER_LIMIT);
-        if find_bytes(&line[..end], PRIVATE_KEY_LABEL).is_some() {
-            return true;
-        }
-        rest = &rest[after..];
-    }
-    false
-}
-
-fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    if needle.is_empty() || haystack.len() < needle.len() {
-        return None;
-    }
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
-}
-
-fn secret_key(value: &Value) -> bool {
-    match value {
-        Value::Object(map) => map
-            .iter()
-            .any(|(key, child)| SECRET_JSON_KEYS.contains(&key.as_str()) || secret_key(child)),
-        Value::Array(items) => items.iter().any(secret_key),
-        Value::String(text) => holds_private_key_header(text.as_bytes()),
-        _ => false,
-    }
-}
+#[path = "gateway_secrets.rs"]
+mod secrets;
+pub use secrets::content_is_secret;
 
 fn withhold(
     kind: StoreKind,
@@ -2305,3 +2246,7 @@ fn finish(
     let watermark = nessa_backup::domain::Watermark::new(watermark).map_err(|_| ())?;
     SourceCut::new(kind, watermark, records, skipped).map_err(|_| ())
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/gateway_tests.rs"]
+mod secret_detection_tests;

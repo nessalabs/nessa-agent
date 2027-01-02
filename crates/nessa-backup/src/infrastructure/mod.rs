@@ -18,7 +18,7 @@ pub use verification::{read_verification_key, DirectoryVerificationSource};
 pub mod snapshot;
 mod snapshot_file;
 
-pub use bundle::DirectoryPublisher;
+pub use bundle::{BundlePublishError, DirectoryPublisher};
 pub use cedar::CedarInventoryPolicy;
 pub use credentials::{read_credentials, CredentialRead, CredentialReadError};
 pub use decision_audit::FileInventoryDecisions;

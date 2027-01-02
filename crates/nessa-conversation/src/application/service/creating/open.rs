@@ -119,7 +119,7 @@ impl ConversationService {
                             })?;
                             let agent = plan.agent;
                             let opened_agent = agent;
-                            *carried.lock().expect("carried switch") = plan.switch.clone();
+                            *carried.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = plan.switch.clone();
                             let mut place = service.agent_brief(&id).await.map_err(|cause| {
                                 OpeningFailure {
                                     pending_diagnostic: None,
@@ -472,7 +472,7 @@ impl ConversationService {
                             }
                         };
                         if let Err(failure) = &mut result {
-                            let switch = carried.lock().expect("carried switch").clone();
+                            let switch = carried.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
                             if let Some(switch) = switch {
                                 if service.note_switch_failure(&switch, &failure.cause).await.is_err() {
                                     failure.pending_diagnostic = Some(Box::new(switch));
@@ -491,7 +491,10 @@ impl ConversationService {
                         result
                     })
                     .await;
-                let switch = carried.lock().expect("carried switch").take();
+                let switch = carried
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .take();
                 if let Some(switch) = switch {
                     let persisted = match result {
                         Ok(live) => {

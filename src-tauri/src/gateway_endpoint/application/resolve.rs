@@ -11,6 +11,10 @@ impl GatewayEndpointAccess {
         Self { stage, discovery }
     }
 
+    pub fn stage(&self) -> &str {
+        &self.stage
+    }
+
     pub fn resolve(&self, stage: &str) -> Result<Option<String>, EndpointError> {
         if stage != self.stage {
             return Err(EndpointError::WrongStage {

@@ -66,35 +66,52 @@ pub enum Arrange {
 
 impl Arrange {
     pub(crate) fn digest(&self) -> Sha256Digest {
-        let ask = match self {
-            Self::NewFolder { name, place, .. } => vec![
-                "new_folder".into(),
-                name.as_str().to_owned(),
-                place.to_string(),
-            ],
-            Self::RenameFolder { id, expected, name } => vec![
-                "rename_folder".into(),
-                id.to_string(),
-                expected.as_str().to_owned(),
-                name.as_str().to_owned(),
-            ],
-            Self::MoveFolder { id, place } => {
-                vec!["move_folder".into(), id.to_string(), place.to_string()]
+        let mut hasher = Sha256::new();
+        let mut feed = |part: &str| {
+            hasher.update((part.len() as u64).to_be_bytes());
+            hasher.update(part.as_bytes());
+        };
+        match self {
+            Self::NewFolder {
+                owner, name, place, ..
+            } => {
+                feed("new_folder");
+                feed(owner.organization().as_str());
+                feed(owner.subject().kind());
+                feed(owner.subject().id());
+                feed(name.as_str());
+                feed(&place.to_string());
             }
-            Self::DeleteFolder { id } => vec!["delete_folder".into(), id.to_string()],
+            Self::RenameFolder { id, expected, name } => {
+                feed("rename_folder");
+                feed(&id.to_string());
+                feed(expected.as_str());
+                feed(name.as_str());
+            }
+            Self::MoveFolder { id, place } => {
+                feed("move_folder");
+                feed(&id.to_string());
+                feed(&place.to_string());
+            }
+            Self::DeleteFolder { id } => {
+                feed("delete_folder");
+                feed(&id.to_string());
+            }
             Self::RenameArtifact {
                 id, expected, name, ..
-            } => vec![
-                "rename_artifact".into(),
-                id.to_string(),
-                expected.as_str().to_owned(),
-                name.as_str().to_owned(),
-            ],
-            Self::MoveArtifact { id, place } => {
-                vec!["move_artifact".into(), id.to_string(), place.to_string()]
+            } => {
+                feed("rename_artifact");
+                feed(&id.to_string());
+                feed(expected.as_str());
+                feed(name.as_str());
             }
-        };
-        Sha256Digest::from_bytes(Sha256::digest(ask.join("\n")).into())
+            Self::MoveArtifact { id, place } => {
+                feed("move_artifact");
+                feed(&id.to_string());
+                feed(&place.to_string());
+            }
+        }
+        Sha256Digest::from_bytes(hasher.finalize().into())
     }
 }
 
@@ -153,4 +170,36 @@ pub struct FolderAuditEntry {
     pub at_ms: u64,
     pub before: Option<String>,
     pub after: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_auth_ports::domain::{OwnerRef, PrincipalId};
+
+    #[test]
+    fn new_folder_digest_distinguishes_owner() {
+        let org = OrganizationId::new("org-1").unwrap();
+        let personal = Owner::new(
+            org.clone(),
+            OwnerRef::Person(PrincipalId::new("alice").unwrap()),
+        );
+        let group = Owner::new(
+            org,
+            OwnerRef::Group(nessa_auth_ports::domain::GroupId::new("eng").unwrap()),
+        );
+        let a = Arrange::NewFolder {
+            owner: personal,
+            name: ArtifactName::new("Docs").unwrap(),
+            place: Place::Top,
+            fresh: FolderId::fresh(),
+        };
+        let b = Arrange::NewFolder {
+            owner: group,
+            name: ArtifactName::new("Docs").unwrap(),
+            place: Place::Top,
+            fresh: FolderId::fresh(),
+        };
+        assert_ne!(a.digest(), b.digest());
+    }
 }

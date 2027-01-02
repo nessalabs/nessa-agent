@@ -4158,3 +4158,68 @@ async fn spec_prul_011_a_turn_carries_a_full_project_and_a_full_list_for_all_pro
     .with_project_rules(carried)
     .unwrap();
 }
+
+#[test]
+fn group_owned_conversation_resumption_caller_authorizes_through_real_cedar_group_registry() {
+    use crate::application::{
+        AccessAction, AccessAsk, AccessDecision, ConversationAccessPolicyEvaluator,
+        OwnerAuditInitiator,
+    };
+
+    let org = OrganizationId::new("org-1").unwrap();
+    let creator = PrincipalId::new("alice").unwrap();
+    let group = GroupId::new("eng-team").unwrap();
+    let id = ConversationId::new("6a1c2d3e-0000-4000-8000-000000000043").unwrap();
+    let creation = Creation::new(
+        Owner::person(org.clone(), creator.clone()),
+        creator.clone(),
+        "desktop".to_string(),
+        "req-1".to_string(),
+        1_700_000_000_000,
+    )
+    .unwrap();
+    let group_owned = Conversation::restore(
+        id,
+        Owner::person(org.clone(), creator.clone()),
+        creation,
+        None,
+        ConversationModelId::new("default").unwrap(),
+        ConversationApprovalMode::parse("ask").unwrap(),
+    )
+    .unwrap()
+    .transferred_to(Owner::new(org.clone(), OwnerRef::Group(group.clone())));
+
+    let policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(StaticGroupMembership {
+            member: creator.clone(),
+            group: group.clone(),
+        }));
+
+    let operational_caller =
+        ConversationCaller::owner_of(&group_owned, "gateway", "resume_owed").expect("caller");
+    let decision = policy.evaluate(&AccessAsk::person(
+        AccessAction::Act,
+        &group_owned,
+        &operational_caller.organization_id,
+        &operational_caller.principal_id,
+    ));
+    assert!(
+        matches!(decision, AccessDecision::Allow { .. }),
+        "expected group-owned resumption caller to be authorized, got {decision:?}"
+    );
+
+    let audit_initiator = OwnerAuditInitiator::of(&group_owned);
+    assert_eq!(audit_initiator, OwnerAuditInitiator::Group(group));
+    let synthetic_group_principal = audit_initiator.audit_principal().unwrap();
+    let synthetic_decision = policy.evaluate(&AccessAsk::person(
+        AccessAction::Act,
+        &group_owned,
+        &org,
+        &synthetic_group_principal,
+    ));
+    assert!(
+        matches!(synthetic_decision, AccessDecision::Deny(_)),
+        "synthetic group audit principal must not be accepted as a person principal"
+    );
+}

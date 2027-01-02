@@ -136,7 +136,11 @@ impl World {
     }
 
     pub async fn events(&self) -> Vec<CopyEvent> {
-        self.store.store.events(ME).await.unwrap()
+        self.store
+            .store
+            .events_page(ME, 0, 500, true)
+            .await
+            .unwrap()
     }
 
     pub async fn causes(&self) -> Vec<String> {

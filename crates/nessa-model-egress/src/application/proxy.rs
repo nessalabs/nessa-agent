@@ -128,67 +128,7 @@ fn key_of(provider: EgressProvider) -> EgressProviderKey {
     })
 }
 
-const FORWARDED_HEADERS: [&str; 6] = [
-    "content-type",
-    "accept",
-    "user-agent",
-    "anthropic-version",
-    "anthropic-beta",
-    "openai-beta",
-];
-
-fn forwarded(headers: &[(String, String)]) -> Vec<(String, String)> {
-    headers
-        .iter()
-        .filter(|(name, _)| {
-            let name = name.to_ascii_lowercase();
-            FORWARDED_HEADERS.contains(&name.as_str()) || name.starts_with("x-stainless-")
-        })
-        .cloned()
-        .collect()
-}
-
-const ANSWERED_HEADERS: [&str; 5] = [
-    "content-type",
-    "retry-after",
-    "request-id",
-    "x-request-id",
-    "openai-processing-ms",
-];
-
-const ANSWERED_PREFIXES: [&str; 2] = ["anthropic-ratelimit-", "x-ratelimit-"];
-
-fn answered(headers: Vec<(String, String)>) -> Vec<(String, String)> {
-    headers
-        .into_iter()
-        .filter(|(name, _)| {
-            let name = name.to_ascii_lowercase();
-            ANSWERED_HEADERS.contains(&name.as_str())
-                || ANSWERED_PREFIXES
-                    .iter()
-                    .any(|prefix| name.starts_with(prefix))
-        })
-        .collect()
-}
-
-fn bearer(headers: &[(String, String)]) -> Option<String> {
-    let find = |wanted: &str| {
-        headers
-            .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(wanted))
-            .map(|(_, value)| value.trim().to_owned())
-    };
-    find("x-api-key").filter(|key| !key.is_empty()).or_else(|| {
-        find("authorization")
-            .and_then(|value| {
-                let (scheme, token) = value.split_once(' ')?;
-                scheme
-                    .eq_ignore_ascii_case("bearer")
-                    .then(|| token.trim().to_owned())
-            })
-            .filter(|token| !token.is_empty())
-    })
-}
+use super::proxy_headers::{answered, bearer, forwarded};
 
 pub fn now_ms() -> u64 {
     nessa_timer::clock::wall_now()
@@ -495,7 +435,6 @@ impl Egress {
             }
             Err(error) => {
                 tracing::warn!(%error, "the egress store refused an admission");
-                Permit::new(settle, reserve).refused(LedgerOutcome::ProviderRefused);
                 return Answer::error(provider, 503, "api_error", "nessa_egress_unavailable");
             }
         };
@@ -549,21 +488,31 @@ fn refused_metric(reason: TokenRefusal) {
     tracing::info!(metric = "nessa.egress.token_refused", reason = ?reason, "the egress refused a turn token");
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum SettleWrite {
+    Done,
+    Aborted,
+    Refused,
+}
+
 #[derive(Clone)]
-struct Settle {
-    work: Arc<Work>,
-    store: Arc<dyn EgressStore>,
-    attribution: Attribution,
-    run: RunRef,
-    request_id: RequestId,
+pub(super) struct Settle {
+    pub(super) work: Arc<Work>,
+    pub(super) store: Arc<dyn EgressStore>,
+    pub(super) attribution: Attribution,
+    pub(super) run: RunRef,
+    pub(super) request_id: RequestId,
 }
 
 impl Settle {
-    fn refused(&self, outcome: LedgerOutcome, reserved: CostMicros) {
+    pub(super) fn refused(&self, outcome: LedgerOutcome, reserved: CostMicros) {
         self.later(outcome, CostMicros::ZERO, reserved);
     }
 
     fn later(&self, outcome: LedgerOutcome, cost: CostMicros, reserved: CostMicros) {
+        if self.work.is_cancelled() {
+            return;
+        }
         let settle = self.clone();
         let working = self.work.begin();
         tokio::spawn(async move {
@@ -579,7 +528,7 @@ impl Settle {
         cost: CostMicros,
         reserved: CostMicros,
         provider_request_id: Option<String>,
-    ) -> bool {
+    ) -> SettleWrite {
         let row = self.attribution.row(
             self.request_id,
             &self.run,
@@ -594,20 +543,31 @@ impl Settle {
         let mut attempt = 0u32;
         loop {
             match self.store.settle(&row).await {
-                Ok(()) => return true,
+                Ok(()) => return SettleWrite::Done,
                 Err(EgressStoreError::NotHolder) => {
                     tracing::error!(request = %self.request_id, outcome = ?row.outcome, "this process no longer holds the ledger; the row is dropped, and the next holder forfeits its permit if it had one");
-                    return true;
+                    return SettleWrite::Done;
                 }
                 Err(EgressStoreError::Unavailable(error)) => {
-                    tracing::warn!(%error, attempt, request = %self.request_id, "the egress could not settle a ledger row yet");
-                    let wait = std::time::Duration::from_millis(200u64 << attempt.min(7));
-                    nessa_timer::clock::sleep(wait).await;
                     attempt = attempt.saturating_add(1);
+                    if self.work.is_cancelled() {
+                        tracing::warn!(%error, attempt, request = %self.request_id, outcome = ?row.outcome, "settlement retry cancelled by shutdown");
+                        return SettleWrite::Aborted;
+                    }
+                    tracing::warn!(%error, attempt, request = %self.request_id, "the egress could not settle a ledger row yet");
+                    let wait = std::time::Duration::from_millis(200u64 << (attempt - 1).min(7));
+                    let cancelled = tokio::select! {
+                        () = nessa_timer::clock::sleep(wait) => false,
+                        () = self.work.cancelled() => true,
+                    };
+                    if cancelled {
+                        tracing::warn!(attempt, request = %self.request_id, outcome = ?row.outcome, "settlement retry cancelled by shutdown");
+                        return SettleWrite::Aborted;
+                    }
                 }
                 Err(error) => {
                     tracing::error!(%error, request = %self.request_id, outcome = ?row.outcome, "the ledger refused a row");
-                    return false;
+                    return SettleWrite::Refused;
                 }
             }
         }
@@ -649,12 +609,19 @@ impl Permit {
         cost: CostMicros,
         provider_request_id: Option<String>,
     ) {
-        if self
+        match self
             .settle()
             .write(outcome, usage, cost, self.reserve, provider_request_id)
             .await
         {
-            self.settle = None;
+            SettleWrite::Done | SettleWrite::Aborted => {
+                self.settle = None;
+            }
+            SettleWrite::Refused => {
+                if outcome == LedgerOutcome::Forfeit {
+                    self.settle = None;
+                }
+            }
         }
     }
 

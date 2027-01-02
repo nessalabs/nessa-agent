@@ -10,7 +10,7 @@ use super::super::{
 use super::message_room::passed_on;
 use super::project_notices::PersonMessage;
 use super::saved_checks::{ConfirmSavedGrant, ReleaseAnswer};
-use super::turn_origins::{owner_wrote, TurnOrigin};
+use super::turn_origins::owner_wrote;
 use super::{mutation::SubmissionPermit, view_timers::said_by};
 use crate::application::mcp_apps::McpAppError;
 use crate::application::metadata_target::load_conversation;
@@ -23,7 +23,6 @@ use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, ExecutionOutcome, Initiation, Initiator, MessageKind,
 };
-use nessa_agent_domain::agent_execution::permissions::TurnStanding;
 use nessa_agent_domain::agent_execution::prompts::{
     ArtifactAsk, ImageReference, LinkedFile, PromptText, UploadedFileReference, UserMessage,
 };
@@ -1149,7 +1148,9 @@ impl ConversationService {
                 if Reach::of_asked(error) == Reach::NotTaken {
                     took.handed_back();
                     if again {
-                        *carried.lock().expect("carried contexts") =
+                        *carried
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner) =
                             Some((Arc::downgrade(&live), took));
                     }
                 }
@@ -1300,17 +1301,7 @@ impl ConversationService {
     }
 }
 
-pub(in crate::application::service) fn turn_standing(
-    writer: &Writer,
-    initiation: &Initiation,
-    sent_by: Option<&TurnOrigin>,
-) -> TurnStanding {
-    let wrote = sent_by.is_some_and(|origin| owner_wrote(initiation.initiator(), origin));
-    if !writer.offers_remember() || !matches!(initiation.initiator(), Initiator::Owner) {
-        TurnStanding::Other
-    } else if wrote || matches!(writer, Writer::Pressed(..)) {
-        TurnStanding::OwnerPresent
-    } else {
-        TurnStanding::OwnerAway
-    }
-}
+#[path = "submit_helpers.rs"]
+mod helpers;
+
+pub(in crate::application::service) use helpers::turn_standing;

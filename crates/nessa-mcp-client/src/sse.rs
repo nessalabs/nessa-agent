@@ -29,6 +29,8 @@ pub(crate) struct SseEvent {
 pub(crate) struct SseParser {
     pending: Vec<u8>,
     limit: usize,
+    pending_cr: bool,
+    started: bool,
 }
 
 impl SseParser {
@@ -37,6 +39,8 @@ impl SseParser {
         Self {
             pending: Vec::new(),
             limit,
+            pending_cr: false,
+            started: false,
         }
     }
 
@@ -60,16 +64,30 @@ impl SseParser {
     /// POST reader stop at its terminal event before interpreting later bytes
     /// (`post_terminal_precedes_bad_trailing_event`, ADR 392 P9).
     pub(crate) fn next_event(&mut self, chunk: &mut &[u8]) -> Result<Option<SseEvent>, SseError> {
-        while let Some((byte, rest)) = chunk.split_first() {
+        while let Some((&byte, rest)) = chunk.split_first() {
             *chunk = rest;
+            if self.pending_cr {
+                self.pending_cr = false;
+                if byte == b'\n' {
+                    continue;
+                }
+            }
+            let normalized = if byte == b'\r' {
+                self.pending_cr = true;
+                b'\n'
+            } else {
+                byte
+            };
             if self.pending.len() >= self.limit {
                 self.pending.clear();
                 return Err(SseError::TooLarge);
             }
-            self.pending.push(*byte);
-            if self.pending.ends_with(b"\n\n") || self.pending.ends_with(b"\r\n\r\n") {
+            self.pending.push(normalized);
+            if self.pending.ends_with(b"\n\n") {
                 let raw = std::mem::take(&mut self.pending);
-                if let Some(event) = parse_event(&raw)? {
+                let strip_bom = !self.started;
+                self.started = true;
+                if let Some(event) = parse_event(&raw, strip_bom)? {
                     return Ok(Some(event));
                 }
             }
@@ -78,11 +96,16 @@ impl SseParser {
     }
 }
 
-fn parse_event(raw: &[u8]) -> Result<Option<SseEvent>, SseError> {
+fn parse_event(raw: &[u8], strip_bom: bool) -> Result<Option<SseEvent>, SseError> {
     let text = std::str::from_utf8(raw).map_err(|_| SseError::Utf8)?;
+    let text = if strip_bom {
+        text.strip_prefix('\u{feff}').unwrap_or(text)
+    } else {
+        text
+    };
     let mut event = String::new();
     let mut data: Vec<&str> = Vec::new();
-    for line in text.split(['\n', '\r']).filter(|line| !line.is_empty()) {
+    for line in text.split('\n').filter(|line| !line.is_empty()) {
         if line.starts_with(':') {
             continue;
         }
@@ -124,4 +147,45 @@ pub(crate) fn is_json(content_type: Option<&str>) -> bool {
         .trim();
     media.eq_ignore_ascii_case("application/json")
         || media.eq_ignore_ascii_case("application/json-rpc")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_cr_crlf_lf_mixed_endings_and_strips_leading_bom() {
+        let input = b"\xef\xbb\xbfdata: bom\r\rdata: crlf\r\n\r\ndata: mixed1\r\n\ndata: mixed2\n\rdata: lf\n\n";
+        let expected = vec![
+            SseEvent {
+                event: String::new(),
+                data: "bom".into(),
+            },
+            SseEvent {
+                event: String::new(),
+                data: "crlf".into(),
+            },
+            SseEvent {
+                event: String::new(),
+                data: "mixed1".into(),
+            },
+            SseEvent {
+                event: String::new(),
+                data: "mixed2".into(),
+            },
+            SseEvent {
+                event: String::new(),
+                data: "lf".into(),
+            },
+        ];
+        let mut parser = SseParser::bounded();
+        assert_eq!(parser.push(input).unwrap(), expected);
+
+        let mut chunked = SseParser::bounded();
+        let mut got = Vec::new();
+        for byte in input {
+            got.extend(chunked.push(std::slice::from_ref(byte)).unwrap());
+        }
+        assert_eq!(got, expected);
+    }
 }

@@ -556,3 +556,104 @@ fn spec_projplace_004_nothing_is_copied_when_the_list_of_secrets_is_refused() {
         Err(CopyRefusal::Unavailable)
     );
 }
+
+#[test]
+fn a_gzip_bomb_in_non_file_pax_headers_is_refused_as_too_large() {
+    let data = tempfile::tempdir().unwrap();
+    let twin = tempfile::tempdir().unwrap();
+    let copies = Copies::new(data.path());
+
+    let mut staged = tempfile::NamedTempFile::new_in(data.path()).unwrap();
+    {
+        let gz = flate2::write::GzEncoder::new(&mut staged, flate2::Compression::fast());
+        let mut builder = tar::Builder::new(gz);
+        let huge_pax = vec![b'a'; (MAX_DECOMPRESSED_STREAM_BYTES + 64 * 1024) as usize];
+        builder
+            .append_pax_extensions([("NESSA.pad", huge_pax.as_slice())])
+            .unwrap();
+        let mut header = tar::Header::new_gnu();
+        header.set_size(4);
+        header.set_mode(0o644);
+        builder
+            .append_data(&mut header, "tiny.txt", b"tiny".as_slice())
+            .unwrap();
+        let gz = builder.into_inner().unwrap();
+        gz.finish().unwrap();
+    }
+    let file = staged.reopen().unwrap();
+    assert_eq!(copies.unpack(file, twin.path()), Err(CopyRefusal::TooLarge));
+    assert!(fs::read_dir(twin.path()).unwrap().next().is_none());
+}
+
+#[test]
+fn also_exclude_refuses_oversized_existing_or_arriving_exclude_file() {
+    let twin = tempfile::tempdir().unwrap();
+    fs::create_dir_all(twin.path().join(".git/info")).unwrap();
+    fs::write(
+        twin.path().join(EXCLUDE),
+        vec![b'a'; (MAX_EXCLUDE_BYTES + 1) as usize],
+    )
+    .unwrap();
+    let parent = dir_beneath(twin.path(), Path::new(".git/info"))
+        .unwrap()
+        .unwrap();
+    let exceeded = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut incoming = io::Cursor::new(b"*.secret\n");
+    assert_eq!(
+        also_exclude(
+            &parent,
+            std::ffi::OsStr::new("exclude"),
+            &mut incoming,
+            &exceeded
+        ),
+        Err(CopyRefusal::TooLarge)
+    );
+
+    fs::write(twin.path().join(EXCLUDE), b"*.old\n").unwrap();
+    let big_incoming = vec![b'b'; (MAX_EXCLUDE_BYTES + 1) as usize];
+    let mut incoming = io::Cursor::new(big_incoming);
+    assert_eq!(
+        also_exclude(
+            &parent,
+            std::ffi::OsStr::new("exclude"),
+            &mut incoming,
+            &exceeded
+        ),
+        Err(CopyRefusal::TooLarge)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn anchored_write_noclobber_does_not_overwrite_a_dangling_or_live_symlink() {
+    let twin = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let live_outside = outside.path().join("live.txt");
+    fs::write(&live_outside, "original").unwrap();
+    std::os::unix::fs::symlink(&live_outside, twin.path().join("live-link.txt")).unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("dangling.txt"),
+        twin.path().join("dangling-link.txt"),
+    )
+    .unwrap();
+
+    let root = AnchoredDir::open_root(twin.path()).unwrap();
+    let exceeded = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    root.write_noclobber(
+        std::ffi::OsStr::new("live-link.txt"),
+        Some(0o644),
+        &mut io::Cursor::new(b"overwritten"),
+        &exceeded,
+    )
+    .unwrap();
+    root.write_noclobber(
+        std::ffi::OsStr::new("dangling-link.txt"),
+        Some(0o644),
+        &mut io::Cursor::new(b"created-outside"),
+        &exceeded,
+    )
+    .unwrap();
+
+    assert_eq!(fs::read_to_string(&live_outside).unwrap(), "original");
+    assert!(!outside.path().join("dangling.txt").exists());
+}

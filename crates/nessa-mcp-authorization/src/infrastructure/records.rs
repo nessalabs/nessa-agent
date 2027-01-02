@@ -5,12 +5,14 @@ use std::sync::Arc;
 use nessa_local_storage::physical_operation::Worker;
 
 use async_trait::async_trait;
+use chacha20poly1305::{aead::Aead, ChaCha20Poly1305, KeyInit, Nonce};
 use hmac::{Hmac, Mac};
 use nessa_local_storage::{open, OpenMode, PrivateTempFile};
 use serde_json::{json, Value};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 use crate::application::{AuthorizationRecords, RecordFailure, TokenMaterial};
 use crate::domain::{
@@ -20,8 +22,14 @@ use crate::domain::{
 
 type HmacSha256 = Hmac<Sha256>;
 
-const KEY_LABEL_ENC: &[u8] = b"nessa-mcp-oauth-enc";
-const KEY_LABEL_MAC: &[u8] = b"nessa-mcp-oauth-mac";
+const SEAL_V2_MAGIC: &[u8; 4] = b"NMC2";
+const SEAL_KEY_BYTES: usize = 32;
+const SEAL_NONCE_BYTES: usize = 12;
+const SEAL_TAG_BYTES: usize = 16;
+const LEGACY_KEY_LABEL_ENC: &[u8] = b"nessa-mcp-oauth-enc";
+const LEGACY_KEY_LABEL_MAC: &[u8] = b"nessa-mcp-oauth-mac";
+const LEGACY_NONCE_BYTES: usize = 16;
+const LEGACY_MAC_BYTES: usize = 32;
 
 pub struct FileRecords {
     state: Arc<FileRecordState>,
@@ -468,11 +476,11 @@ fn read_secret(directory: &Path, server: Uuid) -> Result<Option<TokenMaterial>, 
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(RecordFailure::Unavailable),
     };
-    let key = match read_private(&secrets_dir(directory).join("key")) {
-        Ok(bytes) => bytes,
-        Err(_) => return Err(RecordFailure::Unavailable),
-    };
-    let plain = unseal(&key, &sealed).ok_or(RecordFailure::Unavailable)?;
+    let key = Zeroizing::new(
+        read_private(&secrets_dir(directory).join("key"))
+            .map_err(|_| RecordFailure::Unavailable)?,
+    );
+    let plain = Zeroizing::new(unseal(&key, &sealed).ok_or(RecordFailure::Unavailable)?);
     material_of(&plain)
 }
 
@@ -483,12 +491,14 @@ fn write_secret(
 ) -> Result<crate::domain::Publication, RecordFailure> {
     let secrets = ensure_secrets(directory)?;
     let key = load_or_create_key(&secrets)?;
-    let plain = serde_json::to_vec(&json!({
-        "access": secret.access_token,
-        "refresh": secret.refresh_token,
-        "generation": secret.generation,
-    }))
-    .map_err(|_| RecordFailure::Unavailable)?;
+    let plain = Zeroizing::new(
+        serde_json::to_vec(&json!({
+            "access": secret.access_token,
+            "refresh": secret.refresh_token,
+            "generation": secret.generation,
+        }))
+        .map_err(|_| RecordFailure::Unavailable)?,
+    );
     let sealed = seal(&key, &plain).map_err(|_| RecordFailure::Unavailable)?;
     write_private(&secrets, &seal_path(directory, server), &sealed)?;
     Ok(crate::domain::Publication::Acknowledged)
@@ -504,21 +514,23 @@ fn delete_secret(directory: &Path, server: Uuid) -> Result<crate::domain::Deleti
     }
 }
 
-pub(crate) fn load_or_create_key(secrets: &Path) -> Result<Vec<u8>, RecordFailure> {
+pub(crate) fn load_or_create_key(secrets: &Path) -> Result<Zeroizing<Vec<u8>>, RecordFailure> {
     let path = secrets.join("key");
     if let Ok(bytes) = read_private(&path) {
-        if bytes.len() == 32 {
+        let bytes = Zeroizing::new(bytes);
+        if bytes.len() == SEAL_KEY_BYTES {
             return Ok(bytes);
         }
         return Err(RecordFailure::Unavailable);
     }
-    let mut key = vec![0; 32];
+    let mut key = Zeroizing::new(vec![0; SEAL_KEY_BYTES]);
     getrandom::fill(&mut key).map_err(|_| RecordFailure::Unavailable)?;
     match publish_exclusive(secrets, &path, &key) {
         Ok(()) => Ok(key),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => read_private(&path)
             .ok()
-            .filter(|bytes| bytes.len() == 32)
+            .map(Zeroizing::new)
+            .filter(|bytes| bytes.len() == SEAL_KEY_BYTES)
             .ok_or(RecordFailure::Unavailable),
         Err(_) => Err(RecordFailure::Unavailable),
     }
@@ -528,7 +540,8 @@ fn publish_exclusive(directory: &Path, path: &Path, bytes: &[u8]) -> std::io::Re
     let mut file = PrivateTempFile::new_in(directory)?;
     file.as_file_mut().write_all(bytes)?;
     file.as_file().sync_all()?;
-    file.publish(path)
+    file.publish(path)?;
+    nessa_local_storage::sync_directory(directory)
 }
 
 fn read_private(path: &Path) -> std::io::Result<Vec<u8>> {
@@ -547,6 +560,7 @@ fn write_private(directory: &Path, path: &Path, bytes: &[u8]) -> Result<(), Reco
         .sync_all()
         .map_err(|_| RecordFailure::Unavailable)?;
     file.persist(path).map_err(|_| RecordFailure::Unavailable)?;
+    nessa_local_storage::sync_directory(directory).map_err(|_| RecordFailure::Unavailable)?;
     Ok(())
 }
 
@@ -571,50 +585,77 @@ fn material_of(bytes: &[u8]) -> Result<Option<TokenMaterial>, RecordFailure> {
 }
 
 pub(crate) fn seal(key: &[u8], plain: &[u8]) -> Result<Vec<u8>, RecordFailure> {
-    let mut nonce = [0_u8; 16];
+    let cipher = ChaCha20Poly1305::new_from_slice(key).map_err(|_| RecordFailure::Unavailable)?;
+    let mut nonce = [0_u8; SEAL_NONCE_BYTES];
     getrandom::fill(&mut nonce).map_err(|_| RecordFailure::Unavailable)?;
-    let mut body = plain.to_vec();
-    apply_keystream(&derive(key, KEY_LABEL_ENC), &nonce, &mut body);
-    let mut sealed = Vec::with_capacity(16 + body.len() + 32);
+    let ciphertext = cipher
+        .encrypt(Nonce::from_slice(&nonce), plain)
+        .map_err(|_| RecordFailure::Unavailable)?;
+    let mut sealed = Vec::with_capacity(SEAL_V2_MAGIC.len() + SEAL_NONCE_BYTES + ciphertext.len());
+    sealed.extend_from_slice(SEAL_V2_MAGIC);
     sealed.extend_from_slice(&nonce);
-    sealed.extend_from_slice(&body);
-    sealed.extend_from_slice(&tag(&derive(key, KEY_LABEL_MAC), &nonce, &body));
+    sealed.extend_from_slice(&ciphertext);
     Ok(sealed)
 }
 
 pub(crate) fn unseal(key: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
-    if sealed.len() < 16 + 32 {
+    if let Some(rest) = sealed.strip_prefix(SEAL_V2_MAGIC) {
+        if rest.len() >= SEAL_NONCE_BYTES + SEAL_TAG_BYTES {
+            if let Ok(cipher) = ChaCha20Poly1305::new_from_slice(key) {
+                let (nonce, ciphertext) = rest.split_at(SEAL_NONCE_BYTES);
+                if let Ok(plain) = cipher.decrypt(Nonce::from_slice(nonce), ciphertext) {
+                    return Some(plain);
+                }
+            }
+        }
+    }
+    unseal_legacy(key, sealed)
+}
+
+fn unseal_legacy(key: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+    if sealed.len() < LEGACY_NONCE_BYTES + LEGACY_MAC_BYTES {
         return None;
     }
-    let (nonce, rest) = sealed.split_at(16);
-    let (body, mac) = rest.split_at(rest.len() - 32);
-    let expected = tag(&derive(key, KEY_LABEL_MAC), nonce, body);
+    let (nonce, rest) = sealed.split_at(LEGACY_NONCE_BYTES);
+    let (body, mac) = rest.split_at(rest.len() - LEGACY_MAC_BYTES);
+    let expected = legacy_tag(
+        legacy_derive(key, LEGACY_KEY_LABEL_MAC).as_slice(),
+        nonce,
+        body,
+    );
     if !bool::from(mac.ct_eq(expected.as_slice())) {
         return None;
     }
     let mut plain = body.to_vec();
-    apply_keystream(&derive(key, KEY_LABEL_ENC), nonce, &mut plain);
+    legacy_apply_keystream(
+        legacy_derive(key, LEGACY_KEY_LABEL_ENC).as_slice(),
+        nonce,
+        &mut plain,
+    );
     Some(plain)
 }
 
-fn derive(key: &[u8], label: &[u8]) -> [u8; 32] {
-    let mut mac = HmacSha256::new_from_slice(key).expect("hmac accepts this key length");
+fn legacy_derive(key: &[u8], label: &[u8]) -> Zeroizing<[u8; 32]> {
+    let mut mac =
+        <HmacSha256 as hmac::Mac>::new_from_slice(key).expect("hmac accepts this key length");
     mac.update(label);
-    mac.finalize().into_bytes().into()
+    Zeroizing::new(mac.finalize().into_bytes().into())
 }
 
-fn tag(mac_key: &[u8], nonce: &[u8], body: &[u8]) -> [u8; 32] {
-    let mut mac = HmacSha256::new_from_slice(mac_key).expect("hmac accepts this key length");
+fn legacy_tag(mac_key: &[u8], nonce: &[u8], body: &[u8]) -> [u8; 32] {
+    let mut mac =
+        <HmacSha256 as hmac::Mac>::new_from_slice(mac_key).expect("hmac accepts this key length");
     mac.update(nonce);
     mac.update(body);
     mac.finalize().into_bytes().into()
 }
 
-fn apply_keystream(enc_key: &[u8], nonce: &[u8], data: &mut [u8]) {
+fn legacy_apply_keystream(enc_key: &[u8], nonce: &[u8], data: &mut [u8]) {
     let mut offset = 0;
     let mut counter = 0_u32;
     while offset < data.len() {
-        let mut mac = HmacSha256::new_from_slice(enc_key).expect("hmac accepts this key length");
+        let mut mac = <HmacSha256 as hmac::Mac>::new_from_slice(enc_key)
+            .expect("hmac accepts this key length");
         mac.update(nonce);
         mac.update(&counter.to_be_bytes());
         let block = mac.finalize().into_bytes();

@@ -1,12 +1,17 @@
 use std::path::Path;
 
-use tauri::State;
+use tauri::{State, WebviewWindow};
 
 use crate::composition::GatewayDeps;
 use crate::platform::Host;
+use crate::window_policy::{require_window_label, DESKTOP_ONLY};
 
 #[tauri::command(async)]
-pub fn open_gateway_config(deps: State<'_, GatewayDeps>) -> Result<(), String> {
+pub fn open_gateway_config(
+    window: WebviewWindow,
+    deps: State<'_, GatewayDeps>,
+) -> Result<(), String> {
+    require_window_label(&window, DESKTOP_ONLY)?;
     open_config(deps.gateway_config.as_deref(), crate::platform::current())
 }
 

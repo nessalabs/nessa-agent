@@ -685,7 +685,10 @@ impl LiveLease {
         released
     }
     pub fn cleanup(&self) -> Option<LeaseCleanup> {
-        *self.cleanup.lock().unwrap()
+        *self
+            .cleanup
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn model_provider(
@@ -786,7 +789,11 @@ impl LiveLease {
             }),
             LeaseRelease::Unanswered => None,
         };
-        *self.cleanup.lock().unwrap() = if confirmed.is_some() { evidence } else { None };
+        *self
+            .cleanup
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            if confirmed.is_some() { evidence } else { None };
         match evidence {
             Some(cleanup) => self.cleaned(manager, cleanup).await,
             None => self.interrupt(manager).await,
@@ -859,62 +866,10 @@ impl LiveLease {
         }
         Ok(())
     }
-
-    async fn cleaned(&self, manager: &SessionManager, cleanup: LeaseCleanup) {
-        let lease = self.lease.clone();
-        let _ = self
-            .record(manager, move |held| match held.map(Lease::phase) {
-                Some(LeasePhase::Ending { .. }) => vec![LeaseRecord::Ended { lease, cleanup }],
-                Some(LeasePhase::Interrupted {
-                    late_cleanup: None, ..
-                }) => vec![LeaseRecord::CleanupReported { lease, cleanup }],
-                _ => Vec::new(),
-            })
-            .await;
-    }
-
-    async fn interrupt(&self, manager: &SessionManager) {
-        let lease = self.lease.clone();
-        let _ = self
-            .record(manager, move |held| match held.map(Lease::phase) {
-                Some(LeasePhase::Ending { .. }) => vec![LeaseRecord::Interrupted { lease }],
-                _ => Vec::new(),
-            })
-            .await;
-    }
-
-    async fn record_drops(&self, manager: &SessionManager) {
-        let drops = self.fence.take_drops();
-        if !drops.is_empty() {
-            let _ = self.record(manager, move |_| drops).await;
-        }
-    }
-
-    async fn record(
-        &self,
-        manager: &SessionManager,
-        decide: impl FnOnce(Option<&Lease>) -> Vec<LeaseRecord>,
-    ) -> Result<(), LeaseRecordError> {
-        let lease = &self.lease;
-        let commit = manager
-            .record_lease(|current| {
-                let held = current
-                    .and_then(CurrentLease::held)
-                    .filter(|held| held.id() == lease);
-                (decide(held), ())
-            })
-            .await;
-        let failure = match commit {
-            Ok(LeaseCommit { saved: Ok(()), .. }) => return Ok(()),
-            Ok(LeaseCommit {
-                saved: Err(error), ..
-            })
-            | Err(error) => error,
-        };
-        tracing::error!(lease = lease.as_str(), %failure, "a lease record was not saved");
-        Err(failure)
-    }
 }
+
+#[path = "environment_records.rs"]
+mod records;
 
 #[cfg(test)]
 #[path = "../../tests/conversation/environment.rs"]

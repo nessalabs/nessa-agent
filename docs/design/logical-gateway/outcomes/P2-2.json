@@ -1159,6 +1159,7 @@
     "item": "Postgres pool, schema versions and deployment lease (`nessa-postgres`)",
     "sites": [
       "crates/nessa-postgres/src/pool.rs",
+      "crates/nessa-postgres/src/pool_tls.rs",
       "crates/nessa-postgres/src/error.rs",
       "crates/nessa-postgres/src/lease.rs"
     ],

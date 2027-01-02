@@ -437,16 +437,12 @@ fn an_unredeemed_end_is_recorded_against_the_reading_call_as_the_system() {
 
 #[tokio::test]
 async fn each_unredeemed_end_is_audited_in_order_and_a_failed_record_does_not_stop_the_next() {
-    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    let (sender, receiver) = ticket_event_channel(TICKET_EVENT_CHANNEL_CAPACITY);
     let audit = Arc::new(RecordingAudit::default());
     let (_running, stop) = tokio::sync::oneshot::channel();
     let auditing = tokio::spawn(audit_ticket_ends(receiver, audit.clone(), stop));
     let fixture = Fixture::new();
-    let store = ResourceTicketStore::new(
-        fixture.clock.clone(),
-        fixture.random.clone(),
-        Arc::new(sender),
-    );
+    let store = ResourceTicketStore::new(fixture.clock.clone(), fixture.random.clone(), sender);
     let lost = issued(&store, held(CONVERSATION, app("call-1", "mount-1"), PAGE)).unwrap();
     audit.fail(true);
     store.release_app(
@@ -491,13 +487,9 @@ async fn each_unredeemed_end_is_audited_in_order_and_a_failed_record_does_not_st
 
 #[tokio::test]
 async fn ends_sent_to_a_channel_arrive_and_a_closed_channel_does_not_stop_cleanup() {
-    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let (sender, mut receiver) = ticket_event_channel(TICKET_EVENT_CHANNEL_CAPACITY);
     let fixture = Fixture::new();
-    let store = ResourceTicketStore::new(
-        fixture.clock.clone(),
-        fixture.random.clone(),
-        Arc::new(sender),
-    );
+    let store = ResourceTicketStore::new(fixture.clock.clone(), fixture.random.clone(), sender);
     issued(&store, held(CONVERSATION, app("call-1", "mount-1"), PAGE)).unwrap();
     store.release_conversation(&conversation(CONVERSATION), &McpAppInitiator::System);
     assert_eq!(
@@ -638,15 +630,11 @@ fn each_end_is_recorded_as_whoever_caused_it() {
 
 #[tokio::test]
 async fn a_stopping_recorder_records_every_end_already_sent() {
-    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+    let (sender, receiver) = ticket_event_channel(TICKET_EVENT_CHANNEL_CAPACITY);
     let audit = Arc::new(RecordingAudit::default());
     let (stop, stopping) = tokio::sync::oneshot::channel();
     let fixture = Fixture::new();
-    let store = ResourceTicketStore::new(
-        fixture.clock.clone(),
-        fixture.random.clone(),
-        Arc::new(sender),
-    );
+    let store = ResourceTicketStore::new(fixture.clock.clone(), fixture.random.clone(), sender);
     for mount in ["mount-1", "mount-2", "mount-3"] {
         issued(&store, held(CONVERSATION, app("call-1", mount), PAGE)).unwrap();
     }
@@ -675,4 +663,63 @@ fn a_pending_ticket_released_keeps_how_and_by_whom_past_its_deadline() {
         fixture.store.activate(&ticket),
         Err((TicketEnd::AppReleased, releaser))
     );
+}
+
+#[test]
+fn rapid_issue_redeem_and_discard_prunes_deadlines_immediately() {
+    let fixture = Fixture::new();
+    for i in 0..(MAX_HELD_TICKETS * 4) {
+        let mount = app("call-1", &format!("mount-{i}"));
+        let ticket = issued(&fixture.store, held(CONVERSATION, mount, PAGE)).unwrap();
+        assert_eq!(fixture.store.deadlines_len(), 1);
+        assert!(fixture.store.redeem(ticket.as_bytes()).is_some());
+        assert_eq!(fixture.store.deadlines_len(), 0);
+    }
+    for i in 0..MAX_HELD_TICKETS {
+        let mount = app("call-2", &format!("discard-{i}"));
+        let ticket = fixture
+            .store
+            .issue(held(CONVERSATION, mount, PAGE))
+            .unwrap();
+        assert_eq!(fixture.store.deadlines_len(), 1);
+        fixture.store.discard(&ticket);
+        assert_eq!(fixture.store.deadlines_len(), 0);
+    }
+}
+
+#[tokio::test]
+async fn bounded_ticket_event_channel_preserves_audit_events_and_applies_admission_backpressure() {
+    let (sender, mut receiver) = ticket_event_channel(2);
+    let fixture = Fixture::new();
+    let store = ResourceTicketStore::new(
+        fixture.clock.clone(),
+        fixture.random.clone(),
+        sender.clone(),
+    );
+    for i in 0..5 {
+        issued(
+            &store,
+            held(CONVERSATION, app("call-1", &format!("mount-{i}")), PAGE),
+        )
+        .unwrap();
+    }
+    store.release_conversation(&conversation(CONVERSATION), &McpAppInitiator::System);
+    assert_eq!(sender.pending(), 5);
+    assert!(sender.is_backpressured());
+    assert_eq!(
+        store.issue(held(CONVERSATION, app("call-1", "mount-blocked"), PAGE)),
+        Err(TicketRefusal::Capacity)
+    );
+    for _ in 0..4 {
+        assert!(receiver.try_recv().is_ok());
+    }
+    assert_eq!(sender.pending(), 1);
+    assert!(!sender.is_backpressured());
+    assert!(issued(
+        &store,
+        held(CONVERSATION, app("call-1", "mount-resumed"), PAGE),
+    )
+    .is_ok());
+    assert!(receiver.try_recv().is_ok());
+    assert!(receiver.try_recv().is_err());
 }

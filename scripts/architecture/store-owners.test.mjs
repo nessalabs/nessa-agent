@@ -103,3 +103,30 @@ test("a store incarnation written outside its three writers is refused", () => {
     ],
   )
 })
+
+test("top-of-file #[cfg(test)] imports do not hide later production violations", () => {
+  const sources = new Map([
+    [
+      "crates/nessa-backup/src/infrastructure/quarantine.rs",
+      [
+        "#[cfg(test)]",
+        "use nessa_local_storage::create_directory_exclusive;",
+        "#[cfg(all(test, unix))]",
+        "use nessa_local_storage::publish_new;",
+        'fn prod() { let q = "SELECT epoch FROM x_fence"; }',
+      ].join("\n"),
+    ],
+    [
+      "crates/nessa-x/src/store.rs",
+      [
+        "#[cfg(test)]",
+        'mod tests { fn t() { let s = "}"; BlockingDatabase::open(&url, o); } }',
+        "fn prod() {}",
+      ].join("\n"),
+    ],
+  ])
+  assert.deepEqual(
+    storeOwnerFailures(sources).map((failure) => failure.split(":")[0]),
+    ["crates/nessa-backup/src/infrastructure/quarantine.rs"],
+  )
+})

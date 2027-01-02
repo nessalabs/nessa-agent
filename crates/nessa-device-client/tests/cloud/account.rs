@@ -25,16 +25,19 @@ impl NativeCloudKeychain for Item {
 
 struct SaysYes(StandInCloud, &'static str);
 impl NativeHostedBrowser for SaysYes {
-    fn redirect_uri(&self) -> String {
-        CLOUD_CALLBACK.to_owned()
+    fn redirect_uri(&self) -> Result<String, crate::native_hosted::NativeHostedError> {
+        Ok(CLOUD_CALLBACK.to_owned())
     }
-    fn authenticate(&self, page: String) -> Option<String> {
+    fn authenticate(
+        &self,
+        page: String,
+    ) -> Result<Option<String>, crate::native_hosted::NativeHostedError> {
         let page = Url::parse(&page).unwrap();
         let (state, answer) = self.0.answer_page(self.1, &page, &SystemEntropy);
         let said = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs([("state", state), ("answer", answer)])
             .finish();
-        Some(format!("{CLOUD_CALLBACK}#{said}"))
+        Ok(Some(format!("{CLOUD_CALLBACK}#{said}")))
     }
 }
 

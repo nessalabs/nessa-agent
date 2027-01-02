@@ -122,8 +122,12 @@ pub fn summon_accelerator(doc: &ShortcutsDocument) -> Option<&str> {
 }
 
 #[tauri::command(async)]
-pub fn load_shortcuts(deps: State<'_, ShellDeps>) -> ShortcutsDocument {
-    deps.shortcuts.load()
+pub fn load_shortcuts(
+    window: tauri::WebviewWindow,
+    deps: State<'_, ShellDeps>,
+) -> Result<ShortcutsDocument, String> {
+    crate::window_policy::require_window_label(&window, crate::window_policy::SHELL_WINDOWS)?;
+    Ok(deps.shortcuts.load())
 }
 
 #[cfg(test)]

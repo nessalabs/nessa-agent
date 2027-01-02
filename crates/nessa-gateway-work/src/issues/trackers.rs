@@ -105,12 +105,78 @@ pub(super) fn turned_down<E: Told>(refusal: TrackerRefused) -> Refused<E> {
     }
 }
 
-fn only_people<E>(caller: &Caller) -> Result<(), Refused<E>> {
-    match caller.admitted_as() {
-        AdmittedAs::Owner | AdmittedAs::Grant { .. } => Ok(()),
-        AdmittedAs::Share { .. } | AdmittedAs::App { .. } | AdmittedAs::Visitor { .. } => {
-            Err(Refused::Shared(SharedRefusal::NotAllowed))
-        }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TrackerPolicyUnavailable;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TrackerAction {
+    CloseSlot,
+    CheckProvider,
+    CloseProviderIssue,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TrackerCallerKind {
+    Owner,
+    Grant,
+    Share,
+    Visitor,
+    App,
+}
+
+pub(crate) struct TrackerCallerFacts<'a> {
+    pub(crate) principal: &'a str,
+    pub(crate) admitted_as: TrackerCallerKind,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TrackerDecision {
+    pub(crate) allowed: bool,
+    pub(crate) policies: Vec<String>,
+}
+
+pub(crate) trait TrackerPolicyEvaluator: Send + Sync {
+    fn may_act(
+        &self,
+        facts: &TrackerCallerFacts<'_>,
+        action: TrackerAction,
+    ) -> Result<TrackerDecision, TrackerPolicyUnavailable>;
+}
+
+fn tracker_policy() -> Result<super::cedar::CedarTrackerPolicy, TrackerPolicyUnavailable> {
+    super::cedar::CedarTrackerPolicy::new()
+}
+
+fn caller_kind(admitted_as: &AdmittedAs) -> TrackerCallerKind {
+    match admitted_as {
+        AdmittedAs::Owner => TrackerCallerKind::Owner,
+        AdmittedAs::Grant { .. } => TrackerCallerKind::Grant,
+        AdmittedAs::Share { .. } => TrackerCallerKind::Share,
+        AdmittedAs::Visitor { .. } => TrackerCallerKind::Visitor,
+        AdmittedAs::App { .. } => TrackerCallerKind::App,
+    }
+}
+
+fn authorize_tracker_action<E>(caller: &Caller, action: TrackerAction) -> Result<(), Refused<E>> {
+    let policy = tracker_policy().map_err(|_| Refused::Shared(SharedRefusal::Unavailable))?;
+    let decision = policy
+        .may_act(
+            &TrackerCallerFacts {
+                principal: caller.principal().as_str(),
+                admitted_as: caller_kind(caller.admitted_as()),
+            },
+            action,
+        )
+        .map_err(|_| Refused::Shared(SharedRefusal::Unavailable))?;
+    if decision.allowed {
+        Ok(())
+    } else {
+        tracing::debug!(
+            ?action,
+            policies = ?decision.policies,
+            "issue tracker action denied by Cedar policy"
+        );
+        Err(Refused::Shared(SharedRefusal::NotAllowed))
     }
 }
 
@@ -165,7 +231,7 @@ impl Handle<IssuesCloseSlot> for IssuesArea {
         caller: &Caller,
         params: IssuesCloseSlotParams,
     ) -> Result<EmptyResult, Refused<IssuesCloseSlotError>> {
-        only_people(caller)?;
+        authorize_tracker_action(caller, TrackerAction::CloseSlot)?;
         self.trackers.end_page(caller, &params.page);
         Ok(EmptyResult {})
     }
@@ -178,7 +244,7 @@ impl Handle<IssueProvidersCheck> for IssuesArea {
         caller: &Caller,
         params: IssueProvidersCheckParams,
     ) -> Result<IssueProvidersCheckResult, Refused<IssueProvidersCheckError>> {
-        only_people(caller)?;
+        authorize_tracker_action(caller, TrackerAction::CheckProvider)?;
         match self.trackers.probe(caller, params).await {
             Ok(()) => Ok(IssueProvidersCheckResult { readable: true }),
             Err(ProbeRefused::NotAsked(shared)) => Err(Refused::Shared(shared)),
@@ -200,7 +266,7 @@ impl Handle<IssueProvidersCloseIssue> for IssuesArea {
         caller: &Caller,
         params: IssueProvidersCloseIssueParams,
     ) -> Result<IssueProvidersCloseIssueResult, Refused<IssueProvidersCloseIssueError>> {
-        only_people(caller)?;
+        authorize_tracker_action(caller, TrackerAction::CloseProviderIssue)?;
         match self.trackers.close_issue(caller, params).await {
             Ok(outcome) => Ok(IssueProvidersCloseIssueResult { outcome }),
             Err(refusal) => Err(turned_down(refusal)),

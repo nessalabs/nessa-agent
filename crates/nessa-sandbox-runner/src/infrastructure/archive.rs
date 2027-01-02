@@ -1,7 +1,11 @@
 use std::{
+    ffi::{CString, OsStr},
     fs::{self, File},
     io::{self, Read, Write},
-    os::unix::fs::{MetadataExt, PermissionsExt},
+    os::{
+        fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
+        unix::fs::MetadataExt,
+    },
     path::{Component, Path, PathBuf},
 };
 
@@ -9,6 +13,9 @@ use nessa_protocol::sandbox_runner_cli::{tree_digest, EntryKind, TreeEntry};
 use sha2::{Digest, Sha256};
 
 use crate::domain::paths::RunnerPaths;
+
+pub const MAX_UNPACK_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+pub const MAX_UNPACK_ENTRIES: usize = 200_000;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ArchiveFile {
@@ -45,6 +52,7 @@ impl std::error::Error for ArchiveError {}
 pub enum RestoreError {
     ShaMismatch,
     UnsafePath(String),
+    LimitExceeded(&'static str),
     Io(io::Error),
 }
 
@@ -61,6 +69,7 @@ impl std::fmt::Display for RestoreError {
                 formatter.write_str("the archive's sha256 is not the one asked for")
             }
             Self::UnsafePath(path) => write!(formatter, "the archive names an unsafe path {path}"),
+            Self::LimitExceeded(reason) => write!(formatter, "the archive exceeded {reason}"),
             Self::Io(error) => write!(formatter, "restore: {error}"),
         }
     }
@@ -254,33 +263,282 @@ pub fn archive_sha256(path: &Path) -> io::Result<[u8; 32]> {
     file_sha256(path)
 }
 
+struct BoundedDecompress<R> {
+    inner: io::Take<R>,
+}
+
+impl<R: Read> BoundedDecompress<R> {
+    fn new(reader: R, max_bytes: u64) -> Self {
+        Self {
+            inner: reader.take(max_bytes.saturating_add(1)),
+        }
+    }
+}
+
+impl<R: Read> Read for BoundedDecompress<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let read = self.inner.read(buf)?;
+        if self.inner.limit() == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::FileTooLarge,
+                "decompressed archive over limit",
+            ));
+        }
+        Ok(read)
+    }
+}
+
+fn map_unpack_io(error: io::Error) -> RestoreError {
+    if error.kind() == io::ErrorKind::FileTooLarge {
+        RestoreError::LimitExceeded("decompressed byte limit")
+    } else {
+        RestoreError::Io(error)
+    }
+}
+
 pub fn unpack_archive(
     paths: &RunnerPaths,
     archive: &Path,
     expected_sha256: &[u8; 32],
 ) -> Result<(), RestoreError> {
+    unpack_archive_with_limits(
+        paths,
+        archive,
+        expected_sha256,
+        MAX_UNPACK_BYTES,
+        MAX_UNPACK_ENTRIES,
+    )
+}
+
+pub fn unpack_archive_with_limits(
+    paths: &RunnerPaths,
+    archive: &Path,
+    expected_sha256: &[u8; 32],
+    max_decompressed_bytes: u64,
+    max_entries: usize,
+) -> Result<(), RestoreError> {
     if &file_sha256(archive)? != expected_sha256 {
         return Err(RestoreError::ShaMismatch);
     }
     let decoder = zstd::Decoder::new(File::open(archive)?)?;
-    let mut tar = tar::Archive::new(decoder);
-    tar.set_preserve_permissions(true);
-    tar.set_preserve_ownerships(paths.is_system());
-    for entry in tar.entries()? {
-        let mut entry = entry?;
-        let named = entry.path()?.into_owned();
+    let bounded = BoundedDecompress::new(decoder, max_decompressed_bytes);
+    let mut tar = tar::Archive::new(bounded);
+    let preserve_ownership = paths.is_system();
+    let mut count = 0usize;
+    for entry in tar.entries().map_err(map_unpack_io)? {
+        count += 1;
+        if count > max_entries {
+            return Err(RestoreError::LimitExceeded("entry count limit"));
+        }
+        let mut entry = entry.map_err(map_unpack_io)?;
+        let named = entry.path().map_err(map_unpack_io)?.into_owned();
         let (base, relative) = place(paths, &named)?;
-        let destination = base.join(&relative);
-        refuse_symlinked_parent(&base, &relative)?;
-        if let Some(parent) = destination.parent() {
-            fs::create_dir_all(parent)?;
+        let entry_type = entry.header().entry_type();
+        let safe_mode = entry.header().mode().map_err(map_unpack_io)? & 0o0777;
+        let ownership = if preserve_ownership {
+            let uid = entry
+                .header()
+                .uid()
+                .ok()
+                .and_then(|v| libc::uid_t::try_from(v).ok());
+            let gid = entry
+                .header()
+                .gid()
+                .ok()
+                .and_then(|v| libc::gid_t::try_from(v).ok());
+            uid.zip(gid)
+        } else {
+            None
+        };
+
+        fs::create_dir_all(&base)?;
+        let base_fd = open_base_dir(&base)?;
+        let parts: Vec<&OsStr> = relative
+            .components()
+            .filter_map(|c| match c {
+                Component::Normal(part) => Some(part),
+                _ => None,
+            })
+            .collect();
+
+        match entry_type {
+            tar::EntryType::Directory => {
+                let target_fd = if parts.is_empty() {
+                    base_fd
+                } else {
+                    let parent =
+                        open_or_create_parents(base_fd, &parts[..parts.len() - 1], &named)?;
+                    let leaf = c_component(parts[parts.len() - 1], &named)?;
+                    mkdir_and_open_dir(parent.as_raw_fd(), &leaf, safe_mode, &named)?
+                };
+                fchmod_fd(target_fd.as_raw_fd(), safe_mode)?;
+                if let Some((uid, gid)) = ownership {
+                    fchown_fd(target_fd.as_raw_fd(), uid, gid)?;
+                }
+            }
+            tar::EntryType::Regular => {
+                if parts.is_empty() {
+                    return Err(RestoreError::UnsafePath(named.display().to_string()));
+                }
+                let parent = open_or_create_parents(base_fd, &parts[..parts.len() - 1], &named)?;
+                let leaf = c_component(parts[parts.len() - 1], &named)?;
+                unlink_if_exists(parent.as_raw_fd(), &leaf)?;
+                let file_fd = open_new_file(parent.as_raw_fd(), &leaf, safe_mode, &named)?;
+                let mut file = File::from(file_fd);
+                io::copy(&mut entry, &mut file).map_err(map_unpack_io)?;
+                fchmod_fd(file.as_raw_fd(), safe_mode)?;
+                if let Some((uid, gid)) = ownership {
+                    fchown_fd(file.as_raw_fd(), uid, gid)?;
+                }
+            }
+            tar::EntryType::Symlink => {
+                if parts.is_empty() {
+                    return Err(RestoreError::UnsafePath(named.display().to_string()));
+                }
+                let target = entry
+                    .link_name()
+                    .map_err(map_unpack_io)?
+                    .ok_or_else(|| RestoreError::UnsafePath(named.display().to_string()))?;
+                if target.as_os_str().is_empty() {
+                    return Err(RestoreError::UnsafePath(named.display().to_string()));
+                }
+                let parent = open_or_create_parents(base_fd, &parts[..parts.len() - 1], &named)?;
+                let leaf = c_component(parts[parts.len() - 1], &named)?;
+                let target_cstr = CString::new(target.as_os_str().as_encoded_bytes())
+                    .map_err(|_| RestoreError::UnsafePath(named.display().to_string()))?;
+                unlink_if_exists(parent.as_raw_fd(), &leaf)?;
+                // SAFETY: parent is an open directory fd and target_cstr/leaf are valid NUL-terminated strings.
+                if unsafe {
+                    libc::symlinkat(target_cstr.as_ptr(), parent.as_raw_fd(), leaf.as_ptr())
+                } != 0
+                {
+                    return Err(RestoreError::Io(io::Error::last_os_error()));
+                }
+            }
+            _ => {
+                return Err(RestoreError::UnsafePath(named.display().to_string()));
+            }
         }
-        if entry.header().entry_type().is_dir() && destination.is_dir() {
-            let mode = entry.header().mode()?;
-            fs::set_permissions(&destination, fs::Permissions::from_mode(mode))?;
-            continue;
+    }
+    Ok(())
+}
+
+fn c_component(part: &OsStr, named: &Path) -> Result<CString, RestoreError> {
+    CString::new(part.as_encoded_bytes())
+        .map_err(|_| RestoreError::UnsafePath(named.display().to_string()))
+}
+
+fn open_base_dir(base: &Path) -> Result<OwnedFd, RestoreError> {
+    let path = CString::new(base.as_os_str().as_encoded_bytes())
+        .map_err(|_| RestoreError::UnsafePath(base.display().to_string()))?;
+    // SAFETY: path is a valid NUL-terminated C string; O_RDONLY | O_DIRECTORY | O_CLOEXEC takes no mode.
+    let fd = unsafe {
+        libc::open(
+            path.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
+        )
+    };
+    if fd < 0 {
+        return Err(RestoreError::Io(io::Error::last_os_error()));
+    }
+    // SAFETY: fd is a freshly opened valid file descriptor owned by this function.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+fn open_or_create_parents(
+    mut current: OwnedFd,
+    parents: &[&OsStr],
+    named: &Path,
+) -> Result<OwnedFd, RestoreError> {
+    for part in parents {
+        let leaf = c_component(part, named)?;
+        current = mkdir_and_open_dir(current.as_raw_fd(), &leaf, 0o755, named)?;
+    }
+    Ok(current)
+}
+
+fn mkdir_and_open_dir(
+    parent_fd: libc::c_int,
+    leaf: &CString,
+    mode: u32,
+    named: &Path,
+) -> Result<OwnedFd, RestoreError> {
+    // SAFETY: parent_fd is a valid directory fd and leaf is a NUL-terminated C string.
+    if unsafe { libc::mkdirat(parent_fd, leaf.as_ptr(), mode as libc::mode_t) } != 0 {
+        let error = io::Error::last_os_error();
+        if error.raw_os_error() != Some(libc::EEXIST) {
+            return Err(RestoreError::Io(error));
         }
-        entry.unpack(&destination)?;
+    }
+    // SAFETY: parent_fd is a valid directory fd and leaf is a NUL-terminated C string.
+    let fd = unsafe {
+        libc::openat(
+            parent_fd,
+            leaf.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if fd < 0 {
+        let error = io::Error::last_os_error();
+        if matches!(error.raw_os_error(), Some(libc::ELOOP | libc::ENOTDIR)) {
+            return Err(RestoreError::UnsafePath(named.display().to_string()));
+        }
+        return Err(RestoreError::Io(error));
+    }
+    // SAFETY: fd is a freshly opened valid file descriptor owned by this function.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+fn open_new_file(
+    parent_fd: libc::c_int,
+    leaf: &CString,
+    mode: u32,
+    named: &Path,
+) -> Result<OwnedFd, RestoreError> {
+    // SAFETY: parent_fd is a valid directory fd, leaf is NUL-terminated, and mode is passed as c_uint for O_CREAT.
+    let fd = unsafe {
+        libc::openat(
+            parent_fd,
+            leaf.as_ptr(),
+            libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+            mode as libc::c_uint,
+        )
+    };
+    if fd < 0 {
+        let error = io::Error::last_os_error();
+        if matches!(error.raw_os_error(), Some(libc::ELOOP | libc::EISDIR)) {
+            return Err(RestoreError::UnsafePath(named.display().to_string()));
+        }
+        return Err(RestoreError::Io(error));
+    }
+    // SAFETY: fd is a freshly opened valid file descriptor owned by this function.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+fn unlink_if_exists(parent_fd: libc::c_int, leaf: &CString) -> Result<(), RestoreError> {
+    // SAFETY: parent_fd is a valid directory fd and leaf is NUL-terminated.
+    if unsafe { libc::unlinkat(parent_fd, leaf.as_ptr(), 0) } != 0 {
+        let error = io::Error::last_os_error();
+        if error.raw_os_error() != Some(libc::ENOENT) {
+            return Err(RestoreError::Io(error));
+        }
+    }
+    Ok(())
+}
+
+fn fchmod_fd(fd: libc::c_int, mode: u32) -> Result<(), RestoreError> {
+    let _borrowed: BorrowedFd<'_> = unsafe { BorrowedFd::borrow_raw(fd) };
+    // SAFETY: fd is an open file descriptor owned by the caller.
+    if unsafe { libc::fchmod(fd, mode as libc::mode_t) } != 0 {
+        return Err(RestoreError::Io(io::Error::last_os_error()));
+    }
+    Ok(())
+}
+
+fn fchown_fd(fd: libc::c_int, uid: libc::uid_t, gid: libc::gid_t) -> Result<(), RestoreError> {
+    // SAFETY: fd is an open file descriptor owned by the caller.
+    if unsafe { libc::fchown(fd, uid, gid) } != 0 {
+        return Err(RestoreError::Io(io::Error::last_os_error()));
     }
     Ok(())
 }
@@ -306,16 +564,4 @@ fn place(paths: &RunnerPaths, named: &Path) -> Result<(PathBuf, PathBuf), Restor
         }
     }
     Ok((base, relative))
-}
-
-fn refuse_symlinked_parent(base: &Path, relative: &Path) -> Result<(), RestoreError> {
-    let mut at = base.to_path_buf();
-    let parents: Vec<_> = relative.components().collect();
-    for component in parents.iter().take(parents.len().saturating_sub(1)) {
-        at.push(component);
-        if fs::symlink_metadata(&at).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
-            return Err(RestoreError::UnsafePath(relative.display().to_string()));
-        }
-    }
-    Ok(())
 }

@@ -162,3 +162,36 @@ async fn spec_handover_014_another_record_version_is_refused() {
         assert_eq!(two.has_nothing().await, !is_taken);
     }
 }
+
+#[tokio::test]
+async fn trailing_bytes_after_end_mark_are_rejected_as_damaged() {
+    let two = Two::new();
+    let at = two.packed(&two.giver, chat(), "trailing").await;
+    let file = at.join("history");
+    let mut with_trailing = std::fs::read(&file).unwrap();
+    with_trailing.push(0x42);
+    std::fs::write(&file, &with_trailing).unwrap();
+
+    assert!(matches!(
+        two.takes(&at).await,
+        Err(HistoryFileError::Damaged(_))
+    ));
+    assert!(two.has_nothing().await);
+    assert!(matches!(
+        pack_history(&two.giver, chat(), &at).await,
+        Err(HistoryFileError::Damaged(_))
+    ));
+}
+
+#[tokio::test]
+async fn pack_history_rejects_corrupt_existing_file_and_keeps_valid_existing_file() {
+    let two = Two::new();
+    let at = two.packed(&two.giver, chat(), "existing").await;
+    pack_history(&two.giver, chat(), &at).await.unwrap();
+
+    std::fs::write(at.join("history"), b"corrupt").unwrap();
+    assert!(matches!(
+        pack_history(&two.giver, chat(), &at).await,
+        Err(HistoryFileError::Damaged(_))
+    ));
+}

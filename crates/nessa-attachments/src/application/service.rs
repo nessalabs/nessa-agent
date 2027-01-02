@@ -64,6 +64,13 @@ pub struct AttachmentCaller {
     pub surface_id: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct TicketSession {
+    pub(crate) organization_id: OrganizationId,
+    pub(crate) principal_id: PrincipalId,
+    pub(crate) surface_id: Box<str>,
+}
+
 #[derive(Clone, Debug)]
 pub struct BeginUpload {
     pub conversation_id: String,
@@ -204,6 +211,16 @@ impl AttachmentService {
             .book
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub(crate) fn peek_ticket_session(&self, secret: &TicketSecret) -> Option<TicketSession> {
+        let book = self.book();
+        let ticket = book.peek(&secret.fingerprint())?;
+        Some(TicketSession {
+            organization_id: ticket.organization_id().clone(),
+            principal_id: ticket.caller().principal_id().clone(),
+            surface_id: ticket.caller().surface_id().into(),
+        })
     }
 
     async fn audit(&self, record: AttachmentAuditRecord) -> AuditDelivery {
@@ -992,50 +1009,10 @@ enum TakenBack {
     Stranded,
 }
 
-struct DescribedUpload {
-    conversation_id: ConversationId,
-    uploaded: Attachment,
-    initiator: Caller,
-}
-
-fn describe_upload(
-    caller: &AttachmentCaller,
-    request: &BeginUpload,
-) -> Result<DescribedUpload, BeginError> {
-    Ok(DescribedUpload {
-        conversation_id: ConversationId::new(&request.conversation_id)
-            .map_err(|_| BeginError::InvalidRequest)?,
-        uploaded: Attachment::new(
-            Sha256Digest::parse(&request.digest).map_err(|_| BeginError::InvalidRequest)?,
-            MediaType::parse(&request.media_type).map_err(|_| BeginError::InvalidRequest)?,
-            request.size,
-        )
-        .map_err(|_| BeginError::InvalidRequest)?,
-        initiator: Caller::new(
-            caller.principal_id.clone(),
-            &caller.surface_id,
-            &request.request_id,
-        )
-        .map_err(|_| BeginError::InvalidRequest)?,
-    })
-}
+#[path = "service_helpers.rs"]
+mod helpers;
+use helpers::{describe_upload, DescribedUpload};
 
 #[cfg(test)]
-mod delivery_tally_tests {
-    use super::DeliveryTally;
-
-    #[test]
-    fn an_accept_while_the_caller_is_waiting_is_counted() {
-        let mut tally = DeliveryTally::new();
-        tally.acknowledge();
-        assert_eq!(tally.stop(), 1);
-    }
-
-    #[test]
-    fn a_late_accept_after_the_caller_stops_does_not_change_the_count() {
-        let mut tally = DeliveryTally::new();
-        assert_eq!(tally.stop(), 0);
-        tally.acknowledge();
-        assert_eq!(tally.stop(), 0);
-    }
-}
+#[path = "service_tests.rs"]
+mod delivery_tally_tests;

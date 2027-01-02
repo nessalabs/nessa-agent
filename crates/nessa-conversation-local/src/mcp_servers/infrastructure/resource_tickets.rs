@@ -8,14 +8,16 @@ use nessa_conversation::application::{
 use nessa_conversation_core::ConversationId;
 use nessa_mcp_servers::domain::{resource_ticket, ResourceTicketDigest};
 use std::{
-    collections::{HashMap, VecDeque},
-    sync::{Arc, Mutex, PoisonError, Weak},
+    collections::{BTreeMap, HashMap, VecDeque},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex, PoisonError, Weak,
+    },
     time::Duration,
 };
-use tokio::sync::{
-    mpsc::{UnboundedReceiver, UnboundedSender},
-    oneshot,
-};
+use tokio::sync::{mpsc, oneshot, Notify};
+
+pub const TICKET_EVENT_CHANNEL_CAPACITY: usize = 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TicketEvent {
@@ -39,33 +41,188 @@ impl TicketEvent {
 
 pub trait TicketEvents: Send + Sync {
     fn ticket_ended(&self, event: TicketEvent);
+
+    fn has_room_for_new_ticket(&self, _additional_pending: usize) -> bool {
+        true
+    }
 }
 
-impl TicketEvents for UnboundedSender<TicketEvent> {
-    fn ticket_ended(&self, event: TicketEvent) {
-        if let Err(lost) = self.send(event) {
-            tracing::error!(
-                ticket_digest = %lost.0.ticket_digest.to_hex(),
-                call_id = %lost.0.record.call_id,
-                end = ?lost.0.end,
-                "an MCP App resource ticket's end could not be audited: nothing receives it"
-            );
+struct TicketEventQueue {
+    capacity: usize,
+    state: Mutex<QueueState>,
+    senders: AtomicUsize,
+    notify: Notify,
+}
+
+#[derive(Default)]
+struct QueueState {
+    events: VecDeque<TicketEvent>,
+    closed: bool,
+}
+
+impl TicketEventQueue {
+    fn lock(&self) -> std::sync::MutexGuard<'_, QueueState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+pub struct BoundedTicketEvents {
+    queue: Arc<TicketEventQueue>,
+}
+
+impl Clone for BoundedTicketEvents {
+    fn clone(&self) -> Self {
+        self.queue.senders.fetch_add(1, Ordering::AcqRel);
+        Self {
+            queue: Arc::clone(&self.queue),
         }
     }
 }
 
-pub async fn audit_ticket_ends(
-    events: UnboundedReceiver<TicketEvent>,
-    audit: Arc<dyn McpAppAudit>,
-    stop: oneshot::Receiver<()>,
-) {
-    nessa_conversation::application::audit_records(events, stop, move |event| {
-        let audit = Arc::clone(&audit);
-        async move {
-            record_end(audit.as_ref(), event).await;
+impl Drop for BoundedTicketEvents {
+    fn drop(&mut self) {
+        if self.queue.senders.fetch_sub(1, Ordering::AcqRel) == 1 {
+            self.queue.notify.notify_waiters();
         }
-    })
-    .await;
+    }
+}
+
+impl BoundedTicketEvents {
+    pub fn pending(&self) -> usize {
+        self.queue.lock().events.len()
+    }
+
+    pub fn is_backpressured(&self) -> bool {
+        self.pending() >= self.queue.capacity
+    }
+}
+
+pub struct TicketEventReceiver {
+    queue: Arc<TicketEventQueue>,
+}
+
+impl TicketEventReceiver {
+    pub async fn recv(&mut self) -> Option<TicketEvent> {
+        loop {
+            let notified = self.queue.notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            {
+                let mut state = self.queue.lock();
+                if let Some(event) = state.events.pop_front() {
+                    return Some(event);
+                }
+                if self.queue.senders.load(Ordering::Acquire) == 0 {
+                    return None;
+                }
+            }
+            notified.await;
+        }
+    }
+
+    pub fn try_recv(&mut self) -> Result<TicketEvent, mpsc::error::TryRecvError> {
+        let mut state = self.queue.lock();
+        if let Some(event) = state.events.pop_front() {
+            Ok(event)
+        } else if self.queue.senders.load(Ordering::Acquire) == 0 {
+            Err(mpsc::error::TryRecvError::Disconnected)
+        } else {
+            Err(mpsc::error::TryRecvError::Empty)
+        }
+    }
+}
+
+impl Drop for TicketEventReceiver {
+    fn drop(&mut self) {
+        self.queue.lock().closed = true;
+    }
+}
+
+pub fn ticket_event_channel(capacity: usize) -> (Arc<BoundedTicketEvents>, TicketEventReceiver) {
+    let queue = Arc::new(TicketEventQueue {
+        capacity: capacity.max(1),
+        state: Mutex::default(),
+        senders: AtomicUsize::new(1),
+        notify: Notify::new(),
+    });
+    (
+        Arc::new(BoundedTicketEvents {
+            queue: Arc::clone(&queue),
+        }),
+        TicketEventReceiver { queue },
+    )
+}
+
+impl TicketEvents for BoundedTicketEvents {
+    fn ticket_ended(&self, event: TicketEvent) {
+        let mut state = self.queue.lock();
+        if state.closed {
+            tracing::error!(
+                ticket_digest = %event.ticket_digest.to_hex(),
+                call_id = %event.record.call_id,
+                end = ?event.end,
+                "an MCP App resource ticket's end could not be audited: nothing receives it"
+            );
+            return;
+        }
+        state.events.push_back(event);
+        drop(state);
+        self.queue.notify.notify_one();
+    }
+
+    fn has_room_for_new_ticket(&self, additional_pending: usize) -> bool {
+        self.pending().saturating_add(additional_pending) < self.queue.capacity
+    }
+}
+
+impl TicketEvents for mpsc::Sender<TicketEvent> {
+    fn ticket_ended(&self, event: TicketEvent) {
+        match self.try_send(event) {
+            Ok(()) => {}
+            Err(mpsc::error::TrySendError::Full(lost)) => {
+                tracing::error!(
+                    ticket_digest = %lost.ticket_digest.to_hex(),
+                    call_id = %lost.record.call_id,
+                    end = ?lost.end,
+                    "an MCP App resource ticket's end could not be audited: audit channel is full"
+                );
+            }
+            Err(mpsc::error::TrySendError::Closed(lost)) => {
+                tracing::error!(
+                    ticket_digest = %lost.ticket_digest.to_hex(),
+                    call_id = %lost.record.call_id,
+                    end = ?lost.end,
+                    "an MCP App resource ticket's end could not be audited: nothing receives it"
+                );
+            }
+        }
+    }
+
+    fn has_room_for_new_ticket(&self, additional_pending: usize) -> bool {
+        self.capacity() > additional_pending
+    }
+}
+
+pub async fn audit_ticket_ends(
+    mut events: TicketEventReceiver,
+    audit: Arc<dyn McpAppAudit>,
+    mut stop: oneshot::Receiver<()>,
+) {
+    loop {
+        tokio::select! {
+            biased;
+            next = events.recv() => match next {
+                Some(event) => record_end(audit.as_ref(), event).await,
+                None => return,
+            },
+            _ = &mut stop => {
+                while let Ok(event) = events.try_recv() {
+                    record_end(audit.as_ref(), event).await;
+                }
+                return;
+            }
+        }
+    }
 }
 
 async fn record_end(audit: &dyn McpAppAudit, event: TicketEvent) {
@@ -90,6 +247,7 @@ pub struct ResourceTicketStore {
 struct Ticket {
     resource: HeldResource,
     expires_at: u64,
+    seq: u64,
     pending: bool,
 }
 
@@ -97,13 +255,15 @@ struct Ticket {
 struct Held {
     tickets: HashMap<ResourceTicketDigest, Ticket>,
     ended_pending: HashMap<ResourceTicketDigest, (TicketEnd, McpAppInitiator)>,
-    deadlines: VecDeque<(u64, ResourceTicketDigest)>,
+    deadlines: BTreeMap<(u64, u64), ResourceTicketDigest>,
+    next_seq: u64,
     bytes: HashMap<ConversationId, (usize, usize)>,
 }
 
 impl Held {
     fn take(&mut self, digest: &ResourceTicketDigest) -> Option<Ticket> {
         let ticket = self.tickets.remove(digest)?;
+        self.deadlines.remove(&(ticket.expires_at, ticket.seq));
         let conversation = ticket.resource.conversation_id();
         if let Some((bytes, tickets)) = self.bytes.get_mut(conversation) {
             *bytes -= ticket.resource.bytes.len();
@@ -116,11 +276,11 @@ impl Held {
     }
 
     fn sweep(&mut self, now: u64, ended: &mut Vec<TicketEvent>) {
-        while let Some(&(deadline, digest)) = self.deadlines.front() {
+        while let Some((&(deadline, seq), &digest)) = self.deadlines.first_key_value() {
             if deadline > now {
                 break;
             }
-            self.deadlines.pop_front();
+            self.deadlines.remove(&(deadline, seq));
             self.end(digest, TicketEnd::Expired, &McpAppInitiator::System, ended);
         }
     }
@@ -251,6 +411,11 @@ impl ResourceTicketStore {
             .get(conversation)
             .map_or(0, |(bytes, _)| *bytes)
     }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn deadlines_len(&self) -> usize {
+        self.lock().deadlines.len()
+    }
 }
 
 impl ResourceTicketRedeemer for ResourceTicketStore {
@@ -278,7 +443,8 @@ impl ResourceTickets for ResourceTicketStore {
                 .get(resource.conversation_id())
                 .copied()
                 .unwrap_or_default();
-            if holding.saturating_add(resource.bytes.len()) > MAX_HELD_RESOURCE_BYTES
+            if !self.events.has_room_for_new_ticket(ended.len())
+                || holding.saturating_add(resource.bytes.len()) > MAX_HELD_RESOURCE_BYTES
                 || tickets >= MAX_HELD_TICKETS
             {
                 Err(TicketRefusal::Capacity)
@@ -287,18 +453,21 @@ impl ResourceTickets for ResourceTicketStore {
                 Err(TicketRefusal::Unavailable)
             } else {
                 let expires_at = now.saturating_add(RESOURCE_TICKET_LIFETIME_MS);
+                let seq = held.next_seq;
+                held.next_seq = held.next_seq.wrapping_add(1);
                 let (bytes, tickets) = held
                     .bytes
                     .entry(resource.conversation_id().clone())
                     .or_default();
                 *bytes += resource.bytes.len();
                 *tickets += 1;
-                held.deadlines.push_back((expires_at, digest));
+                held.deadlines.insert((expires_at, seq), digest);
                 held.tickets.insert(
                     digest,
                     Ticket {
                         resource,
                         expires_at,
+                        seq,
                         pending: true,
                     },
                 );

@@ -2,17 +2,27 @@ use crate::{DeploymentRole, PostgresError};
 use async_trait::async_trait;
 use std::{
     collections::HashMap,
+    error::Error as StdError,
+    io,
     ops::{Deref, DerefMut},
     sync::{Arc, Mutex, Weak},
     time::Duration,
 };
+use tls::MakeRustlsConnect;
+pub use tls::TlsMode;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-use tokio_postgres::{Client, Config, NoTls};
+use tokio_postgres::{config::SslMode, Client, Config, NoTls};
+
+#[path = "pool_tls.rs"]
+mod tls;
 
 #[derive(Clone, Debug)]
 pub struct PoolOptions {
     pub size: usize,
     pub connect_timeout: Duration,
+    pub acquire_timeout: Duration,
+    pub tls: TlsMode,
+    pub root_ca_pem: Option<Vec<u8>>,
 }
 
 impl Default for PoolOptions {
@@ -20,7 +30,41 @@ impl Default for PoolOptions {
         Self {
             size: 16,
             connect_timeout: Duration::from_secs(5),
+            acquire_timeout: Duration::from_secs(10),
+            tls: TlsMode::Prefer,
+            root_ca_pem: None,
         }
+    }
+}
+
+impl PoolOptions {
+    pub fn from_env() -> Result<Self, PostgresError> {
+        let tls_mode = std::env::var("NESSA_POSTGRES_TLS_MODE").ok();
+        let root_ca_pem = std::env::var("NESSA_POSTGRES_ROOT_CA_PEM").ok();
+        Self::from_env_values(tls_mode.as_deref(), root_ca_pem.as_deref())
+    }
+
+    pub(crate) fn from_env_values(
+        tls_mode: Option<&str>,
+        root_ca_pem: Option<&str>,
+    ) -> Result<Self, PostgresError> {
+        let mut options = Self::default();
+        if let Some(raw) = tls_mode.map(str::trim).filter(|value| !value.is_empty()) {
+            options.tls = match raw.to_ascii_lowercase().as_str() {
+                "require" => TlsMode::Require,
+                "prefer" => TlsMode::Prefer,
+                "disable" => TlsMode::Disable,
+                other => {
+                    return Err(PostgresError::Invalid(format!(
+                        "invalid NESSA_POSTGRES_TLS_MODE '{other}'; expected require, prefer, or disable"
+                    )));
+                }
+            };
+        }
+        if let Some(raw) = root_ca_pem.map(str::trim).filter(|value| !value.is_empty()) {
+            options.root_ca_pem = Some(raw.as_bytes().to_vec());
+        }
+        Ok(options)
     }
 }
 
@@ -65,6 +109,9 @@ struct Tenant {
 
 struct Inner {
     config: Config,
+    tls: Option<MakeRustlsConnect>,
+    connect_timeout: Duration,
+    acquire_timeout: Duration,
     idle: Mutex<Vec<Idle>>,
     permits: Arc<Semaphore>,
     size: usize,
@@ -81,6 +128,130 @@ struct Idle {
     role: Option<Arc<str>>,
 }
 
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hi = (bytes[i + 1] as char).to_digit(16);
+            let lo = (bytes[i + 2] as char).to_digit(16);
+            if let (Some(hi), Some(lo)) = (hi, lo) {
+                out.push(((hi << 4) | lo) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn parse_keyword_verify_certs(url: &str) -> (String, Option<bool>) {
+    let bytes = url.as_bytes();
+    let mut out = String::with_capacity(url.len());
+    let mut verify_certs = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        let ws_start = i;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        out.push_str(&url[ws_start..i]);
+        if i >= bytes.len() {
+            break;
+        }
+        let key_start = i;
+        while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'=' {
+            i += 1;
+        }
+        let key = &url[key_start..i];
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] != b'=' {
+            out.push_str(&url[key_start..i]);
+            continue;
+        }
+        i += 1;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let val_start = i;
+        let (unquoted, val_end) = if i < bytes.len() && bytes[i] == b'\'' {
+            i += 1;
+            let mut decoded = String::new();
+            while i < bytes.len() {
+                if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                    let ch = url[i + 1..].chars().next().unwrap();
+                    decoded.push(ch);
+                    i += 1 + ch.len_utf8();
+                } else if bytes[i] == b'\'' {
+                    i += 1;
+                    break;
+                } else {
+                    let ch = url[i..].chars().next().unwrap();
+                    decoded.push(ch);
+                    i += ch.len_utf8();
+                }
+            }
+            (decoded, i)
+        } else {
+            let mut decoded = String::new();
+            while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
+                if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                    let ch = url[i + 1..].chars().next().unwrap();
+                    decoded.push(ch);
+                    i += 1 + ch.len_utf8();
+                } else {
+                    let ch = url[i..].chars().next().unwrap();
+                    decoded.push(ch);
+                    i += ch.len_utf8();
+                }
+            }
+            (decoded, i)
+        };
+        if key == "sslmode" {
+            if matches!(unquoted.as_str(), "verify-ca" | "verify-full") {
+                verify_certs = Some(true);
+                out.push_str(&url[key_start..val_start]);
+                out.push_str("require");
+                continue;
+            }
+            verify_certs = Some(false);
+        }
+        out.push_str(&url[key_start..val_end]);
+    }
+    (out, verify_certs)
+}
+
+fn parse_url_ssl_mode(url: &str) -> (String, Option<bool>) {
+    if url.starts_with("postgres://") || url.starts_with("postgresql://") {
+        if let Some((base, query)) = url.split_once('?') {
+            let mut verify_certs = None;
+            let mut rewritten = Vec::new();
+            for pair in query.split('&') {
+                if let Some((k, v)) = pair.split_once('=') {
+                    if percent_decode(k) == "sslmode" {
+                        let decoded_v = percent_decode(v);
+                        if matches!(decoded_v.as_str(), "verify-ca" | "verify-full") {
+                            verify_certs = Some(true);
+                            rewritten.push("sslmode=require".to_owned());
+                            continue;
+                        }
+                        verify_certs = Some(false);
+                    }
+                }
+                rewritten.push(pair.to_owned());
+            }
+            return (format!("{base}?{}", rewritten.join("&")), verify_certs);
+        }
+        return (url.to_owned(), None);
+    }
+    parse_keyword_verify_certs(url)
+}
+
 impl Pool {
     pub fn new(url: &str, options: PoolOptions) -> Result<Self, PostgresError> {
         if options.size == 0 {
@@ -88,13 +259,54 @@ impl Pool {
                 "pool size must be at least 1".into(),
             ));
         }
-        let mut config: Config = url
+        let (parsed_url, url_verify_certs) = parse_url_ssl_mode(url);
+        let mut config: Config = parsed_url
             .parse()
             .map_err(|error: tokio_postgres::Error| PostgresError::Invalid(error.to_string()))?;
         config.connect_timeout(options.connect_timeout);
+        let tls = match options.tls {
+            TlsMode::Prefer => {
+                if config.get_ssl_mode() == SslMode::Disable {
+                    if options.root_ca_pem.is_some() {
+                        return Err(PostgresError::Invalid(
+                            "root_ca_pem cannot be combined with sslmode=disable".into(),
+                        ));
+                    }
+                    None
+                } else {
+                    let verify_certs =
+                        options.root_ca_pem.is_some() || url_verify_certs == Some(true);
+                    if options.root_ca_pem.is_some() {
+                        config.ssl_mode(SslMode::Require);
+                    }
+                    Some(MakeRustlsConnect::new(
+                        options.root_ca_pem.as_deref(),
+                        verify_certs,
+                    )?)
+                }
+            }
+            TlsMode::Require => {
+                if config.get_ssl_mode() == SslMode::Disable {
+                    return Err(PostgresError::Invalid(
+                        "plaintext sslmode=disable requires explicit TlsMode::Disable".into(),
+                    ));
+                }
+                let verify_certs =
+                    options.root_ca_pem.is_some() || url_verify_certs.unwrap_or(true);
+                config.ssl_mode(SslMode::Require);
+                Some(MakeRustlsConnect::new(
+                    options.root_ca_pem.as_deref(),
+                    verify_certs,
+                )?)
+            }
+            TlsMode::Disable => None,
+        };
         Ok(Self {
             inner: Arc::new(Inner {
                 config,
+                tls,
+                connect_timeout: options.connect_timeout,
+                acquire_timeout: options.acquire_timeout,
                 idle: Mutex::new(Vec::new()),
                 permits: Arc::new(Semaphore::new(options.size)),
                 size: options.size,
@@ -180,26 +392,51 @@ impl Pool {
         }
     }
 
+    async fn connect(&self) -> Result<Client, PostgresError> {
+        match self.inner.tls.clone() {
+            Some(connector) => {
+                let (client, connection) = self.inner.config.connect(connector).await?;
+                tokio::spawn(async move {
+                    let _ = connection.await;
+                });
+                Ok(client)
+            }
+            None => {
+                let (client, connection) = self.inner.config.connect(NoTls).await?;
+                tokio::spawn(async move {
+                    let _ = connection.await;
+                });
+                Ok(client)
+            }
+        }
+    }
+
+    async fn acquire_permit(
+        permits: &Arc<Semaphore>,
+        timeout: Duration,
+    ) -> Result<OwnedSemaphorePermit, PostgresError> {
+        match nessa_timer::clock::timeout(timeout, Arc::clone(permits).acquire_owned()).await {
+            Ok(Ok(permit)) => Ok(permit),
+            Ok(Err(_)) => Err(PostgresError::Unavailable("pool closed".into())),
+            Err(_) => Err(PostgresError::Unavailable(
+                "timed out waiting for a postgres connection".into(),
+            )),
+        }
+    }
+
     pub async fn get(&self) -> Result<PooledClient, PostgresError> {
-        let closed = |_| PostgresError::Unavailable("pool closed".into());
         let quota = match self
             .tenant
             .as_ref()
             .and_then(|tenant| tenant.quota.as_ref())
         {
             Some(quota) => Some((
-                Arc::clone(&quota.permits)
-                    .acquire_owned()
-                    .await
-                    .map_err(closed)?,
+                Self::acquire_permit(&quota.permits, self.inner.acquire_timeout).await?,
                 Arc::clone(quota),
             )),
             None => None,
         };
-        let permit = Arc::clone(&self.inner.permits)
-            .acquire_owned()
-            .await
-            .map_err(closed)?;
+        let permit = Self::acquire_permit(&self.inner.permits, self.inner.acquire_timeout).await?;
         let wanted = self.tenant.as_ref().map(|tenant| Arc::clone(&tenant.name));
         let reused = {
             let mut idle = self.inner.idle.lock().unwrap_or_else(|p| p.into_inner());
@@ -210,29 +447,68 @@ impl Pool {
                 None => idle.pop(),
             }
         };
-        let idle = match reused {
-            Some(idle) => idle,
+        let client = match reused {
+            Some(idle) => {
+                if idle.role != wanted {
+                    match idle
+                        .client
+                        .batch_execute(&set_role(wanted.as_deref()))
+                        .await
+                    {
+                        Ok(()) => idle.client,
+                        Err(error) if is_stale_connection_error(&error) => {
+                            drop(idle);
+                            let fresh = self.connect().await?;
+                            if wanted.is_some() {
+                                fresh.batch_execute(&set_role(wanted.as_deref())).await?;
+                            }
+                            fresh
+                        }
+                        Err(error) => return Err(error.into()),
+                    }
+                } else {
+                    idle.client
+                }
+            }
             None => {
-                let (client, connection) = self.inner.config.connect(NoTls).await?;
-                tokio::spawn(async move {
-                    let _ = connection.await;
-                });
-                Idle { client, role: None }
+                let fresh = self.connect().await?;
+                if wanted.is_some() {
+                    fresh.batch_execute(&set_role(wanted.as_deref())).await?;
+                }
+                fresh
             }
         };
-        if idle.role != wanted {
-            idle.client
-                .batch_execute(&set_role(wanted.as_deref()))
-                .await?;
-        }
         Ok(PooledClient {
-            client: Some(idle.client),
-            role: wanted,
+            client: Some(client),
+            dirty: false,
             pool: Arc::clone(&self.inner),
-            _permit: permit,
+            _permit: Some(permit),
             _quota: quota,
         })
     }
+}
+
+fn is_stale_connection_error(error: &tokio_postgres::Error) -> bool {
+    if error.is_closed() {
+        return true;
+    }
+    let mut source = error.source();
+    while let Some(cause) = source {
+        if let Some(io_err) = cause.downcast_ref::<io::Error>() {
+            if matches!(
+                io_err.kind(),
+                io::ErrorKind::BrokenPipe
+                    | io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::ConnectionAborted
+                    | io::ErrorKind::UnexpectedEof
+                    | io::ErrorKind::NotConnected
+            ) {
+                return true;
+            }
+        }
+        source = cause.source();
+    }
+    false
 }
 
 fn set_role(role: Option<&str>) -> String {
@@ -244,10 +520,16 @@ fn set_role(role: Option<&str>) -> String {
 
 pub struct PooledClient {
     client: Option<Client>,
-    role: Option<Arc<str>>,
+    dirty: bool,
     pool: Arc<Inner>,
-    _permit: OwnedSemaphorePermit,
+    _permit: Option<OwnedSemaphorePermit>,
     _quota: Option<(OwnedSemaphorePermit, Arc<Quota>)>,
+}
+
+impl PooledClient {
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
 }
 
 impl Deref for PooledClient {
@@ -265,18 +547,33 @@ impl DerefMut for PooledClient {
 
 impl Drop for PooledClient {
     fn drop(&mut self) {
-        if let Some(client) = self.client.take() {
-            if !client.is_closed() {
-                self.pool
-                    .idle
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .push(Idle {
-                        client,
-                        role: self.role.take(),
-                    });
-            }
+        let Some(client) = self.client.take() else {
+            return;
+        };
+        if self.dirty || client.is_closed() {
+            return;
         }
+        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let pool = Arc::clone(&self.pool);
+        let permit = self._permit.take();
+        let quota_permit = self._quota.take().map(|(quota_permit, _)| quota_permit);
+        handle.spawn(async move {
+            let _permit = permit;
+            let _quota_permit = quota_permit;
+            let reset = nessa_timer::clock::timeout(
+                pool.connect_timeout,
+                client.batch_execute("DISCARD ALL"),
+            )
+            .await;
+            if matches!(reset, Ok(Ok(()))) && !client.is_closed() {
+                let mut idle = pool.idle.lock().unwrap_or_else(|p| p.into_inner());
+                if idle.len() < pool.size {
+                    idle.push(Idle { client, role: None });
+                }
+            }
+        });
     }
 }
 
@@ -292,3 +589,7 @@ impl event_stream::infrastructure::PostgresConnections for Pool {
         Ok(Box::new(client))
     }
 }
+
+#[cfg(test)]
+#[path = "pool_tests.rs"]
+mod tests;

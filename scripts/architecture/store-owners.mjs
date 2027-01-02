@@ -1,3 +1,6 @@
+import { withoutTestItems } from "./policy-engine.mjs"
+import { maskRustNonCode } from "./rust-boundaries.mjs"
+
 export const STORE_OWNERS = [
   {
     fact: "whether an epoch is deposed by a fence",
@@ -70,7 +73,7 @@ export function storeOwnerFailures(rustSources, rules = STORE_OWNERS) {
   const failures = []
   for (const [path, source] of rustSources) {
     if (testPath(path)) continue
-    const code = source.replace(/#\[cfg\(test\)\][\s\S]*$/, "")
+    const code = withoutTestItems(source, maskRustNonCode(source))
     for (const rule of rules)
       if (rule.pattern.test(code) && !rule.owners.includes(path))
         failures.push(

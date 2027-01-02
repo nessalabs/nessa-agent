@@ -152,6 +152,33 @@ async fn a_tampered_seal_is_unavailable_and_not_a_token() {
     );
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+#[test]
+fn aead_seal_rejects_short_inputs_bad_keys_and_tag_flips() {
+    let key = [0x42_u8; 32];
+    let plain = b"oauth-access-token";
+    let sealed = super::seal(&key, plain).expect("seal succeeds");
+    assert_eq!(
+        sealed.len(),
+        super::SEAL_V2_MAGIC.len() + 12 + plain.len() + 16
+    );
+    assert_eq!(
+        super::unseal(&key, &sealed).as_deref(),
+        Some(plain.as_slice())
+    );
+
+    let mut flipped_tag = sealed.clone();
+    *flipped_tag.last_mut().unwrap() ^= 0x01;
+    assert_eq!(super::unseal(&key, &flipped_tag), None);
+
+    assert_eq!(super::unseal(&key, &sealed[..27]), None);
+
+    assert_eq!(
+        super::seal(&[0_u8; 16], plain),
+        Err(RecordFailure::Unavailable)
+    );
+    assert_eq!(super::unseal(&[0_u8; 16], &sealed), None);
+}
 #[test]
 fn record_load_keeps_current_thread_heartbeat_running() {
     let (mut records, directory) = records();
@@ -592,4 +619,60 @@ fn detached_ready_input_drop_fault_is_contained() {
         assert_eq!(probe.cleaned.load(Ordering::SeqCst), 2);
         let _ = std::fs::remove_dir_all(directory);
     });
+}
+
+#[tokio::test]
+async fn legacy_hmac_ctr_sealed_tokens_open_and_reseal_with_v2_aead_prefix() {
+    let (records, directory) = records();
+    let server = Uuid::new_v4();
+    let initial = secret();
+    assert_eq!(
+        records.store_secret(server, &initial).await,
+        Ok(Publication::Acknowledged)
+    );
+    let key = std::fs::read(directory.join("secrets").join("key")).unwrap();
+    let seal_path = directory.join("secrets").join(format!("{server}.seal"));
+    let v2_bytes = std::fs::read(&seal_path).unwrap();
+    assert!(v2_bytes.starts_with(super::SEAL_V2_MAGIC));
+
+    let legacy_plain = serde_json::json!({
+        "access": "legacy-access-token",
+        "refresh": "legacy-refresh-token",
+        "generation": 7,
+    })
+    .to_string();
+    let nonce = [0x42_u8; 16];
+    let mut body = legacy_plain.as_bytes().to_vec();
+    let enc_key = super::legacy_derive(&key, super::LEGACY_KEY_LABEL_ENC);
+    let mac_key = super::legacy_derive(&key, super::LEGACY_KEY_LABEL_MAC);
+    super::legacy_apply_keystream(enc_key.as_slice(), &nonce, &mut body);
+    let tag = super::legacy_tag(mac_key.as_slice(), &nonce, &body);
+    let mut legacy_sealed = Vec::with_capacity(nonce.len() + body.len() + tag.len());
+    legacy_sealed.extend_from_slice(&nonce);
+    legacy_sealed.extend_from_slice(&body);
+    legacy_sealed.extend_from_slice(&tag);
+    assert!(!legacy_sealed.starts_with(super::SEAL_V2_MAGIC));
+
+    std::fs::write(&seal_path, &legacy_sealed).unwrap();
+    let loaded = records.load_secret(server).await.unwrap().unwrap();
+    assert_eq!(loaded.access_token, "legacy-access-token");
+    assert_eq!(
+        loaded.refresh_token.as_deref(),
+        Some("legacy-refresh-token")
+    );
+    assert_eq!(loaded.generation, 7);
+
+    let updated = TokenMaterial {
+        access_token: "migrated-access".into(),
+        refresh_token: Some("migrated-refresh".into()),
+        generation: 8,
+    };
+    assert_eq!(
+        records.store_secret(server, &updated).await,
+        Ok(Publication::Acknowledged)
+    );
+    let resealed = std::fs::read(&seal_path).unwrap();
+    assert!(resealed.starts_with(super::SEAL_V2_MAGIC));
+    assert_eq!(records.load_secret(server).await.unwrap(), Some(updated));
+    let _ = std::fs::remove_dir_all(directory);
 }

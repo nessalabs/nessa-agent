@@ -16,6 +16,7 @@ nessa-auth-ports = { path = "../nessa-auth-ports" }
 nessa-cedar = { path = "../nessa-cedar" }
 nessa-data = { path = "../nessa-data", features = ["encryption"] }
 nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 async-trait = "0.1"
 # The deletion inventory's policy, the same pinned build nessa-auth embeds.

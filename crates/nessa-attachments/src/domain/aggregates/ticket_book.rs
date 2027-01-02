@@ -104,6 +104,15 @@ impl TicketBook {
         self.outstanding.push((fingerprint, ticket));
         Ok(Issued { replaced })
     }
+    pub fn peek(&self, presented: &TicketFingerprint) -> Option<&UploadTicket> {
+        let mut found = None;
+        for (fingerprint, ticket) in &self.outstanding {
+            if fingerprint.matches(presented) {
+                found = Some(ticket);
+            }
+        }
+        found
+    }
     pub fn redeem(&mut self, presented: &TicketFingerprint, now_ms: u64) -> Redemption {
         let mut found = None;
         for (index, (fingerprint, _)) in self.outstanding.iter().enumerate() {

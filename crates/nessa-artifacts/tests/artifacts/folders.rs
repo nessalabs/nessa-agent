@@ -860,3 +860,47 @@ async fn spec_folder_011_walk_isolates_organizations() {
         assert_eq!(walk_org(None, None).await.len(), 4, "{}", world.kind);
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_folder_receipt_conflicts_across_different_owners() {
+    for world in worlds() {
+        let personal = ann().owner;
+        let group = Owner::new(
+            personal.organization().clone(),
+            nessa_auth_ports::domain::OwnerRef::Group(
+                nessa_auth_ports::domain::GroupId::new("grp-eng").unwrap(),
+            ),
+        );
+        let first = ask(
+            &world,
+            "same-req-id",
+            Arrange::NewFolder {
+                owner: personal,
+                name: name("Shared"),
+                place: Place::Top,
+                fresh: FolderId::fresh(),
+            },
+        )
+        .await
+        .unwrap();
+        assert!(first.applied, "{}", world.kind);
+
+        let second = ask(
+            &world,
+            "same-req-id",
+            Arrange::NewFolder {
+                owner: group,
+                name: name("Shared"),
+                place: Place::Top,
+                fresh: FolderId::fresh(),
+            },
+        )
+        .await;
+        assert_eq!(
+            second,
+            Err(refused(Refusal::RequestConflict)),
+            "{}",
+            world.kind
+        );
+    }
+}

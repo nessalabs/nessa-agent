@@ -85,11 +85,25 @@ struct Group {
 
 impl Group {
     fn pids(&self) -> Vec<i32> {
-        match (&self.isolation, self.session) {
+        let mut found = match (&self.isolation, self.session) {
             (Isolation::Users { .. }, _) => pids_where(|status| status.uid == self.uid),
             (Isolation::Shared, Some(session)) => pids_where(|status| status.session == session),
             (Isolation::Shared, None) => Vec::new(),
+        };
+        if let Some(cgroup) = &self.cgroup {
+            if let Ok(procs) = fs::read_to_string(cgroup.join("cgroup.procs")) {
+                let own = std::process::id() as i32;
+                for pid in procs
+                    .lines()
+                    .filter_map(|line| line.trim().parse::<i32>().ok())
+                {
+                    if pid != own && !found.contains(&pid) {
+                        found.push(pid);
+                    }
+                }
+            }
         }
+        found
     }
 
     async fn kill_all(&self) -> Cleanup {
@@ -106,10 +120,8 @@ impl Group {
                     forced,
                 };
             }
-            if !forced {
-                if let Some(cgroup) = &self.cgroup {
-                    let _ = fs::write(cgroup.join("cgroup.kill"), "1");
-                }
+            if let Some(cgroup) = &self.cgroup {
+                let _ = fs::write(cgroup.join("cgroup.kill"), "1");
             }
             forced = true;
             for pid in pids {
@@ -172,6 +184,19 @@ pub struct LocalProcesses {
     tasks: Mutex<JoinSet<()>>,
 }
 
+struct ControlGuard {
+    controls: Arc<Mutex<HashMap<String, UnboundedSender<Control>>>>,
+    run: String,
+}
+
+impl Drop for ControlGuard {
+    fn drop(&mut self) {
+        if let Ok(mut controls) = self.controls.lock() {
+            controls.remove(&self.run);
+        }
+    }
+}
+
 impl LocalProcesses {
     pub fn new(
         paths: RunnerPaths,
@@ -198,12 +223,16 @@ impl LocalProcesses {
         tasks.spawn(future);
     }
 
-    fn control(&self, run: &str) -> UnboundedReceiver<Control> {
+    fn control(&self, run: &str) -> (UnboundedReceiver<Control>, ControlGuard) {
         let (sender, receiver) = unbounded_channel();
         if let Ok(mut controls) = self.controls.lock() {
             controls.insert(run.to_owned(), sender);
         }
-        receiver
+        let guard = ControlGuard {
+            controls: self.controls.clone(),
+            run: run.to_owned(),
+        };
+        (receiver, guard)
     }
 
     fn send_control(&self, run: &str, control: Control) {
@@ -222,11 +251,9 @@ impl LocalProcesses {
     }
 
     fn cgroup_for(&self, run: &str) -> Option<PathBuf> {
-        let Isolation::Users {
-            cgroups: Some(base),
-        } = &self.isolation
-        else {
-            return None;
+        let base = match &self.isolation {
+            Isolation::Users { cgroups } => cgroups.clone()?,
+            Isolation::Shared => cgroup_base()?,
         };
         let directory = base.join(format!("run-{}", sanitized(run)));
         fs::create_dir_all(&directory).ok()?;
@@ -234,8 +261,9 @@ impl LocalProcesses {
     }
 
     fn prepare_home(&self, run: &str, uid: u32) -> io::Result<PathBuf> {
-        let directory = self.paths.turn_directory(run);
-        let home = self.paths.turn_home(run);
+        let safe = sanitized(run);
+        let directory = self.paths.turn_directory(&safe);
+        let home = self.paths.turn_home(&safe);
         let _ = fs::remove_dir_all(&directory);
         fs::create_dir_all(home.join("tmp"))?;
         fs::set_permissions(&directory, fs::Permissions::from_mode(0o755))?;
@@ -249,6 +277,9 @@ impl LocalProcesses {
 }
 
 fn sanitized(run: &str) -> String {
+    if run.is_empty() {
+        return "_".to_owned();
+    }
     run.chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' {
@@ -297,10 +328,19 @@ fn spawn(spec: Spawn) -> io::Result<tokio::process::Child> {
                 return Err(io::Error::last_os_error());
             }
             if let Some(procs) = &procs {
-                let file = libc::open(procs.as_ptr(), libc::O_WRONLY);
-                if file >= 0 {
-                    libc::write(file, b"0".as_ptr().cast(), 1);
-                    libc::close(file);
+                let file = libc::open(procs.as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC);
+                if file < 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                let wrote = libc::write(file, b"0".as_ptr().cast(), 1);
+                let write_error = if wrote != 1 {
+                    Some(io::Error::last_os_error())
+                } else {
+                    None
+                };
+                libc::close(file);
+                if let Some(error) = write_error {
+                    return Err(error);
                 }
             }
             if let Some(uid) = switch {
@@ -425,11 +465,12 @@ impl Processes for LocalProcesses {
         let places = self.places.clone();
         let isolation = self.isolation.clone();
         let ownership = self.ownership(uid);
-        let mut controls = self.control(&run);
+        let (mut controls, _control_guard) = self.control(&run);
         let channels = self.channels.clone();
         let home = self.prepare_home(&run, uid);
         let cgroup = self.cgroup_for(&run);
         self.spawn_task(async move {
+            let _control_guard = _control_guard;
             let refuse = |reason| {
                 let _ = inbox.send(Event::RunNotStarted {
                     run: run.clone(),
@@ -553,7 +594,7 @@ impl Processes for LocalProcesses {
             stdin_tasks.abort_all();
             drop_channels(&channels, &run);
             let _ = native_store::copy_out(&paths, spec);
-            let _ = fs::remove_dir_all(paths.turn_directory(&run));
+            let _ = fs::remove_dir_all(paths.turn_directory(&sanitized(&run)));
             let after = stamped(&paths).await;
             let _ = inbox.send(Event::RunGone {
                 run,
@@ -567,10 +608,11 @@ impl Processes for LocalProcesses {
         let paths = self.paths.clone();
         let places = self.places.clone();
         let isolation = self.isolation.clone();
-        let mut controls = self.control(&run);
+        let (mut controls, _control_guard) = self.control(&run);
         let home = self.prepare_home(&run, uid);
         let cgroup = self.cgroup_for(&run);
         self.spawn_task(async move {
+            let _control_guard = _control_guard;
             let not_started = |cleanup| Event::TaskGone {
                 run: run.clone(),
                 end: CommandEnd::NotStarted,
@@ -644,7 +686,7 @@ impl Processes for LocalProcesses {
                 }
             };
             let (stdout, stderr) = tokio::join!(output(stdout), output(stderr));
-            let _ = fs::remove_dir_all(paths.turn_directory(&run));
+            let _ = fs::remove_dir_all(paths.turn_directory(&sanitized(&run)));
             let _ = inbox.send(Event::TaskGone {
                 run,
                 end,
@@ -724,3 +766,7 @@ fn drop_channels(channels: &Channels, run: &str) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/processes_tests.rs"]
+mod tests;

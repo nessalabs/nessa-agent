@@ -270,6 +270,45 @@ async fn every_pinned_agent_accepts_the_revision_nessa_mcp_answers() {
 }
 
 #[tokio::test]
+async fn initialize_negotiates_protocol_version_from_protocol_crate() {
+    for (asked, expected) in [
+        ("2025-11-25", "2025-11-25"),
+        ("2025-06-18", "2025-06-18"),
+        ("1999-01-01", nessa_mcp_protocol::NEWEST_INITIALIZE_VERSION),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let audit = dir.path().join("audit");
+        let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_nessa-mcp"))
+            .args([
+                "--workspace",
+                dir.path().to_str().unwrap(),
+                "--audit-directory",
+                audit.to_str().unwrap(),
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        let mut output = BufReader::new(child.stdout.take().unwrap());
+        let initialize = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":asked,"capabilities":{},"clientInfo":{"name":"test","version":"1"}}});
+        input
+            .write_all(format!("{initialize}\n").as_bytes())
+            .await
+            .unwrap();
+        let mut line = String::new();
+        tokio::time::timeout(Duration::from_secs(10), output.read_line(&mut line))
+            .await
+            .unwrap()
+            .unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(reply["result"]["protocolVersion"], expected);
+    }
+}
+
+#[tokio::test]
 async fn a_large_answer_that_is_read_late_leaves_the_tool_running() {
     let root = tempfile::tempdir().unwrap();
     let mut client = Client::new(root.path()).await;

@@ -1,6 +1,6 @@
 use nessa_device_client::{
     NativeCloudError, NativeCloudKeychain, NativeDeviceSession, NativeHostedBrowser,
-    NativeNessaCloud, NativeProductSession, CLOUD_CALLBACK,
+    NativeHostedError, NativeNessaCloud, NativeProductSession, CLOUD_CALLBACK,
 };
 use nessa_local_storage::create_directory_beneath;
 use std::{
@@ -24,12 +24,12 @@ impl NativeCloudKeychain for Keychain {
 
 struct Sheet;
 impl NativeHostedBrowser for Sheet {
-    fn redirect_uri(&self) -> String {
-        CLOUD_CALLBACK.to_owned()
+    fn redirect_uri(&self) -> Result<String, NativeHostedError> {
+        Ok(CLOUD_CALLBACK.to_owned())
     }
-    fn authenticate(&self, url: String) -> Option<String> {
+    fn authenticate(&self, url: String) -> Result<Option<String>, NativeHostedError> {
         println!("open {url}");
-        line()
+        Ok(line())
     }
 }
 

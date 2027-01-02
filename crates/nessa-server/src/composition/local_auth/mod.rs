@@ -9,6 +9,8 @@ mod boxes;
 mod closure;
 mod journal;
 mod kept_jobs;
+#[cfg(unix)]
+mod mcp_ports;
 mod providers;
 mod restore;
 mod startup_warm_up;
@@ -32,9 +34,10 @@ use self::journal::{
 };
 use self::journal::{prepare_access_grants_path, receiver_access};
 #[cfg(unix)]
-#[cfg(unix)]
 use self::kept_jobs::look_at_chats_elsewhere;
 use self::kept_jobs::{keep_following_guests, keep_visitor_ages, reconcile_offers};
+#[cfg(unix)]
+pub(super) use self::mcp_ports::mcp_app_ports;
 #[cfg(unix)]
 use self::providers::github_provider;
 use self::providers::issue_provider;
@@ -96,7 +99,6 @@ use crate::{
     },
     conversation::application::{
         ConversationAgents, ConversationDependencies, ConversationLimits, DriveTools, Environments,
-        McpAppPorts,
     },
 };
 #[cfg(all(test, unix))]
@@ -237,6 +239,8 @@ pub(super) struct LocalProduct {
     pub(super) voice: Option<super::voice::Voice>,
     pub(super) github_live: Option<Arc<crate::github_relay::application::LiveEvents>>,
     pub(super) documents: Option<nessa_gateway_cloud::live_docs::DocHub>,
+    pub(super) auth_revisions:
+        Arc<dyn nessa_auth::application::credential_admin::AuthRevisionSource>,
 }
 
 #[cfg(unix)]
@@ -1885,6 +1889,7 @@ pub(super) async fn product_state(
         github_live,
         workflows,
         documents: doc_hub,
+        auth_revisions: store,
     })
 }
 
@@ -2017,27 +2022,6 @@ async fn conversations(
 }
 
 #[cfg(unix)]
-pub(super) fn mcp_app_ports(
-    mcp: &mut super::mcp_servers::McpComposition,
-    audit: Arc<dyn McpAppAudit>,
-    trusted: Arc<dyn crate::conversation::application::TrustedApps>,
-) -> McpAppPorts {
-    let dropped = mcp.start_recorders(audit.clone());
-    McpAppPorts {
-        apps: Arc::new(
-            nessa_conversation_local::mcp_servers::infrastructure::SessionApps(Arc::new(
-                mcp.servers.clone(),
-            )),
-        ),
-        audit,
-        tickets: mcp.resource_tickets.clone(),
-        dropped,
-        policy: mcp.app_policy.clone(),
-        trusted,
-    }
-}
-
-#[cfg(unix)]
 async fn conversations(
     agents: &AgentsConfig,
     directory: &Path,
@@ -2166,6 +2150,7 @@ async fn conversations(
                         std::env::var_os(key)
                     }),
                     search_path: search_path.clone(),
+                    hosted: !leader.is_local(),
                 },
                 packaged_agents,
                 super::mcp_servers::GatewayServers {

@@ -12,6 +12,7 @@ use tokio::sync::Mutex;
 use crate::application::BrowserReadBridge;
 
 const WAIT: Duration = BRIDGE_ANSWER_WAIT;
+const MAX_HELLO_LINE: usize = 256;
 const MAX_LINE: usize = 4 * 1024 * 1024;
 
 pub struct BrowserBridgeClient {
@@ -47,7 +48,7 @@ impl BrowserBridgeClient {
             .map_err(|_| ())?;
         let hello = hello_line(token.trim()).map_err(|_| ())?;
         write_line(&mut stream, &hello).await?;
-        let (stream, line) = read_line(stream, 256).await?;
+        let (stream, line) = read_line(stream, MAX_HELLO_LINE).await?;
         accept_hello_ok(&line).map_err(|_| ())?;
         Ok(stream)
     }
@@ -123,6 +124,27 @@ async fn read_line(stream: UnixStream, cap: usize) -> Result<(UnixStream, String
     Ok((reader.into_inner(), text))
 }
 
+fn read_line_bounded<R: std::io::BufRead>(reader: &mut R, cap: usize) -> Result<String, ()> {
+    let mut line = Vec::new();
+    let read = std::io::BufRead::read_until(
+        &mut std::io::Read::take(reader, cap as u64),
+        b'\n',
+        &mut line,
+    )
+    .map_err(|_| ())?;
+    if read == 0 || !line.ends_with(b"\n") {
+        return Err(());
+    }
+    line.pop();
+    if line.last() == Some(&b'\r') {
+        line.pop();
+    }
+    if line.len() >= cap {
+        return Err(());
+    }
+    String::from_utf8(line).map_err(|_| ())
+}
+
 async fn once(mut stream: UnixStream, request: &str) -> Result<(UnixStream, String), ()> {
     write_line(&mut stream, request).await?;
     read_line(stream, MAX_LINE).await
@@ -142,10 +164,12 @@ impl BrowserReadBridge for BrowserBridgeClient {
             }
         }
         drop(cached);
-        let stream = self.connect().await?;
-        let (stream, line) = nessa_timer::clock::timeout(WAIT, once(stream, &request))
-            .await
-            .map_err(|_| ())??;
+        let (stream, line) = nessa_timer::clock::timeout(WAIT, async {
+            let stream = self.connect().await?;
+            once(stream, &request).await
+        })
+        .await
+        .map_err(|_| ())??;
         *self.stream.lock().await = Some(stream);
         Ok(line)
     }
@@ -165,7 +189,7 @@ impl crate::application::EffectLink for BrowserBridgeClient {
 
 impl BrowserBridgeClient {
     fn blocking(&self, request: &str) -> Result<String, bool> {
-        use std::io::{BufRead, Write};
+        use std::io::Write;
         use std::os::unix::net::UnixStream;
         let mut stream = UnixStream::connect(&self.socket).map_err(|_| false)?;
         stream.set_read_timeout(Some(WAIT)).map_err(|_| false)?;
@@ -181,15 +205,7 @@ impl BrowserBridgeClient {
             .and_then(|()| stream.flush())
             .map_err(|_| false)?;
         let mut reader = std::io::BufReader::new(stream);
-        let mut line = String::new();
-        reader.read_line(&mut line).map_err(|_| false)?;
-        if !line.ends_with('\n') {
-            return Err(false);
-        }
-        line.pop();
-        if line.ends_with('\r') {
-            line.pop();
-        }
+        let line = read_line_bounded(&mut reader, MAX_HELLO_LINE).map_err(|()| false)?;
         accept_hello_ok(&line).map_err(|_| false)?;
         reader
             .get_mut()
@@ -197,15 +213,67 @@ impl BrowserBridgeClient {
             .and_then(|()| reader.get_mut().write_all(b"\n"))
             .and_then(|()| reader.get_mut().flush())
             .map_err(|_| false)?;
-        let mut answer = String::new();
-        reader.read_line(&mut answer).map_err(|_| true)?;
-        if !answer.ends_with('\n') {
-            return Err(true);
-        }
-        answer.pop();
-        if answer.ends_with('\r') {
-            answer.pop();
-        }
-        Ok(answer)
+        read_line_bounded(&mut reader, MAX_LINE).map_err(|()| true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::{EffectLink, EffectLinkFault};
+    use std::io::{BufRead, Write};
+
+    #[test]
+    fn read_line_bounded_rejects_oversized_or_unterminated_lines() {
+        let mut exact = std::io::Cursor::new(b"ok\n".as_slice());
+        assert_eq!(read_line_bounded(&mut exact, 8), Ok("ok".to_owned()));
+
+        let mut crlf = std::io::Cursor::new(b"ok\r\n".as_slice());
+        assert_eq!(read_line_bounded(&mut crlf, 8), Ok("ok".to_owned()));
+
+        let mut too_long = std::io::Cursor::new(vec![b'a'; 64]);
+        assert_eq!(read_line_bounded(&mut too_long, 16), Err(()));
+
+        let mut no_newline = std::io::Cursor::new(b"partial".as_slice());
+        assert_eq!(read_line_bounded(&mut no_newline, 16), Err(()));
+    }
+
+    #[test]
+    fn blocking_rejects_oversized_hello_without_reading_unbounded_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("bridge.sock");
+        let token = dir.path().join("token");
+        std::fs::write(&token, "0123456789abcdef0123456789abcdef\n").unwrap();
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut reader = std::io::BufReader::new(stream);
+            let mut line = String::new();
+            let _ = reader.read_line(&mut line);
+            let _ = reader.get_mut().write_all(&vec![b'x'; MAX_HELLO_LINE + 64]);
+            let _ = reader.get_mut().flush();
+        });
+
+        let client = BrowserBridgeClient::at(socket, token);
+        let result = EffectLink::exchange(&client, "{}".to_owned());
+        assert!(matches!(result, Err(EffectLinkFault::Before)));
+        server.join().unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn exchange_times_out_when_connect_handshake_stalls() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("bridge.sock");
+        let token = dir.path().join("token");
+        std::fs::write(&token, "0123456789abcdef0123456789abcdef\n").unwrap();
+        let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+        let _server = tokio::spawn(async move {
+            let (_stream, _) = listener.accept().await.unwrap();
+            std::future::pending::<()>().await;
+        });
+
+        let client = BrowserBridgeClient::at(socket, token);
+        let result = BrowserReadBridge::exchange(&client, "{}".to_owned()).await;
+        assert_eq!(result, Err(()));
     }
 }

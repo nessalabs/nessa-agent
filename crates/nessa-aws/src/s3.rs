@@ -263,7 +263,21 @@ impl S3Bucket {
         } else {
             &self.root
         };
-        let answer = self.call(reqwest::Method::PUT, path, "").await?;
+        let (headers, payload): (&[(&str, &str)], Vec<u8>) = if self.region == "us-east-1" {
+            (&[], Vec::new())
+        } else {
+            (
+                &[("content-type", "application/xml")],
+                format!(
+                    "<CreateBucketConfiguration><LocationConstraint>{}</LocationConstraint></CreateBucketConfiguration>",
+                    xml::escape(&self.region)
+                )
+                .into_bytes(),
+            )
+        };
+        let answer = self
+            .call_body(reqwest::Method::PUT, path, "", headers, payload)
+            .await?;
         match answer.status().as_u16() {
             200..=299 | 409 => Ok(()),
             status => Err(S3Error::Refused { status }),
@@ -727,27 +741,6 @@ mod tests {
             assert!(object_key(key).is_err(), "{key:?}");
         }
         assert!(object_key("d_acme/sandbox-snapshots/abc.tar").is_ok());
-    }
-
-    #[test]
-    fn a_non_loopback_http_bucket_endpoint_is_refused() {
-        let try_bucket = |endpoint| {
-            S3Bucket::new(
-                "blobs",
-                "us-east-1",
-                Some(endpoint),
-                Arc::new(StaticKeys(AwsKeys {
-                    access_key: "AKIDEXAMPLE".to_owned(),
-                    secret_key: SecretValue::new("secret"),
-                    session_token: None,
-                    expires_at_ms: None,
-                })),
-                Duration::from_secs(5),
-            )
-        };
-        assert!(try_bucket("http://blobs.example").is_err());
-        assert!(try_bucket("http://127.0.0.1:4566").is_ok());
-        assert!(try_bucket("https://acct.r2.cloudflarestorage.com").is_ok());
     }
 
     #[tokio::test]

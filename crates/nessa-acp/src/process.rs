@@ -3,9 +3,9 @@ use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::caller_wake::contain_caller_wake;
 use nessa_agent_ports::agent_execution::providers::{CloseOutcome, HarnessControl, HarnessProcess};
 use nessa_timer::clock::timeout;
+#[cfg(all(test, unix))]
+use std::{collections::VecDeque, sync::Mutex};
 use std::{
-    collections::BTreeMap,
-    ffi::OsString,
     fmt, io,
     path::Path,
     path::PathBuf,
@@ -15,8 +15,6 @@ use std::{
     task::{Context, Poll},
     time::Duration,
 };
-#[cfg(all(test, unix))]
-use std::{collections::VecDeque, sync::Mutex};
 use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
     process::{Child, ChildStdin, ChildStdout, Command},
@@ -41,7 +39,7 @@ use nessa_types::agents::launch::{OpeningLease, OpeningRefusal};
 /// For explicitly restricted, non-detaching subprocess profiles only.
 /// A process group is deliberately not offered as arbitrary command containment.
 pub(crate) struct ProcessScope {
-    process: Process,
+    pub(crate) process: Process,
     pub stdin: Option<ProcessInput>,
     pub stdout: Option<ProcessOutput>,
     preview_lifetime: Option<tokio::sync::watch::Sender<u32>>,
@@ -58,14 +56,14 @@ pub(crate) struct ProcessScope {
 /// Where the scope's harness runs: a child of this process, in a process
 /// group of its own, or on a host that supervises it ([`HarnessProcess`]).
 /// Both variants are boxed: a `Child` is several hundred bytes on Windows.
-enum Process {
+pub(crate) enum Process {
     Local(Box<LocalProcess>),
     Remote(Box<dyn HarnessControl>),
 }
 
 /// A harness run as this process's child, in a process group of its own.
-struct LocalProcess {
-    child: Child,
+pub(crate) struct LocalProcess {
+    pub(crate) child: Child,
     group: u32,
     #[cfg(windows)]
     started: u64,
@@ -923,39 +921,5 @@ mod tests;
 #[path = "../tests/acp/process_windows.rs"]
 mod tests;
 
-struct FailedStartOutput(AgentError);
-impl AsyncRead for FailedStartOutput {
-    fn poll_read(
-        self: Pin<&mut Self>,
-        _cx: &mut Context<'_>,
-        _buffer: &mut ReadBuf<'_>,
-    ) -> Poll<io::Result<()>> {
-        Poll::Ready(Err(io::Error::other(self.0.to_string())))
-    }
-}
-struct NoStartedChild;
-impl HarnessControl for NoStartedChild {
-    fn cleanup(
-        &mut self,
-        _grace: Duration,
-        _kill_timeout: Duration,
-    ) -> nessa_agent_ports::agent_execution::providers::HarnessCleanupFuture<'_> {
-        Box::pin(async { Ok(CloseOutcome { forced: false }) })
-    }
-}
-
-pub(crate) fn probe_process(
-    program: &Path,
-    args: &[String],
-    environment: &BTreeMap<OsString, OsString>,
-    directory: &Path,
-    lease: Box<dyn OpeningLease>,
-) -> Result<ProcessScope, AgentError> {
-    let mut command = Command::new(program);
-    command
-        .args(args)
-        .env_clear()
-        .envs(environment)
-        .current_dir(directory);
-    ProcessScope::spawn_admitted(command, lease)
-}
+pub(crate) use crate::process_helpers::{probe_process, spawn_usage_command};
+use crate::process_helpers::{FailedStartOutput, NoStartedChild};

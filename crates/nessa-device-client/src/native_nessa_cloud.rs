@@ -131,6 +131,8 @@ impl CloudBrowser for Sheet {
     fn open(&self, page: &Url) -> Option<Zeroizing<String>> {
         self.browser
             .authenticate(page.to_string())
+            .ok()
+            .flatten()
             .map(Zeroizing::new)
     }
 }

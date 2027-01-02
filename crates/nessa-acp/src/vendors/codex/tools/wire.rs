@@ -1,13 +1,15 @@
 use crate::fields::{identifier, string};
 use crate::json_rpc::{json_fits, protocol};
 use crate::tools::wire::{tool_call as acp_tool_call, UNSUPPORTED_TOOL_CONTENT};
-use nessa_agent_domain::agent_execution::tools::{McpTool, ToolCallUpdate, ToolContent};
+use nessa_agent_domain::agent_execution::tools::{
+    McpTool, ToolCallUpdate, ToolContent, ToolStatus,
+};
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::mcp_servers::structured_result;
 use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 use serde_json::{json, Value};
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 /// The most tool calls one execution keeps an identity for. Matches the Claude
 /// profile's bound: with 256-byte identifiers and [`MAX_NAME_BYTES`] names, this
@@ -63,16 +65,20 @@ pub(in crate::vendors::codex) struct ObservedTool {
     mcp: bool,
 }
 
-/// Execution-scoped provider observations and their retained input accounting.
+/// Execution-scoped provider observations and their retained input and output accounting.
 #[derive(Clone, Default)]
 pub(in crate::vendors::codex) struct ObservedTools {
     entries: HashMap<String, ObservedTool>,
     input_bytes: usize,
+    output_bytes: usize,
+    output_order: VecDeque<String>,
 }
 impl ObservedTools {
     pub(in crate::vendors::codex) fn clear(&mut self) {
         self.entries.clear();
         self.input_bytes = 0;
+        self.output_bytes = 0;
+        self.output_order.clear();
     }
 
     pub(in crate::vendors::codex) fn traced_name(&self, id: &str) -> Option<String> {
@@ -88,6 +94,7 @@ impl ObservedTools {
 }
 
 const MAX_RETAINED_INPUT_BYTES: usize = 1024 * 1024;
+const MAX_RETAINED_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
 
 fn same_input(retained: &str, incoming: &Value) -> Result<(), AgentError> {
     let original: Value =
@@ -530,6 +537,7 @@ pub(in crate::vendors::codex) fn tool_call(
         .entries
         .get(&id)
         .map_or("", |tool| tool.output.as_str());
+    let previous_output_bytes = streamed.len();
     let (frame, accumulated) = normalize(value, streamed)?;
     let mut update = acp_tool_call(frame.as_ref())?;
     let mcp = is_mcp_call(value) || tools.entries.get(&id).is_some_and(|tool| tool.mcp);
@@ -543,6 +551,22 @@ pub(in crate::vendors::codex) fn tool_call(
     }
     let name = declared_name(value)?;
     let kind = value.get("kind").and_then(Value::as_str);
+    let finished = matches!(
+        update.status(),
+        Some(ToolStatus::Completed | ToolStatus::Failed)
+    );
+    let next_output = if finished {
+        Some(String::new())
+    } else {
+        accumulated
+    };
+    let next_output_bytes = next_output
+        .as_ref()
+        .map_or(previous_output_bytes, String::len);
+    let mut next_total_output_bytes = tools
+        .output_bytes
+        .saturating_sub(previous_output_bytes)
+        .saturating_add(next_output_bytes);
     match tools.entries.get_mut(&id) {
         Some(tool) => {
             match (&tool.name, name) {
@@ -560,17 +584,17 @@ pub(in crate::vendors::codex) fn tool_call(
                 tool.input = Some(input);
             }
             tool.input_changed |= input_changed;
-            if let Some(accumulated) = accumulated {
-                tool.output = accumulated;
+            if let Some(output) = next_output {
+                tool.output = output;
             }
         }
         None => {
             tools.entries.insert(
-                id,
+                id.clone(),
                 ObservedTool {
                     name: name.map(str::to_owned),
                     kind: kind.map(str::to_owned),
-                    output: accumulated.unwrap_or_default(),
+                    output: next_output.unwrap_or_default(),
                     input,
                     input_changed,
                     mcp,
@@ -578,7 +602,47 @@ pub(in crate::vendors::codex) fn tool_call(
             );
         }
     }
+    if next_output_bytes == 0 && previous_output_bytes > 0 {
+        if let Some(pos) = tools.output_order.iter().position(|entry| entry == &id) {
+            tools.output_order.remove(pos);
+        }
+    } else if next_output_bytes > 0 && previous_output_bytes == 0 {
+        tools.output_order.push_back(id);
+    }
+    while next_total_output_bytes > MAX_RETAINED_OUTPUT_BYTES {
+        let excess = next_total_output_bytes - MAX_RETAINED_OUTPUT_BYTES;
+        let Some(oldest_id) = tools.output_order.front().cloned() else {
+            break;
+        };
+        let mut drained = false;
+        if let Some(entry) = tools.entries.get_mut(&oldest_id) {
+            if entry.output.is_empty() {
+                drained = true;
+            } else if entry.output.len() <= excess {
+                next_total_output_bytes =
+                    next_total_output_bytes.saturating_sub(entry.output.len());
+                entry.output.clear();
+                drained = true;
+            } else {
+                let mut drop_to = excess;
+                while drop_to < entry.output.len() && !entry.output.is_char_boundary(drop_to) {
+                    drop_to += 1;
+                }
+                entry.output.drain(..drop_to);
+                next_total_output_bytes = next_total_output_bytes.saturating_sub(drop_to);
+                if entry.output.is_empty() {
+                    drained = true;
+                }
+            }
+        } else {
+            drained = true;
+        }
+        if drained {
+            tools.output_order.pop_front();
+        }
+    }
     tools.input_bytes += added_bytes;
+    tools.output_bytes = next_total_output_bytes;
     Ok(update)
 }
 

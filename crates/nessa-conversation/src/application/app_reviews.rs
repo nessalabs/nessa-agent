@@ -8,11 +8,13 @@ use crate::domain::BrowserTool;
 use nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
 use nessa_agent_domain::agent_execution::prompts::{AppModelContext, UserMessage};
 use nessa_product_values::limits::MCP_APP_REVIEW_DEADLINE_MS;
-use nessa_projection::{permission_option, review_entry, MAX_LISTED_REVIEWS};
+use nessa_projection::{review_entry, MAX_LISTED_REVIEWS};
+#[cfg(test)]
+use nessa_session_view::view::ConversationPermissionOrigin;
 use nessa_session_view::view::{
     ConversationBrowserAsk, ConversationBrowserTool, ConversationPermission,
-    ConversationPermissionAsk, ConversationPermissionOptionEffect, ConversationPermissionOrigin,
-    ConversationPublishAsk, ConversationReviewEntry, ConversationReviewKind,
+    ConversationPermissionAsk, ConversationPermissionOptionEffect, ConversationPublishAsk,
+    ConversationReviewEntry, ConversationReviewKind,
 };
 use std::{
     collections::{BTreeMap, HashSet, VecDeque},
@@ -241,7 +243,10 @@ impl AppReviews {
 
     pub fn begin(&self) -> u64 {
         let (epoch, dropped) = {
-            let mut state = self.state.lock().expect("app reviews");
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             state.epoch += 1;
             state.ended = state.deleted;
             state.bytes = 0;
@@ -259,7 +264,10 @@ impl AppReviews {
 
     pub fn delete(&self, by: &McpAppInitiator, release: impl FnOnce()) {
         let (ended, dropped) = {
-            let mut state = self.state.lock().expect("app reviews");
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             state.deleted = true;
             if !state.ended {
                 release();
@@ -282,7 +290,10 @@ impl AppReviews {
     }
 
     pub fn room(&self, epoch: u64, app: &McpAppRef, holds: bool) -> Result<(), ContextRefusal> {
-        let state = self.state.lock().expect("app reviews");
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         state.live(epoch, app).map_err(ContextRefusal::Gone)?;
         let others = state
             .contexts
@@ -302,7 +313,10 @@ impl AppReviews {
         context: Option<AppModelContext>,
         update: &McpAppAuditRecord,
     ) -> Result<(), NotHeld> {
-        let mut state = self.state.lock().expect("app reviews");
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if state.live(epoch, app).is_err() {
             return match context {
                 Some(_) => Err(NotHeld),
@@ -322,7 +336,10 @@ impl AppReviews {
 
     #[must_use]
     pub fn start_message(self: &Arc<Self>, execution: &str) -> Option<MessageInFlight> {
-        let mut state = self.state.lock().expect("app reviews");
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         state
             .messages
             .insert(execution.to_owned())
@@ -345,7 +362,13 @@ impl AppReviews {
 
     #[must_use]
     pub fn take_held(&self) -> Taken {
-        let taken = std::mem::take(&mut self.state.lock().expect("app reviews").contexts);
+        let taken = std::mem::take(
+            &mut self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .contexts,
+        );
         let (contexts, updates) = taken
             .into_iter()
             .map(|held| (held.context, held.update))
@@ -359,7 +382,10 @@ impl AppReviews {
     }
 
     pub fn admit(&self, epoch: u64, app: &McpAppRef) -> Result<(), ReviewRefusal> {
-        self.state.lock().expect("app reviews").live(epoch, app)
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .live(epoch, app)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -448,7 +474,10 @@ impl AppReviews {
         if bytes > MAX_APP_REVIEW_BYTES {
             return Err(ReviewRefusal::TooLarge);
         }
-        let mut state = self.state.lock().expect("app reviews");
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         state.live(epoch, app)?;
         if state.pending.len() >= MAX_OPEN_APP_REVIEWS || state.bytes + bytes > MAX_APP_REVIEW_BYTES
         {
@@ -481,7 +510,10 @@ impl AppReviews {
         app: &McpAppRef,
         issue: impl FnOnce() -> T,
     ) -> Result<T, ReviewRefusal> {
-        let state = self.state.lock().expect("app reviews");
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         state.live(epoch, app)?;
         Ok(issue())
     }
@@ -514,7 +546,10 @@ impl AppReviews {
     }
 
     pub fn awaited(&self) -> Vec<AwaitedReview> {
-        let state = self.state.lock().expect("app reviews");
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let reviews = state.pending.values().map(|pending| &pending.review);
         reviews
             .map(|review| AwaitedReview {
@@ -542,7 +577,10 @@ impl AppReviews {
         option: &str,
         by: ReviewAnswerer,
     ) -> ReviewAnswer {
-        let mut state = self.state.lock().expect("app reviews");
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let Some(key) = state.key(permission) else {
             return ReviewAnswer::NotAnAppReview;
         };
@@ -587,7 +625,10 @@ impl AppReviews {
 
     fn end_one(&self, permission: &str, end: ReviewEnd) {
         let open = {
-            let mut state = self.state.lock().expect("app reviews");
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             state.key(permission).and_then(|key| state.remove(key))
         };
         if let Some(open) = open {
@@ -598,7 +639,10 @@ impl AppReviews {
 
     pub fn release_app(&self, app: &McpAppRef, by: &McpAppInitiator, release: impl FnOnce()) {
         let (ended, dropped): (Vec<Pending>, _) = {
-            let mut state = self.state.lock().expect("app reviews");
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if !state.released.contains(app) {
                 if state.released.len() == MAX_RELEASED_MOUNTS {
                     state.released.pop_front();
@@ -637,7 +681,10 @@ impl AppReviews {
 
     pub fn end(&self, epoch: u64, by: &McpAppInitiator, release: impl FnOnce()) {
         let (ended, dropped) = {
-            let mut state = self.state.lock().expect("app reviews");
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if state.ended || epoch != state.epoch {
                 return;
             }
@@ -782,104 +829,10 @@ pub const fn browser_tool_name(tool: ConversationBrowserTool) -> &'static str {
     domain_browser_tool(tool).name()
 }
 
-fn browser_options(
-    ask: ReviewAsk,
-    browser: &ConversationBrowserAsk,
-) -> Vec<(&'static str, String, ConversationPermissionOptionEffect)> {
-    let tool = domain_browser_tool(browser.tool);
-    let saved = tool.rule_tool();
-    let does = if saved == BrowserTool::Read.name() {
-        "reading"
-    } else if saved == BrowserTool::Navigate.name() {
-        "opening"
-    } else {
-        "on"
-    };
-    let always = browser
-        .site
-        .as_ref()
-        .filter(|_| tool != BrowserTool::Tabs)
-        .map(|site| format!("Always allow {does} {site}"))
-        .filter(|_| options(ask).iter().any(|&(id, _, _)| id == ALLOW_APP));
-    let mut offered = vec![(
-        ALLOW,
-        "Allow once".to_owned(),
-        ConversationPermissionOptionEffect::Allow,
-    )];
-    if let Some(label) = always {
-        offered.push((ALLOW_APP, label, ConversationPermissionOptionEffect::Allow));
-    }
-    offered.push((
-        DENY,
-        "Deny".to_owned(),
-        ConversationPermissionOptionEffect::Deny,
-    ));
-    offered
-}
+#[path = "app_reviews_builders.rs"]
+mod builders;
 
-fn review_of(
-    key: &str,
-    permission_id: &str,
-    ask: ReviewAsk,
-    app: &McpAppRef,
-    server: &str,
-    tool: &str,
-    arguments_json: &str,
-) -> ConversationPermission {
-    ConversationPermission {
-        review: key.to_owned(),
-        execution_id: app.execution_id.clone(),
-        permission_id: permission_id.to_owned(),
-        tool_id: app.tool_id.clone(),
-        title: match ask {
-            ReviewAsk::RunTool => format!("An app asks to run {tool} on {server}"),
-            ReviewAsk::SendMessage => {
-                format!("The {tool} app on {server} asks to send a message as you")
-            }
-            ReviewAsk::WriteFolder => {
-                "A remote agent asks to write in the folder you shared".to_owned()
-            }
-            ReviewAsk::BrowserEffect => "An agent asks to use the browser".to_owned(),
-            ReviewAsk::BrowserRead => "An agent asks to read a browser tab".to_owned(),
-            ReviewAsk::BrowserTabs => "An agent asks to see your browser tabs".to_owned(),
-            ReviewAsk::PublishPage => "An agent asks to publish a page".to_owned(),
-        },
-        tool_name: tool.to_owned(),
-        arguments_json: arguments_json.to_owned(),
-        options: options(ask)
-            .iter()
-            .map(|&(id, label, effect)| permission_option(id, label, effect, false))
-            .collect(),
-        origin: ConversationPermissionOrigin::App {
-            server: server.to_owned(),
-            tool: tool.to_owned(),
-        },
-        ask: ask.shown(),
-        deadline: None,
-        browser: None,
-        publish: None,
-        push: None,
-    }
-}
-
-fn browser_review(
-    review: ConversationPermission,
-    ask: ReviewAsk,
-    browser: ConversationBrowserAsk,
-) -> ConversationPermission {
-    ConversationPermission {
-        options: browser_options(ask, &browser)
-            .iter()
-            .map(|(id, label, effect)| permission_option(id, label, *effect, false))
-            .collect(),
-        browser: Some(browser),
-        ..review
-    }
-}
-
-fn encoded_len(review: &ConversationPermission) -> usize {
-    serde_json::to_vec(review).map_or(usize::MAX, |encoded| encoded.len())
-}
+use builders::{browser_review, encoded_len, review_of};
 
 fn withdraw_ended(ended: BTreeMap<u64, Pending>, by: &McpAppInitiator) {
     for (_, open) in ended {

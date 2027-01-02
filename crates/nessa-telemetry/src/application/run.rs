@@ -20,7 +20,7 @@ use std::{
     future::Future,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex, OnceLock, PoisonError,
+        Arc, Mutex, PoisonError, RwLock,
     },
     time::{Duration, Instant},
 };
@@ -33,7 +33,7 @@ tokio::task_local! {
 /// Shorter than every limit a caller puts around a call.
 const LONG_WAIT: Duration = Duration::from_secs(2);
 
-static PROCESS: OnceLock<Runs> = OnceLock::new();
+static PROCESS: RwLock<Option<Runs>> = RwLock::new(None);
 
 /// Begins runs that tell one [`Telemetry`].
 #[derive(Clone, Debug, Default)]
@@ -48,14 +48,30 @@ impl Runs {
     }
 
     /// Have every run of this process that nobody else began tell these. The
-    /// first call counts.
+    /// first call counts until [`Self::shutdown_process`] releases it.
     pub fn serve_process(self) {
-        let _ = PROCESS.set(self);
+        let mut slot = PROCESS.write().unwrap_or_else(PoisonError::into_inner);
+        if slot.is_none() {
+            *slot = Some(self);
+        }
+    }
+
+    /// Release the process-wide [`Runs`] clone and flush/shut down its [`Telemetry`].
+    pub fn shutdown_process(wait: Duration) -> bool {
+        let runs = PROCESS
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        runs.is_none_or(|runs| runs.telemetry.shutdown(wait))
     }
 
     /// The runs of this process, told to nobody until [`Self::serve_process`].
     fn of_process() -> Self {
-        PROCESS.get().cloned().unwrap_or_default()
+        PROCESS
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+            .unwrap_or_default()
     }
 
     /// Begin a run. `id` is the one it was asked for with, if any.

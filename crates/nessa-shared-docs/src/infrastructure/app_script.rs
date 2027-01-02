@@ -188,7 +188,10 @@ impl EndsOverLimit {
         if memory.is_null() {
             Ending::TooMuchMemory.stop();
         }
-        self.used = self.used - before + unsafe { RustAllocator::usable_size(memory) };
+        self.used = self
+            .used
+            .saturating_sub(before)
+            .saturating_add(unsafe { RustAllocator::usable_size(memory) });
         memory
     }
 }
@@ -201,17 +204,33 @@ unsafe impl Allocator for EndsOverLimit {
     }
 
     fn calloc(&mut self, count: usize, size: usize) -> *mut u8 {
-        self.asked(count.saturating_mul(size));
+        if count == 0 || size == 0 {
+            return std::ptr::null_mut();
+        }
+        let Some(total) = count.checked_mul(size) else {
+            Ending::TooMuchMemory.stop();
+        };
+        self.asked(total);
         let memory = RustAllocator.calloc(count, size);
         self.given(0, memory)
     }
 
     unsafe fn dealloc(&mut self, memory: *mut u8) {
-        self.used -= RustAllocator::usable_size(memory);
+        if memory.is_null() {
+            return;
+        }
+        self.used = self.used.saturating_sub(RustAllocator::usable_size(memory));
         RustAllocator.dealloc(memory);
     }
 
     unsafe fn realloc(&mut self, memory: *mut u8, size: usize) -> *mut u8 {
+        if size == 0 {
+            self.dealloc(memory);
+            return std::ptr::null_mut();
+        }
+        if memory.is_null() {
+            return self.alloc(size);
+        }
         let before = RustAllocator::usable_size(memory);
         self.asked(size.saturating_sub(before));
         let memory = RustAllocator.realloc(memory, size);
@@ -219,7 +238,11 @@ unsafe impl Allocator for EndsOverLimit {
     }
 
     unsafe fn usable_size(memory: *mut u8) -> usize {
-        RustAllocator::usable_size(memory)
+        if memory.is_null() {
+            0
+        } else {
+            RustAllocator::usable_size(memory)
+        }
     }
 }
 
@@ -291,5 +314,59 @@ pub fn move_app_content() -> process::ExitCode {
     match answered {
         Ok(Ok(Ok(()))) => process::ExitCode::SUCCESS,
         _ => process::ExitCode::FAILURE,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ends_over_limit_handles_null_pointers_and_zero_size_realloc() {
+        let mut allocator = EndsOverLimit {
+            used: 0,
+            limit: 64 * 1024,
+        };
+        unsafe {
+            assert_eq!(EndsOverLimit::usable_size(std::ptr::null_mut()), 0);
+            allocator.dealloc(std::ptr::null_mut());
+            assert_eq!(allocator.used, 0);
+
+            let ptr = allocator.realloc(std::ptr::null_mut(), 64);
+            assert!(!ptr.is_null());
+            assert!(allocator.used >= 64);
+
+            let grown = allocator.realloc(ptr, 256);
+            assert!(!grown.is_null());
+            assert!(allocator.used >= 256);
+
+            let freed = allocator.realloc(grown, 0);
+            assert!(freed.is_null());
+            assert_eq!(allocator.used, 0);
+
+            let noop = allocator.realloc(std::ptr::null_mut(), 0);
+            assert!(noop.is_null());
+            assert_eq!(allocator.used, 0);
+        }
+    }
+
+    #[test]
+    fn ends_over_limit_calloc_returns_null_for_zero_and_tracks_nonzero() {
+        let mut allocator = EndsOverLimit {
+            used: 0,
+            limit: 64 * 1024,
+        };
+        assert!(allocator.calloc(0, 32).is_null());
+        assert!(allocator.calloc(32, 0).is_null());
+        assert!(allocator.calloc(0, 0).is_null());
+        assert_eq!(allocator.used, 0);
+
+        let ptr = allocator.calloc(4, 16);
+        assert!(!ptr.is_null());
+        assert!(allocator.used >= 64);
+        unsafe {
+            allocator.dealloc(ptr);
+        }
+        assert_eq!(allocator.used, 0);
     }
 }

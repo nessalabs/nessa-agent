@@ -535,6 +535,64 @@ fn original_input_cache_checks_the_aggregate_encoded_bound_before_retaining() {
 }
 
 #[test]
+fn streamed_output_cache_enforces_aggregate_budget_and_releases_on_completion() {
+    let mut tools = ObservedTools::default();
+    let chunk = "x".repeat(MAX_STREAMED_OUTPUT_BYTES);
+    let slots = MAX_RETAINED_OUTPUT_BYTES / MAX_STREAMED_OUTPUT_BYTES;
+    for index in 0..slots {
+        let frame = json!({
+            "toolCallId": format!("call-{index}"),
+            "kind": "execute",
+            "_meta": { "terminal_output_delta": { "data": chunk } }
+        });
+        tool_call(&frame, &mut tools).unwrap();
+    }
+    assert_eq!(tools.output_bytes, MAX_RETAINED_OUTPUT_BYTES);
+
+    let overflow = json!({
+        "toolCallId": "call-overflow",
+        "kind": "execute",
+        "_meta": { "terminal_output_delta": { "data": "z" } }
+    });
+    let update = tool_call(&overflow, &mut tools).unwrap();
+    assert_eq!(update.content().as_deref(), Some(&vec![text("z")][..]));
+    assert!(tools.output_bytes <= MAX_RETAINED_OUTPUT_BYTES);
+    assert_eq!(tools.output_bytes, MAX_RETAINED_OUTPUT_BYTES);
+    assert_eq!(tools.entries["call-overflow"].output, "z");
+    assert_eq!(
+        tools.entries["call-0"].output.len(),
+        MAX_STREAMED_OUTPUT_BYTES - 1
+    );
+
+    let complete_without_formatted = json!({
+        "toolCallId": "call-0",
+        "kind": "execute",
+        "status": "completed"
+    });
+    tool_call(&complete_without_formatted, &mut tools).unwrap();
+    assert!(tools.entries["call-0"].output.is_empty());
+    assert_eq!(
+        tools.output_bytes,
+        (slots - 1) * MAX_STREAMED_OUTPUT_BYTES + 1
+    );
+
+    let failed_without_formatted = json!({
+        "toolCallId": "call-1",
+        "kind": "execute",
+        "status": "failed"
+    });
+    tool_call(&failed_without_formatted, &mut tools).unwrap();
+    assert!(tools.entries["call-1"].output.is_empty());
+    assert_eq!(
+        tools.output_bytes,
+        (slots - 2) * MAX_STREAMED_OUTPUT_BYTES + 1
+    );
+
+    tools.clear();
+    assert_eq!(tools.output_bytes, 0);
+}
+
+#[test]
 fn rejected_observations_do_not_retain_input_or_charge_its_budget() {
     let mut tools = ObservedTools::default();
     for frame in [

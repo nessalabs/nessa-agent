@@ -215,3 +215,59 @@ fn status_cleanup_removes_descendants_after_root_exit_and_after_timeout() {
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn valid_process_group_rejects_zero_init_and_overflow_values() {
+    assert_eq!(valid_process_group(0), None);
+    assert_eq!(valid_process_group(1), None);
+    assert_eq!(valid_process_group(i32::MAX as u32 + 1), None);
+    assert_eq!(valid_process_group(u32::MAX), None);
+    assert_eq!(valid_process_group(2), Some(2));
+    assert_eq!(valid_process_group(i32::MAX as u32), Some(i32::MAX));
+}
+
+#[cfg(unix)]
+#[test]
+fn wait_status_group_retries_on_eintr_and_returns_exit_status() {
+    let mut child = std::process::Command::new("/bin/sh")
+        .args(["-c", "exit 7"])
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let mut calls = 0usize;
+    let status = wait_status_group_with(&mut child, Duration::from_secs(2), |group| {
+        calls += 1;
+        if calls <= 2 {
+            WaitPoll::Interrupted
+        } else {
+            poll_waitid(group)
+        }
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(status.code(), Some(7));
+    assert!(calls >= 3, "waitid should be retried after EINTR");
+}
+
+#[cfg(unix)]
+#[test]
+fn wait_status_group_kills_and_reaps_process_group_when_waitid_fails() {
+    let mut child = std::process::Command::new("/bin/sleep")
+        .arg("20")
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let group = child.id();
+    let result = wait_status_group_with(&mut child, Duration::from_secs(2), |_| WaitPoll::Failed);
+    assert_eq!(result, Err(ProbeFailure::CleanupUnconfirmed));
+    assert!(
+        child.try_wait().unwrap().is_some(),
+        "child must be reaped even when waitid fails"
+    );
+    assert_eq!(unsafe { libc::kill(-(group as i32), 0) }, -1);
+    assert_eq!(
+        std::io::Error::last_os_error().raw_os_error(),
+        Some(libc::ESRCH)
+    );
+}

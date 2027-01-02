@@ -205,6 +205,18 @@ impl Sink for OtelSink {
                 if let Some(Held { span: mut held, .. }) = held {
                     held.set_attributes(attributes(event));
                     held.end_with_timestamp(event.at());
+                } else {
+                    let mut attrs = attributes(event);
+                    attrs.push(KeyValue::new("telemetry.detached_end", true));
+                    let parent = Context::new().with_remote_span_context(context(span));
+                    let mut detached = self
+                        .tracer
+                        .span_builder(format!("{}.end", event.name()))
+                        .with_kind(SpanKind::Internal)
+                        .with_start_time(event.at())
+                        .with_attributes(attrs)
+                        .start_with_context(&self.tracer, &parent);
+                    detached.end_with_timestamp(event.at());
                 }
             }
             Shape::Span {
@@ -502,5 +514,28 @@ mod tests {
             value: 1.0,
             kind: crate::domain::MeasureKind::Counter
         }));
+    }
+
+    #[test]
+    fn detached_span_end_after_restart_exports_with_original_trace_and_parent() {
+        let (endpoint, received) = collector();
+        let sink = OtelSink::new(&OtelSettings {
+            endpoint: Some(endpoint),
+            service: "telemetry-test".into(),
+        })
+        .unwrap();
+        let at = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let turn = SpanRef::new("conversation-restart", "turn-42");
+        let expected = context(&turn);
+        sink.emit(&Event::span_end("turn", turn, at).attr("turn.outcome", "resumed_after_restart"));
+        sink.flush();
+        let (path, body) = received.join().unwrap();
+        assert!(path.starts_with("POST /v1/traces "), "{path}");
+        let holds = |bytes: &[u8]| body.windows(bytes.len()).any(|window| window == bytes);
+        assert!(holds(&expected.trace_id().to_bytes()));
+        assert!(holds(&expected.span_id().to_bytes()));
+        let body = String::from_utf8_lossy(&body);
+        assert!(body.contains("telemetry.detached_end"), "{body}");
+        assert!(body.contains("resumed_after_restart"), "{body}");
     }
 }

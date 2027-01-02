@@ -24,11 +24,17 @@ pub fn still_runs(group: u32, started: u64) -> bool {
 }
 
 #[cfg(unix)]
-pub fn end(group: u32, _started: u64) -> bool {
-    let Some(target) = libc::pid_t::try_from(group).ok().filter(|group| *group > 1) else {
+pub fn end(group: u32, started: u64) -> bool {
+    if group <= 1 || group > i32::MAX as u32 {
+        return false;
+    }
+    if started != 0 && !still_runs(group, started) {
+        return true;
+    }
+    let Ok(target) = libc::pid_t::try_from(group) else {
         return false;
     };
-    // SAFETY: killpg only sends a signal to the named group.
+    // SAFETY: killpg only sends a signal to the verified process group.
     let sent = unsafe { libc::killpg(target, libc::SIGKILL) } == 0;
     sent || std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
 }
@@ -107,4 +113,46 @@ pub fn boot() -> Option<u64> {
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub fn boot() -> Option<u64> {
     None
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::process::CommandExt;
+    use std::process::Command;
+
+    #[test]
+    fn rejects_invalid_group_ids() {
+        assert!(!end(0, 1));
+        assert!(!end(1, 1));
+        assert!(!end((i32::MAX as u32) + 1, 1));
+        assert!(!end(u32::MAX, 1));
+    }
+
+    #[test]
+    fn mismatched_start_time_does_not_kill_process_group() {
+        let mut command = Command::new("sleep");
+        command.arg("30");
+        // SAFETY: setpgid(0, 0) is async-signal-safe.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::setpgid(0, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let mut child = command.spawn().expect("sleep starts");
+        let group = child.id();
+        let begun = started(group).expect("child start time");
+        assert!(still_runs(group, begun));
+
+        assert!(end(group, begun.wrapping_add(1)));
+        assert!(still_runs(group, begun));
+        assert!(child.try_wait().expect("try_wait").is_none());
+
+        assert!(end(group, begun));
+        let _ = child.wait();
+        assert!(!still_runs(group, begun));
+    }
 }

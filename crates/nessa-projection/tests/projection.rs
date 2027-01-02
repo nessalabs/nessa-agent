@@ -3767,6 +3767,7 @@ mod artifacts {
             mime_type: "text/plain".into(),
             size: 1,
             comment_id: None,
+            turn_offset: None,
         }
     }
     fn holding(count: usize) -> ConversationView {

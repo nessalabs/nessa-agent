@@ -18,10 +18,9 @@ use nessa_sync::replication::domain::{Limits, PageRequest};
 use nessa_timer::clock;
 use nessa_timer::clock::Instant;
 use nessa_webhooks::application::{
-    observation, DeliveryCause, ExpiryObserver, Message, ObserveRegistrationStop, Outbox,
-    OutboxError, PendingDelivery, PrepareFailure, QueueInitiator, QueuedRecord, Registration,
-    StopFailure, StopObservationResult, Target, WebhookHttp, MAX_CURSORS, MAX_OUTBOX_WORKERS,
-    POST_DEADLINE,
+    ExpiryObserver, ObserveRegistrationStop, Outbox, OutboxError, QueueInitiator, QueuedRecord,
+    Registration, StopFailure, StopObservationResult, Target, WebhookHttp, MAX_CURSORS,
+    MAX_OUTBOX_WORKERS,
 };
 use nessa_webhooks::domain::{Delivery, Observation};
 use nessa_webhooks::infrastructure::record_message;
@@ -31,11 +30,21 @@ use serde_json::value::RawValue;
 #[cfg(any(test, feature = "test-support"))]
 use std::sync::atomic::Ordering;
 use std::{
+    collections::HashSet,
     sync::{Arc, PoisonError},
     time::Duration,
 };
 use tokio::sync::Semaphore;
 use uuid::Uuid;
+
+const INITIAL_BACKOFF_MS: u64 = 1_000;
+const MAX_BACKOFF_MS: u64 = 60_000;
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RegistrationBackoff {
+    failures: u32,
+    next_at_ms: u64,
+}
 
 #[derive(Clone)]
 pub struct DeliveryDependencies {
@@ -183,6 +192,9 @@ impl WebhookRuntime {
             else {
                 continue;
             };
+            if self.registration_backed_off(registration.id, self.owner.clock.unix_milliseconds()) {
+                continue;
+            }
             match self
                 .observe_stop(&registration, ExpiryObserver::Source(registration.id))
                 .await?
@@ -219,6 +231,7 @@ impl WebhookRuntime {
                     .await?;
             }
         }
+        let mut skipped_backed_off = HashSet::new();
         for _ in 0..MAX_OUTBOX_WORKERS {
             if !self.accepting_delivery() {
                 break;
@@ -228,10 +241,11 @@ impl WebhookRuntime {
                 .next_registration
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
+            let now_ms = self.owner.clock.unix_milliseconds();
             let Some(pending) = self
                 .owner
                 .store
-                .due_after(self.owner.clock.unix_milliseconds(), after)
+                .due_after(now_ms, after)
                 .await
                 .map_err(store_failure)?
                 .into_iter()
@@ -244,6 +258,12 @@ impl WebhookRuntime {
                 .next_registration
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner) = Some(pending.registration.id);
+            if self.registration_backed_off(pending.registration.id, now_ms) {
+                if !skipped_backed_off.insert(pending.registration.id) {
+                    break;
+                }
+                continue;
+            }
             self.send_pending(dependencies, pending).await?;
             if self
                 .owner
@@ -289,11 +309,28 @@ impl WebhookRuntime {
                 return Ok(());
             }
             Err(error) if self.transient_source(error) => return Ok(()),
-            Err(_) => return Err(CycleFailure::Fatal),
+            Err(error) => {
+                self.record_registration_failure(registration.id);
+                tracing::warn!(
+                    registration = %registration.id,
+                    conversation = %conversation,
+                    ?error,
+                    "webhook capture head read failed; backing off registration"
+                );
+                return Ok(());
+            }
         };
         let (scope, target) = match head.value() {
             Ok(RecordReadValue::Head(value)) => (value.scope.clone(), value.head),
-            _ => return Err(CycleFailure::Fatal),
+            _ => {
+                self.record_registration_failure(registration.id);
+                tracing::warn!(
+                    registration = %registration.id,
+                    conversation = %conversation,
+                    "webhook capture received unexpected head response; backing off registration"
+                );
+                return Ok(());
+            }
         };
         let after = self
             .owner
@@ -318,7 +355,15 @@ impl WebhookRuntime {
             return Ok(());
         }
         if after > target {
-            return Err(CycleFailure::Fatal);
+            self.record_registration_failure(registration.id);
+            tracing::warn!(
+                registration = %registration.id,
+                conversation = %conversation,
+                after,
+                target,
+                "webhook capture cursor ahead of source head; backing off registration"
+            );
+            return Ok(());
         }
         let request = PageRequest {
             scope,
@@ -340,37 +385,73 @@ impl WebhookRuntime {
             Ok(page) => page,
             Err(WebhookReadFailure::Admission(AdmissionFailure::Refused)) => return Ok(()),
             Err(error) if self.transient_source(error) => return Ok(()),
-            Err(_) => return Err(CycleFailure::Fatal),
+            Err(error) => {
+                self.record_registration_failure(registration.id);
+                tracing::warn!(
+                    registration = %registration.id,
+                    conversation = %conversation,
+                    ?error,
+                    "webhook capture page read failed; backing off registration"
+                );
+                return Ok(());
+            }
         };
         let value = match page.value() {
             Ok(RecordReadValue::Page(value)) => value,
             _ => return Ok(()),
         };
-        let encoded = nessa_product_codecs::record_read::encode_page(
+        let Ok(encoded) = nessa_product_codecs::record_read::encode_page(
             "webhook-source",
             &request,
             value.clone(),
-        )
-        .map_err(|_| CredentialAdminError::Unavailable)?;
-        let wire: EncodedPage =
-            serde_json::from_str(&encoded).map_err(|_| CredentialAdminError::Unavailable)?;
+        ) else {
+            self.record_registration_failure(registration.id);
+            tracing::warn!(
+                registration = %registration.id,
+                conversation = %conversation,
+                "webhook capture page encoding failed; backing off registration"
+            );
+            return Ok(());
+        };
+        let Ok(wire) = serde_json::from_str::<EncodedPage>(&encoded) else {
+            self.record_registration_failure(registration.id);
+            tracing::warn!(
+                registration = %registration.id,
+                conversation = %conversation,
+                "webhook capture page decoding failed; backing off registration"
+            );
+            return Ok(());
+        };
         if wire.payload.items.len() != value.records.len() {
-            return Err(CycleFailure::Fatal);
+            self.record_registration_failure(registration.id);
+            tracing::warn!(
+                registration = %registration.id,
+                conversation = %conversation,
+                "webhook capture record count mismatch; backing off registration"
+            );
+            return Ok(());
         }
         for (record, raw) in value.records.iter().zip(wire.payload.items.iter()) {
             if !self.accepting_delivery() || page.value().is_err() {
                 break;
             }
             let at = self.owner.clock.unix_milliseconds();
-            let message = record_message(
+            let Ok(message) = record_message(
                 Uuid::new_v4(),
                 at,
                 &conversation.to_string(),
                 request.scope.incarnation().as_str(),
                 record.position,
                 raw.get(),
-            )
-            .map_err(|_| CredentialAdminError::Unavailable)?;
+            ) else {
+                self.record_registration_failure(registration.id);
+                tracing::warn!(
+                    registration = %registration.id,
+                    conversation = %conversation,
+                    "webhook capture record message encoding failed; backing off registration"
+                );
+                return Ok(());
+            };
             match self
                 .owner
                 .store
@@ -396,266 +477,6 @@ impl WebhookRuntime {
                 }
                 Err(error) => return Err(store_failure(error)),
             }
-        }
-        Ok(())
-    }
-    async fn send_pending(
-        &self,
-        dependencies: &DeliveryDependencies,
-        pending: PendingDelivery,
-    ) -> Result<(), CycleFailure> {
-        let prepared = match dependencies
-            .http
-            .prepare(&pending.registration.destination)
-            .await
-        {
-            Ok(prepared) => prepared,
-            Err(
-                reason @ (PrepareFailure::Busy
-                | PrepareFailure::Unavailable
-                | PrepareFailure::TimedOut
-                | PrepareFailure::Destination),
-            ) => {
-                *self
-                    .owner
-                    .last_refusal
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner) = Some(match reason {
-                    PrepareFailure::Busy => WebhookRefusal::PreparationBusy,
-                    PrepareFailure::Unavailable => WebhookRefusal::PreparationUnavailable,
-                    PrepareFailure::TimedOut => WebhookRefusal::PreparationTimedOut,
-                    PrepareFailure::Destination => WebhookRefusal::DestinationRefused,
-                });
-                tracing::warn!(registration = %pending.registration.id, ?reason,
-                    "webhook preparation refused; no attempt; fresh validation next cycle");
-                return Ok(());
-            }
-        };
-        let checkpoint = self
-            .owner
-            .store
-            .source_checkpoint(pending.registration.id, pending.conversation.clone())
-            .await
-            .map_err(store_failure)?;
-        if checkpoint
-            .as_ref()
-            .is_some_and(|cursor| cursor.reset_required)
-        {
-            return Ok(());
-        }
-        let reader = self.reader(dependencies);
-        let head = match reader
-            .execute(
-                &pending.registration,
-                &pending.conversation,
-                pending.delivery.epoch(),
-                RecordReadOperation::Head,
-            )
-            .await
-        {
-            Ok(head) => head,
-            Err(WebhookReadFailure::Admission(AdmissionFailure::Refused)) => {
-                let refused = pending
-                    .delivery
-                    .refused()
-                    .map_err(|_| CredentialAdminError::Unavailable)?;
-                let refused = self
-                    .owner
-                    .store
-                    .transition(
-                        &pending.delivery,
-                        &refused,
-                        DeliveryCause::Refused,
-                        self.owner.clock.unix_milliseconds(),
-                    )
-                    .await;
-                match refused {
-                    Ok(()) | Err(OutboxError::Conflict) => {}
-                    Err(error) => return Err(store_failure(error)),
-                }
-                self.observe_stop(
-                    &pending.registration,
-                    ExpiryObserver::Delivery(pending.delivery.id()),
-                )
-                .await?;
-                return Ok(());
-            }
-            Err(error) if self.transient_source(error) => return Ok(()),
-            Err(_) => return Err(CycleFailure::Fatal),
-        };
-        let (scope, source_head) = match head.value() {
-            Ok(RecordReadValue::Head(value)) => (value.scope.clone(), value.head),
-            _ => return Err(CycleFailure::Fatal),
-        };
-        drop(head);
-        match self
-            .owner
-            .store
-            .source_after(
-                pending.registration.id,
-                pending.conversation.clone(),
-                checkpoint,
-                scope.clone(),
-                QueueInitiator::Live,
-                self.owner.clock.unix_milliseconds(),
-            )
-            .await
-        {
-            Ok(_) => {}
-            Err(OutboxError::ResetRequired) => return Ok(()),
-            Err(OutboxError::Conflict | OutboxError::Capacity) => return Err(CycleFailure::Retry),
-            Err(error) => return Err(store_failure(error)),
-        }
-        if scope != pending.scope || source_head < pending.position {
-            return Err(CycleFailure::Fatal);
-        }
-        let deadline = clock::now() + POST_DEADLINE;
-        let hold = match self
-            .admit_dispatch_before(
-                &reader.admission,
-                &pending.registration.target,
-                &pending.conversation,
-                pending.delivery.epoch(),
-                deadline,
-            )
-            .await
-        {
-            Ok(Some(hold)) => hold,
-            Ok(None) => return Ok(()),
-            Err(AdmissionFailure::Refused) => {
-                self.observe_stop(
-                    &pending.registration,
-                    ExpiryObserver::Delivery(pending.delivery.id()),
-                )
-                .await?;
-                return Ok(());
-            }
-            Err(AdmissionFailure::Unavailable) => {
-                *self
-                    .owner
-                    .last_refusal
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner) =
-                    Some(WebhookRefusal::AdmissionUnavailable);
-                return Err(CycleFailure::Retry);
-            }
-        };
-        let at = self.owner.clock.unix_milliseconds();
-        let sending = pending
-            .delivery
-            .admit(pending.delivery.epoch(), at)
-            .map_err(|_| CredentialAdminError::Unavailable)?;
-        let attempt = self.owner.store.delivery_attempt(
-            pending.registration.id,
-            pending.delivery.clone(),
-            pending.capture,
-        );
-        *self
-            .owner
-            .known
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(PendingSettlement {
-            attempt: attempt.clone(),
-            before: pending.delivery.clone(),
-            outcome: PendingOutcome::Unposted {
-                sending: sending.clone(),
-                expired: false,
-            },
-            at_ms: None,
-        });
-        let write = self
-            .owner
-            .store
-            .admit_before(&attempt, &sending, at, deadline);
-        tokio::pin!(write);
-        let receipt = tokio::select! {
-            result = &mut write => Some(result),
-            _ = clock::sleep_until(deadline) => None,
-        };
-        if receipt.is_none() {
-            drop(prepared);
-            hold.cancel();
-            #[cfg(any(test, feature = "test-support"))]
-            self.owner.dispatch_deadline.notify_one();
-            let _physical_result = write.await;
-            let _ = self.settle_known().await;
-            return Ok(());
-        }
-        if let Some(Err(error)) = receipt {
-            drop(prepared);
-            let settlement = self.settle_known();
-            tokio::pin!(settlement);
-            let settled = tokio::select! {
-                result = &mut settlement => Some(result),
-                _ = clock::sleep_until(deadline) => None,
-            };
-            hold.cancel();
-            if settled.is_none() {
-                let _ = settlement.await;
-            }
-            return if error == OutboxError::Invalid {
-                Err(CycleFailure::Fatal)
-            } else {
-                Ok(())
-            };
-        }
-        let expired = !hold.is_valid_at(self.owner.clock.unix_seconds());
-        if expired || clock::now() >= deadline {
-            if expired {
-                if let Some(known) = self
-                    .owner
-                    .known
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .as_mut()
-                {
-                    known.outcome = PendingOutcome::Unposted {
-                        sending: sending.clone(),
-                        expired: true,
-                    };
-                }
-            }
-            drop(prepared);
-            hold.cancel();
-            let _ = self.settle_known().await;
-            self.observe_stop(
-                &pending.registration,
-                ExpiryObserver::Delivery(sending.id()),
-            )
-            .await?;
-            return Ok(());
-        }
-        let message = Message::encoded(
-            sending.id(),
-            sending
-                .timestamp_ms()
-                .ok_or(CredentialAdminError::Unavailable)?,
-            pending.body,
-        )
-        .map_err(|_| CredentialAdminError::Unavailable)?;
-        let observed = {
-            let post = prepared.post(&pending.registration.key, &message);
-            tokio::pin!(post);
-            tokio::select! {
-                biased;
-                actual = &mut post => observation(actual),
-                _ = clock::sleep_until(deadline) => Observation::TimedOut,
-            }
-        };
-        *self
-            .owner
-            .known
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(PendingSettlement {
-            attempt: attempt.clone(),
-            before: sending.clone(),
-            outcome: PendingOutcome::Response(observed),
-            at_ms: None,
-        });
-        hold.cancel();
-        let settled = self.settle_known().await;
-        if settled.is_err() {
-            tracing::warn!("webhook response retained for local settlement; no repeat POST");
         }
         Ok(())
     }
@@ -787,4 +608,49 @@ impl WebhookRuntime {
             .unwrap_or_else(PoisonError::into_inner) = Some(reason);
         true
     }
+
+    fn registration_backed_off(&self, registration_id: Uuid, now_ms: u64) -> bool {
+        self.owner
+            .registration_backoff
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&registration_id)
+            .is_some_and(|entry| now_ms < entry.next_at_ms)
+    }
+
+    fn record_registration_failure(&self, registration_id: Uuid) {
+        let now_ms = self.owner.clock.unix_milliseconds();
+        let mut backoff = self
+            .owner
+            .registration_backoff
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let entry = backoff
+            .entry(registration_id)
+            .or_insert(RegistrationBackoff {
+                failures: 0,
+                next_at_ms: now_ms,
+            });
+        entry.failures = entry.failures.saturating_add(1);
+        let shift = entry.failures.saturating_sub(1).min(10);
+        let delay_ms = INITIAL_BACKOFF_MS
+            .saturating_mul(1u64 << shift)
+            .min(MAX_BACKOFF_MS);
+        entry.next_at_ms = now_ms.saturating_add(delay_ms);
+    }
+
+    fn clear_registration_backoff(&self, registration_id: Uuid) {
+        self.owner
+            .registration_backoff
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&registration_id);
+    }
 }
+
+#[path = "delivery_send.rs"]
+mod send;
+
+#[cfg(test)]
+#[path = "delivery_tests.rs"]
+mod tests;

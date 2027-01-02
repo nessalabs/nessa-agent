@@ -334,14 +334,22 @@ pub fn bind_installed_owner(
         settle_restored_artifacts(namespace, artifacts, Some(&owner))?;
     }
     bind_restored_owner(&conversations.join("metadata.sqlite3"), organization, owner)?;
-    fs::write(&marker, format!("{OWNER_HEADER}\n")).map_err(|error| error.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&marker, fs::Permissions::from_mode(0o600))
-            .map_err(|error| error.to_string())?;
-    }
+    write_private_atomic(&marker, format!("{OWNER_HEADER}\n").as_bytes())?;
     Ok(())
+}
+
+fn write_private_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| "missing parent directory".to_owned())?;
+    let mut temp =
+        nessa_local_storage::PrivateTempFile::new_in(parent).map_err(|error| error.to_string())?;
+    std::io::Write::write_all(temp.as_file_mut(), bytes).map_err(|error| error.to_string())?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|error| error.to_string())?;
+    temp.persist(path).map_err(|error| error.to_string())?;
+    nessa_local_storage::sync_directory(parent).map_err(|error| error.to_string())
 }
 
 fn publish_copy(
@@ -352,11 +360,17 @@ fn publish_copy(
     publish_prepared(source, destination, |partial| {
         if let Some(conversation_id) = exclude()? {
             let mut connection = Connection::open(partial).map_err(|error| error.to_string())?;
+            connection
+                .execute_batch("PRAGMA secure_delete = ON;")
+                .map_err(|error| error.to_string())?;
             let transaction = connection
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(|error| error.to_string())?;
             delete_stream(&transaction, &conversation_id)?;
             transaction.commit().map_err(|error| error.to_string())?;
+            connection
+                .execute_batch("VACUUM;")
+                .map_err(|error| error.to_string())?;
         }
         Ok(())
     })
@@ -370,28 +384,28 @@ fn publish_prepared(
     if destination.exists() {
         return Ok(());
     }
-    let mut partial_name = destination.as_os_str().to_owned();
-    partial_name.push(".partial");
-    let partial = PathBuf::from(partial_name);
-    let _ = fs::remove_file(&partial);
-    let copied = (|| -> Result<(), String> {
-        let mut output =
-            nessa_local_storage::open(&partial, nessa_local_storage::OpenMode::CreateNew)
-                .map_err(|error| error.to_string())?;
-        let mut input = fs::File::open(source).map_err(|error| error.to_string())?;
-        io::copy(&mut input, &mut output).map_err(|error| error.to_string())?;
-        output.sync_all().map_err(|error| error.to_string())?;
-        prepare(&partial)
-    })();
-    if let Err(error) = copied {
-        let _ = fs::remove_file(&partial);
-        return Err(error);
-    }
-    if let Err(error) = fs::rename(&partial, destination) {
-        let _ = fs::remove_file(&partial);
-        return Err(error.to_string());
-    }
-    Ok(())
+    let parent = destination
+        .parent()
+        .ok_or_else(|| "missing destination parent directory".to_owned())?;
+    nessa_local_storage::create_directory(parent).map_err(|error| error.to_string())?;
+    let mut partial = destination.as_os_str().to_os_string();
+    partial.push(".partial");
+    let _ = fs::remove_file(PathBuf::from(partial));
+    let mut temp =
+        nessa_local_storage::PrivateTempFile::new_in(parent).map_err(|error| error.to_string())?;
+    let mut input = fs::File::open(source).map_err(|error| error.to_string())?;
+    io::copy(&mut input, temp.as_file_mut()).map_err(|error| error.to_string())?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|error| error.to_string())?;
+    temp.close().map_err(|error| error.to_string())?;
+    prepare(temp.path())?;
+    nessa_local_storage::open(temp.path(), nessa_local_storage::OpenMode::ReadWrite)
+        .and_then(|written| written.sync_all())
+        .map_err(|error| error.to_string())?;
+    temp.persist(destination)
+        .map_err(|error| error.to_string())?;
+    nessa_local_storage::sync_directory(parent).map_err(|error| error.to_string())
 }
 
 type Adopt = fn(&Path) -> Result<(), String>;
@@ -600,18 +614,14 @@ fn marker_digest(conversations: &Path) -> Option<String> {
 }
 
 fn write_install_marker(conversations: &Path, live: &Path) -> Result<(), String> {
-    let Ok(digest) = journal_digest(live) else {
-        return Ok(());
+    let bytes = match fs::read(live.join("journal.txt")) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.to_string()),
     };
+    let digest = Fingerprint::of(&bytes).hex();
     let path = conversations.join("restore-install.txt");
-    fs::write(&path, format!("{INSTALL_HEADER}\n{digest}\n")).map_err(|error| error.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
-            .map_err(|error| error.to_string())?;
-    }
-    Ok(())
+    write_private_atomic(&path, format!("{INSTALL_HEADER}\n{digest}\n").as_bytes())
 }
 
 fn deferred_ids(live: &Path) -> Result<Vec<String>, String> {
@@ -629,27 +639,22 @@ fn install_metadata(path: &Path, live: &Path) -> Result<(), String> {
     if path.exists() {
         return Ok(());
     }
-    let mut partial_name = path.as_os_str().to_owned();
-    partial_name.push(".partial");
-    let partial = PathBuf::from(partial_name);
-    let _ = fs::remove_file(&partial);
-    let installed = write_metadata(&partial, live);
-    if let Err(error) = installed {
-        let _ = fs::remove_file(&partial);
-        return Err(error);
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&partial, fs::Permissions::from_mode(0o600))
-            .map_err(|error| error.to_string())?;
-    }
-    fs::rename(&partial, path).map_err(|error| error.to_string())
+    let parent = path
+        .parent()
+        .ok_or_else(|| "missing metadata parent directory".to_owned())?;
+    nessa_local_storage::create_directory(parent).map_err(|error| error.to_string())?;
+    let mut temp =
+        nessa_local_storage::PrivateTempFile::new_in(parent).map_err(|error| error.to_string())?;
+    temp.close().map_err(|error| error.to_string())?;
+    write_metadata(temp.path(), live)?;
+    nessa_local_storage::open(temp.path(), nessa_local_storage::OpenMode::ReadWrite)
+        .and_then(|written| written.sync_all())
+        .map_err(|error| error.to_string())?;
+    temp.persist(path).map_err(|error| error.to_string())?;
+    nessa_local_storage::sync_directory(parent).map_err(|error| error.to_string())
 }
 
 fn write_metadata(path: &Path, live: &Path) -> Result<(), String> {
-    nessa_local_storage::open(path, nessa_local_storage::OpenMode::CreateNew)
-        .map_err(|error| error.to_string())?;
     let connection = Connection::open(path).map_err(|error| error.to_string())?;
     connection
         .execute_batch(METADATA_SCHEMA)
@@ -1161,47 +1166,5 @@ fn merge_stream(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::conversation_fields;
-    use serde_json::json;
-
-    fn exported(app_namespace: Option<&str>) -> serde_json::Value {
-        let mut value = json!({
-            "organizationId": "org",
-            "owner": {"kind": "person", "id": "alice"},
-            "agent": "claude",
-            "model": "test-model",
-            "approvalMode": "ask",
-            "creationRevision": 1,
-            "changeRevision": 2,
-        });
-        if let Some(app_namespace) = app_namespace {
-            value["appNamespace"] = json!(app_namespace);
-        }
-        value
-    }
-
-    #[test]
-    fn conversation_fields_keep_an_extension_app_namespace() {
-        let fields = conversation_fields(&exported(Some("acme"))).expect("restorable");
-        assert_eq!(fields.app_namespace, "acme");
-    }
-
-    #[test]
-    fn conversation_fields_default_a_legacy_row_to_nessa() {
-        let fields = conversation_fields(&exported(None)).expect("restorable");
-        assert_eq!(fields.app_namespace, "nessa");
-    }
-
-    #[test]
-    fn conversation_fields_skip_an_invalid_app_namespace() {
-        assert!(conversation_fields(&exported(Some("Invalid Uppercase"))).is_none());
-        assert!(conversation_fields(&json!({
-            "organizationId": "org",
-            "owner": {"kind": "person", "id": "alice"},
-            "agent": "claude",
-            "appNamespace": 7,
-        }))
-        .is_none());
-    }
-}
+#[path = "../tests/unit/serving_restore_tests.rs"]
+mod tests;

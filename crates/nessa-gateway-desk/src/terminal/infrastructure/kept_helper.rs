@@ -1,6 +1,7 @@
 use super::helper_process::{HelperChild, HelperSpawn, HelperSpawner};
 use crate::terminal::ipc;
 use async_trait::async_trait;
+use nessa_processes::{Processes, SystemProcesses};
 use shepherd::{
     kept_processes, service_supervisor, EnvPolicy, KeptName, ProcessSpec, Service, ServiceFailure,
     ServiceInstance, ServiceLaunch, ServiceOptions, ServiceStatus, ServiceStop, SupervisorBuilder,
@@ -8,7 +9,7 @@ use shepherd::{
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use tokio::sync::watch;
 
 pub struct KeptHelper {
@@ -21,9 +22,15 @@ enum Halt {
     Leave,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct AttachedProcess {
+    pid: u32,
+    started: Option<u64>,
+}
+
 struct KeptInner {
     pid: watch::Receiver<u32>,
-    connected: AtomicU32,
+    connected: Mutex<Option<AttachedProcess>>,
     chosen: Arc<AtomicU32>,
     stop: watch::Sender<Option<Halt>>,
     left: Arc<Left>,
@@ -100,7 +107,10 @@ impl HelperSpawner for KeptHelper {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(inner) = slot.as_ref().filter(|inner| !inner.left.is_done()) {
-            inner.connected.store(0, Ordering::Release);
+            *inner
+                .connected
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = None;
             return Ok(Box::new(KeptHandle {
                 inner: Arc::clone(inner),
             }));
@@ -117,27 +127,43 @@ impl HelperChild for KeptHandle {
     }
 
     fn try_wait(&mut self) -> bool {
-        let connected = self.inner.connected.load(Ordering::Acquire);
-        if connected == 0 {
-            self.inner.left.is_done()
-        } else {
-            !process_alive(connected)
+        let attached = *self
+            .inner
+            .connected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        match attached {
+            None => self.inner.left.is_done(),
+            Some(proc) => !process_matches(&SystemProcesses, proc),
         }
     }
 
     fn kill(&mut self) {
-        let pid = self.inner.connected.load(Ordering::Acquire);
-        if pid != 0 {
-            unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+        let attached = *self
+            .inner
+            .connected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(proc) = attached {
+            let _ = kill_verified(&SystemProcesses, proc, |pid| {
+                // SAFETY: pid was validated to be in 2..=i32::MAX and matched by start time.
+                unsafe { libc::kill(pid, libc::SIGKILL) };
+            });
         }
     }
 
     fn wait(&mut self) {}
 
     fn attached(&mut self, pid: u32) {
-        if pid != 0 {
-            self.inner.connected.store(pid, Ordering::Release);
+        if valid_signal_pid(pid).is_none() {
+            return;
         }
+        let started = SystemProcesses.facts(pid).map(|facts| facts.started);
+        *self
+            .inner
+            .connected
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(AttachedProcess { pid, started });
     }
 
     fn is_awaited(&self, peer: u32) -> bool {
@@ -184,13 +210,57 @@ impl Service for HelperService {
     }
 }
 
+fn valid_signal_pid(pid: u32) -> Option<libc::pid_t> {
+    if pid <= 1 || pid > i32::MAX as u32 {
+        return None;
+    }
+    libc::pid_t::try_from(pid).ok().filter(|&value| value > 1)
+}
+
 fn not_started(reason: &dyn std::fmt::Display) {
     tracing::warn!(%reason, "the kept terminal helper could not be supervised");
 }
 
 fn process_alive(pid: u32) -> bool {
-    let rc = unsafe { libc::kill(pid as i32, 0) };
+    let Some(raw_pid) = valid_signal_pid(pid) else {
+        return false;
+    };
+    // SAFETY: raw_pid was validated to be in 2..=i32::MAX; signal 0 only checks liveness.
+    let rc = unsafe { libc::kill(raw_pid, 0) };
     rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+fn process_matches(processes: &dyn Processes, proc: AttachedProcess) -> bool {
+    if valid_signal_pid(proc.pid).is_none() {
+        return false;
+    }
+    match proc.started {
+        Some(expected) => processes
+            .facts(proc.pid)
+            .is_some_and(|facts| facts.started == expected),
+        None => process_alive(proc.pid),
+    }
+}
+
+fn kill_verified(
+    processes: &dyn Processes,
+    proc: AttachedProcess,
+    signal: impl FnOnce(libc::pid_t),
+) -> bool {
+    let Some(raw_pid) = valid_signal_pid(proc.pid) else {
+        return false;
+    };
+    let Some(expected_started) = proc.started else {
+        return false;
+    };
+    let Some(facts) = processes.facts(proc.pid) else {
+        return false;
+    };
+    if facts.started != expected_started {
+        return false;
+    }
+    signal(raw_pid);
+    true
 }
 
 fn start(spec: &HelperSpawn, seen: Arc<AtomicU32>) -> io::Result<Arc<KeptInner>> {
@@ -232,7 +302,7 @@ fn start(spec: &HelperSpawn, seen: Arc<AtomicU32>) -> io::Result<Arc<KeptInner>>
         .map_err(io::Error::other)?;
     Ok(Arc::new(KeptInner {
         pid: pid_rx,
-        connected: AtomicU32::new(0),
+        connected: Mutex::new(None),
         chosen,
         stop: stop_tx,
         left,
@@ -282,3 +352,7 @@ async fn run_service(
     }
     handle.stop(ServiceStop::Leave).await;
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/kept_helper.rs"]
+mod tests;

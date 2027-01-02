@@ -541,14 +541,20 @@ impl Files {
     ) -> io::Result<ReleaseReport> {
         let _changes = self.lock();
         let mut report = ReleaseReport::default();
+        let only_path = match scope {
+            ReleaseScope::Only(target) => Some(hold_path(organization_id, conversation_id, target)),
+            ReleaseScope::All => None,
+        };
         for (path, record) in self.conversation_records(organization_id, conversation_id)? {
             if let Ok(record) = &record {
                 if !scope.covers(record.hold.stored()) {
                     continue;
                 }
             }
-            if matches!(scope, ReleaseScope::Only(_)) && record.is_err() {
-                continue;
+            if let Some(target_path) = &only_path {
+                if record.is_err() && path != *target_path {
+                    continue;
+                }
             }
             let retired = record.and_then(|record| {
                 let (was, original) = match &record.state {
@@ -866,25 +872,6 @@ impl StagedUpload for LocalStagedUpload {
 #[path = "../../tests/store.rs"]
 mod tests;
 
-enum OwnedScope {
-    All,
-    Only(Attachment),
-}
-
-impl From<ReleaseScope<'_>> for OwnedScope {
-    fn from(scope: ReleaseScope<'_>) -> Self {
-        match scope {
-            ReleaseScope::All => Self::All,
-            ReleaseScope::Only(file) => Self::Only(file.clone()),
-        }
-    }
-}
-
-impl OwnedScope {
-    fn borrowed(&self) -> ReleaseScope<'_> {
-        match self {
-            Self::All => ReleaseScope::All,
-            Self::Only(file) => ReleaseScope::Only(file),
-        }
-    }
-}
+#[path = "store_scope.rs"]
+mod scope;
+use scope::OwnedScope;

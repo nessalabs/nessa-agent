@@ -40,13 +40,15 @@ use nessa_sandbox_host::sandbox_runner::{
 };
 
 use super::leader::{Leader, SANDBOXES};
-use super::sandbox_audit::LocalSandboxAudit;
+use super::sandbox_audit::DurableSandboxAudit;
 use super::sandbox_meter::SandboxTelemetry;
 use super::stores::secrets::DeploymentSecrets;
 use crate::core::RunError;
 use nessa_telemetry::Run;
 
 const LOCAL: &str = "local";
+const CELL_ID_ENV: &str = "NESSA_CELL_ID";
+const SANDBOX_AUDIT_FILE: &str = "sandbox-audit.jsonl";
 const NO_MODEL_EGRESS: &str = "https://egress.invalid";
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
 const SNAPSHOT_MAX_BYTES: u64 = 256 * 1024 * 1024;
@@ -214,7 +216,7 @@ impl LeaderSandboxes {
                 DeploymentId::new(LOCAL).map_err(|error| failed("deployment")(error.to_string()))?
             }
         };
-        let cell = CellId::new(LOCAL).map_err(|error| failed("cell")(error.to_string()))?;
+        let cell = cell_id_from_env(std::env::var(CELL_ID_ENV).ok())?;
         let deployment_secrets = deployment_secrets
             .ok_or_else(|| failed("secrets")("the secrets store is not open".to_owned()))?;
         let secrets = deployment_secrets.sandbox_secrets();
@@ -227,7 +229,10 @@ impl LeaderSandboxes {
         let timing = placed.timing;
         let meter: Arc<dyn SandboxMeter> = Arc::new(SandboxTelemetry::new(telemetry));
         let provider = placed.provider.clone();
-        let audit = LocalSandboxAudit::new();
+        let audit_path = sandbox_audit_path(config, leader, &store.place)?;
+        let audit = DurableSandboxAudit::open(audit_path)
+            .map_err(|error| failed("audit")(error.to_string()))?;
+        tracing::info!(audit = %audit.path().display(), cell = %cell.as_str(), "sandbox controller durable audit active");
         let conversations = Arc::new(LateConversations::default());
         let policy = CedarConversationAccessPolicy::new().map_err(failed("egress policy"))?;
         let defaults = Budgets::default();
@@ -528,5 +533,57 @@ impl SandboxMcp for RelayedMcp {
             };
             relay.serve_from(stream, Some(&origin)).await;
         })
+    }
+}
+
+fn cell_id_from_env(configured: Option<String>) -> Result<CellId, RunError> {
+    let raw = configured
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(LOCAL);
+    CellId::new(raw).map_err(|error| failed("cell")(error.to_string()))
+}
+
+fn sandbox_audit_path(
+    config: &Environment,
+    leader: &Leader,
+    store_place: &Path,
+) -> Result<PathBuf, RunError> {
+    if leader.is_local() {
+        if let Some(dir) = store_place.parent().filter(|p| !p.as_os_str().is_empty()) {
+            return Ok(dir.join(SANDBOX_AUDIT_FILE));
+        }
+    }
+    if let Some(dir) = config
+        .auth_directory
+        .as_deref()
+        .or_else(|| config.namespace())
+    {
+        return Ok(dir.join(SANDBOX_AUDIT_FILE));
+    }
+    Err(failed("audit")(
+        "no durable directory is available for sandbox-audit.jsonl".to_owned(),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cell_id_from_env_uses_configured_value_and_falls_back_to_local_when_unset() {
+        assert_eq!(cell_id_from_env(None).unwrap().as_str(), LOCAL);
+        assert_eq!(
+            cell_id_from_env(Some("   ".to_owned())).unwrap().as_str(),
+            LOCAL
+        );
+        assert_eq!(
+            cell_id_from_env(Some("cell-us-east-1".to_owned()))
+                .unwrap()
+                .as_str(),
+            "cell-us-east-1"
+        );
+        assert!(cell_id_from_env(Some("invalid cell id!".to_owned())).is_err());
     }
 }

@@ -62,6 +62,7 @@ fn bare() -> ServerBase {
             Arc::new(crate::agents::application::UncapturedEnvironment::default()),
             None,
         ),
+        hosted: false,
     }
 }
 

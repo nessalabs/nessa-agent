@@ -1,16 +1,15 @@
 use crate::application::{
-    ClaimedLog, DocLeases, DocLog, DocLogError, Draws, LogEntry, LoggedDoc, OwedRecord, Receipt,
-    SavedChange,
+    ClaimedLog, DocLog, DocLogError, Draws, LogEntry, LoggedDoc, OwedRecord, Receipt, SavedChange,
 };
 use crate::domain::{
-    lease_expiry, Author, AuthorKind, DocId, DocLeaseGrant, LeaseEpoch, LeaseRefusal, PersonId,
-    RequestId, SessionNumber, ThreadId, WorkerId, WriterId,
+    Author, AuthorKind, DocId, PersonId, RequestId, SessionNumber, ThreadId, WorkerId, WriterId,
 };
 use async_trait::async_trait;
 use nessa_data::{params, Dialect, Row, SqlError, SqlSchema, SqlStep, SqlStore, Tx};
 use nessa_docs_core::admission::{number_from, FIRST_PERSON_NUMBER};
 use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
 use nessa_sync::shared_log::domain::FIRST_OUTSIDE_WRITER;
+use nessa_timer::WallClock;
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex, PoisonError},
@@ -170,6 +169,7 @@ pub struct SqlDocLog {
     draws: Arc<dyn Draws>,
     blocking: Arc<Semaphore>,
     write_shards: Arc<[Mutex<WriteShardState>]>,
+    lease_guard: Option<(WorkerId, Arc<dyn WallClock>)>,
 }
 
 struct Failure(DocLogError);
@@ -207,7 +207,19 @@ impl SqlDocLog {
             draws,
             blocking: Arc::new(Semaphore::new(blocking)),
             write_shards: Arc::from(write_shards),
+            lease_guard: None,
         }
+    }
+
+    pub fn with_lease_guard(mut self, worker: WorkerId, clock: Arc<dyn WallClock>) -> Self {
+        self.lease_guard = Some((worker, clock));
+        self
+    }
+
+    fn lease_check(&self) -> Option<(String, u64)> {
+        self.lease_guard
+            .as_ref()
+            .map(|(worker, clock)| (worker.as_str().to_owned(), clock.now_ms()))
     }
 
     async fn run<T: Send + 'static>(
@@ -271,8 +283,16 @@ impl SqlDocLog {
         impl Drop for FlushGuard<'_> {
             fn drop(&mut self) {
                 if self.armed {
-                    let mut state = self.shard.lock().unwrap_or_else(PoisonError::into_inner);
-                    state.flushing = false;
+                    let drained: Vec<PendingWrite> = {
+                        let mut state = self.shard.lock().unwrap_or_else(PoisonError::into_inner);
+                        state.flushing = false;
+                        state.pending.drain(..).collect()
+                    };
+                    for item in drained {
+                        let _ = item.reply.send(Err(DocLogError::Unavailable(
+                            "write flusher aborted".into(),
+                        )));
+                    }
                 }
             }
         }
@@ -303,10 +323,11 @@ impl SqlDocLog {
             let doc = item.doc;
             let session = item.session;
             let entry = item.entry;
+            let lease_check = self.lease_check();
             let result = self
                 .run(move |store| {
                     store.write(|tx| {
-                        hold(tx, &doc, session)?;
+                        hold(tx, &doc, session, lease_check.as_ref())?;
                         write_entry(tx, &doc, entry)
                     })
                 })
@@ -321,12 +342,13 @@ impl SqlDocLog {
             items.push((item.doc, item.session, item.entry));
         }
         let fallback_items = items.clone();
+        let lease_check = self.lease_check();
         let outcome = self
             .run(move |store| {
                 store.write(|tx| {
                     let mut results = Vec::with_capacity(items.len());
                     for (doc, session, entry) in items {
-                        if let Err(Failure(error)) = hold(tx, &doc, session) {
+                        if let Err(Failure(error)) = hold(tx, &doc, session, lease_check.as_ref()) {
                             match error {
                                 DocLogError::Superseded | DocLogError::Gone => {
                                     results.push(Err(error));
@@ -335,12 +357,22 @@ impl SqlDocLog {
                                 other => return Err(Failure(other)),
                             }
                         }
+                        tx.execute("SAVEPOINT write_entry_sp", &[])?;
                         match write_entry(tx, &doc, entry) {
-                            Ok(()) => results.push(Ok(())),
+                            Ok(()) => {
+                                tx.execute("RELEASE SAVEPOINT write_entry_sp", &[])?;
+                                results.push(Ok(()));
+                            }
                             Err(Failure(error @ DocLogError::Corrupt(_))) => {
+                                tx.execute("ROLLBACK TO SAVEPOINT write_entry_sp", &[])?;
+                                tx.execute("RELEASE SAVEPOINT write_entry_sp", &[])?;
                                 results.push(Err(error));
                             }
-                            Err(other) => return Err(other),
+                            Err(other) => {
+                                let _ = tx.execute("ROLLBACK TO SAVEPOINT write_entry_sp", &[]);
+                                let _ = tx.execute("RELEASE SAVEPOINT write_entry_sp", &[]);
+                                return Err(other);
+                            }
                         }
                     }
                     Ok(results)
@@ -355,10 +387,11 @@ impl SqlDocLog {
             }
             Err(_) => {
                 for (reply, (doc, session, entry)) in replies.into_iter().zip(fallback_items) {
+                    let lease_check = self.lease_check();
                     let result = self
                         .run(move |store| {
                             store.write(|tx| {
-                                hold(tx, &doc, session)?;
+                                hold(tx, &doc, session, lease_check.as_ref())?;
                                 write_entry(tx, &doc, entry)
                             })
                         })
@@ -376,9 +409,10 @@ impl SqlDocLog {
         work: impl FnOnce(&mut dyn Tx, &str) -> Result<T, Failure> + Send + 'static,
     ) -> Result<T, DocLogError> {
         let doc = doc.to_string();
+        let lease_check = self.lease_check();
         self.run(move |store| {
             store.write(|tx| {
-                hold(tx, &doc, session)?;
+                hold(tx, &doc, session, lease_check.as_ref())?;
                 work(tx, &doc)
             })
         })
@@ -390,7 +424,12 @@ fn corrupt(detail: impl std::fmt::Display) -> Failure {
     Failure(DocLogError::Corrupt(format!("live document log: {detail}")))
 }
 
-fn hold(tx: &mut dyn Tx, doc: &str, session: SessionNumber) -> Result<(), Failure> {
+fn hold(
+    tx: &mut dyn Tx,
+    doc: &str,
+    session: SessionNumber,
+    lease_check: Option<&(String, u64)>,
+) -> Result<(), Failure> {
     let row = tx.query_opt(
         "UPDATE docs SET session = session WHERE doc = ? RETURNING session, dropped",
         params![doc],
@@ -403,6 +442,16 @@ fn hold(tx: &mut dyn Tx, doc: &str, session: SessionNumber) -> Result<(), Failur
     }
     if row.get::<u64>(0)? != session.get() {
         return Err(Failure(DocLogError::Superseded));
+    }
+    if let Some((worker, now_ms)) = lease_check {
+        let active = tx.query_opt(
+            "SELECT 1 FROM doc_leases
+             WHERE doc = ? AND owner_worker = ? AND expires_at_ms > ?",
+            params![doc, worker.as_str(), *now_ms],
+        )?;
+        if active.is_none() {
+            return Err(Failure(DocLogError::Superseded));
+        }
     }
     Ok(())
 }
@@ -520,7 +569,22 @@ fn give_number(
     Err(corrupt("its writer numbers ran out"))
 }
 
-fn claim(tx: &mut dyn Tx, draws: &dyn Draws, doc: &str) -> Result<ClaimedLog, Failure> {
+fn claim(
+    tx: &mut dyn Tx,
+    draws: &dyn Draws,
+    doc: &str,
+    lease_check: Option<&(String, u64)>,
+) -> Result<ClaimedLog, Failure> {
+    if let Some((worker, now_ms)) = lease_check {
+        let active = tx.query_opt(
+            "SELECT 1 FROM doc_leases
+             WHERE doc = ? AND owner_worker = ? AND expires_at_ms > ?",
+            params![doc, worker.as_str(), *now_ms],
+        )?;
+        if active.is_none() {
+            return Err(Failure(DocLogError::Superseded));
+        }
+    }
     let row = tx.query_one(
         "INSERT INTO docs(doc, dropped, session, head, versioned, copied, version)
          VALUES (?, 0, 1, 0, 0, 0, 0)
@@ -628,7 +692,8 @@ impl DocLog for SqlDocLog {
     async fn claim(&self, doc: &DocId) -> Result<ClaimedLog, DocLogError> {
         let doc = doc.to_string();
         let draws = self.draws.clone();
-        self.run(move |store| store.write(|tx| claim(tx, &*draws, &doc)))
+        let lease_check = self.lease_check();
+        self.run(move |store| store.write(|tx| claim(tx, &*draws, &doc, lease_check.as_ref())))
             .await
     }
 
@@ -787,8 +852,19 @@ impl DocLog for SqlDocLog {
 
     async fn drop_doc(&self, doc: &DocId) -> Result<(), DocLogError> {
         let doc = doc.to_string();
+        let lease_check = self.lease_check();
         self.run(move |store| {
             store.write(|tx| {
+                if let Some((worker, now_ms)) = lease_check.as_ref() {
+                    let foreign = tx.query_opt(
+                        "SELECT 1 FROM doc_leases
+                         WHERE doc = ? AND owner_worker <> ? AND expires_at_ms > ?",
+                        params![doc.as_str(), worker.as_str(), *now_ms],
+                    )?;
+                    if foreign.is_some() {
+                        return Err(Failure(DocLogError::Superseded));
+                    }
+                }
                 tx.execute(
                     "INSERT INTO docs(doc, dropped, session, head, versioned,
                          copied, version) VALUES (?, 1, 0, 0, 0, 0, 0)
@@ -837,179 +913,5 @@ impl DocLog for SqlDocLog {
     }
 }
 
-struct LeaseFailure(LeaseRefusal);
-
-impl From<SqlError> for LeaseFailure {
-    fn from(error: SqlError) -> Self {
-        Self(LeaseRefusal::Unavailable(error.to_string()))
-    }
-}
-
-impl SqlDocLog {
-    async fn run_lease<T: Send + 'static>(
-        &self,
-        work: impl FnOnce(&SqlStore) -> Result<T, LeaseFailure> + Send + 'static,
-    ) -> Result<T, LeaseRefusal> {
-        let permit = self
-            .blocking
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(|error| LeaseRefusal::Unavailable(error.to_string()))?;
-        let store = self.store.clone();
-        tokio::task::spawn_blocking(move || {
-            let _permit = permit;
-            work(&store)
-        })
-        .await
-        .map_err(|error| LeaseRefusal::Unavailable(error.to_string()))?
-        .map_err(|LeaseFailure(error)| error)
-    }
-}
-
-#[async_trait]
-impl DocLeases for SqlDocLog {
-    async fn acquire(
-        &self,
-        doc: &DocId,
-        worker: &WorkerId,
-        now_ms: u64,
-        ttl_ms: u64,
-    ) -> Result<DocLeaseGrant, LeaseRefusal> {
-        let expires_at_ms = lease_expiry(now_ms, ttl_ms)?;
-        let doc_id = doc.clone();
-        let doc_str = doc.to_string();
-        let worker_id = worker.clone();
-        let worker_str = worker.as_str().to_owned();
-        let epoch = self
-            .run_lease(move |store| {
-                store.write(|tx| {
-                    let row = tx.query_opt(
-                        "INSERT INTO doc_leases(doc, owner_worker, epoch, expires_at_ms)
-                         VALUES (?, ?, 1, ?)
-                         ON CONFLICT(doc) DO UPDATE SET
-                             owner_worker = excluded.owner_worker,
-                             epoch = doc_leases.epoch + 1,
-                             expires_at_ms = excluded.expires_at_ms
-                         WHERE doc_leases.owner_worker = excluded.owner_worker
-                            OR doc_leases.expires_at_ms <= ?
-                         RETURNING epoch",
-                        params![doc_str, worker_str, expires_at_ms, now_ms],
-                    )?;
-                    if let Some(row) = row {
-                        let raw: u64 = row.get(0)?;
-                        return LeaseEpoch::new(raw).ok_or_else(|| {
-                            LeaseFailure(LeaseRefusal::Unavailable(
-                                "stored lease epoch is zero".into(),
-                            ))
-                        });
-                    }
-                    let holder = tx.query_opt(
-                        "SELECT owner_worker, expires_at_ms FROM doc_leases WHERE doc = ?",
-                        params![doc_str],
-                    )?;
-                    let Some(holder) = holder else {
-                        return Err(LeaseFailure(LeaseRefusal::Unavailable(
-                            "lease disappeared during acquire".into(),
-                        )));
-                    };
-                    let owner_raw: String = holder.get(0)?;
-                    let owner = WorkerId::new(&owner_raw).map_err(|error| {
-                        LeaseFailure(LeaseRefusal::Unavailable(error.to_string()))
-                    })?;
-                    let held_until: u64 = holder.get(1)?;
-                    Err(LeaseFailure(LeaseRefusal::HeldByOther {
-                        owner,
-                        expires_at_ms: held_until,
-                    }))
-                })
-            })
-            .await?;
-        Ok(DocLeaseGrant::new(doc_id, worker_id, epoch, expires_at_ms))
-    }
-
-    async fn renew(
-        &self,
-        doc: &DocId,
-        worker: &WorkerId,
-        epoch: LeaseEpoch,
-        now_ms: u64,
-        ttl_ms: u64,
-    ) -> Result<DocLeaseGrant, LeaseRefusal> {
-        let expires_at_ms = lease_expiry(now_ms, ttl_ms)?;
-        let doc_id = doc.clone();
-        let doc_str = doc.to_string();
-        let worker_id = worker.clone();
-        let worker_str = worker.as_str().to_owned();
-        let epoch_raw = epoch.get();
-        self.run_lease(move |store| {
-            store.write(|tx| {
-                let updated = tx.execute(
-                    "UPDATE doc_leases SET expires_at_ms = ?
-                     WHERE doc = ? AND owner_worker = ? AND epoch = ? AND expires_at_ms > ?",
-                    params![expires_at_ms, doc_str, worker_str, epoch_raw, now_ms],
-                )?;
-                if updated == 1 {
-                    Ok(())
-                } else {
-                    Err(LeaseFailure(LeaseRefusal::Fenced))
-                }
-            })
-        })
-        .await?;
-        Ok(DocLeaseGrant::new(doc_id, worker_id, epoch, expires_at_ms))
-    }
-
-    async fn release(
-        &self,
-        doc: &DocId,
-        worker: &WorkerId,
-        epoch: LeaseEpoch,
-    ) -> Result<(), LeaseRefusal> {
-        let doc_str = doc.to_string();
-        let worker_str = worker.as_str().to_owned();
-        let epoch_raw = epoch.get();
-        self.run_lease(move |store| {
-            store.write(|tx| {
-                let updated = tx.execute(
-                    "UPDATE doc_leases SET expires_at_ms = 0
-                     WHERE doc = ? AND owner_worker = ? AND epoch = ? AND expires_at_ms > 0",
-                    params![doc_str, worker_str, epoch_raw],
-                )?;
-                if updated == 1 {
-                    Ok(())
-                } else {
-                    Err(LeaseFailure(LeaseRefusal::Fenced))
-                }
-            })
-        })
-        .await
-    }
-
-    async fn verify(
-        &self,
-        doc: &DocId,
-        worker: &WorkerId,
-        epoch: LeaseEpoch,
-        now_ms: u64,
-    ) -> Result<(), LeaseRefusal> {
-        let doc_str = doc.to_string();
-        let worker_str = worker.as_str().to_owned();
-        let epoch_raw = epoch.get();
-        self.run_lease(move |store| {
-            store.read(|tx| {
-                let active = tx.query_opt(
-                    "SELECT 1 FROM doc_leases
-                     WHERE doc = ? AND owner_worker = ? AND epoch = ? AND expires_at_ms > ?",
-                    params![doc_str, worker_str, epoch_raw, now_ms],
-                )?;
-                if active.is_some() {
-                    Ok(())
-                } else {
-                    Err(LeaseFailure(LeaseRefusal::Fenced))
-                }
-            })
-        })
-        .await
-    }
-}
+#[path = "sql_log_leases.rs"]
+mod leases;

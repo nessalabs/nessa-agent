@@ -83,6 +83,10 @@ impl CellWorker {
         self.shard_index
     }
 
+    pub fn owns_shard(&self, doc: &DocId) -> bool {
+        doc_worker_for(doc.as_str(), self.shard_count) == Some(self.shard_index)
+    }
+
     pub fn held_count(&self) -> usize {
         self.held
             .lock()

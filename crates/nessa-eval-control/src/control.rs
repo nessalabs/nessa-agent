@@ -285,34 +285,31 @@ impl Reader {
             self.clock = line.seq;
         }
         let text = read_or_empty(&self.live.folder.join("faults.json"))?;
-        let faults = if text.trim().is_empty() {
-            Ok(Faults::default())
-        } else {
-            read_faults(&text)
-        };
-        match faults {
-            Ok(faults)
-                if self.faults.is_none_or(|applied| faults.seq > applied)
-                    && !faults.refused.is_empty() =>
-            {
-                self.faults = Some(faults.seq);
-                self.unknown_flags = faults.refused;
+        if !text.trim().is_empty() {
+            match read_faults(&text) {
+                Ok(faults)
+                    if self.faults.is_none_or(|applied| faults.seq > applied)
+                        && !faults.refused.is_empty() =>
+                {
+                    self.faults = Some(faults.seq);
+                    self.unknown_flags = faults.refused;
+                }
+                Ok(faults) if self.faults.is_none_or(|applied| faults.seq > applied) => {
+                    sim::set_jitter(faults.jitter);
+                    *self
+                        .live
+                        .applied
+                        .write()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Applied {
+                        slow_store: faults.slow_store,
+                        flags: faults.flags,
+                    };
+                    self.faults = Some(faults.seq);
+                    self.unknown_flags = faults.refused;
+                }
+                Ok(_) => {}
+                Err(reason) => refused.push(reason),
             }
-            Ok(faults) if self.faults.is_none_or(|applied| faults.seq > applied) => {
-                sim::set_jitter(faults.jitter);
-                *self
-                    .live
-                    .applied
-                    .write()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Applied {
-                    slow_store: faults.slow_store,
-                    flags: faults.flags,
-                };
-                self.faults = Some(faults.seq);
-                self.unknown_flags = faults.refused;
-            }
-            Ok(_) => {}
-            Err(reason) => refused.push(reason),
         }
         refused.extend(self.unknown_flags.iter().cloned());
         let ack = Ack {

@@ -9,7 +9,7 @@ pub use audit::{DurablePeerAudit, AUDIT_HEADROOM, AUDIT_QUEUE};
 pub use commands::{
     FollowChoice, PeerCommands, PeerError, PeerSync, SyncState, AUDIT_DEADLINE, CONNECT, PREEMPT,
 };
-pub use connector::TcpPeerConnector;
+pub use connector::{IpSubnet, PeerAddressPolicy, PolicyTcpPeerConnector, TcpPeerConnector};
 pub use lan::{platform_lan_announcer, LanAnnouncer, LanRegistration, PEER_SERVICE};
 pub use live_record::{LiveRecordView, PeerLiveRecordSelection};
 pub use poller::{

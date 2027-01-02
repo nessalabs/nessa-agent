@@ -214,20 +214,21 @@ impl Copies {
     fn unpack(&self, mut file: File, folder: &Path) -> Result<(), CopyRefusal> {
         let mut declared: u64 = 0;
         let mut secrets = Vec::new();
-        for entry in archive(&file)?
-            .entries()
-            .map_err(|_| CopyRefusal::Mismatch)?
-        {
-            let mut entry = entry.map_err(|_| CopyRefusal::Mismatch)?;
+        let (mut archive, exceeded) = archive(&file)?;
+        for entry in archive.entries().map_err(|_| unpack_error(&exceeded))? {
+            let mut entry = entry.map_err(|_| unpack_error(&exceeded))?;
             if entry.header().entry_type().is_file() {
                 declared = declared.saturating_add(entry.size());
                 if declared > MAX_UNPACKED_BYTES {
                     return Err(CopyRefusal::TooLarge);
                 }
-                if is_secret(&mut entry)? {
+                if is_secret(&mut entry, &exceeded)? {
                     secrets.push(path_of(&entry)?);
                 }
             }
+        }
+        if exceeded.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(CopyRefusal::TooLarge);
         }
         secrets.retain(|path| plain(path));
         place(&mut file, folder, |secret, _| !secret)?;
@@ -593,15 +594,63 @@ const MAX_UNPACKED_BYTES: u64 = 16 * MAX_COPY_BYTES;
 #[cfg(test)]
 const MAX_UNPACKED_BYTES: u64 = 1 << 20;
 
-fn archive(file: &File) -> Result<tar::Archive<impl Read>, CopyRefusal> {
-    let file = file.try_clone().map_err(unavailable)?;
-    Ok(tar::Archive::new(flate2::read::GzDecoder::new(
-        io::BufReader::new(file),
-    )))
+const MAX_DECOMPRESSED_STREAM_BYTES: u64 = MAX_UNPACKED_BYTES + (MAX_UNPACKED_BYTES / 4);
+const MAX_EXCLUDE_BYTES: u64 = 1 << 20;
+
+struct CappedUnpack<R> {
+    inner: io::Take<R>,
+    remaining: u64,
+    exceeded: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
-fn is_secret<R: Read>(entry: &mut tar::Entry<'_, R>) -> Result<bool, CopyRefusal> {
-    let marks = entry.pax_extensions().map_err(|_| CopyRefusal::Mismatch)?;
+impl<R: Read> Read for CappedUnpack<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let read = self.inner.read(buf)?;
+        if read as u64 > self.remaining {
+            self.remaining = 0;
+            self.exceeded
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            return Err(io::Error::other("unpacked stream too large"));
+        }
+        self.remaining -= read as u64;
+        Ok(read)
+    }
+}
+
+fn unpack_error(exceeded: &std::sync::atomic::AtomicBool) -> CopyRefusal {
+    if exceeded.load(std::sync::atomic::Ordering::Relaxed) {
+        CopyRefusal::TooLarge
+    } else {
+        CopyRefusal::Mismatch
+    }
+}
+
+fn archive(
+    file: &File,
+) -> Result<
+    (
+        tar::Archive<impl Read>,
+        std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ),
+    CopyRefusal,
+> {
+    let file = file.try_clone().map_err(unavailable)?;
+    let exceeded = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let decoder = flate2::read::GzDecoder::new(io::BufReader::new(file))
+        .take(MAX_DECOMPRESSED_STREAM_BYTES.saturating_add(1));
+    let capped = CappedUnpack {
+        inner: decoder,
+        remaining: MAX_DECOMPRESSED_STREAM_BYTES,
+        exceeded: exceeded.clone(),
+    };
+    Ok((tar::Archive::new(capped), exceeded))
+}
+
+fn is_secret<R: Read>(
+    entry: &mut tar::Entry<'_, R>,
+    exceeded: &std::sync::atomic::AtomicBool,
+) -> Result<bool, CopyRefusal> {
+    let marks = entry.pax_extensions().map_err(|_| unpack_error(exceeded))?;
     Ok(marks
         .into_iter()
         .flatten()
@@ -622,17 +671,15 @@ fn place(
     wanted: impl Fn(bool, &Path) -> bool,
 ) -> Result<(), CopyRefusal> {
     file.seek(SeekFrom::Start(0)).map_err(unavailable)?;
-    for entry in archive(file)?
-        .entries()
-        .map_err(|_| CopyRefusal::Mismatch)?
-    {
-        let mut entry = entry.map_err(|_| CopyRefusal::Mismatch)?;
+    let (mut archive, exceeded) = archive(file)?;
+    for entry in archive.entries().map_err(|_| unpack_error(&exceeded))? {
+        let mut entry = entry.map_err(|_| unpack_error(&exceeded))?;
         let kind = entry.header().entry_type();
         if !(kind.is_file() || kind.is_dir()) {
             continue;
         }
         let path = path_of(&entry)?;
-        if !plain(&path) || !wanted(is_secret(&mut entry)?, &path) {
+        if !plain(&path) || !wanted(is_secret(&mut entry, &exceeded)?, &path) {
             continue;
         }
         let (dirs, name) = if kind.is_dir() {
@@ -640,7 +687,7 @@ fn place(
         } else {
             (
                 path.parent().unwrap_or(Path::new("")),
-                path.file_name().map(PathBuf::from),
+                path.file_name().map(std::ffi::OsString::from),
             )
         };
         let excludes = path == Path::new(EXCLUDE);
@@ -654,73 +701,51 @@ fn place(
         let Some(name) = name else {
             continue;
         };
-        let target = parent.join(name);
-        if fs::symlink_metadata(&target).is_ok() {
+        if parent.entry_exists(&name)? {
             if excludes {
-                also_exclude(folder, &parent, &mut entry)?;
+                also_exclude(&parent, &name, &mut entry, &exceeded)?;
             }
             continue;
         }
-        let mut staged = tempfile::Builder::new()
-            .prefix(".nessa-copy-")
-            .tempfile_in(&parent)
-            .map_err(unavailable)?;
-        io::copy(&mut entry, &mut staged).map_err(|_| CopyRefusal::Mismatch)?;
-        #[cfg(unix)]
-        if let Ok(mode) = entry.header().mode() {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(staged.path(), fs::Permissions::from_mode(mode & 0o777))
-                .map_err(unavailable)?;
-        }
-        match staged.persist_noclobber(&target) {
-            Ok(_) => {}
-            Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(unavailable(error.error)),
-        }
+        let mode = entry.header().mode().ok();
+        parent.write_noclobber(&name, mode, &mut entry, &exceeded)?;
+    }
+    if exceeded.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(CopyRefusal::TooLarge);
     }
     Ok(())
 }
 
-fn also_exclude(folder: &Path, parent: &Path, arriving: &mut impl Read) -> Result<(), CopyRefusal> {
-    if !file_beneath(folder, Path::new(EXCLUDE)) {
-        tracing::warn!("a copy's list of excluded files is no plain file");
-        return Err(CopyRefusal::Unavailable);
-    }
-    let target = folder.join(EXCLUDE);
-    let mut rules = fs::read(&target).map_err(unavailable)?;
+fn also_exclude(
+    parent: &AnchoredDir,
+    name: &std::ffi::OsStr,
+    arriving: &mut impl Read,
+    exceeded: &std::sync::atomic::AtomicBool,
+) -> Result<(), CopyRefusal> {
+    let mut rules = parent.read_regular_capped(name, MAX_EXCLUDE_BYTES)?;
     let mut more = Vec::new();
     arriving
+        .take(MAX_EXCLUDE_BYTES + 1)
         .read_to_end(&mut more)
-        .map_err(|_| CopyRefusal::Mismatch)?;
+        .map_err(|_| unpack_error(exceeded))?;
+    if more.len() as u64 > MAX_EXCLUDE_BYTES {
+        return Err(CopyRefusal::TooLarge);
+    }
     if rules.ends_with(&more) {
         return Ok(());
     }
+    if (rules.len() + more.len() + 1) as u64 > MAX_EXCLUDE_BYTES {
+        return Err(CopyRefusal::TooLarge);
+    }
     rules.push(b'\n');
     rules.extend(more);
-    let mut staged = tempfile::NamedTempFile::new_in(parent).map_err(unavailable)?;
-    staged.write_all(&rules).map_err(unavailable)?;
-    staged
-        .persist(&target)
-        .map(|_| ())
-        .map_err(|error| unavailable(error.error))
+    parent.replace_regular(name, &rules)
 }
 
-fn dir_beneath(folder: &Path, relative: &Path) -> Result<Option<PathBuf>, CopyRefusal> {
-    let mut at = folder.to_path_buf();
-    for part in relative.components() {
-        at.push(part);
-        match fs::create_dir(&at) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(unavailable(error)),
-        }
-        let meta = fs::symlink_metadata(&at).map_err(unavailable)?;
-        if !meta.file_type().is_dir() {
-            return Ok(None);
-        }
-    }
-    Ok(Some(at))
-}
+#[path = "folder_copies_anchored.rs"]
+mod anchored;
+
+use anchored::{dir_beneath, AnchoredDir};
 
 fn clear_parts(seeds: &Path) {
     if let Ok(entries) = fs::read_dir(seeds) {

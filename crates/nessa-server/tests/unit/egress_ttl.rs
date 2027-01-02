@@ -18,6 +18,71 @@ fn the_egress_certificate_lasts_a_day_unless_a_setting_names_another_length() {
     }
 }
 
+#[test]
+fn workload_roots_include_retiring_root_for_24h_then_drop_it() {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    #[derive(Default)]
+    struct MemorySecrets(Mutex<HashMap<(String, String), Vec<u8>>>);
+    impl SandboxSecrets for MemorySecrets {
+        fn read(
+            &self,
+            at: &nessa_sandbox::domain::SecretRef,
+        ) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, nessa_sandbox::application::SecretError>
+        {
+            Ok(self
+                .0
+                .lock()
+                .unwrap()
+                .get(&(at.scope.clone(), at.name.clone()))
+                .cloned()
+                .map(zeroize::Zeroizing::new))
+        }
+        fn write(
+            &self,
+            at: &nessa_sandbox::domain::SecretRef,
+            value: &[u8],
+        ) -> Result<(), nessa_sandbox::application::SecretError> {
+            self.0
+                .lock()
+                .unwrap()
+                .insert((at.scope.clone(), at.name.clone()), value.to_vec());
+            Ok(())
+        }
+        fn delete(
+            &self,
+            at: &nessa_sandbox::domain::SecretRef,
+        ) -> Result<(), nessa_sandbox::application::SecretError> {
+            self.0
+                .lock()
+                .unwrap()
+                .remove(&(at.scope.clone(), at.name.clone()));
+            Ok(())
+        }
+    }
+
+    let secrets = MemorySecrets::default();
+    let t0 = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let old_pem = "-----BEGIN CERTIFICATE-----\nOLDROOT\n-----END CERTIFICATE-----";
+    let new_pem = "-----BEGIN CERTIFICATE-----\nNEWROOT\n-----END CERTIFICATE-----";
+
+    record_retiring_root(&secrets, old_pem, t0);
+
+    let during = trusted_workload_roots(&secrets, new_pem, t0 + Duration::from_secs(3600));
+    assert!(during.contains("NEWROOT"));
+    assert!(during.contains("OLDROOT"));
+
+    let after = trusted_workload_roots(
+        &secrets,
+        new_pem,
+        t0 + Duration::from_secs(RETIRING_ROOT_GRACE_SECS + 1),
+    );
+    assert!(after.contains("NEWROOT"));
+    assert!(!after.contains("OLDROOT"));
+}
+
 #[cfg(unix)]
 struct LocalRun {
     _directory: tempfile::TempDir,

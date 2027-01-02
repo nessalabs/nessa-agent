@@ -13,6 +13,8 @@ use tokio::sync::Semaphore;
 
 const MAX_BLOCKING: usize = 4;
 const RECEIPTS_LAST_MS: u64 = 30 * 24 * 60 * 60 * 1000;
+pub const DEFAULT_EVENTS_LIMIT: usize = 500;
+pub const MAX_EVENTS_PAGE: usize = 1000;
 
 const TO_SECOND: SqlStep = SqlStep {
     from: 1,
@@ -43,9 +45,17 @@ UPDATE standings SET phase = 'starting', run = NULL,
 WHERE phase IN ('starting', 'on');",
 };
 
+const TO_THIRD: SqlStep = SqlStep {
+    from: 2,
+    sqlite: "PRAGMA user_version = 3;",
+    postgres: "CREATE SEQUENCE IF NOT EXISTS events_seq_seq OWNED BY events.seq;
+SELECT CASE WHEN (SELECT MAX(seq) FROM events) IS NULL THEN setval('events_seq_seq', 1, false) ELSE setval('events_seq_seq', (SELECT MAX(seq) FROM events), true) END;
+ALTER TABLE events ALTER COLUMN seq SET DEFAULT nextval('events_seq_seq');",
+};
+
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "cloud_copies",
-    sqlite: "PRAGMA user_version = 2;
+    sqlite: "PRAGMA user_version = 3;
 CREATE TABLE standings(
     account TEXT PRIMARY KEY,
     person TEXT,
@@ -142,7 +152,7 @@ CREATE TABLE seen(
     revision bigint NOT NULL,
     PRIMARY KEY(owner, gateway, artifact));
 CREATE TABLE events(
-    seq bigint PRIMARY KEY,
+    seq bigserial PRIMARY KEY,
     account text,
     artifact text,
     asked text,
@@ -154,7 +164,7 @@ CREATE TABLE events(
     credential text,
     at bigint NOT NULL);
 CREATE INDEX events_by_account ON events(account, seq);",
-    steps: &[TO_SECOND],
+    steps: &[TO_SECOND, TO_THIRD],
 };
 
 #[derive(Clone)]
@@ -300,9 +310,9 @@ struct Because<'a> {
 
 fn record(tx: &mut dyn Tx, what: Became<'_>, why: Because<'_>) -> Result<(), Failure> {
     tx.execute(
-        "INSERT INTO events(seq, account, artifact, asked, was, became, cause,
+        "INSERT INTO events(account, artifact, asked, was, became, cause,
              organization, principal, credential, at)
-         VALUES ((SELECT COALESCE(MAX(seq), 0) + 1 FROM events), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             what.account,
             what.artifact,
@@ -841,30 +851,14 @@ impl CopiesStore for SqlCopies {
     }
 
     async fn events(&self, account: &str) -> Result<Vec<CopyEvent>, StoreProblem> {
-        let account = account.to_owned();
-        self.run(move |store| {
-            store.read(|tx| {
-                let rows = tx.query(
-                    "SELECT account, artifact, was, became, cause, principal, at, asked
-                     FROM events WHERE account = ? OR account IS NULL ORDER BY seq",
-                    params![account],
-                )?;
-                rows.iter()
-                    .map(|row| {
-                        Ok(CopyEvent {
-                            account: row.get(0)?,
-                            artifact: row.get(1)?,
-                            before: row.get(2)?,
-                            after: row.get(3)?,
-                            cause: row.get(4)?,
-                            principal: row.get(5)?,
-                            at_ms: row.get(6)?,
-                            asked: row.get(7)?,
-                        })
-                    })
-                    .collect()
-            })
-        })
-        .await
+        self.events_page(account, 0, DEFAULT_EVENTS_LIMIT, false)
+            .await
     }
 }
+
+#[path = "sql_events.rs"]
+mod events;
+
+#[cfg(test)]
+#[path = "sql_tests.rs"]
+mod tests;

@@ -621,16 +621,7 @@ struct RestartsTheApp(AppHandle);
 
 impl Restarter for RestartsTheApp {
     fn restart(&self) {
-        tracing::info!(target: "nessa.retry", command = "updater_restart", "attempt");
-        crate::host_log::flush();
-        tracing::info!(
-            target: "nessa.retry",
-            command = "updater_restart",
-            outcome = "restarting",
-            "outcome"
-        );
-        crate::host_log::flush();
-        crate::startup::relaunch(&self.0);
+        crate::restart_with_teardown(&self.0, "updater_restart");
     }
 }
 

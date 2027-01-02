@@ -631,6 +631,7 @@ impl ConversationService {
             if let Err(error) = self.forget_profile(&id, record.organization()).await {
                 failures.summary.get_or_insert(error);
             }
+            self.forget_memory_reconcile(&id.to_string());
             if let Some(store) = self.scheduled_messages() {
                 if let Err(error) = store
                     .erase_conversation(&id.to_string(), self.inner.clock.unix_milliseconds())

@@ -170,11 +170,15 @@ impl AuthorizationOwner {
             self.revert_consent(&slot).await;
             return AuthorizeAnswer::AuditUnavailable;
         }
-        let probe = self.http.get(resource).await;
-        let challenge = match probe {
+        let probed = self.http.probe(resource).await;
+        let unauthorized = matches!(&probed, Ok(response) if response.status == 401);
+        let challenge = match probed {
             Ok(response) if response.status == 401 => response.www_authenticate,
-            Ok(_) => return self.finish_no_auth(&slot).await,
-            Err(OAuthCallFailure::NotSent) | Err(OAuthCallFailure::Lost) => {
+            Ok(response) if response.status == 405 => None,
+            Ok(response) if (200..300).contains(&response.status) => {
+                return self.finish_no_auth(&slot).await;
+            }
+            Ok(_) | Err(OAuthCallFailure::NotSent) | Err(OAuthCallFailure::Lost) => {
                 return self.fail_discovery(&slot, false).await;
             }
         };
@@ -182,6 +186,9 @@ impl AuthorizationOwner {
         let discovered = match discovery::discover(&self.http, resource, challenge.as_deref()).await
         {
             Ok(discovered) => discovered,
+            Err(DiscoverFailure::Unprotected) if !unauthorized => {
+                return self.finish_no_auth(&slot).await;
+            }
             Err(DiscoverFailure::UnsupportedRegistration) => {
                 return self.fail_discovery(&slot, true).await
             }
@@ -1412,38 +1419,9 @@ fn answer_of(refusal: Refusal) -> AuthorizeAnswer {
     }
 }
 
-struct ParsedToken {
-    access: Option<String>,
-    refresh: Option<String>,
-    expires_in: Option<u64>,
-    error: Option<String>,
-}
-
-fn parse_token(body: &str) -> ParsedToken {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else {
-        return ParsedToken {
-            access: None,
-            refresh: None,
-            expires_in: None,
-            error: None,
-        };
-    };
-    ParsedToken {
-        access: value
-            .get("access_token")
-            .and_then(|token| token.as_str())
-            .map(str::to_owned),
-        refresh: value
-            .get("refresh_token")
-            .and_then(|token| token.as_str())
-            .map(str::to_owned),
-        expires_in: value.get("expires_in").and_then(|seconds| seconds.as_u64()),
-        error: value
-            .get("error")
-            .and_then(|error| error.as_str())
-            .map(str::to_owned),
-    }
-}
+#[path = "owner_token.rs"]
+mod token;
+use token::parse_token;
 
 #[async_trait]
 impl crate::application::AuthorizationHandoff for AuthorizationOwner {

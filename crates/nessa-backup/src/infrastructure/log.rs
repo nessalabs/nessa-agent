@@ -1,8 +1,10 @@
+use hmac::{Hmac, Mac};
 use nessa_timer::clock;
+use sha2::Sha256;
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
 
@@ -11,12 +13,12 @@ use async_trait::async_trait;
 use crate::application::{
     Authenticator, DeletionLogStore, InventoryReconciliationLease, LogStoreError, MacKey,
 };
-use crate::domain::DeletionLog;
+use crate::domain::{DeletionLog, Fingerprint};
 
 pub struct FileDeletionLog {
     directory: PathBuf,
     key: MacKey,
-    gate: Mutex<()>,
+    gate: Arc<Mutex<()>>,
 }
 
 impl FileDeletionLog {
@@ -24,19 +26,24 @@ impl FileDeletionLog {
         let directory = directory.into();
         create_directory(&directory)?;
         let key_path = directory.join("mac.key");
-        let key = if key_path.is_file() {
-            let bytes = fs::read(&key_path)?;
-            let bytes: [u8; 32] = bytes
-                .try_into()
-                .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "mac key"))?;
-            MacKey(bytes)
-        } else {
-            create_key(&directory, &key_path)?
+        let key = match open(&key_path, OpenMode::ReadNonblocking) {
+            Ok(file) => {
+                let mut bytes = Vec::with_capacity(33);
+                file.take(33).read_to_end(&mut bytes)?;
+                let bytes: [u8; 32] = bytes
+                    .try_into()
+                    .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "mac key"))?;
+                MacKey(bytes)
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                create_key(&directory, &key_path)?
+            }
+            Err(error) => return Err(error),
         };
         Ok(Self {
             directory,
             key,
-            gate: Mutex::new(()),
+            gate: Arc::new(Mutex::new(())),
         })
     }
 
@@ -53,7 +60,7 @@ impl FileDeletionLog {
 impl DeletionLogStore for FileDeletionLog {
     async fn hold_reconciliation(&self) -> Result<Box<dyn InventoryReconciliationLease>, ()> {
         let directory = self.directory.clone();
-        let file = tokio::task::spawn_blocking(move || {
+        let file = nessa_telemetry::blocking(move || {
             open(
                 &directory.join("reconciliation.lock"),
                 OpenMode::OpenOrCreate,
@@ -75,12 +82,16 @@ impl DeletionLogStore for FileDeletionLog {
 
     async fn load(&self) -> Result<DeletionLog, ()> {
         let path = self.path();
+        let directory = self.directory.clone();
         let key = self.key;
-        let gate = self.gate.lock().map_err(|_| ())?;
-        let _file = exclusive(&self.directory).map_err(|_| ())?;
-        let log = read_log(&path, key)?;
-        drop(gate);
-        Ok(log)
+        let gate = Arc::clone(&self.gate);
+        nessa_telemetry::blocking(move || {
+            let _gate = gate.lock().map_err(|_| ())?;
+            let _file = exclusive(&directory).map_err(|_| ())?;
+            read_log(&path, key)
+        })
+        .await
+        .map_err(|_| ())?
     }
 
     async fn store(&self, base: &DeletionLog, next: &DeletionLog) -> Result<(), LogStoreError> {
@@ -89,15 +100,19 @@ impl DeletionLogStore for FileDeletionLog {
         let key = self.key;
         let text = sealed(next, key);
         let expected = base.canonical();
-        let gate = self.gate.lock().map_err(|_| LogStoreError::Failed)?;
-        let _file = exclusive(&directory).map_err(|_| LogStoreError::Failed)?;
-        let current = read_log(&path, key).map_err(|_| LogStoreError::Failed)?;
-        if current.canonical() != expected {
-            return Err(LogStoreError::Stale);
-        }
-        persist(&directory, &path, &text).map_err(|_| LogStoreError::Failed)?;
-        drop(gate);
-        Ok(())
+        let gate = Arc::clone(&self.gate);
+        nessa_telemetry::blocking(move || {
+            let _gate = gate.lock().map_err(|_| LogStoreError::Failed)?;
+            let _file = exclusive(&directory).map_err(|_| LogStoreError::Failed)?;
+            let current = read_log(&path, key).map_err(|_| LogStoreError::Failed)?;
+            if current.canonical() != expected {
+                return Err(LogStoreError::Stale);
+            }
+            persist(&directory, &path, &text).map_err(|_| LogStoreError::Failed)?;
+            Ok(())
+        })
+        .await
+        .map_err(|_| LogStoreError::Failed)?
     }
 }
 
@@ -159,10 +174,13 @@ fn persist_with(
 }
 
 fn preserve_previous(directory: &Path, path: &Path) -> std::io::Result<Option<PrivateTempFile>> {
-    if !path.is_file() {
-        return Ok(None);
-    }
-    let bytes = fs::read(path)?;
+    let mut file = match open(path, OpenMode::ReadNonblocking) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
     let mut copy = PrivateTempFile::new_in(directory)?;
     copy.as_file_mut().write_all(&bytes)?;
     copy.as_file().sync_all()?;
@@ -184,25 +202,29 @@ fn sealed(log: &DeletionLog, key: MacKey) -> String {
     text
 }
 
+fn verify_inventory_mac(canonical: &str, mac_hex: &str, key: MacKey) -> Result<(), ()> {
+    let expected = Fingerprint::from_hex(mac_hex).map_err(|_| ())?;
+    let mut mac = Hmac::<Sha256>::new_from_slice(&key.0).map_err(|_| ())?;
+    mac.update(canonical.as_bytes());
+    mac.verify_slice(expected.bytes()).map_err(|_| ())
+}
+
 fn read_log(path: &Path, key: MacKey) -> Result<DeletionLog, ()> {
-    if !path.exists() {
-        return Ok(DeletionLog::default());
-    }
-    let text = fs::read_to_string(path).map_err(|_| ())?;
-    let (canonical, mac_hex) = split_mac(&text)?;
-    let expected = key.mac(canonical).map_err(|_| ())?;
-    if expected.hex() != mac_hex {
-        return Err(());
-    }
-    super::deletion_decode::decode_inventory(canonical).map_err(|_| ())
+    let mut file = match open(path, OpenMode::ReadNonblocking) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(DeletionLog::default());
+        }
+        Err(_) => return Err(()),
+    };
+    let mut text = String::new();
+    file.read_to_string(&mut text).map_err(|_| ())?;
+    authenticate_inventory(&text, key)
 }
 
 pub fn authenticate_inventory(text: &str, key: MacKey) -> Result<DeletionLog, ()> {
     let (canonical, mac_hex) = split_mac(text)?;
-    let expected = key.mac(canonical).map_err(|_| ())?;
-    if expected.hex() != mac_hex {
-        return Err(());
-    }
+    verify_inventory_mac(canonical, mac_hex, key)?;
     super::deletion_decode::decode_inventory(canonical).map_err(|_| ())
 }
 

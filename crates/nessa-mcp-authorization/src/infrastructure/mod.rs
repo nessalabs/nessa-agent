@@ -11,6 +11,6 @@ mod records;
 
 pub use audit::FileAuthorizationAudit;
 pub use callback::LoopbackCallback;
-pub use https::HttpsOAuth;
+pub use https::{HttpsOAuth, NetworkScope};
 pub use memory::{MemoryAuthorization, ScriptedCallback};
 pub use records::{FileRecords, SecretStore};

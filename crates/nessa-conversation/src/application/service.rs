@@ -74,7 +74,7 @@ use nessa_agent_ports::agent_execution::{
 };
 use nessa_auth_ports::{
     application::{owner_moves::OwnerMoves, ports::Clock},
-    domain::{AppNamespace, AuthContext, OrganizationId, Owner, OwnerRef, PrincipalId},
+    domain::{AppNamespace, AuthContext, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId},
 };
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::limits::MAX_MCP_MESSAGE_BYTES;
@@ -230,6 +230,39 @@ const MAX_AGENTS_ASKED_AT_ONCE: usize = 2;
 const COMMITTED_HISTORY_READS: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OwnerAuditInitiator {
+    Person(PrincipalId),
+    Group(GroupId),
+    System,
+}
+
+impl OwnerAuditInitiator {
+    pub fn of(record: &Conversation) -> Self {
+        match record.owner().subject() {
+            OwnerRef::Person(owner) => Self::Person(owner.clone()),
+            OwnerRef::Group(group) => Self::Group(group.clone()),
+        }
+    }
+
+    pub fn audit_principal(&self) -> Result<PrincipalId, ConversationError> {
+        match self {
+            Self::Person(person) => Ok(person.clone()),
+            Self::Group(group) => PrincipalId::new(format!("group:{}", group.as_str()))
+                .map_err(|_| ConversationError::InvalidInput),
+            Self::System => PrincipalId::new("system").map_err(|_| ConversationError::InvalidInput),
+        }
+    }
+
+    pub fn initiation_label(&self) -> &'static str {
+        match self {
+            Self::Person(_) => "owner",
+            Self::Group(_) => "group",
+            Self::System => "system",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConversationCaller {
     pub organization_id: OrganizationId,
     pub principal_id: PrincipalId,
@@ -252,12 +285,12 @@ impl ConversationCaller {
         action: impl Into<String>,
     ) -> Result<Self, ConversationError> {
         let principal_id = match record.owner().subject() {
-            OwnerRef::Person(owner) => owner,
-            OwnerRef::Group(_) => record.creation().creator(),
+            OwnerRef::Person(owner) => owner.clone(),
+            OwnerRef::Group(_) => record.creation().creator().clone(),
         };
         Ok(Self {
             organization_id: record.organization().clone(),
-            principal_id: principal_id.clone(),
+            principal_id,
             surface_id: surface.into(),
             action_id: action.into(),
             person: None,
@@ -2105,176 +2138,9 @@ pub use tools::app_calls::{
 };
 
 #[cfg(any(test, feature = "test-support"))]
-pub fn project_notice_delivery_id_for_test(
-    watcher: &ConversationId,
-    chat: &str,
-    execution: &str,
-) -> String {
-    sending::project_notices::delivery_id(watcher, chat, execution)
-}
-
+mod test_support;
 #[cfg(any(test, feature = "test-support"))]
-#[derive(Clone)]
-pub enum TestWriter {
-    Person(Initiation, bool),
-    Plugin(ExtensionAppId),
-    Agent(AgentSource),
-    Relayed {
-        source: AgentSource,
-        _admission: Arc<OwnedMutexGuard<()>>,
-    },
-    Internal,
-}
-
-#[cfg(any(test, feature = "test-support"))]
-impl ConversationService {
-    pub async fn test_lock_conversations(&self) -> impl Drop + '_ {
-        self.inner.conversations.lock().await
-    }
-
-    pub async fn test_owner_moves_moving(
-        &self,
-    ) -> nessa_auth_ports::application::owner_moves::OwnerMoving {
-        self.inner.owner_moves.moving().await
-    }
-
-    pub fn test_metadata(&self) -> &dyn ConversationRepository {
-        self.inner.metadata.as_ref()
-    }
-
-    pub fn test_summaries(&self) -> &dyn ConversationSummaries {
-        self.inner.summaries.as_ref()
-    }
-
-    #[cfg(unix)]
-    pub fn test_waiting_thread_reports(&self) -> usize {
-        self.inner.sending.thread_reports.waiting()
-    }
-
-    pub async fn test_lock_summary_writes(&self, id: &ConversationId) -> OwnedMutexGuard<()> {
-        self.inner.records.summary_writes().lock(id).await
-    }
-
-    pub fn test_clock_unix_milliseconds(&self) -> u64 {
-        self.inner.clock.unix_milliseconds()
-    }
-
-    pub async fn test_submit_as(
-        &self,
-        id: ConversationId,
-        caller: ConversationCaller,
-        execution_id: String,
-        message: SubmittedMessage,
-        mode: SubmissionMode,
-        writer: TestWriter,
-    ) -> Result<SubmissionReceipt, ConversationError> {
-        let writer = match writer {
-            TestWriter::Person(initiation, remember) => Writer::Person(initiation, remember),
-            TestWriter::Plugin(plugin) => Writer::Plugin(plugin),
-            TestWriter::Agent(source) => Writer::Agent(source),
-            TestWriter::Relayed { source, _admission } => Writer::Relayed { source, _admission },
-            TestWriter::Internal => Writer::Internal,
-        };
-        self.submit_as(id, caller, execution_id, message, mode, writer)
-            .await
-            .map_err(SubmitFailure::into_error)
-    }
-
-    pub async fn test_resolve_agent(
-        &self,
-        id: &ConversationId,
-        caller: &ConversationCaller,
-    ) -> Result<Agent, ConversationError> {
-        Ok(self.resolve(id, caller).await?.agent.clone())
-    }
-
-    pub async fn test_live_agent(&self, id: &ConversationId) -> Option<Agent> {
-        self.live(id).await.map(|live| live.agent.clone())
-    }
-
-    pub async fn test_check_project_message(
-        &self,
-        source: &super::AgentToolSource,
-        chat: &ConversationId,
-    ) -> Result<(), ConversationError> {
-        self.check_project_message(source, chat).await
-    }
-
-    pub async fn test_person_writes(&self, message: PersonMessage) -> Option<impl Drop> {
-        self.person_writes(message).await
-    }
-
-    pub async fn test_live_app_reviews(
-        &self,
-        id: &ConversationId,
-    ) -> Option<Arc<crate::application::app_reviews::AppReviews>> {
-        self.live(id).await.map(|live| live.app_reviews.clone())
-    }
-
-    pub async fn test_live_app_epoch(&self, id: &ConversationId) -> Option<u64> {
-        self.live(id).await.map(|live| live.app_epoch)
-    }
-
-    pub async fn test_fence(
-        &self,
-        id: &ConversationId,
-        caller: &ConversationCaller,
-        artifacts: nessa_artifacts::application::ChatArtifacts,
-    ) -> Result<impl Send, ConversationError> {
-        self.fence(id, caller, artifacts)
-            .await
-            .map_err(ConversationError::from)
-    }
-
-    pub async fn test_pick_due(&self) -> Duration {
-        self.pick_due().await
-    }
-
-    pub async fn test_auto_pick(
-        &self,
-        waiting: &crate::application::WaitingAutoPick,
-    ) -> Result<(), ConversationError> {
-        self.auto_pick(waiting).await
-    }
-
-    pub async fn test_withdraw_asks_of(
-        &self,
-        id: &ConversationId,
-        person: &str,
-    ) -> Result<(), ConversationError> {
-        self.withdraw_asks_of(id, person).await
-    }
-
-    pub async fn test_thread_admission(&self, id: &ConversationId) -> OwnedMutexGuard<()> {
-        self.thread_admission(id).await
-    }
-
-    pub async fn test_record_summary(
-        &self,
-        id: &ConversationId,
-        next: nessa_session_view::domain::ConversationSummary,
-        settled_by_principal: Option<&str>,
-    ) -> Result<(), ConversationError> {
-        self.record_summary(id, next, settled_by_principal).await
-    }
-
-    pub fn test_lease_write(
-        source: &crate::application::AgentToolSource,
-    ) -> Option<nessa_agent_ports::agent_execution::sessions::LeaseWrite> {
-        let caller = source.caller();
-        let actor = nessa_agent_ports::agent_execution::permissions::ActionContext::new(
-            caller.principal_id.as_str(),
-            caller.surface_id.as_str(),
-            caller.action_id.as_str(),
-        )
-        .ok()?;
-        Some(nessa_agent_ports::agent_execution::sessions::LeaseWrite {
-            lease: source.lease_id().clone(),
-            turn: Some(source.execution_id().clone()),
-            actor,
-        })
-    }
-}
+pub use test_support::{project_notice_delivery_id_for_test, TestWriter};
 
 #[cfg(test)]
 #[path = "../../tests/conversation/close_release.rs"]
@@ -2339,3 +2205,7 @@ mod nudge_id_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/model_changes.rs"]
 mod model_change_tests;
+
+#[cfg(test)]
+#[path = "service_tests.rs"]
+mod owner_audit_tests;

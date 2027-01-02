@@ -44,6 +44,8 @@ pub enum NativeHostedError {
     Unreachable,
     /// The gateway or its identity provider described itself wrongly.
     Mismatch,
+    /// The identity provider does not accept this app's return address.
+    RedirectRefused,
     /// The answer came back for another sign-in.
     StateMismatch,
     /// The identity provider refused the sign-in or its renewal.
@@ -66,7 +68,8 @@ impl From<HostedError> for NativeHostedError {
             HostedError::NotHosted => Self::NotHosted,
             HostedError::Unreachable => Self::Unreachable,
             HostedError::Mismatch => Self::Mismatch,
-            HostedError::RedirectRefused | HostedError::Refused => Self::Refused,
+            HostedError::RedirectRefused => Self::RedirectRefused,
+            HostedError::Refused => Self::Refused,
             HostedError::StateMismatch => Self::StateMismatch,
             HostedError::SignedOut => Self::SignedOut,
             HostedError::Store => Self::Store,
@@ -108,10 +111,16 @@ pub trait NativeHostedKeychain: Send + Sync {
 #[uniffi::export(with_foreign)]
 pub trait NativeHostedBrowser: Send + Sync {
     /// The address the provider sends the sheet back to.
-    fn redirect_uri(&self) -> String;
+    ///
+    /// # Errors
+    /// The sheet could not provide its return address.
+    fn redirect_uri(&self) -> Result<String, NativeHostedError>;
     /// Show `url` and block until the provider sends the sheet back; the
     /// address it was sent to, or none when the person closed the sheet.
-    fn authenticate(&self, url: String) -> Option<String>;
+    ///
+    /// # Errors
+    /// The sheet could not be opened or failed unexpectedly.
+    fn authenticate(&self, url: String) -> Result<Option<String>, NativeHostedError>;
 }
 
 /// The Keychain as token slots. The app is one process, so the process's
@@ -142,15 +151,24 @@ impl TokenSlots for KeychainSlots {
 /// address is opened when the wait begins.
 struct Sheet<'a> {
     browser: &'a dyn NativeHostedBrowser,
+    redirect_uri: String,
     shown: &'a RefCell<Option<String>>,
+    error: &'a RefCell<Option<NativeHostedError>>,
 }
 impl ReturnAddress for Sheet<'_> {
     fn redirect_uri(&self) -> String {
-        self.browser.redirect_uri()
+        self.redirect_uri.clone()
     }
     fn wait(&mut self, _expected_state: &str) -> Result<String, HostedError> {
         let url = self.shown.take().ok_or(HostedError::Mismatch)?;
-        self.browser.authenticate(url).ok_or(HostedError::TimedOut)
+        match self.browser.authenticate(url) {
+            Ok(Some(callback)) => Ok(callback),
+            Ok(None) => Err(HostedError::TimedOut),
+            Err(error) => {
+                self.error.replace(Some(error));
+                Err(HostedError::TimedOut)
+            }
+        }
     }
 }
 
@@ -202,12 +220,16 @@ impl NativeHostedGateway {
     /// # Errors
     /// Any step refused, or the person closed the sheet.
     pub fn sign_in(&self, browser: Arc<dyn NativeHostedBrowser>) -> Result<(), NativeHostedError> {
+        let redirect_uri = browser.redirect_uri()?;
         let mut entropy = [0u8; 72];
         OsEntropy.fill_bytes(&mut entropy);
         let shown = RefCell::new(None);
+        let browser_error = RefCell::new(None);
         let mut sheet = Sheet {
             browser: browser.as_ref(),
+            redirect_uri,
             shown: &shown,
+            error: &browser_error,
         };
         let result = sign_in(
             &self.http,
@@ -220,6 +242,9 @@ impl NativeHostedGateway {
             },
         );
         entropy.zeroize();
+        if let Some(error) = browser_error.into_inner() {
+            return Err(error);
+        }
         result.map(|_| ()).map_err(Into::into)
     }
     /// Forget this gateway's sign-in.

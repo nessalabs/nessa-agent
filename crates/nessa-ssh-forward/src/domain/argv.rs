@@ -49,7 +49,22 @@ pub fn command_args(control: &Path, alias: &SshAlias, remote: &[&str]) -> Vec<Os
     args
 }
 
-pub fn forward_args(control: &Path, alias: &SshAlias, local: &Path, remote: &str) -> Vec<OsString> {
+pub fn valid_remote_socket_path(remote: &str) -> bool {
+    remote.starts_with('/')
+        && !remote
+            .chars()
+            .any(|c| c == ':' || c.is_whitespace() || c.is_control())
+}
+
+pub fn forward_args(
+    control: &Path,
+    alias: &SshAlias,
+    local: &Path,
+    remote: &str,
+) -> Option<Vec<OsString>> {
+    if !valid_remote_socket_path(remote) {
+        return None;
+    }
     let mut args = common(control);
     args.push("-O".into());
     args.push("forward".into());
@@ -58,7 +73,7 @@ pub fn forward_args(control: &Path, alias: &SshAlias, local: &Path, remote: &str
     spec.push(":");
     spec.push(remote);
     args.push(spec);
-    ending(args, alias)
+    Some(ending(args, alias))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +112,7 @@ mod tests {
         for args in [
             master_args(control, &alias),
             command_args(control, &alias, &["sh", "-s"]),
-            forward_args(control, &alias, Path::new("/s/l1"), "/run/g.sock"),
+            forward_args(control, &alias, Path::new("/s/l1"), "/run/g.sock").unwrap(),
             control_args(control, &alias, Control::Check),
         ] {
             let words = text(&args);
@@ -125,15 +140,29 @@ mod tests {
         let command = text(&command_args(control, &alias, &["sh", "-s"]));
         assert!(command.contains(&"ControlMaster=no".to_owned()));
         assert_eq!(&command[command.len() - 2..], ["sh", "-s"]);
-        let forward = text(&forward_args(
-            control,
-            &alias,
-            Path::new("/s/l1"),
-            "/run/g.sock",
-        ));
+        let forward =
+            text(&forward_args(control, &alias, Path::new("/s/l1"), "/run/g.sock").unwrap());
         assert!(forward.contains(&"-L/s/l1:/run/g.sock".to_owned()));
         assert!(forward.windows(2).any(|w| w == ["-O", "forward"]));
         let exit = text(&control_args(control, &alias, Control::Exit));
         assert!(exit.windows(2).any(|w| w == ["-O", "exit"]));
+    }
+
+    #[test]
+    fn forward_args_rejects_colon_whitespace_control_and_relative_paths() {
+        let alias = SshAlias::parse("box").unwrap();
+        let control = Path::new("/s/c1");
+        let local = Path::new("/s/l1");
+        for bad in [
+            "/x:127.0.0.1:22",
+            "/run/has space.sock",
+            "/run/has\ttab.sock",
+            "/run/has\nnewline.sock",
+            "/run/has\x1besc.sock",
+            "relative/g.sock",
+            "",
+        ] {
+            assert_eq!(forward_args(control, &alias, local, bad), None, "{bad:?}");
+        }
     }
 }

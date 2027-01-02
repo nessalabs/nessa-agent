@@ -3,17 +3,17 @@ use super::history_copy::{
 };
 use nessa_agent_domain::agent_execution::sessions::{ProviderContext, SessionId};
 use nessa_agent_ports::agent_execution::sessions::{storage::SessionStorage, SessionChange};
+use nessa_local_storage::PrivateTempFile;
 use nessa_session_records::snapshot;
 use std::{
     fmt,
-    fs::{self, File},
-    io::{self, BufReader, BufWriter, Read, Write},
+    fs::File,
+    io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write},
     path::Path,
 };
 
 const HISTORY: &str = "history";
 const PIECE: usize = 1024 * 1024;
-const PACKING: &str = "history.part";
 
 /// Why a history could not be packed into a folder or taken from one.
 #[derive(Debug)]
@@ -122,13 +122,18 @@ impl PackedUnits {
     }
 }
 
-fn is_whole(at: &Path) -> io::Result<bool> {
-    let mut from = BufReader::new(File::open(at)?);
+fn is_whole_file(file: &mut File) -> io::Result<bool> {
+    file.seek(SeekFrom::Start(0))?;
+    let mut from = BufReader::new(&*file);
     let mut mark = HistoryMark::default();
     while let Some(unit) = read_unit(&mut from)? {
         mark = mark.and(&unit);
     }
-    Ok(read_end(&mut from)? == mark)
+    if read_end(&mut from)? != mark {
+        return Ok(false);
+    }
+    let mut trailing = [0u8; 1];
+    Ok(from.read(&mut trailing)? == 0)
 }
 
 /// Pack all of `session`'s history from `storage` into one file in `folder`,
@@ -143,27 +148,39 @@ pub async fn pack_history(
     folder: &Path,
 ) -> Result<(), HistoryFileError> {
     let at = folder.join(HISTORY);
-    if at.exists() {
-        return Ok(());
+    match File::open(&at) {
+        Ok(mut existing) => {
+            if is_whole_file(&mut existing)? {
+                return Ok(());
+            }
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "existing history file is damaged",
+            )
+            .into());
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
     }
-    fs::create_dir_all(folder)?;
-    let packing = folder.join(PACKING);
+    nessa_local_storage::create_directory(folder)?;
     let mut reader = HistoryReader::open(storage, session).await?;
-    let mut to = BufWriter::new(File::create(&packing)?);
-    loop {
-        let piece = reader.next_piece(PIECE).await?;
-        for unit in &piece.units {
-            write_unit(&mut to, unit)?;
+    let mut temp = PrivateTempFile::new_in(folder)?;
+    {
+        let mut to = BufWriter::new(temp.as_file_mut());
+        loop {
+            let piece = reader.next_piece(PIECE).await?;
+            for unit in &piece.units {
+                write_unit(&mut to, unit)?;
+            }
+            if piece.last {
+                break;
+            }
         }
-        if piece.last {
-            break;
-        }
+        write_end(&mut to, reader.mark())?;
+        to.flush()?;
     }
-    write_end(&mut to, reader.mark())?;
-    to.into_inner()
-        .map_err(|error| error.into_error())?
-        .sync_all()?;
-    fs::rename(packing, at)?;
+    temp.as_file().sync_all()?;
+    temp.persist(&at)?;
     Ok(())
 }
 
@@ -208,12 +225,14 @@ async fn take_in(
     opens_as: Option<SessionId>,
 ) -> Result<(), HistoryFileError> {
     let at = folder.join(HISTORY);
-    if !is_whole(&at)? {
+    let mut file = File::open(&at)?;
+    if !is_whole_file(&mut file)? {
         return Err(io::Error::from(io::ErrorKind::InvalidData).into());
     }
+    file.seek(SeekFrom::Start(0))?;
     let mut writer = HistoryWriter::open(storage, session).await?;
     let mut packed = PackedUnits {
-        from: BufReader::new(File::open(at)?),
+        from: BufReader::new(file),
         opens_as,
     };
     let mut mark = HistoryMark::default();

@@ -320,13 +320,9 @@ impl ChatArtifacts {
         newest_version: u32,
         threads: Vec<CommentThread>,
     ) -> Result<Vec<ShownThread>, ChatPortError> {
-        let anchored_earlier = threads.iter().any(|thread| {
-            thread
-                .anchor
-                .as_ref()
-                .is_some_and(|anchor| anchor.relative_positions().is_none())
-                && thread.version != newest_version
-        });
+        let anchored_earlier = threads
+            .iter()
+            .any(|thread| thread.anchor.is_some() && thread.version != newest_version);
         if !anchored_earlier {
             return Ok(threads
                 .into_iter()
@@ -341,7 +337,7 @@ impl ChatArtifacts {
             threads
                 .into_iter()
                 .map(|thread| ShownThread {
-                    outdated: outdated(&thread, newest_version, &newest),
+                    outdated: wire_outdated(&thread, newest_version, &newest),
                     thread,
                 })
                 .collect()
@@ -369,10 +365,80 @@ impl ChatArtifacts {
     }
 }
 
+fn wire_outdated(thread: &CommentThread, newest_version: u32, newest: &VersionText) -> bool {
+    if thread
+        .anchor
+        .as_ref()
+        .and_then(CommentAnchor::relative_positions)
+        .is_none()
+    {
+        return outdated(thread, newest_version, newest);
+    }
+    if thread.version == newest_version {
+        return false;
+    }
+    match (&thread.anchor, newest) {
+        (Some(anchor), VersionText::Text(text)) => !anchor.found_in(text),
+        (Some(_), VersionText::Unanchorable) => true,
+        (None, _) => false,
+    }
+}
+
 async fn off_the_runtime<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, ChatPortError> {
     tokio::task::spawn_blocking(work)
         .await
         .map_err(|_| ChatPortError::Unavailable)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_artifacts::domain::CommentAuthor;
+
+    fn thread_with_relpos(version: u32, quote: &str) -> CommentThread {
+        let anchor = CommentAnchor::new(quote, "", "")
+            .unwrap()
+            .with_relative_positions(vec![1, 2, 3], vec![4, 5, 6])
+            .unwrap();
+        CommentThread {
+            id: CommentId::from_bytes([7; 16]),
+            position: 1,
+            version,
+            anchor: Some(anchor),
+            author: CommentAuthor {
+                kind: CommentAuthorKind::Person,
+                person: "person-1".into(),
+                surface: "desktop".into(),
+                execution: None,
+            },
+            text: CommentText::new("note").unwrap(),
+            created_at_ms: 1000,
+            resolved: false,
+            replies: Vec::new(),
+            reply_count: 0,
+        }
+    }
+
+    #[test]
+    fn wire_outdated_falls_back_to_quote_matching_for_relpos_anchors() {
+        let thread = thread_with_relpos(1, "target phrase");
+        assert!(!wire_outdated(
+            &thread,
+            1,
+            &VersionText::Text("changed entirely".into()),
+        ));
+        assert!(!wire_outdated(
+            &thread,
+            2,
+            &VersionText::Text("still has target phrase here".into()),
+        ));
+        assert!(wire_outdated(
+            &thread,
+            2,
+            &VersionText::Text("completely rewritten".into()),
+        ));
+        assert!(wire_outdated(&thread, 2, &VersionText::Unanchorable));
+    }
 }

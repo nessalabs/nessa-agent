@@ -18,6 +18,7 @@ pub use ports::{
     RetirementEvidence, RevertCause, SecretsUnavailable, StagedUpload, StoreUnavailable,
     TicketSecrets, UploadBody, UploadInterrupted, UploadRejection,
 };
+pub(crate) use service::TicketSession;
 pub use service::{
     AttachmentCaller, AttachmentDependencies, AttachmentLimits, AttachmentService, BeginOutcome,
     BeginUpload, ReleaseRequest,

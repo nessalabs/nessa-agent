@@ -49,10 +49,10 @@ pub(super) fn open(
                 S3_CALL_TIMEOUT,
             )
             .map_err(|error| RunError::Agent(format!("artifact s3 bucket: {error}")))?;
-            Arc::new(S3ArtifactBytes::with_prefix(
-                Arc::new(bucket),
-                &settings.prefix,
-            ))
+            Arc::new(
+                S3ArtifactBytes::try_with_prefix(Arc::new(bucket), &settings.prefix)
+                    .map_err(|error| RunError::Agent(format!("artifact s3 prefix: {error}")))?,
+            )
         }
         None => {
             let root = directory

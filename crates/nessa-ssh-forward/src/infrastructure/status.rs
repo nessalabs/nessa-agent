@@ -33,7 +33,7 @@ pub fn read_status(stdout: &[u8], nonce: &str) -> Option<GatewayStatus> {
         ));
     }
     Some(match body["listening"]["socket"].as_str() {
-        Some(socket) if socket.starts_with('/') => GatewayStatus::Serving {
+        Some(socket) if crate::domain::valid_remote_socket_path(socket) => GatewayStatus::Serving {
             socket: socket.to_owned(),
         },
         _ => GatewayStatus::NotServing("the host's gateway published no unix socket".into()),
@@ -66,5 +66,33 @@ mod tests {
         ));
         assert_eq!(read_status(b"nothing", "n"), None);
         assert_ne!(fresh_nonce(), fresh_nonce());
+    }
+
+    #[test]
+    fn rejects_remote_socket_with_colon_whitespace_or_control_chars() {
+        for bad in [
+            "/x:127.0.0.1:22",
+            "/run/has space.sock",
+            "/run/has\ttab.sock",
+            "/run/has\nnewline.sock",
+            "/run/has\x00nul.sock",
+            "relative/path.sock",
+        ] {
+            let line = format!(
+                "NESSA-RECEIPT n {}\n",
+                serde_json::json!({
+                    "ok": true,
+                    "serving": true,
+                    "listening": { "socket": bad }
+                })
+            );
+            assert!(
+                matches!(
+                    read_status(line.as_bytes(), "n"),
+                    Some(GatewayStatus::NotServing(_))
+                ),
+                "expected NotServing for {bad:?}"
+            );
+        }
     }
 }

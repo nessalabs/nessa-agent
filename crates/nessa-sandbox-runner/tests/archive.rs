@@ -209,3 +209,186 @@ fn a_workspace_stamp_moves_with_every_change_and_reads_no_file() {
     fs::remove_file(workspace.join("link")).unwrap();
     assert_ne!(added, workspace_stamp(&paths).unwrap());
 }
+
+fn build_custom_archive(
+    path: &Path,
+    build: impl FnOnce(&mut tar::Builder<zstd::Encoder<'static, fs::File>>),
+) -> [u8; 32] {
+    let encoder = zstd::Encoder::new(fs::File::create(path).unwrap(), 3).unwrap();
+    let mut builder = tar::Builder::new(encoder);
+    build(&mut builder);
+    builder.into_inner().unwrap().finish().unwrap();
+    archive_sha256(path).unwrap()
+}
+
+#[test]
+fn unpack_recreates_absolute_symlinks_without_following_and_rejects_traversal_hardlinks_and_fifos()
+{
+    let root = tempfile::tempdir().unwrap();
+    let paths = RunnerPaths::under(root.path());
+
+    let venv_symlink = root.path().join("venv-symlink.tar.zst");
+    let sha = build_custom_archive(&venv_symlink, |builder| {
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Symlink);
+        header.set_size(0);
+        header.set_mode(0o777);
+        builder
+            .append_link(
+                &mut header,
+                "workspace/.venv/bin/python",
+                "/usr/bin/python3",
+            )
+            .unwrap();
+    });
+    unpack_archive(&paths, &venv_symlink, &sha).unwrap();
+    assert_eq!(
+        fs::read_link(paths.workspace().join(".venv/bin/python")).unwrap(),
+        Path::new("/usr/bin/python3")
+    );
+
+    let outside = root.path().join("outside-write-target");
+    fs::create_dir_all(&outside).unwrap();
+    let traverse_symlink = root.path().join("traverse-symlink.tar.zst");
+    let sha = build_custom_archive(&traverse_symlink, |builder| {
+        let mut h1 = tar::Header::new_gnu();
+        h1.set_entry_type(tar::EntryType::Symlink);
+        h1.set_size(0);
+        h1.set_mode(0o777);
+        builder
+            .append_link(&mut h1, "workspace/escape", &outside)
+            .unwrap();
+
+        let mut h2 = tar::Header::new_gnu();
+        h2.set_entry_type(tar::EntryType::Regular);
+        h2.set_size(3);
+        h2.set_mode(0o644);
+        h2.set_cksum();
+        builder
+            .append_data(&mut h2, "workspace/escape/pwned", &b"bad"[..])
+            .unwrap();
+    });
+    assert!(matches!(
+        unpack_archive(&paths, &traverse_symlink, &sha),
+        Err(RestoreError::UnsafePath(_))
+    ));
+    assert!(!outside.join("pwned").exists());
+
+    let hardlink = root.path().join("hardlink.tar.zst");
+    let sha = build_custom_archive(&hardlink, |builder| {
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Link);
+        header.set_size(0);
+        header.set_mode(0o644);
+        builder
+            .append_link(&mut header, "workspace/hl", "workspace/other")
+            .unwrap();
+    });
+    assert!(matches!(
+        unpack_archive(&paths, &hardlink, &sha),
+        Err(RestoreError::UnsafePath(_))
+    ));
+
+    let fifo = root.path().join("fifo.tar.zst");
+    let sha = build_custom_archive(&fifo, |builder| {
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Fifo);
+        header.set_size(0);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, "workspace/pipe", &b""[..])
+            .unwrap();
+    });
+    assert!(matches!(
+        unpack_archive(&paths, &fifo, &sha),
+        Err(RestoreError::UnsafePath(_))
+    ));
+
+    let target_dir = root.path().join("outside-target");
+    fs::create_dir_all(&target_dir).unwrap();
+    fs::set_permissions(&target_dir, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::create_dir_all(paths.workspace()).unwrap();
+    std::os::unix::fs::symlink(&target_dir, paths.workspace().join("linkdir")).unwrap();
+
+    let chmod_symlink = root.path().join("chmod-symlink.tar.zst");
+    let sha = build_custom_archive(&chmod_symlink, |builder| {
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Directory);
+        header.set_size(0);
+        header.set_mode(0o777);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, "workspace/linkdir", &b""[..])
+            .unwrap();
+    });
+    assert!(matches!(
+        unpack_archive(&paths, &chmod_symlink, &sha),
+        Err(RestoreError::UnsafePath(_))
+    ));
+    assert_eq!(
+        fs::metadata(&target_dir).unwrap().permissions().mode() & 0o7777,
+        0o700
+    );
+}
+
+#[test]
+fn unpack_strips_suid_sgid_sticky_and_enforces_byte_and_entry_limits() {
+    use nessa_sandbox_runner::infrastructure::archive::unpack_archive_with_limits;
+
+    let root = tempfile::tempdir().unwrap();
+    let paths = RunnerPaths::under(root.path());
+    let suid = root.path().join("suid.tar.zst");
+    let sha = build_custom_archive(&suid, |builder| {
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Regular);
+        header.set_size(4);
+        header.set_mode(0o6755);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, "workspace/tool", &b"bin\n"[..])
+            .unwrap();
+    });
+    unpack_archive(&paths, &suid, &sha).unwrap();
+    let mode = fs::symlink_metadata(paths.workspace().join("tool"))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o7777;
+    assert_eq!(mode, 0o0755);
+
+    let bomb = root.path().join("bomb.tar.zst");
+    let sha = build_custom_archive(&bomb, |builder| {
+        let payload = vec![0u8; 64 * 1024];
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Regular);
+        header.set_size(payload.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, "workspace/zeros.bin", payload.as_slice())
+            .unwrap();
+    });
+    assert!(matches!(
+        unpack_archive_with_limits(&paths, &bomb, &sha, 4 * 1024, 100),
+        Err(RestoreError::LimitExceeded(_))
+    ));
+
+    let many = root.path().join("many.tar.zst");
+    let sha = build_custom_archive(&many, |builder| {
+        for i in 0..5 {
+            let mut header = tar::Header::new_gnu();
+            header.set_entry_type(tar::EntryType::Regular);
+            header.set_size(1);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder
+                .append_data(&mut header, format!("workspace/f{i}"), &b"x"[..])
+                .unwrap();
+        }
+    });
+    assert!(matches!(
+        unpack_archive_with_limits(&paths, &many, &sha, 1024 * 1024, 3),
+        Err(RestoreError::LimitExceeded(_))
+    ));
+}

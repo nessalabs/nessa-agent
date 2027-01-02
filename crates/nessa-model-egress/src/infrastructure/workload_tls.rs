@@ -7,12 +7,17 @@ use std::time::Duration;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use hyper_util::server::conn::auto;
 use hyper_util::service::TowerToHyperService;
+use rustls::client::danger::HandshakeSignatureValid;
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::pem::PemObject;
-use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, UnixTime};
+use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
 use rustls::server::{ClientHello, ResolvesServerCert, WebPkiClientVerifier};
 use rustls::sign::CertifiedKey;
-use rustls::{RootCertStore, ServerConfig};
+use rustls::{
+    DigitallySignedStruct, DistinguishedName, Error as TlsError, RootCertStore, ServerConfig,
+    SignatureScheme,
+};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::TlsAcceptor;
 use x509_parser::extensions::GeneralName;
@@ -30,6 +35,12 @@ pub struct ServerCertificate {
     pub not_after_ms: u64,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RetiringClientRoot {
+    pub cert_pem: String,
+    pub expires_at_secs: u64,
+}
+
 pub type IssueServer = Arc<dyn Fn() -> io::Result<ServerCertificate> + Send + Sync>;
 
 fn invalid(what: &str, error: impl std::fmt::Display) -> io::Error {
@@ -38,6 +49,110 @@ fn invalid(what: &str, error: impl std::fmt::Display) -> io::Error {
 
 fn provider() -> Arc<CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
+}
+
+fn build_client_verifier(root_pem: &str) -> io::Result<Arc<dyn ClientCertVerifier>> {
+    let mut roots = RootCertStore::empty();
+    for root in CertificateDer::pem_slice_iter(root_pem.as_bytes()) {
+        roots
+            .add(root.map_err(|error| invalid("workload root", error))?)
+            .map_err(|error| invalid("workload root", error))?;
+    }
+    if roots.is_empty() {
+        return Err(invalid("workload root", "no certificate"));
+    }
+    WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider())
+        .build()
+        .map_err(|error| invalid("client verifier", error))
+}
+
+#[derive(Debug)]
+struct ExpiringClientCertVerifier {
+    current: Arc<dyn ClientCertVerifier>,
+    retiring: Option<(Arc<dyn ClientCertVerifier>, u64)>,
+    hints: Vec<DistinguishedName>,
+}
+
+impl ExpiringClientCertVerifier {
+    fn new(
+        current: Arc<dyn ClientCertVerifier>,
+        retiring: Option<(Arc<dyn ClientCertVerifier>, u64)>,
+    ) -> Self {
+        let mut hints = current.root_hint_subjects().to_vec();
+        if let Some((retiring_verifier, _)) = &retiring {
+            hints.extend_from_slice(retiring_verifier.root_hint_subjects());
+        }
+        Self {
+            current,
+            retiring,
+            hints,
+        }
+    }
+}
+
+impl ClientCertVerifier for ExpiringClientCertVerifier {
+    fn offer_client_auth(&self) -> bool {
+        self.current.offer_client_auth()
+    }
+
+    fn client_auth_mandatory(&self) -> bool {
+        self.current.client_auth_mandatory()
+    }
+
+    fn root_hint_subjects(&self) -> &[DistinguishedName] {
+        &self.hints
+    }
+
+    fn verify_client_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        now: UnixTime,
+    ) -> Result<ClientCertVerified, TlsError> {
+        match self
+            .current
+            .verify_client_cert(end_entity, intermediates, now)
+        {
+            Ok(verified) => Ok(verified),
+            Err(current_err) => {
+                if let Some((retiring_verifier, expires_at_secs)) = &self.retiring {
+                    let wall_secs = nessa_timer::clock::wall_now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |elapsed| elapsed.as_secs());
+                    if wall_secs < *expires_at_secs {
+                        return retiring_verifier.verify_client_cert(
+                            end_entity,
+                            intermediates,
+                            now,
+                        );
+                    }
+                }
+                Err(current_err)
+            }
+        }
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, TlsError> {
+        self.current.verify_tls12_signature(message, cert, dss)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, TlsError> {
+        self.current.verify_tls13_signature(message, cert, dss)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.current.supported_verify_schemes()
+    }
 }
 
 fn certified(issued: &ServerCertificate) -> io::Result<Arc<CertifiedKey>> {
@@ -104,18 +219,26 @@ pub struct WorkloadListener {
 
 impl WorkloadListener {
     pub fn new(issue: IssueServer, client_root_pem: &str, deployment: &str) -> io::Result<Self> {
-        let mut roots = RootCertStore::empty();
-        for root in CertificateDer::pem_slice_iter(client_root_pem.as_bytes()) {
-            roots
-                .add(root.map_err(|error| invalid("workload root", error))?)
-                .map_err(|error| invalid("workload root", error))?;
-        }
-        if roots.is_empty() {
-            return Err(invalid("workload root", "no certificate"));
-        }
-        let verifier = WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider())
-            .build()
-            .map_err(|error| invalid("client verifier", error))?;
+        Self::new_with_retiring_root(issue, client_root_pem, None, deployment)
+    }
+
+    pub fn new_with_retiring_root(
+        issue: IssueServer,
+        client_root_pem: &str,
+        retiring: Option<RetiringClientRoot>,
+        deployment: &str,
+    ) -> io::Result<Self> {
+        let current_verifier = build_client_verifier(client_root_pem)?;
+        let verifier: Arc<dyn ClientCertVerifier> = match retiring {
+            Some(retiring) => {
+                let retiring_verifier = build_client_verifier(&retiring.cert_pem)?;
+                Arc::new(ExpiringClientCertVerifier::new(
+                    current_verifier,
+                    Some((retiring_verifier, retiring.expires_at_secs)),
+                ))
+            }
+            None => current_verifier,
+        };
         let issued = issue()?;
         let current = Current {
             key: certified(&issued)?,

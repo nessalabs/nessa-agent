@@ -663,3 +663,24 @@ fn the_answer_is_what_lies_between_the_markers() {
     assert_eq!(between("<b>no end here", "<b>", "<e>"), None);
     assert_eq!(between("nothing at all", "<b>", "<e>"), None);
 }
+
+#[test]
+fn account_shell_is_consistent_across_concurrent_threads() {
+    let expected = super::unix::account_shell();
+    let handles: Vec<_> = (0..8)
+        .map(|_| {
+            thread::spawn(|| {
+                for _ in 0..32 {
+                    let found = super::unix::account_shell();
+                    if let Some(path) = &found {
+                        assert!(path.is_absolute(), "{}", path.display());
+                    }
+                }
+                super::unix::account_shell()
+            })
+        })
+        .collect();
+    for handle in handles {
+        assert_eq!(handle.join().unwrap(), expected);
+    }
+}

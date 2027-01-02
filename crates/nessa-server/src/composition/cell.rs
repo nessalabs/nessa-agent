@@ -33,10 +33,9 @@ async fn tenancy(store: &CellStore) -> Result<Arc<dyn TenancyStore>, RunError> {
             Ok(Arc::new(opened))
         }
         CellTenancy::Postgres(url) => {
-            let options = nessa_postgres::PoolOptions {
-                size: TENANCY_POOL,
-                ..nessa_postgres::PoolOptions::default()
-            };
+            let mut options =
+                nessa_postgres::PoolOptions::from_env().map_err(|error| refused(&error))?;
+            options.size = TENANCY_POOL;
             let pool = nessa_postgres::Pool::new(url, options).map_err(|error| refused(&error))?;
             let opened = nessa_postgres::PostgresTenancy::open(pool, &store.cell)
                 .await

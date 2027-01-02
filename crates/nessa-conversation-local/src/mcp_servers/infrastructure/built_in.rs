@@ -13,7 +13,7 @@ use std::{
     future::Future,
     io,
     panic::AssertUnwindSafe,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 use tokio::{
     io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt},
@@ -119,8 +119,12 @@ impl NotStarted {
 }
 
 impl Calls {
+    fn stops(&self) -> MutexGuard<'_, HashMap<String, watch::Sender<bool>>> {
+        self.stops.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn start(&self, id: String) -> Result<watch::Receiver<bool>, NotStarted> {
-        let mut stops = self.stops.lock().expect("running calls");
+        let mut stops = self.stops();
         if *self.over.borrow() {
             return Err(NotStarted::Over);
         }
@@ -136,18 +140,18 @@ impl Calls {
     }
 
     fn stop(&self, id: &str) {
-        if let Some(stop) = self.stops.lock().expect("running calls").get(id) {
+        if let Some(stop) = self.stops().get(id) {
             stop.send_replace(true);
         }
     }
 
     fn finish(&self, id: &str) -> bool {
-        let stop = self.stops.lock().expect("running calls").remove(id);
+        let stop = self.stops().remove(id);
         stop.is_some_and(|stop| !*stop.borrow())
     }
 
     fn end(&self) {
-        let stops = self.stops.lock().expect("running calls");
+        let stops = self.stops();
         self.over.send_replace(true);
         for stop in stops.values() {
             stop.send_replace(true);
@@ -320,3 +324,33 @@ async fn next_line(
 #[cfg(test)]
 #[path = "../../../tests/mcp_servers/built_in.rs"]
 mod tests;
+
+#[cfg(test)]
+mod poison_tests {
+    use super::*;
+
+    #[test]
+    fn poisoned_calls_mutex_recovers_on_start_stop_finish_and_end() {
+        let calls = Arc::new(Calls::default());
+        let poisoned = Arc::clone(&calls);
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+            let _guard = poisoned.stops.lock().unwrap();
+            panic!("poison running calls mutex");
+        }));
+        assert!(calls.stops.is_poisoned());
+
+        let stopped = calls
+            .start("1".to_owned())
+            .ok()
+            .expect("start after poison");
+        assert!(!*stopped.borrow());
+        calls.stop("1");
+        assert!(*stopped.borrow());
+        assert!(!calls.finish("1"));
+
+        let active = calls.start("2".to_owned()).ok().expect("second call");
+        calls.end();
+        assert!(*active.borrow());
+        assert!(matches!(calls.start("3".to_owned()), Err(NotStarted::Over)));
+    }
+}

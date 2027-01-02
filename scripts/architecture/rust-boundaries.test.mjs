@@ -372,3 +372,45 @@ test("a crate that is one whole layer obeys that layer's rules without a layer f
     [],
   )
 })
+
+test("all domain-layer crates from crate-layers.json enforce zero-I/O discipline", () => {
+  for (const path of [
+    "crates/nessa-types/src/http_origin.rs",
+    "crates/nessa-auth-core/src/token.rs",
+    "crates/nessa-deployment-core/src/epoch.rs",
+  ]) {
+    for (const source of [
+      "use tokio::sync::Mutex;",
+      "use serde::Serialize;",
+      'fn read() { std::fs::read("file"); }',
+    ]) {
+      assert.ok(rustBoundaryViolations(path, source).length, `${path}: ${source}`)
+    }
+  }
+  assert.deepEqual(
+    rustBoundaryViolations(
+      "crates/nessa-types/src/http_origin.rs",
+      "use std::{fmt::Write, net::{Ipv4Addr, Ipv6Addr}};",
+    ),
+    [],
+  )
+  assert.ok(
+    rustBoundaryViolations(
+      "crates/nessa-types/src/http_origin.rs",
+      "use std::{fmt::Write, net::{Ipv4Addr, TcpStream}};",
+    ).length,
+  )
+  assert.deepEqual(
+    rustBoundaryViolations(
+      "crates/nessa-contract-cloud/src/methods.rs",
+      "use serde_json::Value;",
+    ),
+    [],
+  )
+  assert.ok(
+    rustBoundaryViolations(
+      "crates/nessa-contract-cloud/src/methods.rs",
+      "use tokio::sync::Mutex;",
+    ).length,
+  )
+})
