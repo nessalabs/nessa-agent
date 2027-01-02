@@ -32,6 +32,9 @@ pub enum PersonLinkError {
 /// publication. Its methods must not read back through the credential authority:
 /// the caller holds that authority's mutation mutex across these calls.
 pub trait PairingPersonLinks: Send + Sync {
+    /// The retained evidence was replaced, so what was settled from the earlier
+    /// one is owed again. The caller holds the authority's mutation mutex.
+    fn owe(&self);
     /// Apply owed links and removals from one coherent registry cut.
     fn reconcile(&self, evidence: &[PairingLinkEvidence]) -> Result<(), PersonLinkError>;
     /// Refuse activation while any earlier link remains for the gateway key.

@@ -2,7 +2,7 @@
 //! per principal request, so requests never wait on each other.
 use super::{
     record::{store_error, RecordStorage, Reservation},
-    save_batch::RecordRuntime,
+    record_runtime::RecordRuntime,
     MAX_STORED_RECORD_BYTES,
 };
 use event_stream::{

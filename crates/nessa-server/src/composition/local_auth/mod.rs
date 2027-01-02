@@ -2,6 +2,7 @@ mod admin;
 mod agent_accounts;
 #[cfg(unix)]
 mod agents_listing;
+mod background_tasks;
 mod billings;
 #[cfg(unix)]
 mod boxes;
@@ -2676,10 +2677,7 @@ async fn conversations(
             },
         )?,
     );
-    let background_path = root.join("background-tasks.sqlite3");
-    let background_store =
-        nessa_conversation_stores::infrastructure::LocalBackgroundTasks::open(&background_path)
-            .map_err(|error| RunError::Agent(format!("background task store: {error}")))?;
+    let background_store = background_tasks::open(&root)?;
     let background_environment: Vec<(std::ffi::OsString, std::ffi::OsString)> =
         super::mcp_servers::server_environment(|key| std::env::var_os(key))
             .into_iter()

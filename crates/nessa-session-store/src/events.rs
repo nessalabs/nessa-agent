@@ -6,7 +6,7 @@
 use super::{
     record::store_error,
     record_lifecycle::{EventReadOwner, StorageOwner},
-    save_batch::RecordRuntime,
+    record_runtime::RecordRuntime,
     RecordStorage,
 };
 use event_stream::{Cursor, EventReader, PageLimits, StreamId, StreamKey};

@@ -1,7 +1,7 @@
 use super::*;
 use crate::application::background_tasks::{
-    BackgroundCallMatcher, BackgroundRecord, BackgroundRun, BackgroundRunner, BackgroundSource,
-    BackgroundStore, BackgroundTarget, BackgroundTaskError,
+    BackgroundCallMatcher, BackgroundCalls, BackgroundRecord, BackgroundRun, BackgroundRunner,
+    BackgroundSource, BackgroundStore, BackgroundTarget, BackgroundTaskError,
 };
 use crate::application::service::projects_in_memory::{FoldersMadeIn, ProjectsInMemory};
 use crate::application::{
@@ -118,8 +118,8 @@ impl BackgroundStore for OneTask {
         &self,
         _: &ConversationId,
         _: Vec<(String, String)>,
-    ) -> BackgroundRun<'_, Result<Vec<BackgroundRecord>, BackgroundTaskError>> {
-        Box::pin(async { Ok(vec![]) })
+    ) -> BackgroundRun<'_, Result<BackgroundCalls, BackgroundTaskError>> {
+        Box::pin(async { Ok(BackgroundCalls::default()) })
     }
 }
 

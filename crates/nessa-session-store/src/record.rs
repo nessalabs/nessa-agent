@@ -6,9 +6,10 @@ use super::{
     paths::SessionPaths,
     record_changes::RecordChanges,
     record_lifecycle::{join, shutdown_result, StorageOwner},
+    record_runtime::RecordRuntime,
     record_source::CachedCommittedRead,
     record_writer::RecordWriter,
-    save_batch::{RecordLocation, RecordRuntime, RecordStoreOptions, SaveCommits},
+    save_batch::{RecordLocation, SaveCommits},
     terminal_discovery::TerminalCache,
 };
 #[cfg(any(test, feature = "test-support"))]
@@ -549,18 +550,10 @@ async fn initialize_runtime<'a>(
     location: &RecordLocation,
     saves: &Arc<SaveCommits>,
 ) -> Result<&'a RecordRuntime, StorageError> {
-    let saves = Arc::clone(saves);
     cell.get_or_try_init(|| async {
-        let config = scaled_config();
-        event_stream::Runtime::open(
-            RecordStoreOptions {
-                location: location.clone(),
-                saves,
-            },
-            config,
-        )
-        .await
-        .map_err(store_error)
+        RecordRuntime::open(location.clone(), Arc::clone(saves), scaled_config())
+            .await
+            .map_err(store_error)
     })
     .await
 }
@@ -738,6 +731,8 @@ impl RecordStorage {
 
 #[cfg(test)]
 mod tests {
+    mod reopening;
+
     use super::*;
     use event_stream::{infrastructure::SqliteFailureInjection, EventSink, NewEvent, StreamId};
     use nessa_agent_domain::agent_execution::{
