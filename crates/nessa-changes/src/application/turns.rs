@@ -237,15 +237,26 @@ impl TurnChanges {
             }
         }
         agent_runs.send_replace(true);
+        self.overtakes(|other| other.id != id && other.turn.chat() == name.chat());
+        self.change(id, |running| running.agent_ran = true);
+    }
+
+    fn overtakes(&self, is_earlier: impl Fn(&Running) -> bool) {
         self.running.send_modify(|running| {
-            for other in running.iter_mut() {
-                let is_earlier = other.id != id && other.turn.chat() == name.chat();
-                if is_earlier && other.stage == Stage::Ends {
+            for other in running.iter_mut().filter(|other| is_earlier(other)) {
+                if other.stage == Stage::Ends {
                     other.stage = Stage::Overtaken;
                 }
             }
         });
-        self.change(id, |running| running.agent_ran = true);
+    }
+
+    fn still_ends(&self, id: u64) -> Option<Running> {
+        let found = self.find(id).filter(|found| found.stage == Stage::Ends);
+        if found.is_none() {
+            tracing::warn!("the next turn started before this one was kept");
+        }
+        found
     }
 
     async fn finds(
@@ -323,7 +334,12 @@ impl TurnChanges {
         too_late: &watch::Receiver<bool>,
     ) -> Result<(), SourceError> {
         self.settled(|other| other == turn).await;
-        if self.keeper.resume(at, turn).await? {
+        let was_resumed = {
+            let _one = self.one_look(&at.root).await;
+            self.overtakes(|other| other.id != id && &other.turn == turn);
+            self.keeper.resume(at, turn).await?
+        };
+        if was_resumed {
             self.change(id, |running| running.was_resumed = true);
             return Ok(());
         }
@@ -423,14 +439,12 @@ impl TurnChanges {
         let Opened::Repository(repository) = self.reader.open(&root).await? else {
             return Ok(());
         };
-        let _one = self.one_look(&repository.root).await;
-        let look = self.keeper.look(&repository, now()).await?;
+        let look = {
+            let _one = self.one_look(&repository.root).await;
+            self.keeper.look(&repository, now()).await?
+        };
         let all_placed = self.all_placed(turn.chat()).await;
-        let Some(running) = self.find(id).filter(|found| found.stage == Stage::Ends) else {
-            tracing::warn!(
-                turn = turn.turn(),
-                "the next turn started before this one was kept"
-            );
+        let Some(running) = self.still_ends(id) else {
             return Ok(());
         };
         let is_alone = running.is_own_copy
@@ -442,6 +456,10 @@ impl TurnChanges {
         } else {
             OwnFiles::All
         };
+        let _one = self.one_look(&repository.root).await;
+        if self.still_ends(id).is_none() {
+            return Ok(());
+        }
         let end = TurnEnd {
             execution: running.execution,
             own,

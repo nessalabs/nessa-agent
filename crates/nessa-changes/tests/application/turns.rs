@@ -256,6 +256,32 @@ async fn spec_turnkeep_002_an_end_the_next_turn_overtook_is_dropped() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn spec_turnkeep_001_a_late_end_does_not_close_the_turn_that_went_on() {
+    let folder = Arc::new(Folder::default());
+    let turns = kept_in(&folder);
+    let shared = || {
+        let is_own_copy = false;
+        let folder = FOLDER.into();
+        std::future::ready(Ok(Some(TurnPlace {
+            folder,
+            is_own_copy,
+        })))
+    };
+    let ended = || folder.looks.lock().unwrap().contains(&"end");
+    turns.starts(name("one"), "one".into(), shared).await;
+    let (report, reported) = tokio::sync::oneshot::channel();
+    turns.ends(&name("one"), async { reported.await.unwrap_or_default() });
+    turns.starts(name("one"), "again".into(), shared).await;
+    clock::sleep(END_WAIT + Duration::from_secs(1)).await;
+    report.send(Vec::new()).unwrap();
+    clock::sleep(Duration::from_secs(1)).await;
+    assert!(!ended());
+    turns.ends(&name("one"), std::future::ready(Vec::new()));
+    assert_eq!(is_kept(&turns).await, [("one".to_owned(), true)]);
+    assert!(ended());
+}
+
+#[tokio::test(start_paused = true)]
 async fn spec_turnkeep_005_a_list_waits_for_the_turn_that_just_ended() {
     let folder = Arc::new(Folder::default());
     *folder.slow.lock().unwrap() = Duration::from_millis(500);
