@@ -17,6 +17,7 @@ import { initial } from "./agent-view"
 import { ConversationQueue } from "./conversation-queue"
 import { ConversationViews } from "./conversation-views"
 import { OpenNessa } from "./open-nessa"
+import { ShownBoundary } from "./shown-boundary"
 import { TextMessagesIcon } from "./text-messages-icon"
 import { useViewsInSight } from "./use-views-in-sight"
 import "./open-cards.css"
@@ -120,7 +121,15 @@ type OpenCardsProps = {
   onReturnFocus: () => void
 }
 
-export function OpenCards({
+export function OpenCards(props: OpenCardsProps) {
+  return (
+    <ShownBoundary of={props.conversation} what="card">
+      <Cards {...props} />
+    </ShownBoundary>
+  )
+}
+
+function Cards({
   conversation,
   gatewayAvailable,
   chat,

@@ -71,11 +71,11 @@ export const SideChat = memo(function SideChat({
   const [closing, setClosing] = useState<"no" | "asked" | "failed">("no")
   const close = useCallback(() => {
     setClosing("asked")
-    void dispatch(deleteSession({ sessionId: sideChatId, initiator: "person" })).then(
-      (outcome) => {
-        if (outcome !== "sent") setClosing("failed")
-      },
-    )
+    void dispatch(
+      deleteSession({ sessionId: sideChatId, initiator: "person", saidBy: "caller" }),
+    ).then((outcome) => {
+      if (outcome !== "sent") setClosing("failed")
+    })
   }, [dispatch, sideChatId])
   return (
     <section

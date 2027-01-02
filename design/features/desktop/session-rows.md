@@ -1,11 +1,12 @@
-# Session row hover actions, More menu, rename, pin, delete, archive, and swipe
+# Session row hover actions, More menu, rename, delete, archive, and swipe
 
 ## User intent
 
 A session row shows its timestamp at rest and swaps it for 26px Archive and More
-buttons on hover; More lists Rename, Pin/Unpin, Fork, optional Share, Archive,
+buttons on hover; More lists Rename, Fork, optional Share, Archive,
 and Delete… while keeping row actions visible; inline Rename persists and returns
-focus; Pin closes without top-left flash and returns focus; Delete… confirms
+focus; picking an item closes the menu without a top-left flash and returns focus;
+Pin is listed only where chats can be pinned, which a gateway's cannot; Delete… confirms
 before removing and restores focus on Cancel or moves focus on Confirm; Archive
 removes without disturbing the open chat; mouse drag starts a pane drag without
 sliding the row, right-click opens the row menu, and horizontal wheel swipes do
@@ -26,8 +27,8 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **SESSROW-001**: Session rows swap timestamp for 26px Archive/More buttons on hover, expose the expected More menu with inline Rename, clean Pin, confirmed Delete with Cancel focus return, Archive without changing open session, pane-drag without row sliding, right-click context menu, and inert horizontal wheel swipes.
-  Required scenarios: session-row-hover-more-rename-pin-delete-archive-and-swipe
+- **SESSROW-001**: Session rows swap timestamp for 26px Archive/More buttons on hover, expose the expected More menu, without Pin, with inline Rename, a menu that closes without a flash, confirmed Delete with Cancel focus return, Archive without changing open session, pane-drag without row sliding, right-click context menu, and inert horizontal wheel swipes.
+  Required scenarios: session-row-hover-more-rename-delete-archive-and-swipe
 
 ## Plan
 

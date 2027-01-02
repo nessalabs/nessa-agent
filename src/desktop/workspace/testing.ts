@@ -3,6 +3,7 @@ import { agentForCatalogProvider, agentChoice } from "../../onboarding/model/onb
 import { conversationTitle } from "@nessa/client/internal"
 import { makeDesktopStore } from "../store"
 import type {
+  ChatActs,
   OutgoingMessage,
   RememberedFilter,
   WorkspaceSource,
@@ -461,6 +462,8 @@ export function keptFilter(
   }
 }
 
+export const silentChatActs: ChatActs = { failed: () => {}, went: () => {} }
+
 export const roomyGrid: PaneRoom = { width: 1100, height: 800, spare: 256 }
 
 export function testStore(
@@ -469,6 +472,7 @@ export function testStore(
   overviewFilter: RememberedFilter = keptFilter(),
   artifacts?: ArtifactSource,
   terminals?: TerminalSource,
+  chatActs: ChatActs = silentChatActs,
 ) {
   let next = 0
   const store = makeDesktopStore({
@@ -478,6 +482,7 @@ export function testStore(
     measure,
     overviewFilter,
     questionFlights: createQuestionFlights(),
+    chatActs,
     ...(artifacts ? { artifacts } : {}),
     ...(terminals ? { terminals } : {}),
   })

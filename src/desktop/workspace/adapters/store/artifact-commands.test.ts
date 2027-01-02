@@ -1,7 +1,14 @@
 import { expect, it } from "vitest"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
-import { fakeSource, keptFilter, roomyGrid, settle, summary } from "../../testing"
+import {
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  settle,
+  summary,
+  silentChatActs,
+} from "../../testing"
 import { followWorkspace, loadWorkspace, openView } from "./commands"
 import { openArtifact } from "./artifact-commands"
 
@@ -15,6 +22,7 @@ async function opened() {
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
   })
   await store.dispatch(loadWorkspace())
   await settle()

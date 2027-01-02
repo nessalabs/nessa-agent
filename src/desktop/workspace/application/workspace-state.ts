@@ -275,6 +275,7 @@ export interface WorkspaceState {
   readonly panelOpen: boolean
   readonly tree: Tree
   readonly shareable: boolean
+  readonly pinnable: boolean
   readonly chatsMove: boolean
   readonly share: ShareDialog | null
   readonly channelMaking: {
@@ -457,6 +458,7 @@ export const initialWorkspace: WorkspaceState = {
     showAllChannels: [],
   },
   shareable: false,
+  pinnable: false,
   chatsMove: false,
   share: null,
   channelMaking: { creatable: false, pickable: false, sources: false, home: null },

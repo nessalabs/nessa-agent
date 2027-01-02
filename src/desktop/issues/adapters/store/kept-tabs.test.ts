@@ -13,6 +13,7 @@ import {
   roomyGrid,
   settle,
   summary,
+  silentChatActs,
 } from "../../../workspace/testing"
 import { chatTabId, leadTab } from "../../model/project-tabs"
 import { appSpaceOf, librarySpace } from "../../model/space"
@@ -45,6 +46,7 @@ function start(openTabs: KeptText) {
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     openTabs,
   })
   listCatalog(store)

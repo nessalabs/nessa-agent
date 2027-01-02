@@ -50,6 +50,7 @@ import {
   waitsForAnswer,
   OpenCards,
   OpenNessa,
+  ShownBoundary,
   Transcript,
   useConversation,
   useKeptPages,
@@ -661,28 +662,30 @@ export function App({
               <AccessView ref={listRef} access={access} />
             ) : (
               <>
-                <OpenNessa value={onOpenNessa}>
-                  <Transcript
-                    key={chat.active.id}
-                    conversation={chat.active}
-                    ground={ground}
-                    animateMount={host.animateMount}
-                    streamText={host.streamText}
-                    emptyState={host.emptyState}
-                    statusLabel={session.statusLabel}
-                    gatewayAvailable={chat.gatewayAvailable}
-                    onOpenPaste={openPaste}
-                    onOpenQuote={quotes.openSent}
-                    onReply={quotes.reply}
-                    onProviderSignIn={onProviderSignIn}
-                    canSignInToProvider={canSignInToProvider}
-                    onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
-                    onSendAgain={handleSendAgain}
-                    onTakeBack={handleTakeBack}
-                    agentName={agent}
-                    ownerAsked={ownerAsk !== undefined}
-                  />
-                </OpenNessa>
+                <ShownBoundary of={chat.active} what="chat">
+                  <OpenNessa value={onOpenNessa}>
+                    <Transcript
+                      key={chat.active.id}
+                      conversation={chat.active}
+                      ground={ground}
+                      animateMount={host.animateMount}
+                      streamText={host.streamText}
+                      emptyState={host.emptyState}
+                      statusLabel={session.statusLabel}
+                      gatewayAvailable={chat.gatewayAvailable}
+                      onOpenPaste={openPaste}
+                      onOpenQuote={quotes.openSent}
+                      onReply={quotes.reply}
+                      onProviderSignIn={onProviderSignIn}
+                      canSignInToProvider={canSignInToProvider}
+                      onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
+                      onSendAgain={handleSendAgain}
+                      onTakeBack={handleTakeBack}
+                      agentName={agent}
+                      ownerAsked={ownerAsk !== undefined}
+                    />
+                  </OpenNessa>
+                </ShownBoundary>
 
                 {attachments.viewed && (
                   <Sheet
@@ -855,12 +858,14 @@ export function App({
               onSubmit={submit}
               onKeyDownCapture={takeReturn}
             >
-              <PermissionQuestion
-                asks={permissions}
-                agent={agent}
-                gatewayAvailable={chat.gatewayAvailable}
-                onEnd={focusComposer}
-              />
+              <ShownBoundary of={chat.active} what="question">
+                <PermissionQuestion
+                  asks={permissions}
+                  agent={agent}
+                  gatewayAvailable={chat.gatewayAvailable}
+                  onEnd={focusComposer}
+                />
+              </ShownBoundary>
               <PanelAccessAsk
                 key={`access:${chat.active.id}`}
                 chat={chat.active.id}
@@ -883,12 +888,14 @@ export function App({
                 <PanelOwnerScreening ask={ownerAsk} />
               ) : null}
               {questioned ? (
-                <AskCard
-                  asks={questions}
-                  named={named}
-                  gatewayAvailable={chat.gatewayAvailable}
-                  onEnd={focusComposer}
-                />
+                <ShownBoundary of={chat.active} what="question">
+                  <AskCard
+                    asks={questions}
+                    named={named}
+                    gatewayAvailable={chat.gatewayAvailable}
+                    onEnd={focusComposer}
+                  />
+                </ShownBoundary>
               ) : null}
               <AttachmentReadingStatus reading={attachments.pendingFiles.length > 0} />
               <ChatComposerAttachments>

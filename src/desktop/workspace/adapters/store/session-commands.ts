@@ -26,6 +26,7 @@ import {
   type WorkspaceDependencies,
 } from "../../application/ports"
 import type { WorkspaceFailureReason } from "../../model/failure"
+import type { ChatAct } from "../../model/chat-act"
 import { mayChangeModel } from "../../../../chat-core"
 import type { ModelRef } from "../../model/workspace-index"
 import type { TranscriptQuestion } from "../../model/transcript"
@@ -1052,25 +1053,61 @@ export function deny({
 
 export type ChangeOutcome = "sent" | "refused" | "unknown" | "not-asked"
 
+type ChatActed =
+  | { readonly outcome: "sent" }
+  | { readonly outcome: "refused" | "unknown"; readonly reason: WorkspaceFailureReason }
+
+export type StopOutcome = ChangeOutcome | "nothing-running"
+
+function changeChat(
+  asked: {
+    act: ChatAct
+    sessionId: string
+    initiator: Initiator
+    saidBy?: "caller"
+  },
+  change: () => Promise<unknown>,
+): WorkspaceCommand<Promise<ChatActed>> {
+  return async (_dispatch, getState, { chatActs }) => {
+    const { act, sessionId } = asked
+    const isSaidHere = asked.initiator === "person" && asked.saidBy !== "caller"
+    const title = sessionOf(getState().workspace, sessionId)?.title ?? ""
+    try {
+      await change()
+      chatActs.went(act, sessionId)
+      return { outcome: "sent" }
+    } catch (error) {
+      const reason = failureReason(error)
+      const outcome = outcomeOf(reason)
+      console.warn("A chat action failed", act, sessionId, reason)
+      if (isSaidHere && !(act === "stop" && reason === "not-waiting"))
+        chatActs.failed({ act, sessionId, title, outcome, reason })
+      return { outcome, reason }
+    }
+  }
+}
+
 export function stopTurn({
   sessionId,
   initiator,
 }: {
   sessionId: string
   initiator: Initiator
-}): WorkspaceCommand<Promise<ChangeOutcome>> {
-  return async (_dispatch, getState, { workspace }) => {
+}): WorkspaceCommand<Promise<StopOutcome>> {
+  return async (dispatch, getState, { workspace }) => {
     const state = getState().workspace
-    const asked = onScreen(state, sessionId) || state.heldSession === sessionId
-    if (!asked || !atWork(entry(state.transcripts, sessionId))) return "not-asked"
-    try {
-      await workspace.stop(sessionId, initiator)
-      return "sent"
-    } catch (error) {
-      const reason = failureReason(error)
-      console.warn("Could not stop a turn", sessionId, reason)
-      return outcomeOf(reason)
-    }
+    const transcript = entry(state.transcripts, sessionId)
+    const isAsked = onScreen(state, sessionId) || state.heldSession === sessionId
+    if (!isAsked || !transcript) return "not-asked"
+    if (!atWork(transcript)) return "nothing-running"
+    const acted = await dispatch(
+      changeChat({ act: "stop", sessionId, initiator }, () =>
+        workspace.stop(sessionId, initiator),
+      ),
+    )
+    return acted.outcome !== "sent" && acted.reason === "not-waiting"
+      ? "nothing-running"
+      : acted.outcome
   }
 }
 
@@ -1107,18 +1144,17 @@ export function pinSession({
   pinned: boolean
   initiator: Initiator
 }): WorkspaceCommand<Promise<ChangeOutcome>> {
-  return async (_dispatch, getState, { workspace }) => {
+  return async (dispatch, getState, { workspace }) => {
+    const { setPinned } = workspace
     const session = sessionOf(getState().workspace, sessionId)
-    if (!session || session.pinned === pinned || !knownToSource(session))
+    if (!setPinned || !session || session.pinned === pinned || !knownToSource(session))
       return "not-asked"
-    try {
-      await workspace.setPinned(sessionId, pinned, initiator)
-      return "sent"
-    } catch (error) {
-      const reason = failureReason(error)
-      console.warn("Could not pin a session", sessionId, reason)
-      return outcomeOf(reason)
-    }
+    const { outcome } = await dispatch(
+      changeChat({ act: "pin", sessionId, initiator }, () =>
+        setPinned(sessionId, pinned, initiator),
+      ),
+    )
+    return outcome
   }
 }
 
@@ -1178,17 +1214,15 @@ export function archiveSession({
   sessionId: string
   initiator: Initiator
 }): WorkspaceCommand<Promise<ChangeOutcome>> {
-  return async (_dispatch, getState, { workspace }) => {
+  return async (dispatch, getState, { workspace }) => {
     const session = sessionOf(getState().workspace, sessionId)
     if (!session || !knownToSource(session)) return "not-asked"
-    try {
-      await workspace.archive(sessionId, initiator)
-      return "sent"
-    } catch (error) {
-      const reason = failureReason(error)
-      console.warn("Could not archive a session", sessionId, reason)
-      return outcomeOf(reason)
-    }
+    const { outcome } = await dispatch(
+      changeChat({ act: "archive", sessionId, initiator }, () =>
+        workspace.archive(sessionId, initiator),
+      ),
+    )
+    return outcome
   }
 }
 
@@ -1201,17 +1235,15 @@ export function renameSession({
   title: string
   initiator: Initiator
 }): WorkspaceCommand<Promise<ChangeOutcome>> {
-  return async (_dispatch, getState, { workspace }) => {
+  return async (dispatch, getState, { workspace }) => {
     const session = sessionOf(getState().workspace, sessionId)
     if (!session || !knownToSource(session)) return "not-asked"
-    try {
-      await workspace.rename(sessionId, title, initiator)
-      return "sent"
-    } catch (error) {
-      const reason = failureReason(error)
-      console.warn("Could not rename a session", sessionId, reason)
-      return outcomeOf(reason)
-    }
+    const { outcome } = await dispatch(
+      changeChat({ act: "rename", sessionId, initiator }, () =>
+        workspace.rename(sessionId, title, initiator),
+      ),
+    )
+    return outcome
   }
 }
 
@@ -1227,15 +1259,13 @@ export function forkSession({
     if (!session || !knownToSource(session)) return "not-asked"
     const { chats } = getState().workspace.handover
     if (!takesMessages(handoverOf(chats, sessionId))) return "not-asked"
-    try {
-      const forked = await workspace.fork(sessionId, initiator)
-      dispatch(workspaceActions.openSession({ sessionId: forked }))
-      return "sent"
-    } catch (error) {
-      const reason = failureReason(error)
-      console.warn("Could not fork a session", sessionId, reason)
-      return outcomeOf(reason)
-    }
+    const { outcome } = await dispatch(
+      changeChat({ act: "fork", sessionId, initiator }, async () => {
+        const forked = await workspace.fork(sessionId, initiator)
+        dispatch(workspaceActions.openSession({ sessionId: forked }))
+      }),
+    )
+    return outcome
   }
 }
 
@@ -1254,33 +1284,34 @@ export function startSideChat({
     dispatch(workspaceActions.openSession({ sessionId }))
     const open = sideChatOf(getState().workspace, sessionId)
     if (open) return open.id
-    try {
-      return await workspace.startSideChat(sessionId, initiator)
-    } catch (error) {
-      console.warn("Could not start a side chat", sessionId, failureReason(error))
-      return undefined
-    }
+    let side: string | undefined
+    await dispatch(
+      changeChat({ act: "side-chat", sessionId, initiator }, async () => {
+        side = await workspace.startSideChat(sessionId, initiator)
+      }),
+    )
+    return side
   }
 }
 
 export function deleteSession({
   sessionId,
   initiator,
+  saidBy,
 }: {
   sessionId: string
   initiator: Initiator
+  saidBy?: "caller"
 }): WorkspaceCommand<Promise<ChangeOutcome>> {
-  return async (_dispatch, getState, { workspace }) => {
+  return async (dispatch, getState, { workspace }) => {
     const session = sessionOf(getState().workspace, sessionId)
     if (!session || !knownToSource(session)) return "not-asked"
-    try {
-      await workspace.delete(sessionId, initiator)
-      return "sent"
-    } catch (error) {
-      const reason = failureReason(error)
-      console.warn("Could not delete a session", sessionId, reason)
-      return outcomeOf(reason)
-    }
+    const { outcome } = await dispatch(
+      changeChat({ act: "delete", sessionId, initiator, saidBy }, () =>
+        workspace.delete(sessionId, initiator),
+      ),
+    )
+    return outcome
   }
 }
 

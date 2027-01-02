@@ -9,7 +9,14 @@ import type { CloudKind } from "../../model/cloud-box"
 import { createQuestionFlights } from "../../application/question-flights"
 import { qualifyEntityId } from "../../model/gateway-id"
 import type { Channel, ChannelPlace } from "../../model/workspace-index"
-import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
+import {
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  settle,
+  testIndex,
+  silentChatActs,
+} from "../../testing"
 import { loadWorkspace } from "./commands"
 import {
   cancelPlace,
@@ -134,6 +141,7 @@ async function storeWith(
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     channels,
     cloudPlaces,
   })

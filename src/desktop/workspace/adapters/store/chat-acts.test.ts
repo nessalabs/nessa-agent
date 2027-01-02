@@ -1,0 +1,99 @@
+import { expect, it, vi } from "vitest"
+import { storeConversations } from "../../../voice/adapters/store-chats"
+import type { WorkspaceFailureReason } from "../../model/failure"
+import { emptyTranscript } from "../../model/transcript"
+import { fakeSource, keptFilter, roomyGrid, settle, testStore } from "../../testing"
+import {
+  archiveSession,
+  deleteSession,
+  followWorkspace,
+  forkSession,
+  loadWorkspace,
+  openSession,
+  pinSession,
+  renameSession,
+  startSideChat,
+  stopTurn,
+} from "./commands"
+
+const who = { sessionId: "a", initiator: "person" } as const
+const cases = [
+  ["stop", "stop", () => stopTurn(who)],
+  ["pin", "setPinned", () => pinSession({ ...who, pinned: true })],
+  ["archive", "archive", () => archiveSession(who)],
+  ["rename", "rename", () => renameSession({ ...who, title: "Better" })],
+  ["fork", "fork", () => forkSession(who)],
+  ["side-chat", "startSideChat", () => startSideChat(who)],
+  ["delete", "delete", () => deleteSession(who)],
+] as const
+
+async function ready(isWorking = true) {
+  vi.spyOn(console, "warn").mockImplementation(() => {})
+  const source = fakeSource()
+  source.transcripts.set("a", {
+    ...emptyTranscript("a"),
+    revision: 2,
+    ...(isWorking ? { activity: { label: "Editing files", since: 0 } } : {}),
+  })
+  const chatActs = { failed: vi.fn(), went: vi.fn() }
+  const store = testStore(
+    source,
+    () => roomyGrid,
+    keptFilter(),
+    undefined,
+    undefined,
+    chatActs,
+  )
+  store.dispatch(followWorkspace())
+  await store.dispatch(loadWorkspace())
+  store.dispatch(openSession({ sessionId: "a" }))
+  await settle()
+  return { source, store, chatActs }
+}
+
+it.each(cases)(
+  "[TOAST-007|test|every-action-says-so] %s says it was refused, that no answer came, and that it went",
+  async (act, method, command) => {
+    for (const [reason, outcome] of [
+      ["not-ready", "refused"],
+      ["unavailable", "unknown"],
+    ] as const) {
+      const { source, store, chatActs } = await ready()
+      source.refuse(method, reason)
+      await store.dispatch<unknown>(command())
+      expect(chatActs.failed.mock.calls).toEqual([
+        [{ act, sessionId: "a", title: "Session a", outcome, reason }],
+      ])
+      expect(chatActs.went).not.toHaveBeenCalled()
+    }
+    const { store, chatActs } = await ready()
+    await store.dispatch<unknown>(command())
+    expect(chatActs.failed).not.toHaveBeenCalled()
+    expect(chatActs.went).toHaveBeenCalledWith(act, "a")
+  },
+)
+
+it("[TOAST-007|test|said-once] what an agent asked for, and what its own place says, raise nothing", async () => {
+  const { source, store, chatActs } = await ready()
+  source.refuse("archive", "not-ready")
+  await store.dispatch(archiveSession({ sessionId: "a", initiator: "agent" }))
+  source.refuse("delete", "not-ready")
+  await store.dispatch(deleteSession({ ...who, saidBy: "caller" }))
+  expect(chatActs.failed).not.toHaveBeenCalled()
+})
+
+it.each<[string, WorkspaceFailureReason | undefined, boolean, string, number]>([
+  ["stopped", undefined, true, "stopped", 0],
+  ["nothing-to-stop", undefined, false, "nothing_running", 0],
+  ["ended-meanwhile", "not-waiting", true, "nothing_running", 0],
+  ["could-not-stop", "not-supported", true, "could_not_stop", 1],
+  ["no-answer", "unavailable", true, "unknown", 1],
+])(
+  "[VOICECALL-007|test|%s] the voice is told how the stop ended",
+  async (_, reason, isWorking, told, notes) => {
+    const { source, store, chatActs } = await ready(isWorking)
+    if (reason) source.refuse("stop", reason)
+    expect(await storeConversations(store)("a").stop()).toBe(told)
+    expect(chatActs.failed).toHaveBeenCalledTimes(notes)
+  },
+)

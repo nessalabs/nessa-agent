@@ -20,7 +20,14 @@ import type { DraftState } from "../../model/artifact-draft"
 import type { ArtifactCommitOutcome } from "../../model/artifacts"
 import { firstArtifactChoices, type ArtifactChoices } from "../../model/chat-details"
 import type { FilePart } from "../../model/transcript"
-import { fakeSource, keptFilter, roomyGrid, summary, testIndex } from "../../testing"
+import {
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  summary,
+  testIndex,
+  silentChatActs,
+} from "../../testing"
 import { ArtifactDocument } from "./artifact-document"
 
 const editors = vi.hoisted(() => ({
@@ -242,6 +249,7 @@ async function shown({
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     artifacts,
     artifactChanges: artifacts,
     artifactDrafts: drafts,

@@ -18,6 +18,7 @@ import {
   shown,
   summary,
   testIndex,
+  silentChatActs,
 } from "../../testing"
 
 import {
@@ -1422,6 +1423,7 @@ describe("composer selection", () => {
         measure: () => roomyGrid,
         overviewFilter: keptFilter(),
         questionFlights: createQuestionFlights(),
+        chatActs: silentChatActs,
       })
       await store.dispatch(loadWorkspace())
       store.dispatch(setComposerText({ sessionId: "a", text: "Old draft" }))

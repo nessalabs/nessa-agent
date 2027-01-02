@@ -19,6 +19,7 @@ import {
   shown,
   summary,
   testIndex,
+  silentChatActs,
 } from "../../testing"
 import { chooseBase } from "./base-commands"
 import {
@@ -67,6 +68,7 @@ function openApp(
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     draftKeeper: createDraftKeeper({
       store: kept,
       gateways: {

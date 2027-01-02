@@ -64,12 +64,15 @@ Sources:
   Required scenarios: shown-held-and-closed, keyboard-close-of-one, hidden-window-holds
 - **TOAST-006**: The cards never cover the composer of a chat, a box that can be spoken into, or the answer pill of a decision: they stand right above it, and rise as it grows. An open menu leaves them there. Under Settings or another view that covers those, or when there is no room above, the cards rest in the corner. While the pointer or focus is on them they stay where they are, and come down only when fanned out they would leave the window.
   Required scenarios: stands-above-the-composer, microphone-stays-in-reach
+- **TOAST-007**: Pinning, archiving, renaming, forking, deleting, stopping a chat and starting a side chat raise a toast when they fail: the chat's name and the reason, under "Couldn’t …" when it was refused and "… may not …" when no answer came. The same action going through later closes it. An action that says so itself (a side chat in its own pane) or that the person did not start raises none, and neither does a Stop that found nothing running. Pin is offered only where chats can be pinned.
+  Required scenarios: told-apart, every-action-says-so, said-once, refused-delete-says-so, refused-delete-says-so-webkit
 
 ## Plan
 
 - [x] `model` State page, TLA+ model and negative controls before the store.
 - [x] `store` Pure reducer and one-timer store in `src/desktop/toasts/`.
 - [x] `move` SSH hosts (Settings › Devices), command terminal and Outputs menu raise toasts; `ErrorNote` is gone.
+- [x] `chat` The chat actions of a row, a pane and the keyboard report to one place, `ChatActs`.
 - [x] `eval` Story `ssh-host-add-failure-toast` through Settings › Devices.
 
 ## Verification
@@ -80,3 +83,4 @@ Sources:
 - `src/desktop/toasts/model/lift.test.ts` for where the cards stand.
 - `verification/eval/desktop/stories/ssh-host-add-failure-toast.ts`.
 - `verification/eval/desktop/stories/failure-toast-above-the-composer.ts`.
+- `src/desktop/workspace/model/chat-act.test.ts`, `src/desktop/workspace/adapters/store/chat-acts.test.ts`, and `verification/eval/desktop/stories/refused-delete-says-so.ts` with its `-webkit` twin.

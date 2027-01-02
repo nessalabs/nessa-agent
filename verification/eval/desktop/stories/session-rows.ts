@@ -9,7 +9,7 @@ const SESSION_LIST = ".workspace-list"
 const MENU_ITEM = '[role^="menuitem"]'
 
 function sessionRowMenuMatches(words: readonly string[]): boolean {
-  const expected = ["Rename", words[1] === "Unpin" ? "Unpin" : "Pin", "Remind me", "Fork"]
+  const expected = ["Rename", "Remind me", "Fork"]
   expected.push("Start side chat")
   if (words.includes("Open simulator")) expected.push("Open simulator")
   expected.push("Copy link")
@@ -89,7 +89,7 @@ function readRowParts(row: Locator): Promise<RowParts> {
 export default story(
   {
     rule: "SESSROW-001",
-    scenario: "session-row-hover-more-rename-pin-delete-archive-and-swipe",
+    scenario: "session-row-hover-more-rename-delete-archive-and-swipe",
     needs: ["world.local", "world.window.chromium", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -211,7 +211,7 @@ export default story(
         frames: [] as { x: number; y: number; state: string | undefined }[],
         done: false,
       }
-      ;(window as unknown as { __pinMenuWatch?: typeof state }).__pinMenuWatch = state
+      ;(window as unknown as { __menuWatch?: typeof state }).__menuWatch = state
       let start: number | undefined
       const tick = (now: number) => {
         if (start === undefined) start = now
@@ -230,42 +230,42 @@ export default story(
       }
       requestAnimationFrame(tick)
     })
-    await page.getByRole("menuitem", { name: /^(Pin|Unpin)$/ }).click()
+    await page.getByRole("menuitem", { name: "Copy link" }).click()
     await waitFor(
       () =>
         page.evaluate(
           () =>
-            (window as unknown as { __pinMenuWatch?: { done: boolean } }).__pinMenuWatch
+            (window as unknown as { __menuWatch?: { done: boolean } }).__menuWatch
               ?.done === true,
         ),
       (done) => done,
       abort,
-      "Pin menu animation watch to finish",
+      "closing menu animation watch to finish",
     )
-    const pinFrames = await page.evaluate(
+    const closingFrames = await page.evaluate(
       () =>
         (
           window as unknown as {
-            __pinMenuWatch?: { frames: { x: number; y: number }[] }
+            __menuWatch?: { frames: { x: number; y: number }[] }
           }
-        ).__pinMenuWatch?.frames ?? [],
+        ).__menuWatch?.frames ?? [],
     )
     assert.equal(
-      pinFrames.some((frame) => frame.x < 16 && frame.y < 16),
+      closingFrames.some((frame) => frame.x < 16 && frame.y < 16),
       false,
-      "Pin does not paint a detached menu at top-left",
+      "a picked item does not leave a detached menu at top-left",
     )
     await waitFor(
       () => page.locator(MENU_ITEM).count(),
       (count) => count === 0,
       abort,
-      "Pin to close the More menu",
+      "Copy link to close the More menu",
     )
     await waitFor(
       () => focusedRow(page),
       (id) => id === moreId,
       abort,
-      "Pin to return focus to the row",
+      "Copy link to return focus to the row",
     )
 
     const deleteTarget = await quietRow(page, abort)

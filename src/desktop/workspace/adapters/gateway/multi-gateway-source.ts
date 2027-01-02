@@ -564,15 +564,6 @@ export function multiGatewaySource(
       await local.workspace.setUsageLimitAutoContinue(enabled, initiator)
     },
 
-    async setPinned(
-      sessionId: string,
-      pinned: boolean,
-      initiator: Initiator,
-    ): Promise<void> {
-      const { gateway, rawId } = keeper(sessionId)
-      await gateway.workspace.setPinned(rawId, pinned, initiator)
-    },
-
     async archive(sessionId: string, initiator: Initiator): Promise<void> {
       const { gateway, rawId } = keeper(sessionId)
       await gateway.workspace.archive(rawId, initiator)

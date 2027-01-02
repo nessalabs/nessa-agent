@@ -39,6 +39,7 @@ import type { DraftState, SentCommit, StoredDraft } from "../model/artifact-draf
 import type { SandboxOrigin } from "../../widgets/app/application/ports"
 import type { LiveDocs } from "../../live-docs"
 import type { StageMismatch, WorkspaceFailureReason } from "../model/failure"
+import type { ChatAct, ChatActFailure } from "../model/chat-act"
 import type {
   Channel,
   ChannelOwner,
@@ -193,7 +194,7 @@ export interface WorkspaceSource {
   ): Promise<ModelReceipt>
   setAccess(sessionId: string, mode: AccessMode, initiator: Initiator): Promise<void>
   setUsageLimitAutoContinue(enabled: boolean, initiator: Initiator): Promise<void>
-  setPinned(sessionId: string, pinned: boolean, initiator: Initiator): Promise<void>
+  setPinned?(sessionId: string, pinned: boolean, initiator: Initiator): Promise<void>
   archive(sessionId: string, initiator: Initiator): Promise<void>
   rename(sessionId: string, title: string, initiator: Initiator): Promise<void>
   setCompanion(
@@ -528,6 +529,11 @@ export interface DraftKeeper {
   keep(): void
 }
 
+export interface ChatActs {
+  failed(failure: ChatActFailure): void
+  went(act: ChatAct, sessionId: string): void
+}
+
 export interface WorkspaceDependencies {
   readonly providerLoginAvailable?: (provider: SignInAgent) => Promise<boolean>
   readonly signInToProvider?: (provider: SignInAgent) => Promise<void>
@@ -547,6 +553,7 @@ export interface WorkspaceDependencies {
   readonly liveDocs?: LiveDocs
   readonly pageSandbox?: SandboxOrigin
   readonly questionFlights: QuestionFlights
+  readonly chatActs: ChatActs
   readonly sharing?: SharingSource
   readonly windowPublisher?: WindowPublisher
   readonly browserPages?: BrowserPagesShown
