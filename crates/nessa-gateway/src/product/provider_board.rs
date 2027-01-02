@@ -1,42 +1,43 @@
+mod ready;
+
+use self::ready::{Content, Seen, Unmoved};
+pub(super) use self::ready::{Delivers, Ready, Ticket};
 use super::issue_access::requested_owner;
 use super::provider_connection::ProviderConnection;
 use super::provider_probe::{guarded, project_admission, Purpose};
-use super::refusals::from_handler;
-use super::socket::{admit_now, bounded_success, failure};
+use super::socket::admit_now;
 use super::state::ProductRouteState;
 use crate::providers::{
     board::{DiscussKey, Job, MirrorJob, Open, Scope, Withheld},
     mcp::{MirrorAudit, MirrorOutcome},
     ClosePhase, McpSource, Note, Probe, SyncPhase,
 };
-use nessa_auth::application::{
-    owner_moves::OwnersSteady,
-    ports::{AccessHold, AccessSnapshot},
-    session::AuthenticatedSession,
-};
+use nessa_auth::application::{ports::AccessSnapshot, session::AuthenticatedSession};
 use nessa_contract_work::shapes::{
     IssueProvidersCloseIssueParams, IssueSyncStatus, IssuesSyncSourceParams, ProviderBoard,
-    ProviderBoardCard, ProviderCloseOutcome, ProviderIssueDiscussion,
+    ProviderCloseOutcome, ProviderIssueDiscussion,
 };
-use nessa_issues::application::{provider::Binding, Making, MirrorBinding};
+use nessa_issues::application::{provider::Binding, MirrorBinding};
 use nessa_issues_wire::sync_status;
-use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Weak;
 use uuid::Uuid;
 
 const UNAVAILABLE: &str = "unavailable";
-type Guards = (
-    AccessHold,
-    OwnersSteady,
-    Making,
-    Option<crate::providers::Permit>,
-);
 enum ResultView {
     Synced(IssueSyncStatus),
     Closed(ProviderCloseOutcome),
-    Read(ProviderBoard, Box<Guards>),
+    Read(Content, Box<Seen>),
+}
+
+fn mirror_binding(binding: &Binding) -> MirrorBinding {
+    MirrorBinding {
+        owner: binding.owner.clone(),
+        project: binding.project.clone(),
+        registration: binding.registration.to_string(),
+        version: binding.version,
+    }
 }
 
 struct Attempt {
@@ -241,7 +242,22 @@ async fn execute(
     if let Job::Revoked = job {
         return Err("not_allowed");
     }
-    let (access, steady) = guarded(
+    if let Job::Cards(issues) = job {
+        let board = ProviderBoard {
+            source_revision: version,
+            more: before.more,
+            issues,
+        };
+        let seen = Seen {
+            binding,
+            purpose,
+            access: initial,
+            checkpoint: Unmoved::Checkpoint(before),
+            permit: Some(permit),
+        };
+        return Ok(ResultView::Read(Content::Read(board), Box::new(seen)));
+    }
+    let _guards = guarded(
         state,
         session,
         id,
@@ -250,7 +266,7 @@ async fn execute(
         Some(&initial),
     )
     .await?;
-    let turn = sources
+    let _turn = sources
         .making(binding.owner.clone(), binding.project.clone())
         .await;
     match job {
@@ -264,18 +280,6 @@ async fn execute(
                 .await
                 .map_err(|_| UNAVAILABLE)?;
             Ok(ResultView::Synced(sync_status(&view)))
-        }
-        Job::Cards(issues)
-            if sources.checkpoint(binding).await.map_err(|_| UNAVAILABLE)? == before =>
-        {
-            Ok(ResultView::Read(
-                ProviderBoard {
-                    source_revision: version,
-                    more: before.more,
-                    issues,
-                },
-                Box::new((access, steady, turn, Some(permit))),
-            ))
         }
         _ => Err(UNAVAILABLE),
     }
@@ -293,18 +297,7 @@ struct McpRun<'a> {
     begun: &'a AtomicBool,
 }
 
-const MIRROR_CARDS: usize = 100;
-
 impl McpRun<'_> {
-    fn mirror_binding(&self) -> MirrorBinding {
-        MirrorBinding {
-            owner: self.binding.owner.clone(),
-            project: self.binding.project.clone(),
-            registration: self.binding.registration.to_string(),
-            version: self.binding.version,
-        }
-    }
-
     async fn execute(
         &self,
         method: &'static str,
@@ -333,7 +326,7 @@ impl McpRun<'_> {
                 let link = self
                     .source
                     .journal
-                    .mirror_link(self.mirror_binding(), issue)
+                    .mirror_link(mirror_binding(self.binding), issue)
                     .await
                     .map_err(|_| UNAVAILABLE)?
                     .filter(|link| link.shared)
@@ -357,81 +350,19 @@ impl McpRun<'_> {
             if !revoked && audit.outcome != MirrorOutcome::Complete {
                 return Err(UNAVAILABLE);
             }
-            let (access, steady) = guarded(
-                self.state,
-                self.session,
-                self.id,
-                &self.binding.project,
-                self.purpose,
-                Some(self.initial),
-            )
-            .await?;
-            let turn = sources
-                .making(self.binding.owner.clone(), self.binding.project.clone())
-                .await;
-            let (cards, more) = if revoked {
-                (Vec::new(), false)
-            } else {
-                self.source
-                    .mirrors
-                    .mirror_cards(self.mirror_binding(), MIRROR_CARDS)
-                    .await
-                    .map_err(|_| UNAVAILABLE)?
+            let mirrored = Content::Mirrored {
+                opened,
+                discussion,
+                revoked,
             };
-            let mut discussion = match (&opened, discussion) {
-                (None, _) => None,
-                (Some(_), Some(Ok(discussion))) => Some(discussion),
-                (Some(_), Some(Err(Withheld::Forbidden))) => return Err("not_allowed"),
-                (Some(_), _) => return Err(UNAVAILABLE),
+            let seen = Seen {
+                binding: self.binding.clone(),
+                purpose: self.purpose,
+                access: Box::new(self.initial.clone()),
+                checkpoint: Unmoved::Mirrors,
+                permit: None,
             };
-            let mut cards = cards;
-            if let Some(issue) = &opened {
-                if !cards.iter().any(|card| card.issue.id.as_str() == issue) {
-                    let issue =
-                        nessa_issues::domain::IssueId::new(issue).map_err(|_| UNAVAILABLE)?;
-                    let card = self
-                        .source
-                        .mirrors
-                        .mirror_card(self.mirror_binding(), issue)
-                        .await
-                        .map_err(|_| UNAVAILABLE)?
-                        .ok_or("not_allowed")?;
-                    cards.push(card);
-                }
-            }
-            let issues: Vec<ProviderBoardCard> = cards
-                .into_iter()
-                .map(|card| ProviderBoardCard {
-                    close_token: None,
-                    reviews: None,
-                    discussion: if opened.as_deref() == Some(card.issue.id.as_str()) {
-                        discussion.take()
-                    } else {
-                        None
-                    },
-                    issue_id: card.issue.id.as_str().to_owned(),
-                    title: card.issue.title.as_str().to_owned(),
-                    status: nessa_issues_wire::wire_status(card.issue.status),
-                    native: card
-                        .state
-                        .unwrap_or_else(|| card.issue.status.as_str().to_owned()),
-                    labels: card
-                        .issue
-                        .labels
-                        .as_slice()
-                        .iter()
-                        .map(|label| label.as_str().to_owned())
-                        .collect(),
-                })
-                .collect();
-            return Ok(ResultView::Read(
-                ProviderBoard {
-                    source_revision: self.binding.version,
-                    more,
-                    issues,
-                },
-                Box::new((access, steady, turn, None)),
-            ));
+            return Ok(ResultView::Read(mirrored, Box::new(seen)));
         }
         match audit.outcome {
             MirrorOutcome::Complete | MirrorOutcome::Paging => {}
@@ -454,7 +385,7 @@ impl McpRun<'_> {
         match self
             .source
             .mirrors
-            .mirror_synced(self.mirror_binding(), outcome, issues.now_millis())
+            .mirror_synced(mirror_binding(self.binding), outcome, issues.now_millis())
             .await
         {
             Ok(Ok(())) => {}
@@ -480,7 +411,7 @@ impl McpRun<'_> {
         &'static str,
     > {
         let mut job = Job::Mirror(Box::new(MirrorJob {
-            binding: self.mirror_binding(),
+            binding: mirror_binding(self.binding),
             at: self.state.issues.as_ref().ok_or(UNAVAILABLE)?.now_millis(),
             check_only,
             audit: None,
@@ -628,99 +559,6 @@ pub(super) async fn sync(
         let _ = reply.send(outcome);
     }));
     result.await.map_err(|_| NotDone::during(UNAVAILABLE))?
-}
-
-pub(super) enum Delivers {
-    Board,
-    Close(Option<Box<AccessSnapshot>>),
-}
-
-pub(super) struct Ticket {
-    pub state: ProductRouteState,
-    pub session: AuthenticatedSession,
-    pub params: Value,
-    pub delivers: Delivers,
-    pub response: ResponseFrame,
-}
-
-impl Ticket {
-    pub(super) async fn deliver(self) -> (OutgoingMessage, Option<Guards>) {
-        let Self {
-            state,
-            session,
-            params,
-            delivers,
-            mut response,
-        } = self;
-        let id = response.id.clone();
-        let method = match delivers {
-            Delivers::Close(_) => nessa_contract_work::methods::names::ISSUE_PROVIDERS_CLOSE_ISSUE,
-            Delivers::Board => nessa_contract_work::methods::names::ISSUES_LIST,
-        };
-        let result = tokio::spawn(async move {
-            if let Delivers::Close(snapshot) = delivers {
-                let snapshot = snapshot.ok_or("not_allowed")?;
-                let probe = state.probe_for(&session).ok_or(UNAVAILABLE)?;
-                let bound = probe.binding.as_ref().ok_or(UNAVAILABLE)?;
-                let binding = Binding {
-                    owner: requested_owner(&session, None).ok_or("not_allowed")?,
-                    project: bound.project.clone(),
-                    registration: bound.registration,
-                    version: params["ifSourceRevision"].as_u64().ok_or(UNAVAILABLE)?,
-                };
-                let purpose = Purpose::Board(
-                    binding.version,
-                    binding.registration,
-                    nessa_contract_work::methods::names::ISSUE_PROVIDERS_CLOSE_ISSUE,
-                );
-                let (access, steady) = guarded(
-                    &state,
-                    &session,
-                    &response.id,
-                    &binding.project,
-                    purpose,
-                    Some(&snapshot),
-                )
-                .await?;
-                let sources = state
-                    .issues
-                    .as_ref()
-                    .and_then(|s| s.sources())
-                    .ok_or(UNAVAILABLE)?;
-                let turn = sources
-                    .making(binding.owner.clone(), binding.project.clone())
-                    .await;
-                sources.checkpoint(binding).await.map_err(|_| UNAVAILABLE)?;
-                return Ok((
-                    OutgoingMessage::Response(response),
-                    Some((access, steady, turn, None)),
-                ));
-            }
-            let ResultView::Read(board, guards) = execute(
-                &state,
-                &session,
-                &response.id,
-                &params,
-                nessa_contract_work::methods::names::ISSUES_LIST,
-                &Attempt::new(Uuid::new_v4()),
-                None,
-            )
-            .await?
-            else {
-                return Err(UNAVAILABLE);
-            };
-            let mut payload = response.payload.take().ok_or(UNAVAILABLE)?;
-            payload["providerBoard"] = serde_json::to_value(board).map_err(|_| UNAVAILABLE)?;
-            Ok((bounded_success(&response.id, &payload), Some(*guards)))
-        })
-        .await;
-        let (message, guards) = match result {
-            Ok(Ok(answer)) => answer,
-            Ok(Err(code)) => (failure(&id, code), None),
-            Err(_) => (failure(&id, UNAVAILABLE), None),
-        };
-        (from_handler(method, message), guards)
-    }
 }
 
 pub(super) async fn close(

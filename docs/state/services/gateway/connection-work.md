@@ -105,6 +105,7 @@ sequenceDiagram
 | A handler asks for events | They start | They start, and stop with the handler | Can't occur |
 | Something happens | It waits its turn. With no room in the area, the area notes that it skipped it | Written to nobody | Can't occur |
 | No room on the socket | The area waits with its event | The wait ends and says the connection is gone | Can't occur |
+| A handler breaks | Its request is answered with an error, and the connection goes on | No effect | Can't occur |
 | The sign-in ends | The socket ends the connection by its own rule | No effect | No effect |
 | The area breaks while it is told of a connection or lets go of it | The other areas are still told. This area keeps nothing, so its methods refuse | The other areas still let go, and the socket closes | No effect |
 | The gateway stops | Each connection ends | The handler ends with the process | No effect |
