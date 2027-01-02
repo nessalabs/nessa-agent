@@ -51,8 +51,8 @@ pub use door::{ChatDoor, Commanded, Opened, Shut};
 pub use failed::Failed;
 pub use following::{
     ChatEvents, ChatView, ConversationList, FollowDoor, FollowListScope, FollowedView, LiveRoute,
-    OneTurn, PairedGrantEntry, SessionFollows, SharedCatalogueRows, Viewer, LIST_GATHERS,
-    MOST_EVENT_READERS,
+    OneTurn, PairedGrantEntry, ProjectRulesFollow, SessionFollows, SharedCatalogueRows, Viewer,
+    LIST_GATHERS, MOST_EVENT_READERS,
 };
 pub use no_conversations::NoConversations;
 pub use permission_rules::{KeptRules, PermissionRulesArea, RulesFailed};

@@ -192,14 +192,23 @@ svg {
 }
 .search:focus-within {
   background: var(--fill-strong);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 60%, transparent);
 }
 .search > input {
   border: 0;
   outline: none;
   background: none;
+  padding: 0 2px;
   color: var(--ink);
   font: inherit;
   appearance: none;
+  caret-color: var(--focus);
+}
+.list > .quiet {
+  text-align: center;
+}
+.list > .quiet:not(:first-child) {
+  margin: 0 auto;
 }
 .search > input::placeholder {
   color: var(--soft);

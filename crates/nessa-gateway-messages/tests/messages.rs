@@ -100,9 +100,14 @@ impl Library for Pretend {
         })
     }
 
-    fn chats(&self, unread: bool, most: usize) -> Result<(Vec<Chat>, bool), Refused> {
+    fn chats(
+        &self,
+        words: Option<&str>,
+        unread: bool,
+        most: usize,
+    ) -> Result<(Vec<Chat>, bool), Refused> {
         self.ready()?;
-        assert_eq!((unread, most), (true, 1));
+        assert_eq!((words, unread, most), (Some("mia"), true, 1));
         let file = File {
             name: "cat.heic".to_owned(),
             path: None,
@@ -440,7 +445,7 @@ async fn spec_messages_012_people_chats_and_messages_are_told_whole() {
     let mia = json!({ "name": "Mia Chen", "addresses": addresses, "last": last });
     assert_eq!(people.unwrap(), json!({ "items": [mia], "complete": true }));
 
-    let which = json!({ "unread": true, "limit": 1 });
+    let which = json!({ "text": " mia ", "unread": true, "limit": 1 });
     let chats = ask::<MessagesListTalks>(&area, &me(), which).await;
     let newest = json!({
         "messageId": "m5", "talkId": "c1", "talkName": "Mia Chen", "fromMe": true,
@@ -497,7 +502,7 @@ async fn spec_messages_012_what_does_not_fit_is_asked_for_next() {
     assert_eq!(mia["addresses"].as_array().unwrap().len(), 50);
     assert_eq!(mia["moreAddresses"], 3);
 
-    let which = json!({ "unread": true, "limit": 1 });
+    let which = json!({ "text": " mia ", "unread": true, "limit": 1 });
     let talks = ask::<MessagesListTalks>(&area, &me(), which).await.unwrap();
     let mia = &talks["items"][0];
     assert_eq!(mia["people"].as_array().unwrap().len(), 50);
@@ -586,6 +591,8 @@ async fn spec_messages_013_a_request_that_makes_no_sense_asks_nothing() {
     ] {
         assert_eq!(ask::<MessagesList>(&area, &me(), params).await, odd);
     }
+    let wordless = json!({ "text": "  " });
+    assert_eq!(ask::<MessagesListTalks>(&area, &me(), wordless).await, odd);
     assert!(library.asked.lock().unwrap().is_empty());
 
     for (why, said) in [

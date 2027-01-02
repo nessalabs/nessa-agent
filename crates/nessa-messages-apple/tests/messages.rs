@@ -96,7 +96,7 @@ fn spec_messages_001_what_is_missing_is_told_apart() {
         Missing::Mac
     };
     assert_eq!(missing, Ok(Some(expected)));
-    let refused = OnThisMac::new(nothing.path().to_owned()).chats(false, 5);
+    let refused = OnThisMac::new(nothing.path().to_owned()).chats(None, false, 5);
     assert_eq!(refused, Err(Refused::NotReady(expected)));
     assert_eq!(known().read().missing(), Ok(None));
 }
@@ -319,13 +319,13 @@ fn spec_messages_009_unread_counts_what_others_sent_and_was_not_read() {
         reacts: Some((2000, "p:0/mine")),
         ..unread
     });
-    let (chats, complete) = known.read().chats(false, 10).unwrap();
+    let (chats, complete) = known.read().chats(None, false, 10).unwrap();
     assert!(complete);
     let told: Vec<_> = chats.iter().map(|c| (c.name.as_str(), c.unread)).collect();
     assert_eq!(told, [("Satish Kumar", 1), ("Mia Chen", 0)]);
     let newest = |at: usize| chats[at].newest.as_ref().map(|one| one.id.as_str());
     assert_eq!([newest(0), newest(1)], [Some("mine"), Some("read")]);
-    let (chats, _) = known.read().chats(true, 10).unwrap();
+    let (chats, _) = known.read().chats(None, true, 10).unwrap();
     assert_eq!(chats.len(), 1);
     let told = known.read().messages(&which()).unwrap().items;
     let told: Vec<_> = told.iter().map(|m| (m.id.as_str(), m.unread)).collect();
@@ -346,6 +346,38 @@ fn spec_messages_009_unread_counts_what_others_sent_and_was_not_read() {
 }
 
 #[test]
+fn spec_messages_002_words_find_talks_however_old_they_are() {
+    let known = known();
+    known.said("old", known.mia_chat, None, "2019-01-02 10:00", "hi");
+    known.said("trip", known.trip, None, "2020-01-02 10:00", "hi");
+    known.said("new", known.satish_chat, None, "2026-12-30 12:00", "hi");
+    let far = known.mac.handle("+442079460958");
+    let far = known.mac.chat("any;-;+442079460958", "", &[far]);
+    known.said("far", far, None, "2018-01-02 10:00", "hi");
+    let both = [known.mia, known.satish];
+    let both = known.mac.chat("any;+;chat90", "", &both);
+    known.said("both", both, None, "2017-01-02 10:00", "hi");
+    let about = |words: &str, most: usize| {
+        let (chats, complete) = known.read().chats(Some(words), false, most).unwrap();
+        let names: Vec<_> = chats.into_iter().map(|chat| chat.name).collect();
+        (names, complete)
+    };
+    let all = |names: &[&str]| (names.iter().map(|&one| one.to_owned()).collect(), true);
+    let (satish, trip, mia) = ("Satish Kumar", "Ski trip", "Mia Chen");
+    let untitled = "Mia Chen, Satish Kumar";
+    assert_eq!(about("chen MIA", 10), all(&[trip, mia, untitled]));
+    assert_eq!(about("mia chen, SAT", 10), all(&[untitled]));
+    assert_eq!(about("020 7946 0958", 10), all(&["+442079460958"]));
+    assert_eq!(about("mia", 1), (vec![trip.to_owned()], false));
+    assert_eq!(about("SKI", 10), all(&[trip]));
+    assert_eq!(about("604-555 01", 10), all(&[satish, trip, untitled]));
+    assert_eq!(about("778 555 0110", 10), all(&[trip, mia, untitled]));
+    for nobody in ["nobody", "()", "example.com"] {
+        assert_eq!(about(nobody, 10), all(&[]), "{nobody}");
+    }
+}
+
+#[test]
 fn spec_messages_010_a_reaction_given_again_is_told_and_one_bad_message_hides_no_talk() {
     let known = known();
     known.said("cabin", known.trip, None, "2026-12-20 12:15", "Booked");
@@ -360,10 +392,10 @@ fn spec_messages_010_a_reaction_given_again_is_told_and_one_bad_message_hides_no
         });
     }
     assert_eq!(known.found(which()), ["again", "cabin"]);
-    let (before, _) = known.read().chats(false, 10).unwrap();
+    let (before, _) = known.read().chats(None, false, 10).unwrap();
     assert_eq!(before[0].newest.as_ref().unwrap().id, "again");
     known.mac.lose_date("again");
-    let (after, _) = known.read().chats(false, 10).unwrap();
+    let (after, _) = known.read().chats(None, false, 10).unwrap();
     assert_eq!(after.len(), before.len());
     assert_eq!(after[0].id, before[0].id);
     assert!(after[0].newest.is_none());
@@ -410,7 +442,7 @@ fn spec_messages_010_reactions_and_files_are_told_as_what_they_are() {
         at: "2026-12-20 12:18",
         ..by_mia
     });
-    let talks = known.read().chats(false, 1).unwrap().0;
+    let talks = known.read().chats(None, false, 1).unwrap().0;
     assert_eq!(talks[0].newest.as_ref().unwrap().id, "party");
     known.mac.say(Said {
         id: "photo",
@@ -455,7 +487,7 @@ fn spec_messages_011_reading_leaves_messages_and_contacts_as_they_were() {
     let database = known.mac.home().join("Library/Messages/chat.db");
     let before = std::fs::read(&database).unwrap();
     known.found(which());
-    known.read().chats(false, 5).unwrap();
+    known.read().chats(None, false, 5).unwrap();
     known.read().people("mia", 5).unwrap();
     assert_eq!(std::fs::read(&database).unwrap(), before);
 }
@@ -544,7 +576,7 @@ fn spec_messages_018_contacts_that_cannot_be_read_are_not_an_empty_answer() {
         library.behind("+16045550101"),
         Err(Refused::Failed(_))
     ));
-    assert!(library.chats(false, 5).is_ok());
+    assert!(library.chats(None, false, 5).is_ok());
 }
 
 #[cfg(unix)]

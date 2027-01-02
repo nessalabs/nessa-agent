@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { makeDesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { WindowChange } from "../../model/window-change"
-import { fakeSource, keptFilter, roomyGrid, settle } from "../../testing"
+import { fakeSource, keptFilter, roomyGrid, settle, silentChatActs } from "../../testing"
 import { arrangementShown, loadWorkspace, openBeside, panelShown } from "./commands"
 import { carryOutWindowChange } from "./window-commands"
 
@@ -17,6 +17,7 @@ function storeAt() {
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
   })
 }
 

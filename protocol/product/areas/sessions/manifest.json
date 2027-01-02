@@ -257,6 +257,13 @@
       "lane": "requests",
       "result": "ProjectsChangeRuleResult"
     },
+    "projects.followRules": {
+      "params": "ProjectsFollowRulesParams",
+      "grant": "projects.read",
+      "lane": "requests",
+      "result": "EmptyResult",
+      "change": "ProjectRulesFollowed"
+    },
     "sessions.delete": {
       "params": "SessionsDeleteParams",
       "grant": "sessions.change",
@@ -718,7 +725,6 @@
     }
   },
   "events": {
-    "reviews.waitingChanged": "PermissionReviewWaiting",
-    "projects.ruleChanged": "RuleChanged"
+    "reviews.waitingChanged": "PermissionReviewWaiting"
   }
 }

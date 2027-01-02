@@ -2,13 +2,13 @@ import type { ChatIds } from "../../model/chat-place"
 import {
   SessionErrorCode,
   refusalCode,
+  type ClientFollows,
   type ClientGroups,
   type DecisionHelperFlags,
   type DecisionsGetHelperQueueResult,
   type DecisionHelperSettingsState,
   type ProjectRuleProposal,
   type ProjectRuleRecord,
-  type RuleChanged,
   type ProjectsChangeRuleParams,
 } from "@nessa/client/internal"
 import type { DecisionInsightsSource, WorkspaceUpdate } from "../../application/ports"
@@ -138,11 +138,9 @@ export interface DecisionInsightsClient {
     | "showDecisionAnyway"
     | "deleteDecisionHelperNote"
   >
-  readonly projects: Pick<ClientGroups["projects"], "listRules" | "changeRule">
-  readonly on?: (
-    event: "projects.ruleChanged",
-    handler: (payload: RuleChanged) => void,
-  ) => () => void
+  readonly projects: Pick<ClientGroups["projects"], "listRules" | "changeRule"> & {
+    readonly followRules?: ClientFollows["projects"]["followRules"]
+  }
 }
 
 const projectOf = (rawId: string | undefined) =>
@@ -243,42 +241,109 @@ export function decisionInsightsGateway({
       readonly updatedAt: number
     }
   >()
-  const pushSubs = new Map<
+  const ruleFollows = new Map<
     string,
-    { readonly client: DecisionInsightsClient; readonly off: () => void }
+    { readonly client: DecisionInsightsClient; readonly stop: () => void }
   >()
-  let pushEpoch = 0
+  const followAttempts = new Map<string, number>()
+  let followEpoch = 0
   let unsubscribeWorkspace: (() => void) | undefined
   let unsubscribeChanges: (() => void) | undefined
   const matchesWorkspace = (gatewayId: string) =>
     workspaceGatewayIds().includes(gatewayId) || gatewayId === readGatewayId
-  const detachPush = () => {
-    pushEpoch += 1
-    for (const sub of pushSubs.values()) {
-      sub.off()
-    }
-    pushSubs.clear()
+  const bumpFollowAttempt = (gatewayId: string): number => {
+    const next = (followAttempts.get(gatewayId) ?? 0) + 1
+    followAttempts.set(gatewayId, next)
+    return next
   }
-  const attachPush = (gatewayId: string) => {
-    if (listeners.size === 0) return
-    const epoch = pushEpoch
-    void connected(gatewayId)
-      .then((client) => {
-        if (epoch !== pushEpoch || listeners.size === 0 || !client.on) return
-        const existing = pushSubs.get(gatewayId)
-        if (existing?.client === client) return
-        existing?.off()
-        const off = client.on("projects.ruleChanged", () => {
-          if (matchesWorkspace(gatewayId)) {
+  const stopFollow = (gatewayId: string) => {
+    bumpFollowAttempt(gatewayId)
+    ruleFollows.get(gatewayId)?.stop()
+    ruleFollows.delete(gatewayId)
+  }
+  const detachFollows = () => {
+    followEpoch += 1
+    for (const gatewayId of followAttempts.keys()) {
+      bumpFollowAttempt(gatewayId)
+    }
+    for (const sub of ruleFollows.values()) {
+      sub.stop()
+    }
+    ruleFollows.clear()
+  }
+  const startFollow = (
+    gatewayId: string,
+    followRules: NonNullable<DecisionInsightsClient["projects"]["followRules"]>,
+  ): (() => void) => {
+    let stopped = false
+    let abort: AbortController | undefined = new AbortController()
+    const controller = abort
+    let hadInitial = false
+    const stop = () => {
+      if (stopped) return
+      stopped = true
+      abort?.abort()
+      abort = undefined
+    }
+    void (async () => {
+      try {
+        const stream = followRules({ signal: controller.signal })
+        for await (const { changes } of stream) {
+          if (stopped || abort !== controller) break
+          const latest = changes.at(-1)
+          if (!latest) continue
+          const shouldRefresh = hadInitial || latest.revision > 0
+          hadInitial = true
+          if (shouldRefresh && matchesWorkspace(gatewayId)) {
             refreshQueue(gatewayId)
             notify()
           }
-        })
-        pushSubs.set(gatewayId, { client, off })
+        }
+      } catch {
+        return
+      } finally {
+        if (abort === controller) {
+          abort = undefined
+          if (!stopped && ruleFollows.get(gatewayId)?.stop === stop) {
+            ruleFollows.delete(gatewayId)
+          }
+        }
+      }
+    })()
+    return stop
+  }
+  const attachFollow = (gatewayId: string) => {
+    if (listeners.size === 0 || !matchesWorkspace(gatewayId)) return
+    const epoch = followEpoch
+    const attempt = bumpFollowAttempt(gatewayId)
+    void connected(gatewayId)
+      .then((client) => {
+        if (
+          epoch !== followEpoch ||
+          attempt !== followAttempts.get(gatewayId) ||
+          listeners.size === 0 ||
+          !matchesWorkspace(gatewayId) ||
+          !client.projects.followRules
+        ) {
+          return
+        }
+        const existing = ruleFollows.get(gatewayId)
+        if (existing?.client === client) return
+        existing?.stop()
+        const stop = startFollow(gatewayId, client.projects.followRules)
+        ruleFollows.set(gatewayId, { client, stop })
       })
       .catch((error: unknown) => {
         console.error("Following a gateway's decision changes failed", error)
       })
+  }
+  const setReadGateway = (gatewayId: string) => {
+    const previous = readGatewayId
+    readGatewayId = gatewayId
+    if (previous !== undefined && previous !== gatewayId && !matchesWorkspace(previous)) {
+      stopFollow(previous)
+    }
+    attachFollow(gatewayId)
   }
   const onWorkspaceChange = () => {
     const next = activeWorkspaceId()
@@ -288,11 +353,12 @@ export function decisionInsightsGateway({
       const found = gatewayIds.filter((each) => !queues.has(each))
       for (const gatewayId of gone) {
         queues.delete(gatewayId)
-        pushSubs.get(gatewayId)?.off()
-        pushSubs.delete(gatewayId)
+        if (gatewayId !== readGatewayId) {
+          stopFollow(gatewayId)
+        }
       }
       for (const gatewayId of found) {
-        attachPush(gatewayId)
+        attachFollow(gatewayId)
         refreshQueue(gatewayId)
       }
       if (showQueues()) notify()
@@ -303,8 +369,8 @@ export function decisionInsightsGateway({
     queues.clear()
     showQueues()
     seenSessions.clear()
-    detachPush()
-    gatewayIds.forEach(attachPush)
+    detachFollows()
+    gatewayIds.forEach(attachFollow)
     refreshQueues()
     notify()
   }
@@ -368,14 +434,14 @@ export function decisionInsightsGateway({
         return
       case "resync":
         seenSessions.clear()
-        detachPush()
-        workspaceGatewayIds().forEach(attachPush)
+        detachFollows()
+        workspaceGatewayIds().forEach(attachFollow)
         refreshQueues()
         if (
           readGatewayId !== undefined &&
           !workspaceGatewayIds().includes(readGatewayId)
         ) {
-          attachPush(readGatewayId)
+          attachFollow(readGatewayId)
         }
         notify()
         return
@@ -441,8 +507,7 @@ export function decisionInsightsGateway({
 
     async read(projectId: string | null): Promise<DecisionInsights> {
       const target = helperTarget(projectId)
-      readGatewayId = target.gatewayId
-      attachPush(target.gatewayId)
+      setReadGateway(target.gatewayId)
       const calls = await connected(target.gatewayId)
       const overview = await calls.sessions.getDecisionOverview(projectOf(target.rawId))
       return {
@@ -500,8 +565,7 @@ export function decisionInsightsGateway({
 
     async rules(projectId: string | null): Promise<ProjectRulesList> {
       const { gatewayId, rawId } = rulesTarget(projectId)
-      readGatewayId = gatewayId
-      attachPush(gatewayId)
+      setReadGateway(gatewayId)
       const calls = await connected(gatewayId)
       const result = await calls.projects.listRules({
         projectId: gatewayChannelRef(rawId),
@@ -735,13 +799,13 @@ export function decisionInsightsGateway({
         if (subscribeChanges) {
           unsubscribeChanges = subscribeChanges(onWorkspaceUpdate)
         }
-        workspaceGatewayIds().forEach(attachPush)
+        workspaceGatewayIds().forEach(attachFollow)
         refreshQueues()
         if (
           readGatewayId !== undefined &&
           !workspaceGatewayIds().includes(readGatewayId)
         ) {
-          attachPush(readGatewayId)
+          attachFollow(readGatewayId)
         }
       }
       let active = true
@@ -759,7 +823,7 @@ export function decisionInsightsGateway({
           unsubscribeWorkspace = undefined
           unsubscribeChanges?.()
           unsubscribeChanges = undefined
-          detachPush()
+          detachFollows()
           readGatewayId = undefined
           seenSessions.clear()
         }

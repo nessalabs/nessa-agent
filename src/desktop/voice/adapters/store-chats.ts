@@ -3,11 +3,16 @@ import {
   type Transcript,
   type TurnMessage,
 } from "../../workspace/model/transcript"
-import { sendMessage, stopTurn } from "../../workspace/adapters/store/commands"
+import {
+  sendMessage,
+  stopTurn,
+  type StopOutcome,
+} from "../../workspace/adapters/store/commands"
 import { selectTranscript } from "../../workspace/adapters/store/selectors"
 import { inputId, replyId } from "../../workspace/model/message-turn"
 import type { DesktopStore } from "../../store"
 import type {
+  StopAnswer,
   TurnState,
   VoiceConversation,
   VoiceConversations,
@@ -73,6 +78,14 @@ export function recentTurnsOf(transcript: Transcript | undefined): string {
     .join("\n")
 }
 
+const stopAnswers: Record<StopOutcome, StopAnswer> = {
+  sent: "stopped",
+  "nothing-running": "nothing_running",
+  refused: "could_not_stop",
+  "not-asked": "could_not_stop",
+  unknown: "unknown",
+}
+
 export function storeConversations(store: DesktopStore): VoiceConversations {
   return (sessionId: string): VoiceConversation => ({
     async send(text) {
@@ -97,8 +110,9 @@ export function storeConversations(store: DesktopStore): VoiceConversations {
       }
     },
     async stop() {
-      const outcome = await store.dispatch(stopTurn({ sessionId, initiator: "person" }))
-      return outcome === "sent"
+      return stopAnswers[
+        await store.dispatch(stopTurn({ sessionId, initiator: "person" }))
+      ]
     },
     recentTurns: () => recentTurnsOf(selectTranscript(store.getState(), sessionId)),
     turnState: (turn) => turnState(selectTranscript(store.getState(), sessionId), turn),

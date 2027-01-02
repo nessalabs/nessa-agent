@@ -207,6 +207,9 @@ impl FollowDoor for Door {
     async fn admit_list(&self, s: &AuthenticatedSession) -> Result<FollowListScope, &'static str> {
         self.0.admit_follow_list(s).await
     }
+    async fn admit_rules(&self, s: &AuthenticatedSession) -> Result<(), &'static str> {
+        self.0.admit_follow_rules(s).await
+    }
     fn access_policy_built_from(&self) -> String {
         self.0.access_policy_built_from()
     }

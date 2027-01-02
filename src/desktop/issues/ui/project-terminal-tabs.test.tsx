@@ -25,6 +25,7 @@ import {
   roomyGrid,
   settle,
   testIndex,
+  silentChatActs,
 } from "../../workspace/testing"
 import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
 import { workspaceShortcuts } from "../../workspace/ui/layouts/shortcuts"
@@ -141,6 +142,7 @@ async function mountProjectPage(terminalSource?: TerminalSource) {
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
   })
   await store.dispatch(loadWorkspace())
   await settle()
@@ -190,6 +192,7 @@ async function mountWindow(
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
   })
   listCatalog(store)
   await store.dispatch(loadWorkspace())

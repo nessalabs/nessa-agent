@@ -10,6 +10,7 @@ import {
   roomyGrid,
   settle,
   type FakeSource,
+  silentChatActs,
 } from "../../testing"
 import {
   deleteOutput,
@@ -53,6 +54,7 @@ async function shown({
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     outputs,
     outputPins,
   })

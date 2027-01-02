@@ -18,6 +18,7 @@ import {
   roomyGrid,
   settle,
   shown,
+  silentChatActs,
 } from "../../testing"
 import { useComposerBase } from "./composer-base"
 
@@ -51,6 +52,7 @@ async function newChat(branches: NonNullable<ChannelSource["branches"]>) {
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     channels: { branches } as unknown as ChannelSource,
   })
   listCatalog(store)

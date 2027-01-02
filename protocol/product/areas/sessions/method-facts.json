@@ -411,6 +411,11 @@
       "changes": true,
       "repeat": "once"
     },
+    "projects.followRules": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached"]
+    },
     "sessions.delete": {
       "changes": true,
       "repeat": "safe",

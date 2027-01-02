@@ -20,6 +20,7 @@ import {
   roomyGrid,
   settle,
   testIndex,
+  silentChatActs,
 } from "../../testing"
 import { inMemoryChannels } from "../in-memory/in-memory-channels"
 import { workspaceActions } from "./slice"
@@ -69,6 +70,7 @@ async function storeWith(options: { channels?: ChannelSource; paths?: PathPicker
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     ...options,
   })
   listCatalog(store)

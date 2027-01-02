@@ -80,7 +80,7 @@ describe("voiceDecisionsCallAdapter", () => {
       conversations: () => ({
         recentTurns: () => "",
         send: async () => ({ result: "sent" as const, turn: "t1" }),
-        stop: async () => false,
+        stop: async () => "nothing_running",
         turnState: () => ({ kind: "open" as const }),
         onChange: () => () => {},
       }),

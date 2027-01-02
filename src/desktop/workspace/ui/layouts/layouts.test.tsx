@@ -40,6 +40,7 @@ import {
   settle,
   shownBy,
   testStore,
+  silentChatActs,
 } from "../../testing"
 import { paneItemOf } from "../../model/pane-item"
 import { workspaceActions } from "../../adapters/store/slice"
@@ -363,6 +364,7 @@ describe("the window tells its agents the focused chat's panel", () => {
       measure: () => roomyGrid,
       overviewFilter: keptFilter(),
       questionFlights: createQuestionFlights(),
+      chatActs: silentChatActs,
       windowPublisher: {
         windowId: "7d9f2a4e-1b3c-4d5e-8f60-718293a4b5c6",
         publish: (window) => told.push(window),
@@ -833,6 +835,7 @@ describe("the sidebar's Places view", () => {
           measure: () => roomyGrid,
           overviewFilter: keptFilter(),
           questionFlights: createQuestionFlights(),
+          chatActs: silentChatActs,
           channels: {} as ChannelSource,
         }),
       )

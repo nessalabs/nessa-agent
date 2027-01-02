@@ -4,7 +4,8 @@ import {
   SessionErrorCode,
   NessaRpcError,
   type DecisionsGetOverviewResult,
-  type RuleChanged,
+  type Following,
+  type ProjectRulesFollowed,
 } from "@nessa/client/internal"
 import { decisionSettingsGateway } from "../../../settings/adapters/decision-settings-gateway"
 import type { WorkspaceUpdate } from "../../application/ports"
@@ -16,6 +17,138 @@ import {
   type DecisionInsightsClient,
 } from "./decision-insights-gateway"
 import { askFrom } from "./gateway-views"
+
+interface FakeRulesFollowStream {
+  readonly signal: AbortSignal | undefined
+  readonly onState: ((state: string) => void) | undefined
+  emit(revision: number, start?: boolean): void
+  finish(): void
+  fail(error: Error): void
+}
+
+function createFakeRulesFollow() {
+  const streams: FakeRulesFollowStream[] = []
+  let activeCount = 0
+  const abortSpy = vi.fn()
+  const followRules = vi.fn(
+    (options?: {
+      readonly signal?: AbortSignal
+      readonly onState?: (state: string) => void
+    }) => {
+      activeCount += 1
+      let closed = false
+      const queue: Array<
+        | {
+            readonly kind: "value"
+            readonly value: {
+              start: boolean
+              more: boolean
+              changes: ProjectRulesFollowed[]
+            }
+          }
+        | { readonly kind: "done" }
+        | { readonly kind: "error"; readonly error: Error }
+      > = []
+      const waiters: Array<{
+        resolve: (
+          result: IteratorResult<{
+            start: boolean
+            more: boolean
+            changes: ProjectRulesFollowed[]
+          }>,
+        ) => void
+        reject: (error: unknown) => void
+      }> = []
+      const markClosed = () => {
+        if (closed) return
+        closed = true
+        activeCount -= 1
+      }
+      const flush = () => {
+        while (waiters.length > 0 && queue.length > 0) {
+          const waiter = waiters.shift()!
+          const item = queue.shift()!
+          if (item.kind === "value") waiter.resolve({ value: item.value, done: false })
+          else if (item.kind === "done") waiter.resolve({ value: undefined, done: true })
+          else waiter.reject(item.error)
+        }
+      }
+      const pushDone = () => {
+        markClosed()
+        queue.push({ kind: "done" })
+        flush()
+      }
+      options?.signal?.addEventListener(
+        "abort",
+        () => {
+          abortSpy()
+          pushDone()
+        },
+        { once: true },
+      )
+      const handle: FakeRulesFollowStream = {
+        signal: options?.signal,
+        onState: options?.onState,
+        emit(revision: number, start = true) {
+          queue.push({
+            kind: "value",
+            value: { start, more: false, changes: [{ revision }] },
+          })
+          flush()
+        },
+        finish: pushDone,
+        fail(error: Error) {
+          markClosed()
+          queue.push({ kind: "error", error })
+          flush()
+        },
+      }
+      streams.push(handle)
+      const iterator: Following<ProjectRulesFollowed> = {
+        [Symbol.asyncIterator]() {
+          return iterator
+        },
+        next() {
+          if (queue.length > 0) {
+            const item = queue.shift()!
+            if (item.kind === "value")
+              return Promise.resolve({ value: item.value, done: false })
+            if (item.kind === "done")
+              return Promise.resolve({ value: undefined, done: true })
+            return Promise.reject(item.error)
+          }
+          if (closed || options?.signal?.aborted) {
+            return Promise.resolve({ value: undefined, done: true })
+          }
+          return new Promise((resolve, reject) => {
+            waiters.push({ resolve, reject })
+          })
+        },
+        return() {
+          pushDone()
+          return Promise.resolve({ value: undefined, done: true })
+        },
+        throw(error) {
+          markClosed()
+          return Promise.reject(error)
+        },
+      }
+      return iterator
+    },
+  )
+  return {
+    followRules,
+    streams,
+    abortSpy,
+    activeCount: () => activeCount,
+  }
+}
+
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 6; i += 1) {
+    await Promise.resolve()
+  }
+}
 
 function makeSession(overrides: Partial<SessionSummary> = {}): SessionSummary {
   return {
@@ -98,23 +231,21 @@ function makeOverview(
   }
 }
 
-function makeClient(
-  {
-    listRules = vi.fn().mockResolvedValue({
-      projectId: "default",
-      rules: [],
-      proposals: [],
-      truncated: false,
-    }),
-    changeRule = vi.fn().mockResolvedValue({ projectId: "default", truncated: false }),
-    ...sessions
-  }: Partial<
-    DecisionInsightsClient["sessions"] & DecisionInsightsClient["projects"]
-  > = {},
-  on?: DecisionInsightsClient["on"],
-): DecisionInsightsClient {
+function makeClient({
+  listRules = vi.fn().mockResolvedValue({
+    projectId: "default",
+    rules: [],
+    proposals: [],
+    truncated: false,
+  }),
+  changeRule = vi.fn().mockResolvedValue({ projectId: "default", truncated: false }),
+  followRules,
+  ...sessions
+}: Partial<
+  DecisionInsightsClient["sessions"] & DecisionInsightsClient["projects"]
+> = {}): DecisionInsightsClient {
   return {
-    projects: { listRules, changeRule },
+    projects: { listRules, changeRule, ...(followRules ? { followRules } : {}) },
     sessions: {
       explainDecision: vi.fn(),
       getDecisionOverview: vi.fn().mockResolvedValue(makeOverview()),
@@ -155,7 +286,6 @@ function makeClient(
       deleteDecisionHelperNote: vi.fn().mockResolvedValue({ deleted: true }),
       ...sessions,
     },
-    ...(on ? { on } : {}),
   }
 }
 
@@ -966,7 +1096,7 @@ describe("decisionInsightsGateway", () => {
     unsubSecond()
   })
 
-  it("wires live rules, changeRule, setHelper, extended overview, and projects.ruleChanged push lifecycle", async () => {
+  it("wires live rules, changeRule, setHelper, extended overview, and projects.followRules lifecycle", async () => {
     const listRules = vi.fn().mockResolvedValue({
       projectId: "payments",
       items: [
@@ -1066,21 +1196,14 @@ describe("decisionInsightsGateway", () => {
       }),
     )
 
-    const pushHandlers = new Set<(payload: RuleChanged) => void>()
-    const offSpy = vi.fn()
-    const on = vi.fn(
-      (_event: "projects.ruleChanged", handler: (payload: RuleChanged) => void) => {
-        pushHandlers.add(handler)
-        return () => {
-          pushHandlers.delete(handler)
-          offSpy()
-        }
-      },
-    )
-    const client = makeClient(
-      { listRules, changeRule, setDecisionHelper, getDecisionOverview },
-      on,
-    )
+    const rulesFollow = createFakeRulesFollow()
+    const client = makeClient({
+      listRules,
+      changeRule,
+      setDecisionHelper,
+      getDecisionOverview,
+      followRules: rulesFollow.followRules,
+    })
     const changeListeners = new Set<(update: WorkspaceUpdate) => void>()
     const gateway = decisionInsightsGateway({
       chats: chatsStay,
@@ -1131,13 +1254,16 @@ describe("decisionInsightsGateway", () => {
     const notified = vi.fn()
     const unsub1 = gateway.subscribe(notified)
     const unsub2 = gateway.subscribe(vi.fn())
-    await Promise.resolve()
-    expect(on).toHaveBeenCalledTimes(1)
-    expect(pushHandlers.size).toBe(1)
+    await flushMicrotasks()
+    expect(rulesFollow.followRules).toHaveBeenCalledTimes(1)
+    expect(rulesFollow.activeCount()).toBe(1)
 
-    pushHandlers.forEach((h) =>
-      h({ projectId: "payments", ruleId: "rul_order", revision: 3 }),
-    )
+    rulesFollow.streams[0]!.emit(0)
+    await flushMicrotasks()
+    expect(notified).toHaveBeenCalledTimes(0)
+
+    rulesFollow.streams[0]!.emit(1)
+    await flushMicrotasks()
     expect(notified).toHaveBeenCalledTimes(1)
 
     await expect(
@@ -1200,15 +1326,15 @@ describe("decisionInsightsGateway", () => {
       gateway.setHelper("gw:org-acme:payments", { kind: "inherit" }, 4),
     ).resolves.toEqual({ status: "stale" })
     changeListeners.forEach((l) => l({ kind: "resync" }))
-    await Promise.resolve()
-    expect(offSpy).toHaveBeenCalledTimes(1)
-    expect(on).toHaveBeenCalledTimes(2)
+    await flushMicrotasks()
+    expect(rulesFollow.abortSpy).toHaveBeenCalledTimes(1)
+    expect(rulesFollow.followRules).toHaveBeenCalledTimes(2)
 
     unsub1()
-    expect(pushHandlers.size).toBe(1)
+    expect(rulesFollow.activeCount()).toBe(1)
     unsub2()
-    expect(pushHandlers.size).toBe(0)
-    expect(offSpy).toHaveBeenCalledTimes(2)
+    expect(rulesFollow.activeCount()).toBe(0)
+    expect(rulesFollow.abortSpy).toHaveBeenCalledTimes(2)
   })
 
   it("preserves ask.kind and assumption.rule reference in askFrom", () => {
@@ -1245,27 +1371,11 @@ describe("decisionInsightsGateway", () => {
     ])
   })
 
-  it("attaches projects.ruleChanged push for readGatewayId when read ran before subscribe", async () => {
-    const localHandlers = new Set<(payload: RuleChanged) => void>()
-    const remoteHandlers = new Set<(payload: RuleChanged) => void>()
-    const localClient = makeClient(
-      {},
-      vi.fn((event: "projects.ruleChanged", handler: (payload: RuleChanged) => void) => {
-        if (event === "projects.ruleChanged") localHandlers.add(handler)
-        return () => {
-          localHandlers.delete(handler)
-        }
-      }),
-    )
-    const remoteClient = makeClient(
-      {},
-      vi.fn((event: "projects.ruleChanged", handler: (payload: RuleChanged) => void) => {
-        if (event === "projects.ruleChanged") remoteHandlers.add(handler)
-        return () => {
-          remoteHandlers.delete(handler)
-        }
-      }),
-    )
+  it("attaches projects.followRules for readGatewayId when read ran before subscribe", async () => {
+    const localFollow = createFakeRulesFollow()
+    const remoteFollow = createFakeRulesFollow()
+    const localClient = makeClient({ followRules: localFollow.followRules })
+    const remoteClient = makeClient({ followRules: remoteFollow.followRules })
     const gateway = decisionInsightsGateway({
       chats: chatsStay,
       connected: async (workspaceId) =>
@@ -1276,16 +1386,191 @@ describe("decisionInsightsGateway", () => {
     await gateway.read("gw:gw-b:payments")
     const listener = vi.fn()
     const unsubscribe = gateway.subscribe(listener)
-    await Promise.resolve()
-    await Promise.resolve()
+    await flushMicrotasks()
 
-    expect(remoteHandlers.size).toBe(1)
-    for (const handler of remoteHandlers) {
-      handler({ projectId: "payments", ruleId: "rul_1", revision: 2 })
-    }
+    expect(remoteFollow.activeCount()).toBe(1)
+    remoteFollow.streams[0]!.emit(1)
+    await flushMicrotasks()
     expect(listener).toHaveBeenCalledTimes(1)
     unsubscribe()
-    expect(remoteHandlers.size).toBe(0)
+    expect(remoteFollow.activeCount()).toBe(0)
+  })
+
+  it("guards projects.followRules against stale streams, re-entrant stop, and stream termination", async () => {
+    const rulesFollow = createFakeRulesFollow()
+    const client = makeClient({ followRules: rulesFollow.followRules })
+    const changeListeners = new Set<(update: WorkspaceUpdate) => void>()
+    const gateway = decisionInsightsGateway({
+      chats: chatsStay,
+      connected: async () => client,
+      activeWorkspaceId: () => "org-acme",
+      subscribeChanges: (listener) => {
+        changeListeners.add(listener)
+        return () => changeListeners.delete(listener)
+      },
+    })
+
+    const notified = vi.fn()
+    const unsub = gateway.subscribe(notified)
+    await flushMicrotasks()
+    expect(rulesFollow.streams).toHaveLength(1)
+    const first = rulesFollow.streams[0]!
+
+    changeListeners.forEach((l) => l({ kind: "resync" }))
+    await flushMicrotasks()
+    expect(rulesFollow.streams).toHaveLength(2)
+    notified.mockClear()
+
+    first.emit(99)
+    await flushMicrotasks()
+    expect(notified).not.toHaveBeenCalled()
+
+    rulesFollow.streams[1]!.fail(new Error("refused"))
+    await flushMicrotasks()
+    expect(rulesFollow.activeCount()).toBe(0)
+
+    await gateway.read("gw:org-acme:payments")
+    await flushMicrotasks()
+    expect(rulesFollow.streams).toHaveLength(3)
+    expect(rulesFollow.activeCount()).toBe(1)
+
+    let unsubReentrant: () => void = () => {}
+    const reentrantNotified = vi.fn(() => {
+      unsubReentrant()
+    })
+    unsub()
+    unsubReentrant = gateway.subscribe(reentrantNotified)
+    await flushMicrotasks()
+    const active = rulesFollow.streams.at(-1)!
+    active.emit(1)
+    active.emit(2)
+    await flushMicrotasks()
+    expect(reentrantNotified).toHaveBeenCalledTimes(1)
+    expect(active.signal?.aborted).toBe(true)
+    expect(rulesFollow.activeCount()).toBe(0)
+  })
+
+  it("refreshes on initial revision > 0 and on reconnect reopen at revision 0", async () => {
+    const firstFollow = createFakeRulesFollow()
+    const secondFollow = createFakeRulesFollow()
+    const gateway1 = decisionInsightsGateway({
+      chats: chatsStay,
+      connected: async () => makeClient({ followRules: firstFollow.followRules }),
+      activeWorkspaceId: () => "org-acme",
+    })
+    const notified1 = vi.fn()
+    const unsub1 = gateway1.subscribe(notified1)
+    await flushMicrotasks()
+
+    firstFollow.streams[0]!.emit(0)
+    await flushMicrotasks()
+    expect(notified1).toHaveBeenCalledTimes(0)
+
+    firstFollow.streams[0]!.emit(0)
+    await flushMicrotasks()
+    expect(notified1).toHaveBeenCalledTimes(1)
+    unsub1()
+
+    const gateway2 = decisionInsightsGateway({
+      chats: chatsStay,
+      connected: async () => makeClient({ followRules: secondFollow.followRules }),
+      activeWorkspaceId: () => "org-acme",
+    })
+    const notified2 = vi.fn()
+    const unsub2 = gateway2.subscribe(notified2)
+    await flushMicrotasks()
+
+    secondFollow.streams[0]!.emit(1)
+    await flushMicrotasks()
+    expect(notified2).toHaveBeenCalledTimes(1)
+    unsub2()
+  })
+
+  it("does not leak follows across same-workspace removal, readGatewayId rotation, or out-of-order connected()", async () => {
+    let workspaceIds: string[] = ["local", "ssh"]
+    const workspaceListeners = new Set<() => void>()
+    const localFollow = createFakeRulesFollow()
+    const sshFollow = createFakeRulesFollow()
+    const remoteAFollow = createFakeRulesFollow()
+    const remoteBFollow = createFakeRulesFollow()
+    const remoteAClient = makeClient({ followRules: remoteAFollow.followRules })
+    const remoteBClient = makeClient({ followRules: remoteBFollow.followRules })
+    let resolveSsh: ((client: DecisionInsightsClient) => void) | undefined
+    const sshPromise = new Promise<DecisionInsightsClient>((resolve) => {
+      resolveSsh = resolve
+    })
+    const localClient = makeClient({ followRules: localFollow.followRules })
+    const gateway = decisionInsightsGateway({
+      chats: chatsStay,
+      connected: (id) => {
+        if (id === "ssh") return sshPromise
+        if (id === "gw-a") return Promise.resolve(remoteAClient)
+        if (id === "gw-b") return Promise.resolve(remoteBClient)
+        return Promise.resolve(localClient)
+      },
+      activeWorkspaceId: () => "local",
+      workspaceGatewayIds: () => workspaceIds,
+      subscribeWorkspace: (listener) => {
+        workspaceListeners.add(listener)
+        return () => workspaceListeners.delete(listener)
+      },
+    })
+
+    const unsub = gateway.subscribe(vi.fn())
+    await flushMicrotasks()
+    expect(localFollow.activeCount()).toBe(1)
+
+    workspaceIds = ["local"]
+    workspaceListeners.forEach((l) => l())
+    resolveSsh!(makeClient({ followRules: sshFollow.followRules }))
+    await flushMicrotasks()
+    expect(sshFollow.followRules).not.toHaveBeenCalled()
+    expect(sshFollow.activeCount()).toBe(0)
+
+    await gateway.read("gw:gw-a:payments")
+    await flushMicrotasks()
+    expect(remoteAFollow.activeCount()).toBe(1)
+
+    await gateway.read("gw:gw-b:payments")
+    await flushMicrotasks()
+    expect(remoteAFollow.activeCount()).toBe(0)
+    expect(remoteBFollow.activeCount()).toBe(1)
+    unsub()
+
+    const c1Follow = createFakeRulesFollow()
+    const c2Follow = createFakeRulesFollow()
+    const c1 = makeClient({ followRules: c1Follow.followRules })
+    const c2 = makeClient({ followRules: c2Follow.followRules })
+    let resolveSlow: ((client: DecisionInsightsClient) => void) | undefined
+    let callCount = 0
+    const rotated = decisionInsightsGateway({
+      chats: chatsStay,
+      connected: () => {
+        callCount += 1
+        if (callCount === 1) {
+          return new Promise<DecisionInsightsClient>((resolve) => {
+            resolveSlow = resolve
+          })
+        }
+        return Promise.resolve(c2)
+      },
+      activeWorkspaceId: () => "local",
+    })
+    const notified = vi.fn()
+    const unsubRotated = rotated.subscribe(notified)
+    await rotated.read(null)
+    await flushMicrotasks()
+    expect(c2Follow.activeCount()).toBe(1)
+
+    resolveSlow!(c1)
+    await flushMicrotasks()
+    expect(c1Follow.followRules).not.toHaveBeenCalled()
+    expect(c2Follow.activeCount()).toBe(1)
+
+    c2Follow.streams[0]!.emit(1)
+    await flushMicrotasks()
+    expect(notified).toHaveBeenCalledTimes(1)
+    unsubRotated()
   })
 
   it("[PRUL-011|test|rule-for-all-projects-ui] reads and changes the person's own rules under all, on the gateway they came from", async () => {

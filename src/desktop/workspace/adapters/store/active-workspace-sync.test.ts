@@ -11,7 +11,7 @@ import {
   type GatewaySnapshot,
 } from "../../model/gateway-id"
 import type { WorkspaceIndex } from "../../model/workspace-index"
-import { fakeSource, summary } from "../../testing"
+import { fakeSource, summary, silentChatActs } from "../../testing"
 import { fixtureCatalog } from "../in-memory/fixture-catalog"
 import { memoryActiveWorkspaceStore } from "../storage/active-workspace-store"
 import {
@@ -160,6 +160,7 @@ describe("active workspace Redux sync and selector scoping", () => {
       measure: () => undefined,
       overviewFilter: rememberedFilter(),
       questionFlights: createQuestionFlights(),
+      chatActs: silentChatActs,
       channels: {
         create: async () => {
           throw new Error("not called")
@@ -241,6 +242,7 @@ describe("active workspace Redux sync and selector scoping", () => {
       measure: () => undefined,
       overviewFilter: rememberedFilter(),
       questionFlights: createQuestionFlights(),
+      chatActs: silentChatActs,
       activeWorkspace,
     })
 
@@ -299,6 +301,7 @@ describe("active workspace Redux sync and selector scoping", () => {
       measure: () => undefined,
       overviewFilter: rememberedFilter(),
       questionFlights: createQuestionFlights(),
+      chatActs: silentChatActs,
       activeWorkspace,
     })
 
@@ -378,6 +381,7 @@ describe("active workspace Redux sync and selector scoping", () => {
       measure: () => undefined,
       overviewFilter: rememberedFilter(),
       questionFlights: createQuestionFlights(),
+      chatActs: silentChatActs,
       activeWorkspace,
     })
 
@@ -421,6 +425,7 @@ describe("active workspace Redux sync and selector scoping", () => {
       measure: () => undefined,
       overviewFilter: rememberedFilter(),
       questionFlights: createQuestionFlights(),
+      chatActs: silentChatActs,
       activeWorkspace,
     })
 

@@ -33,8 +33,8 @@ struct ConsoleEntry {
     source: String,
 }
 
-#[cfg(debug_assertions)]
 #[allow(clippy::print_stderr)]
+#[cfg(debug_assertions)]
 #[tauri::command]
 fn forward_webview_console<R: Runtime>(
     window: tauri::WebviewWindow<R>,

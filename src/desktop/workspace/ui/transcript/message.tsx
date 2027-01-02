@@ -12,7 +12,7 @@ import {
   type OpenedImage,
   nudgeList,
 } from "../../../../conversation"
-import { quotedMessageOf } from "../../../../conversation"
+import { quotedMessageOf, ShownBoundary } from "../../../../conversation"
 import { SentQuoteChips } from "../../../ui/composer-quotes"
 import { Fragment, memo, useId, type ReactNode } from "react"
 import { PlanInChat } from "./plan-in-chat"
@@ -385,12 +385,23 @@ function MessageRow({
   )
 }
 
+const notShown = (retry: () => void) => (
+  <div className="workspace-transcript-note" role="status" data-not-shown="message">
+    <p>Couldn’t show this message.</p>
+    <button type="button" className="workspace-button" onClick={retry}>
+      Try again
+    </button>
+  </div>
+)
+
 export const Message = memo(function Message(
   props: React.ComponentProps<typeof MessageRow>,
 ) {
   return (
     <WrittenIn value={props.sessionId}>
-      <MessageRow {...props} />
+      <ShownBoundary of={props.message} failed={notShown}>
+        <MessageRow {...props} />
+      </ShownBoundary>
     </WrittenIn>
   )
 })

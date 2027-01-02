@@ -3,6 +3,15 @@ import { focusedPaneAttribute } from "./focus"
 
 export const dragCardSize = { width: 280, height: 44 } as const
 
+export function carriedName(pane: Element | null, pressed: Element): string {
+  const named = (pane ?? pressed).querySelector(
+    ".workspace-pane-title, .desktop-list-row-label, .browser-address-host",
+  )
+  return (
+    named?.textContent ?? pane?.getAttribute("aria-label") ?? pressed.textContent ?? ""
+  )
+}
+
 export const dragCard: SplitPanesDragOptions["copyOf"] = (
   _carried,
   { pressed, pane, picture },
@@ -15,12 +24,10 @@ export const dragCard: SplitPanesDragOptions["copyOf"] = (
       ".app-face, .browser-tab-favicon, .browser-address-favicon, .project-tab-icon > *",
     ) ?? origin.querySelector(".workspace-pane-name > svg")
   if (icon) card.append(picture(icon))
-  const name = origin.querySelector(".workspace-pane-title, .desktop-list-row-label")
   const title = document.createElement("span")
   title.className = "workspace-drag-title"
   title.dir = "auto"
-  title.textContent =
-    name?.textContent ?? pane?.getAttribute("aria-label") ?? pressed.textContent ?? ""
+  title.textContent = carriedName(pane, pressed)
   card.append(title)
   return card
 }

@@ -10,7 +10,15 @@ import {
 import { entry, type ComposerSelection } from "../../application/workspace-state"
 import { WorkspaceSendRecovery } from "../send-failure"
 import { commentOnlyShareSentence } from "../failure-copy"
-import { memo, useCallback, useLayoutEffect, useRef, useState } from "react"
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react"
+import { SurfaceBoundary } from "../../../lazy/lazy-surface"
 import { useHasRoom } from "../../adapters/dom/width"
 import { playArrival, type Arrival } from "../../adapters/dom/arrival"
 import { Composer } from "../../../ui/composer"
@@ -171,7 +179,7 @@ export const PaneHome = memo(function PaneHome({
   )
 })
 
-export const Conversation = memo(function Conversation({
+const ConversationBody = memo(function ConversationBody({
   sessionId,
   onHeadingVisible,
   arrival = null,
@@ -421,3 +429,13 @@ function GuestFoot({
     </>
   )
 }
+
+export const Conversation = memo(function Conversation(
+  props: ComponentProps<typeof ConversationBody>,
+) {
+  return (
+    <SurfaceBoundary key={props.sessionId} place="inline">
+      <ConversationBody {...props} />
+    </SurfaceBoundary>
+  )
+})

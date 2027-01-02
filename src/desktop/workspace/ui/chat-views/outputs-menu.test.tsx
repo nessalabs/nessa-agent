@@ -13,7 +13,7 @@ import { createToasts, ToastsProvider, type Failure } from "../../../toasts"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { PublishedOutputs } from "../../application/ports"
 import { loadWorkspace, openSession } from "../../adapters/store/commands"
-import { fakeSource, keptFilter, roomyGrid, settle } from "../../testing"
+import { fakeSource, keptFilter, roomyGrid, settle, silentChatActs } from "../../testing"
 import type { FilePart } from "../../model/transcript"
 import { AppNotPlacedError } from "../../../installed-apps/adapters/installed-apps-gateway"
 import { DropdownMenuItems } from "../../../ui/menu"
@@ -96,6 +96,7 @@ async function chooseWith(
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     outputs: { delete: remove },
   })
   await store.dispatch(loadWorkspace())

@@ -1956,13 +1956,13 @@ export interface DecisionRuleQuestion {
   /** Question text shown to the person. */
   question: string
 }
-/** Push notification emitted when a project's rules, proposals, or helper settings change so open views refresh. */
-export interface RuleChanged {
-  /** Project identifier whose rules or proposals changed. */
-  projectId: string
-  /** Rule identifier affected by the change, when applicable. */
-  ruleId?: string
-  /** Current revision after the change, or 0 for proposal-only changes. */
+/** Follow changes to project rules, proposals, or helper settings, told as a monotonic revision at once and each time an admitted change occurs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface ProjectsFollowRulesParams {
+  followId: FollowId
+}
+/** Current revision of admitted project rule, proposal, or helper changes for this follow (projects.followRules). */
+export interface ProjectRulesFollowed {
+  /** Monotonic revision incremented whenever an admitted rule, proposal, or helper change occurs. */
   revision: number
 }
 /** Sessions the authenticated caller owns, newest first, at most 500, and whether that is all of them. */

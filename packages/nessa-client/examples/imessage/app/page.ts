@@ -1,6 +1,6 @@
 import type { MessageTalk, NessaPage } from "@nessa/client"
 
-import type { Desk, DeskState, Reading, Shown } from "./desk"
+import type { Desk, DeskState, Found, Reading, Shown } from "./desk"
 import { openFaces } from "./faces"
 import { linesOf, type Line } from "./thread"
 import {
@@ -8,7 +8,6 @@ import {
   emojiOf,
   glimpse,
   initials,
-  isAbout,
   missingWords,
   reactionIn,
   saidIn,
@@ -83,6 +82,11 @@ export function showPage({
   const search = make("input", "")
   search.type = "search"
   search.placeholder = "Search"
+  search.maxLength = 256
+  search.spellcheck = false
+  search.autocomplete = "off"
+  search.autocapitalize = "off"
+  search.setAttribute("autocorrect", "off")
   search.setAttribute("aria-label", "Search conversations")
   const list = make("div", "list")
   const side = make("nav", "talks", make("label", "search", glyph(LENS), search), list)
@@ -300,26 +304,35 @@ export function showPage({
     ]
   }
 
-  function drawList({ talks, complete }: Extract<Shown, { kind: "talks" }>) {
-    const found = talks.filter((one) => isAbout(one, search.value))
+  function underTheTalks(
+    listed: Extract<Shown, { kind: "talks" }>,
+    found: Found | undefined,
+  ): string | undefined {
+    if (!found) {
+      if (listed.talks.length === 0) return "No conversations yet."
+      return listed.complete ? undefined : "Search to find older ones."
+    }
+    if (found.kind === "failed") return "Older conversations can’t be searched now."
+    if (found.kind === "looking") return found.talks.length > 0 ? undefined : "Searching…"
+    if (found.talks.length === 0) return "Nobody found."
+    return found.complete ? undefined : "Type more to find older ones."
+  }
+
+  function drawList(
+    listed: Extract<Shown, { kind: "talks" }>,
+    found: Found | undefined,
+    afresh: boolean,
+  ) {
+    const { talks } = found ?? listed
+    const under = underTheTalks(listed, found)
     const focused = (document.activeElement as HTMLElement | null)?.dataset.talk
     const top = list.scrollTop
     refill(
       list,
-      ...(found.length > 0
-        ? found.map(talkRow)
-        : [
-            make(
-              "p",
-              "quiet",
-              talks.length > 0 ? "Nobody found." : "No conversations yet.",
-            ),
-          ]),
-      ...(complete
-        ? []
-        : [make("p", "quiet", "Only the latest conversations are here.")]),
+      ...talks.map(talkRow),
+      ...(under === undefined ? [] : [make("p", "quiet", under)]),
     )
-    list.scrollTop = top
+    list.scrollTop = afresh ? 0 : top
     for (const row of Array.from(list.querySelectorAll<HTMLElement>("[data-talk]")))
       if (row.dataset.talk === focused) row.focus({ preventScroll: true })
   }
@@ -342,7 +355,7 @@ export function showPage({
 
   function draw() {
     const state = desk.state()
-    const { shown, open } = state
+    const { shown, found, open } = state
     if (shown.kind !== "talks") {
       faces.forget()
       refill(talk)
@@ -356,9 +369,13 @@ export function showPage({
       void desk.open(newest.talkId)
       return
     }
-    if (shown !== drawn?.shown || open?.talkId !== drawn?.open?.talkId) {
+    if (
+      shown !== drawn?.shown ||
+      found !== drawn.found ||
+      open?.talkId !== drawn.open?.talkId
+    ) {
       if (shown !== drawn?.shown) faces.again()
-      drawList(shown)
+      drawList(shown, found, found?.words !== drawn?.found?.words)
     }
     main.classList.toggle("reading", open !== undefined)
     if (open !== drawn?.open || !talk.hasChildNodes()) {
@@ -368,7 +385,7 @@ export function showPage({
       const fromEnd = talk.scrollHeight - top
       const atEnd = fromEnd - talk.clientHeight < 40
       const grewAbove = firstOf(open?.reading) !== firstOf(drawn?.open?.reading)
-      const one = shown.talks.find(({ talkId }) => talkId === open?.talkId)
+      const one = open?.talk
       if (open)
         refill(
           talk,
@@ -397,10 +414,7 @@ export function showPage({
     drawn = state
   }
 
-  search.addEventListener("input", () => {
-    const { shown } = desk.state()
-    if (shown.kind === "talks") drawList(shown)
-  })
+  search.addEventListener("input", () => desk.search(search.value))
   beside?.addEventListener("change", draw)
   desk.onChange(draw)
   draw()

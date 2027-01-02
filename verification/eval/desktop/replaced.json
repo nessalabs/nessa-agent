@@ -451,7 +451,7 @@
       "cases": [
         {
           "rule": "SESSROW-001",
-          "scenario": "session-row-hover-more-rename-pin-delete-archive-and-swipe",
+          "scenario": "session-row-hover-more-rename-delete-archive-and-swipe",
           "tier": "pr"
         }
       ]
@@ -1186,7 +1186,7 @@
       "cases": [
         {
           "rule": "SESSROW-001",
-          "scenario": "session-row-hover-more-rename-pin-delete-archive-and-swipe",
+          "scenario": "session-row-hover-more-rename-delete-archive-and-swipe",
           "tier": "merge"
         }
       ]
@@ -1196,7 +1196,7 @@
       "cases": [
         {
           "rule": "SESSROW-001",
-          "scenario": "session-row-hover-more-rename-pin-delete-archive-and-swipe",
+          "scenario": "session-row-hover-more-rename-delete-archive-and-swipe",
           "tier": "merge"
         }
       ]
@@ -3796,7 +3796,7 @@
       "cases": [
         {
           "rule": "SESSROW-001",
-          "scenario": "session-row-hover-more-rename-pin-delete-archive-and-swipe",
+          "scenario": "session-row-hover-more-rename-delete-archive-and-swipe",
           "tier": "pr"
         }
       ]
@@ -3806,7 +3806,7 @@
       "cases": [
         {
           "rule": "SESSROW-001",
-          "scenario": "session-row-hover-more-rename-pin-delete-archive-and-swipe",
+          "scenario": "session-row-hover-more-rename-delete-archive-and-swipe",
           "tier": "pr"
         }
       ]
@@ -3816,7 +3816,7 @@
       "cases": [
         {
           "rule": "SESSROW-001",
-          "scenario": "session-row-hover-more-rename-pin-delete-archive-and-swipe",
+          "scenario": "session-row-hover-more-rename-delete-archive-and-swipe",
           "tier": "pr"
         }
       ]
