@@ -24,6 +24,8 @@ mod lifecycle;
 mod memory;
 mod page_color;
 mod point;
+#[cfg(target_os = "macos")]
+mod pointer;
 mod popup;
 mod profile;
 mod snapshot;
@@ -1773,9 +1775,11 @@ impl NativeBrowser for WryBrowser {
                 };
                 let builder = with_rules(builder.with_visible(visible).with_bounds(rect), &rules);
                 let builder = process.observe(builder);
-                builder
+                let view = builder
                     .build_as_child(window)
-                    .map_err(|err| err.to_string())?
+                    .map_err(|err| err.to_string())?;
+                pointer::only_top_page_hears(&wry::WebViewExtMacOS::webview(&view));
+                view
             };
             #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
             let view = {

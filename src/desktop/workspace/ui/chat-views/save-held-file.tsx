@@ -1,7 +1,6 @@
 import { Download } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import { Tooltip } from "@nessa-ui/react/tooltip"
-import type { SavingFile } from "../artifacts/use-save-shown"
 import { useSaveHeldFile, type HeldFile } from "../../../../conversation"
 
 export function SaveHeldFile({
@@ -14,14 +13,7 @@ export function SaveHeldFile({
   file: HeldFile
   name: string
 } & Record<`data-${string}`, string>) {
-  return <SaveFileButton {...useSaveHeldFile(sessionId, file, name)} {...data} />
-}
-
-export function SaveFileButton({
-  saving,
-  save,
-  ...data
-}: SavingFile & Record<`data-${string}`, unknown>) {
+  const { saving, save } = useSaveHeldFile(sessionId, file, name)
   if (!save) return null
   return (
     <Tooltip side="bottom">
