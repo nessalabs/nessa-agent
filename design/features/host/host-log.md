@@ -10,6 +10,7 @@ be lost when the two apps shared one file.
 ## Requirements
 
 - **HOSTLOG-001**: A panic in Nessa or Nessa Panel is one `nessa.crash` line in `host.log` that names the app, the thread and the place in the code. The panic's words are kept only when they are written in the program, because words put together while running can hold what the person was working on.
+  Every other line names the app that wrote it too, because both write one file.
   Check: `cargo test -p nessa-app hostlog_001`.
 - **HOSTLOG-002**: Every window Nessa or Nessa Panel opens writes the errors its page did not handle to `host.log`, under its own name and without their words (DEVRUN-009). No page may draw itself another way.
   Check: `cargo test -p nessa-app hostlog_002`; ESLint refuses `react-dom/client` in a window's `main.tsx`.
@@ -20,20 +21,20 @@ be lost when the two apps shared one file.
 
 ## Who owns what
 
-| Fact | Owner | Others |
-| --- | --- | --- |
-| Where a line goes, and when the file rolls | `src-tauri/src/host_log.rs`, one roll at a time by the lock on `host.log.lock` | both apps install it; nobody else opens the file |
-| Which windows may report | `name_of` in `src-tauri/src/diagnostics.rs` | the test reads the windows from the Tauri configuration |
-| What of an error may be told | `src/diagnostics/window-failures.ts` | every window's `main.tsx` |
+| Fact                                       | Owner                                                                          | Others                                                  |
+| ------------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| Where a line goes, and when the file rolls | `src-tauri/src/host_log.rs`, one roll at a time by the lock on `host.log.lock` | both apps install it; nobody else opens the file        |
+| Which windows may report                   | `name_of` in `src-tauri/src/diagnostics.rs`                                    | the test reads the windows from the Tauri configuration |
+| What of an error may be told               | `src/diagnostics/window-failures.ts`                                           | every window's `main.tsx`                               |
 
 ## When something fails
 
-| While | What happens |
-| --- | --- |
-| The log was moved or deleted between two lines | The next line opens the name again |
-| The name cannot be opened | The line goes to the file already open |
-| A panic happens before the log is open | The line waits with the other startup lines |
-| The process is killed or crashes outside Rust | No line of its own. macOS keeps its report |
+| While                                          | What happens                                |
+| ---------------------------------------------- | ------------------------------------------- |
+| The log was moved or deleted between two lines | The next line opens the name again          |
+| The name cannot be opened                      | The line goes to the file already open      |
+| A panic happens before the log is open         | The line waits with the other startup lines |
+| The process is killed or crashes outside Rust  | No line of its own. macOS keeps its report  |
 
 ## Left out
 

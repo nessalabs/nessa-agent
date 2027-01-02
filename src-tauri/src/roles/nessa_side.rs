@@ -7,8 +7,9 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::app_link::infrastructure::socket;
 use crate::app_link::{
-    proof, proven, Build, Challenge, Ending, Hello, LaunchedApp, LinkFile, LinkPorts, NessaState,
-    PanelAnswer, PanelAsk, Peer, Proof, RelaunchWhy, Restarts, Role, ToNessa, ToPanel, Welcome,
+    proof, proven, Build, Challenge, Ending, Hello, Launch, LaunchedApp, LinkFile, LinkPorts,
+    NessaState, PanelAnswer, PanelAsk, Peer, Proof, RelaunchWhy, Restarts, Role, ToNessa, ToPanel,
+    Welcome,
 };
 use crate::host_log;
 
@@ -38,6 +39,7 @@ struct Pending {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach {
     Start,
+    Return,
     IfRunning,
 }
 
@@ -241,7 +243,7 @@ impl Shared {
         wait: Duration,
     ) -> Result<PanelAnswer, String> {
         match reach {
-            Reach::Start => self.ask_once_ready(reach, ask, wait).await,
+            Reach::Start | Reach::Return => self.ask_once_ready(reach, ask, wait).await,
             Reach::IfRunning => {
                 nessa_timer::clock::timeout(wait, self.ask_once_ready(reach, ask, wait))
                     .await
@@ -362,12 +364,15 @@ impl Shared {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn launch_unless_running(self: &Arc<Self>) -> std::io::Result<Option<LaunchedApp>> {
+    fn launch_unless_running(
+        self: &Arc<Self>,
+        launch: Launch,
+    ) -> std::io::Result<Option<LaunchedApp>> {
         let mut launched = self.launched();
         if launched.as_ref().is_some_and(LaunchedApp::running) {
             return Ok(None);
         }
-        let panel = self.ports.launcher.launch(Role::Panel)?;
+        let panel = self.ports.launcher.launch(Role::Panel, launch)?;
         let shared = Arc::downgrade(self);
         let followed = panel.clone();
         tokio::spawn(async move {
@@ -403,13 +408,15 @@ impl Shared {
             "Nessa Panel crashed: {how}. Starting it again in {} s",
             pause.as_secs()
         ));
+        let links_before = self.generation.load(Ordering::SeqCst);
         nessa_timer::clock::sleep(pause).await;
         let _turn = self.connecting.lock().await;
         let is_the_latest = self
             .launched()
             .as_ref()
             .is_some_and(|latest| latest.is(panel));
-        if self.connected() || !is_the_latest {
+        let another_linked = self.generation.load(Ordering::SeqCst) != links_before;
+        if self.connected() || another_linked || !is_the_latest {
             return;
         }
         if !self.is_still_on_disk() {
@@ -418,7 +425,7 @@ impl Shared {
             );
             return;
         }
-        match self.connect(Reach::Start).await {
+        match self.connect(Reach::Return).await {
             Ok(()) => host_log::info("Nessa Panel is back after a crash"),
             Err(reason) => host_log::warn(format!("Nessa Panel is not back yet: {reason}")),
         }
@@ -503,10 +510,14 @@ impl Shared {
                 return Err("Nessa Panel crashed while it started".to_owned().into());
             }
             let waits_to_restart = self.launched().as_ref().is_some_and(LaunchedApp::crashed);
-            let starts = reach == Reach::Start || (self.replacing().is_some() && !waits_to_restart);
+            let starts =
+                reach != Reach::IfRunning || (self.replacing().is_some() && !waits_to_restart);
             if starts && attempt % LAUNCH_EVERY == 0 {
                 let launched = self
-                    .launch_unless_running()
+                    .launch_unless_running(match reach {
+                        Reach::Return => Launch::AfterACrash,
+                        Reach::Start | Reach::IfRunning => Launch::ByNessa,
+                    })
                     .map_err(|error| format!("could not start Nessa Panel: {error}"))?;
                 started = launched.or(started);
             }

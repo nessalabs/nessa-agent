@@ -318,7 +318,7 @@ await step("panel-crash", async () => {
   if (!back) throw new Error("the panel did not come back")
   mac.kill(back.pid, "SIGTERM")
   await until(() => mac.panels().length === 0, 5000)
-  await sleep(5000)
+  await sleep(8000)
   facts.panelCrash.stayedAway = mac.panels().length === 0
   note("panel lines", linesAbout(mac.log().slice(before)))
 })

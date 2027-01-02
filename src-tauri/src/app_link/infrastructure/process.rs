@@ -7,7 +7,7 @@ use std::process::{Command, ExitStatus, Stdio};
 #[cfg(target_os = "macos")]
 use crate::app_link::Lineage;
 use crate::app_link::{
-    bundle_macos_opens, other_executables, AppLauncher, How, LaunchedApp, Role, LAUNCHED_BY_NESSA,
+    bundle_macos_opens, other_executables, AppLauncher, How, Launch, LaunchedApp, Role,
     OPENED_BY_MACOS,
 };
 
@@ -111,7 +111,7 @@ impl AppLauncher for SpawnedApp {
             .cloned()
     }
 
-    fn launch(&self, to: Role) -> io::Result<LaunchedApp> {
+    fn launch(&self, to: Role, launch: Launch) -> io::Result<LaunchedApp> {
         let executable = self
             .executable(to)
             .filter(|candidate| candidate.is_file())
@@ -125,9 +125,7 @@ impl AppLauncher for SpawnedApp {
             return open_through_macos(&bundle);
         }
         let mut command = Command::new(executable);
-        if to == Role::Panel {
-            command.arg(LAUNCHED_BY_NESSA);
-        }
+        command.args(launch.argument());
         let mut child = command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -161,7 +159,7 @@ mod tests {
         std::fs::write(&panel, script).unwrap();
         std::fs::set_permissions(&panel, std::fs::Permissions::from_mode(0o700)).unwrap();
 
-        let launched = launcher.launch(Role::Panel).unwrap();
+        let launched = launcher.launch(Role::Panel, Launch::ByNessa).unwrap();
 
         nessa_timer::clock::sleep(Duration::from_millis(200)).await;
         assert!(launched.running());
@@ -191,7 +189,7 @@ mod tests {
             std::fs::write(&panel, format!("#!/bin/sh\n{script}\n")).unwrap();
             std::fs::set_permissions(&panel, std::fs::Permissions::from_mode(0o700)).unwrap();
 
-            let launched = launcher.launch(Role::Panel).unwrap();
+            let launched = launcher.launch(Role::Panel, Launch::ByNessa).unwrap();
             let ending =
                 nessa_timer::clock::timeout(Duration::from_secs(10), launched.ending()).await;
 

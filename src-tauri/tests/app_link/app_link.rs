@@ -179,6 +179,7 @@ fn spec_permgrant_013_the_panel_counts_as_nessa_only_under_the_nessa_that_starte
         .counts_as_nessa(role, launch)
     };
     assert!(counts(Role::Panel, Launch::ByNessa, 40, 40));
+    assert!(counts(Role::Panel, Launch::AfterACrash, 40, 40));
     assert!(!counts(Role::Panel, Launch::ByNessa, 40, 30));
     assert!(!counts(Role::Panel, Launch::ByNessa, 1, 50));
     assert!(!counts(Role::Panel, Launch::Plain, 40, 40));
@@ -274,7 +275,11 @@ fn only_a_panel_launched_by_nessa_takes_an_argument() {
         read_arguments(Role::Panel, &[LAUNCHED_BY_NESSA.into()]),
         Ok(Launch::ByNessa)
     );
-    assert!(read_arguments(Role::Nessa, &[LAUNCHED_BY_NESSA.into()]).is_err());
+    for launch in [Launch::ByNessa, Launch::AfterACrash] {
+        let told = launch.argument().expect("the panel is told");
+        assert_eq!(read_arguments(Role::Panel, &[told.into()]), Ok(launch));
+        assert!(read_arguments(Role::Nessa, &[told.into()]).is_err());
+    }
     assert!(read_arguments(Role::Nessa, &["login_shell".into()]).is_err());
     assert!(read_arguments(
         Role::Panel,

@@ -7,7 +7,7 @@ use tokio::sync::mpsc;
 
 use crate::app_link::infrastructure::socket;
 use crate::app_link::{
-    greet, proof, proven, Applied, Build, Challenge, Greeting, Hello, LinkFile, LinkPorts,
+    greet, proof, proven, Applied, Build, Challenge, Greeting, Hello, Launch, LinkFile, LinkPorts,
     LinkStream, NessaState, PanelAsk, Proof, RelaunchWhy, Replica, Role, StartedBy, ToNessa,
     ToPanel, Welcome,
 };
@@ -186,7 +186,7 @@ impl PanelLink {
 
 impl Shared {
     fn launch_nessa(&self) {
-        if let Err(error) = self.ports.launcher.launch(Role::Nessa) {
+        if let Err(error) = self.ports.launcher.launch(Role::Nessa, Launch::Plain) {
             host_log::warn(format!("could not open Nessa: {error}"));
         }
     }

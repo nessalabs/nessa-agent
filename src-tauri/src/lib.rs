@@ -599,7 +599,9 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                     .try_state::<startup::Relaunch>()
                     .is_some_and(|relaunch| relaunch.is_asked())
                 {
-                    if let Err(error) = relauncher.launch(app_link::Role::Nessa) {
+                    if let Err(error) =
+                        relauncher.launch(app_link::Role::Nessa, app_link::Launch::Plain)
+                    {
                         host_log::error(format!("Nessa did not open again: {error}"));
                         host_log::flush();
                     }

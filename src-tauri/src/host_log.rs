@@ -11,7 +11,15 @@ use std::{
 
 use same_file::Handle;
 use tracing_subscriber::{
-    filter::filter_fn, fmt::MakeWriter, layer::SubscriberExt, util::SubscriberInitExt, Layer,
+    filter::filter_fn,
+    fmt::{
+        format::Writer,
+        time::{FormatTime, SystemTime},
+        MakeWriter,
+    },
+    layer::SubscriberExt,
+    util::SubscriberInitExt,
+    Layer,
 };
 
 const LIMIT: u64 = 1024 * 1024;
@@ -101,7 +109,7 @@ pub fn install(directory: Option<&Path>, app: &'static str) {
     let writer = LogWriter::new();
     let open_error = directory.and_then(|directory| writer.open(directory).err());
     let installed = tracing_subscriber::registry()
-        .with(nessa_layer(writer.clone()))
+        .with(nessa_layer(writer.clone(), app))
         .try_init()
         .is_ok();
     let _ = ACTIVE.set(writer);
@@ -111,7 +119,7 @@ pub fn install(directory: Option<&Path>, app: &'static str) {
             "[nessa] startup log subscriber was already installed"
         );
     }
-    record_panics(app);
+    record_panics();
     if let Some(error) = open_error {
         tracing::warn!(
             target: "nessa.launch",
@@ -121,14 +129,13 @@ pub fn install(directory: Option<&Path>, app: &'static str) {
     }
 }
 
-fn record_panics(app: &'static str) {
+fn record_panics() {
     let shown = panic::take_hook();
     panic::set_hook(Box::new(move |panicked| {
         shown(panicked);
         let thread = std::thread::current();
         tracing::error!(
             target: "nessa.crash",
-            app,
             thread = thread.name().unwrap_or("unnamed"),
             at = %panicked
                 .location()
@@ -325,11 +332,21 @@ fn nessa_target(target: &str) -> bool {
     target == "nessa" || target.starts_with("nessa.")
 }
 
-fn nessa_layer<S>(writer: LogWriter) -> impl Layer<S> + Send + Sync
+struct TimeAndApp(&'static str);
+
+impl FormatTime for TimeAndApp {
+    fn format_time(&self, line: &mut Writer<'_>) -> std::fmt::Result {
+        SystemTime.format_time(line)?;
+        write!(line, " [{}]", self.0)
+    }
+}
+
+fn nessa_layer<S>(writer: LogWriter, app: &'static str) -> impl Layer<S> + Send + Sync
 where
     S: tracing::Subscriber + for<'span> tracing_subscriber::registry::LookupSpan<'span>,
 {
     tracing_subscriber::fmt::layer()
+        .with_timer(TimeAndApp(app))
         .with_ansi(false)
         .with_target(true)
         .with_thread_ids(false)
@@ -856,9 +873,9 @@ mod tests {
         let directory = tempfile::tempdir().expect("temporary directory");
         let writer = LogWriter::new();
         let log = writer.open(&directory.path().join("logs")).expect("open");
-        let subscriber = tracing_subscriber::registry().with(nessa_layer(writer));
+        let subscriber = tracing_subscriber::registry().with(nessa_layer(writer, "Nessa Panel"));
         let before = panic::take_hook();
-        record_panics("Nessa Panel");
+        record_panics();
         tracing::subscriber::with_default(subscriber, || {
             let word = "private";
             let _ = panic::catch_unwind(|| panic!("could not keep {word}"));
@@ -870,7 +887,7 @@ mod tests {
         assert_eq!(text.lines().count(), 1, "{text}");
         for part in [
             "nessa.crash",
-            "app=\"Nessa Panel\"",
+            "[Nessa Panel] ERROR",
             "thread=",
             "host_log.rs:",
         ] {
@@ -893,7 +910,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("temporary directory");
         let writer = LogWriter::new();
         writer.open(&directory.path().join("logs")).expect("open");
-        let subscriber = tracing_subscriber::registry().with(nessa_layer(writer.clone()));
+        let subscriber = tracing_subscriber::registry().with(nessa_layer(writer.clone(), "Nessa"));
         tracing::subscriber::with_default(subscriber, || {
             tracing::info!(target: "nessa.launch", "process started");
             tracing::info!(target: "hyper", "noise");
@@ -901,6 +918,7 @@ mod tests {
         });
         let text = read(&logs(&directory.path().join("logs")));
         assert!(text.contains("process started"), "{text}");
+        assert!(text.contains("Z [Nessa]  INFO"), "{text}");
         assert!(text.contains("nessa.launch"), "{text}");
         assert!(
             text.contains("20"),
@@ -918,7 +936,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("temporary directory");
         let writer = LogWriter::new();
         writer.open(&directory.path().join("logs")).expect("open");
-        let subscriber = tracing_subscriber::registry().with(nessa_layer(writer.clone()));
+        let subscriber = tracing_subscriber::registry().with(nessa_layer(writer.clone(), "Nessa"));
         let recorded = Arc::new(Mutex::new(Vec::new()));
         let timings: Arc<dyn LaunchTimingStore> = Arc::new(MemoryLaunch(Arc::clone(&recorded)));
         tracing::subscriber::with_default(subscriber, || {

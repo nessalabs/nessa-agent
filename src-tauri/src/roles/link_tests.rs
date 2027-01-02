@@ -11,9 +11,10 @@ use super::nessa_side::{NessaHost, NessaLink, Reach, Replacing};
 use super::panel_side::{PanelHost, PanelLink};
 use crate::app_link::infrastructure::socket::{read_line, write_line};
 use crate::app_link::{
-    proof, proven, AppLauncher, Applied, Build, Challenge, EndingTeller, Hello, How, LaunchedApp,
-    LinkFile, LinkFiles, LinkListener, LinkNetwork, LinkPorts, LinkStream, NessaState, PanelAnswer,
-    PanelAsk, Peer, Proof, RelaunchWhy, Role, StartedBy, ToNessa, ToPanel, TrayRect, Welcome,
+    proof, proven, AppLauncher, Applied, Build, Challenge, EndingTeller, Hello, How, Launch,
+    LaunchedApp, LinkFile, LinkFiles, LinkListener, LinkNetwork, LinkPorts, LinkStream, NessaState,
+    PanelAnswer, PanelAsk, Peer, Proof, RelaunchWhy, Role, StartedBy, ToNessa, ToPanel, TrayRect,
+    Welcome,
 };
 use crate::updater::Downloaded;
 
@@ -154,6 +155,7 @@ type LaunchHook = Box<dyn Fn() + Send + Sync>;
 #[derive(Default)]
 struct Launcher {
     launches: AtomicU32,
+    last: Mutex<Option<Launch>>,
     ends_at_once: Mutex<Option<How>>,
     running: Mutex<Vec<EndingTeller>>,
     on_launch: Mutex<Option<LaunchHook>>,
@@ -176,8 +178,9 @@ impl AppLauncher for Launcher {
         Some(PathBuf::from("/Nessa Panel"))
     }
 
-    fn launch(&self, _to: Role) -> io::Result<LaunchedApp> {
+    fn launch(&self, _to: Role, launch: Launch) -> io::Result<LaunchedApp> {
         self.launches.fetch_add(1, Ordering::SeqCst);
+        *self.last.lock().unwrap() = Some(launch);
         if let Some(hook) = self.on_launch.lock().unwrap().as_ref() {
             hook();
         }
@@ -472,6 +475,10 @@ async fn spec_panelapp_015_a_crashed_panel_is_started_again_and_links() {
     world.launcher.end(How::Signal(6));
 
     eventually(|| world.launcher.launches() == 2).await;
+    assert_eq!(
+        *world.launcher.last.lock().unwrap(),
+        Some(Launch::AfterACrash)
+    );
     let answer = nessa.ask(Reach::IfRunning, PanelAsk::TrayRect, WAIT).await;
     assert!(answer.is_ok(), "{answer:?}");
 }
@@ -503,6 +510,33 @@ async fn spec_panelapp_015_a_panel_quit_while_a_restart_waits_stays_away() {
     nessa_timer::clock::sleep(Duration::from_secs(120)).await;
 
     assert_eq!(world.launcher.launches(), 2);
+}
+
+#[tokio::test]
+async fn spec_panelapp_015_a_panel_that_linked_and_left_while_a_restart_waits_stays_away() {
+    let world = Arc::new(World::new());
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    nessa.ensure();
+    eventually(|| world.launcher.launches() == 1).await;
+    world.launcher.end(How::Signal(6));
+    nessa_timer::clock::sleep(Duration::from_millis(300)).await;
+
+    let mut accepted = world.listen_raw();
+    let opened_by_the_person = async {
+        let mut panel = accepted.recv().await.unwrap();
+        act_as_panel(&mut panel).await;
+        let told = read_line::<_, ToPanel>(&mut panel.reader).await;
+        told.unwrap().expect("the panel is told Nessa's state");
+    };
+    let (asked, ()) = tokio::join!(
+        nessa.ask(Reach::IfRunning, PanelAsk::TrayRect, WAIT),
+        opened_by_the_person
+    );
+    assert!(asked.is_err(), "it was quit before it answered");
+    drop(accepted);
+    nessa_timer::clock::sleep(Duration::from_millis(1500)).await;
+
+    assert_eq!(world.launcher.launches(), 1);
 }
 
 #[tokio::test(start_paused = true)]
