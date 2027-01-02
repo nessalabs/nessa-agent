@@ -4621,6 +4621,8 @@ pub struct MessageTalks {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MessagesListTalksParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unread: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u64>,

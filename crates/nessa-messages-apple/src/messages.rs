@@ -88,6 +88,11 @@ struct Open {
     chats: Vec<KnownChat>,
 }
 
+fn bare(address: &str) -> String {
+    let written = |letter: &char| !letter.is_whitespace() && !"().-".contains(*letter);
+    address.chars().filter(written).collect()
+}
+
 fn chats(database: &Connection) -> rusqlite::Result<Vec<KnownChat>> {
     let mut addresses: HashMap<i64, Vec<String>> = HashMap::new();
     let mut members = database.prepare(
@@ -170,6 +175,23 @@ impl Open {
                     .flat_map(|contact| &contact.addresses)
                     .any(|own| has(chat, &own.address))
         })
+    }
+
+    fn about(&self, words: &str) -> Vec<&KnownChat> {
+        let wanted = words.trim().to_lowercase();
+        let part = bare(&wanted);
+        let contacts = self.contacts.named();
+        let called: Vec<_> = contacts.filter(|one| one.is_called(&wanted)).collect();
+        let fits = |address: &String| {
+            same_address(address, &wanted)
+                || (!part.is_empty() && bare(&address.to_lowercase()).contains(&part))
+                || called.iter().any(|contact| contact.has(address))
+        };
+        let titled = |chat: &KnownChat| chat.title.to_lowercase().contains(&wanted);
+        let about = self.chats.iter();
+        about
+            .filter(|chat| titled(chat) || chat.addresses.iter().any(fits))
+            .collect()
     }
 
     fn last_with(&self, person: &[Address]) -> Option<i64> {
@@ -534,11 +556,20 @@ impl Library for OnThisMac {
         Ok(self.contacts().map_err(Refused::Failed)?.behind(address))
     }
 
-    fn chats(&self, only_unread: bool, most: usize) -> Result<(Vec<Chat>, bool), Refused> {
+    fn chats(
+        &self,
+        words: Option<&str>,
+        only_unread: bool,
+        most: usize,
+    ) -> Result<(Vec<Chat>, bool), Refused> {
         let open = self.open()?;
         let unread = unread(&open.database).map_err(failed)?;
         let of = |chat: &KnownChat| unread.get(&chat.row).copied().unwrap_or_default();
-        let kept = open.chats.iter().filter(|chat| chat.last.is_some());
+        let fitting = match words {
+            Some(words) => open.about(words),
+            None => open.chats.iter().collect(),
+        };
+        let kept = fitting.into_iter().filter(|chat| chat.last.is_some());
         let mut kept: Vec<_> = kept.filter(|chat| !only_unread || of(chat) > 0).collect();
         kept.sort_by_key(|chat| std::cmp::Reverse(chat.last));
         let (kept, complete) = first(kept, most);
