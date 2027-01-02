@@ -218,6 +218,10 @@ worktree +args:
 aws-mock:
     node --test verification/eval/enterprise/aws-emulator/suite.e2e.ts
 
+# Verify the Cloudflare live-docs edge shard ring matches the Rust owner.
+edge-shard-ring:
+    node --test deploy/cloudflare/live-docs-edge/src/shard-ring.test.mjs
+
 # Run diff-scoped mechanical fixes (rustfmt, prettier, source-comments, architecture): --check, --plan, --skip-arch, --all.
 [unix]
 [positional-arguments]

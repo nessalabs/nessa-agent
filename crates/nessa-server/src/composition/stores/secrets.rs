@@ -253,7 +253,7 @@ impl DeploymentSecrets {
         )))
     }
 
-    fn ensure_key(&self, at: &SecretRef) -> Result<SecretBody, SecretError> {
+    pub(crate) fn ensure_key(&self, at: &SecretRef) -> Result<SecretBody, SecretError> {
         for _ in 0..ATTEMPTS {
             if let Some(stored) = self.store.load(at)? {
                 return Ok(stored.body);

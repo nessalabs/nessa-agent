@@ -9,11 +9,9 @@ use nessa_deployment::{Epoch, RelayAddress, SlotId};
 use nessa_github::domain::rfc3339;
 use nessa_relay::leader_relay::{relay_endpoint, stand_by, FileIdentity, RelayTiming, Serving};
 use nessa_sdk::session_storage::RecordStorage;
-use std::{
-    path::Path,
-    sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const RETRY_SHARE: u32 = 4;
 
@@ -47,9 +45,9 @@ pub(crate) struct OpenedStore {
 
 pub(crate) struct SqlStoreSpec {
     pub(crate) name: &'static str,
-    file: &'static str,
-    schema: nessa_data::SqlSchema,
-    opening: fn(&Path, nessa_data::SqlError) -> RunError,
+    pub(crate) file: &'static str,
+    pub(crate) schema: nessa_data::SqlSchema,
+    pub(crate) opening: fn(&Path, nessa_data::SqlError) -> RunError,
 }
 
 pub(crate) const BROWSER_SESSIONS: SqlStoreSpec = SqlStoreSpec {
@@ -178,6 +176,7 @@ const SQL_STORES: &[SqlStoreSpec] = &[
     ARTIFACTS,
     CLOUD_COPIES,
     LIVE_DOCS,
+    super::live_docs_ws::LIVE_DOC_TICKETS,
     PAGE_BUILDERS,
     PAGES,
     #[cfg(unix)]

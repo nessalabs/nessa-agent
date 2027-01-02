@@ -6,6 +6,7 @@ export interface DocsConnection extends Pick<
   "connectionState" | "onConnectionStateChange"
 > {
   readonly docs: GatewayDocs
+  readonly close?: () => void
 }
 
 export interface DocLink {
@@ -30,16 +31,23 @@ export function gatewayDocLink({
     follow(listener, removed) {
       let stopped = false
       let release: (() => void) | undefined
+      let active: DocsConnection | undefined
       const retry = () => {
         release = after(retryMs, attach)
       }
       const attach = () => {
         connected().then(
           (client) => {
-            if (stopped) return
+            if (stopped) {
+              client.close?.()
+              return
+            }
+            active = client
             const show = ({ status }: ConnectionState) => {
               if (status === "closed") {
                 release?.()
+                if (active === client) active = undefined
+                client.close?.()
                 retry()
               }
               listener(status === "connected" ? client.docs : undefined)
@@ -58,6 +66,9 @@ export function gatewayDocLink({
       return () => {
         stopped = true
         release?.()
+        const closing = active
+        active = undefined
+        closing?.close?.()
       }
     },
   }

@@ -552,3 +552,64 @@ async fn empty_presence_clears_cursor_data_to_none() {
     assert_eq!(cleared.payload["here"], Value::Bool(true));
     assert!(cleared.payload.get("data").is_none_or(Value::is_null));
 }
+
+#[tokio::test]
+async fn binary_ws_joined_writer_can_save_version_via_doc_desk_done() {
+    use nessa_docs_core::binary_sync::{SyncFrame, SyncMessage};
+
+    let world = world("plan");
+    let doc = DocId::new(DOC);
+    world
+        .access
+        .allow(&doc, &PersonId::new("carol"), Some(AccessAsk::Read));
+
+    let owner_of = |person: &str| DocOwner {
+        organization: OrganizationId::new("org").unwrap(),
+        principal: PrincipalId::new(person).unwrap(),
+        app: AppNamespace::DEFAULT,
+        surface: "window".into(),
+    };
+
+    let hub = DocHub::new(world.docs.clone(), None);
+    let (ana_bin, _ana_out) = hub.connect_binary(owner_of("ana"));
+    let (carol_bin, _carol_out) = hub.connect_binary(owner_of("carol"));
+    let (ana_desk, _ana_sig) = hub.connect(owner_of("ana"));
+    let (ben_desk, _ben_sig) = hub.connect(owner_of("ben"));
+    let (carol_desk, _carol_sig) = hub.connect(owner_of("carol"));
+
+    assert_eq!(ana_desk.done(DOC).await, Err(DocRefusal::Ended));
+
+    let join_frame = SyncFrame::new(DOC, SyncMessage::sync_step_1([]).unwrap()).unwrap();
+    let reply = ana_bin.handle_frame(&join_frame).await.unwrap().unwrap();
+    let decoded = SyncFrame::decode(&reply).unwrap();
+    let (writer, initial_change) = match decoded.message() {
+        SyncMessage::SyncStep2 { writer, state, .. } => (*writer, state.as_bytes().to_vec()),
+        other => panic!("expected SyncStep2, got {other:?}"),
+    };
+    let mut copy = YrsMerge.open(WriterId::new(writer)).unwrap();
+    copy.merge(&initial_change).unwrap();
+    let edit = copy
+        .splice(&[Splice {
+            at: 4,
+            delete: 0,
+            insert: " updated".into(),
+        }])
+        .unwrap()
+        .unwrap();
+    let update_frame = SyncFrame::new(DOC, SyncMessage::update(0, edit).unwrap()).unwrap();
+    ana_bin.handle_frame(&update_frame).await.unwrap();
+
+    assert_eq!(ben_desk.done(DOC).await, Err(DocRefusal::Ended));
+
+    carol_bin.handle_frame(&join_frame).await.unwrap();
+    assert_eq!(carol_desk.done(DOC).await, Err(DocRefusal::ReadOnly));
+
+    assert_eq!(ana_desk.done(DOC).await, Ok(2));
+    assert_eq!(
+        world.versions.texts(&doc).pop(),
+        Some("plan updated".to_owned())
+    );
+
+    ana_bin.close().await;
+    assert_eq!(ana_desk.done(DOC).await, Err(DocRefusal::Ended));
+}

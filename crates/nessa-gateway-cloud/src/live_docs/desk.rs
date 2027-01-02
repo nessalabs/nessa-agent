@@ -1,4 +1,4 @@
-use super::binary_sync::BinarySyncSession;
+use super::binary_sync::{BinaryLives, BinarySyncSession};
 use super::person_keys::{PersonKey, PersonKeys};
 use super::wire::{signals, DocSignal, Told, PIECE_BYTES};
 use async_trait::async_trait;
@@ -27,6 +27,7 @@ pub struct DocHub {
     docs: Arc<LiveDocs>,
     people: Option<Arc<dyn PersonAdmin>>,
     person_keys: Option<Arc<PersonKeys>>,
+    binary_lives: Arc<BinaryLives>,
 }
 
 #[derive(Clone, Debug)]
@@ -76,6 +77,7 @@ impl DocHub {
             docs,
             people,
             person_keys: None,
+            binary_lives: Arc::default(),
         }
     }
 
@@ -101,7 +103,7 @@ impl DocHub {
     }
 
     pub fn connect_binary(&self, owner: DocOwner) -> (BinarySyncSession, super::BinaryOutbound) {
-        BinarySyncSession::connect(self.docs.clone(), owner)
+        BinarySyncSession::connect_with_lives(self.docs.clone(), owner, self.binary_lives.clone())
     }
 
     async fn name(
@@ -342,7 +344,15 @@ impl DocDesk {
     }
 
     pub async fn done(&self, live_id: &str) -> Result<u32, DocRefusal> {
-        let live = self.live(live_id)?;
+        let live = match self.live(live_id) {
+            Ok(live) => live,
+            Err(DocRefusal::Ended) => self
+                .hub
+                .binary_lives
+                .latest(&self.owner, live_id)
+                .ok_or(DocRefusal::Ended)?,
+            Err(other) => return Err(other),
+        };
         self.hub.docs.done(&live).await
     }
 
