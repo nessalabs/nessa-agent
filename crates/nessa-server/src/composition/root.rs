@@ -39,6 +39,7 @@ use nessa_gateway_endpoint::{
 };
 use nessa_gateway_live::live_route;
 use nessa_gateway_sessions::ServiceDecisions;
+use nessa_timer::again::{until_done, Failed};
 use std::future::Future;
 use std::io::{Error, Write};
 use std::net::SocketAddr;
@@ -631,18 +632,14 @@ impl CompositionRoot {
             }));
         }
         if let Some(service) = conversations.clone() {
-            scheduler.spawn("finish_deletions", Box::pin(async move {
-                match service.finish_deletions().await {
-                    Ok(left) if left.unfinished.is_empty() && left.unreadable == 0 => {}
-                    Ok(left) => tracing::warn!(
+            scheduler.keep("finish_deletions", each_run(service, |service| async move {
+                let left = until_done(|| service.finish_deletions(), tried_again).await;
+                if !left.unfinished.is_empty() || left.unreadable > 0 {
+                    tracing::warn!(
                         unfinished = left.unfinished.len(),
                         unreadable = left.unreadable,
                         "some deleted conversations are still not fully erased, or their tombstones could not be read"
-                    ),
-                    Err(error) => tracing::error!(
-                        %error,
-                        "deleted conversations could not be listed to finish their erasure"
-                    ),
+                    );
                 }
             }));
         }
@@ -692,18 +689,12 @@ impl CompositionRoot {
                     }),
                 );
             }
-            scheduler.spawn(
+            scheduler.keep(
                 "resume_unfinished",
-                Box::pin(async move {
-                    match service.resume_unfinished().await {
-                        Ok(0) => {}
-                        Ok(marked) => {
-                            tracing::info!(marked, "resumed conversations with unfinished turns")
-                        }
-                        Err(error) => tracing::error!(
-                            %error,
-                            "conversations with unfinished turns could not be listed to resume them"
-                        ),
+                each_run(service, |service| async move {
+                    let marked = until_done(|| service.resume_unfinished(), tried_again).await;
+                    if marked > 0 {
+                        tracing::info!(marked, "resumed conversations with unfinished turns");
                     }
                 }),
             );
@@ -1254,6 +1245,15 @@ fn shutdown_signal() -> std::io::Result<impl Future<Output = ()> + Send + 'stati
     Ok(async {
         let _ = tokio::signal::ctrl_c().await;
     })
+}
+
+fn tried_again(failed: Failed<ConversationError>) {
+    tracing::warn!(
+        error = %failed.reason,
+        in_a_row = failed.in_a_row,
+        tries_again_ms = failed.wait.as_millis(),
+        "saved work could not be read at start; it is tried again"
+    );
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]

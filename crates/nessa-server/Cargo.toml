@@ -36,7 +36,7 @@ nessa-contract-work = { path = "../nessa-contract-work" }
 nessa-session-view = { path = "../nessa-session-view" }
 url = "2"
 nessa-host-core = { path = "../nessa-host-core" }
-nessa-timer = { path = "../nessa-timer" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-eval-control = { path = "../nessa-eval-control" }
 # The request path this crate composes and starts.
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }

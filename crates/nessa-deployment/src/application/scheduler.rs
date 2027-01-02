@@ -12,7 +12,7 @@ pub trait Scheduler: Send + Sync {
         self.spawn(
             name,
             Box::pin(keep_running(make, move |crash| {
-                tracing::error!(
+                tracing::warn!(
                     job = name,
                     reason = %crash.reason,
                     crashes_in_a_row = crash.in_a_row,

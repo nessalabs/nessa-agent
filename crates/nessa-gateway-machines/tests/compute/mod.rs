@@ -28,6 +28,7 @@ struct Entry {
     locked: AtomicBool,
     failing: AtomicBool,
     written_unsaid: AtomicBool,
+    crashes: AtomicBool,
 }
 
 impl Entry {
@@ -46,6 +47,7 @@ impl Entry {
 
 impl SecretStore for Entry {
     fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>, SecretUnavailable> {
+        assert!(!self.crashes.load(Ordering::SeqCst), "the keychain crashed");
         if self.locked.load(Ordering::SeqCst) {
             return Err(SecretUnavailable::Locked);
         }
@@ -419,6 +421,22 @@ async fn spec_compute_019_the_sweep_goes_on_after_a_failure() {
         [AccountAction::SweepFailed(why), AccountAction::SweepWorksAgain] if why.contains("off")
     ));
     sweeping.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_keptjob_005_a_sweep_that_crashed_on_one_cloud_goes_on() {
+    let world = world(false);
+    world.connect("good").await.unwrap();
+    world.start().await;
+    world.time_is_up();
+    world.entry.crashes.store(true, Ordering::SeqCst);
+    world.desk.sweep().await;
+    assert!(problem(&world.desk));
+    assert_eq!(world.provider.machines().len(), 2);
+    world.entry.crashes.store(false, Ordering::SeqCst);
+    world.desk.sweep().await;
+    assert!(world.provider.machines().is_empty());
+    assert!(!problem(&world.desk));
 }
 
 #[tokio::test(start_paused = true)]

@@ -12,7 +12,7 @@ use nessa_compute::{
     },
 };
 use nessa_telemetry::Run;
-use nessa_timer::clock;
+use nessa_timer::{again::contained, clock};
 use tokio::sync::{Notify, RwLock, RwLockReadGuard};
 use zeroize::Zeroizing;
 
@@ -470,17 +470,24 @@ impl ComputeDesk {
             if desk.account.ends_machines_itself {
                 continue;
             }
-            let problem = match desk.connected().await {
-                Ok(compute) => sweep_problem(compute).await,
-                Err(DeskError::NotConnected) => None,
-                Err(DeskError::VaultLocked) => continue,
-                Err(problem) => Some(format!("{problem:?}")),
-            };
-            if problem.is_some() && desk.saved().await == Ok(false) {
-                continue;
+            if let Err(reason) = contained(self.sweep_desk(desk)).await {
+                self.swept(desk, Some(format!("the sweep crashed: {reason}")))
+                    .await;
             }
-            self.swept(desk, problem).await;
         }
+    }
+
+    async fn sweep_desk(&self, desk: &Desk) {
+        let problem = match desk.connected().await {
+            Ok(compute) => sweep_problem(compute).await,
+            Err(DeskError::NotConnected) => None,
+            Err(DeskError::VaultLocked) => return,
+            Err(problem) => Some(format!("{problem:?}")),
+        };
+        if problem.is_some() && desk.saved().await == Ok(false) {
+            return;
+        }
+        self.swept(desk, problem).await;
     }
 
     async fn swept(&self, desk: &Desk, problem: Option<String>) {

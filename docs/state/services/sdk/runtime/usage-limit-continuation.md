@@ -64,7 +64,7 @@ stateDiagram-v2
 
 ## Recovery and cancellation
 
-A submitting row can outlive the process or caller. Recovery checks the saved execution and original command receipt before considering delivery. An unread execution leaves recovery pending. A retryable failure or uncommitted outcome keeps the row submitting with bounded retry timing; it does not mint another execution identity. An interrupted command is recorded as unconfirmed rather than submitted again.
+A submitting row can outlive the process or caller. Recovery checks the saved execution and original command receipt before considering delivery. An unread execution leaves recovery pending. A retryable failure or uncommitted outcome keeps the row submitting with bounded retry timing; it does not mint another execution identity. A crash while a row is being sent ends like a retryable failure: this process lets go of the row, and sends it again after a wait under the same identity. An interrupted command is recorded as unconfirmed rather than submitted again.
 
 Turning the preference off cancels scheduled or delivering rows. A submitting row needs its lease and command evidence reconciled: a dispatched command remains delivered, an attempted command can remain unconfirmed, and an unattempted command can be durably refused before effect. A model or agent selection invalidates the exact causal limit. A later limit remains eligible; replaying the old selection request does not cancel it. Deletion removes prompt and payload identifiers while preserving the non-content command evidence needed for recovery.
 

@@ -22,13 +22,15 @@ again after an ordinary error. This feature is about the crash, a panic in its c
   Required scenarios: the-end-of-the-term-ends-a-kept-job, a-kept-job-that-ends-by-itself-stays-ended
 - **KEPTJOB-004**: Work that has to succeed once is tried again after an error, with the same waits, until it does.
   Required scenarios: an-error-is-tried-again-until-it-works
+- **KEPTJOB-005**: Where a job works through a list, a crash on one item is that item's alone. The item is let go and tried again later, and the others are done. This holds for scheduled messages, for chats whose turn is owed a retry, and for each cloud whose machines are swept.
+  Required scenarios: a-delivery-that-crashed-is-let-go-and-sent-later, a-crash-on-one-chat-keeps-every-retry, a-sweep-that-crashed-on-one-cloud-goes-on
 
 ## Plan
 
 Two parts, each with one owner:
 
 - `nessa_timer::again` owns the waits and the two ways to do work again: `keep_running` after a
-  crash, `until_done` after an error. It knows no scheduler, so the Mac app can use it too.
+  crash, `until_done` after an error, and `contained` for one item of many. It knows no scheduler, so the Mac app can use it too.
 - `Scheduler` has two kinds of job. `spawn` runs one once. `keep` makes and runs it again after a
   crash. `each_run` gives each run its own copy of what the job works with.
 
@@ -46,11 +48,15 @@ A wait costs one timer. A job costs O(1) memory beside what it holds.
 
 - A crash that comes back at once, such as one from a damaged row, comes back each minute. The job
   then does what it can before the crash, and the log says so each time.
-- What a crashed run was in the middle of is that job's own to find again. Each job here reads what
-  is due from its store when it starts.
+- What a crashed run was in the middle of is that job's own to find again. A job that keeps it only in
+  memory contains the crash instead (KEPTJOB-005).
+- In the other jobs that go through a list, an item that always crashes keeps the ones after it from
+  their turn.
 - A job that hangs is not noticed. Only a crash is.
 
 ## Verification
 
 - KEPTJOB-001, 002 and 004: `crates/nessa-timer/src/again/tests.rs`, on a paused clock.
 - KEPTJOB-001 and 003: `crates/nessa-deployment/src/infrastructure/term_tasks.rs`.
+- KEPTJOB-005: `crates/nessa-conversation/tests/conversation/scheduled_messages.rs` and
+  `resumption.rs` beside it, and `crates/nessa-gateway-machines/tests/compute/mod.rs`.

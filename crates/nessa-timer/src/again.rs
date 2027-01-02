@@ -121,7 +121,10 @@ pub async fn until_done<Done, Error, Work: Future<Output = Result<Done, Error>>>
     }
 }
 
-async fn contained<Work: Future>(work: Work) -> Result<Work::Output, Crash> {
+/// Run `work` to its end. A panic in it ends only it, and becomes an error.
+///
+/// For one item of many, so that a crash on it doesn't end the work on the rest.
+pub async fn contained<Work: Future>(work: Work) -> Result<Work::Output, Crash> {
     let mut work = pin!(work);
     poll_fn(
         |context| match catch_unwind(AssertUnwindSafe(|| work.as_mut().poll(context))) {
