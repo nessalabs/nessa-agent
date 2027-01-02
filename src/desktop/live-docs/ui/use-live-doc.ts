@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react"
+import { useMemo, useReducer, useRef, useState } from "react"
 import type { AbsoluteRange } from "../adapters/yjs/relative-anchors"
 import type { EncodedRelposAnchor, RelposMirror } from "../adapters/yjs/relpos-mirror"
 import type {
@@ -27,6 +27,7 @@ export interface LiveDocView {
     readonly startRelpos?: string
     readonly endRelpos?: string
   }) => AbsoluteRange | undefined
+  readonly anchorRevision?: number
 }
 
 interface Watched {
@@ -51,7 +52,11 @@ function loadMirrorFactory(): Promise<() => RelposMirror> {
   })
 }
 
-function watched(session: DocSession, tell: (event: LiveShownEvent) => void): Watched {
+function watched(
+  session: DocSession,
+  tell: (event: LiveShownEvent) => void,
+  onMirrorReady: () => void,
+): Watched {
   let connection: DocConnection | undefined
   let mirror: RelposMirror | undefined
   let closed = false
@@ -79,6 +84,7 @@ function watched(session: DocSession, tell: (event: LiveShownEvent) => void): Wa
       mirror = create()
       for (const entry of pending) mirror.apply(entry.update, entry.fresh)
       pending = []
+      onMirrorReady()
     })
   }
 
@@ -143,6 +149,7 @@ export function useLiveDoc(
 ): LiveDocView | undefined {
   const told = useRef(notSaved)
   told.current = notSaved
+  const [mirrorVersion, bumpMirror] = useReducer((count: number) => count + 1, 0)
   const [held, setHeld] = useState<{ of?: DocSession; shown: LiveShown }>({
     shown: liveOpening,
   })
@@ -162,6 +169,7 @@ export function useLiveDoc(
         },
       ),
       tell,
+      bumpMirror,
     )
     return made
   }, [docs, gatewayId, artifactId])
@@ -169,5 +177,8 @@ export function useLiveDoc(
   const before = held.of === session ? held.shown : liveOpening
   const shown = liveShown(before, { type: "draft", waits, editing })
   if (session !== undefined && shown !== before) setHeld({ of: session, shown })
-  return useMemo(() => opened && { ...opened, shown }, [opened, shown])
+  return useMemo(
+    () => (opened ? { ...opened, shown, anchorRevision: mirrorVersion } : undefined),
+    [opened, shown, mirrorVersion],
+  )
 }

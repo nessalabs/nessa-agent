@@ -85,8 +85,9 @@ export function utf8ByteToUtf16Index(
   if (!Number.isInteger(byteOffset) || byteOffset < 0 || byteOffset > bytes.length)
     return undefined
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, byteOffset))
-      .length
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      bytes.subarray(0, byteOffset),
+    ).length
   } catch {
     return undefined
   }

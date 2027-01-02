@@ -54,6 +54,18 @@ describe("relative-anchors", () => {
     const bytes = encoder.encode(text.toString())
     expect(decoder.decode(bytes.subarray(resolved.start, resolved.end))).toBe("alpha")
 
+    const bomDoc = new Y.Doc()
+    const bomText = bomDoc.getText("markdown")
+    bomText.insert(0, "\uFEFFHello world")
+    const bomStart = encoder.encode("\uFEFFHello ").length
+    const bomEnd = bomStart + encoder.encode("world").length
+    const bomAnchor = encodeByteSpanAnchor(bomText, { start: bomStart, end: bomEnd })
+    expect(bomAnchor).toBeDefined()
+    if (bomAnchor) {
+      const bomResolved = resolveByteSpanAnchor(bomDoc, bomText, bomAnchor)
+      expect(bomResolved).toEqual({ start: bomStart, end: bomEnd })
+    }
+
     expect(encodeByteSpanAnchor(text, { start: 1, end: 2 })).toBeUndefined()
   })
 

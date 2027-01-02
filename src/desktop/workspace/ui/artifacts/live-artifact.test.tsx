@@ -1192,3 +1192,80 @@ it("encodes Yjs RelativePosition anchors on live comments and resolves highlight
     else Reflect.deleteProperty(globalThis, "Highlight")
   }
 })
+
+it("repaints pre-existing relpos-anchored comments when live mirror hydrates", async () => {
+  const highlights = new Map<string, unknown>()
+  const hadCss = "CSS" in globalThis
+  const previousCss = globalThis.CSS
+  const previousHighlight = (globalThis as { Highlight?: unknown }).Highlight
+  class FakeHighlight {
+    readonly ranges: Range[]
+    constructor(...ranges: Range[]) {
+      this.ranges = ranges
+    }
+  }
+  Object.defineProperty(globalThis, "Highlight", {
+    configurable: true,
+    value: FakeHighlight,
+  })
+  Object.defineProperty(globalThis, "CSS", {
+    configurable: true,
+    value: { highlights },
+  })
+  try {
+    const seedDoc = new Y.Doc()
+    const seedText = seedDoc.getText("markdown")
+    seedText.insert(0, words)
+    const { encodeByteSpanAnchor } =
+      await import("../../../live-docs/adapters/yjs/relative-anchors")
+    const { toBase64 } = await import("@nessa/client/internal")
+    const twoStart = words.indexOf("Two")
+    const rel = encodeByteSpanAnchor(seedText, {
+      start: twoStart,
+      end: twoStart + "Two".length,
+    })
+    expect(rel).toBeDefined()
+    if (!rel) return
+
+    const { artifacts, gateway } = await shown()
+    await act(async () => {
+      await artifacts.comment(key, "pre-existing-relpos", {
+        version: 1,
+        anchor: {
+          quote: "MismatchedQuoteThatCannotMatchPlainText",
+          prefix: "none",
+          suffix: "none",
+          startRelpos: toBase64(rel.startRelPos),
+          endRelpos: toBase64(rel.endRelPos),
+        },
+        text: "Anchored only by relpos",
+      })
+    })
+    editors.domSpans.length = 0
+    await act(async () => {
+      gateway.listener?.joined({
+        update: Y.encodeStateAsUpdate(seedDoc),
+        writer: 1,
+        canWrite: true,
+        startOver: true,
+      })
+      gateway.listener?.status("together")
+    })
+    await vi.waitFor(() => {
+      expect(editors.domSpans).toContainEqual({
+        start: twoStart,
+        end: twoStart + "Two".length,
+      })
+    })
+  } finally {
+    if (hadCss)
+      Object.defineProperty(globalThis, "CSS", { configurable: true, value: previousCss })
+    else Reflect.deleteProperty(globalThis, "CSS")
+    if (previousHighlight !== undefined)
+      Object.defineProperty(globalThis, "Highlight", {
+        configurable: true,
+        value: previousHighlight,
+      })
+    else Reflect.deleteProperty(globalThis, "Highlight")
+  }
+})
