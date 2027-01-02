@@ -101,7 +101,7 @@ pub fn watch(window: &tauri::WebviewWindow) -> Result<(), String> {
             }
 
             if let Err(error) = fit(&target) {
-                eprintln!("[nessa] could not re-fit the panel's viewport: {error}");
+                crate::host_log::warn(format!("could not re-fit the panel's viewport: {error}"));
             }
         },
     );

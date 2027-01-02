@@ -20,7 +20,9 @@ impl ModelTold for WindowTold {
         let told = ModelWire::from(told);
         for window in self.windows {
             if let Err(error) = self.app.emit_to(*window, MODEL_CHANGED, told.clone()) {
-                eprintln!("[nessa] {window} was not told about the speech model: {error}");
+                crate::host_log::warn(format!(
+                    "{window} was not told about the speech model: {error}"
+                ));
             }
         }
     }
@@ -87,7 +89,9 @@ pub(crate) fn speech_open(
         .map_err(not_heard)?;
     for other in elsewhere {
         if let Err(error) = window.app_handle().emit_to(&other, LISTENS_ELSEWHERE, ()) {
-            eprintln!("[nessa] {other} was not told that another window listens: {error}");
+            crate::host_log::warn(format!(
+                "{other} was not told that another window listens: {error}"
+            ));
         }
     }
     Ok(())

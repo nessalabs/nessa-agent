@@ -10,7 +10,7 @@ use crate::permission_grant::infrastructure::wire::{WireGuideView, WireShownView
 use nessa_permission_grant_core::{Rect, CARD_HEIGHT, CARD_WIDTH};
 
 pub(crate) const GUIDE_LABEL: &str = "permission-guide";
-const TARGET_LABEL: &str = "permission-target";
+pub(crate) const TARGET_LABEL: &str = "permission-target";
 
 pub(crate) struct WindowSurface {
     app: AppHandle,

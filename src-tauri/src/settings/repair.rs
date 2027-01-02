@@ -56,10 +56,10 @@ impl SharedReadRepair {
         let recorded = self.records.outcome(&repair, &change, &outcome);
         result?;
         recorded?;
-        eprintln!(
-            "[nessa] made {} private (it was readable by other users)",
+        crate::host_log::info(format!(
+            "made {} private (it was readable by other users)",
             path.display()
-        );
+        ));
         Ok(true)
     }
 }

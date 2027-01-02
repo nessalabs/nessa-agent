@@ -62,9 +62,7 @@ pub(in crate::gateway::infrastructure) fn stop_allowed_after(
             refusal: RetirementRefusal::DataMissing,
             message,
         }) => {
-            eprintln!(
-                "[nessa] Stopping gateway {service} itself: nothing it started is still running and its conversation data is gone, so it cannot retire ({message})"
-            );
+            crate::host_log::info(format!("Stopping gateway {service} itself: nothing it started is still running and its conversation data is gone, so it cannot retire ({message})"));
             progress.history_observed(ReconciliationHistoryFact::RetirementRefusedDataMissing);
             Ok(StopAllowedBy::RefusalDataMissing)
         }

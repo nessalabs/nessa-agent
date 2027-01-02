@@ -892,7 +892,9 @@ fn prune_planned(
     let names = match removable_runtime_names(installations, retained) {
         Ok(names) => names,
         Err(error) => {
-            eprintln!("[nessa] Could not list staged gateway runtimes; none were removed: {error}");
+            crate::host_log::warn(format!(
+                "Could not list staged gateway runtimes; none were removed: {error}"
+            ));
             return Ok(());
         }
     };
@@ -944,14 +946,14 @@ fn prune_planned(
             return Err(audit_after_physical(audit, &removal));
         }
         match removal {
-            Ok(()) => eprintln!(
-                "[nessa] Removed staged gateway runtime {}",
+            Ok(()) => crate::host_log::info(format!(
+                "Removed staged gateway runtime {}",
                 installations.join(&name).display()
-            ),
-            Err(error) => eprintln!(
-                "[nessa] Could not remove staged gateway runtime {}: {error}",
+            )),
+            Err(error) => crate::host_log::warn(format!(
+                "Could not remove staged gateway runtime {}: {error}",
                 installations.join(&name).display()
-            ),
+            )),
         }
     }
     Ok(())
@@ -1759,7 +1761,7 @@ fn register(
             progress.history_observed(ReconciliationHistoryFact::OldServiceUnloaded);
         }
         ServiceState::LegacyExactService => {
-            eprintln!("[nessa] Retiring legacy gateway {service}; active agents will be stopped by server shutdown");
+            crate::host_log::info(format!("Retiring legacy gateway {service}; active agents will be stopped by server shutdown"));
             progress.step_started(StartupStep::Replacing);
             progress.readiness_invalidated();
             unload_service(
@@ -1790,10 +1792,10 @@ fn register(
                 return Err(unavailable_service(recorded.as_ref(), port).into());
             }
             if let Some(recorded) = &recorded {
-                eprintln!(
-                    "[nessa] Replacing gateway {service}, which launchd will not start again: {}",
+                crate::host_log::info(format!(
+                    "Replacing gateway {service}, which launchd will not start again: {}",
                     recorded.describe()
-                );
+                ));
             }
             progress.step_started(StartupStep::Replacing);
             progress.readiness_invalidated();

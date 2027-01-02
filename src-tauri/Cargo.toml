@@ -52,9 +52,10 @@ getrandom = "0.3"
 # Tauri's own runtime drives the host's timeouts and retained observations.
 tokio = { version = "1", features = ["rt", "time", "sync", "macros", "net", "io-util", "signal"] }
 # Startup lines have to outlive a Finder launch, which keeps no stderr.
-# `tracing` is the record; `tracing-appender` is the file it lands in.
+# `tracing` is the record; `same-file`, already in the tree, tells when another
+# app moved the file it lands in.
 tracing = "0.1"
-tracing-appender = "0.2"
+same-file = "1"
 tracing-subscriber = "0.3"
 futures-util = "0.3"
 hyper = { version = "1", features = ["client", "server", "http1"] }

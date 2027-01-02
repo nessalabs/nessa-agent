@@ -164,10 +164,10 @@ impl ReleaseSource for SimulatedReleases {
                     *held = Some(version.clone());
                 }
             }
-            eprintln!(
-                "[nessa] {SIMULATED_UPDATE}={version}: offering a simulated update. \
+            crate::host_log::info(format!(
+                "{SIMULATED_UPDATE}={version}: offering a simulated update. \
                  The release endpoint was not asked and nothing was downloaded."
-            );
+            ));
             Checked::Newer(Release {
                 from: app.package_info().version.to_string(),
                 version,
@@ -201,7 +201,7 @@ impl CheckOutcome for PanelOutcome {
     }
 
     fn report_failure(&self, reason: &str) {
-        eprintln!("[nessa] could not check for an update: {reason}");
+        crate::host_log::warn(format!("could not check for an update: {reason}"));
     }
 }
 
@@ -244,10 +244,10 @@ pub fn release_source(app: &AppHandle) -> Arc<dyn ReleaseSource> {
                 version,
             })
         }
-        Simulated::Ignored(value) => eprintln!(
-            "[nessa] ignoring {SIMULATED_UPDATE}={value}: not a version like 9.9.9. \
+        Simulated::Ignored(value) => crate::host_log::warn(format!(
+            "ignoring {SIMULATED_UPDATE}={value}: not a version like 9.9.9. \
              Checking the real release endpoint instead."
-        ),
+        )),
         Simulated::Off => {}
     }
 

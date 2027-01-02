@@ -10,6 +10,11 @@ const good = {
   reconnect: { ended: true, server: 900, lost: 200, back: 2100 },
   running: { windows: 1, panels: 1, gateways: 1 },
   dock: ["Nessa"],
+  panelCrash: {
+    back: 1900,
+    said: ["Nessa Panel crashed: signal 6. Starting it again in 1 s"],
+    stayedAway: true,
+  },
   quit: { ms: 900, left: ["1 panel", "1 server"] },
   card: {
     pressed: 1,
@@ -64,6 +69,17 @@ test("a connection that stays away or comes back late is broken", () => {
   assert.equal(result("reconnect", { reconnect: { lost: 100, back: 200 } }), "unknown")
   assert.equal(result("reconnect", { reconnect: { lost: 100 } }), "broken")
   assert.equal(result("reconnect", { reconnect: { ended: true } }), "broken")
+})
+
+test("a panel that stays gone after a crash, says nothing, or undoes a quit is broken", () => {
+  const crash = (change) =>
+    result("panel-crash", { panelCrash: { ...good.panelCrash, ...change } })
+  assert.equal(crash({}), "works")
+  assert.equal(crash({ back: undefined }), "broken")
+  assert.equal(crash({ said: [] }), "broken")
+  assert.equal(crash({ stayedAway: false }), "broken")
+  assert.equal(crash({ stayedAway: undefined }), "unknown")
+  assert.equal(result("panel-crash", { panelCrash: undefined }), "unknown")
 })
 
 test("a second panel or an old server left behind is broken", () => {
