@@ -18,6 +18,7 @@ sources:
   - src/conversation/ui/access-question.tsx
   - src/conversation/model/skipped-ask.ts
   - src/conversation/ui/skipped-question.tsx
+  - src/conversation/adapters/store/ask-again.ts
   - src/conversation/ui/question-dock.tsx
   - src/conversation/adapters/store/slice.ts
   - src/conversation/adapters/store/control-turns.ts
