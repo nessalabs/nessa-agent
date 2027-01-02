@@ -116,6 +116,7 @@ export const NOT_SHARED = Object.freeze({
   "nessa-changes": onLinux,
   "nessa-changes-git": onLinux,
   "nessa-desktop-notices": onLinux,
+  "nessa-guard-core": onLinux,
   "nessa-panel-watch-core": onLinux,
   "nessa-permission-grant-core": onLinux,
   "nessa-github-provider": onLinux,
