@@ -163,11 +163,12 @@ export default story(
       await codex.queueTurn({
         steps: [{ do: "text", chunks: ["Delaying."] }, { do: "end" }],
       })
+      await page
+        .locator('[data-chat-ask] .ask-card-option[aria-disabled="false"]')
+        .first()
+        .waitFor({ state: "visible", timeout: STEP_MS })
       await sayAndWait(client, page, refundChat, "Delay 5m", abort)
-      assert.equal(
-        (await outcomeOf(client, refundChat, refund.askId))?.settledBy,
-        "session",
-      )
+      assert.equal((await outcomeOf(client, refundChat, refund.askId))?.settledBy, "pill")
       await waitForHelperTurn(claude, learnPrompt(refund.askId), abort)
 
       const asked = await client.projects.changeRule({
@@ -383,9 +384,17 @@ export default story(
           ["Waiting on you", [failover.askId]],
           ["Rule questions", [rule.askId]],
           ["Not urgent", [headers.askId]],
+          ["Decided", []],
           ["Sent back by the helper", [lint.ask.askId]],
         ],
         "each ask is in its own group, and the access request in none",
+      )
+      assert.deepEqual(
+        await view
+          .locator("[data-decisions-answered] .decisions-view-row-q")
+          .allInnerTexts(),
+        [REFUND.question],
+        "what was answered on the message box is listed as decided",
       )
 
       await view

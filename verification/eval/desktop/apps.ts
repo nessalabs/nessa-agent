@@ -9,6 +9,7 @@ import {
   SESSION_JOURNAL,
   type AuditRecord,
 } from "./records/audit.ts"
+import { reloadSettled } from "./pages/reload.ts"
 import { openedPackage, sendText, sentPackage } from "../src/client-steps.ts"
 
 export const AGENT = "claude"
@@ -188,7 +189,7 @@ export async function openPagePlugin(
     { pluginId: appId, sidebar: true },
     { requestId: randomUUID() },
   )
-  await page.reload()
+  await reloadSettled(page)
   await page.locator(".sidebar-mounted-app").filter({ hasText: title }).click()
   return page
     .frameLocator(`iframe[data-mounted-app-frame="${appId}"]`)
