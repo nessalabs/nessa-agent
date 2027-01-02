@@ -50,11 +50,13 @@ async function start() {
 
 async function quit() {
   mac.quit()
-  if (!(await until(() => mac.nessa().length === 0, 15_000))) throw new Error("Nessa did not quit")
+  if (!(await until(() => mac.nessa().length === 0, 15_000)))
+    throw new Error("Nessa did not quit")
 }
 
 const reconnecting = ({ role, text }) =>
-  role === "AXStaticText" && /reconnecting|starting…|connecting to|not connected/i.test(text)
+  role === "AXStaticText" &&
+  /reconnecting|starting…|connecting to|not connected/i.test(text)
 
 await step("first-start", async () => {
   mac.clear()
@@ -63,7 +65,10 @@ await step("first-start", async () => {
   facts.first = await start()
   await sleep(5000)
   facts.first.prompts = prompts(events(), facts.first.at).length
-  note("first windows", events().filter(({ event }) => event === "shown"))
+  note(
+    "first windows",
+    events().filter(({ event }) => event === "shown"),
+  )
   show("first-start")
   await quit()
   mac.skipSetup()
@@ -80,7 +85,9 @@ await step("vault", async () => {
   await sleep(500)
   mac.keys("key code 36")
   const code = await until(
-    () => mac.words(pid).find(({ text }) => /^([A-Z0-9]{4}[- ]){6}[A-Z0-9]{4}$/.test(text))?.text,
+    () =>
+      mac.words(pid).find(({ text }) => /^([A-Z0-9]{4}[- ]){6}[A-Z0-9]{4}$/.test(text))
+        ?.text,
     15_000,
   )
   if (code === undefined) throw new Error("no recovery code was shown")
@@ -123,7 +130,8 @@ await step("next-build", async () => {
         met.set(prompt.id, words.map(({ text }) => text).join(" "))
         show(`prompt-${met.size}`)
         mac.keys(`keystroke "${KEYCHAIN_PASSWORD}"`)
-        if (agent && !mac.press(agent, "AXButton", "Always Allow")) mac.keys("key code 36")
+        if (agent && !mac.press(agent, "AXButton", "Always Allow"))
+          mac.keys("key code 36")
         await sleep(1000)
       }
       await sleep(300)
@@ -163,7 +171,10 @@ await step("reconnect", async () => {
     server ??= mac.gateways().some((one) => one.pid !== gateways[0].pid)
       ? Date.now() - from
       : undefined
-    const now = [...mac.words(pid), ...mac.words(panel.pid)].filter(reconnecting).map(({ text }) => text).join(" | ")
+    const now = [...mac.words(pid), ...mac.words(panel.pid)]
+      .filter(reconnecting)
+      .map(({ text }) => text)
+      .join(" | ")
     if (now !== said) note("the window says", Date.now() - from, now)
     if (now !== "" && lost === undefined) lost = Date.now() - from
     if (now === "" && said !== "") back = Date.now() - from
@@ -206,7 +217,9 @@ await step("panel", async () => {
   if (!allow) throw new Error("the panel does not offer Allow Screen Recording")
   const seen = (from) => {
     const shown = events().filter(({ at, event }) => at >= from && event === "shown")
-    const settings = shown.find(({ owner, width }) => owner === "System Settings" && width > 300)
+    const settings = shown.find(
+      ({ owner, width }) => owner === "System Settings" && width > 300,
+    )
     const card = shown.find(({ owner }) => /^Nessa/.test(owner))
     return settings && card ? { settings, card } : undefined
   }
@@ -246,4 +259,6 @@ const results = judge(facts)
 note("RESULTS", results)
 for (const [check, { result, note: why }] of Object.entries(results))
   console.log(`${result.padEnd(8)} ${check}: ${why}`)
-process.exitCode = Object.values(results).some(({ result }) => result === "broken") ? 1 : 0
+process.exitCode = Object.values(results).some(({ result }) => result === "broken")
+  ? 1
+  : 0

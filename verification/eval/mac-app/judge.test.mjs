@@ -10,7 +10,12 @@ const good = {
   reconnect: { server: 900, lost: 200, back: 2100 },
   running: { windows: 1, panels: 1, gateways: 1 },
   dock: ["Nessa"],
-  card: { pressed: 1, afterSettingsMs: 150, words: ["Drag Nessa into the list above"], follows: { typical: 2, worst: 9, end: 0 } },
+  card: {
+    pressed: 1,
+    afterSettingsMs: 150,
+    words: ["Drag Nessa into the list above"],
+    follows: { typical: 2, worst: 9, end: 0 },
+  },
 }
 const result = (check, change) => judge({ ...good, ...change })[check].result
 
@@ -35,20 +40,32 @@ test("an update without a vault key proves nothing about questions", () => {
 
 test("a slow start is broken even when another start was not measured", () => {
   assert.equal(result("startup", { again: { windowMs: 31_000 } }), "broken")
-  assert.equal(result("startup", { first: undefined, again: { windowMs: 31_000 } }), "broken")
+  assert.equal(
+    result("startup", { first: undefined, again: { windowMs: 31_000 } }),
+    "broken",
+  )
   assert.equal(result("startup", { first: undefined }), "unknown")
 })
 
 test("a connection that stays away or comes back late is broken", () => {
   assert.equal(result("reconnect", { reconnect: { server: 900, lost: 100 } }), "broken")
-  assert.equal(result("reconnect", { reconnect: { server: 900, lost: 100, back: 12_000 } }), "broken")
+  assert.equal(
+    result("reconnect", { reconnect: { server: 900, lost: 100, back: 12_000 } }),
+    "broken",
+  )
   assert.equal(result("reconnect", { reconnect: { server: 900 } }), "works")
   assert.equal(result("reconnect", { reconnect: { lost: 100, back: 200 } }), "unknown")
 })
 
 test("a second panel or an old server left behind is broken", () => {
-  assert.equal(result("one-icon", { running: { windows: 1, panels: 2, gateways: 1 } }), "broken")
-  assert.equal(result("one-icon", { running: { windows: 1, panels: 1, gateways: 2 } }), "broken")
+  assert.equal(
+    result("one-icon", { running: { windows: 1, panels: 2, gateways: 1 } }),
+    "broken",
+  )
+  assert.equal(
+    result("one-icon", { running: { windows: 1, panels: 1, gateways: 2 } }),
+    "broken",
+  )
 })
 
 test("a second Nessa in the Dock is broken", () => {

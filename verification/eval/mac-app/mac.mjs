@@ -99,7 +99,8 @@ export function openMac(hands, directory) {
     click: ({ x, y }) => run(hands, ["click", String(x), String(y)]).ok,
     sweep: (pid, points, ms) =>
       run(hands, ["sweep", String(pid), String(points), String(ms)]).ok,
-    keys: (script) => run("osascript", ["-e", `tell application "System Events" to ${script}`]),
+    keys: (script) =>
+      run("osascript", ["-e", `tell application "System Events" to ${script}`]),
     warmSystemSettings: () => run("open", ["-g", "-a", "System Settings"]),
     closeSystemSettings: () =>
       run("osascript", ["-e", 'tell application "System Settings" to quit']),
@@ -127,7 +128,19 @@ export function openMac(hands, directory) {
       const png = join(directory, `${name}.png`)
       const jpg = join(directory, `${++pictures}-${name}.jpg`)
       if (!run("screencapture", ["-x", png]).ok) return undefined
-      run("sips", ["-Z", "1100", "-s", "format", "jpeg", "-s", "formatOptions", "45", png, "--out", jpg])
+      run("sips", [
+        "-Z",
+        "1100",
+        "-s",
+        "format",
+        "jpeg",
+        "-s",
+        "formatOptions",
+        "45",
+        png,
+        "--out",
+        jpg,
+      ])
       rmSync(png, { force: true })
       return jpg
     },

@@ -45,7 +45,9 @@ export function makeNextBuild(app) {
     .map((name) => join(runtime, name))
     .find((path) => /\/nessa$/.test(path))
   const before = [app, gateway].map(signature)
-  const pages = /Page size=4096/.test(must("codesign", ["-d", "-vvv", gateway])) ? "16384" : "4096"
+  const pages = /Page size=4096/.test(must("codesign", ["-d", "-vvv", gateway]))
+    ? "16384"
+    : "4096"
   resign(gateway, ["--pagesize", pages])
   for (const nested of bundles(app)) renumber(nested)
   const manifest = join(runtime, "manifest.json")

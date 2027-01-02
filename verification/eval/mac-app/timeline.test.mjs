@@ -38,8 +38,14 @@ test("each macOS question counts once, and other windows never", () => {
     shown(5, "SecurityAgent", 4, { width: 10 }),
     shown(6, "UserNotificationCenter", 5),
   ]
-  assert.deepEqual(prompts(events, 2).map(({ id }) => id), [2, 5])
-  assert.deepEqual(prompts(events, 2, 5).map(({ id }) => id), [2])
+  assert.deepEqual(
+    prompts(events, 2).map(({ id }) => id),
+    [2, 5],
+  )
+  assert.deepEqual(
+    prompts(events, 2, 5).map(({ id }) => id),
+    [2],
+  )
 })
 
 test("a follower one step behind is measured by its distance from rest", () => {
@@ -58,7 +64,8 @@ test("a follower that was never seen is not a perfect one", () => {
 })
 
 test("start marks are read from the log and other lines passed over", () => {
-  const log = 'x mark="window_shown" since_process_start_ms=812\nnoise\ny mark=gateway_ready since_process_start_ms=3300'
+  const log =
+    'x mark="window_shown" since_process_start_ms=812\nnoise\ny mark=gateway_ready since_process_start_ms=3300'
   assert.deepEqual(startMarks(log), [
     { mark: "window_shown", ms: 812 },
     { mark: "gateway_ready", ms: 3300 },
