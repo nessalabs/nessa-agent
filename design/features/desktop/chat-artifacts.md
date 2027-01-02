@@ -91,6 +91,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: one-follow-for-all-who-look, made-in-a-chat, followed-again, refused-and-asked-again, left-while-it-connects, gone, heard-through-its-chat, taken-out-of-its-chat, renamed-while-open
 - **ARTIFACT-024**: An artifact with as many versions as one can have opens, however long its names and titles are. Its versions are read a page at a time, and each page fits in one message. The check of ARTIFACT-007 reads all 200 back, with a long name and title.
   Required scenarios: reads-every-page
+- **ARTIFACT-025**: An open document or page has one button that copies its text or saves it as a file, wherever it is open: its own view, its tab and Outputs. It can be saved before its text is read. A save that failed is told on that button.
+  Required scenarios: one-button, before-it-is-read
 
 ## Plan
 
