@@ -337,4 +337,129 @@ mod tests {
             Err(StorageError::Corrupt(_))
         ));
     }
+
+    #[test]
+    fn permission_answered_and_tool_outcome_fields_round_trip_without_schema_bump() {
+        use crate::snapshot::{
+            records::{CancellationContext, Event},
+            tools::Tool,
+        };
+        use nessa_agent_domain::agent_execution::tools::{ToolKind, ToolOutcomeClass, ToolStatus};
+        use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
+
+        assert_eq!(StorageError::SCHEMA_VERSION, 8);
+        let execution = ExecutionId::new("turn-1").unwrap();
+        let bases = [
+            PermissionAnswerBasis::Person,
+            PermissionAnswerBasis::Rule {
+                rule_id: "rule-allow-read".into(),
+            },
+            PermissionAnswerBasis::Mode,
+            PermissionAnswerBasis::Hook { index: Some(2) },
+            PermissionAnswerBasis::Hook { index: None },
+            PermissionAnswerBasis::Deadline,
+        ];
+        for basis in bases {
+            let update = ExecutionUpdate::PermissionAnswered {
+                id: PermissionId::new("perm-1").unwrap(),
+                tool_id: ToolCallId::new("call-1").unwrap(),
+                effect: PermissionEffect::Allow,
+                basis,
+            };
+            let event = ExecutionEvent::new(execution.clone(), update).stamped_at_arrival(5_000);
+            let saved = serde_json::to_string(&Event::from(&event)).unwrap();
+            let decoded = serde_json::from_str::<Event>(&saved)
+                .unwrap()
+                .decode(CancellationContext::Checkpoint, &execution)
+                .unwrap();
+            assert_eq!(decoded, event);
+        }
+
+        let outcomes = [
+            ToolOutcomeClass::Ok,
+            ToolOutcomeClass::DeniedByPerson,
+            ToolOutcomeClass::DeniedByPolicy,
+            ToolOutcomeClass::CancelledByStop,
+            ToolOutcomeClass::TimedOut,
+            ToolOutcomeClass::NonZeroExit { code: 127 },
+            ToolOutcomeClass::McpTransportFailure,
+            ToolOutcomeClass::ProviderToolError,
+        ];
+        let id = ToolCallId::new("call-1").unwrap();
+        for outcome in outcomes {
+            let base = ToolCallUpdate::new(
+                id.clone(),
+                None,
+                Some(ToolKind::Execute),
+                Some(ToolStatus::Completed),
+                None,
+                None,
+            );
+            let update = base
+                .with_tool_name("exec_command")
+                .with_outcome_class(outcome);
+            let saved = serde_json::to_string(&Tool::from(&update)).unwrap();
+            assert_eq!(
+                serde_json::from_str::<Tool>(&saved)
+                    .unwrap()
+                    .decode()
+                    .unwrap(),
+                update
+            );
+        }
+
+        let bad = serde_json::json!({"id": "c1", "title": null, "kind": null, "status": null, "locations": null, "content": null, "tool_name": "bad space"});
+        assert!(matches!(
+            serde_json::from_value::<Tool>(bad).unwrap().decode(),
+            Err(StorageError::Corrupt(_))
+        ));
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) enum AnsweredBasis {
+    Person,
+    Rule {
+        rule_id: String,
+    },
+    Mode,
+    Hook {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        index: Option<usize>,
+    },
+    Deadline,
+}
+
+impl From<&PermissionAnswerBasis> for AnsweredBasis {
+    fn from(basis: &PermissionAnswerBasis) -> Self {
+        match basis {
+            PermissionAnswerBasis::Person => Self::Person,
+            PermissionAnswerBasis::Rule { rule_id } => Self::Rule {
+                rule_id: (**rule_id).to_owned(),
+            },
+            PermissionAnswerBasis::Mode => Self::Mode,
+            PermissionAnswerBasis::Hook { index } => Self::Hook { index: *index },
+            PermissionAnswerBasis::Deadline => Self::Deadline,
+        }
+    }
+}
+
+impl AnsweredBasis {
+    pub(super) fn decode(self) -> Result<PermissionAnswerBasis, StorageError> {
+        Ok(match self {
+            Self::Person => PermissionAnswerBasis::Person,
+            Self::Rule { rule_id } => {
+                if rule_id.trim().is_empty() || rule_id.len() > ActionContext::MAX_IDENTITY_BYTES {
+                    return Err(corrupt("invalid answered permission rule ID"));
+                }
+                PermissionAnswerBasis::Rule {
+                    rule_id: rule_id.into_boxed_str(),
+                }
+            }
+            Self::Mode => PermissionAnswerBasis::Mode,
+            Self::Hook { index } => PermissionAnswerBasis::Hook { index },
+            Self::Deadline => PermissionAnswerBasis::Deadline,
+        })
+    }
 }

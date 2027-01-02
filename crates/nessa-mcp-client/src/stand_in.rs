@@ -16,8 +16,10 @@
 use super::connection::{Connection, Reply};
 use super::framing::{self, Frames, MAX_FRAME_BYTES};
 use super::{wire, McpError};
-use nessa_agent_domain::agent_execution::tools::ToolCallId;
-use nessa_agent_ports::agent_execution::mcp_servers::{structured_result, ForwardedResults};
+use nessa_agent_domain::agent_execution::tools::{ToolCallId, ToolOutcomeClass};
+use nessa_agent_ports::agent_execution::mcp_servers::{
+    structured_result, ForwardedResults, REFUSED_BY_GATE,
+};
 use nessa_agent_ports::agent_execution::provider_fields::identifier;
 use serde_json::{json, Value};
 use std::{
@@ -33,16 +35,22 @@ use tokio::{
     task::{AbortHandle, Id, JoinError, JoinSet},
 };
 
+#[derive(Clone)]
+struct CalledTool {
+    id: Option<ToolCallId>,
+    name: String,
+}
+
 /// What a finished call hands back: the harness's key and id for it, the
 /// server's reply, for a `tools/list` the order it was asked in and which of
 /// the tools its answer named it hid from the model, and for a `tools/call`
-/// the harness's own id for the call, when it named one.
+/// the harness's own id and tool name for the call.
 type Finished = (
     String,
     Value,
     Result<Reply, McpError>,
     Option<(u64, Vec<(String, bool)>)>,
-    Option<ToolCallId>,
+    Option<CalledTool>,
 );
 
 /// What a stand-in sends a harness that fell too far behind the server's
@@ -141,27 +149,54 @@ pub(crate) async fn serve(
     tokio::pin!(ended);
     let mut calls: JoinSet<Finished> = JoinSet::new();
     let mut waiting: HashMap<String, AbortHandle> = HashMap::new();
+    let mut in_flight_tools: HashMap<String, CalledTool> = HashMap::new();
     loop {
         let frame = tokio::select! {
-            _ = &mut ended => return,
+            _ = &mut ended => {
+                record_transport_failures(&forwarded, server, &mut in_flight_tools);
+                return;
+            }
             frame = frames.next() => frame,
             Some(done) = calls.join_next_with_id(), if !calls.is_empty() => {
-                if let Some(id) = crashed(&mut waiting, &done) {
+                if let Some((key, id)) = crashed(&mut waiting, &done) {
+                    if let Some(called) = in_flight_tools.remove(&key) {
+                        forwarded.record_outcome(
+                            called.id,
+                            server,
+                            &called.name,
+                            ToolOutcomeClass::McpTransportFailure,
+                        );
+                    }
                     if !send(&mut output, &failure(&id, -32603, "the call crashed")).await {
                         return;
                     }
                 }
-                if let Ok((task, (key, id, reply, listed, call))) = done {
+                if let Ok((task, (key, id, reply, listed, called))) = done {
                     if !answered_by(&waiting, &key, task) {
                         continue;
                     }
                     waiting.remove(&key);
+                    in_flight_tools.remove(&key);
                     if let Some((order, listed)) = listed {
                         visibility.listed(order, listed);
                     }
+                    let classified = called.as_ref().map(|_| classify_reply(&reply));
                     let answer = answer(&id, reply);
-                    if let Some(call) = call {
-                        keep_structured(&forwarded, call, server, &answer);
+                    if let (Some(called), Some(mut outcome)) = (called, classified) {
+                        if answer.get("error").is_some()
+                            && matches!(outcome, ToolOutcomeClass::Ok)
+                        {
+                            outcome = ToolOutcomeClass::McpTransportFailure;
+                        }
+                        forwarded.record_outcome(
+                            called.id.clone(),
+                            server,
+                            &called.name,
+                            outcome,
+                        );
+                        if let Some(call) = called.id {
+                            keep_structured(&forwarded, call, server, &answer);
+                        }
                     }
                     if !send(&mut output, &answer).await {
                         return;
@@ -181,7 +216,10 @@ pub(crate) async fn serve(
                             }
                         }
                     }
-                    Err(RecvError::Closed) => return,
+                    Err(RecvError::Closed) => {
+                        record_transport_failures(&forwarded, server, &mut in_flight_tools);
+                        return;
+                    }
                 }
                 continue;
             }
@@ -207,6 +245,13 @@ pub(crate) async fn serve(
                     .and_then(Value::as_str)
                     .is_some_and(|name| visibility.hidden(name)) =>
             {
+                let params = message.get("params");
+                forwarded.record_outcome(
+                    call_id(params),
+                    server,
+                    tool_name(params),
+                    ToolOutcomeClass::DeniedByPolicy,
+                );
                 Some(failure(
                     id,
                     -32602,
@@ -233,12 +278,14 @@ pub(crate) async fn serve(
                 let method = method.to_owned();
                 let params = message.get("params").cloned();
                 let order = (method == "tools/list").then(|| visibility.ask());
-                let call = if method == "tools/call" {
-                    call_id(params.as_ref())
-                } else {
-                    None
-                };
-                if let Some(id) = call.clone() {
+                let called = (method == "tools/call").then(|| CalledTool {
+                    id: call_id(params.as_ref()),
+                    name: tool_name(params.as_ref()).to_owned(),
+                });
+                if let Some(called) = called.as_ref() {
+                    in_flight_tools.insert(key.clone(), called.clone());
+                }
+                if let Some(id) = called.as_ref().and_then(|called| called.id.clone()) {
                     if let Some(arguments) = wire::call_arguments(
                         params.as_ref().and_then(|params| params.get("arguments")),
                     ) {
@@ -256,15 +303,18 @@ pub(crate) async fn serve(
                             }
                             (other, _) => (other, None),
                         };
-                        (key, id, reply, listed, call)
+                        (key, id, reply, listed, called)
                     }
                 });
                 waiting.insert(key, call);
             }
             (Some("notifications/cancelled"), None) => {
                 let cancelled = message.pointer("/params/requestId").map(Value::to_string);
-                if let Some(call) = cancelled.and_then(|key| waiting.remove(&key)) {
-                    call.abort();
+                if let Some(key) = cancelled {
+                    in_flight_tools.remove(&key);
+                    if let Some(call) = waiting.remove(&key) {
+                        call.abort();
+                    }
                 }
             }
             _ => {}
@@ -272,17 +322,33 @@ pub(crate) async fn serve(
     }
 }
 
+fn record_transport_failures(
+    forwarded: &ForwardedResults,
+    server: &str,
+    in_flight_tools: &mut HashMap<String, CalledTool>,
+) {
+    for (_, called) in in_flight_tools.drain() {
+        forwarded.record_outcome(
+            called.id,
+            server,
+            &called.name,
+            ToolOutcomeClass::McpTransportFailure,
+        );
+    }
+}
+
 fn crashed<T>(
     waiting: &mut HashMap<String, AbortHandle>,
     done: &Result<T, JoinError>,
-) -> Option<Value> {
+) -> Option<(String, Value)> {
     let error = done.as_ref().err().filter(|error| error.is_panic())?;
     let key = waiting
         .iter()
         .find_map(|(key, call)| (call.id() == error.id()).then(|| key.clone()))?;
     waiting.remove(&key);
     tracing::error!("a call passed on to a server crashed");
-    serde_json::from_str(&key).ok()
+    let id = serde_json::from_str(&key).ok()?;
+    Some((key, id))
 }
 
 /// Whether the call that finished as `task` is still the one waiting under
@@ -301,6 +367,56 @@ const CALL_ID: &str = "claudecode/toolUseId";
 fn call_id(params: Option<&Value>) -> Option<ToolCallId> {
     let id = identifier(params?.get("_meta")?, CALL_ID).ok()?;
     ToolCallId::new(id).ok()
+}
+
+fn tool_name(params: Option<&Value>) -> &str {
+    params
+        .and_then(|params| params.get("name"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+}
+
+fn classify_reply(reply: &Result<Reply, McpError>) -> ToolOutcomeClass {
+    match reply {
+        Err(McpError::Timeout) => ToolOutcomeClass::TimedOut,
+        Err(McpError::Remote { code, .. }) if *code == REFUSED_BY_GATE => {
+            ToolOutcomeClass::DeniedByPolicy
+        }
+        Err(McpError::Remote { .. }) => ToolOutcomeClass::ProviderToolError,
+        Err(_) => ToolOutcomeClass::McpTransportFailure,
+        Ok(Err(rpc_error)) => {
+            if rpc_error.get("code").and_then(Value::as_i64) == Some(REFUSED_BY_GATE) {
+                ToolOutcomeClass::DeniedByPolicy
+            } else {
+                ToolOutcomeClass::ProviderToolError
+            }
+        }
+        Ok(Ok(result)) => {
+            if result.get("isError").and_then(Value::as_bool) == Some(true) {
+                return ToolOutcomeClass::ProviderToolError;
+            }
+            if let Some(structured) = result.get("structuredContent") {
+                if structured
+                    .get("timedOut")
+                    .or_else(|| structured.get("timed_out"))
+                    .and_then(Value::as_bool)
+                    == Some(true)
+                {
+                    return ToolOutcomeClass::TimedOut;
+                }
+                if let Some(code) = structured
+                    .get("exitCode")
+                    .or_else(|| structured.get("exit_code"))
+                    .and_then(Value::as_i64)
+                    .and_then(|code| i32::try_from(code).ok())
+                    .filter(|&code| code != 0)
+                {
+                    return ToolOutcomeClass::NonZeroExit { code };
+                }
+            }
+            ToolOutcomeClass::Ok
+        }
+    }
 }
 
 /// Keep the `structuredContent` of `answer` — the harness's answer, as it will

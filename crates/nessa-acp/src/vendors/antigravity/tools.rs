@@ -47,13 +47,16 @@ pub(super) fn tool_call(
     value: &Value,
     servers: &Arc<[String]>,
 ) -> Result<ToolCallUpdate, AgentError> {
-    let update = acp_tool_call(value)?;
-    Ok(
-        match flat_name(value).and_then(|name| mcp_tool(name, servers)) {
-            Some(mcp) => update.with_mcp_tool(mcp),
-            None => update,
-        },
-    )
+    let mut update = acp_tool_call(value)?;
+    if let Some(flat) = flat_name(value) {
+        if let Some(mcp) = mcp_tool(flat, servers) {
+            let qualified = format!("{}/{}", mcp.server(), mcp.tool());
+            update = update.with_tool_name(qualified).with_mcp_tool(mcp);
+        } else {
+            update = update.with_tool_name(flat);
+        }
+    }
+    Ok(update)
 }
 
 /// What a permission request asks the person to review: the server and tool,

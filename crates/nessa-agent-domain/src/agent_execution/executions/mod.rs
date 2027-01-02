@@ -20,10 +20,13 @@ pub use error::SchedulingError;
 pub use value_objects::{
     AgentSource, ExecutionId, ExecutionOutcome, GrantInitiator, HostTurnFacts, Initiation,
     Initiator, InvocationCancellation, InvocationCancellationError, InvocationKind,
-    InvocationStage, MessageChunk, MessageId, MessageKind, QueueMutation, QueueOrderChange,
-    QueueOrderError, QueueRemovalCause, Resumption, SchedulingCause, SchedulingInitiator,
-    SchedulingTransition, SchedulingTransitionError, SharedInitiator, SubmissionMode, ToolChecking,
+    InvocationStage, MessageChunk, MessageId, MessageKind, PromptUsage, QueueMutation,
+    QueueOrderChange, QueueOrderError, QueueRemovalCause, ReportedUsage, Resumption,
+    SchedulingCause, SchedulingInitiator, SchedulingTransition, SchedulingTransitionError,
+    SharedInitiator, SubmissionMode, ToolChecking, UsageCost,
 };
+#[doc(hidden)]
+pub use value_objects::{TurnObservations, TurnUsage};
 
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]

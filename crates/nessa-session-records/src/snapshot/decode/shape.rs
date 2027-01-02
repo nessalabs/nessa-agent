@@ -4,7 +4,9 @@ use crate::save_group::{
 };
 use nessa_agent_domain::agent_execution::sessions::ViewBody;
 use nessa_agent_domain::agent_execution::{
-    executions::{AgentSource, ExecutionId, GrantInitiator, QueueOrderChange, SharedInitiator},
+    executions::{
+        AgentSource, ExecutionId, GrantInitiator, QueueOrderChange, SharedInitiator, UsageCost,
+    },
     permissions::PermissionOption,
     prompts::{
         AnsweredAsk, AppModelContext as DomainAppModelContext, ArtifactAsk, CarriedHistory,
@@ -18,7 +20,7 @@ use nessa_agent_domain::agent_execution::{
     },
     tools::{
         FileLocation, ToolContent, MAX_MCP_ARGUMENTS_BYTES, MAX_MCP_NAME_BYTES,
-        MAX_STRUCTURED_RESULT_BYTES, MAX_TOOL_INPUT_BYTES,
+        MAX_STRUCTURED_RESULT_BYTES, MAX_TOOL_INPUT_BYTES, MAX_TOOL_NAME_BYTES,
     },
 };
 use nessa_agent_ports::agent_execution::agents::{DiagnosticTreeLimits, ProviderDiagnostic};
@@ -26,6 +28,7 @@ use nessa_agent_ports::agent_execution::executions::{
     limits::{MAX_MESSAGE_CHUNK_BYTES, MAX_RETAINED_OUTPUT_EVENTS},
     ExecutionRequest,
 };
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::sessions::{
     ArtifactId, CurrentLease, HandoffId, HandoffRecord, HostMark, HostTurnOutcome,
     LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, PlanSteps, PostText,
@@ -65,6 +68,10 @@ pub(super) enum Shape {
     SemanticReport,
     SemanticSettlement,
     SemanticContext,
+    SettlementEnvelope,
+    SettlementBody,
+    Usage,
+    SavedCost,
     Context,
     SnapshotLease,
     LeaseRecords,
@@ -132,9 +139,15 @@ pub(super) enum Shape {
     QueueEntry,
     QueueIds,
     Tool,
+    ToolOutcome,
+    ToolExitCode,
     SubagentTool,
     McpTool,
     Review,
+    PermissionAnswered,
+    AnsweredBasis,
+    AnsweredRule,
+    AnsweredHook,
     Deadline,
     DeadlineNotice,
     Decline,
@@ -180,7 +193,9 @@ impl Shape {
             | Self::Initiator
             | Self::Grant
             | Self::Shared
-            | Self::Agent => KEY_BYTES,
+            | Self::Agent
+            | Self::ToolOutcome
+            | Self::AnsweredBasis => KEY_BYTES,
             Self::GroupCheckpoint | Self::SaveIdentity | Self::FixedBytes(_) | Self::Number => 0,
             _ => LARGE_STRING,
         }
@@ -294,6 +309,16 @@ impl Shape {
                 SemanticReceipt | SemanticStop | SemanticReport | SemanticSettlement,
                 "execution_id",
             ) => Text(256),
+            (Metadata, "provider_report") | (SemanticReport, "report") => SettlementEnvelope,
+            (SettlementEnvelope, "Provider" | "PolicyStop" | "ProviderFinalized") => SettlementBody,
+            (SettlementBody, "usage") => Usage,
+            (
+                Usage,
+                "promptId" | "atMs" | "input" | "output" | "reasoning" | "cacheRead"
+                | "contextUsed" | "contextSize",
+            ) => Number,
+            (Usage, "cost") => SavedCost,
+            (SavedCost, "amount" | "currency") => Text(UsageCost::MAX_FIELD_BYTES),
             (_, "Reordered") => Reorder,
             (Reorder, "before") => QueueEntries,
             (Reorder, "after") => QueueIds,
@@ -375,6 +400,14 @@ impl Shape {
             (SubagentTool, "parent_id") => Text(256),
             (SubagentTool, "tool") => Tool,
             (Update, "PermissionRequested" | "PermissionCancelled") => Review,
+            (Update, "PermissionAnswered") => PermissionAnswered,
+            (PermissionAnswered, "id" | "tool_id") => Text(256),
+            (PermissionAnswered, "effect") => Text(16),
+            (PermissionAnswered, "basis") => AnsweredBasis,
+            (AnsweredBasis, "Rule") => AnsweredRule,
+            (AnsweredRule, "rule_id") => Text(ActionContext::MAX_IDENTITY_BYTES),
+            (AnsweredBasis, "Hook") => AnsweredHook,
+            (AnsweredHook, "index") => Number,
             (Update, "DeadlineAnswered") => DeadlineNotice,
             (Update, "ReviewDeclined") => Decline,
             (Update, "QuestionAsked" | "QuestionAnswered" | "QuestionClosed") => Ask,
@@ -393,6 +426,10 @@ impl Shape {
             (Tool, "mcp_tool") => McpTool,
             (Tool, "mcp_arguments") => Text(MAX_MCP_ARGUMENTS_BYTES),
             (Tool, "input") => Text(MAX_TOOL_INPUT_BYTES),
+            (Tool, "tool_name") => Text(MAX_TOOL_NAME_BYTES),
+            (Tool, "outcome_class") => ToolOutcome,
+            (ToolOutcome, "NonZeroExit") => ToolExitCode,
+            (ToolExitCode, "code") => Number,
             (McpTool, "server" | "tool") => Text(MAX_MCP_NAME_BYTES),
             (ContentItem, "Structured") => Text(MAX_STRUCTURED_RESULT_BYTES),
             (Tool, "id") | (Review, "id" | "execution_id" | "tool_id" | "session_id") => Text(256),
@@ -412,9 +449,7 @@ impl Shape {
             (Decline, "tool") => Text(128),
             (Decline, "reason" | "delivery" | "outcome") => Text(32),
             (Decline, "rule") => StoppingRule,
-            (StoppingRule, "rule_id" | "revision") => Text(
-                nessa_agent_ports::agent_execution::permissions::ActionContext::MAX_IDENTITY_BYTES,
-            ),
+            (StoppingRule, "rule_id" | "revision") => Text(ActionContext::MAX_IDENTITY_BYTES),
             (StoppingRule, "granted_by") => Actor,
             (Error, "BeforeInvocationHook") => Generic,
             (Error, "Provider") => ProviderError,
@@ -464,6 +499,34 @@ impl Shape {
             AppModelContext => matches!(key, "app" | "update" | "text" | "structured_content"),
             ProjectRule => matches!(key, "id" | "rev" | "text"),
             McpTool => matches!(key, "server" | "tool"),
+            ToolOutcome => matches!(
+                key,
+                "Ok" | "DeniedByPerson"
+                    | "DeniedByPolicy"
+                    | "CancelledByStop"
+                    | "TimedOut"
+                    | "NonZeroExit"
+                    | "McpTransportFailure"
+                    | "ProviderToolError"
+            ),
+            ToolExitCode => key == "code",
+            PermissionAnswered => matches!(key, "id" | "tool_id" | "effect" | "basis"),
+            AnsweredBasis => matches!(key, "Person" | "Rule" | "Mode" | "Hook" | "Deadline"),
+            AnsweredRule => key == "rule_id",
+            AnsweredHook => key == "index",
+            Usage => matches!(
+                key,
+                "promptId"
+                    | "atMs"
+                    | "input"
+                    | "output"
+                    | "reasoning"
+                    | "cacheRead"
+                    | "contextUsed"
+                    | "contextSize"
+                    | "cost"
+            ),
+            SavedCost => matches!(key, "amount" | "currency"),
             SnapshotLease => matches!(key, "revision" | "records"),
             LeaseRecord => matches!(key, "kind" | "body"),
             Note => matches!(

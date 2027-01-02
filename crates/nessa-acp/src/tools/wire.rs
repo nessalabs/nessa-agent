@@ -2,7 +2,7 @@ use super::super::fields::{identifier, string};
 use crate::json_rpc::{json_fits, protocol};
 use nessa_agent_domain::agent_execution::tools::{
     FileLocation, FilePath, ToolCallId, ToolCallInput, ToolCallUpdate, ToolContent, ToolKind,
-    ToolStatus, MAX_TOOL_INPUT_BYTES,
+    ToolOutcomeClass, ToolStatus, MAX_TOOL_INPUT_BYTES,
 };
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use serde_json::Value;
@@ -176,6 +176,35 @@ pub(crate) fn attach_input(update: ToolCallUpdate, value: &Value) -> ToolCallUpd
 
 pub(crate) fn path(value: impl Into<String>) -> Result<FilePath, AgentError> {
     FilePath::new(value).map_err(|error| protocol(&error.to_string()))
+}
+
+pub(crate) fn attach_wire_outcome(mut update: ToolCallUpdate, frame: &Value) -> ToolCallUpdate {
+    if update.outcome_class().is_none() {
+        let timed_out = [
+            "/rawOutput/timed_out",
+            "/rawOutput/timedOut",
+            "/_meta/terminal_exit/timed_out",
+            "/_meta/terminal_exit/timedOut",
+        ]
+        .into_iter()
+        .any(|ptr| frame.pointer(ptr).and_then(Value::as_bool) == Some(true));
+        if timed_out {
+            update = update.with_outcome_class(ToolOutcomeClass::TimedOut);
+        } else if let Some(code) = [
+            "/rawOutput/exit_code",
+            "/rawOutput/exitCode",
+            "/_meta/terminal_exit/exit_code",
+            "/_meta/terminal_exit/exitCode",
+        ]
+        .into_iter()
+        .find_map(|ptr| frame.pointer(ptr).and_then(Value::as_i64))
+        .and_then(|code| i32::try_from(code).ok())
+        .filter(|&code| code != 0)
+        {
+            update = update.with_outcome_class(ToolOutcomeClass::NonZeroExit { code });
+        }
+    }
+    update
 }
 
 #[cfg(test)]

@@ -38,7 +38,7 @@ pub use answer::{
 };
 pub use approval::{
     ActionContext, ApprovalAttribution, ApprovalBasis, ApprovalModeSnapshot, ApprovalRuleReference,
-    HookRefusal, PermissionResolution,
+    HookRefusal, PermissionAnswerBasis, PermissionResolution,
 };
 pub use audit::{
     DeclinedReview, PermissionAnswerDelivery, PermissionAnswerRecord, QuestionAnswerRecord,

@@ -664,3 +664,82 @@ async fn a9_a_grant_keeps_only_its_own_stand_ins_arguments() {
         Some(r#"{"city":"Oslo"}"#)
     );
 }
+
+#[tokio::test]
+async fn stand_in_classifies_mcp_tool_outcomes_across_success_errors_exit_codes_and_transport() {
+    use nessa_agent_domain::agent_execution::tools::ToolOutcomeClass;
+
+    let pages = vec![vec![
+        json!({ "name": "echo" }),
+        json!({ "name": "secret_ui", "_meta": { "ui": { "resourceUri": "ui://f/c", "visibility": ["app"] } } }),
+    ]];
+    let (session, owner, launcher) = granted(Behaviour {
+        pages,
+        ..silent("tools/call")
+    })
+    .await;
+    let server = launcher.server(0);
+    let mut harness = Harness::attach(session);
+
+    harness
+        .send(call(
+            json!(1),
+            "secret_ui",
+            json!({}),
+            json!("toolu_hidden"),
+        ))
+        .await;
+    assert_eq!(harness.next().await.unwrap()["error"]["code"], -32602);
+    let take = |id: &str, name: &str| {
+        owner
+            .forwarded()
+            .take_outcome(&tool_call(id), "fixture", name)
+    };
+    assert_eq!(
+        take("toolu_hidden", "secret_ui"),
+        Some(ToolOutcomeClass::DeniedByPolicy)
+    );
+
+    let cases = [
+        (2, "toolu_ok", json!({"content": []}), ToolOutcomeClass::Ok),
+        (
+            3,
+            "toolu_err",
+            json!({"isError": true, "content": []}),
+            ToolOutcomeClass::ProviderToolError,
+        ),
+        (
+            4,
+            "toolu_exit",
+            json!({"content": [], "structuredContent": {"exitCode": 2}}),
+            ToolOutcomeClass::NonZeroExit { code: 2 },
+        ),
+        (
+            5,
+            "toolu_to",
+            json!({"content": [], "structuredContent": {"timedOut": true}}),
+            ToolOutcomeClass::TimedOut,
+        ),
+    ];
+    for (idx, (req_id, call_name, reply_body, expected)) in cases.into_iter().enumerate() {
+        harness
+            .send(call(json!(req_id), "echo", json!({}), json!(call_name)))
+            .await;
+        server.arrived("tools/call", idx + 1).await;
+        let upstream_id = server.with_method("tools/call")[idx]["id"].clone();
+        server.send(json!({ "jsonrpc": "2.0", "id": upstream_id, "result": reply_body }));
+        harness.next().await.unwrap();
+        assert_eq!(take(call_name, "echo"), Some(expected));
+    }
+
+    harness.send(json!({"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "echo", "arguments": {}}})).await;
+    server.arrived("tools/call", 5).await;
+    server.exit();
+    if let Some(broken) = harness.next().await {
+        assert_eq!(broken["error"]["code"], -32603);
+    }
+    assert_eq!(
+        take("unkeyed-call-1", "echo"),
+        Some(ToolOutcomeClass::McpTransportFailure)
+    );
+}

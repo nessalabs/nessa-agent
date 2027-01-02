@@ -1358,6 +1358,9 @@ impl Projection {
         let execution = event.execution_id().as_str();
         match event.update() {
             ExecutionUpdate::PermissionRequested { .. } => self.observe_permission(event),
+            ExecutionUpdate::PermissionAnswered { id, .. } => {
+                self.resolved_permission(execution, id.as_str());
+            }
             ExecutionUpdate::QuestionAsked { id, question } => {
                 self.asked_questions.insert(
                     (execution.to_owned(), id.as_str().to_owned()),
@@ -1666,7 +1669,8 @@ impl Projection {
             ExecutionUpdate::QuestionAsked { .. } | ExecutionUpdate::PermissionRequested { .. } => {
                 self.view.messages[index].status = ConversationMessageStatus::Running;
             }
-            ExecutionUpdate::PermissionCancelled(_)
+            ExecutionUpdate::PermissionAnswered { .. }
+            | ExecutionUpdate::PermissionCancelled(_)
             | ExecutionUpdate::QuestionAnswered { .. }
             | ExecutionUpdate::QuestionClosed { .. }
             | ExecutionUpdate::Plan(_) => {}

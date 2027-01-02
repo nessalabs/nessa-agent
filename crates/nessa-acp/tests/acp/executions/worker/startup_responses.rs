@@ -205,6 +205,7 @@ async fn nested_startup_response_writes_observe_remaining_rpc_deadline() {
                     preset_revision: 0,
                     preset_changing: false,
                     traces: TraceRecorder::new(LocalTraceStore::new(), ContentCapture::off()),
+                    turn_observations: Default::default(),
                 };
                 let mut execution = (method == "session/set_config_option").then(|| {
                     ExecutionController::new(ExecutionSessionId::new("restored-context").unwrap())

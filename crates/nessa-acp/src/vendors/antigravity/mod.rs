@@ -17,6 +17,7 @@ use crate::fields::string;
 use crate::json_rpc::protocol;
 use crate::profile::AcpProfile;
 use crate::sessions::{configuration, identity, thought_level, AcpConfig};
+use crate::tools::wire::kind_spelling;
 use crate::vendors::{policy_with, Vendor};
 use crate::wire::{ErrorReading, StandardAcp};
 use nessa_agent_domain::agent_execution::leases::SandboxProfiles;
@@ -30,7 +31,7 @@ use nessa_agent_domain::model_metadata::value_objects::{
     EffortLevel, Modalities, ModelFeatures, ModelProvider,
 };
 use nessa_agent_ports::agent_execution::agents::{AccountPlan, AgentError, UsageLimit};
-use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
+use nessa_agent_ports::agent_execution::executions::{ExecutionRequest, MAX_TOOLS};
 use nessa_agent_ports::agent_execution::providers::{
     ApprovalMode, ApprovalModeChoice, HarnessHost, HarnessLaunch, ModelChangeTiming,
     ProviderSessionDeletion,
@@ -38,7 +39,12 @@ use nessa_agent_ports::agent_execution::providers::{
 use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 use nessa_types::agents::AgentDescriptor;
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, ffi::OsString, path::Path, sync::Arc};
+use std::{
+    collections::{BTreeMap, HashMap},
+    ffi::OsString,
+    path::Path,
+    sync::Arc,
+};
 
 mod launch;
 mod limits;
@@ -138,6 +144,7 @@ pub(crate) struct AntigravityProfile {
     plan: Option<AccountPlan>,
     /// The account's usage read; absent for an agent started on another host.
     usage: Option<Arc<usage::AgyUsage>>,
+    tools: HashMap<String, String>,
 }
 
 /// The plan `session/new` or `session/load` reports.
@@ -325,7 +332,9 @@ impl AcpProfile for AntigravityProfile {
         Ok(())
     }
 
-    fn begin_execution(&mut self) {}
+    fn begin_execution(&mut self) {
+        self.tools.clear();
+    }
 
     fn session_opened(&mut self, result: &Value) {
         self.plan = reported_plan(result);
@@ -340,11 +349,26 @@ impl AcpProfile for AntigravityProfile {
     }
 
     fn tool_call(&mut self, value: &Value) -> Result<ToolCallUpdate, AgentError> {
-        tools::tool_call(value, &self.servers)
+        let mut update = tools::tool_call(value, &self.servers)?;
+        let id = update.id().as_str();
+        if let Some(name) = update.tool_name() {
+            if self.tools.contains_key(id) || self.tools.len() < MAX_TOOLS {
+                self.tools.insert(id.to_owned(), name.to_owned());
+            }
+        } else if let Some(retained) = self.tools.get(id) {
+            update = update.with_tool_name(retained.clone());
+        } else if let Some(kind) = *update.kind() {
+            update = update.with_tool_name(kind_spelling(kind));
+        }
+        Ok(update)
     }
 
     fn permission_input(&self, request: &Value) -> Result<ToolReviewInput, AgentError> {
         tools::permission_input(request, &self.servers)
+    }
+
+    fn traced_tool_name(&self, id: &str) -> Option<String> {
+        self.tools.get(id).cloned()
     }
 }
 

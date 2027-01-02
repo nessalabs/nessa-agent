@@ -198,4 +198,8 @@ impl AcpProfile for OpencodeProfile {
     fn permission_input(&self, request: &Value) -> Result<ToolReviewInput, AgentError> {
         wire::permission_input(request, &self.tools)
     }
+
+    fn traced_tool_name(&self, id: &str) -> Option<String> {
+        self.tools.get(id).and_then(wire::ObservedTool::traced_name)
+    }
 }

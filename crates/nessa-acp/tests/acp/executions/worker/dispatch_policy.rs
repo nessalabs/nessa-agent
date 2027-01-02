@@ -360,6 +360,7 @@ async fn worker_with_ready_frames_boundary(
             preset_revision: 0,
             preset_changing: false,
             traces: TraceRecorder::new(LocalTraceStore::new(), ContentCapture::off()),
+            turn_observations: Default::default(),
         },
         sender,
         close,
