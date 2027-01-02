@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "The native host starts or reconciles the configured gateway."
 parent: "host-startup"
-sourceRevision: "a87f81770dfbc12e0650323cf6e1bcbda56e0915"
+sourceRevision: "8d5c482a3809644a51729d2e1d67fbd02d8590d2"
 sources:
   - "src-tauri/src/gateway/application/service.rs"
   - "src-tauri/src/gateway/application/ports.rs"
