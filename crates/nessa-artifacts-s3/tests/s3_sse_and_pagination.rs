@@ -65,6 +65,66 @@ fn tenant_prefix_scopes_artifact_and_checkpoint_keys() {
     );
 }
 
+#[test]
+fn deployment_prefix_never_double_prefixes_cdk_iam_namespace() {
+    let blob = BlobName::fresh();
+    let name = blob.to_string();
+
+    let cdk_bytes = S3ArtifactBytes::from_settings_with_env(
+        "nessa-unit",
+        "us-east-1",
+        Some("http://127.0.0.1:4566"),
+        "d_dep1/artifacts",
+        test_keys(),
+        Duration::from_secs(5),
+        |key| match key {
+            "NESSA_DEPLOYMENT_ID" => Some("dep1".into()),
+            _ => None,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        cdk_bytes.key_for(blob),
+        format!("d_dep1/artifacts/{}/{}/{name}", &name[0..2], &name[2..4])
+    );
+
+    let cdk_ckpt = S3DocCheckpoints::from_env_vars(
+        |key| match key {
+            "NESSA_ARTIFACT_BUCKET" => Some("nessa-unit".into()),
+            "NESSA_ARTIFACT_REGION" => Some("us-east-1".into()),
+            "NESSA_ARTIFACT_ENDPOINT" => Some("http://127.0.0.1:4566".into()),
+            "NESSA_ARTIFACT_PREFIX" => Some("d_dep1/artifacts".into()),
+            "NESSA_DEPLOYMENT_ID" => Some("dep1".into()),
+            _ => None,
+        },
+        || Ok(test_keys()),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        cdk_ckpt.key_for(&DocId::new("doc-1"), 1).unwrap(),
+        "d_dep1/artifacts/checkpoints/doc-1/c00000000000000000001.yrs"
+    );
+
+    let explicit_tenant = S3ArtifactBytes::from_settings_with_env(
+        "nessa-unit",
+        "us-east-1",
+        Some("http://127.0.0.1:4566"),
+        "blobs",
+        test_keys(),
+        Duration::from_secs(5),
+        |key| match key {
+            "NESSA_ARTIFACT_TENANT_PREFIX" => Some("cell-a".into()),
+            _ => None,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        explicit_tenant.key_for(blob),
+        format!("cell-a/blobs/{}/{}/{name}", &name[0..2], &name[2..4])
+    );
+}
+
 type CapturedEntry = (String, HashMap<String, String>);
 
 #[derive(Clone, Default)]

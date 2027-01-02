@@ -48,13 +48,23 @@ async fn sql_builders_audit_persists_on_sqlite() {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&db_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
     }
-    let store = SqlStore::sqlite(
-        &db_dir.join("page-builders.sqlite3"),
-        SCHEMA,
-        Epoch::new(1).unwrap(),
-    )
-    .unwrap();
-    assert_builders_audit_contract(store).await;
+    let db_path = db_dir.join("page-builders.sqlite3");
+    let retained_dir = dir.path().join("retained-audit");
+    let store = SqlStore::sqlite(&db_path, SCHEMA, Epoch::new(1).unwrap()).unwrap();
+    assert_builders_audit_contract(store.clone()).await;
+
+    let now: UnixMilliseconds = Arc::new(|| 1_700_000_000_001);
+    let mirrored = SqlBuildersAudit::new(store, now).with_retained_dir(retained_dir.clone());
+    mirrored
+        .record(&sample_record("op-retained"))
+        .await
+        .unwrap();
+    std::fs::remove_file(&db_path).unwrap();
+    let retained_file = retained_dir.join("page-builders-op-retained-requested.json");
+    assert!(
+        retained_file.exists(),
+        "retained audit record must survive SQL store recreation"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

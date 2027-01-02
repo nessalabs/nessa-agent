@@ -77,19 +77,16 @@ impl S3DocCheckpoints {
         let s3 = S3Bucket::new(&bucket, &region, endpoint.as_deref(), keys, S3_CALL_TIMEOUT)
             .map_err(|error| error.to_string())?
             .with_sse(sse);
-        let prefix = match read_trimmed(&read, "NESSA_ARTIFACT_PREFIX")
+        let explicit_prefix = read_trimmed(&read, "NESSA_ARTIFACT_PREFIX")
             .as_deref()
-            .map(|value| value.trim_matches('/'))
-            .filter(|value| !value.is_empty())
-        {
-            Some(base) => format!("{base}/{DEFAULT_CHECKPOINT_PREFIX}"),
-            None => DEFAULT_CHECKPOINT_PREFIX.to_owned(),
+            .map(|value| value.trim_matches('/').to_owned())
+            .filter(|value| !value.is_empty());
+        let (prefix, explicit_set) = match explicit_prefix {
+            Some(base) => (format!("{base}/{DEFAULT_CHECKPOINT_PREFIX}"), true),
+            None => (DEFAULT_CHECKPOINT_PREFIX.to_owned(), false),
         };
-        let checkpoints = Self::with_prefix(Arc::new(s3), prefix);
-        Ok(Some(match read_trimmed(&read, "NESSA_DEPLOYMENT_ID") {
-            Some(deployment) => checkpoints.with_tenant_prefix(deployment),
-            None => checkpoints,
-        }))
+        let resolved = crate::resolve_tenant_prefix(&prefix, explicit_set, &read);
+        Ok(Some(Self::with_prefix(Arc::new(s3), resolved)))
     }
 
     pub fn key_for(&self, doc: &DocId, seq: u64) -> Result<String, CheckpointError> {

@@ -31,12 +31,23 @@ impl DurableBuildersAudit {
 pub struct SqlBuildersAudit {
     store: SqlStore,
     now: UnixMilliseconds,
+    retained: Option<PrivateAuditDir>,
 }
 
 impl SqlBuildersAudit {
     #[must_use]
     pub fn new(store: SqlStore, now: UnixMilliseconds) -> Self {
-        Self { store, now }
+        Self {
+            store,
+            now,
+            retained: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_retained_dir(mut self, directory: PathBuf) -> Self {
+        self.retained = Some(PrivateAuditDir::new(directory));
+        self
     }
 
     pub async fn entries(&self) -> Result<Vec<(String, Value)>, BuildersProblem> {
@@ -116,23 +127,30 @@ impl BuildersAudit for SqlBuildersAudit {
             serde_json::to_string(&value).map_err(|_| BuildersProblem::AuditUnavailable)?;
         let operation_id = record.operation_id.clone();
         let store = self.store.clone();
+        let retained = self.retained.clone();
         let fact = fact(record);
         nessa_telemetry::blocking(move || {
-            store.write::<(), SqlError>(|tx| {
-                tx.execute(
-                    "INSERT INTO builders_audit (record_id, observed_at_ms, operation_id, body)
-                     VALUES (?, ?, ?, ?)
-                     ON CONFLICT(record_id) DO NOTHING",
-                    params![name, observed_at_i64, operation_id, serialized],
-                )?;
-                Ok(())
-            })?;
+            store
+                .write::<(), SqlError>(|tx| {
+                    tx.execute(
+                        "INSERT INTO builders_audit (record_id, observed_at_ms, operation_id, body)
+                         VALUES (?, ?, ?, ?)
+                         ON CONFLICT(record_id) DO NOTHING",
+                        params![name, observed_at_i64, operation_id, serialized],
+                    )?;
+                    Ok(())
+                })
+                .map_err(|_| BuildersProblem::AuditUnavailable)?;
+            if let Some(retained) = retained {
+                retained
+                    .publish_json(&name, &value)
+                    .map_err(|_| BuildersProblem::AuditUnavailable)?;
+            }
             Run::here().raise(fact);
-            Ok::<_, SqlError>(())
+            Ok::<_, BuildersProblem>(())
         })
         .await
         .map_err(|_| BuildersProblem::AuditUnavailable)?
-        .map_err(|_| BuildersProblem::AuditUnavailable)
     }
 }
 

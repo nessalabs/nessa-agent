@@ -24,11 +24,40 @@ pub const MULTIPART_PART_SIZE: usize = 8 * 1024 * 1024;
 
 pub(crate) fn join_tenant_prefix(tenant: &str, prefix: &str) -> String {
     let tenant = tenant.trim().trim_matches('/');
-    if tenant.is_empty() {
+    if tenant.is_empty() || prefix == tenant || prefix.starts_with(&format!("{tenant}/")) {
         prefix.to_owned()
     } else {
         format!("{tenant}/{prefix}")
     }
+}
+
+pub(crate) fn resolve_tenant_prefix(
+    prefix: &str,
+    explicit_prefix_set: bool,
+    read: &impl Fn(&str) -> Option<String>,
+) -> String {
+    let trimmed = |name: &str| {
+        read(name)
+            .map(|value| value.trim().trim_matches('/').to_owned())
+            .filter(|value| !value.is_empty())
+    };
+    if let Some(tenant) = trimmed("NESSA_ARTIFACT_TENANT_PREFIX") {
+        return join_tenant_prefix(&tenant, prefix);
+    }
+    if explicit_prefix_set {
+        return prefix.to_owned();
+    }
+    if let Some(deployment) = trimmed("NESSA_DEPLOYMENT_ID") {
+        if prefix.starts_with(&format!("d_{deployment}/"))
+            || prefix == format!("d_{deployment}")
+            || prefix.starts_with(&format!("{deployment}/"))
+            || prefix == deployment
+        {
+            return prefix.to_owned();
+        }
+        return join_tenant_prefix(&deployment, prefix);
+    }
+    prefix.to_owned()
 }
 
 /// S3-compatible `ArtifactBytes` adapter for multi-tenant Nessa Cloud cells (ADR 3132).
@@ -76,12 +105,27 @@ impl S3ArtifactBytes {
         timeout: Duration,
     ) -> Result<Self, String> {
         let read = |name: &str| std::env::var(name).ok();
-        let sse = ServerSideEncryption::from_env_vars(read)?;
+        Self::from_settings_with_env(bucket, region, endpoint, prefix, credentials, timeout, read)
+    }
+
+    pub fn from_settings_with_env(
+        bucket: &str,
+        region: &str,
+        endpoint: Option<&str>,
+        prefix: &str,
+        credentials: Arc<dyn AwsCredentials>,
+        timeout: Duration,
+        read: impl Fn(&str) -> Option<String>,
+    ) -> Result<Self, String> {
+        let sse = ServerSideEncryption::from_env_vars(&read)?;
         let s3 = S3Bucket::new(bucket, region, endpoint, credentials, timeout)?.with_sse(sse);
-        let bytes = Self::with_prefix(Arc::new(s3), prefix);
-        Ok(match read("NESSA_DEPLOYMENT_ID") {
-            Some(deployment) => bytes.with_tenant_prefix(deployment),
-            None => bytes,
+        let explicit_prefix_set = !prefix.trim().trim_matches('/').is_empty()
+            && prefix.trim().trim_matches('/') != DEFAULT_PREFIX;
+        let base = Self::with_prefix(Arc::new(s3), prefix);
+        let resolved = resolve_tenant_prefix(&base.prefix, explicit_prefix_set, &read);
+        Ok(Self {
+            prefix: resolved,
+            ..base
         })
     }
 

@@ -684,17 +684,20 @@ impl ArtifactStore {
 
     async fn sweep_at(&self, now_ms: u64) -> Result<usize, ArtifactStoreError> {
         self.clear_removed().await?;
-        let pinned = self.pins.all(now_ms);
-        let named = self.records.named_blobs().await?;
         let grace_ms = u64::try_from(
             self.sweep_grace
                 .unwrap_or_else(|| self.bytes.sweep_grace())
                 .as_millis(),
         )
         .unwrap_or(u64::MAX);
-        let left =
-            super::remote_events::sweep_pages(&*self.bytes, &pinned, &named, now_ms, grace_ms)
-                .await?;
+        let left = super::remote_events::sweep_pages(
+            &*self.bytes,
+            &*self.records,
+            || self.pins.all(now_ms),
+            now_ms,
+            grace_ms,
+        )
+        .await?;
         if let Err(error) = self.records.prune_events(now_ms).await {
             tracing::warn!(%error, "artifact events were not pruned");
         }

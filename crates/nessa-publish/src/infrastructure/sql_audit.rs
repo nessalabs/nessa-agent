@@ -15,12 +15,23 @@ pub type UnixMilliseconds = Arc<dyn Fn() -> u64 + Send + Sync>;
 pub struct SqlPagesAudit {
     store: SqlStore,
     now: UnixMilliseconds,
+    retained: Option<Arc<dyn PagesAudit>>,
 }
 
 impl SqlPagesAudit {
     #[must_use]
     pub fn new(store: SqlStore, now: UnixMilliseconds) -> Self {
-        Self { store, now }
+        Self {
+            store,
+            now,
+            retained: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_retained(mut self, retained: Arc<dyn PagesAudit>) -> Self {
+        self.retained = Some(retained);
+        self
     }
 
     pub async fn entries(&self) -> Result<Vec<(String, Value)>, AuditUnavailable> {
@@ -53,7 +64,7 @@ pub fn open_ledger_and_audit(
     directory: &std::path::Path,
     now: UnixMilliseconds,
     make_dir: impl FnOnce(&std::path::Path) -> std::io::Result<()>,
-    fallback_audit: impl FnOnce() -> Arc<dyn PagesAudit>,
+    retained_audit: impl FnOnce() -> Arc<dyn PagesAudit>,
 ) -> Option<(Arc<dyn crate::application::Ledger>, Arc<dyn PagesAudit>)> {
     let legacy_path = directory.join("pages").join("pages.sqlite3");
     match sql {
@@ -70,7 +81,7 @@ pub fn open_ledger_and_audit(
             }
             Some((
                 Arc::new(super::sql_ledger::SqlLedger::new(store.clone())),
-                Arc::new(SqlPagesAudit::new(store, now)),
+                Arc::new(SqlPagesAudit::new(store, now).with_retained(retained_audit())),
             ))
         }
         None => {
@@ -88,46 +99,50 @@ pub fn open_ledger_and_audit(
                     return None;
                 }
             };
-            Some((Arc::new(ledger), fallback_audit()))
+            Some((Arc::new(ledger), retained_audit()))
         }
     }
+}
+
+pub fn build_audit_entry(record: &AuditRecord, observed_at_ms: u64) -> (String, Value) {
+    let id = format!("page-{}", uuid::Uuid::new_v4().simple());
+    let body = json!({
+        "recordId": id,
+        "observedAtMs": observed_at_ms,
+        "operationId": record.operation,
+        "account": record.account,
+        "page": record.page,
+        "decidedOnChange": record.decided_on,
+        "before": record.found.as_ref().map(before),
+        "initiator": {
+            "kind": match &record.caller.by {
+                By::Person => "person",
+                By::Agent(_) => "agent",
+                By::Gateway => "gateway",
+            },
+            "organizationId": record.caller.organization,
+            "principalId": record.caller.principal,
+            "credentialId": record.caller.credential,
+            "agentId": match &record.caller.by {
+                By::Agent(agent) => Some(agent),
+                By::Person | By::Gateway => None,
+            },
+        },
+        "act": act(&record.act),
+        "outcome": outcome(&record.outcome),
+    });
+    (id, body)
 }
 
 #[async_trait]
 impl PagesAudit for SqlPagesAudit {
     async fn record(&self, record: &AuditRecord) -> Result<(), AuditUnavailable> {
-        let id = format!("page-{}", uuid::Uuid::new_v4().simple());
         let observed_at_ms = (self.now)();
         let observed_at_i64 = i64::try_from(observed_at_ms).map_err(|_| AuditUnavailable)?;
-        let body = json!({
-            "recordId": id,
-            "observedAtMs": observed_at_ms,
-            "operationId": record.operation,
-            "account": record.account,
-            "page": record.page,
-            "decidedOnChange": record.decided_on,
-            "before": record.found.as_ref().map(before),
-            "initiator": {
-                "kind": match &record.caller.by {
-                    By::Person => "person",
-                    By::Agent(_) => "agent",
-                    By::Gateway => "gateway",
-                },
-                "organizationId": record.caller.organization,
-                "principalId": record.caller.principal,
-                "credentialId": record.caller.credential,
-                "agentId": match &record.caller.by {
-                    By::Agent(agent) => Some(agent),
-                    By::Person | By::Gateway => None,
-                },
-            },
-            "act": act(&record.act),
-            "outcome": outcome(&record.outcome),
-        });
+        let (id, body) = build_audit_entry(record, observed_at_ms);
         let serialized = serde_json::to_string(&body).map_err(|_| AuditUnavailable)?;
         let operation_id = record.operation.clone();
         let store = self.store.clone();
-        let emitted = fact(record);
         nessa_telemetry::blocking(move || {
             store.write::<(), SqlError>(|tx| {
                 tx.execute(
@@ -144,7 +159,11 @@ impl PagesAudit for SqlPagesAudit {
             tracing::error!(%error, "a record of a page change could not be written");
             AuditUnavailable
         })?;
-        Run::here().raise(emitted);
+        if let Some(retained) = &self.retained {
+            retained.record(record).await?;
+        } else {
+            Run::here().raise(audit_fact(record));
+        }
         Ok(())
     }
 }
@@ -225,7 +244,7 @@ fn outcome(outcome: &Outcome) -> Value {
     }
 }
 
-fn fact(record: &AuditRecord) -> Fact {
+pub fn audit_fact(record: &AuditRecord) -> Fact {
     let (name, cause) = match &record.outcome {
         Outcome::Requested => ("page.change_requested", None),
         Outcome::Done(_) => ("page.changed", None),

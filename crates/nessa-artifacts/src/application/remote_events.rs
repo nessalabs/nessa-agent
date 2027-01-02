@@ -98,8 +98,8 @@ const SWEEP_LIST_PAGE: usize = 1_000;
 
 pub(super) async fn sweep_pages(
     bytes: &dyn super::ArtifactBytes,
-    pinned: &std::collections::HashSet<crate::domain::BlobName>,
-    named: &std::collections::HashSet<crate::domain::BlobName>,
+    records: &dyn super::ArtifactRecords,
+    read_pinned: impl Fn() -> std::collections::HashSet<crate::domain::BlobName>,
     now_ms: u64,
     grace_ms: u64,
 ) -> Result<usize, super::ArtifactStoreError> {
@@ -107,6 +107,8 @@ pub(super) async fn sweep_pages(
     let mut after: Option<String> = None;
     loop {
         let page = bytes.list_page(after.as_deref(), SWEEP_LIST_PAGE).await?;
+        let pinned = read_pinned();
+        let named = records.named_blobs().await?;
         for super::ListedBlob { blob, modified_ms } in page.blobs {
             if pinned.contains(&blob) || named.contains(&blob) {
                 continue;

@@ -99,7 +99,10 @@ pub(in super::super) fn compose(
             records: records.clone(),
             maker: Arc::new(PublishedReleases::new(nobodys)),
             requests: records,
-            audit: Arc::new(SqlBuildersAudit::new(store, now.clone())),
+            audit: Arc::new(
+                SqlBuildersAudit::new(store, now.clone())
+                    .with_retained_dir(directory.join("audit").join("page-builders")),
+            ),
             hosts: PageHosts::new(pages_url.clone()),
             most_file_bytes: PublishedFile::MAX_BYTES,
         }));
