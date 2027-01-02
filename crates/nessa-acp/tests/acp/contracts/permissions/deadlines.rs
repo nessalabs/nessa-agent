@@ -1358,6 +1358,39 @@ async fn midturn_010_a_chosen_codex_cancel_that_is_never_answered_closes_the_age
 }
 
 #[tokio::test]
+async fn midturn_010_a_review_deadline_stop_that_is_never_answered_closes_the_agent() {
+    let _slot = process_test_slot().await;
+    let (root, mut config, model) = codex_configuration("chosen-cancel-unanswered", 16);
+    config.execution_timeout = None;
+    let clock = manual_clock(&mut config);
+    let is_grace = grace_of(&config);
+    let binding = AcpBinding::<Codex>::new(
+        config,
+        &model,
+        TokenLimits::new(900, 100).unwrap(),
+        Arc::new(RecordingAudit::default()),
+    )
+    .unwrap();
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let active = start(&opened, "write").await;
+    while !matches!(
+        next(&mut opened).await,
+        ExecutionUpdate::PermissionRequested { .. }
+    ) {}
+    clock
+        .run_out(|wait| wait.limit() == Duration::from_secs(30))
+        .await;
+    assert_eq!(
+        promptly(clock.passing(is_grace, active)).await.unwrap(),
+        Ok(ExecutionOutcome::Cancelled)
+    );
+    assert_gone(&root, "pid");
+}
+
+#[tokio::test]
 async fn a_person_choosing_codex_cancel_ends_the_turn_and_leaves_the_session_open() {
     let _slot = process_test_slot().await;
     let (root, mut config, model) = codex_configuration("deadline-cancel-only", 16);

@@ -281,6 +281,7 @@ fn crashed<T>(
         .iter()
         .find_map(|(key, call)| (call.id() == error.id()).then(|| key.clone()))?;
     waiting.remove(&key);
+    tracing::error!("a call passed on to a server crashed");
     serde_json::from_str(&key).ok()
 }
 

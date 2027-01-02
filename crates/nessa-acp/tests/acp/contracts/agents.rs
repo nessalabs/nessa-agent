@@ -1629,3 +1629,63 @@ async fn midturn_010_a_stop_the_agent_never_answers_closes_it_and_the_next_messa
 fn launches(root: &tempfile::TempDir) -> Vec<u32> {
     serde_json::from_slice(&std::fs::read(root.path().join("launches")).unwrap()).unwrap()
 }
+
+async fn stopped_turn(
+    mode: &str,
+) -> (
+    SessionHarness,
+    Arc<ManualClock>,
+    tokio::task::JoinHandle<Result<ExecutionOutcome, AgentError>>,
+) {
+    let mut harness =
+        SessionHarness::open_claude_on_clock(mode, Arc::new(RecordingAudit::default()), None).await;
+    let clock = harness.clock.clone().unwrap();
+    let active = start(&harness.opened, "first").await;
+    next(&mut harness.opened).await;
+    harness
+        .session()
+        .cancel_turn(ExecutionId::new("first").unwrap())
+        .await
+        .unwrap();
+    (harness, clock, active)
+}
+
+#[tokio::test]
+async fn midturn_010_a_setting_changed_after_stop_does_not_move_the_end_of_the_turn() {
+    let _slot = process_test_slot().await;
+    let (harness, clock, active) = stopped_turn("stop-then-setting").await;
+    let change = harness.session().set_approval_mode(ApprovalMode::Auto);
+    let grace = async {
+        wait_for_file(&harness.root, "setting-asked").await;
+        clock.advance(SHUTDOWN_GRACE);
+    };
+    let (changed, ()) = promptly(async { tokio::join!(change, grace) }).await;
+    assert!(changed.is_err());
+    assert_eq!(
+        promptly(clock.passing(a_grace, active)).await.unwrap(),
+        Ok(ExecutionOutcome::Cancelled)
+    );
+    assert_gone(&harness.root, "pid");
+}
+
+#[tokio::test]
+async fn midturn_010_a_close_after_stop_keeps_its_own_grace() {
+    let _slot = process_test_slot().await;
+    let (harness, clock, active) = stopped_turn("stop-answered-late").await;
+    let root = harness.root.path().to_owned();
+    clock.advance(SHUTDOWN_GRACE - Duration::from_millis(1));
+    let close_ends = nessa_agent_ports::clock::Clock::now(&*clock) + SHUTDOWN_GRACE;
+    let close = harness
+        .session()
+        .shutdown(SessionCloseRequest::Explicit(close_action()));
+    let late = async {
+        while !clock.waits().iter().any(|wait| wait.deadline == close_ends) {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        clock.advance(Duration::from_millis(1));
+        std::fs::write(root.join("release-answer"), "").unwrap();
+        active.await.unwrap()
+    };
+    let (_, outcome) = promptly(async { tokio::join!(close, late) }).await;
+    assert_eq!(outcome, Ok(ExecutionOutcome::Completed));
+}

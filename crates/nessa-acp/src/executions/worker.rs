@@ -577,8 +577,8 @@ struct Worker<P> {
     /// whose steered input can outlive a cancel, Stop then closes the agent
     /// (MIDTURN-005).
     steered: bool,
-    /// Stop chose to close the agent rather than cancel: the drive loop ends
-    /// after the command, and the running turn ends cancelled.
+    /// Stop closes the agent, at once or because it did not end the turn in
+    /// time: the drive loop ends, and the running turn ends cancelled.
     close_for_stop: bool,
     /// The agent started a turn of its own for a steer while this runtime
     /// still holds one: the agent has ended the held turn, and what it writes
@@ -1282,12 +1282,18 @@ impl<P: AcpProfile> Worker<P> {
             self.config.max_frame_bytes,
         )?;
         let write_started = self.config.clock.now();
-        let sent = self.send_encoded(frame, Some(deadline)).await;
+        let write_by = self
+            .stop_ends_by()
+            .map_or(deadline, |stop| stop.min(deadline));
+        let sent = self.send_encoded(frame, Some(write_by)).await;
         let write_finished = self.config.clock.now();
         tracing::info!(target: "nessa_sdk::timing", phase = method, request_id = id,
             elapsed_ms = write_finished.saturating_duration_since(write_started).as_secs_f64() * 1000.0,
             outcome = if sent.is_ok() { "success" } else { "error" },
             "agent startup request write finished");
+        if sent.is_err() && self.closes_for_overdue_stop() {
+            return Err(AgentError::Closed.into());
+        }
         sent?;
         let response_started = write_finished;
         let mut first_frame = true;
@@ -1297,11 +1303,16 @@ impl<P: AcpProfile> Worker<P> {
                     Some((requested_close_reason(&request, false), request.origin()));
                 return Err(AgentError::Closed.into());
             }
+            let stop_ends_by = self.stop_ends_by();
             let message = tokio::select! { biased;
                 _ = self.close_requested.changed() => {
                     let request = self.close_requested.borrow().clone()
                         .unwrap_or(SessionCloseRequest::SessionHandlesDropped);
                     self.cancellation_cause = Some((requested_close_reason(&request, false), request.origin()));
+                    return Err(AgentError::Closed.into());
+                },
+                _ = wait_for_deadline(&*self.config.clock, stop_ends_by), if stop_ends_by.is_some() => {
+                    self.closes_for_overdue_stop();
                     return Err(AgentError::Closed.into());
                 },
                 _ = wait_for_deadline(&*self.config.clock, Some(deadline)) => { self.failure_cause = ObservationFailureCause::DeadlineExceeded; self.cancellation_cause = Some((PermissionCancellationReason::deadline_exceeded(), CancellationOrigin::Runtime)); return Err(AgentError::Deadline.into()); },
@@ -1663,17 +1674,7 @@ impl<P: AcpProfile> Worker<P> {
                     if self.closing {
                         return Ok(());
                     }
-                    if self
-                        .stop_ends_by()
-                        .is_some_and(|ends_by| self.config.clock.now() >= ends_by)
-                    {
-                        tracing::warn!(
-                            session_id = execution.id().as_str(),
-                            "agent did not end a stopped turn in time; closing it"
-                        );
-                        self.close_agent_for_stop();
-                    }
-                    if self.closes_for_stop() {
+                    if self.closes_for_overdue_stop() && self.closes_for_stop() {
                         return Ok(());
                     }
                     self.refuse_expired_held_prompts();
@@ -1707,8 +1708,7 @@ impl<P: AcpProfile> Worker<P> {
                     );
                 }
                 Input::Command(Some(command)) => {
-                    self.command(execution, command).await?;
-                    if self.deferred_outcome.is_some() || self.closes_for_stop() {
+                    if self.command_ends_drive(execution, command).await? {
                         return Ok(());
                     }
                 }
@@ -1724,15 +1724,13 @@ impl<P: AcpProfile> Worker<P> {
                     self.carried.extend(later);
                     for _ in 0..answers {
                         let command = self.carried.pop_front().expect("carried answer");
-                        self.command(execution, command).await?;
-                        if self.deferred_outcome.is_some() || self.closes_for_stop() {
+                        if self.command_ends_drive(execution, command).await? {
                             return Ok(());
                         }
                     }
                     self.settle_due_permissions(execution, now).await?;
                     while let Some(command) = self.carried.pop_front() {
-                        self.command(execution, command).await?;
-                        if self.deferred_outcome.is_some() || self.closes_for_stop() {
+                        if self.command_ends_drive(execution, command).await? {
                             return Ok(());
                         }
                     }
@@ -1750,6 +1748,18 @@ impl<P: AcpProfile> Worker<P> {
                 }
             }
         }
+    }
+    async fn command_ends_drive(
+        &mut self,
+        execution: &mut ExecutionController,
+        command: Command,
+    ) -> Result<bool, WorkerFailure> {
+        let ran = self.command(execution, command).await;
+        if self.closes_for_stop() {
+            return Ok(true);
+        }
+        ran?;
+        Ok(self.deferred_outcome.is_some())
     }
     async fn drain_admitted_permissions(
         &mut self,
@@ -2022,12 +2032,10 @@ impl<P: AcpProfile> Worker<P> {
                 return Ok(());
             }
         };
+        self.expect_turn_to_end(turn);
         let result = self.send_encoded(frame, None).await.map_err(|error| {
             ProviderOperationFailure::new(error, ProviderSessionState::CleanupRequired)
         });
-        if result.is_ok() {
-            self.expect_turn_to_end(turn);
-        }
         let _ = reply.send(result);
         Ok(())
     }
@@ -4019,9 +4027,22 @@ impl<P: AcpProfile> Worker<P> {
         });
     }
     fn stop_ends_by(&self) -> Option<ClockInstant> {
+        if self.closing {
+            return None;
+        }
         let cancel = self.turn_cancel_requested.as_ref()?;
         let active = self.active.as_ref()?;
         (active.execution_id == cancel.turn).then_some(cancel.ends_by)
+    }
+    fn closes_for_overdue_stop(&mut self) -> bool {
+        let overdue = self
+            .stop_ends_by()
+            .is_some_and(|ends_by| self.config.clock.now() >= ends_by);
+        if overdue {
+            tracing::warn!("agent did not end a stopped turn in time; closing it");
+            self.close_agent_for_stop();
+        }
+        overdue
     }
     fn close_agent_for_stop(&mut self) {
         self.cancellation_cause = Some((

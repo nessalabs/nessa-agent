@@ -21,8 +21,7 @@ use nessa_agent_domain::agent_execution::permissions::{
 };
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::executions::{
-    ExecutionAudit, ExecutionEvent, ExecutionRequest, NativeHooksLaunchCause,
-    PermissionAuthoritySource,
+    ExecutionAudit, ExecutionRequest, NativeHooksLaunchCause, PermissionAuthoritySource,
 };
 use nessa_agent_ports::agent_execution::traces::LocalTraceStore;
 
@@ -36,12 +35,11 @@ use nessa_agent_ports::agent_execution::permissions::{
     PermissionSelectionState, QuestionAnswer,
 };
 use nessa_agent_ports::agent_execution::providers::{
-    ApprovalMode, CleanupFuture, CleanupReport, ExecutionEventStream, ExecutionReport,
-    ExecutionReportSource, FailedOpenCauseSource, FailedOpenCleanup, ImageInputRefusal,
-    ModelChange, ModelChangeCause, ModelChangeEffect, NativeExecutionHandoff, ObservationFailure,
-    ObservationFailureCause, OpenedProviderSession, ProviderCleanup, ProviderExecutionFuture,
-    ProviderExecutionReply, ProviderInputFuture, ProviderObservationFuture, ProviderOpenControl,
-    ProviderOpenError, ProviderOpenRequest, ProviderOperationCapabilities,
+    ApprovalMode, CleanupFuture, CleanupReport, ExecutionReport, ExecutionReportSource,
+    FailedOpenCauseSource, FailedOpenCleanup, ImageInputRefusal, ModelChange, ModelChangeCause,
+    ModelChangeEffect, NativeExecutionHandoff, ObservationFailureCause, OpenedProviderSession,
+    ProviderCleanup, ProviderExecutionFuture, ProviderExecutionReply, ProviderInputFuture,
+    ProviderOpenControl, ProviderOpenError, ProviderOpenRequest, ProviderOperationCapabilities,
     ProviderOperationFailure, ProviderOperationFuture, ProviderOperationResult, ProviderSession,
     ProviderSessionBackend, ProviderSessionState, ResourceCleanup, SessionCloseRequest,
     SteeringOutcome,
