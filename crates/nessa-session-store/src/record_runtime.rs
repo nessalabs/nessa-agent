@@ -188,7 +188,7 @@ impl Shared {
                 })
                 .clone()
         };
-        let answer = tokio::time::timeout(wait, ending.wait_for(Option::is_some)).await;
+        let answer = nessa_timer::clock::timeout(wait, ending.wait_for(Option::is_some)).await;
         match answer {
             Ok(Ok(answer)) => answer
                 .clone()
