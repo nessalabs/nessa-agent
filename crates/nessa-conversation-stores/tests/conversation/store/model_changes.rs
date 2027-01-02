@@ -634,7 +634,7 @@ fn a_switch_without_identity_evidence_is_refused_in_place() {
         db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
             .unwrap()
     };
-    assert_eq!(version(), 28);
+    assert_eq!(version(), 29);
     for column in [
         "prior_provider",
         "prior_context",
@@ -660,5 +660,74 @@ fn a_switch_without_identity_evidence_is_refused_in_place() {
         Err(ConversationStoreOpenError::Metadata(OpenError::Damaged(_)))
     ));
     assert_eq!(shape(), before);
-    assert_eq!(version(), 28);
+    assert_eq!(version(), 29);
+}
+
+#[tokio::test]
+async fn project_rule_uses_migrates_from_28_guards_cross_chat_conflict_and_deletes_with_project() {
+    use crate::application::{
+        ConversationError, ConversationSummaries, RuleUseRecordSource, RuleUseState, StoredRuleUse,
+    };
+
+    let opened_store = opened();
+    drop(opened_store.store);
+    raw(&opened_store.path)
+        .execute_batch("DROP TABLE project_rule_uses; PRAGMA user_version = 28;")
+        .unwrap();
+
+    let store = LocalConversationStore::open(&opened_store.path).unwrap();
+    let v: i64 = raw(&opened_store.path)
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(v, 29);
+
+    let org = OrganizationId::new("org").unwrap();
+    let chat_a = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
+    let chat_b = ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap();
+    let use_a = StoredRuleUse {
+        use_id: StoredRuleUse::namespaced_id(&chat_a, "turn", "exec-1:no-unwrap:2"),
+        org_id: "org".into(),
+        project_id: "proj-1".into(),
+        conversation_id: chat_a.to_string(),
+        turn_number: 1,
+        turn_id: "exec-1".into(),
+        tool_call_id: None,
+        rule_id: "no-unwrap".into(),
+        rule_rev: 2,
+        state: RuleUseState::Followed,
+        source: RuleUseRecordSource::Turn,
+        note: "Used checked result.".into(),
+        at_ms: 1_000,
+    };
+    store.upsert_rule_use(use_a.clone()).await.unwrap();
+
+    let mut forged = use_a;
+    forged.conversation_id = chat_b.to_string();
+    forged.note = "forged".into();
+    assert!(matches!(
+        store.upsert_rule_use(forged).await,
+        Err(ConversationError::InvalidInput)
+    ));
+
+    let rows_a = store
+        .list_conversation_rule_uses(&org, &chat_a)
+        .await
+        .unwrap();
+    assert_eq!(rows_a.len(), 1);
+    assert_eq!(rows_a[0].note, "Used checked result.");
+    assert!(store
+        .list_conversation_rule_uses(&org, &chat_b)
+        .await
+        .unwrap()
+        .is_empty());
+
+    store
+        .delete_project_decisions(&org, "proj-1")
+        .await
+        .unwrap();
+    assert!(store
+        .list_conversation_rule_uses(&org, &chat_a)
+        .await
+        .unwrap()
+        .is_empty());
 }

@@ -29,17 +29,17 @@ use super::super::{
     load_conversation, AgentBrief, ConversationCaller, ConversationError, ConversationService,
     FolderRefusal, Reach, SubmissionMode, SubmittedMessage, Writer,
 };
-use super::project_rules::{rule_told_to_agent, RuleChangeRequest, RuleConfirmedEvent};
+use super::project_rules::{rule_told_to_agent, RuleConfirmedEvent};
 use crate::application::access_policy::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    RequestShape, RuleChangeOp,
+    RequestShape,
 };
 use crate::application::drive_tools::checked_source;
 use crate::application::ports::HELPER_ANSWER_WORDS;
 use crate::application::{
     DueScreeningAsk, HelperConversationBinding, HelperNoteWrite, HelperSettingsFlags,
     HelperTurnKind, OwedHelperTurn, Reader, ReopenReturnedAsk, StoredDecisionLogRow,
-    StoredHelperNote, StoredHelperQueue, StoredRuleSource, SurfaceCause, SurfaceScreeningUpdate,
+    StoredHelperNote, StoredHelperQueue, SurfaceCause, SurfaceScreeningUpdate,
 };
 use crate::domain::{ChannelId, ChannelPath, Conversation, ConversationRole, Creation};
 use crate::timer::clock;
@@ -90,6 +90,7 @@ pub struct DecisionScreenInput {
     pub prediction_option: Option<u8>,
     pub prediction_confidence: Option<f64>,
     pub note: Option<String>,
+    pub cited_rule_ids: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -966,7 +967,7 @@ impl ConversationService {
         }
     }
 
-    async fn resolve_helper_binding(
+    pub(super) async fn resolve_helper_binding(
         &self,
         source: &ConversationId,
     ) -> Result<(Conversation, HelperConversationBinding), ConversationError> {
@@ -1131,6 +1132,7 @@ impl ConversationService {
         if input
             .prediction_option
             .is_some_and(|option| usize::from(option) >= row.ask.choices.len())
+            || super::rule_uses::invalid_cited_rule_ids(input.cited_rule_ids.as_ref())
         {
             return Err(ConversationError::InvalidInput);
         }
@@ -1173,6 +1175,14 @@ impl ConversationService {
                 {
                     return Ok(refused);
                 }
+                self.record_screening_cited_rules(
+                    &target_record,
+                    &row.project_id,
+                    &row.ask.ask_id,
+                    input.cited_rule_ids.as_deref(),
+                    screening_note.as_deref().or(Some(reason.as_str())),
+                )
+                .await;
                 self.after_helper_settled(
                     &binding,
                     &row,
@@ -1193,6 +1203,8 @@ impl ConversationService {
                     .as_deref()
                     .and_then(|raw| cut_utf8_prefix(raw, MAX_WHY_YOU_BYTES))
                     .map(ToOwned::to_owned);
+                let note_ref = screening_note.clone();
+                let why_ref = why_you.clone();
                 match self
                     .surface_ask_now(
                         &row.conversation_id,
@@ -1207,9 +1219,19 @@ impl ConversationService {
                     )
                     .await?
                 {
-                    Some(ask) => Ok(DecisionScreenOutcome::Surfaced {
-                        shown_at_ms: ask.shown_at_ms.unwrap_or(now_ms),
-                    }),
+                    Some(ask) => {
+                        self.record_screening_cited_rules(
+                            &target_record,
+                            &row.project_id,
+                            &row.ask.ask_id,
+                            input.cited_rule_ids.as_deref(),
+                            note_ref.as_deref().or(why_ref.as_deref()),
+                        )
+                        .await;
+                        Ok(DecisionScreenOutcome::Surfaced {
+                            shown_at_ms: ask.shown_at_ms.unwrap_or(now_ms),
+                        })
+                    }
                     None => Ok(DecisionScreenOutcome::DroppedLate),
                 }
             }
@@ -1236,6 +1258,14 @@ impl ConversationService {
                 {
                     return Ok(refused);
                 }
+                self.record_screening_cited_rules(
+                    &target_record,
+                    &row.project_id,
+                    &row.ask.ask_id,
+                    input.cited_rule_ids.as_deref(),
+                    screening_note.as_deref().or(Some(reason.as_str())),
+                )
+                .await;
                 self.after_helper_settled(
                     &binding,
                     &row,
@@ -2090,44 +2120,9 @@ impl ConversationService {
             _ => Err(ConversationError::InvalidInput),
         }
     }
-
-    pub async fn helper_propose_rule(
-        &self,
-        source: &ConversationId,
-        caller: &ConversationCaller,
-        input: HelperProposeRuleInput,
-    ) -> Result<Value, ConversationError> {
-        let (_record, binding) = self.resolve_helper_binding(source).await?;
-        let outcome = self
-            .change_rule_as_helper(
-                caller.clone(),
-                source,
-                RuleChangeRequest {
-                    project_id: binding.project_id,
-                    op: RuleChangeOp::Propose,
-                    rule_id: input.rule_id,
-                    proposal_id: None,
-                    base_rev: input.base_rev,
-                    text: Some(input.text),
-                    source: Some(StoredRuleSource {
-                        kind: "helper_note".to_owned(),
-                        label: input
-                            .label
-                            .unwrap_or_else(|| "Proposed by decision helper".to_owned()),
-                        ask_id: input.ask_id,
-                        assumption: None,
-                        vision_url: None,
-                        content_hash: None,
-                    }),
-                },
-            )
-            .await?;
-        Ok(json!({
-            "projectId": outcome.project_id,
-            "proposalId": outcome.proposal.map(|p| p.proposal.id),
-        }))
-    }
 }
+
+pub use super::rule_uses::HelperProposeRuleInput;
 
 #[derive(Clone, Debug)]
 pub struct HelperNotesEditInput {
@@ -2137,15 +2132,6 @@ pub struct HelperNotesEditInput {
     pub source_label: Option<String>,
     pub topic: Option<String>,
     pub source_ask_id: Option<String>,
-}
-
-#[derive(Clone, Debug)]
-pub struct HelperProposeRuleInput {
-    pub text: String,
-    pub rule_id: Option<String>,
-    pub base_rev: Option<u64>,
-    pub ask_id: Option<String>,
-    pub label: Option<String>,
 }
 
 #[cfg(test)]

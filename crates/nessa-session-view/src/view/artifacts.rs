@@ -59,3 +59,13 @@ pub enum ConversationArtifactActorKind {
     Person,
     Agent,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationUploadedFile {
+    pub digest: String,
+    #[serde(rename = "mediaType")]
+    pub mime_type: String,
+    pub size: u64,
+    pub name: String,
+}

@@ -222,6 +222,9 @@ pub use model_changes::{
 pub use nessa_agent_engine::handles::{ReviewError, SendError};
 pub use nessa_conversation_core::decision_helper::EasyChoices;
 pub use nessa_conversation_core::decision_voice_lease;
+pub use nessa_conversation_core::rule_citations::{
+    RuleUseRecordSource, RuleUseState, StoredRuleUse,
+};
 pub use nessa_conversation_core::selection::Cause as SwitchFailureCause;
 pub use other_machines::{AskForPlace, OtherMachines, PlaceRefused, PlacedThread};
 pub use owner_phone_policy::{

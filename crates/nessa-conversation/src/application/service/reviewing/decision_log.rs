@@ -162,7 +162,7 @@ pub fn is_against_recommendation(ask: &OwnerAsk, outcome: Option<&OwnerDecisionO
     }
 }
 
-fn is_person_actor(actor: DecisionActor) -> bool {
+pub(super) fn is_person_actor(actor: DecisionActor) -> bool {
     matches!(
         actor,
         DecisionActor::Chat | DecisionActor::Pill | DecisionActor::Voice
@@ -707,9 +707,7 @@ impl ConversationService {
             execution,
         };
         match self
-            .inner
-            .summaries
-            .record_decision_change(&conversation, &ask_id, change)
+            .record_decision_change_with_rules(&conversation, &ask_id, change)
             .await
         {
             Ok(false) => {}

@@ -174,6 +174,8 @@ impl ConversationService {
                 .settled(&self.telemetry(), id, &settled);
             self.on_rule_question_settled(id, &project_id, &settled, settled_by_principal)
                 .await;
+            self.record_settled_ask_rule_correction(id, &project_id, &settled)
+                .await;
             self.after_ask_settled(id, &settled);
         }
         self.inner.live_changes.publish(id);

@@ -4158,3 +4158,259 @@ async fn spec_prul_011_a_turn_carries_a_full_project_and_a_full_list_for_all_pro
     .with_project_rules(carried)
     .unwrap();
 }
+
+#[tokio::test]
+async fn project_rule_citations_record_followed_and_corrected_uses_with_zero_snapshot_clones() {
+    use crate::application::{
+        DecisionScreenInput, DecisionScreenOutcome, HelperSettingsChange, RuleUseRecordSource,
+        RuleUseState, SubmissionMode, SubmittedMessage,
+    };
+    use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, MessageChunk};
+    use nessa_agent_ports::agent_execution::{
+        executions::ExecutionUpdate,
+        providers::{ExecutionReport, ProviderExecutionReply, ProviderSessionState},
+    };
+    use nessa_conversation_core::decision_helper::{EasyChoices, ScreeningVerdictKind};
+
+    let (org, owner, h) = (
+        OrganizationId::new("org").unwrap(),
+        PrincipalId::new("owner").unwrap(),
+        harness(None),
+    );
+    let chat = ConversationId::new("00000000-0000-4000-8000-000000000088").unwrap();
+    h.service
+        .create(
+            chat.clone(),
+            caller("org", "owner", "create"),
+            crate::application::RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+
+    let confirm = async |act: &str, txt: &str| {
+        let req = RuleChangeRequest {
+            text: Some(txt.into()),
+            ..rule_change("default", RuleChangeOp::Confirm)
+        };
+        h.service
+            .change_rule(caller("org", "owner", act), req)
+            .await
+            .unwrap()
+            .rule
+            .unwrap()
+    };
+    let r1 = confirm("c1", "Default to SQLite for local stores").await;
+    let r2 = confirm("c2", "Prefer Postgres when replication is asked").await;
+
+    let live = h
+        .service
+        .resolve(&chat, &caller("org", "owner", "r"))
+        .await
+        .unwrap();
+    live.agent.session().reset_snapshot_clones();
+    let reply = format!(
+        "Replaced unwrap.\n\n[nessa-rules: {}@1, ghost@1, {}@2]\n",
+        r1.id, r1.id
+    );
+    *h.provider.execution_updates.lock().unwrap() = vec![
+        ExecutionUpdate::Message(MessageChunk::text(reply)),
+        ExecutionUpdate::Finished(ExecutionOutcome::Completed),
+    ];
+    *h.provider.execution_reply.lock().unwrap() =
+        Some(ProviderExecutionReply::Finished(ExecutionReport::new(
+            Some(Ok(ExecutionOutcome::Completed)),
+            None,
+            ProviderSessionState::Usable,
+        )));
+    let msg = SubmittedMessage {
+        text: "Refactor".into(),
+        ..Default::default()
+    };
+    h.service
+        .submit(
+            chat.clone(),
+            caller("org", "owner", "s"),
+            "exec-cite-1".into(),
+            msg,
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+
+    for _ in 0..80 {
+        if !h
+            .store
+            .list_conversation_rule_uses(&org, &chat)
+            .await
+            .unwrap()
+            .is_empty()
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(live.agent.session().snapshot_clones(), 0);
+    let uses = h
+        .store
+        .list_conversation_rule_uses(&org, &chat)
+        .await
+        .unwrap();
+    assert_eq!(uses.len(), 1);
+    assert!(
+        uses[0].use_id.starts_with(&format!("{chat}:turn:")) && uses[0].note == "Replaced unwrap."
+    );
+    assert_eq!(
+        (
+            &uses[0].rule_id,
+            uses[0].rule_rev,
+            uses[0].state,
+            uses[0].source
+        ),
+        (&r1.id, 1, RuleUseState::Followed, RuleUseRecordSource::Turn)
+    );
+    let view = h
+        .service
+        .read(chat.clone(), caller("org", "owner", "v"))
+        .await
+        .unwrap();
+    assert_eq!(view.messages[0].parts[0].text, "Replaced unwrap.");
+    assert!(!format!(
+        "{:?}",
+        ConversationSummaries::load(h.store.as_ref(), &chat)
+            .await
+            .unwrap()
+            .unwrap()
+    )
+    .contains("[nessa-rules:"));
+
+    let helper_chat = create_helper_conversation(&h.store, "org", "owner", h.now_ms).await;
+    h.store
+        .register_channel_helper(&org, "default", &owner, &helper_chat, h.now_ms)
+        .await
+        .unwrap();
+    h.store
+        .update_helper_settings(&org, &owner, Some("default"), HelperSettingsChange::Own, 1)
+        .await
+        .unwrap();
+    let easy = HelperSettingsChange::SetEasyChoices {
+        level: EasyChoices::Helper,
+        after_seconds: 300,
+    };
+    h.store
+        .update_helper_settings(&org, &owner, Some("default"), easy, 2)
+        .await
+        .unwrap();
+
+    let (ask_id_1, basis) = (
+        "1".repeat(32),
+        AssumptionBasis::Rule {
+            id: r1.id.clone(),
+            rev: 1,
+        },
+    );
+    let mut ask1 = sample_ask(
+        &ask_id_1,
+        vec![AskAssumption {
+            text: "Local store rule".into(),
+            basis: basis.clone(),
+        }],
+        None,
+        h.now_ms,
+    );
+    ask1.choices[1].undo = Some(AskUndo::Easy);
+    h.service.ask_owner(&chat, &owner, ask1).await.unwrap();
+    let screen_in = DecisionScreenInput {
+        ask_id: ask_id_1.clone(),
+        verdict: ScreeningVerdictKind::Answer,
+        stakes: None,
+        why_you: None,
+        return_reason: None,
+        choice: Some(1),
+        answer_reason: Some("Replication rule".into()),
+        prediction_option: Some(1),
+        prediction_confidence: Some(0.95),
+        note: Some("Matched rule".into()),
+        cited_rule_ids: Some(vec![r2.id.clone(), "missing".into()]),
+    };
+    assert_eq!(
+        h.service
+            .decision_screen(&helper_chat, &caller("org", "owner", "sc"), screen_in)
+            .await
+            .unwrap(),
+        DecisionScreenOutcome::Answered
+    );
+    let uses2 = h
+        .store
+        .list_conversation_rule_uses(&org, &chat)
+        .await
+        .unwrap();
+    assert_eq!(uses2.len(), 3);
+    assert!(uses2.iter().all(|u| u.state == RuleUseState::Followed));
+    assert!(uses2
+        .iter()
+        .any(|u| u.source == RuleUseRecordSource::AskOwner
+            && u.use_id.starts_with(&format!("{chat}:ask:"))));
+    assert!(uses2.iter().any(|u| u.rule_id == r2.id
+        && u.source == RuleUseRecordSource::Helper
+        && u.use_id.starts_with(&format!("{chat}:helper:"))));
+
+    h.service
+        .keep_follow_up(
+            crate::application::service::reviewing::decision_log::FollowUp {
+                conversation: chat.clone(),
+                ask_id: ask_id_1,
+                caller: caller("org", "owner", "cp"),
+                execution: "exec-cp-1".into(),
+                text: "Change of plan: keep SQLite".into(),
+            },
+        )
+        .await;
+
+    let ask_id_2 = "2".repeat(32);
+    let ask2 = sample_ask(
+        &ask_id_2,
+        vec![AskAssumption {
+            text: "Rule again".into(),
+            basis,
+        }],
+        None,
+        h.now_ms + 500,
+    );
+    let before = ConversationSummaries::load(h.store.as_ref(), &chat)
+        .await
+        .unwrap();
+    let asked = ConversationSummary::after_asking(before.as_ref(), ask2.clone());
+    ConversationSummaries::record(h.store.as_ref(), &chat, asked.clone(), "default", None)
+        .await
+        .unwrap();
+    let against = asked.answering(
+        Some(&ask_id_2),
+        &ask2.choices[1].label,
+        Settlement::decided(DecisionActor::Pill),
+        h.now_ms + 600,
+    );
+    h.service
+        .test_record_summary(&chat, against, Some("owner"))
+        .await
+        .unwrap();
+
+    let all = h
+        .store
+        .list_conversation_rule_uses(&org, &chat)
+        .await
+        .unwrap();
+    assert_eq!(
+        all.iter()
+            .filter(|u| u.state == RuleUseState::Corrected
+                && u.source == RuleUseRecordSource::Steer
+                && u.use_id.starts_with(&format!("{chat}:corr:steer:")))
+            .count(),
+        2
+    );
+    assert!(all
+        .iter()
+        .any(|u| u.tool_call_id.as_deref() == Some(ask_id_2.as_str())
+            && u.state == RuleUseState::Corrected
+            && u.source == RuleUseRecordSource::AskOwner
+            && u.use_id.starts_with(&format!("{chat}:corr:ask:"))));
+}

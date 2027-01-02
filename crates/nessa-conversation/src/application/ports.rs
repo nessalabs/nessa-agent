@@ -870,6 +870,19 @@ pub trait ConversationSummaries: Send + Sync {
     ) -> ConversationFuture<'_, u64> {
         Box::pin(async { Ok(0) })
     }
+    fn upsert_rule_use(
+        &self,
+        _rule_use: nessa_conversation_core::rule_citations::StoredRuleUse,
+    ) -> ConversationFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
+    fn list_conversation_rule_uses(
+        &self,
+        _organization: &OrganizationId,
+        _conversation_id: &ConversationId,
+    ) -> ConversationFuture<'_, Vec<nessa_conversation_core::rule_citations::StoredRuleUse>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

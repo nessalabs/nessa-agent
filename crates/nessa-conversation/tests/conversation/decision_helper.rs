@@ -323,6 +323,7 @@ fn verdict(ask_id: &str, verdict: ScreeningVerdictKind) -> DecisionScreenInput {
         prediction_option: Some(0),
         prediction_confidence: Some(0.9),
         note: None,
+        cited_rule_ids: None,
     }
 }
 

@@ -1112,3 +1112,21 @@ fn spec_appchats_005_a_model_is_told_which_plugin_wrote_its_input_and_what_it_ca
     assert_eq!(blocks[2]["text"], "sum up");
     assert!(serde_json::to_vec(&blocks).unwrap().len() as u64 <= figure(&sent));
 }
+
+#[test]
+fn project_rules_preamble_instructs_trailing_nessa_rules_citation_and_fits_frame_figure() {
+    use nessa_agent_domain::agent_execution::prompts::ProjectRuleContext;
+
+    let rule =
+        ProjectRuleContext::new("no-unwrap", 3, "Do not unwrap in production paths.").unwrap();
+    let sent = UserMessage::text_only(PromptText::new("refactor parser").unwrap())
+        .with_project_rules(vec![rule])
+        .unwrap();
+    let blocks = content_blocks(&sent, ImageBlocks::none()).unwrap();
+    let rules_block = blocks[0]["text"].as_str().unwrap();
+    assert!(rules_block.starts_with(PROJECT_RULES_PREAMBLE));
+    assert!(rules_block.contains("[nessa-rules: <id>@<rev>, ...]"));
+    assert!(rules_block.contains("ask_owner"));
+    assert!(rules_block.contains(r#""id":"no-unwrap","rev":3"#));
+    assert!(serde_json::to_vec(&blocks).unwrap().len() as u64 <= figure(&sent));
+}
