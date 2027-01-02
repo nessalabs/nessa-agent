@@ -1,4 +1,10 @@
-import { seededSearch, css, selectorFor, longChatSpec, reloadedInTheme } from "../shared.mjs"
+import {
+  seededSearch,
+  css,
+  selectorFor,
+  longChatSpec,
+  reloadedInTheme,
+} from "../shared.mjs"
 
 const openAsk = async (page) => {
   await page.getByText("release", { exact: true }).first().click()
@@ -31,6 +37,7 @@ export const screens = [
       await page.getByText("release", { exact: true }).first().click()
       await page.getByText("Bump Tauri to 2.4").first().click()
       await page.locator(".desktop-composer [data-surface-load]").waitFor()
+      await page.mouse.move(700, 110)
       await page.waitForTimeout(600)
     },
     sources: [

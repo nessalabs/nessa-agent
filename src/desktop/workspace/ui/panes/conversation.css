@@ -429,6 +429,6 @@
   overflow-y: auto;
 }
 .desktop-composer[data-shape="rows"] > .desktop-surface-failure {
-  flex-basis: calc(100% + 10px);
+  inline-size: calc(100% + 10px);
   margin: -6px 0 8px -10px;
 }
