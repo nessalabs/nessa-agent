@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { askAgainWords, offersAskAgain, skippedLine } from "./skipped-ask"
+import { offersAskAgain, skippedLine } from "./skipped-ask"
 
 const plain = (words: string) => words.replace(/[\u2068\u2069]/g, "")
 const call = (toolName: string, argumentsJson: string) => ({
@@ -19,20 +19,6 @@ it("[PANELASK-010|test|says-what-was-missed] names a command, a connected app's 
   expect(said("mcp__notes__create_note", "")).toBe("Not answered: Create note in Notes?")
   expect(said("Bash", JSON.stringify({ command: "x".repeat(5000) })).length).toBe(
     "Not answered: ".length + 300,
-  )
-})
-
-it("[PANELASK-010|test|says-what-was-missed] sends every missed question once, in plain words", () => {
-  const note = call("mcp__notes__create_note", "{}")
-  const push = call("Bash", '{"command":"git push"}')
-  expect(askAgainWords([note], "Claude")).toBe(
-    "I missed this question: Create note in Notes?\nPlease ask me again.",
-  )
-  expect(askAgainWords([push, push], "Claude")).toBe(
-    "I missed this question: Run this command? git push\nPlease ask me again.",
-  )
-  expect(askAgainWords([push, note], "Claude")).toBe(
-    "I missed these questions:\n- Run this command? git push\n- Create note in Notes?\nPlease ask me again.",
   )
 })
 

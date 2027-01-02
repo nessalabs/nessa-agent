@@ -31,6 +31,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "reviews.retry": {
+    "readOnly": false,
+    "destructive": false
+  },
   "turns.remove": {
     "readOnly": false,
     "destructive": false

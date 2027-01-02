@@ -1,47 +1,55 @@
+import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { ChatMessageReceipt } from "@nessa-ui/react/chat-bubbles"
 import type { Conversation } from "../model"
 import { waitsForAnswer } from "../application/queries/waits-for-answer"
-import {
-  askAgainWords,
-  offersAskAgain,
-  skippedLine,
-  type MissedCall,
-  type SkippedAsk,
-} from "../model/skipped-ask"
+import { askAgain } from "../adapters/store/ask-again"
+import { useConversationDispatch } from "../adapters/store/hooks"
+import { offersAskAgain, skippedLine, type SkippedAsk } from "../model/skipped-ask"
+
+const ASK_LABEL = { no: "Ask again", sent: "Asking again…", failed: "Try again" } as const
 
 export function SkippedQuestion({
   skipped,
   turnId,
   conversation,
-  missed,
+  newest,
   ownerAsked,
   reachable,
   agentName,
-  onAskAgain,
 }: {
   skipped: SkippedAsk
   turnId: string | undefined
   conversation: Conversation
-  missed: readonly SkippedAsk[] | undefined
+  newest: boolean
   ownerAsked: boolean
   reachable: boolean
   agentName: string
-  onAskAgain: ((words: string) => void) | undefined
 }) {
-  const remote = conversation.remote
-  const called = (ask: SkippedAsk): MissedCall => ({
-    skipped: ask,
-    argumentsJson:
-      remote?.tools.find((tool) => tool.turnId === turnId && tool.toolId === ask.toolId)
-        ?.input ?? "",
-  })
-  const line = skippedLine(called(skipped), agentName)
+  const dispatch = useConversationDispatch()
+  const [asking, setAsking] = useState<keyof typeof ASK_LABEL>("no")
+  const line = skippedLine(
+    {
+      skipped,
+      argumentsJson:
+        conversation.remote?.tools.find(
+          (tool) => tool.turnId === turnId && tool.toolId === skipped.toolId,
+        )?.input ?? "",
+    },
+    agentName,
+  )
   const offered = offersAskAgain({
-    newest: missed !== undefined,
+    newest,
     waiting: (waitsForAnswer(conversation) ? 1 : 0) + (ownerAsked ? 1 : 0),
     reachable,
   })
+  const ask = (turn: string) => {
+    setAsking("sent")
+    dispatch(askAgain(conversation.id, turn)).catch((error: unknown) => {
+      console.error("[nessa] a missed question was not asked again", error)
+      setAsking("failed")
+    })
+  }
   return (
     <span
       role="status"
@@ -51,7 +59,7 @@ export function SkippedQuestion({
       <ChatMessageReceipt className="mt-0 min-w-0 truncate" title={line}>
         {line}
       </ChatMessageReceipt>
-      {offered && missed && onAskAgain ? (
+      {offered && turnId !== undefined ? (
         <>
           <span aria-hidden="true" className="nessa-text-2 text-muted-foreground">
             ·
@@ -60,10 +68,13 @@ export function SkippedQuestion({
             variant="plain"
             size="22"
             shape="pill"
+            aria-disabled={asking === "sent"}
             className="shrink-0 text-foreground"
-            onClick={() => onAskAgain(askAgainWords(missed.map(called), agentName))}
+            onClick={() => {
+              if (asking !== "sent") ask(turnId)
+            }}
           >
-            Ask again
+            {ASK_LABEL[asking]}
           </Button>
         </>
       ) : null}

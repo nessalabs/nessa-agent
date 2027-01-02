@@ -394,6 +394,12 @@
       "permission": "sessions.read",
       "right": "sessions.read"
     },
+    "reviews.retry": {
+      "area": "sessions",
+      "client": "sessions.retryReview",
+      "permission": "sessions.change",
+      "right": null
+    },
     "turns.remove": {
       "area": "sessions",
       "client": "sessions.removeTurn",

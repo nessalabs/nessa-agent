@@ -15,6 +15,7 @@ async-trait = "0.1"
 getrandom = "0.3"
 nessa-deployment-core = { path = "../nessa-deployment-core" }
 tokio = { version = "1", features = ["sync", "time", "rt"] }
+tracing = "0.1"
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 
 [dev-dependencies]

@@ -174,9 +174,7 @@ export const Transcript = React.memo(function Transcript({
     (!lastRow || lastRow.status === "running") &&
     (!conversation.error || conversation.remote?.running === true)
   const segments = rows.flatMap((row) => row.content)
-  const missedLast = (rows.at(-1)?.content ?? []).filter(
-    (part) => part.skipped !== undefined,
-  )
+  const lastMissed = (rows.at(-1)?.content ?? []).filter((part) => part.skipped).at(-1)
   const openWork = selectedWork(
     segments,
     workFor?.conversationId === conversation.id ? workFor.key : null,
@@ -317,15 +315,10 @@ export const Transcript = React.memo(function Transcript({
                             skipped={part.skipped}
                             turnId={sourceTurn?.turnId}
                             conversation={conversation}
-                            missed={
-                              part === missedLast.at(-1) && waitingUsers.length === 0
-                                ? missedLast.flatMap(({ skipped }) => skipped ?? [])
-                                : undefined
-                            }
+                            newest={part === lastMissed && waitingUsers.length === 0}
                             ownerAsked={ownerAsked}
                             reachable={gatewayAvailable}
                             agentName={agentName}
-                            onAskAgain={onSendAgain}
                           />
                         ) : null}
                         {part.notice !== undefined && !part.skipped && (

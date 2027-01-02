@@ -154,6 +154,7 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `sessions.listAll` | `conversation` | Ordinary | Requests | ManifestThenList |
 | `sessions.send` | `conversation` | Ordinary | Requests | Request(Drive) |
 | `sessions.steer` | `conversation` | Ordinary | Requests | Request(Drive) |
+| `reviews.retry` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
 | `turns.remove` | `conversation` | Control | Controls | Request(CatalogueWrite) |
 | `turns.stop` | `conversation` | Control | Controls | Request(Drive) |
 | `sessions.getReceipt` | `conversation` | Ordinary | Requests | Request(Drive) |

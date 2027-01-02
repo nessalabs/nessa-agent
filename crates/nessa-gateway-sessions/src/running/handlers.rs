@@ -1,18 +1,18 @@
 use async_trait::async_trait;
 use nessa_contract_sessions::methods::{
-    SessionsClose, SessionsReorderTurns, SessionsResetSandbox, SessionsSetAgent,
+    ReviewsRetry, SessionsClose, SessionsReorderTurns, SessionsResetSandbox, SessionsSetAgent,
     SessionsSetApprovalMode, SessionsSetModel, SessionsStartFresh, TurnsRemove,
 };
 use nessa_contract_sessions::methods::{
-    SessionsCloseError, SessionsReorderTurnsError, SessionsResetSandboxError,
+    ReviewsRetryError, SessionsCloseError, SessionsReorderTurnsError, SessionsResetSandboxError,
     SessionsStartFreshError, TurnsRemoveError,
 };
 use nessa_contract_sessions::shapes::{
-    ModelChangeEffect, SessionReorderOutcome as WireOutcome, SessionSandbox, SessionsCloseParams,
-    SessionsReorderTurnsParams, SessionsReorderTurnsResult, SessionsResetSandboxParams,
-    SessionsResetSandboxResult, SessionsSetAgentParams, SessionsSetAgentResult,
-    SessionsSetApprovalModeParams, SessionsSetApprovalModeResult, SessionsSetModelParams,
-    SessionsSetModelResult, SessionsStartFreshParams, TurnsRemoveParams,
+    ModelChangeEffect, ReviewsRetryParams, SessionReorderOutcome as WireOutcome, SessionSandbox,
+    SessionsCloseParams, SessionsReorderTurnsParams, SessionsReorderTurnsResult,
+    SessionsResetSandboxParams, SessionsResetSandboxResult, SessionsSetAgentParams,
+    SessionsSetAgentResult, SessionsSetApprovalModeParams, SessionsSetApprovalModeResult,
+    SessionsSetModelParams, SessionsSetModelResult, SessionsStartFreshParams, TurnsRemoveParams,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::shapes::{ApprovalMode as WireMode, SessionMutationResult};
@@ -22,8 +22,8 @@ use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::{ConversationModelChangeEffect, ConversationReorderOutcome};
 use nessa_types::agents::AgentId;
 
-use super::RunningArea;
-use crate::door::{open, NotOpened, Opened};
+use super::{Pressed, RunningArea};
+use crate::door::{command, open, NotOpened, Opened};
 use crate::refusals::refused;
 
 type Answer<M> = Result<<M as Method>::Answer, Refused<<M as Method>::Error>>;
@@ -224,6 +224,28 @@ impl Handle<SessionsReorderTurns> for RunningArea {
             request_id: request,
             outcome: wire_outcome(moved.map_err(refused)?),
         })
+    }
+}
+
+#[async_trait]
+impl Handle<ReviewsRetry> for RunningArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: ReviewsRetryParams,
+    ) -> Changed<ReviewsRetryError> {
+        let (chat, request) = (&params.session_id, params.request_id);
+        let asked = command::<ReviewsRetry>(self.door.as_ref(), caller, chat, &request)
+            .await
+            .map_err(NotOpened::told)?;
+        let by = Pressed {
+            chat: asked.chat,
+            started: asked.started,
+            offers_remember: self.standings.may_remember(caller).await,
+        };
+        let asked = self.turns.ask_again(by, params.turn_id).await;
+        asked.map_err(refused)?;
+        changed(request, true)
     }
 }
 

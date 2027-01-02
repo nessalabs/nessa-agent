@@ -51,6 +51,11 @@ export async function repliesToSelectedWords(
     await field.waitFor({ timeout: STEP_MS })
     await speak.waitFor({ timeout: STEP_MS })
     assert.equal(await pill.getByRole("button").count(), 1, "only the microphone")
+    assert.equal(
+      await pill.evaluate((drawn) => getComputedStyle(drawn).willChange),
+      "transform",
+      "the field has a layer of its own",
+    )
     const panelBox = await panel.locator(".nessa-panel").boundingBox()
     const inside = async () => {
       const box = await pill.boundingBox()

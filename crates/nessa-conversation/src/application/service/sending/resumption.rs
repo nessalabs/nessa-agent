@@ -10,6 +10,7 @@ use nessa_agent_engine::handles::{Owed, Phase, RecoveryError, Resume};
 use nessa_agent_ports::agent_execution::{permissions::ActionContext, providers::ApprovalMode};
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_timer::again::contained;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -178,10 +179,14 @@ impl ConversationService {
     }
 
     async fn resume_or_retry(&self, id: &ConversationId) {
-        let blocked = match self.resume_conversation(id).await {
-            Ok(Resuming::Decided) => return,
-            Ok(Resuming::Blocked(live)) => Some(live),
-            Err(error) => {
+        let blocked = match contained(self.resume_conversation(id)).await {
+            Ok(Ok(Resuming::Decided)) => return,
+            Ok(Ok(Resuming::Blocked(live))) => Some(live),
+            Err(reason) => {
+                tracing::warn!(conversation_id = %id, %reason, "resuming unfinished turns crashed; retrying after a backoff");
+                None
+            }
+            Ok(Err(error)) => {
                 tracing::warn!(conversation_id = %id, %error, "unfinished turns could not be resumed; retrying after a backoff");
                 None
             }

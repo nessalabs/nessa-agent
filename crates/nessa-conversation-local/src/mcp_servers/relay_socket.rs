@@ -48,7 +48,7 @@ pub async fn bind(socket: &std::path::Path) -> io::Result<BoundRelay> {
     })
 }
 
-pub async fn listen(stand_ins: Arc<Relay>, relay: BoundRelay) {
+pub async fn listen(stand_ins: Arc<Relay>, relay: Arc<BoundRelay>) {
     loop {
         match relay.listener.accept().await {
             Ok((connection, _)) => {
