@@ -251,10 +251,22 @@ export async function headerTakesPageColor(
     abort,
     `${engine}: the title in full ink, and the address box lightened, over a mid-tone page`,
   )
+  const app = await page.evaluate(() => {
+    const probe = document.createElement("span")
+    probe.style.cssText = "color: var(--foreground); background: var(--background)"
+    document.body.append(probe)
+    const { color, backgroundColor } = getComputedStyle(probe)
+    probe.remove()
+    return { ink: color, opposite: backgroundColor }
+  })
+  assert.ok(
+    ![white, black].includes(app.ink),
+    `${engine}: the app's ink differs from a page's`,
+  )
   await visit("silent.test")
   await waitFor(
     () => paint(page),
-    (each) => !each.tinted && each.add !== "" && !each.add.includes("/"),
+    (each) => !each.tinted && each.add === app.ink && each.addInk === app.opposite,
     abort,
     `${engine}: a page that names no colour gives the header back to the app, with Add a solid fill`,
   )
