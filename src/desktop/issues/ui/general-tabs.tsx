@@ -522,8 +522,9 @@ export function SectionFold({
 export function AddButton({ shortcut, onAdd }: { shortcut?: string; onAdd: () => void }) {
   return (
     <Button
-      variant="tinted"
+      variant="inverse"
       size="28"
+      shape="pill"
       className="issues-add"
       aria-keyshortcuts={shortcut}
       onClick={onAdd}
