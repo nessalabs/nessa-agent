@@ -106,9 +106,10 @@ fn settled_attributes(mut event: Event, settled: &SettledAsk) -> Event {
         OwnerDecisionOutcome::Replaced { at_ms, .. }
         | OwnerDecisionOutcome::Withdrawn { at_ms } => *at_ms,
     };
+    let wait_from_ms = ask.shown_at_ms.unwrap_or(ask.asked_at_ms);
     event.attr(
         "decision.time_to_answer_ms",
-        at_ms.saturating_sub(ask.asked_at_ms),
+        at_ms.saturating_sub(wait_from_ms),
     )
 }
 
@@ -430,5 +431,99 @@ mod tests {
         let conversation = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
         traces.asked(&Telemetry::off(), &conversation, None, &ask("a"), None);
         assert_eq!(traces.open_count(), 0);
+    }
+
+    #[test]
+    fn settled_time_to_answer_excludes_helper_screening_before_shown_at() {
+        let recording = Recording::default();
+        let telemetry = Telemetry::new(vec![Box::new(recording.clone())], 64).unwrap();
+        let conversation = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
+        let traces = DecisionTraces::default();
+
+        let mut screened_live = ask("11111111111111111111111111111111");
+        screened_live.asked_at_ms = 1_000;
+        traces.asked(
+            &telemetry,
+            &conversation,
+            Some(AgentId::CLAUDE),
+            &screened_live,
+            None,
+        );
+        screened_live.shown_at_ms = Some(19_000);
+        traces.settled(
+            &telemetry,
+            &conversation,
+            &SettledAsk {
+                ask: screened_live,
+                outcome: OwnerDecisionOutcome::Decided {
+                    text: "Keep".into(),
+                    choice: Some(1),
+                    at_ms: 24_000,
+                    settled_by: DecisionActor::Pill,
+                },
+            },
+        );
+
+        let mut screened_reopened = ask("22222222222222222222222222222222");
+        screened_reopened.asked_at_ms = 1_000;
+        screened_reopened.shown_at_ms = Some(16_000);
+        traces.settled(
+            &telemetry,
+            &conversation,
+            &SettledAsk {
+                ask: screened_reopened,
+                outcome: OwnerDecisionOutcome::Decided {
+                    text: "Rename".into(),
+                    choice: Some(0),
+                    at_ms: 20_000,
+                    settled_by: DecisionActor::Pill,
+                },
+            },
+        );
+
+        let mut answered_in_chat_while_screening = ask("33333333333333333333333333333333");
+        answered_in_chat_while_screening.asked_at_ms = 1_000;
+        answered_in_chat_while_screening.shown_at_ms = None;
+        traces.asked(
+            &telemetry,
+            &conversation,
+            Some(AgentId::CLAUDE),
+            &answered_in_chat_while_screening,
+            None,
+        );
+        traces.settled(
+            &telemetry,
+            &conversation,
+            &SettledAsk {
+                ask: answered_in_chat_while_screening,
+                outcome: OwnerDecisionOutcome::Decided {
+                    text: "Keep".into(),
+                    choice: Some(1),
+                    at_ms: 7_000,
+                    settled_by: DecisionActor::Chat,
+                },
+            },
+        );
+
+        assert!(telemetry.flush(Duration::from_secs(5)));
+        let events = recording.0.lock().unwrap().clone();
+        assert_eq!(events.len(), 5);
+        assert_eq!(events[0].at(), at(1_000));
+        assert_eq!(
+            attribute(&events[1], "decision.time_to_answer_ms"),
+            Some(&5_000_u64.into())
+        );
+        let Shape::Span { started, .. } = events[2].shape() else {
+            panic!("expected whole span")
+        };
+        assert_eq!(*started, at(1_000));
+        assert_eq!(
+            attribute(&events[2], "decision.time_to_answer_ms"),
+            Some(&4_000_u64.into())
+        );
+        assert_eq!(
+            attribute(&events[4], "decision.time_to_answer_ms"),
+            Some(&6_000_u64.into())
+        );
     }
 }

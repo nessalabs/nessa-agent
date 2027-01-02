@@ -12,13 +12,16 @@ use nessa_session_view::view::OwnerAsk;
 use super::{decode_decision_log_row, next_revision, read, unreadable, DECISION_LOG_COLUMNS};
 use nessa_auth_ports::domain::Owner;
 
+mod owed_turns;
+
+pub(super) use owed_turns::{close_helper_turn, owed_helper_turns};
+
 use crate::application::{
     ConversationError, DecisionChangeRecord, DueScreeningAsk, HelperConversationBinding,
-    HelperNoteWrite, HelperTurnKind, OwedHelperTurn, OwedHelperTurns, StoredDecisionLogRow,
-    StoredHelperNote, StoredHelperNotes, StoredHelperQueue, SurfaceScreeningUpdate,
+    HelperNoteWrite, StoredDecisionLogRow, StoredHelperNote, StoredHelperNotes, StoredHelperQueue,
+    SurfaceScreeningUpdate,
 };
 
-const MAX_OWED_TURNS_READ: usize = 32;
 const MAX_QUEUE_LISTED: usize = 64;
 
 fn failed(error: nessa_data::local::rusqlite::Error) -> ConversationError {
@@ -364,7 +367,9 @@ pub(super) fn record_decision_change(
     changes.drain(..over);
     let changes = serde_json::to_string(&changes).map_err(|_| ConversationError::Metadata)?;
     tx.prepare_cached(
-        "UPDATE owner_decisions SET changes_json = ?3
+        "UPDATE owner_decisions
+         SET changes_json = ?3,
+             learn_closed_at_ms = NULL
          WHERE conversation_id = ?1 AND ask_id = ?2",
     )
     .map_err(failed)?
@@ -456,20 +461,6 @@ pub(super) fn withdraw_decision_change(
     Ok(Some(ask_id))
 }
 
-fn owed_where(kind: HelperTurnKind) -> (&'static str, &'static str) {
-    match kind {
-        HelperTurnKind::Learn => (
-            "learn_closed_at_ms",
-            "learn_closed_at_ms IS NULL AND outcome IS NOT NULL
-             AND json_extract(outcome, '$.state') IN ('decided', 'returned')",
-        ),
-        HelperTurnKind::Reason => (
-            "reason_closed_at_ms",
-            "reason_closed_at_ms IS NULL AND reason IS NOT NULL",
-        ),
-    }
-}
-
 fn decision_rows(
     connection: &Connection,
     sql: &str,
@@ -482,55 +473,6 @@ fn decision_rows(
         found.extend(decode_decision_log_row(row)?);
     }
     Ok(found)
-}
-
-pub(super) fn owed_helper_turns(
-    connection: &Connection,
-    kind: HelperTurnKind,
-    after: i64,
-) -> Result<OwedHelperTurns, ConversationError> {
-    let (_, still_owed) = owed_where(kind);
-    let sql = format!(
-        "SELECT {DECISION_LOG_COLUMNS}
-         FROM owner_decisions
-         WHERE rowid > ?1 AND {still_owed}
-           AND NOT EXISTS (SELECT 1 FROM deletions AS del WHERE del.conversation_id = owner_decisions.conversation_id)
-         ORDER BY rowid
-         LIMIT {MAX_OWED_TURNS_READ}"
-    );
-    let mut statement = connection.prepare_cached(&sql).map_err(failed)?;
-    let mut rows = statement.query([after]).map_err(failed)?;
-    let mut turns = Vec::new();
-    let mut read = 0;
-    let mut last = after;
-    while let Some(row) = rows.next().map_err(failed)? {
-        read += 1;
-        last = row.get(0).map_err(failed)?;
-        turns.extend(decode_decision_log_row(row)?.map(|row| OwedHelperTurn { kind, row }));
-    }
-    Ok(OwedHelperTurns {
-        turns,
-        next: (read == MAX_OWED_TURNS_READ).then_some(last),
-    })
-}
-
-pub(super) fn close_helper_turn(
-    connection: &Connection,
-    conversation_id: &ConversationId,
-    ask_id: &str,
-    kind: HelperTurnKind,
-    at_ms: u64,
-) -> Result<bool, ConversationError> {
-    let (closed, still_owed) = owed_where(kind);
-    let changed = connection
-        .prepare_cached(&format!(
-            "UPDATE owner_decisions SET {closed} = ?3
-             WHERE conversation_id = ?1 AND ask_id = ?2 AND {still_owed}"
-        ))
-        .map_err(failed)?
-        .execute(params![conversation_id.to_string(), ask_id, to_i64(at_ms)?])
-        .map_err(failed)?;
-    Ok(changed > 0)
 }
 
 pub(super) fn claim_reopening(

@@ -714,7 +714,7 @@ impl ConversationService {
         {
             Ok(false) => {}
             Ok(true) => {
-                self.inner.live_changes.publish(&conversation);
+                self.inner.reviewing.owed_helper_turns_wakeup.notify_one();
                 self.announce_decision_change(&conversation, &ask_id).await;
             }
             Err(error) => {
@@ -732,10 +732,7 @@ impl ConversationService {
             .await
         {
             Ok(None) => {}
-            Ok(Some(ask_id)) => {
-                self.inner.live_changes.publish(conversation);
-                self.announce_decision_change(conversation, &ask_id).await;
-            }
+            Ok(Some(ask_id)) => self.announce_decision_change(conversation, &ask_id).await,
             Err(error) => {
                 tracing::warn!(%conversation, execution, ?error, "a change was removed before the agent read it but is still kept on its decision");
             }
@@ -743,6 +740,7 @@ impl ConversationService {
     }
 
     async fn announce_decision_change(&self, conversation: &ConversationId, ask_id: &str) {
+        self.inner.live_changes.publish(conversation);
         match self
             .inner
             .summaries
