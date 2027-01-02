@@ -44,6 +44,14 @@ function worstOf(results) {
   }
 }
 
+function nessaInFront(starts) {
+  if (starts.some((start) => start?.panelInFront === true))
+    return broken("the panel took the place in front, so typing did not reach Nessa")
+  return starts.every((start) => start?.panelInFront === false)
+    ? works("the panel left Nessa in front")
+    : unknown("the app in front was not seen")
+}
+
 const PROMPTS = "the questions of macOS were not counted"
 
 export const CHECKS = {
@@ -70,7 +78,7 @@ export const CHECKS = {
           ),
         ])
       : unknown("the vault was not made, so the next build had no key to ask for"),
-  startup: ({ first, again, next }) =>
+  startup: ({ first, second, again, next }) =>
     worstOf([
       within(
         first?.windowMs,
@@ -85,6 +93,7 @@ export const CHECKS = {
         "ready after an update",
         "Nessa never said it was ready",
       ),
+      nessaInFront([second, next]),
     ]),
   reconnect: ({ reconnect }) => {
     if (reconnect?.lost !== undefined && reconnect.back === undefined)

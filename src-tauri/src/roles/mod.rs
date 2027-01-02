@@ -129,7 +129,6 @@ pub fn nessa_ready(app: &AppHandle, deps: &HostComposition, settings: &Settings,
     } else {
         tracing::info!(target: "nessa.launch", "gateway startup skipped");
     }
-    platform::current().configure_app(app, true);
     app.manage(SetupOnScreen::default());
     app.manage(SetupsRecorded::default());
     let session = crate::app_link::infrastructure::socket::new_session().unwrap_or_else(|error| {
@@ -175,7 +174,6 @@ pub fn panel_ready(
         app.exit(0);
         return;
     }
-    platform::current().configure_app(app, false);
     let own = link.own_build(links.own_executable.as_deref());
     app.manage(link);
     let tray_present = match tray::create(app, &deps.shell) {

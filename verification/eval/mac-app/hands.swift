@@ -178,9 +178,10 @@ case "read": read(pid_t(number(2)))
 case "press":
   guard let target = find(pid_t(number(2)), arguments[3], arguments[4]) else { exit(1) }
   exit(AXUIElementPerformAction(target, kAXPressAction as CFString) == .success ? 0 : 1)
+case "front": print(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
 case "click": click(CGPoint(x: number(2), y: number(3)))
 case "sweep": exit(sweep(pid_t(number(2)), by: Double(number(3)), overMs: Double(number(4))) ? 0 : 1)
 default:
-  fputs("hands watch <ms> | trusted | read <pid> | press <pid> <role> <words> | click <x> <y> | sweep <pid> <points> <ms>\n", stderr)
+  fputs("hands watch <ms> | trusted | read <pid> | front | press <pid> <role> <words> | click <x> <y> | sweep <pid> <points> <ms>\n", stderr)
   exit(2)
 }
