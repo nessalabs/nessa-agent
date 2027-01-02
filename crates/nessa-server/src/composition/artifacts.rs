@@ -12,8 +12,6 @@ use nessa_artifacts::{
 use nessa_artifacts_s3::S3ArtifactBytes;
 use nessa_auth::application::group_admin::WorkStore;
 #[cfg(unix)]
-use nessa_aws::s3::S3Bucket;
-#[cfg(unix)]
 use nessa_deployment::application::each_run;
 #[cfg(unix)]
 use nessa_gateway_host::env::BlobSettings;
@@ -41,18 +39,16 @@ pub(super) fn open(
         Some(settings) => {
             let keys = aws::credentials()
                 .map_err(|none| RunError::Agent(format!("{}: {}", none.what, none.why)))?;
-            let bucket = S3Bucket::new(
+            let bytes = S3ArtifactBytes::from_settings(
                 &settings.bucket,
                 &settings.region,
                 settings.endpoint.as_deref(),
+                &settings.prefix,
                 keys,
                 S3_CALL_TIMEOUT,
             )
             .map_err(|error| RunError::Agent(format!("artifact s3 bucket: {error}")))?;
-            Arc::new(S3ArtifactBytes::with_prefix(
-                Arc::new(bucket),
-                &settings.prefix,
-            ))
+            Arc::new(bytes)
         }
         None => {
             let root = directory

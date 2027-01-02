@@ -6,10 +6,13 @@ pub use checkpoints::S3DocCheckpoints;
 
 use async_trait::async_trait;
 use nessa_artifacts::{
-    application::{ArtifactBytes, BytesError, ListedBlob},
+    application::{ArtifactBytes, BytesError, ListedBlob, ListedPage},
     domain::BlobName,
 };
-use nessa_aws::s3::{S3Bucket, S3Error, MAX_MULTIPART_PART};
+use nessa_aws::{
+    s3::{S3Bucket, S3Error, ServerSideEncryption, MAX_MULTIPART_PART},
+    AwsCredentials,
+};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 
@@ -18,6 +21,15 @@ const DEFAULT_CONCURRENT: usize = 32;
 pub const DEFAULT_SWEEP_GRACE: Duration = Duration::from_secs(10 * 60);
 pub const MULTIPART_THRESHOLD: usize = 8 * 1024 * 1024;
 pub const MULTIPART_PART_SIZE: usize = 8 * 1024 * 1024;
+
+pub(crate) fn join_tenant_prefix(tenant: &str, prefix: &str) -> String {
+    let tenant = tenant.trim().trim_matches('/');
+    if tenant.is_empty() {
+        prefix.to_owned()
+    } else {
+        format!("{tenant}/{prefix}")
+    }
+}
 
 /// S3-compatible `ArtifactBytes` adapter for multi-tenant Nessa Cloud cells (ADR 3132).
 ///
@@ -53,6 +65,29 @@ impl S3ArtifactBytes {
             multipart_threshold: MULTIPART_THRESHOLD,
             multipart_part_size: MULTIPART_PART_SIZE,
         }
+    }
+
+    pub fn from_settings(
+        bucket: &str,
+        region: &str,
+        endpoint: Option<&str>,
+        prefix: &str,
+        credentials: Arc<dyn AwsCredentials>,
+        timeout: Duration,
+    ) -> Result<Self, String> {
+        let read = |name: &str| std::env::var(name).ok();
+        let sse = ServerSideEncryption::from_env_vars(read)?;
+        let s3 = S3Bucket::new(bucket, region, endpoint, credentials, timeout)?.with_sse(sse);
+        let bytes = Self::with_prefix(Arc::new(s3), prefix);
+        Ok(match read("NESSA_DEPLOYMENT_ID") {
+            Some(deployment) => bytes.with_tenant_prefix(deployment),
+            None => bytes,
+        })
+    }
+
+    pub fn with_tenant_prefix(mut self, tenant: impl AsRef<str>) -> Self {
+        self.prefix = join_tenant_prefix(tenant.as_ref(), &self.prefix);
+        self
     }
 
     pub fn with_concurrency(mut self, max_concurrent: usize) -> Self {
@@ -140,6 +175,14 @@ fn map_s3_error(error: S3Error) -> BytesError {
     }
 }
 
+fn listed_blob(object: nessa_aws::s3::Object) -> Option<ListedBlob> {
+    let blob = object.key.rsplit('/').next().and_then(BlobName::parse)?;
+    Some(ListedBlob {
+        blob,
+        modified_ms: Some(object.modified_ms),
+    })
+}
+
 #[async_trait]
 impl ArtifactBytes for S3ArtifactBytes {
     async fn put(&self, blob: BlobName, bytes: Vec<u8>) -> Result<(), BytesError> {
@@ -180,17 +223,21 @@ impl ArtifactBytes for S3ArtifactBytes {
             .list(&self.list_prefix())
             .await
             .map_err(map_s3_error)?;
-        let blobs = objects
-            .into_iter()
-            .filter_map(|object| {
-                let blob = object.key.rsplit('/').next().and_then(BlobName::parse)?;
-                Some(ListedBlob {
-                    blob,
-                    modified_ms: Some(object.modified_ms),
-                })
-            })
-            .collect();
-        Ok(blobs)
+        Ok(objects.into_iter().filter_map(listed_blob).collect())
+    }
+
+    async fn list_page(&self, after: Option<&str>, limit: usize) -> Result<ListedPage, BytesError> {
+        let _permit = self.permit().await?;
+        let max_keys = u32::try_from(limit.max(1)).unwrap_or(1_000);
+        let page = self
+            .bucket
+            .list_page(&self.list_prefix(), Some(max_keys), after)
+            .await
+            .map_err(map_s3_error)?;
+        Ok(ListedPage {
+            blobs: page.objects.into_iter().filter_map(listed_blob).collect(),
+            next: page.next,
+        })
     }
 
     fn sweep_grace(&self) -> Duration {

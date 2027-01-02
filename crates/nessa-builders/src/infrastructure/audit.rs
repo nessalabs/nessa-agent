@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_data::{params, SqlError, SqlStore};
 use nessa_local_storage::PrivateAuditDir;
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
@@ -26,35 +27,108 @@ impl DurableBuildersAudit {
     }
 }
 
+#[derive(Clone)]
+pub struct SqlBuildersAudit {
+    store: SqlStore,
+    now: UnixMilliseconds,
+}
+
+impl SqlBuildersAudit {
+    #[must_use]
+    pub fn new(store: SqlStore, now: UnixMilliseconds) -> Self {
+        Self { store, now }
+    }
+
+    pub async fn entries(&self) -> Result<Vec<(String, Value)>, BuildersProblem> {
+        let store = self.store.clone();
+        nessa_telemetry::blocking(move || {
+            store.read::<Vec<(String, Value)>, SqlError>(|tx| {
+                let rows = tx.query(
+                    "SELECT record_id, body FROM builders_audit ORDER BY observed_at_ms, record_id",
+                    params![],
+                )?;
+                let mut entries = Vec::with_capacity(rows.len());
+                for row in rows {
+                    let id: String = row.get(0)?;
+                    let raw: String = row.get(1)?;
+                    let value = serde_json::from_str(&raw)
+                        .map_err(|error| SqlError::Conversion(error.to_string()))?;
+                    entries.push((id, value));
+                }
+                Ok(entries)
+            })
+        })
+        .await
+        .map_err(|_| BuildersProblem::AuditUnavailable)?
+        .map_err(|_| BuildersProblem::AuditUnavailable)
+    }
+}
+
+fn build_entry(record: &AuditRecord, observed_at_ms: u64) -> (String, Value) {
+    let (step, detail) = outcome_json(&record.outcome);
+    let name = format!("page-builders-{}-{step}", record.operation_id);
+    let action = record.action.name();
+    let target = target_json(&record.action);
+    let value = json!({
+        "recordId": name,
+        "observedAtMs": observed_at_ms,
+        "operationId": record.operation_id,
+        "requestId": record.request,
+        "event": format!("{action}-{step}"),
+        "cause": "caller_requested",
+        "initiator": {
+            "kind": "caller",
+            "organizationId": record.caller.organization_id,
+            "principalId": record.caller.principal_id,
+            "credentialId": record.caller.credential_id,
+        },
+        "target": target,
+        "detail": detail,
+    });
+    (name, value)
+}
+
 #[async_trait]
 impl BuildersAudit for DurableBuildersAudit {
     async fn record(&self, record: &AuditRecord) -> Result<(), BuildersProblem> {
         let audit = self.audit.clone();
-        let (step, detail) = outcome_json(&record.outcome);
-        let name = format!("page-builders-{}-{step}", record.operation_id);
-        let action = record.action.name();
-        let target = target_json(&record.action);
-        let value = json!({
-            "recordId": name,
-            "observedAtMs": (self.now)(),
-            "operationId": record.operation_id,
-            "requestId": record.request,
-            "event": format!("{action}-{step}"),
-            "cause": "caller_requested",
-            "initiator": {
-                "kind": "caller",
-                "organizationId": record.caller.organization_id,
-                "principalId": record.caller.principal_id,
-                "credentialId": record.caller.credential_id,
-            },
-            "target": target,
-            "detail": detail,
-        });
+        let (name, value) = build_entry(record, (self.now)());
         let fact = fact(record);
         nessa_telemetry::blocking(move || {
             audit.publish_json(&name, &value)?;
             Run::here().raise(fact);
             Ok::<_, std::io::Error>(())
+        })
+        .await
+        .map_err(|_| BuildersProblem::AuditUnavailable)?
+        .map_err(|_| BuildersProblem::AuditUnavailable)
+    }
+}
+
+#[async_trait]
+impl BuildersAudit for SqlBuildersAudit {
+    async fn record(&self, record: &AuditRecord) -> Result<(), BuildersProblem> {
+        let observed_at_ms = (self.now)();
+        let observed_at_i64 =
+            i64::try_from(observed_at_ms).map_err(|_| BuildersProblem::AuditUnavailable)?;
+        let (name, value) = build_entry(record, observed_at_ms);
+        let serialized =
+            serde_json::to_string(&value).map_err(|_| BuildersProblem::AuditUnavailable)?;
+        let operation_id = record.operation_id.clone();
+        let store = self.store.clone();
+        let fact = fact(record);
+        nessa_telemetry::blocking(move || {
+            store.write::<(), SqlError>(|tx| {
+                tx.execute(
+                    "INSERT INTO builders_audit (record_id, observed_at_ms, operation_id, body)
+                     VALUES (?, ?, ?, ?)
+                     ON CONFLICT(record_id) DO NOTHING",
+                    params![name, observed_at_i64, operation_id, serialized],
+                )?;
+                Ok(())
+            })?;
+            Run::here().raise(fact);
+            Ok::<_, SqlError>(())
         })
         .await
         .map_err(|_| BuildersProblem::AuditUnavailable)?

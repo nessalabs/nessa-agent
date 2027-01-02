@@ -31,6 +31,6 @@ pub use library::{
 };
 pub use ports::{
     ArtifactBytes, ArtifactEvent, ArtifactEventKind, ArtifactRecords, BytesError, EventCursor,
-    ListedBlob, RecordsError, RemoteEvents, StoredFile,
+    ListedBlob, ListedPage, RecordsError, RemoteEvents, StoredFile,
 };
 pub use store::{ArtifactStore, ArtifactStoreError, Placed, Removal};

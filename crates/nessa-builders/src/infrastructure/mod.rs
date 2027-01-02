@@ -5,6 +5,6 @@ mod audit;
 mod records;
 mod wire;
 
-pub use audit::{DurableBuildersAudit, UnixMilliseconds};
+pub use audit::{DurableBuildersAudit, SqlBuildersAudit, UnixMilliseconds};
 pub use records::{SqlReleaseRecords, SCHEMA};
 pub use wire::{OneSignIn, WirePages};

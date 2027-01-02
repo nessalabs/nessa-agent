@@ -1,6 +1,6 @@
 use super::{
-    remote_events::RemoteEventCursor, ArtifactBytes, ArtifactRecords, BytesError, ListedBlob,
-    RecordsError, StoredFile,
+    remote_events::RemoteEventCursor, ArtifactBytes, ArtifactRecords, BytesError, RecordsError,
+    StoredFile,
 };
 use super::{
     ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry,
@@ -684,7 +684,6 @@ impl ArtifactStore {
 
     async fn sweep_at(&self, now_ms: u64) -> Result<usize, ArtifactStoreError> {
         self.clear_removed().await?;
-        let listed = self.bytes.list().await?;
         let pinned = self.pins.all(now_ms);
         let named = self.records.named_blobs().await?;
         let grace_ms = u64::try_from(
@@ -693,18 +692,9 @@ impl ArtifactStore {
                 .as_millis(),
         )
         .unwrap_or(u64::MAX);
-        let mut left = 0;
-        for ListedBlob { blob, modified_ms } in listed {
-            if pinned.contains(&blob) || named.contains(&blob) {
-                continue;
-            }
-            if grace_ms > 0
-                && modified_ms.is_none_or(|modified| now_ms.saturating_sub(modified) < grace_ms)
-            {
-                continue;
-            }
-            left += usize::from(!remove(&*self.bytes, blob).await);
-        }
+        let left =
+            super::remote_events::sweep_pages(&*self.bytes, &pinned, &named, now_ms, grace_ms)
+                .await?;
         if let Err(error) = self.records.prune_events(now_ms).await {
             tracing::warn!(%error, "artifact events were not pruned");
         }

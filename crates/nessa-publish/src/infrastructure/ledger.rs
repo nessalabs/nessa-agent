@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use nessa_data::local::{
     open,
     rusqlite::{self, params, Connection, OptionalExtension, Row},
-    OpenError, Schema,
+    OpenError, Schema, Upgrade,
 };
 use nessa_publish_core::{Request, Switch};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -28,8 +28,10 @@ pub struct SqliteLedger {
 
 impl SqliteLedger {
     pub fn open(path: &Path) -> Result<Self, OpenError> {
+        let schema = Schema::new(SCHEMA)?
+            .with_upgrades(vec![Upgrade::new(1, super::sql_ledger::PAGES_AUDIT_SQLITE)])?;
         Ok(Self {
-            connection: Arc::new(Mutex::new(open(path, &Schema::new(SCHEMA)?)?)),
+            connection: Arc::new(Mutex::new(open(path, &schema)?)),
             changes: watch::Sender::new(()),
         })
     }

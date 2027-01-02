@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_aws::{
-    s3::{S3Bucket, S3Error},
+    s3::{S3Bucket, S3Error, ServerSideEncryption},
     AwsCredentials,
 };
 use nessa_docs::{
@@ -50,6 +50,11 @@ impl S3DocCheckpoints {
         }
     }
 
+    pub fn with_tenant_prefix(mut self, tenant: impl AsRef<str>) -> Self {
+        self.prefix = crate::join_tenant_prefix(tenant.as_ref(), &self.prefix);
+        self
+    }
+
     pub fn with_concurrency(mut self, max_concurrent: usize) -> Self {
         self.in_flight = Arc::new(Semaphore::new(max_concurrent.max(1)));
         self
@@ -67,9 +72,11 @@ impl S3DocCheckpoints {
         };
         let endpoint = read_trimmed(&read, "NESSA_ARTIFACT_ENDPOINT")
             .or_else(|| read_trimmed(&read, "AWS_ENDPOINT_URL"));
+        let sse = ServerSideEncryption::from_env_vars(&read)?;
         let keys = credentials()?;
         let s3 = S3Bucket::new(&bucket, &region, endpoint.as_deref(), keys, S3_CALL_TIMEOUT)
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| error.to_string())?
+            .with_sse(sse);
         let prefix = match read_trimmed(&read, "NESSA_ARTIFACT_PREFIX")
             .as_deref()
             .map(|value| value.trim_matches('/'))
@@ -78,7 +85,11 @@ impl S3DocCheckpoints {
             Some(base) => format!("{base}/{DEFAULT_CHECKPOINT_PREFIX}"),
             None => DEFAULT_CHECKPOINT_PREFIX.to_owned(),
         };
-        Ok(Some(Self::with_prefix(Arc::new(s3), prefix)))
+        let checkpoints = Self::with_prefix(Arc::new(s3), prefix);
+        Ok(Some(match read_trimmed(&read, "NESSA_DEPLOYMENT_ID") {
+            Some(deployment) => checkpoints.with_tenant_prefix(deployment),
+            None => checkpoints,
+        }))
     }
 
     pub fn key_for(&self, doc: &DocId, seq: u64) -> Result<String, CheckpointError> {
