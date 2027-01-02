@@ -5650,33 +5650,30 @@
       },
       "required": ["sessionId", "askId", "question"]
     },
-    "RuleChanged": {
+    "ProjectsFollowRulesParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Push notification emitted when a project's rules, proposals, or helper settings change so open views refresh.",
+      "description": "Follow changes to project rules, proposals, or helper settings, told as a monotonic revision at once and each time an admitted change occurs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
       "properties": {
-        "projectId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "x-utf8MaxBytes": 128,
-          "description": "Project identifier whose rules or proposals changed."
-        },
-        "ruleId": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "x-utf8MaxBytes": 64,
-          "description": "Rule identifier affected by the change, when applicable."
-        },
+        "followId": {
+          "$ref": "#/$defs/FollowId"
+        }
+      },
+      "required": ["followId"]
+    },
+    "ProjectRulesFollowed": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Current revision of admitted project rule, proposal, or helper changes for this follow (projects.followRules).",
+      "properties": {
         "revision": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "Current revision after the change, or 0 for proposal-only changes."
+          "description": "Monotonic revision incremented whenever an admitted rule, proposal, or helper change occurs."
         }
       },
-      "required": ["projectId", "revision"]
+      "required": ["revision"]
     },
     "SessionsListResult": {
       "type": "object",

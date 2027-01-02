@@ -49,7 +49,7 @@ mod writer;
 
 use self::app_mounts::{reserve_app_mount, MountCap};
 pub(super) use self::app_writer::{AnswerRoom, AppWriter};
-use self::forwarding::{forward_pairing_waiting, forward_review_notices, forward_rule_changes};
+use self::forwarding::{forward_pairing_waiting, forward_review_notices};
 use self::passive_reads::dispatch_passive_read;
 use self::replies::correlatable_invalid_request;
 pub(super) use self::replies::{
@@ -105,12 +105,6 @@ where
                 handshake,
             } = *admitted;
             record_authenticated_surface(session.context().principal_id().as_str(), &handshake);
-            let rule_changes = state
-                .conversation
-                .service
-                .as_ref()
-                .filter(|_| !is_outside(&session))
-                .map(|service| service.subscribe_rule_changes());
             let ready = session_ready(&state, &session, &standing);
             let response = bounded_success(&request_id, &ready);
             let accepted = response.is_success();
@@ -121,15 +115,7 @@ where
             {
                 return;
             }
-            serve_authenticated(
-                socket,
-                state,
-                session,
-                handshake.client_id.into(),
-                journal,
-                rule_changes,
-            )
-            .await;
+            serve_authenticated(socket, state, session, handshake.client_id.into(), journal).await;
         }
     }
 }
@@ -167,21 +153,7 @@ where
         .await
         .map(Arc::new)
         .expect("the test session is journaled");
-    let rule_changes = state
-        .conversation
-        .service
-        .as_ref()
-        .filter(|_| !is_outside(&session))
-        .map(|service| service.subscribe_rule_changes());
-    serve_authenticated(
-        socket,
-        state,
-        session,
-        "test-client".into(),
-        journal,
-        rule_changes,
-    )
-    .await;
+    serve_authenticated(socket, state, session, "test-client".into(), journal).await;
 }
 
 async fn serve_authenticated<S>(
@@ -190,9 +162,6 @@ async fn serve_authenticated<S>(
     session: AuthenticatedSession,
     client: Arc<str>,
     journal: Arc<SocketJournal>,
-    rule_changes: Option<
-        tokio::sync::broadcast::Receiver<crate::conversation::application::RuleChangeNotice>,
-    >,
 ) where
     S: Stream<Item = Result<Message, Error>> + Sink<Message> + Unpin + Send + 'static,
 {
@@ -260,22 +229,6 @@ async fn serve_authenticated<S>(
     {
         forwarders.spawn(forward_pairing_waiting(
             commands.introductions_changed(),
-            ordinary_send.clone(),
-            Arc::clone(&ordinary_slots),
-            state.clone(),
-            session.clone(),
-        ));
-    }
-    if let Some((service, updates)) = state
-        .conversation
-        .service
-        .as_ref()
-        .filter(|_| !is_outside(&session))
-        .zip(rule_changes)
-    {
-        forwarders.spawn(forward_rule_changes(
-            Arc::clone(service),
-            updates,
             ordinary_send.clone(),
             Arc::clone(&ordinary_slots),
             state.clone(),

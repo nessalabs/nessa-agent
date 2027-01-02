@@ -26,7 +26,6 @@ export type ClientEventMap = {
   "window.screenEnded": import("../generated/product.js").ScreenEnded
   "terminals.outputAdded": import("../generated/product.js").TerminalOutput
   "terminals.listChanged": import("../generated/product.js").TerminalListed
-  "projects.ruleChanged": import("../generated/product.js").RuleChanged
   "remoteGateways.listChanged": import("../generated/product.js").RemoteGatewaysChanged
   "handovers.listChanged": import("../generated/product.js").HandoversChanged
 }

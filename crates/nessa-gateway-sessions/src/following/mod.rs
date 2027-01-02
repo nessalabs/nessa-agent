@@ -2,6 +2,7 @@ mod events;
 mod list;
 mod list_place;
 mod parts;
+mod project_rules;
 mod trying;
 mod turn;
 mod view;
@@ -12,11 +13,12 @@ use nessa_auth_ports::application::ports::Clock;
 use nessa_auth_ports::application::session::AuthenticatedSession;
 use nessa_auth_ports::domain::PrincipalId;
 use nessa_contract_sessions::methods::names::{
-    SESSIONS_FOLLOW, SESSIONS_FOLLOW_LIST, SESSIONS_FOLLOW_VIEW, TURNS_FOLLOW_VIEW,
+    PROJECTS_FOLLOW_RULES, SESSIONS_FOLLOW, SESSIONS_FOLLOW_LIST, SESSIONS_FOLLOW_VIEW,
+    TURNS_FOLLOW_VIEW,
 };
 use nessa_contract_sessions::shapes::{
-    SessionView, SessionsFollowListParams, SessionsFollowParams, SessionsFollowViewParams,
-    TurnsFollowViewParams,
+    ProjectsFollowRulesParams, SessionView, SessionsFollowListParams, SessionsFollowParams,
+    SessionsFollowViewParams, TurnsFollowViewParams,
 };
 use nessa_conversation::application::{
     ConversationAccessPolicyEvaluator, ConversationError, ConversationService,
@@ -38,10 +40,12 @@ pub use events::ChatEvents;
 pub use list::{ConversationList, LIST_GATHERS};
 pub(super) use nessa_gateway_frame::not_admitted;
 pub use nessa_gateway_frame::MOST_EVENT_READERS;
+pub use project_rules::ProjectRulesFollow;
 pub use turn::OneTurn;
 pub use view::{ChatView, Viewer};
 
 use events::{valid_follow_params, EventsCheck};
+use project_rules::RulesCheck;
 use view::ViewCheck;
 
 async fn moved(count: &mut Option<watch::Receiver<u64>>) -> bool {
@@ -131,6 +135,8 @@ pub trait FollowDoor: Send + Sync {
         session: &AuthenticatedSession,
     ) -> Result<FollowListScope, &'static str>;
 
+    async fn admit_rules(&self, session: &AuthenticatedSession) -> Result<(), &'static str>;
+
     fn access_policy_built_from(&self) -> String;
 
     async fn paired_grant_reach(
@@ -204,11 +210,16 @@ impl SessionFollows {
             turn,
         )
     }
+
+    pub fn project_rules(&self) -> ProjectRulesFollow {
+        ProjectRulesFollow::new(self.service.clone())
+    }
 }
 
 impl OpensFollows for SessionFollows {
     fn methods(&self) -> &'static [&'static str] {
         &[
+            PROJECTS_FOLLOW_RULES,
             SESSIONS_FOLLOW,
             SESSIONS_FOLLOW_LIST,
             SESSIONS_FOLLOW_VIEW,
@@ -218,6 +229,14 @@ impl OpensFollows for SessionFollows {
 
     fn open(&self, ask: FollowAsk) -> Result<ReadyFollow, &'static str> {
         match ask.method {
+            PROJECTS_FOLLOW_RULES => {
+                let follow: ProjectsFollowRulesParams = decode_params(&ask.params)?;
+                let source = self.project_rules();
+                let check = RulesCheck {
+                    door: self.door.clone(),
+                };
+                Ok(ReadyFollow::guarded(follow.follow_id, None, source, check))
+            }
             SESSIONS_FOLLOW_LIST => {
                 none_is_null(&ask.params, &["after", "archived"])?;
                 let follow: SessionsFollowListParams = decode_params(&ask.params)?;

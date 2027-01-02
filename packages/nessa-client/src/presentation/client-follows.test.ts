@@ -362,3 +362,17 @@ it("follows browser agent tabs, and throws what it cannot read", async () => {
   connection.say("changed", { followId: "f1", change: { tabs: [42] } })
   await expect(next).rejects.toThrow()
 })
+
+it("follows project rule changes, and throws what it cannot read", async () => {
+  const { connection, follower } = followed()
+  const rules = clientFollows(follower).projects.followRules()
+  const first = rules.next()
+  expect(connection.sends).toMatchObject([
+    { method: "projects.followRules", params: { followId: "f1" } },
+  ])
+  connection.say("changed", { followId: "f1", change: { revision: 1 } })
+  expect((await first).value).toMatchObject({ changes: [{ revision: 1 }] })
+  const next = rules.next()
+  connection.say("changed", { followId: "f1", change: { revision: -1 } })
+  await expect(next).rejects.toThrow()
+})

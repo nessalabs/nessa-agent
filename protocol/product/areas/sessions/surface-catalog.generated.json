@@ -31,6 +31,10 @@
     {
       "method": "sessions.follow",
       "reason": "Follows one conversation's events by a stream after the answer. One call would drop the stream."
+    },
+    {
+      "method": "projects.followRules",
+      "reason": "Follows changes to project rules, proposals, or helper settings by a stream of events after the answer. One call would drop the stream."
     }
   ],
   "methods": [

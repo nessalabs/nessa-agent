@@ -47,6 +47,7 @@ pub mod names {
     pub const DECISIONS_DELETE_HELPER_NOTE: &str = "decisions.deleteHelperNote";
     pub const PROJECTS_LIST_RULES: &str = "projects.listRules";
     pub const PROJECTS_CHANGE_RULE: &str = "projects.changeRule";
+    pub const PROJECTS_FOLLOW_RULES: &str = "projects.followRules";
     pub const SESSIONS_DELETE: &str = "sessions.delete";
     pub const SESSIONS_REORDER_TURNS: &str = "sessions.reorderTurns";
     pub const ATTACHMENTS_BEGIN_UPLOAD: &str = "attachments.beginUpload";
@@ -156,6 +157,7 @@ pub mod names {
         DECISIONS_DELETE_HELPER_NOTE,
         PROJECTS_LIST_RULES,
         PROJECTS_CHANGE_RULE,
+        PROJECTS_FOLLOW_RULES,
         SESSIONS_DELETE,
         SESSIONS_REORDER_TURNS,
         ATTACHMENTS_BEGIN_UPLOAD,
@@ -2278,6 +2280,18 @@ impl ReadBack for SessionsRemoveCompanionError {
             "deferred_source_unavailable" => Some(Self::DeferredSourceUnavailable),
             "deferred_source_changed" => Some(Self::DeferredSourceChanged),
             _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectsFollowRulesError {
+    FollowLimitReached,
+}
+impl ErrorCode for ProjectsFollowRulesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
         }
     }
 }
@@ -5103,6 +5117,17 @@ impl Method for ProjectsChangeRule {
     type Params = shapes::ProjectsChangeRuleParams;
     type Answer = shapes::ProjectsChangeRuleResult;
     type Error = nessa_product_values::shapes::SessionErrorCode;
+}
+pub struct ProjectsFollowRules;
+impl Method for ProjectsFollowRules {
+    const NAME: &'static str = names::PROJECTS_FOLLOW_RULES;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProjectsFollowRulesParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = ProjectsFollowRulesError;
 }
 pub struct SessionsDelete;
 impl Method for SessionsDelete {
