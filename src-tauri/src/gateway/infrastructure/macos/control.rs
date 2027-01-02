@@ -177,10 +177,10 @@ impl std::os::fd::AsRawFd for NamespaceLock {
 impl Drop for NamespaceLock {
     fn drop(&mut self) {
         if unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) } != 0 {
-            eprintln!(
-                "[nessa] could not release the gateway reconciliation lock: {}",
+            crate::host_log::warn(format!(
+                "could not release the gateway reconciliation lock: {}",
                 Error::last_os_error()
-            );
+            ));
         }
     }
 }
@@ -970,7 +970,7 @@ pub(super) fn wait_ready(
                             port,
                             READINESS_FAILURE,
                         );
-                        eprintln!("[nessa] {}", failure.detail);
+                        crate::host_log::warn(format!("{:?}", failure.detail));
                         return Err(InstallFailure::Startup(failure.sentence));
                     }
                 }
@@ -981,7 +981,7 @@ pub(super) fn wait_ready(
     }
     let tail = log_tail(log);
     if !tail.is_empty() {
-        eprintln!("[nessa] {READINESS_FAILURE}\ngateway log tail:\n{tail}");
+        crate::host_log::warn(format!("{READINESS_FAILURE}; gateway log tail: {tail:?}"));
     }
     Err(InstallFailure::Reconciliation(
         "Gateway did not advertise the expected runtime identity owned by its launchd service before the readiness deadline".into(),

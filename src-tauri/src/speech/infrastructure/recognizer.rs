@@ -77,14 +77,14 @@ fn listen(folder: &Path, sounds: &Receiver<Sound>) {
     let models = match load(folder) {
         Ok(models) => models,
         Err(error) => {
-            eprintln!("[nessa] the speech model was not read: {error}");
+            crate::host_log::warn(format!("the speech model was not read: {error}"));
             return refuse(sounds, NotHeard::NoModel);
         }
     };
     let mut session = match Session::new(&models, SPOKEN_LANGUAGE, Options::default()) {
         Ok(session) => session,
         Err(error) => {
-            eprintln!("[nessa] the speech model was not used: {error}");
+            crate::host_log::warn(format!("the speech model was not used: {error}"));
             return refuse(sounds, NotHeard::Failed);
         }
     };

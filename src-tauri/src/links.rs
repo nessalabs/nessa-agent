@@ -29,9 +29,13 @@ pub fn apply(host: &dyn Host, url: &Url, serving: Serving) -> Applied {
 }
 
 fn report<R: Runtime>(webview: &Webview<R>, notice: LinkNotOpened) {
-    eprintln!("[nessa] {}: {}", notice.reason.as_sentence(), notice.url);
+    let scheme = notice.url.split(':').next().unwrap_or_default();
+    crate::host_log::warn(format!(
+        "{} (a link starting with {scheme:?})",
+        notice.reason.as_sentence()
+    ));
     if let Err(error) = webview.emit(LINK_NOT_OPENED, notice) {
-        eprintln!("[nessa] could not tell the panel about that link: {error}");
+        crate::host_log::warn(format!("could not tell the panel about that link: {error}"));
     }
 }
 

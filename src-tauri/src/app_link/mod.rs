@@ -50,6 +50,13 @@ impl Duty {
 }
 
 impl Role {
+    pub fn name(self) -> &'static str {
+        match self {
+            Role::Nessa => "Nessa",
+            Role::Panel => "Nessa Panel",
+        }
+    }
+
     pub fn owns(self, duty: Duty) -> bool {
         duty.owner() == self
     }

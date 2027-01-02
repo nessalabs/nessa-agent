@@ -36,7 +36,7 @@ pub struct SpeechDeps {
 
 fn archives() -> Result<Arc<dyn ArchiveSource>, NotFetched> {
     let archives = HttpsArchives::new().map_err(|error| {
-        eprintln!("[nessa] the speech model was not fetched: {error}");
+        crate::host_log::warn(format!("the speech model was not fetched: {error}"));
         NotFetched::Unreachable
     })?;
     Ok(Arc::new(archives))

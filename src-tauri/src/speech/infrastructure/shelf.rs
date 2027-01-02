@@ -64,7 +64,7 @@ fn being_filled(entry: &fs::DirEntry) -> bool {
 }
 
 fn not_written(error: io::Error) -> NotFetched {
-    eprintln!("[nessa] the speech model was not written: {error}");
+    crate::host_log::warn(format!("the speech model was not written: {error}"));
     match error.kind() {
         io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
             NotFetched::Damaged
@@ -77,12 +77,12 @@ fn not_downloaded(failure: PinnedFailure) -> NotFetched {
     match failure {
         PinnedFailure::Source(SourceFailure::NotStored(why)) => not_written(io::Error::other(why)),
         PinnedFailure::Source(failure) => {
-            eprintln!("[nessa] the speech model was not fetched: {failure}");
+            crate::host_log::warn(format!("the speech model was not fetched: {failure}"));
             NotFetched::Unreachable
         }
         PinnedFailure::Storage(error) => not_written(error),
         PinnedFailure::Unverified => {
-            eprintln!("[nessa] the speech model's digest differs");
+            crate::host_log::warn("the speech model's digest differs");
             NotFetched::Damaged
         }
     }
@@ -93,7 +93,7 @@ fn unpack(packed: &mut File, file: &ModelFile, unpacked: PathBuf) -> Result<(), 
     let mut bytes = GzDecoder::new(packed).take(file.bytes + 1);
     let written = io::copy(&mut bytes, &mut unpacked).map_err(not_written)?;
     if written != file.bytes {
-        eprintln!("[nessa] the speech model has another size");
+        crate::host_log::warn("the speech model has another size");
         return Err(NotFetched::Damaged);
     }
     unpacked.sync_all().map_err(not_written)

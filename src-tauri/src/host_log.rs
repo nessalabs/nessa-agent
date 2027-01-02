@@ -1,12 +1,15 @@
 use std::{
+    any::Any,
     ffi::OsStr,
     fs,
     io::{self, Write},
+    panic,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
     time::{Duration, Instant},
 };
 
+use same_file::Handle;
 use tracing_subscriber::{
     filter::filter_fn, fmt::MakeWriter, layer::SubscriberExt, util::SubscriberInitExt, Layer,
 };
@@ -93,7 +96,7 @@ pub fn startup_durations(since_start: Duration, other_at: Option<Duration>) -> S
     }
 }
 
-pub fn install(directory: Option<&Path>) {
+pub fn install(directory: Option<&Path>, app: &'static str) {
     let _ = STARTED.set(nessa_timer::clock::os::now());
     let writer = LogWriter::new();
     let open_error = directory.and_then(|directory| writer.open(directory).err());
@@ -103,8 +106,12 @@ pub fn install(directory: Option<&Path>) {
         .is_ok();
     let _ = ACTIVE.set(writer);
     if !installed {
-        eprintln!("[nessa] startup log subscriber was already installed");
+        let _ = writeln!(
+            io::stderr(),
+            "[nessa] startup log subscriber was already installed"
+        );
     }
+    record_panics(app);
     if let Some(error) = open_error {
         tracing::warn!(
             target: "nessa.launch",
@@ -112,6 +119,31 @@ pub fn install(directory: Option<&Path>) {
             "could not open the startup log"
         );
     }
+}
+
+fn record_panics(app: &'static str) {
+    let shown = panic::take_hook();
+    panic::set_hook(Box::new(move |panicked| {
+        shown(panicked);
+        let thread = std::thread::current();
+        tracing::error!(
+            target: "nessa.crash",
+            app,
+            thread = thread.name().unwrap_or("unnamed"),
+            at = %panicked
+                .location()
+                .map_or_else(|| "unknown".to_owned(), ToString::to_string),
+            words = words_in_the_program(panicked.payload()),
+            "panicked"
+        );
+    }));
+}
+
+fn words_in_the_program(payload: &(dyn Any + Send)) -> &'static str {
+    payload
+        .downcast_ref::<&'static str>()
+        .copied()
+        .unwrap_or("not kept, they may hold what was being worked on")
 }
 
 pub fn open(directory: &Path) -> io::Result<PathBuf> {
@@ -133,6 +165,10 @@ pub fn flush() {
 
 pub fn since_process_start_ms() -> u64 {
     milliseconds(elapsed())
+}
+
+pub fn info(message: impl std::fmt::Display) {
+    tracing::info!(target: "nessa", "{message}");
 }
 
 pub fn warn(message: impl std::fmt::Display) {
@@ -329,10 +365,35 @@ struct LogWriter {
 }
 
 struct WriterState {
-    file: Option<tracing_appender::rolling::RollingFileAppender>,
+    file: Option<Handle>,
     pending: Vec<Vec<u8>>,
     dropped: usize,
     path: Option<PathBuf>,
+}
+
+impl WriterState {
+    fn follow_the_name(&mut self) {
+        let (Some(opened), Some(path)) = (&self.file, &self.path) else {
+            return;
+        };
+        if Handle::from_path(path).is_ok_and(|named| named == *opened) {
+            return;
+        }
+        if let Ok(reopened) = append_to(path) {
+            self.file = Some(reopened);
+        }
+    }
+}
+
+fn append_to(path: &Path) -> io::Result<Handle> {
+    refuse_symlink(path)?;
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .read(true)
+        .open(path)?;
+    set_private_file(&file)?;
+    Handle::from_file(file)
 }
 
 impl LogWriter {
@@ -353,7 +414,7 @@ impl LogWriter {
 
     fn flush_file(&self) {
         if let Some(file) = lock(&self.state).file.as_mut() {
-            let _ = file.flush();
+            let _ = file.as_file_mut().flush();
         }
     }
 
@@ -367,14 +428,8 @@ impl LogWriter {
             return Ok(path);
         }
         nessa_local_storage::create_directory(directory)?;
-        refuse_symlink(&path)?;
         roll(&path, LIMIT)?;
-        let mut appender = tracing_appender::rolling::RollingFileAppender::builder()
-            .rotation(tracing_appender::rolling::Rotation::NEVER)
-            .filename_prefix(FILE_NAME)
-            .build(directory)
-            .map_err(io::Error::other)?;
-        set_private(&path)?;
+        let mut opened = append_to(&path)?;
 
         let mut state = lock(&self.state);
         if state
@@ -384,28 +439,29 @@ impl LogWriter {
         {
             return Ok(path);
         }
+        let file = opened.as_file_mut();
         if let Some(previous) = state.path.clone() {
             match fs::read(&previous) {
                 Ok(earlier) => {
-                    let _ = appender.write_all(&earlier);
+                    let _ = file.write_all(&earlier);
                 }
                 Err(error) => {
                     let note = format!(
                         "earlier startup lines stayed in {}: {error}\n",
                         previous.display()
                     );
-                    let _ = appender.write_all(note.as_bytes());
+                    let _ = file.write_all(note.as_bytes());
                 }
             }
             if let Some(old) = state.file.as_mut() {
                 let note = format!("startup log continues in {}\n", path.display());
-                let _ = old.write_all(note.as_bytes());
-                let _ = old.flush();
+                let _ = old.as_file_mut().write_all(note.as_bytes());
+                let _ = old.as_file_mut().flush();
             }
         }
-        take_pending(&mut appender, &mut state);
-        let _ = appender.flush();
-        state.file = Some(appender);
+        take_pending(file, &mut state);
+        let _ = file.flush();
+        state.file = Some(opened);
         state.path = Some(path.clone());
         Ok(path)
     }
@@ -415,7 +471,9 @@ impl Write for LogWriter {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let _ = io::stderr().write_all(buf);
         let mut state = lock(&self.state);
-        if let Some(file) = state.file.as_mut() {
+        state.follow_the_name();
+        if let Some(opened) = state.file.as_mut() {
+            let file = opened.as_file_mut();
             let _ = file.write_all(buf);
             let _ = file.flush();
         } else if state.pending.len() < MAX_PENDING {
@@ -440,10 +498,7 @@ impl<'a> MakeWriter<'a> for LogWriter {
     }
 }
 
-fn take_pending(
-    file: &mut tracing_appender::rolling::RollingFileAppender,
-    state: &mut WriterState,
-) {
+fn take_pending(file: &mut fs::File, state: &mut WriterState) {
     for line in state.pending.drain(..) {
         let _ = file.write_all(&line);
     }
@@ -721,6 +776,71 @@ mod tests {
         assert!(read(&second).contains("still here\n"));
         assert!(read(&first).contains("startup log continues in"));
         assert!(read(&first).contains(&second.display().to_string()));
+    }
+
+    #[test]
+    fn spec_hostlog_003_every_line_stays_when_another_app_rolls_the_log_twice() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let mut nessa = LogWriter::new();
+        let log = nessa.open(&directory.path().join("logs")).expect("open");
+
+        for line in ["after the first roll\n", "after the second roll\n"] {
+            fs::OpenOptions::new()
+                .append(true)
+                .open(&log)
+                .and_then(|mut file| file.write_all(&vec![b'x'; LIMIT as usize]))
+                .expect("a full log");
+            let mut panel = LogWriter::new();
+            panel
+                .open(&directory.path().join("logs"))
+                .expect("the panel starts");
+            panel.write_all(b"panel started\n").expect("panel line");
+            nessa.write_all(line.as_bytes()).expect("nessa line");
+            assert_eq!(read(&log), format!("panel started\n{line}"));
+        }
+        assert!(read(&previous_path(&log)).contains("after the first roll\n"));
+    }
+
+    #[test]
+    fn spec_hostlog_003_a_log_that_was_deleted_is_made_again() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let mut writer = LogWriter::new();
+        let log = writer.open(&directory.path().join("logs")).expect("open");
+        fs::remove_file(&log).expect("delete the log");
+        writer.write_all(b"still heard\n").expect("write");
+        assert_eq!(read(&log), "still heard\n");
+    }
+
+    #[test]
+    fn spec_hostlog_001_a_panic_is_one_line_that_names_the_app_and_the_place() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let writer = LogWriter::new();
+        let log = writer.open(&directory.path().join("logs")).expect("open");
+        let subscriber = tracing_subscriber::registry().with(nessa_layer(writer));
+        let before = panic::take_hook();
+        record_panics("Nessa Panel");
+        tracing::subscriber::with_default(subscriber, || {
+            let word = "private";
+            let _ = panic::catch_unwind(|| panic!("could not keep {word}"));
+        });
+        drop(panic::take_hook());
+        panic::set_hook(before);
+
+        let text = read(&log);
+        assert_eq!(text.lines().count(), 1, "{text}");
+        for part in ["nessa.crash", "app=\"Nessa Panel\"", "host_log.rs:"] {
+            assert!(text.contains(part), "{part} is missing: {text}");
+        }
+        assert!(!text.contains("private"), "{text}");
+    }
+
+    #[test]
+    fn spec_hostlog_001_only_words_written_in_the_program_are_kept_of_a_panic() {
+        let written = panic::catch_unwind(|| panic!("the list was empty")).unwrap_err();
+        assert_eq!(words_in_the_program(&*written), "the list was empty");
+        let said = "a private message";
+        let filled = panic::catch_unwind(|| panic!("could not read {said}")).unwrap_err();
+        assert!(!words_in_the_program(&*filled).contains(said));
     }
 
     #[test]

@@ -1,5 +1,4 @@
 import { StrictMode } from "react"
-import { createRoot } from "react-dom/client"
 
 import "@fontsource-variable/geist"
 import "../styles.css"
@@ -15,13 +14,17 @@ import {
   pickOnCard,
   guessOnCard,
   readAskKeys,
+  recordWindowFailure,
   setCardTextSize,
   replyOnCard,
   stepOnCard,
   takeKeysOnCard,
 } from "../host"
+import { recordedWindow } from "../diagnostics/recorded-window"
 import { cardPage } from "./application/card-page"
 import { ScreenCard } from "./ui/screen-card"
+
+const recorded = recordedWindow(recordWindowFailure)
 
 document.documentElement.classList.add("dark")
 
@@ -46,7 +49,7 @@ if (!container) throw new Error("missing #root")
 void Promise.all([onCard(page.draw), onCardMouse(page.mouse)])
   .catch((error: unknown) => console.warn("The card does not hear its host", error))
   .then(() =>
-    createRoot(container).render(
+    recorded.rootIn(container).render(
       <StrictMode>
         <ScreenCard page={page} />
       </StrictMode>,
