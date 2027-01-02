@@ -1,4 +1,4 @@
-use tauri::{AppHandle, Manager, WebviewWindow, Window, WindowEvent};
+use tauri::{App, AppHandle, Manager, WebviewWindow, Window, WindowEvent};
 
 use crate::host::PanelSize;
 use crate::settings::Settings;
@@ -35,7 +35,7 @@ pub enum TrackpadTap {
 pub trait Host: Send + Sync {
     fn prepare(&self) {}
 
-    fn configure_app(&self, _app: &AppHandle, _in_dock: bool) {}
+    fn configure_app(&self, _app: &mut App, _in_dock: bool) {}
 
     fn place_overlay(&self, window: &WebviewWindow) {
         if let Err(error) = window.center() {

@@ -316,7 +316,6 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
         .plugin(diagnostics::init());
     #[cfg(target_os = "macos")]
     let builder = builder.menu(app_menu::build);
-    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut app = builder
         .on_menu_event(|app, event| {
             let browser_menu = preview_pane::take_browser_menu(app, event.id().as_ref());
@@ -544,10 +543,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
         })
         .build(context)
         .expect("error while building Nessa");
-    #[cfg(target_os = "macos")]
-    if role == app_link::Role::Panel {
-        app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-    }
+    platform::current().configure_app(&mut app, role == app_link::Role::Nessa);
     app.run(move |app, event| {
         static BRIDGE_STARTED: std::sync::atomic::AtomicBool =
             std::sync::atomic::AtomicBool::new(false);
