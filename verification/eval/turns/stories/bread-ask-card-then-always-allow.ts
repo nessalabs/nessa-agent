@@ -1,13 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import {
-  gateway,
-  mock,
-  startBrowserHost,
-  story,
-  waitFor,
-} from "../../src/index.ts"
+import { gateway, mock, startBrowserHost, story, waitFor } from "../../src/index.ts"
 import type { PersonClient } from "../../src/index.ts"
 import type { Page } from "playwright"
 import { chat, openChat } from "../pages/chat.ts"
