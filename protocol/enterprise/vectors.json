@@ -135,8 +135,13 @@
               "sharingOut": "on",
               "sharingIn": "off"
             },
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -146,7 +151,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -160,7 +167,9 @@
                 "group": "t2"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": "https://o1.example"
           }
         },
@@ -183,8 +192,13 @@
             "organization": "o1",
             "revision": 2,
             "policy": null,
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -194,7 +208,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -208,7 +224,9 @@
                 "group": "t2"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": null
           }
         },
@@ -235,8 +253,13 @@
               "sharingOut": "on",
               "sharingIn": "off"
             },
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_cccccccccccccccccccccccccc"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_cccccccccccccccccccccccccc"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -246,7 +269,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -260,7 +285,9 @@
                 "group": "t2"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": "https://o1.example"
           }
         },
@@ -287,8 +314,13 @@
               "sharingOut": "on",
               "sharingIn": "off"
             },
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -298,7 +330,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -308,7 +342,9 @@
                 "group": "t1"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": "https://o1.example"
           }
         },
@@ -335,8 +371,13 @@
               "sharingOut": "on",
               "sharingIn": "off"
             },
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -346,7 +387,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -393,8 +436,13 @@
               "sharingOut": "on",
               "sharingIn": "off"
             },
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -404,7 +452,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -445,8 +495,13 @@
               "sharingOut": "on",
               "sharingIn": "off"
             },
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -456,7 +511,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -470,7 +527,9 @@
                 "group": "t2"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": "https://o1.example/path"
           }
         },
@@ -984,8 +1043,13 @@
           "publication": {
             "organization": "o1",
             "revision": 2,
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -995,7 +1059,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -1009,7 +1075,9 @@
                 "group": "t2"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": "https://o1.example"
           }
         },
@@ -1041,7 +1109,9 @@
               "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             ],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -1051,7 +1121,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -1065,7 +1137,9 @@
                 "group": "t2"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": "https://o1.example"
           }
         },
@@ -1092,8 +1166,13 @@
               "sharingOut": "on",
               "sharingIn": "off"
             },
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -1103,7 +1182,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -1116,7 +1197,9 @@
                 "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": "https://o1.example"
           }
         },
@@ -1143,8 +1226,13 @@
               "sharingOut": "on",
               "sharingIn": "off"
             },
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -1158,7 +1246,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -1172,7 +1262,9 @@
                 "group": "t2"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": "https://o1.example"
           }
         },
@@ -1199,8 +1291,13 @@
               "sharingOut": "on",
               "sharingIn": "off"
             },
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -1210,7 +1307,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -1224,7 +1323,9 @@
                 "group": "t2"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": "https://o1.example:0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008443"
           }
         },
@@ -1251,8 +1352,13 @@
               "sharingOut": "on",
               "sharingIn": "off"
             },
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -1262,7 +1368,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -1276,7 +1384,9 @@
                 "group": "t2"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": "https://o1.example:00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008443"
           }
         },
@@ -1303,8 +1413,13 @@
               "sharingOut": "on",
               "sharingIn": "off"
             },
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -1314,7 +1429,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -1328,7 +1445,9 @@
                 "group": "t2"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": "HTTPS://o1.example"
           }
         },
@@ -1507,8 +1626,13 @@
               "sharingOut": "on",
               "sharingIn": "off"
             },
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -1518,7 +1642,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -1532,7 +1658,9 @@
                 "group": "t2"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": "https://o1.example"
           }
         },
@@ -1559,8 +1687,13 @@
               "sharingOut": "on",
               "sharingIn": "off"
             },
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -1570,7 +1703,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -1584,7 +1719,9 @@
                 "group": "t2"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": "https://o1.example"
           }
         },
@@ -1877,7 +2014,10 @@
           "expectedRevision": 3,
           "change": {
             "kind": "setAdmins",
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
           }
         },
         "proof": {
@@ -2017,7 +2157,10 @@
           "expectedRevision": 3,
           "change": {
             "kind": "setAdmins",
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ]
           }
         },
         "proof": {
@@ -2258,7 +2401,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -2270,7 +2415,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -2303,8 +2450,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -2316,7 +2467,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -2335,7 +2488,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -2382,7 +2537,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -2394,7 +2551,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -2446,8 +2605,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -2459,7 +2622,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -2473,7 +2638,9 @@
               }
             ],
             "recovery": null,
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -2520,7 +2687,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -2532,7 +2701,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -2566,8 +2737,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -2579,7 +2754,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -2598,7 +2775,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -2645,7 +2824,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -2657,7 +2838,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -2691,8 +2874,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -2704,7 +2891,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -2723,7 +2912,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -2770,7 +2961,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -2782,7 +2975,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -2816,8 +3011,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -2829,7 +3028,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -2848,7 +3049,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -2895,7 +3098,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -2907,7 +3112,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -2940,8 +3147,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -2953,7 +3164,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -3022,7 +3235,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -3034,7 +3249,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -3067,8 +3284,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -3080,7 +3301,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -3146,7 +3369,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -3158,7 +3383,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -3191,8 +3418,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -3204,7 +3435,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -3274,7 +3507,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -3286,7 +3521,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -3319,8 +3556,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -3332,7 +3573,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -3401,7 +3644,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -3413,7 +3658,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -3446,8 +3693,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -3459,7 +3710,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -3478,7 +3731,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -3531,7 +3786,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -3543,7 +3800,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -3576,8 +3835,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -3589,7 +3852,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -3608,7 +3873,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -3654,7 +3921,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -3666,7 +3935,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -3699,8 +3970,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -3712,7 +3987,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -3731,7 +4008,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -3824,7 +4103,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -3836,7 +4117,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -3869,8 +4152,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -3882,7 +4169,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -3901,7 +4190,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -3957,7 +4248,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -3969,7 +4262,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -4002,8 +4297,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -4015,7 +4314,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -4034,7 +4335,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -4124,7 +4427,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -4136,7 +4441,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -4169,8 +4476,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -4182,7 +4493,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -4195,7 +4508,9 @@
                 "offerRevision": 1
               }
             ],
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -4242,7 +4557,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -4254,7 +4571,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -4287,8 +4606,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -4300,7 +4623,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -4319,7 +4644,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -4366,7 +4693,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -4399,8 +4728,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -4412,7 +4745,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -4431,7 +4766,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -4478,7 +4815,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -4490,7 +4829,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -4523,8 +4864,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -4536,7 +4881,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -4555,7 +4902,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -4602,7 +4951,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -4614,7 +4965,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -4727,8 +5080,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -4740,7 +5097,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -4759,7 +5118,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -4806,7 +5167,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -4818,7 +5181,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -4856,8 +5221,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -4869,7 +5238,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -4888,7 +5259,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -4935,7 +5308,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -4947,7 +5322,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -4995,8 +5372,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -5008,7 +5389,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -5027,7 +5410,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -5074,7 +5459,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -5086,7 +5473,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -5123,8 +5512,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -5136,7 +5529,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -5155,7 +5550,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -5202,7 +5599,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -5214,7 +5613,9 @@
               {
                 "organization": "o1",
                 "name": "Other",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -5247,8 +5648,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -5260,7 +5665,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -5279,7 +5686,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -5788,7 +6197,9 @@
               {
                 "organization": "o1",
                 "name": "One",
-                "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
                 "origin": null,
                 "state": "joined",
                 "effectivePolicy": {
@@ -5800,7 +6211,9 @@
               {
                 "organization": "o2",
                 "name": "Two",
-                "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
                 "origin": "https://o2.example",
                 "state": "leaving",
                 "effectivePolicy": {
@@ -5833,8 +6246,12 @@
                 "organization": "o1"
               }
             ],
-            "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "organization": "o1",
@@ -5846,7 +6263,9 @@
               {
                 "organization": "o2",
                 "group": "t2",
-                "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
               }
             ],
             "offers": [
@@ -5865,7 +6284,9 @@
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
             "invites": [
               {
                 "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -6260,7 +6681,9 @@
           {
             "organization": "o1",
             "name": "One",
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": null,
             "state": "joined",
             "effectivePolicy": {
@@ -6272,7 +6695,9 @@
           {
             "organization": "o2",
             "name": "Two",
-            "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+            "keys": [
+              "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            ],
             "origin": "https://o2.example",
             "state": "leaving",
             "effectivePolicy": {
@@ -6305,8 +6730,12 @@
             "organization": "o1"
           }
         ],
-        "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-        "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+        "carried": [
+          "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "admins": [
+          "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
         "teams": [
           {
             "organization": "o1",
@@ -6318,7 +6747,9 @@
           {
             "organization": "o2",
             "group": "t2",
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
           }
         ],
         "offers": [
@@ -6337,7 +6768,9 @@
           "atRevision": 3,
           "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
         },
-        "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+        "authorityTlsRoots": [
+          "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+        ],
         "invites": [
           {
             "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -6374,7 +6807,9 @@
           {
             "organization": "o1",
             "name": "One",
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": null,
             "state": "joined",
             "effectivePolicy": {
@@ -6386,7 +6821,9 @@
           {
             "organization": "o2",
             "name": "Two",
-            "keys": ["AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"],
+            "keys": [
+              "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            ],
             "origin": "https://o2.example",
             "state": "leaving",
             "effectivePolicy": {
@@ -6438,8 +6875,12 @@
             "organization": "o1"
           }
         ],
-        "carried": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
-        "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+        "carried": [
+          "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "admins": [
+          "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
         "teams": [
           {
             "organization": "o1",
@@ -6451,7 +6892,9 @@
           {
             "organization": "o2",
             "group": "t2",
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"]
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
           }
         ],
         "offers": [
@@ -6465,7 +6908,9 @@
           }
         ],
         "recovery": null,
-        "authorityTlsRoots": ["CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"],
+        "authorityTlsRoots": [
+          "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+        ],
         "invites": [
           {
             "invite": "DW1HDNQZQT89SV32WMD41F51PW",
@@ -6775,8 +7220,13 @@
               "sharingOut": "on",
               "sharingIn": "off"
             },
-            "members": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa", "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"],
-            "admins": ["pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"],
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
             "teams": [
               {
                 "group": "t1",
@@ -6786,7 +7236,9 @@
             "teamMembers": [
               {
                 "group": "t1",
-                "members": ["pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"]
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
               }
             ],
             "needs": [
@@ -6800,7 +7252,9 @@
                 "group": "t2"
               }
             ],
-            "keys": ["AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
             "origin": "https://o1.example"
           }
         }

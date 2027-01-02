@@ -126,7 +126,11 @@
           "$ref": "#/$defs/Signature"
         }
       },
-      "required": ["from", "signature", "to"],
+      "required": [
+        "from",
+        "signature",
+        "to"
+      ],
       "additionalProperties": false,
       "description": "The authority's view signing key replaced: from the key it replaces to one new key, signed by `from` over the canonical bytes of {from, to} under the domain nessa-enterprise-rotation/v1 (nessa_enterprise::infrastructure::signer)."
     },
@@ -152,14 +156,24 @@
           "pattern": "^\\S([\\s\\S]*\\S)?$"
         }
       },
-      "required": ["client", "issuer", "subject"],
+      "required": [
+        "client",
+        "issuer",
+        "subject"
+      ],
       "additionalProperties": false
     },
     "Directory": {
-      "enum": ["listed", "hidden"]
+      "enum": [
+        "listed",
+        "hidden"
+      ]
     },
     "Sharing": {
-      "enum": ["on", "off"]
+      "enum": [
+        "on",
+        "off"
+      ]
     },
     "OrgPolicy": {
       "type": "object",
@@ -174,11 +188,20 @@
           "$ref": "#/$defs/Sharing"
         }
       },
-      "required": ["directory", "sharingIn", "sharingOut"],
+      "required": [
+        "directory",
+        "sharingIn",
+        "sharingOut"
+      ],
       "additionalProperties": false
     },
     "MembershipSource": {
-      "enum": ["tokenClaim", "roster", "feed", "listing"]
+      "enum": [
+        "tokenClaim",
+        "roster",
+        "feed",
+        "listing"
+      ]
     },
     "IdentitySource": {
       "type": "object",
@@ -199,14 +222,26 @@
           "$ref": "#/$defs/MembershipSource"
         }
       },
-      "required": ["client", "issuer", "membership"],
+      "required": [
+        "client",
+        "issuer",
+        "membership"
+      ],
       "additionalProperties": false
     },
     "Standing": {
-      "enum": ["active", "suspended", "removed"]
+      "enum": [
+        "active",
+        "suspended",
+        "removed"
+      ]
     },
     "OrgState": {
-      "enum": ["joined", "leaving", "left"]
+      "enum": [
+        "joined",
+        "leaving",
+        "left"
+      ]
     },
     "ShareSubject": {
       "oneOf": [
@@ -220,7 +255,10 @@
               "$ref": "#/$defs/PersonId"
             }
           },
-          "required": ["kind", "person"],
+          "required": [
+            "kind",
+            "person"
+          ],
           "additionalProperties": false
         },
         {
@@ -236,7 +274,11 @@
               "$ref": "#/$defs/GroupId"
             }
           },
-          "required": ["group", "kind", "organization"],
+          "required": [
+            "group",
+            "kind",
+            "organization"
+          ],
           "additionalProperties": false
         }
       ]
@@ -251,7 +293,10 @@
           "$ref": "#/$defs/TeamName"
         }
       },
-      "required": ["group", "name"],
+      "required": [
+        "group",
+        "name"
+      ],
       "additionalProperties": false
     },
     "TeamMembers": {
@@ -269,7 +314,10 @@
           "uniqueItems": true
         }
       },
-      "required": ["group", "members"],
+      "required": [
+        "group",
+        "members"
+      ],
       "additionalProperties": false
     },
     "OrgPublication": {
@@ -372,7 +420,11 @@
           "$ref": "#/$defs/Standing"
         }
       },
-      "required": ["binding", "person", "standing"],
+      "required": [
+        "binding",
+        "person",
+        "standing"
+      ],
       "additionalProperties": false
     },
     "Acceptance": {
@@ -442,7 +494,11 @@
               "$ref": "#/$defs/Milliseconds"
             }
           },
-          "required": ["expiresAtMs", "kind", "organizationName"],
+          "required": [
+            "expiresAtMs",
+            "kind",
+            "organizationName"
+          ],
           "additionalProperties": false
         },
         {
@@ -455,7 +511,10 @@
               "$ref": "#/$defs/InviteRef"
             }
           },
-          "required": ["invite", "kind"],
+          "required": [
+            "invite",
+            "kind"
+          ],
           "additionalProperties": false
         },
         {
@@ -468,7 +527,10 @@
               "$ref": "#/$defs/OrganizationId"
             }
           },
-          "required": ["kind", "organization"],
+          "required": [
+            "kind",
+            "organization"
+          ],
           "additionalProperties": false
         },
         {
@@ -481,7 +543,10 @@
               "$ref": "#/$defs/OrgPolicy"
             }
           },
-          "required": ["kind", "policy"],
+          "required": [
+            "kind",
+            "policy"
+          ],
           "additionalProperties": false
         },
         {
@@ -494,7 +559,10 @@
               "$ref": "#/$defs/IdentitySource"
             }
           },
-          "required": ["identity", "kind"],
+          "required": [
+            "identity",
+            "kind"
+          ],
           "additionalProperties": false
         },
         {
@@ -512,7 +580,10 @@
               "uniqueItems": true
             }
           },
-          "required": ["admins", "kind"],
+          "required": [
+            "admins",
+            "kind"
+          ],
           "additionalProperties": false
         },
         {
@@ -528,7 +599,11 @@
               "$ref": "#/$defs/PersonName"
             }
           },
-          "required": ["displayName", "kind", "person"],
+          "required": [
+            "displayName",
+            "kind",
+            "person"
+          ],
           "additionalProperties": false
         },
         {
@@ -541,7 +616,10 @@
               "$ref": "#/$defs/PersonId"
             }
           },
-          "required": ["kind", "person"],
+          "required": [
+            "kind",
+            "person"
+          ],
           "additionalProperties": false
         },
         {
@@ -554,7 +632,10 @@
               "$ref": "#/$defs/PersonId"
             }
           },
-          "required": ["kind", "person"],
+          "required": [
+            "kind",
+            "person"
+          ],
           "additionalProperties": false
         },
         {
@@ -567,7 +648,10 @@
               "$ref": "#/$defs/PersonId"
             }
           },
-          "required": ["kind", "person"],
+          "required": [
+            "kind",
+            "person"
+          ],
           "additionalProperties": false
         },
         {
@@ -583,7 +667,11 @@
               "$ref": "#/$defs/PersonId"
             }
           },
-          "required": ["kind", "organization", "person"],
+          "required": [
+            "kind",
+            "organization",
+            "person"
+          ],
           "additionalProperties": false
         }
       ]
@@ -619,7 +707,10 @@
           "$ref": "#/$defs/Digest"
         }
       },
-      "required": ["origin", "tlsRootSha256"],
+      "required": [
+        "origin",
+        "tlsRootSha256"
+      ],
       "additionalProperties": false
     },
     "InviteTokenBody": {
@@ -678,7 +769,10 @@
           "$ref": "#/$defs/Nonce"
         }
       },
-      "required": ["nonce", "statement"],
+      "required": [
+        "nonce",
+        "statement"
+      ],
       "additionalProperties": false,
       "description": "The caller proof every request carries (contracts section 6): an enterprise-call statement sealed by an organization key over the claim, and the claim's nonce."
     },
@@ -712,18 +806,29 @@
                       "$ref": "#/$defs/Milliseconds"
                     }
                   },
-                  "required": ["enterprise", "issuedAtMs", "revision"],
+                  "required": [
+                    "enterprise",
+                    "issuedAtMs",
+                    "revision"
+                  ],
                   "additionalProperties": false
                 }
               },
-              "required": ["organization"],
+              "required": [
+                "organization"
+              ],
               "additionalProperties": false
             },
             "proof": {
               "$ref": "#/$defs/FrameProof"
             }
           },
-          "required": ["id", "method", "params", "proof"],
+          "required": [
+            "id",
+            "method",
+            "params",
+            "proof"
+          ],
           "additionalProperties": false
         },
         {
@@ -742,14 +847,21 @@
                   "$ref": "#/$defs/OrgPublication"
                 }
               },
-              "required": ["publication"],
+              "required": [
+                "publication"
+              ],
               "additionalProperties": false
             },
             "proof": {
               "$ref": "#/$defs/FrameProof"
             }
           },
-          "required": ["id", "method", "params", "proof"],
+          "required": [
+            "id",
+            "method",
+            "params",
+            "proof"
+          ],
           "additionalProperties": false
         },
         {
@@ -768,14 +880,21 @@
                   "$ref": "#/$defs/Acceptance"
                 }
               },
-              "required": ["acceptance"],
+              "required": [
+                "acceptance"
+              ],
               "additionalProperties": false
             },
             "proof": {
               "$ref": "#/$defs/FrameProof"
             }
           },
-          "required": ["id", "method", "params", "proof"],
+          "required": [
+            "id",
+            "method",
+            "params",
+            "proof"
+          ],
           "additionalProperties": false
         },
         {
@@ -794,14 +913,21 @@
                   "$ref": "#/$defs/OrganizationId"
                 }
               },
-              "required": ["organization"],
+              "required": [
+                "organization"
+              ],
               "additionalProperties": false
             },
             "proof": {
               "$ref": "#/$defs/FrameProof"
             }
           },
-          "required": ["id", "method", "params", "proof"],
+          "required": [
+            "id",
+            "method",
+            "params",
+            "proof"
+          ],
           "additionalProperties": false
         },
         {
@@ -826,14 +952,22 @@
                   "$ref": "#/$defs/PersonName"
                 }
               },
-              "required": ["binding", "displayName"],
+              "required": [
+                "binding",
+                "displayName"
+              ],
               "additionalProperties": false
             },
             "proof": {
               "$ref": "#/$defs/FrameProof"
             }
           },
-          "required": ["id", "method", "params", "proof"],
+          "required": [
+            "id",
+            "method",
+            "params",
+            "proof"
+          ],
           "additionalProperties": false
         },
         {
@@ -855,14 +989,22 @@
                   "$ref": "#/$defs/Counter"
                 }
               },
-              "required": ["offerRevision", "subject"],
+              "required": [
+                "offerRevision",
+                "subject"
+              ],
               "additionalProperties": false
             },
             "proof": {
               "$ref": "#/$defs/FrameProof"
             }
           },
-          "required": ["id", "method", "params", "proof"],
+          "required": [
+            "id",
+            "method",
+            "params",
+            "proof"
+          ],
           "additionalProperties": false
         },
         {
@@ -884,14 +1026,22 @@
                   "$ref": "#/$defs/Counter"
                 }
               },
-              "required": ["offerRevision", "subject"],
+              "required": [
+                "offerRevision",
+                "subject"
+              ],
               "additionalProperties": false
             },
             "proof": {
               "$ref": "#/$defs/FrameProof"
             }
           },
-          "required": ["id", "method", "params", "proof"],
+          "required": [
+            "id",
+            "method",
+            "params",
+            "proof"
+          ],
           "additionalProperties": false
         },
         {
@@ -918,14 +1068,23 @@
                   "$ref": "#/$defs/AdminChange"
                 }
               },
-              "required": ["change", "expectedRevision", "session"],
+              "required": [
+                "change",
+                "expectedRevision",
+                "session"
+              ],
               "additionalProperties": false
             },
             "proof": {
               "$ref": "#/$defs/FrameProof"
             }
           },
-          "required": ["id", "method", "params", "proof"],
+          "required": [
+            "id",
+            "method",
+            "params",
+            "proof"
+          ],
           "additionalProperties": false
         },
         {
@@ -954,20 +1113,30 @@
                   "$ref": "#/$defs/Standing"
                 }
               },
-              "required": ["person"],
+              "required": [
+                "person"
+              ],
               "additionalProperties": false
             },
             "proof": {
               "$ref": "#/$defs/FrameProof"
             }
           },
-          "required": ["id", "method", "params", "proof"],
+          "required": [
+            "id",
+            "method",
+            "params",
+            "proof"
+          ],
           "additionalProperties": false
         }
       ]
     },
     "ProviderRole": {
-      "enum": ["admin", "member"]
+      "enum": [
+        "admin",
+        "member"
+      ]
     },
     "Person": {
       "type": "object",
@@ -1039,7 +1208,10 @@
           "$ref": "#/$defs/OrgName"
         }
       },
-      "required": ["name", "organization"],
+      "required": [
+        "name",
+        "organization"
+      ],
       "additionalProperties": false
     },
     "AdminPerson": {
@@ -1072,7 +1244,13 @@
           "uniqueItems": true
         }
       },
-      "required": ["email", "name", "organizations", "person", "standing"],
+      "required": [
+        "email",
+        "name",
+        "organizations",
+        "person",
+        "standing"
+      ],
       "additionalProperties": false
     },
     "OrgEntry": {
@@ -1104,7 +1282,14 @@
           "$ref": "#/$defs/OrgPolicy"
         }
       },
-      "required": ["effectivePolicy", "keys", "name", "organization", "origin", "state"],
+      "required": [
+        "effectivePolicy",
+        "keys",
+        "name",
+        "organization",
+        "origin",
+        "state"
+      ],
       "additionalProperties": false
     },
     "Membership": {
@@ -1117,7 +1302,10 @@
           "$ref": "#/$defs/OrganizationId"
         }
       },
-      "required": ["organization", "person"],
+      "required": [
+        "organization",
+        "person"
+      ],
       "additionalProperties": false
     },
     "ViewTeam": {
@@ -1133,7 +1321,11 @@
           "$ref": "#/$defs/TeamName"
         }
       },
-      "required": ["group", "name", "organization"],
+      "required": [
+        "group",
+        "name",
+        "organization"
+      ],
       "additionalProperties": false
     },
     "ViewTeamMembers": {
@@ -1154,7 +1346,11 @@
           "uniqueItems": true
         }
       },
-      "required": ["group", "members", "organization"],
+      "required": [
+        "group",
+        "members",
+        "organization"
+      ],
       "additionalProperties": false
     },
     "ViewOffer": {
@@ -1170,7 +1366,11 @@
           "$ref": "#/$defs/Counter"
         }
       },
-      "required": ["offerRevision", "resourceOrg", "subject"],
+      "required": [
+        "offerRevision",
+        "resourceOrg",
+        "subject"
+      ],
       "additionalProperties": false
     },
     "ViewInvite": {
@@ -1196,7 +1396,12 @@
           "$ref": "#/$defs/Milliseconds"
         }
       },
-      "required": ["expiresAtMs", "invite", "issuedBy", "organizationName"],
+      "required": [
+        "expiresAtMs",
+        "invite",
+        "issuedBy",
+        "organizationName"
+      ],
       "additionalProperties": false
     },
     "Recovery": {
@@ -1215,7 +1420,12 @@
           "$ref": "#/$defs/PersonId"
         }
       },
-      "required": ["atRevision", "organization", "person", "requestedBy"],
+      "required": [
+        "atRevision",
+        "organization",
+        "person",
+        "requestedBy"
+      ],
       "additionalProperties": false
     },
     "EnterpriseView": {
@@ -1417,7 +1627,12 @@
               "description": "The rotations the authority keeps, oldest first (nessa_enterprise::domain::MAX_KEPT_ROTATIONS)."
             }
           },
-          "required": ["kind", "rotations", "signature", "view"],
+          "required": [
+            "kind",
+            "rotations",
+            "signature",
+            "view"
+          ],
           "additionalProperties": false
         },
         {
@@ -1427,7 +1642,9 @@
               "const": "notModified"
             }
           },
-          "required": ["kind"],
+          "required": [
+            "kind"
+          ],
           "additionalProperties": false
         },
         {
@@ -1440,7 +1657,10 @@
               "$ref": "#/$defs/Revision"
             }
           },
-          "required": ["kind", "revision"],
+          "required": [
+            "kind",
+            "revision"
+          ],
           "additionalProperties": false
         },
         {
@@ -1459,7 +1679,12 @@
               "$ref": "#/$defs/InviteToken"
             }
           },
-          "required": ["invite", "kind", "revision", "token"],
+          "required": [
+            "invite",
+            "kind",
+            "revision",
+            "token"
+          ],
           "additionalProperties": false
         },
         {
@@ -1469,7 +1694,9 @@
               "const": "unchanged"
             }
           },
-          "required": ["kind"],
+          "required": [
+            "kind"
+          ],
           "additionalProperties": false
         },
         {
@@ -1485,7 +1712,11 @@
               "$ref": "#/$defs/Revision"
             }
           },
-          "required": ["kind", "person", "revision"],
+          "required": [
+            "kind",
+            "person",
+            "revision"
+          ],
           "additionalProperties": false
         },
         {
@@ -1512,7 +1743,11 @@
               ]
             }
           },
-          "required": ["after", "kind", "people"],
+          "required": [
+            "after",
+            "kind",
+            "people"
+          ],
           "additionalProperties": false
         }
       ]
@@ -1529,7 +1764,10 @@
               "$ref": "#/$defs/Result"
             }
           },
-          "required": ["id", "result"],
+          "required": [
+            "id",
+            "result"
+          ],
           "additionalProperties": false
         },
         {
@@ -1549,11 +1787,17 @@
                   "maxLength": 1024
                 }
               },
-              "required": ["code", "message"],
+              "required": [
+                "code",
+                "message"
+              ],
               "additionalProperties": false
             }
           },
-          "required": ["error", "id"],
+          "required": [
+            "error",
+            "id"
+          ],
           "additionalProperties": false
         }
       ]
@@ -1566,7 +1810,10 @@
           "minLength": 1
         },
         "def": {
-          "enum": ["Request", "Response"]
+          "enum": [
+            "Request",
+            "Response"
+          ]
         },
         "value": {},
         "schema": {
@@ -1576,7 +1823,13 @@
           "type": "boolean"
         }
       },
-      "required": ["decoder", "def", "name", "schema", "value"],
+      "required": [
+        "decoder",
+        "def",
+        "name",
+        "schema",
+        "value"
+      ],
       "additionalProperties": false
     },
     "SigningCase": {
@@ -1591,7 +1844,11 @@
           "type": "string"
         }
       },
-      "required": ["canonical", "name", "value"],
+      "required": [
+        "canonical",
+        "name",
+        "value"
+      ],
       "additionalProperties": false
     },
     "Signing": {
@@ -1623,7 +1880,13 @@
           "$ref": "#/$defs/Signature"
         }
       },
-      "required": ["case", "domain", "public", "seed", "signature"],
+      "required": [
+        "case",
+        "domain",
+        "public",
+        "seed",
+        "signature"
+      ],
       "additionalProperties": false,
       "description": "An Ed25519 signature made from a fixed test seed over the named signing case under the domain, so any implementation can check its framing and canonical bytes against an independent signer."
     },
@@ -1702,7 +1965,12 @@
           "$ref": "#/$defs/Digest"
         }
       },
-      "required": ["canonical", "claim", "name", "value"],
+      "required": [
+        "canonical",
+        "claim",
+        "name",
+        "value"
+      ],
       "additionalProperties": false
     },
     "AdminIntentCase": {
@@ -1758,7 +2026,12 @@
           "$ref": "#/$defs/Digest"
         }
       },
-      "required": ["canonical", "name", "request", "value"],
+      "required": [
+        "canonical",
+        "name",
+        "request",
+        "value"
+      ],
       "additionalProperties": false,
       "description": "A caller proof's request: SHA-256 of the canonical bytes of the frame's id, method and params, the frame without its proof."
     },
@@ -1785,7 +2058,14 @@
           "$ref": "#/$defs/Fingerprint"
         }
       },
-      "required": ["body", "canonical", "fingerprint", "inviteRef", "name", "token"],
+      "required": [
+        "body",
+        "canonical",
+        "fingerprint",
+        "inviteRef",
+        "name",
+        "token"
+      ],
       "additionalProperties": false
     },
     "Vectors": {
