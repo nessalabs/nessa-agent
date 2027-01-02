@@ -14,6 +14,7 @@ import {
 import type { ArtifactSource } from "../../application/ports"
 import {
   ArtifactRefused,
+  type ArtifactAnchor,
   type ArtifactAuthor,
   type ArtifactComment,
   type ArtifactCommentAnswer,
@@ -189,11 +190,40 @@ export function artifactVersionOf(record: ConversationArtifact): ArtifactVersion
   }
 }
 
+function anchorOf(anchor: NonNullable<WireComment["anchor"]>): ArtifactAnchor {
+  const hasRelpos =
+    typeof anchor.startRelpos === "string" && typeof anchor.endRelpos === "string"
+  return {
+    quote: anchor.quote,
+    prefix: anchor.prefix,
+    suffix: anchor.suffix,
+    ...(hasRelpos
+      ? { startRelpos: anchor.startRelpos, endRelpos: anchor.endRelpos }
+      : {}),
+  }
+}
+
+function wireAnchorOf(anchor: ArtifactAnchor): ArtifactAnchor {
+  const hasRelpos =
+    typeof anchor.startRelpos === "string" &&
+    anchor.startRelpos.length > 0 &&
+    typeof anchor.endRelpos === "string" &&
+    anchor.endRelpos.length > 0
+  return {
+    quote: anchor.quote,
+    prefix: anchor.prefix,
+    suffix: anchor.suffix,
+    ...(hasRelpos
+      ? { startRelpos: anchor.startRelpos, endRelpos: anchor.endRelpos }
+      : {}),
+  }
+}
+
 function commentOf(comment: WireComment): ArtifactComment {
   return {
     commentId: comment.commentId,
     version: comment.version,
-    ...(comment.anchor ? { anchor: comment.anchor } : {}),
+    ...(comment.anchor ? { anchor: anchorOf(comment.anchor) } : {}),
     outdated: comment.outdated,
     author: authorOf(comment.author),
     text: comment.text,
@@ -284,7 +314,12 @@ export function artifactsGateway(
       commentWrite(() =>
         through(key, (artifacts, target) =>
           artifacts.addComment(
-            { ...target, version, ...(anchor ? { anchor } : {}), text },
+            {
+              ...target,
+              version,
+              ...(anchor ? { anchor: wireAnchorOf(anchor) } : {}),
+              text,
+            },
             { requestId },
           ),
         ),

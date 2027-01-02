@@ -3,6 +3,7 @@ import { act, useEffect, useImperativeHandle, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import * as Y from "yjs"
 import { HeldFilesProvider } from "../../../../conversation"
 import type {
   DocSessionListener,
@@ -34,6 +35,7 @@ const editors = vi.hoisted(() => ({
   write: (_: string) => {},
   plainWrite: (_: string) => {},
   selected: undefined as { start: number; end: number } | undefined,
+  domSpans: [] as { start: number; end: number }[],
 }))
 
 vi.mock("@nessa-ui/react/lazy/live-document-editor", () => ({
@@ -58,7 +60,10 @@ vi.mock("@nessa-ui/react/lazy/live-document-editor", () => ({
     useImperativeHandle(ref, () => ({
       getMarkdown: () => text,
       getSelectionSource: () => editors.selected,
-      getSourceDomRange: () => undefined,
+      getSourceDomRange: (span: { start: number; end: number }) => {
+        editors.domSpans.push(span)
+        return undefined
+      },
     }))
     editors.write = (next) => {
       setText(next)
@@ -142,6 +147,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   editors.selected = undefined
+  editors.domSpans.length = 0
   await act(async () => root.unmount())
   host.remove()
 })
@@ -1086,5 +1092,103 @@ it("repositions SelectionActions on scroll and DOM mutations and dismisses when 
     window.getSelection()?.removeAllRanges()
     raf.mockRestore()
     caf.mockRestore()
+  }
+})
+
+it("encodes Yjs RelativePosition anchors on live comments and resolves highlights across concurrent edits with plain-text fallback", async () => {
+  const highlights = new Map<string, unknown>()
+  const hadCss = "CSS" in globalThis
+  const previousCss = globalThis.CSS
+  const previousHighlight = (globalThis as { Highlight?: unknown }).Highlight
+  class FakeHighlight {
+    readonly ranges: Range[]
+    constructor(...ranges: Range[]) {
+      this.ranges = ranges
+    }
+  }
+  Object.defineProperty(globalThis, "Highlight", {
+    configurable: true,
+    value: FakeHighlight,
+  })
+  Object.defineProperty(globalThis, "CSS", {
+    configurable: true,
+    value: { highlights },
+  })
+  try {
+    const { artifacts, gateway } = await shown()
+    const liveDoc = new Y.Doc()
+    liveDoc.getText("markdown").insert(0, words)
+    await act(async () => {
+      gateway.listener?.joined({
+        update: Y.encodeStateAsUpdate(liveDoc),
+        writer: 1,
+        canWrite: true,
+        startOver: true,
+      })
+      gateway.listener?.status("together")
+    })
+
+    await startComment(words, "Two", "Comment")
+    await send("Check heading")
+    await vi.waitFor(async () => {
+      const { comments } = await artifacts.comments(key)
+      expect(comments).toHaveLength(1)
+    })
+    const { comments } = await artifacts.comments(key)
+    const savedAnchor = comments[0]?.anchor
+    expect(savedAnchor?.quote).toBe("Two")
+    expect(savedAnchor?.startRelpos).toMatch(/^[A-Za-z0-9+/]+={0,2}$/)
+    expect(savedAnchor?.endRelpos).toMatch(/^[A-Za-z0-9+/]+={0,2}$/)
+
+    const prefix = "# Intro\n\n"
+    const shifted = new Y.Doc()
+    Y.applyUpdate(shifted, Y.encodeStateAsUpdate(liveDoc))
+    const delta = new Promise<Uint8Array>((resolve) => {
+      shifted.once("update", (update: Uint8Array) => resolve(update))
+    })
+    shifted.getText("markdown").insert(0, prefix)
+    const update = await delta
+    editors.domSpans.length = 0
+    await act(async () => {
+      gateway.listener?.changed(update)
+      editors.write(`${prefix}${words}`)
+    })
+    const expectedStart = `${prefix}# One\n\n## `.length
+    expect(editors.domSpans).toContainEqual({
+      start: expectedStart,
+      end: expectedStart + "Two".length,
+    })
+
+    editors.domSpans.length = 0
+    await act(async () => {
+      await artifacts.comment(key, "fallback-req", {
+        version: 1,
+        anchor: {
+          quote: "One",
+          prefix: "# ",
+          suffix: "\n\n## Two\n",
+          startRelpos: "!!!not-base64!!!",
+          endRelpos: "!!!not-base64!!!",
+        },
+        text: "Fallback comment",
+      })
+    })
+    await vi.waitFor(() => {
+      const expectedFallback = `${prefix}# `.length
+      expect(editors.domSpans).toContainEqual({
+        start: expectedFallback,
+        end: expectedFallback + "One".length,
+      })
+    })
+  } finally {
+    if (hadCss)
+      Object.defineProperty(globalThis, "CSS", { configurable: true, value: previousCss })
+    else Reflect.deleteProperty(globalThis, "CSS")
+    if (previousHighlight !== undefined)
+      Object.defineProperty(globalThis, "Highlight", {
+        configurable: true,
+        value: previousHighlight,
+      })
+    else Reflect.deleteProperty(globalThis, "Highlight")
   }
 })

@@ -1,8 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine as _;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::{Artifact, ArtifactVersion};
-use nessa_artifacts::domain::{CommentAuthor, CommentAuthorKind, CommentReply, CommentThread};
+use nessa_artifacts::domain::{
+    CommentAnchor, CommentAuthor, CommentAuthorKind, CommentReply, CommentThread, CommentValueError,
+};
 use nessa_auth_ports::domain::{PersonName, PrincipalId};
 use nessa_product_values::shapes::{ArtifactActor, ArtifactActorKind, SessionArtifact};
 use nessa_product_values::shapes::{
@@ -10,6 +14,23 @@ use nessa_product_values::shapes::{
 };
 
 use crate::{artifact_view, ShownThread};
+
+pub fn decode_anchor(anchor: &ArtifactAnchor) -> Result<CommentAnchor, CommentValueError> {
+    let parsed = CommentAnchor::new(&anchor.quote, &anchor.prefix, &anchor.suffix)?;
+    match (&anchor.start_relpos, &anchor.end_relpos) {
+        (None, None) => Ok(parsed),
+        (Some(start), Some(end)) => {
+            let start = STANDARD
+                .decode(start)
+                .map_err(|_| CommentValueError::RelativePosition)?;
+            let end = STANDARD
+                .decode(end)
+                .map_err(|_| CommentValueError::RelativePosition)?;
+            parsed.with_relative_positions(start, end)
+        }
+        (Some(_), None) | (None, Some(_)) => Err(CommentValueError::RelativePosition),
+    }
+}
 
 pub fn people_in<'a>(threads: impl Iterator<Item = &'a CommentThread>) -> Vec<PrincipalId> {
     threads
@@ -65,10 +86,18 @@ pub fn thread_told(
         comment_id: thread.id.to_string(),
         artifact_id: artifact.to_string(),
         version: u64::from(thread.version),
-        anchor: thread.anchor.as_ref().map(|anchor| ArtifactAnchor {
-            quote: anchor.quote().to_owned(),
-            prefix: anchor.prefix().to_owned(),
-            suffix: anchor.suffix().to_owned(),
+        anchor: thread.anchor.as_ref().map(|anchor| {
+            let (start_relpos, end_relpos) = match anchor.relative_positions() {
+                Some((start, end)) => (Some(STANDARD.encode(start)), Some(STANDARD.encode(end))),
+                None => (None, None),
+            };
+            ArtifactAnchor {
+                quote: anchor.quote().to_owned(),
+                prefix: anchor.prefix().to_owned(),
+                suffix: anchor.suffix().to_owned(),
+                start_relpos,
+                end_relpos,
+            }
         }),
         outdated,
         author: actor(&thread.author, names),
@@ -123,5 +152,109 @@ pub fn name_artifacts(
             .ok()
             .and_then(|person| names.get(&person))
             .map(|name| name.as_str().to_owned());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_artifacts::domain::{ArtifactCommentLimits, CommentId, CommentText};
+
+    #[test]
+    fn decode_anchor_roundtrips_relpos_and_rejects_malformed_half_paired_or_oversized() {
+        let start_bytes = vec![1u8, 2, 3, 4];
+        let end_bytes = vec![5u8, 6, 7, 8, 9];
+        let wire = ArtifactAnchor {
+            quote: "hello".into(),
+            prefix: "".into(),
+            suffix: " world".into(),
+            start_relpos: Some(STANDARD.encode(&start_bytes)),
+            end_relpos: Some(STANDARD.encode(&end_bytes)),
+        };
+        let domain = decode_anchor(&wire).unwrap();
+        assert_eq!(
+            domain.relative_positions(),
+            Some((start_bytes.as_slice(), end_bytes.as_slice()))
+        );
+
+        let thread = CommentThread {
+            id: CommentId::from_bytes([7; 16]),
+            position: 1,
+            version: 1,
+            anchor: Some(domain),
+            author: CommentAuthor {
+                kind: CommentAuthorKind::Person,
+                person: "alice".into(),
+                surface: "desktop".into(),
+                execution: None,
+            },
+            text: CommentText::new("note").unwrap(),
+            created_at_ms: 100,
+            replies: Vec::new(),
+            reply_count: 0,
+            resolved: false,
+        };
+        let told = thread_told(
+            ShownThread {
+                thread,
+                outdated: false,
+            },
+            &ArtifactId::from_bytes([9; 16]),
+            &BTreeMap::new(),
+        );
+        assert_eq!(
+            told.anchor.as_ref().unwrap().start_relpos,
+            wire.start_relpos
+        );
+        assert_eq!(told.anchor.as_ref().unwrap().end_relpos, wire.end_relpos);
+
+        let plain = ArtifactAnchor {
+            quote: "hello".into(),
+            prefix: "".into(),
+            suffix: "".into(),
+            start_relpos: None,
+            end_relpos: None,
+        };
+        assert_eq!(decode_anchor(&plain).unwrap().relative_positions(), None);
+
+        for invalid in [
+            ArtifactAnchor {
+                quote: "hello".into(),
+                prefix: "".into(),
+                suffix: "".into(),
+                start_relpos: Some(STANDARD.encode(&start_bytes)),
+                end_relpos: None,
+            },
+            ArtifactAnchor {
+                quote: "hello".into(),
+                prefix: "".into(),
+                suffix: "".into(),
+                start_relpos: None,
+                end_relpos: Some(STANDARD.encode(&end_bytes)),
+            },
+            ArtifactAnchor {
+                quote: "hello".into(),
+                prefix: "".into(),
+                suffix: "".into(),
+                start_relpos: Some("!!!not-base64!!!".into()),
+                end_relpos: Some(STANDARD.encode(&end_bytes)),
+            },
+            ArtifactAnchor {
+                quote: "hello".into(),
+                prefix: "".into(),
+                suffix: "".into(),
+                start_relpos: Some(STANDARD.encode(vec![
+                    0u8;
+                    ArtifactCommentLimits::MAX_RELPOS_BYTES
+                        + 1
+                ])),
+                end_relpos: Some(STANDARD.encode(&end_bytes)),
+            },
+        ] {
+            assert_eq!(
+                decode_anchor(&invalid),
+                Err(CommentValueError::RelativePosition)
+            );
+        }
     }
 }

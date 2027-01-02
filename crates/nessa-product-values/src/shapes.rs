@@ -342,6 +342,10 @@ pub struct ArtifactAnchor {
     pub quote: String,
     pub prefix: String,
     pub suffix: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_relpos: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_relpos: Option<String>,
 }
 pub type ArtifactCommentId = String;
 #[derive(Deserialize, Serialize)]
