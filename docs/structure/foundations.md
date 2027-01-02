@@ -88,6 +88,10 @@ program: rented machines, GitHub, voice, prices and mock agents. `pnpm local` in
 nessa-pages starts it
 ([feature](../../design/features/tooling/outside-world.md)).
 
+`verification/eval/mac-app/` installs a built `Nessa.app` on a Mac that GitHub
+throws away and uses it as a person would; `.github/workflows/mac-app.yml` runs
+it ([feature](../../design/features/tooling/mac-app-walk.md)).
+
 The Tauri command layer is an **adapter**, not a home for logic. A
 `#[tauri::command]` function should read like: deserialise, call one use case,
 serialise. If it contains a decision, that decision belongs in a use case or a
