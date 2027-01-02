@@ -2,7 +2,9 @@ use crate::application::{
     ConversationCaller, ConversationError, ConversationService, RequestedConversation,
     SubmissionMode, SubmittedMessage,
 };
-use crate::conversation_test_support::{mode_fixture, ProviderFactory};
+use crate::conversation_test_support::{
+    mode_fixture, mode_fixture_with_storage, ColdHistory, MemorySummaries, ProviderFactory,
+};
 use nessa_agent_domain::agent_execution::permissions::{
     DeadlineReason, PermissionDecision, PermissionEffect, PermissionId, PermissionOfferPolicy,
     PermissionOption, PermissionOptionId, PermissionOptions, PermissionReviewDeadline,
@@ -16,7 +18,7 @@ use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 use nessa_auth_ports::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_session_view::view::ConversationView;
+use nessa_session_view::view::{ConversationMessageStatus, ConversationView};
 use std::sync::Arc;
 use std::time::Duration;
 use uuid::Uuid;
@@ -87,12 +89,13 @@ fn missed(tool: &str, command: &str) -> Vec<ExecutionUpdate> {
 async fn settled(service: &ConversationService, id: &ConversationId) -> ConversationView {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let running = service
-                .active_execution(id.clone(), caller())
-                .await
-                .unwrap();
-            if running.is_none() {
-                return service.read(id.clone(), caller()).await.unwrap();
+            let view = service.read(id.clone(), caller()).await.unwrap();
+            if view
+                .messages
+                .iter()
+                .all(|message| message.status == ConversationMessageStatus::Completed)
+            {
+                return view;
             }
             tokio::task::yield_now().await;
         }
@@ -110,6 +113,16 @@ async fn a_chat(
         .create(id.clone(), caller(), RequestedConversation::default())
         .await
         .unwrap();
+    run_the_tests(&service, &provider, &id, updates).await;
+    (service, provider, id)
+}
+
+async fn run_the_tests(
+    service: &ConversationService,
+    provider: &ProviderFactory,
+    id: &ConversationId,
+    updates: Vec<ExecutionUpdate>,
+) {
     *provider.execution_updates.lock().unwrap() = updates;
     service
         .submit(
@@ -124,9 +137,8 @@ async fn a_chat(
         )
         .await
         .unwrap();
-    settled(&service, &id).await;
+    settled(service, id).await;
     provider.execution_updates.lock().unwrap().clear();
-    (service, provider, id)
 }
 
 #[tokio::test]
@@ -181,4 +193,33 @@ async fn spec_panelask_020_only_a_missed_question_of_ones_own_chat_is_asked_agai
         "{refused:?}"
     );
     assert_eq!(provider.messages.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn spec_panelask_020_a_long_chat_read_from_disk_is_asked_from_its_whole_history() {
+    let directory = tempfile::tempdir().unwrap();
+    let sessions = Arc::new(ColdHistory::new(directory.path().join("sessions")));
+    let (service, provider, _, _, _) =
+        mode_fixture_with_storage(Arc::new(MemorySummaries::default()), sessions.clone());
+    let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
+    service
+        .create(id.clone(), caller(), RequestedConversation::default())
+        .await
+        .unwrap();
+    service.close(id.clone(), caller()).await.unwrap();
+    sessions.extend(&id).await;
+    run_the_tests(&service, &provider, &id, missed("call", "npm test")).await;
+    service.close(id.clone(), caller()).await.unwrap();
+    sessions.restart().await;
+    service
+        .ask_again(id.clone(), caller(), "first".into())
+        .await
+        .unwrap();
+    assert!(sessions
+        .first_prefix()
+        .snapshot()
+        .is_none_or(|snapshot| snapshot.invocations.is_empty()));
+    settled(&service, &id).await;
+    assert_eq!(provider.messages.lock().unwrap().len(), 2);
+    service.shutdown().await.unwrap();
 }

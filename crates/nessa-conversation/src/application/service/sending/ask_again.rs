@@ -19,14 +19,14 @@ impl ConversationService {
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, &caller)?;
-        let Some((committed, order)) = self.committed_if_present_with_order(&id).await? else {
+        let Some(committed) = self.committed_history(&id).await? else {
             return Err(ConversationError::InvalidInput);
         };
         let execution = ask_again_execution(&turn);
         if let Some(asked) = asked_before(&committed, &execution) {
             return asked;
         }
-        let projection = self.detached(&id, &committed, &order);
+        let projection = self.detached(&id, &committed, &[]);
         let text = ask_again_text(&missed_questions(projection.view(), &turn))
             .ok_or(ConversationError::InvalidInput)?;
         let submitted = self
@@ -45,9 +45,9 @@ impl ConversationService {
             .map_err(SubmitFailure::into_error);
         match submitted {
             Err(ConversationError::IdTaken) => self
-                .committed_if_present_with_order(&id)
+                .committed_history(&id)
                 .await?
-                .and_then(|(committed, _)| asked_before(&committed, &execution))
+                .and_then(|committed| asked_before(&committed, &execution))
                 .unwrap_or(Err(ConversationError::IdTaken)),
             submitted => submitted.map(|_| ()),
         }
