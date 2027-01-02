@@ -40,12 +40,18 @@ pub(in crate::preview_pane) fn answer_history(
             }
         }
         EverydayQuery::ClearHistory => {
-            stores.borrow_mut().clear_history();
-            EverydayAnswer::Ok
+            if stores.borrow_mut().clear_history() {
+                EverydayAnswer::Ok
+            } else {
+                EverydayAnswer::refused(NOT_FORGOTTEN)
+            }
         }
         _ => EverydayAnswer::refused("Not a history query"),
     }
 }
+
+pub(in crate::preview_pane) const NOT_FORGOTTEN: &str =
+    "Some browsing history is still on this computer. Try again.";
 
 #[cfg(test)]
 mod tests;

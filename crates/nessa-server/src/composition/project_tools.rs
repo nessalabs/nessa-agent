@@ -19,6 +19,7 @@ mod for_agents {
     use std::sync::Arc;
 
     use nessa_conversation::application::ConversationService;
+    use nessa_deployment::application::each_run;
     use nessa_gateway_databases::infrastructure::by_this_program;
     use nessa_gateway_databases::DatabaseTools;
     use nessa_gateway_machines::agents::application::HostEnvironment;
@@ -74,8 +75,10 @@ mod for_agents {
         pub(in crate::composition) fn attach(self, chats: &ConversationService, leader: &Leader) {
             if let Some(tools) = self.services {
                 tools.attach(chats.clone());
-                let told = tools.keep_told(chats.clone());
-                leader.scheduler().spawn("services", Box::pin(told));
+                let told = each_run((tools, chats.clone()), |(tools, chats)| {
+                    tools.keep_told(chats)
+                });
+                leader.scheduler().keep("services", told);
             }
             if let Some(tools) = self.databases {
                 tools.attach(chats.clone());

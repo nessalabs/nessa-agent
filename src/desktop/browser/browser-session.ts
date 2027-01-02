@@ -13,6 +13,13 @@ export interface BrowserSession {
   ): Promise<ProfileAnswer>
 }
 
+export function signedOut(answer: ProfileAnswer): boolean {
+  return (
+    answer.kind === "wiped" ||
+    (answer.kind === "refused" && answer.code === "history-stays")
+  )
+}
+
 export function createBrowserSession(left: LeftPages): BrowserSession {
   const surfaces = new Set<BrowserSurfaceApi>()
 
@@ -35,7 +42,7 @@ export function createBrowserSession(left: LeftPages): BrowserSession {
         left.clear()
         answer = await ask({ kind: "signOut" })
       }
-      if (answer.kind === "wiped") {
+      if (signedOut(answer)) {
         await Promise.all(open.map((api) => api.reopen()))
       }
       return answer

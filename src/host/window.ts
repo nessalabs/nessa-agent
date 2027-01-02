@@ -1534,7 +1534,7 @@ export type ProfileAnswer =
   | { kind: "helpers"; helpers: CookieHelperRow[] }
   | {
       kind: "refused"
-      code: "needs-macos-14" | "views-open" | "unavailable"
+      code: "needs-macos-14" | "views-open" | "history-stays" | "unavailable"
       message: string
     }
 
@@ -1563,7 +1563,10 @@ export function profileAnswer(value: unknown): ProfileAnswer | null {
   const code = (value as { code?: unknown }).code
   const message = (value as { message?: unknown }).message
   if (
-    (code === "needs-macos-14" || code === "unavailable" || code === "views-open") &&
+    (code === "needs-macos-14" ||
+      code === "unavailable" ||
+      code === "views-open" ||
+      code === "history-stays") &&
     typeof message === "string"
   ) {
     return { kind, code, message }

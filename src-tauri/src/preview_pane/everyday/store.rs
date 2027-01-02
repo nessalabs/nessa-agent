@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use nessa_browser_contracts::caps::MAX_HISTORY_ENTRIES;
@@ -50,6 +51,7 @@ enum StackMove {
 
 pub(in crate::preview_pane) struct EverydayStores {
     path: Option<PathBuf>,
+    held: bool,
     next_id: u64,
     downloads: Vec<DownloadRow>,
     permissions: BTreeMap<(SiteOrigin, SitePrompt), PermissionAnswer>,
@@ -62,6 +64,7 @@ pub(in crate::preview_pane) struct EverydayStores {
     pending: BTreeMap<String, PendingAsk>,
     armed: BTreeMap<String, Armed>,
     menu_nonce: u64,
+    menu_open: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -87,6 +90,53 @@ pub enum Travel {
     Forward,
 }
 
+enum Unread {
+    Damaged,
+    Refused(std::io::Error),
+}
+
+fn aside(path: &Path) -> PathBuf {
+    path.with_extension("unread.json")
+}
+
+fn unfinished(path: &Path) -> PathBuf {
+    path.with_extension("json.tmp")
+}
+
+fn set_aside(path: &Path, reason: Unread) -> bool {
+    let kept = aside(path);
+    let moved = match reason {
+        Unread::Damaged => fs::rename(path, &kept),
+        Unread::Refused(error) => Err(error),
+    };
+    match moved {
+        Ok(()) => {
+            tracing::error!(
+                target: "nessa.browser",
+                kept = %kept.display(),
+                "the browser's history file was damaged; it was kept aside and a new one was started"
+            );
+            true
+        }
+        Err(error) => {
+            tracing::error!(
+                target: "nessa.browser",
+                file = %path.display(),
+                %error,
+                "the browser's history file could not be read; it is left alone and nothing is saved until Nessa reopens"
+            );
+            false
+        }
+    }
+}
+
+fn remove(path: &Path) -> bool {
+    match fs::remove_file(path) {
+        Ok(()) => true,
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    }
+}
+
 pub(in crate::preview_pane) enum SettleOrAsk {
     Settle(Settle),
     Ask,
@@ -97,6 +147,7 @@ impl EverydayStores {
     pub(in crate::preview_pane) fn new() -> Self {
         Self {
             path: None,
+            held: false,
             next_id: 1,
             downloads: Vec::new(),
             permissions: BTreeMap::new(),
@@ -109,6 +160,7 @@ impl EverydayStores {
             pending: BTreeMap::new(),
             armed: BTreeMap::new(),
             menu_nonce: 1,
+            menu_open: false,
         }
     }
 
@@ -119,19 +171,26 @@ impl EverydayStores {
         let private_views = self.private_views;
         *self = Self::new();
         self.private_views = private_views;
-        self.load(&path);
-        self.path = Some(path);
+        let read = self.load(&path);
+        self.path = Some(path.clone());
+        if let Err(reason) = read {
+            self.held = !set_aside(&path, reason);
+            self.save();
+        }
     }
 
-    pub(in crate::preview_pane) fn wipe(&mut self) {
-        if let Some(path) = &self.path {
-            let _ = fs::remove_file(path);
-        }
+    #[must_use]
+    pub(in crate::preview_pane) fn wipe(&mut self) -> bool {
+        let removed = self.path.as_deref().is_none_or(remove);
+        let forgotten = self.forget_unread() && removed;
         let path = self.path.clone();
+        let held = self.held;
         let tabs = present_pages(&self.tabs);
         *self = Self::new();
         self.path = path;
+        self.held = held;
         self.tabs = tabs;
+        forgotten
     }
 
     pub(in crate::preview_pane) fn private_opened(&mut self) {
@@ -416,10 +475,23 @@ impl EverydayStores {
         forgotten
     }
 
-    pub(in crate::preview_pane) fn clear_history(&mut self) {
+    #[must_use]
+    pub(in crate::preview_pane) fn clear_history(&mut self) -> bool {
         self.journal.clear();
         self.tabs = present_pages(&self.tabs);
-        self.save();
+        let forgotten = self.forget_unread();
+        self.save() && forgotten
+    }
+
+    fn forget_unread(&mut self) -> bool {
+        let Some(path) = &self.path else {
+            return true;
+        };
+        let forgotten = remove(&aside(path)) & remove(&unfinished(path));
+        if self.held {
+            self.held = !remove(path);
+        }
+        forgotten && !self.held
     }
 
     pub(in crate::preview_pane) fn can_travel(
@@ -539,6 +611,19 @@ impl EverydayStores {
             .collect()
     }
 
+    pub(in crate::preview_pane) fn menu_is_open(&self) -> bool {
+        self.menu_open
+    }
+
+    pub(in crate::preview_pane) fn open_menu(&mut self, lines: &[(String, MenuLine)]) -> bool {
+        self.menu_open = lines.iter().all(|(id, _)| self.armed.contains_key(id));
+        self.menu_open
+    }
+
+    pub(in crate::preview_pane) fn close_menu(&mut self) {
+        self.menu_open = false;
+    }
+
     pub(in crate::preview_pane) fn take_armed(&mut self, id: &str) -> Option<Armed> {
         self.armed.remove(id)
     }
@@ -631,16 +716,15 @@ impl EverydayStores {
         map.entry(tab).or_default()
     }
 
-    fn load(&mut self, path: &Path) {
-        let Ok(text) = fs::read_to_string(path) else {
-            return;
+    fn load(&mut self, path: &Path) -> Result<(), Unread> {
+        let text = match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(error) if error.kind() == ErrorKind::InvalidData => return Err(Unread::Damaged),
+            Err(error) => return Err(Unread::Refused(error)),
         };
-        let Ok(value) = serde_json::from_str::<Value>(&text) else {
-            return;
-        };
-        let Some(root) = value.as_object() else {
-            return;
-        };
+        let value = serde_json::from_str::<Value>(&text).map_err(|_| Unread::Damaged)?;
+        let root = value.as_object().ok_or(Unread::Damaged)?;
         if let Some(rows) = root.get("downloads").and_then(Value::as_array) {
             for row in rows {
                 let Some(row) = parse_download(row) else {
@@ -682,24 +766,36 @@ impl EverydayStores {
             .max()
             .unwrap_or(0)
             .saturating_add(1);
+        let whole = ["downloads", "permissions", "tabs"]
+            .iter()
+            .all(|section| root.get(*section).is_none_or(Value::is_array))
+            && root
+                .get("journal")
+                .is_none_or(|journal| journal.get("visits").is_some_and(Value::is_array));
+        whole.then_some(()).ok_or(Unread::Damaged)
     }
 
-    fn save(&self) {
+    fn save(&self) -> bool {
+        if self.held {
+            return false;
+        }
         let Some(path) = &self.path else {
-            return;
+            return true;
         };
         if let Some(parent) = path.parent() {
             if fs::create_dir_all(parent).is_err() {
-                return;
+                return false;
             }
         }
         let Ok(body) = serde_json::to_vec_pretty(&self.export()) else {
-            return;
+            return false;
         };
-        let temporary = path.with_extension("json.tmp");
-        if fs::write(&temporary, body).is_ok() {
-            let _ = fs::rename(&temporary, path);
+        let temporary = unfinished(path);
+        let saved = fs::write(&temporary, body).is_ok() && fs::rename(&temporary, path).is_ok();
+        if !saved {
+            remove(&temporary);
         }
+        saved
     }
 
     fn export(&self) -> Value {

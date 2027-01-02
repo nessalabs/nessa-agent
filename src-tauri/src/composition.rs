@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::{AppHandle, Manager};
@@ -83,6 +84,8 @@ pub struct SavingDeps {
 #[derive(Clone)]
 pub struct BrowserDeps {
     pub browser_commands: crate::preview_pane::BrowserCommands,
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub gateway_folder: Option<PathBuf>,
     pub preview_transport: Arc<dyn crate::preview_forward::PreviewTransport>,
     pub ssh_hosts: Arc<crate::ssh_hosts::SshHosts>,
 }
@@ -224,6 +227,9 @@ impl HostComposition {
             service_configuration.stage(),
             service_configuration.instance(),
         );
+        let gateway_folder = service_namespace
+            .as_ref()
+            .map(|namespace| namespace.directory());
         if let Some(namespace) = &service_namespace {
             let logs = namespace.log_directory();
             match crate::host_log::open(&logs) {
@@ -447,6 +453,7 @@ impl HostComposition {
             ask: (role == crate::app_link::Role::Panel).then(|| asks(app, settings.clone())),
             browser: BrowserDeps {
                 browser_commands,
+                gateway_folder,
                 preview_transport: Arc::new(crate::preview_forward::GatewayPreviewTransport),
                 ssh_hosts,
             },

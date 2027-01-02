@@ -337,7 +337,7 @@ function scanRust(file, src) {
   const allow = /#!?\[(?:allow|expect)\([^\]]*clippy::disallowed_methods[^\]]*\)\]/g
   while ((match = allow.exec(code))) add(match.index, "allow disallowed_methods")
   const sql =
-    /\b(?:clock_timestamp|now)\s*\(\s*\)|\b(?:unixepoch|julianday)\s*\(|\b(?:current_timestamp|localtimestamp)\b|\b(?:statement|transaction)_timestamp\s*\(|'now'/gi
+    /(?<!\bDate\.)\b(?:clock_timestamp|now)\s*\(\s*\)|\b(?:unixepoch|julianday)\s*\(|\b(?:current_timestamp|localtimestamp)\b|\b(?:statement|transaction)_timestamp\s*\(|'now'/gi
   while ((match = sql.exec(strings))) add(match.index, "sql time")
   return { findings, testModules }
 }

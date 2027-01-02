@@ -1,0 +1,16 @@
+[package]
+name = "nessa-browser-desk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Decides what the desktop does with an agent's browser request, and what it answers."
+
+[dependencies]
+nessa-browser-contracts = { path = "../nessa-browser-contracts" }
+nessa-browser-policy = { path = "../nessa-browser-policy" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints]
+workspace = true

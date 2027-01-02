@@ -145,6 +145,8 @@ stateDiagram-v2
 Triggers fold together. Before a read begins, a new trigger is the same
 read. Once it has begun, it may already have passed the change, so the
 runner notes one more run. Ten triggers during a run make one more run.
+A run that crashes ends like one that failed: the runner is free again, and
+a trigger that came during it still gets its run.
 There is one runner per owner and project, so a long read in one project
 never holds up another, a person's new issue, or a change of source.
 

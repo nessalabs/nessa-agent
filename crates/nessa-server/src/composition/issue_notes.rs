@@ -3,6 +3,7 @@ use crate::conversation::application::{
     HostNoteGate, HostNoteVerdicts,
 };
 use nessa_auth::domain::{Owner, OwnerRef};
+use nessa_deployment::application::each_run;
 use nessa_issues::application::{IssuesService, NoteOutbox, OutboxRow, OutboxState};
 use nessa_issues::domain::{AssignmentId, EntryId, IssueId, ThreadId};
 use nessa_sdk::permissions::ActionContext;
@@ -10,6 +11,7 @@ use nessa_sdk::sessions::{
     HostMark, NoteRecord, NoteRetirementReason, NoteState, NoteText, NoteWithdrawal,
 };
 use nessa_session_view::{domain::ConversationId, view::ISSUES_SURFACE};
+use nessa_timer::again::contained;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -132,7 +134,7 @@ impl IssueNotes {
             return;
         }
         let relay = self.clone();
-        scheduler.spawn("issue_notes", Box::pin(async move { relay.run().await }));
+        scheduler.keep("issue_notes", each_run(relay, Self::run));
     }
 
     fn now(&self) -> i64 {
@@ -160,11 +162,19 @@ impl IssueNotes {
         };
         let taken = rows.len();
         for row in rows {
-            match row.state {
-                OutboxState::Owed => self.leave(&row).await,
-                OutboxState::Dead => self.end_dead(&row).await,
-                OutboxState::Recall => self.recall(&row).await,
-                OutboxState::Left => {}
+            let handled = contained(async {
+                match row.state {
+                    OutboxState::Owed => self.leave(&row).await,
+                    OutboxState::Dead => self.end_dead(&row).await,
+                    OutboxState::Recall => self.recall(&row).await,
+                    OutboxState::Left => {}
+                }
+            });
+            if let Err(crash) = handled.await {
+                tracing::error!(%crash, entry = row.entry.as_str(), "an issue's note crashed; it is done later");
+                let now = self.now();
+                let later = now + backoff(row.attempts);
+                let _ = self.outbox.defer(row.entry.clone(), later, now).await;
             }
         }
         taken

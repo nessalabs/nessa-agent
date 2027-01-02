@@ -1364,7 +1364,6 @@ pub async fn run_age_timer<F, Fut>(
     let mut wake_rx = roster.subscribe_wake();
     let mut view_rx = view_cache.subscribe_views();
     let mut offer_rx = roster.offers.subscribe();
-    roster.mark_started().await;
     loop {
         let b_sharing_out = sharing_out().await;
         let result = roster.sweep(b_sharing_out).await;

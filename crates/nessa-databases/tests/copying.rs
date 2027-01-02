@@ -1,5 +1,6 @@
 use nessa_databases::answer;
 use nessa_databases_talk::{Answer, Question, Refusal, MOST_BYTES_OF_A_COPY};
+use nessa_timer::clock;
 use rusqlite::Connection;
 use std::fs::{self, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
@@ -52,8 +53,9 @@ fn spec_owndata_001_one_moment_while_written() {
         let writes = std::thread::spawn(move || {
             while !ends.load(Ordering::SeqCst) {
                 let both = "BEGIN; UPDATE a SET n = n + 1; UPDATE b SET n = n + 1; COMMIT;";
+                let began = clock::os::now();
                 writer.execute_batch(both).expect("written");
-                std::thread::sleep(Duration::from_millis(1));
+                std::thread::sleep(clock::os::now() - began);
             }
             writer
         });

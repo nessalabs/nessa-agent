@@ -863,10 +863,7 @@ impl Handovers {
     pub async fn keep_looking(self: Arc<Self>) {
         let every = self.look_every;
         let this = &*self;
-        let look_at = |record: ChatRecord| async move {
-            this.looks_at(&record).await;
-            record.chat
-        };
+        let look_at = |record: ChatRecord| async move { this.looks_at(&record).await };
         keep_looking(|| this.records(), look_at, &this.wakes, every).await;
     }
 }

@@ -34,7 +34,7 @@ Sources, each quoted where a rule below rests on it:
 - **BROWTAB-006**: While a page plays sound, the sidebar row of its project, app or Recents place shows the speaker, whatever is on screen.
   Check: `src/desktop/issues/ui/kept-pages.test.tsx`.
 - **BROWTAB-007**: An agent acts only on a page of the place on screen. A page that stays open out of sight is not published, and the host refuses to act on it.
-  Check: `src-tauri/src/preview_pane/agent.rs`.
+  Check: `crates/nessa-browser-desk/src/desk/tests.rs`.
 - **BROWTAB-008**: A page that was let go to make room comes back looking as it was left: its last picture and its bar color show at once, and the page loads over them. The picture goes when the page moves to another address, when its tab is left, or after ten seconds; the color then follows the page as always. A page that is shown again, plays sound, or became the one left last while it is being pictured stays. Only the ten newest pictures are kept, in memory alone. Signing out of all sites, closing the tab and leaving private browsing leave neither picture nor color.
   Required scenarios: browser-pages-kept-chromium, browser-pages-kept-webkit
   Check: `src/desktop/browser/model/left-page.test.ts`, `src/desktop/browser/left-pages.test.ts`, `src/desktop/browser/browser-residency.test.ts`, `src/desktop/browser/browser-session.test.ts`, `src/desktop/browser/browser-view.test.tsx`.

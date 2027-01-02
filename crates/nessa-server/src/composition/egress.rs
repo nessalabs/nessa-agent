@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use super::stores::secrets::{ReadSandboxSecrets, StoredModelKeys, StoredTurnTokenCheck};
 use nessa_data::SqlStore;
-use nessa_deployment::application::Scheduler;
+use nessa_deployment::application::{each_run, Scheduler};
 use nessa_deployment::DeploymentId;
 use nessa_deployment::Epoch;
 use nessa_gateway::conversation::application::model_accounts::ModelAccountStore;
@@ -129,15 +129,15 @@ pub(super) fn serve_local(
     let place = Place::of(config)?;
     let listener = place.bind_local()?;
     let address = listener.local_addr()?;
-    let config = config.clone();
-    scheduler.spawn(
+    let served = Arc::new((config.clone(), place, listener));
+    scheduler.keep(
         "serve_local_egress",
-        Box::pin(async move {
+        each_run((served, refusals), |(served, refusals)| async move {
+            let (config, place, listener) = &*served;
             let mut pause = RESTART_FIRST;
             loop {
                 let ended =
-                    serve_in_process(&config, &place, &listener, refusals.clone(), &mut pause)
-                        .await;
+                    serve_in_process(config, place, listener, refusals.clone(), &mut pause).await;
                 let error = ended.err().map(|error| error.to_string());
                 tracing::warn!(
                     error,
@@ -539,10 +539,10 @@ const RECONCILE_AT_LEAST_EVERY: Duration = Duration::from_millis(250);
 impl LedgerRoutes {
     pub(super) fn reconcile(self, scheduler: &dyn Scheduler, organization: String) {
         let Self { reports, days, .. } = self;
-        scheduler.spawn(
+        let reconciled = (Arc::new(reports), days, organization);
+        scheduler.keep(
             "reconcile_provider_days",
-            Box::pin(async move {
-                let accounts = Arc::new(reports);
+            each_run(reconciled, |(accounts, days, organization)| async move {
                 let providers: Arc<dyn ProviderUsageReport> = Arc::new(ProviderReports {
                     anthropic: Arc::new(AnthropicCostReport::new(
                         variable("NESSA_EGRESS_ANTHROPIC_URL")
