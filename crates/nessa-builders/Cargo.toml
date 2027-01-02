@@ -25,6 +25,7 @@ tokio = { version = "1", features = ["rt", "sync"] }
 url = "2"
 
 [dev-dependencies]
+nessa-data = { path = "../nessa-data", features = ["postgres"] }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-builders = { path = ".", features = ["stand-in"] }
 nessa-deployment = { path = "../nessa-deployment" }

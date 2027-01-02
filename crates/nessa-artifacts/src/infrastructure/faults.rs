@@ -424,6 +424,14 @@ impl ArtifactBytes for FaultyBytes {
         self.through(self.inner.list()).await
     }
 
+    async fn list_page(
+        &self,
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<crate::application::ListedPage, BytesError> {
+        self.through(self.inner.list_page(after, limit)).await
+    }
+
     fn sweep_grace(&self) -> std::time::Duration {
         self.inner.sweep_grace()
     }

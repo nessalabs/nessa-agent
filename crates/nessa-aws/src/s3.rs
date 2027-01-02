@@ -10,6 +10,8 @@ use crate::{
     xml, AwsCredentials, AwsKeys,
 };
 
+pub use crate::s3_options::{ListPage, Presigned, S3Error, ServerSideEncryption};
+
 const SERVICE: &str = "s3";
 pub const MAX_PRESIGN: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const OFFLOAD_HASH_THRESHOLD: usize = 256 * 1024;
@@ -21,41 +23,6 @@ pub struct CompletedPart {
     pub etag: String,
 }
 
-#[derive(Clone, Eq, PartialEq)]
-pub struct Presigned {
-    pub url: String,
-    pub expires_at_ms: u64,
-}
-
-impl std::fmt::Debug for Presigned {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Presigned")
-            .field("url", &"<signed>")
-            .field("expires_at_ms", &self.expires_at_ms)
-            .finish()
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum S3Error {
-    Send(SendError),
-    Refused { status: u16 },
-    Key(String),
-}
-
-impl std::fmt::Display for S3Error {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Send(error) => write!(formatter, "the bucket was not reached: {error:?}"),
-            Self::Refused { status } => write!(formatter, "the bucket answered {status}"),
-            Self::Key(key) => write!(formatter, "{key:?} is not an object key"),
-        }
-    }
-}
-
-impl std::error::Error for S3Error {}
-
 pub struct S3Bucket {
     client: reqwest::Client,
     origin: String,
@@ -64,6 +31,7 @@ pub struct S3Bucket {
     root: String,
     region: String,
     credentials: Arc<dyn AwsCredentials>,
+    sse: Option<ServerSideEncryption>,
 }
 
 fn object_key(key: &str) -> Result<&str, S3Error> {
@@ -117,7 +85,13 @@ impl S3Bucket {
             root,
             region: region.to_owned(),
             credentials,
+            sse: None,
         })
+    }
+
+    pub fn with_sse(mut self, sse: Option<ServerSideEncryption>) -> Self {
+        self.sse = sse;
+        self
     }
 
     fn path(&self, key: &str) -> Result<String, S3Error> {
@@ -272,8 +246,15 @@ impl S3Bucket {
 
     pub async fn put(&self, key: &str, bytes: Vec<u8>) -> Result<(), S3Error> {
         let path = self.path(key)?;
+        let sse = self.sse.as_ref().map(ServerSideEncryption::headers);
         let answer = self
-            .call_body(reqwest::Method::PUT, &path, "", &[], bytes)
+            .call_body(
+                reqwest::Method::PUT,
+                &path,
+                "",
+                sse.as_deref().unwrap_or(&[]),
+                bytes,
+            )
             .await?;
         match answer.status().as_u16() {
             200..=299 => Ok(()),
@@ -283,8 +264,15 @@ impl S3Bucket {
 
     pub async fn create_multipart_upload(&self, key: &str) -> Result<String, S3Error> {
         let path = self.path(key)?;
+        let sse = self.sse.as_ref().map(ServerSideEncryption::headers);
         let answer = self
-            .call_body(reqwest::Method::POST, &path, "uploads=", &[], Vec::new())
+            .call_body(
+                reqwest::Method::POST,
+                &path,
+                "uploads=",
+                sse.as_deref().unwrap_or(&[]),
+                Vec::new(),
+            )
             .await?;
         let status = answer.status().as_u16();
         if !(200..=299).contains(&status) {
@@ -445,12 +433,12 @@ impl S3Bucket {
         }
     }
 
-    async fn page(
+    pub async fn list_page(
         &self,
         prefix: &str,
         max_keys: Option<u32>,
         after: Option<&str>,
-    ) -> Result<Page, S3Error> {
+    ) -> Result<ListPage, S3Error> {
         object_key(prefix.strip_suffix('/').unwrap_or(prefix))?;
         let mut asked = vec![
             ("list-type".to_owned(), "2".to_owned()),
@@ -482,14 +470,14 @@ impl S3Bucket {
     }
 
     pub async fn size(&self, key: &str) -> Result<Option<u64>, S3Error> {
-        Ok(self.page(key, Some(1), None).await?.size_of(key))
+        Ok(self.list_page(key, Some(1), None).await?.size_of(key))
     }
 
     pub async fn list(&self, prefix: &str) -> Result<Vec<Object>, S3Error> {
         let mut objects = Vec::new();
         let mut after = None;
         loop {
-            let page = self.page(prefix, None, after.as_deref()).await?;
+            let page = self.list_page(prefix, None, after.as_deref()).await?;
             objects.extend(page.objects);
             match page.next {
                 Some(next) => after = Some(next),
@@ -514,22 +502,7 @@ pub struct Object {
     pub modified_ms: u64,
 }
 
-#[derive(Debug, Eq, PartialEq)]
-struct Page {
-    objects: Vec<Object>,
-    next: Option<String>,
-}
-
-impl Page {
-    fn size_of(&self, key: &str) -> Option<u64> {
-        self.objects
-            .first()
-            .filter(|first| first.key == key)
-            .map(|first| first.size)
-    }
-}
-
-fn listed(listing: &str) -> Option<Page> {
+fn listed(listing: &str) -> Option<ListPage> {
     let listing = xml::parse(listing)?;
     if listing.name != "ListBucketResult" {
         return None;
@@ -552,7 +525,7 @@ fn listed(listing: &str) -> Option<Page> {
             .map(Some)?,
         _ => None,
     };
-    Some(Page { objects, next })
+    Some(ListPage { objects, next })
 }
 
 fn initiated_upload_id(body: &str) -> Option<String> {
@@ -677,7 +650,7 @@ mod tests {
         let one = named("d_acme/s1", "2026-12-06T13:00:00.000Z");
         assert_eq!(
             listed(&listing("<IsTruncated>false</IsTruncated>", &one)),
-            Some(Page {
+            Some(ListPage {
                 objects: vec![Object {
                     key: "d_acme/s1".to_owned(),
                     size: 42,
@@ -704,7 +677,7 @@ mod tests {
 
     #[test]
     fn spec_hcmp_002_an_object_is_there_only_when_the_listing_names_it() {
-        let page = |key: &str| Page {
+        let page = |key: &str| ListPage {
             objects: vec![Object {
                 key: key.to_owned(),
                 size: 42,
@@ -714,7 +687,7 @@ mod tests {
         };
         assert_eq!(page("d_acme/s1").size_of("d_acme/s1"), Some(42));
         assert_eq!(page("d_acme/s10").size_of("d_acme/s1"), None);
-        let empty = Page {
+        let empty = ListPage {
             objects: Vec::new(),
             next: None,
         };

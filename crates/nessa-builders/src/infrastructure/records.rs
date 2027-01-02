@@ -1,14 +1,31 @@
 use async_trait::async_trait;
-use nessa_data::{params, Row, SqlError, SqlSchema, SqlStore};
+use nessa_data::{params, Row, SqlError, SqlSchema, SqlStep, SqlStore};
 
 use crate::application::{KeptRequest, KeptRequests, ReleaseRecord, ReleaseRecords, TakenRecord};
 use crate::domain::BuildersProblem;
 
 const MOST_KEPT_REQUESTS: i64 = 2_000;
 
+const BUILDERS_AUDIT_STEP: SqlStep = SqlStep {
+    from: 1,
+    sqlite: "CREATE TABLE IF NOT EXISTS builders_audit(
+    record_id TEXT PRIMARY KEY,
+    observed_at_ms INTEGER NOT NULL,
+    operation_id TEXT NOT NULL,
+    body TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS builders_audit_by_time ON builders_audit(observed_at_ms, record_id);
+PRAGMA user_version = 2;",
+    postgres: "CREATE TABLE IF NOT EXISTS builders_audit(
+    record_id text COLLATE \"C\" PRIMARY KEY,
+    observed_at_ms bigint NOT NULL,
+    operation_id text NOT NULL,
+    body text NOT NULL);
+CREATE INDEX IF NOT EXISTS builders_audit_by_time ON builders_audit(observed_at_ms, record_id);",
+};
+
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "page_release_records",
-    sqlite: "PRAGMA user_version = 1;
+    sqlite: "PRAGMA user_version = 2;
 CREATE TABLE release_records(
     page TEXT NOT NULL,
     release TEXT NOT NULL,
@@ -28,7 +45,13 @@ CREATE TABLE kept_requests(
     seq INTEGER NOT NULL UNIQUE,
     ask TEXT NOT NULL,
     plan TEXT NOT NULL,
-    answer TEXT);",
+    answer TEXT);
+CREATE TABLE builders_audit(
+    record_id TEXT PRIMARY KEY,
+    observed_at_ms INTEGER NOT NULL,
+    operation_id TEXT NOT NULL,
+    body TEXT NOT NULL);
+CREATE INDEX builders_audit_by_time ON builders_audit(observed_at_ms, record_id);",
     postgres: "CREATE TABLE release_records(
     page text NOT NULL,
     release text NOT NULL,
@@ -48,8 +71,14 @@ CREATE TABLE kept_requests(
     seq bigint NOT NULL UNIQUE,
     ask text NOT NULL,
     plan text NOT NULL,
-    answer text);",
-    steps: &[],
+    answer text);
+CREATE TABLE IF NOT EXISTS builders_audit(
+    record_id text COLLATE \"C\" PRIMARY KEY,
+    observed_at_ms bigint NOT NULL,
+    operation_id text NOT NULL,
+    body text NOT NULL);
+CREATE INDEX IF NOT EXISTS builders_audit_by_time ON builders_audit(observed_at_ms, record_id);",
+    steps: &[BUILDERS_AUDIT_STEP],
 };
 
 #[derive(Clone)]

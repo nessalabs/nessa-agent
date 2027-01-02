@@ -271,6 +271,12 @@ pub struct ListedBlob {
     pub modified_ms: Option<u64>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedPage {
+    pub blobs: Vec<ListedBlob>,
+    pub next: Option<String>,
+}
+
 #[async_trait]
 pub trait ArtifactBytes: Send + Sync {
     async fn put(&self, blob: BlobName, bytes: Vec<u8>) -> Result<(), BytesError>;
@@ -285,6 +291,20 @@ pub trait ArtifactBytes: Send + Sync {
     async fn remove(&self, blob: BlobName) -> Result<(), BytesError>;
 
     async fn list(&self) -> Result<Vec<ListedBlob>, BytesError>;
+
+    async fn list_page(&self, after: Option<&str>, limit: usize) -> Result<ListedPage, BytesError> {
+        let _ = limit;
+        if after.is_some() {
+            return Ok(ListedPage {
+                blobs: Vec::new(),
+                next: None,
+            });
+        }
+        Ok(ListedPage {
+            blobs: self.list().await?,
+            next: None,
+        })
+    }
 
     fn sweep_grace(&self) -> std::time::Duration {
         std::time::Duration::ZERO

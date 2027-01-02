@@ -43,3 +43,8 @@ The Worker uses the exact same 64-bit FNV-1a + Jump Consistent Hash as
 `crates/nessa-docs-core/src/shard_ring.rs` (`doc_worker_for` / `CellRouter`), routing
 `/ws/live-docs?doc_id=<id>` WebSocket upgrades and `POST /ws/live-docs/ticket` requests
 directly to the owning `DocWorker` shard.
+
+When `DEDICATED_CELLS_JSON` is configured, set the `CELL_ROUTING_SECRET` Worker secret
+(`wrangler secret put CELL_ROUTING_SECRET`). Dedicated Enterprise cell routing requires an
+HMAC-SHA256 signed `x-nessa-cell-token` header or `cell_token` query parameter; unsigned or
+spoofed `x-nessa-org-id` / `org_id` values are rejected with `401`.
