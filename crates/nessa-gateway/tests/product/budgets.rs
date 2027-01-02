@@ -4,7 +4,9 @@ use super::groups::{code, registry, session};
 use super::state::ProductRouteState;
 use nessa_agent_launch::protocol::{OriginKind, Payer, PayerKind, TurnAccounts};
 use nessa_agent_launch::spec::EgressProvider;
+use nessa_auth::application::group_admin::GroupAdmin;
 use nessa_auth::domain::MembershipRole;
+use nessa_auth_adapters::local::GroupStore;
 use nessa_deployment::{Epoch, StoreIncarnation};
 use nessa_gateway_machines::{BudgetsArea, Ledger as BudgetLedger};
 use nessa_model_egress::application::{AdmitRequest, Attribution, EgressStore, RowEnd};
@@ -47,13 +49,17 @@ pub(crate) async fn call(
     answer
 }
 
-pub(crate) fn budgeted(state: ProductRouteState, ledger: Option<Arc<Ledger>>) -> ProductRouteState {
+pub(crate) fn budgeted(
+    state: ProductRouteState,
+    groups: Option<Arc<dyn GroupAdmin>>,
+    ledger: Option<Arc<Ledger>>,
+) -> ProductRouteState {
     let area = BudgetsArea {
         ledger: ledger.map(|ledger| BudgetLedger {
             limits: ledger.clone(),
             usage: ledger,
         }),
-        groups: state.accounts.groups.clone(),
+        groups,
     };
     state.with_areas(area.routes())
 }
@@ -164,11 +170,13 @@ async fn admin(
     nessa_auth::application::session::AuthenticatedSession,
     Ledger,
 ) {
-    let (state, session) = session(MembershipRole::Admin, registry(directory)).await;
+    let file = registry(directory);
+    let groups = Arc::new(GroupStore::new(Arc::clone(&file)));
+    let (state, session) = session(MembershipRole::Admin, file).await;
     let ledger = ledger(directory);
     holding(&ledger).await;
     let shared = Arc::new(ledger.clone());
-    let state = budgeted(state, Some(shared));
+    let state = budgeted(state, Some(groups), Some(shared));
     (state, session, ledger)
 }
 
@@ -450,9 +458,11 @@ async fn spec_budget_003_usage_rows_on_the_wire() {
 #[tokio::test]
 async fn spec_budget_004_member_refused() {
     let directory = tempfile::tempdir().unwrap();
-    let (state, session) = session(MembershipRole::Member, registry(&directory)).await;
+    let file = registry(&directory);
+    let groups = Arc::new(GroupStore::new(Arc::clone(&file)));
+    let (state, session) = session(MembershipRole::Member, file).await;
     let shared = Arc::new(ledger(&directory));
-    let state = budgeted(state, Some(shared));
+    let state = budgeted(state, Some(groups), Some(shared));
     for (method, params) in [
         ("budgets.list", json!({})),
         ("usage.listModelRequests", json!({})),
@@ -475,8 +485,10 @@ async fn spec_budget_004_member_refused() {
 #[tokio::test]
 async fn without_a_ledger_every_method_answers_unavailable() {
     let directory = tempfile::tempdir().unwrap();
-    let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
-    let state = budgeted(state, None);
+    let file = registry(&directory);
+    let groups = Arc::new(GroupStore::new(Arc::clone(&file)));
+    let (state, session) = session(MembershipRole::Admin, file).await;
+    let state = budgeted(state, Some(groups), None);
     assert_eq!(
         code(call(&state, &session, "budgets.list", json!({})).await),
         "unavailable"

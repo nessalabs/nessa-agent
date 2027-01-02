@@ -6607,14 +6607,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nessa-hpke"
-version = "0.1.0"
-dependencies = [
- "hpke",
- "zeroize",
-]
-
-[[package]]
 name = "nessa-https-archives"
 version = "0.1.0"
 dependencies = [
@@ -7253,6 +7245,7 @@ dependencies = [
  "nessa-aws",
  "nessa-data",
  "nessa-deployment-core",
+ "nessa-host-pattern",
  "nessa-local-storage",
  "nessa-protocol",
  "nessa-sandbox",
@@ -7871,7 +7864,7 @@ dependencies = [
  "argon2",
  "base64 0.22.1",
  "chacha20poly1305 0.10.1",
- "nessa-hpke",
+ "hpke",
  "nessa-local-storage",
  "nessa-timer",
  "nessa-vault",

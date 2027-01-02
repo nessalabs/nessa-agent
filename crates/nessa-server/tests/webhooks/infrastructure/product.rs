@@ -431,23 +431,28 @@ impl Harness {
             access,
         )
         .with_admin(runtime.clone());
-        let credential_routes = super::areas::credentials(&state);
+        let credential_routes = super::areas::credentials(&state, (None, None));
         let host = Arc::new(crate::terminal::SystemTerminalHost);
         let desk = super::desk_area::desk(
             &state,
-            nessa_device_pairing::application::LinkingSwitch::new(true),
+            (
+                nessa_device_pairing::application::LinkingSwitch::new(true),
+                None,
+                None,
+            ),
             None,
             host,
             Some(runtime.clone()),
             (None, None),
             Default::default(),
         );
-        let chats = super::areas::chat_grants(&state, Some(runtime.clone()), None);
+        let chats = super::areas::chat_grants(&state, Some(runtime.clone()), None, None);
         let (sessions, follows) = super::sessions_area::sessions(
             &state,
             None,
             Some(runtime.clone()),
             Arc::new(nessa_gateway_sessions::NothingSetAside),
+            None,
             None,
         );
         let state = state

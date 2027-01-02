@@ -85,12 +85,10 @@ impl DeviceRemover {
         let ended = self.devices.remove(holding, &one.sign_in).await;
         let event = match &ended {
             Ok(()) => CloudAuditEvent::DeviceRemoved { device },
-            Err(error) if error.applied() == Applied::Unknown => {
-                CloudAuditEvent::DeviceRemovalUnconfirmed {
-                    device,
-                    cause: cause(error),
-                }
-            }
+            Err(error) if error.maybe_applied() => CloudAuditEvent::DeviceRemovalUnconfirmed {
+                device,
+                cause: cause(error),
+            },
             Err(error) => CloudAuditEvent::DeviceRemovalFailed {
                 device,
                 cause: cause(error),

@@ -257,7 +257,7 @@ fn chat_grants(state: &ProductRouteState) -> nessa_gateway_frame::Routes {
             access: state.access.clone(),
             gateway: state.gateway.clone(),
             policy: state.reads.conversation_access.clone().unwrap(),
-            inventory: state.conversation.fence_capture.clone(),
+            inventory: None,
         })),
         webhooks: None,
         reviews: None,
@@ -560,10 +560,7 @@ impl SubscriptionFixture {
         let state = state
             .with_settings(settings)
             .with_conversations(service.clone())
-            .with_change_watches(
-                Arc::new(NessaRecordWatches::new(storage.clone())),
-                metadata.clone(),
-            )
+            .with_record_watches(Arc::new(NessaRecordWatches::new(storage.clone())))
             .with_shown_agents(Arc::new(
                 crate::product::shown_agents::stand_in::ListedAgents::of(composed_catalog()),
             ));
@@ -686,7 +683,19 @@ impl SubscriptionFixture {
     }
 
     fn connect(&self) -> Client {
-        connect(self.state.clone(), &self.session)
+        let state = self.state.clone();
+        let state = if state.follow_openers.answers("sessions.followView") {
+            state
+        } else {
+            let openers = state.follow_openers.clone().and(Arc::new(
+                crate::product::chat_access::tests::session_follows(
+                    &state,
+                    Some(self.metadata.clone()),
+                ),
+            ));
+            state.with_follow_openers(openers)
+        };
+        connect(state, &self.session)
     }
 
     async fn stall(&self, client: &mut Client) {
@@ -830,7 +839,6 @@ impl SubscriptionFixture {
     }
 }
 
-
 struct Devices(std::collections::HashMap<&'static str, ReceiverBinding>);
 impl Devices {
     fn new(entries: &[(&'static str, &str, &str, bool)]) -> Arc<Self> {
@@ -953,10 +961,7 @@ impl SubscriptionFixture {
     async fn listed(&self) -> Vec<Value> {
         let listed = self.call("sessions.list", json!({})).await;
         assert_eq!(listed["ok"], true, "{listed}");
-        listed["payload"]["items"]
-            .as_array()
-            .unwrap()
-            .clone()
+        listed["payload"]["items"].as_array().unwrap().clone()
     }
 
     async fn assert_lists_refused(&self) {
@@ -1721,10 +1726,7 @@ async fn a_comment_or_drive_grant_reads_on_the_socket_as_read_does() {
         client.close().await;
         let listed = fixture.call("sessions.list", json!({})).await;
         assert_eq!(listed["ok"], true, "{listed}");
-        assert_eq!(
-            listed["payload"]["items"].as_array().unwrap().len(),
-            1
-        );
+        assert_eq!(listed["payload"]["items"].as_array().unwrap().len(), 1);
         fixture.grant_to(ShareGrantTransition::Revoke).await;
         let read = fixture
             .call("sessions.get", json!({"sessionId": fixture.id.to_string()}))
@@ -2673,7 +2675,8 @@ async fn an_author_past_its_note_rate_is_refused_and_another_is_not() {
 async fn message_status_finds_the_callers_own_note_by_its_request() {
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
-    let status = |request: &str| json!({"sessionId": fixture.id.to_string(), "ofRequestId": request});
+    let status =
+        |request: &str| json!({"sessionId": fixture.id.to_string(), "ofRequestId": request});
     let unknown = fixture.call("sessions.getNote", status("never")).await;
     assert_eq!(
         unknown["payload"],

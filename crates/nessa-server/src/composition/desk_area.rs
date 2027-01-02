@@ -57,7 +57,7 @@ pub(super) struct DeskAtWork {
 
 pub(super) fn desk(
     product: &ProductRouteState,
-    linking: LinkingSwitch,
+    (linking, tunnel, relay): (LinkingSwitch, Option<TunnelView>, Option<RelayAddress>),
     hub: Option<Arc<TerminalHub>>,
     host: Arc<dyn TerminalHost>,
     webhooks: Option<Arc<WebhookRuntime>>,
@@ -69,8 +69,8 @@ pub(super) fn desk(
     let about = ThisGateway {
         clock: product.uptime_clock.clone(),
         webhooks,
-        tunnel: product.linking.tunnel.clone(),
-        relay: product.linking.relay.clone(),
+        tunnel,
+        relay,
         linking,
     };
     let auto_continue = AutoContinueArea::new(Arc::new(ChatsAutoContinue {

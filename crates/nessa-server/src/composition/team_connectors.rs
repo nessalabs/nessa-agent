@@ -47,7 +47,7 @@ pub(crate) async fn compose(
     github_app: Option<&super::github_app::TeamGithubApp>,
 ) -> Result<ProductRouteState, RunError> {
     let product = connect(product, leader, config, bound, secrets, github_app).await?;
-    let team = super::areas::team(&product);
+    let team = super::areas::team(&product, github_app.map(|app| app.tokens.clone()));
     Ok(product.with_areas(team))
 }
 
@@ -126,10 +126,7 @@ async fn connect(
     ));
     let product = product.with_team_connectors(owner, host);
     Ok(match github_app {
-        Some(app) => product.with_github_app(
-            app.registrations(site.origin.clone(), audit),
-            app.tokens.clone(),
-        ),
+        Some(app) => product.with_github_app(app.registrations(site.origin.clone(), audit)),
         None => product,
     })
 }

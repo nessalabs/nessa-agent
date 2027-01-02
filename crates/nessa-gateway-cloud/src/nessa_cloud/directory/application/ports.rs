@@ -34,9 +34,9 @@ pub fn cause(error: &CallError) -> &'static str {
     match error.problem() {
         Problem::NotReached | Problem::NoAnswer | Problem::Unavailable => "offline",
         Problem::SlowDown { .. } => "slow_down",
-        Problem::SignInRequired | Problem::SignInEnded => "signed_out",
+        problem if problem.needs_sign_in() => "signed_out",
         Problem::ClockOff => "clock_off",
-        Problem::AnswerTooLarge | Problem::AnswerNotUnderstood => "invalid_response",
+        problem if problem.is_malformed_answer() => "invalid_response",
         _ => "refused",
     }
 }

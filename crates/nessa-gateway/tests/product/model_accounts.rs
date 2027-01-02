@@ -6,9 +6,11 @@ use crate::conversation::application::model_accounts::{
     ModelAccountApplied, ModelAccountChange, ModelAccountStore, ModelAccounts,
 };
 use nessa_agent_launch::spec::EgressProvider;
+use nessa_auth::application::group_admin::GroupAdmin;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::MembershipRole;
 use nessa_auth::domain::OrganizationId;
+use nessa_auth_adapters::local::GroupStore;
 use nessa_conversation_stores::infrastructure::agent_profiles::{TeamProfileStore, SCHEMA};
 use nessa_deployment::application::Revision;
 use nessa_deployment::Epoch;
@@ -64,6 +66,7 @@ async fn call(
 
 struct Fixture {
     bare: ProductRouteState,
+    groups: Arc<dyn GroupAdmin>,
     state: ProductRouteState,
     session: AuthenticatedSession,
     anthropic: Arc<FakeGateway>,
@@ -88,22 +91,24 @@ fn routes(directory: &tempfile::TempDir) -> (ModelKeys, Arc<FakeGateway>, std::p
     (routes, anthropic, keys)
 }
 
-fn keeping(state: ProductRouteState, kept: Option<ModelKeys>) -> ProductRouteState {
-    let accounts = &state.accounts;
-    let area = ModelAccountsArea::new(
-        kept,
-        accounts.groups.clone(),
-        accounts.group_admission.clone(),
-    );
+fn keeping(
+    state: ProductRouteState,
+    groups: Option<Arc<dyn GroupAdmin>>,
+    kept: Option<ModelKeys>,
+) -> ProductRouteState {
+    let area = ModelAccountsArea::new(kept, groups, state.accounts.group_admission.clone());
     state.with_areas(area.routes())
 }
 
 async fn fixture(directory: &tempfile::TempDir, role: MembershipRole) -> Fixture {
-    let (state, session) = session(role, registry(directory)).await;
+    let file = registry(directory);
+    let groups: Arc<dyn GroupAdmin> = Arc::new(GroupStore::new(Arc::clone(&file)));
+    let (state, session) = session(role, file).await;
     let (routes, anthropic, keys) = self::routes(directory);
     Fixture {
         bare: state.clone(),
-        state: keeping(state, Some(routes)),
+        state: keeping(state, Some(groups.clone()), Some(routes)),
+        groups,
         session,
         anthropic,
         keys,
@@ -330,8 +335,10 @@ async fn spec_macc_004_members_are_refused() {
 #[tokio::test]
 async fn without_model_accounts_every_method_answers_unavailable() {
     let directory = tempfile::tempdir().unwrap();
-    let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
-    let state = keeping(state, None);
+    let file = registry(&directory);
+    let groups = Arc::new(GroupStore::new(Arc::clone(&file)));
+    let (state, session) = session(MembershipRole::Admin, file).await;
+    let state = keeping(state, Some(groups), None);
     assert_eq!(
         code(
             call(
@@ -397,7 +404,11 @@ async fn spec_macc_001_a_failed_commit_puts_the_key_back() {
         keys: Arc::new(FileModelKeys::new(fixture.keys.clone())),
         providers: vec![Arc::new(FakeGateway::new(EgressProvider::Anthropic))],
     };
-    let failing = keeping(fixture.bare.clone(), Some(kept));
+    let failing = keeping(
+        fixture.bare.clone(),
+        Some(fixture.groups.clone()),
+        Some(kept),
+    );
     let name = format!("organization/model-key:{root}:anthropic");
     assert_eq!(
         code(

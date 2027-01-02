@@ -194,7 +194,17 @@ mod hosted {
             source,
             epoch: 1,
         });
-        (with_people_area(state, roster), session, store)
+        (
+            with_people_area(
+                state,
+                Arc::new(nessa_auth_adapters::local::GroupStore::new(Arc::clone(
+                    &store,
+                ))),
+                roster,
+            ),
+            session,
+            store,
+        )
     }
 
     struct Provider;
@@ -416,7 +426,13 @@ mod hosted {
             source: MembershipSource::Listing,
             epoch: 1,
         };
-        let state = with_people_area(state, Some(roster));
+        let state = with_people_area(
+            state,
+            Arc::new(nessa_auth_adapters::local::GroupStore::new(Arc::clone(
+                &store,
+            ))),
+            Some(roster),
+        );
         (state, session, store, pool, nudged)
     }
 
@@ -1059,7 +1075,13 @@ mod hosted {
                 source: MembershipSource::Roster,
                 epoch,
             };
-            with_people_area(state.clone(), Some(roster))
+            with_people_area(
+                state.clone(),
+                Arc::new(nessa_auth_adapters::local::GroupStore::new(Arc::clone(
+                    &store,
+                ))),
+                Some(roster),
+            )
         };
         let (deposed, state) = (led_at(4), led_at(5));
         call(

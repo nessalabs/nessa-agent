@@ -9,7 +9,6 @@ use nessa_app_package::{
     VersionDecision, VersionFacts,
 };
 use nessa_apps_core::source::AppSource;
-use nessa_auth_adapters::local::{self, BootstrapRequest, GroupStore, RegistryFile, SignInStore};
 use nessa_auth::application::app_credential::{
     AppCredentialSnapshot, AppCredentials, AppReach, AppReaches, AppRights, IssueAppCredential,
 };
@@ -20,6 +19,7 @@ use nessa_auth::application::dto::{
 };
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::application::session::{SessionEvent, SessionRecord};
+use nessa_auth_adapters::local::{self, BootstrapRequest, RegistryFile, SignInStore};
 use nessa_installed_apps::application::{
     AppCredentialAuthority, AppStore, AppsCaller, CredentialRefusal, IssuedAppCredential,
     SetupChoice,
@@ -94,11 +94,7 @@ impl AppCredentialAuthority for Registry {
     fn sessions(&self) -> &dyn AppCredentials {
         self
     }
-    fn principal(
-        &self,
-        _: &AppsCaller,
-        app: &ExtensionAppId,
-    ) -> Result<String, CredentialRefusal> {
+    fn principal(&self, _: &AppsCaller, app: &ExtensionAppId) -> Result<String, CredentialRefusal> {
         Ok(format!("app:{}", app.as_str()))
     }
     fn person(&self) -> Result<String, CredentialRefusal> {
@@ -470,12 +466,13 @@ async fn with_a_board(gateway: &Gateway, state: ProductRouteState) -> Board {
     nessa_local_storage::create_directory(&root).unwrap();
     let app_store = Arc::new(local::AppStore::new(Arc::clone(&gateway.file)));
     let reaches = Arc::new(ReachesNow(app_store.clone()));
-    let access_policy: Arc<dyn crate::conversation::application::ConversationAccessPolicyEvaluator> =
-        Arc::new(
-            CedarConversationAccessPolicy::new()
-                .unwrap()
-                .with_apps(reaches.clone()),
-        );
+    let access_policy: Arc<
+        dyn crate::conversation::application::ConversationAccessPolicyEvaluator,
+    > = Arc::new(
+        CedarConversationAccessPolicy::new()
+            .unwrap()
+            .with_apps(reaches.clone()),
+    );
     let channels: Arc<dyn crate::conversation::application::ChannelStore> =
         Arc::new(LocalChannelStore::open(&root.join("channels.sqlite3")).unwrap());
     let provider = Arc::new(crate::conversation_test_support::ProviderFactory::default());
@@ -508,8 +505,7 @@ async fn with_a_board(gateway: &Gateway, state: ProductRouteState) -> Board {
             }),
             provider_sessions: crate::conversation_test_support::claude_erasers(),
             deletion_budgets: crate::conversation_test_support::DELETION_BUDGETS,
-            message_commit_clock:
-                crate::conversation_test_support::runtime_message_commit_clock(),
+            message_commit_clock: crate::conversation_test_support::runtime_message_commit_clock(),
             clock: Arc::new(crate::conversation_test_support::TestClock),
             environment: crate::conversation_test_support::in_process_environment(),
         },
@@ -607,10 +603,7 @@ async fn with_a_board(gateway: &Gateway, state: ProductRouteState) -> Board {
     Board {
         state: with_work_areas(crate::product::library_door::tests::with_work_follows(
             state
-                .with_groups(
-                    Arc::new(GroupStore::new(Arc::clone(&gateway.file))),
-                    gateway.registry.clone(),
-                )
+                .with_group_admission(gateway.registry.clone())
                 .with_conversations(Arc::new(conversations))
                 .with_issues(issues),
             None,
@@ -637,7 +630,6 @@ async fn asked_of(peer: &mut TestPeer, id: &str, method: &str, params: Value) ->
     answered
 }
 
-
 const OWN_CHAT: &str = "10000000-0000-4000-8000-000000000001";
 const NO_CHAT: &str = "10000000-0000-4000-8000-000000000003";
 
@@ -649,8 +641,7 @@ impl Handle<nessa_contract_desk::methods::WindowShow> for SeesItsOwn {
         &self,
         caller: &Caller,
         params: WindowShowParams,
-    ) -> Result<WindowShowResult, Refused<nessa_contract_desk::methods::WindowShowError>>
-    {
+    ) -> Result<WindowShowResult, Refused<nessa_contract_desk::methods::WindowShowError>> {
         assert!(matches!(caller.admitted_as(), AdmittedAs::App { .. }));
         if params.session_id != OWN_CHAT {
             return Err(Refused::Because(
@@ -747,9 +738,9 @@ mod lent_tools;
 mod rights;
 mod tabs;
 
+#[path = "../answers.rs"]
+mod answers;
 #[path = "../following.rs"]
 mod following;
 #[path = "../managed_work.rs"]
 mod managed_work;
-#[path = "../answers.rs"]
-mod answers;

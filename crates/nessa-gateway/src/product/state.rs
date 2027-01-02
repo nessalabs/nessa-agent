@@ -6,7 +6,7 @@ use crate::conversation::application::{
     CatalogueReadSource, ConversationAccessPolicyEvaluator, ConversationMetadataReader,
     ConversationRepository, ConversationService, McpAppAudit, OwnerPhonePolicyEvaluator,
     OwnerPhoneReceiverAuthority, ReceiverAuthority, RecordReadSource, RememberedRules,
-    ResourceTicketRedeemer, ReviewNoticeAuditor, ShareGrants, WatchCatalogue, WatchRecords,
+    ResourceTicketRedeemer, ReviewNoticeAuditor, ShareGrants, WatchRecords,
 };
 use crate::mcp_servers::{application::McpServerSettings, entrypoint::http::ResourceRoute};
 use crate::providers::Probe;
@@ -16,7 +16,6 @@ use nessa_attachments::application::{AttachmentService, HeldReads};
 use nessa_auth::{
     application::{
         credential_admin::CredentialAdmin,
-        group_admin::GroupAdmin,
         owner_moves::OwnerMoves,
         ports::{AccessReader, Clock, CredentialVerifier, PolicyEvaluator},
     },
@@ -30,7 +29,6 @@ use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
 use nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackHost;
 use nessa_peer_gateways::infrastructure::PeerCommands;
 use nessa_protocol::clock::Clock as UptimeClock;
-use nessa_session_view::fence_capture::FenceCapture;
 use nessa_telemetry::Runs;
 use std::{sync::Arc, time::Duration};
 
@@ -125,13 +123,11 @@ pub struct ConversationRoutes {
     pub service: Option<Arc<ConversationService>>,
     pub artifacts: Option<Arc<nessa_chat_artifacts::ChatArtifacts>>,
     pub permission_rules: Option<Arc<dyn RememberedRules>>,
-    pub fence_capture: Option<Arc<dyn FenceCapture>>,
 }
 
 #[derive(Clone, Default)]
 pub struct ReadRoutes {
     pub record_watches: Option<Arc<dyn WatchRecords>>,
-    pub catalogue_watches: Option<Arc<dyn WatchCatalogue>>,
     pub passive_read: Option<PassiveReadAuthorities>,
     pub review_metadata: Option<ConversationMetadataReader>,
     pub review_auditor: Option<Arc<ReviewNoticeAuditor>>,
@@ -152,21 +148,14 @@ pub struct FileRoutes {
 pub struct McpRoutes {
     pub resource_tickets: Option<(Arc<dyn ResourceTicketRedeemer>, Arc<dyn McpAppAudit>)>,
     pub settings: Option<Arc<McpServerSettings>>,
-    pub authorization: Option<Arc<nessa_mcp_authorization::application::AuthorizationOwner>>,
     pub team: Option<Arc<TeamConnectorOwner>>,
     pub consent_host: Option<Arc<dyn ConsentCallbackHost>>,
     pub github_app: Option<Arc<nessa_github_access::AppRegistrations>>,
-    pub github_tokens: Option<Arc<dyn nessa_github_access::GithubInstallationTokens>>,
 }
 
 #[derive(Clone, Default)]
 pub struct LinkingRoutes {
     pub commands: Option<Arc<PairingOwnerCommands>>,
-    pub tunnel: Option<nessa_device_pairing::tunnel::application::TunnelView>,
-    pub relay: Option<nessa_protocol::relay::RelayAddress>,
-    pub tunnel_secrets:
-        Option<std::sync::Arc<dyn nessa_device_pairing::tunnel::application::DeviceTunnelSecrets>>,
-    pub phone_alerts: Option<Arc<dyn nessa_device_pairing::alerts::application::PhoneAlerts>>,
     pub peers: Option<Arc<PeerCommands>>,
     pub shared_chats: Option<Arc<dyn super::shared_chat::SharedChats>>,
     pub account_devices: AccountDevicesChoice,
@@ -177,7 +166,6 @@ pub struct AccountRoutes {
     pub sessions: Option<Arc<dyn nessa_auth::application::session::SessionJournal>>,
     pub admin: Option<Arc<dyn CredentialAdmin>>,
     pub windows: Option<Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>>,
-    pub groups: Option<Arc<dyn GroupAdmin>>,
     pub people: Option<Arc<dyn nessa_auth::application::people_admin::PersonAdmin>>,
     pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
     pub github: Option<Arc<nessa_github_access::GithubConnections>>,
@@ -536,12 +524,10 @@ impl ProductRouteState {
         Ok(Box::new((registry, moving, shares)))
     }
 
-    pub fn with_groups(
+    pub fn with_group_admission(
         mut self,
-        groups: Arc<dyn GroupAdmin>,
         admission: Arc<dyn nessa_auth::application::ports::AccessAdmission>,
     ) -> Self {
-        self.accounts.groups = Some(groups);
         self.accounts.group_admission = Some(admission);
         self
     }
@@ -554,21 +540,8 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_fence_capture(mut self, capture: Arc<dyn FenceCapture>) -> Self {
-        self.conversation.fence_capture = Some(capture);
-        self
-    }
-
     pub fn with_mcp_server_settings(mut self, settings: Arc<McpServerSettings>) -> Self {
         self.mcp.settings = Some(settings);
-        self
-    }
-
-    pub fn with_mcp_authorization(
-        mut self,
-        authorization: Arc<nessa_mcp_authorization::application::AuthorizationOwner>,
-    ) -> Self {
-        self.mcp.authorization = Some(authorization);
         self
     }
 
@@ -585,10 +558,8 @@ impl ProductRouteState {
     pub fn with_github_app(
         mut self,
         registrations: Arc<nessa_github_access::AppRegistrations>,
-        tokens: Arc<dyn nessa_github_access::GithubInstallationTokens>,
     ) -> Self {
         self.mcp.github_app = Some(registrations);
-        self.mcp.github_tokens = Some(tokens);
         self
     }
 
@@ -633,36 +604,6 @@ impl ProductRouteState {
         bridges: Arc<crate::guest_bridge::application::GuestBridges>,
     ) -> Self {
         self.accounts.bridges = Some(bridges);
-        self
-    }
-
-    #[cfg_attr(not(unix), allow(dead_code))]
-    pub fn with_tunnel(
-        mut self,
-        tunnel: nessa_device_pairing::tunnel::application::TunnelView,
-    ) -> Self {
-        self.linking.tunnel = Some(tunnel);
-        self
-    }
-
-    pub fn with_served_relay(mut self, relay: Option<nessa_protocol::relay::RelayAddress>) -> Self {
-        self.linking.relay = relay;
-        self
-    }
-
-    pub fn with_tunnel_secrets(
-        mut self,
-        secrets: std::sync::Arc<dyn nessa_device_pairing::tunnel::application::DeviceTunnelSecrets>,
-    ) -> Self {
-        self.linking.tunnel_secrets = Some(secrets);
-        self
-    }
-
-    pub fn with_phone_alerts(
-        mut self,
-        alerts: Arc<dyn nessa_device_pairing::alerts::application::PhoneAlerts>,
-    ) -> Self {
-        self.linking.phone_alerts = Some(alerts);
         self
     }
 
@@ -732,13 +673,8 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_change_watches(
-        mut self,
-        records: Arc<dyn WatchRecords>,
-        catalogue: Arc<dyn WatchCatalogue>,
-    ) -> Self {
+    pub fn with_record_watches(mut self, records: Arc<dyn WatchRecords>) -> Self {
         self.reads.record_watches = Some(records);
-        self.reads.catalogue_watches = Some(catalogue);
         self
     }
 

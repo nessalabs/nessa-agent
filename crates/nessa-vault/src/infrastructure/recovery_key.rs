@@ -19,7 +19,7 @@ impl RecoveryKey {
         let signing =
             Ed25519KeyPair::from_seed_unchecked(&*seed).map_err(|_| Failure::Unavailable)?;
         let public_key = RecoveryPublicKey {
-            sealing: nessa_hpke::public_key(&secret),
+            sealing: super::hpke::public_key(&secret),
             approver: signing
                 .public_key()
                 .as_ref()
@@ -42,6 +42,6 @@ impl RecoveryKey {
     }
     pub fn open(&self, info: &[u8], aad: &[u8], sealed: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
         let (ephemeral, ciphertext) = sealed.split_first_chunk::<32>()?;
-        nessa_hpke::open(ephemeral, &self.secret, info, aad, ciphertext).ok()
+        super::hpke::open(ephemeral, &self.secret, info, aad, ciphertext).ok()
     }
 }

@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, fmt};
 
 use nessa_deployment_core::{CellId, DeploymentId, StoreIncarnation};
+use nessa_host_pattern::{HostPattern, HostShape, MAX_DNS_BYTES};
 use sha2::{Digest, Sha256};
 
 use super::{Generation, SandboxIdError};
@@ -100,21 +101,20 @@ pub enum EgressRule {
 pub struct HostName(String);
 
 impl HostName {
-    pub const MAX_BYTES: usize = 253;
+    pub const MAX_BYTES: usize = MAX_DNS_BYTES;
 
     pub fn new(name: impl Into<String>) -> Result<Self, SandboxIdError> {
         let name = name.into();
-        let labels = name.strip_prefix("*.").unwrap_or(&name);
-        let label_ok = |label: &str| {
-            !label.is_empty()
-                && label.len() <= 63
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        if name.len() > Self::MAX_BYTES {
+            return Err(SandboxIdError::NotAHost);
+        }
+        let pattern = HostPattern::parse(&name).map_err(|_| SandboxIdError::NotAHost)?;
+        let shape_ok = match pattern.shape() {
+            HostShape::ExactDns(_) | HostShape::WildcardDns(_) => true,
+            HostShape::ExactIp(ip) => ip.is_ipv4(),
         };
-        if name.len() > Self::MAX_BYTES || !labels.split('.').all(label_ok) {
+        let accepted = pattern.port().is_none() && shape_ok && pattern.to_string() == name;
+        if !accepted {
             return Err(SandboxIdError::NotAHost);
         }
         Ok(Self(name))

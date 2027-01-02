@@ -21,10 +21,23 @@ impl HostProductFixture {
         );
         let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
         metadata
-            .create(
-                Conversation::new(id.clone(), Creation::new(nessa_auth::domain::Owner::person(OrganizationId::new("organization").unwrap(), PrincipalId::new("principal").unwrap()), PrincipalId::new("principal").unwrap(), "panel".into(), "create".into(), 1)
-.unwrap(), AgentId::CLAUDE, ConversationModelId::new("model").unwrap(), ConversationApprovalMode::Ask),
-            )
+            .create(Conversation::new(
+                id.clone(),
+                Creation::new(
+                    nessa_auth::domain::Owner::person(
+                        OrganizationId::new("organization").unwrap(),
+                        PrincipalId::new("principal").unwrap(),
+                    ),
+                    PrincipalId::new("principal").unwrap(),
+                    "panel".into(),
+                    "create".into(),
+                    1,
+                )
+                .unwrap(),
+                AgentId::CLAUDE,
+                ConversationModelId::new("model").unwrap(),
+                ConversationApprovalMode::Ask,
+            ))
             .await
             .unwrap();
         crate::conversation_test_support::grant_as(
@@ -60,7 +73,7 @@ impl HostProductFixture {
                 metadata.clone(),
                 crate::conversation_test_support::access_policy(),
             )
-            .with_change_watches(Arc::new(NessaRecordWatches::new(storage.clone())), metadata)
+            .with_record_watches(Arc::new(NessaRecordWatches::new(storage.clone())))
             .with_record_source(Arc::new(RecordAdmissionSpy(AtomicU64::new(0))));
         Self {
             state,

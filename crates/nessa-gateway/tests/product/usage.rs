@@ -6,8 +6,10 @@ use super::state::ProductRouteState;
 use async_trait::async_trait;
 use nessa_agent_launch::protocol::PayerKind;
 use nessa_agent_launch::spec::EgressProvider;
+use nessa_auth::application::group_admin::GroupAdmin;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_auth_adapters::local::GroupStore;
 use nessa_conversation::application::{
     ConversationCreations, ConversationError, ConversationFuture, CreationCount,
 };
@@ -192,6 +194,7 @@ async fn closed(store: &LocalIssueStore, owner: &Owner, id: &IssueId, by: Actor)
 
 struct Fixture {
     bare: ProductRouteState,
+    groups: Arc<dyn GroupAdmin>,
     state: ProductRouteState,
     session: AuthenticatedSession,
     ledger: Ledger,
@@ -200,14 +203,19 @@ struct Fixture {
     _directory: tempfile::TempDir,
 }
 
-pub(crate) fn summing(state: ProductRouteState, worked_on: Option<WorkedOn>) -> ProductRouteState {
-    let groups = state.accounts.groups.clone();
+pub(crate) fn summing(
+    state: ProductRouteState,
+    groups: Option<Arc<dyn GroupAdmin>>,
+    worked_on: Option<WorkedOn>,
+) -> ProductRouteState {
     state.with_areas(UsageSummaryArea { worked_on, groups }.routes())
 }
 
 async fn fixture(role: MembershipRole, creations: Vec<CreationCount>) -> Fixture {
     let directory = tempfile::tempdir().unwrap();
-    let (state, session) = session(role, registry(&directory)).await;
+    let file = registry(&directory);
+    let groups: Arc<dyn GroupAdmin> = Arc::new(GroupStore::new(Arc::clone(&file)));
+    let (state, session) = session(role, file).await;
     let ledger = ledger(&directory);
     holding(&ledger).await;
     let payers = Arc::new(Mutex::new(Vec::new()));
@@ -223,9 +231,10 @@ async fn fixture(role: MembershipRole, creations: Vec<CreationCount>) -> Fixture
         issues: issues.clone(),
         conversations: Arc::new(Creations(creations)),
     };
-    let state = summing(state, Some(worked_on));
+    let state = summing(state, Some(groups.clone()), Some(worked_on));
     Fixture {
         bare,
+        groups,
         state,
         session,
         ledger,
@@ -561,8 +570,10 @@ async fn spec_usesum_003_member_refused() {
 #[tokio::test]
 async fn without_its_stores_the_summary_answers_unavailable() {
     let directory = tempfile::tempdir().unwrap();
-    let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
-    let state = summing(state, None);
+    let file = registry(&directory);
+    let groups = Arc::new(GroupStore::new(Arc::clone(&file)));
+    let (state, session) = session(MembershipRole::Admin, file).await;
+    let state = summing(state, Some(groups), None);
     assert_eq!(
         code(
             call(
@@ -593,7 +604,11 @@ async fn a_source_that_cannot_be_read_answers_unavailable() {
             conversations: Arc::new(NoCreations),
         },
     ] {
-        let state = summing(fixture.bare.clone(), Some(routes));
+        let state = summing(
+            fixture.bare.clone(),
+            Some(fixture.groups.clone()),
+            Some(routes),
+        );
         assert_eq!(
             code(call(&state, &fixture.session, "usage.getSummary", window.clone()).await),
             "unavailable"

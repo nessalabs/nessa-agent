@@ -35,7 +35,7 @@ fn source_among(
     asked["followId"] = json!("events");
     asked["sessionId"] = json!(fixture.id.to_string());
     let asked: SessionsFollowParams = serde_json::from_value(asked).unwrap();
-    session_follows(&fixture.state)
+    session_follows(&fixture.state, None)
         .events(fixture.id.clone(), &asked, readers)
         .unwrap()
 }
