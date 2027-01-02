@@ -26,10 +26,13 @@ pub struct SqliteLedger {
     changes: watch::Sender<()>,
 }
 
+fn ledger_schema() -> Result<Schema, OpenError> {
+    Schema::new(SCHEMA)?.with_upgrades(vec![Upgrade::new(1, super::sql_ledger::PAGES_AUDIT_SQLITE)])
+}
+
 impl SqliteLedger {
     pub fn open(path: &Path) -> Result<Self, OpenError> {
-        let schema = Schema::new(SCHEMA)?
-            .with_upgrades(vec![Upgrade::new(1, super::sql_ledger::PAGES_AUDIT_SQLITE)])?;
+        let schema = ledger_schema()?;
         Ok(Self {
             connection: Arc::new(Mutex::new(open(path, &schema)?)),
             changes: watch::Sender::new(()),
@@ -522,7 +525,7 @@ pub(super) struct LegacyRows {
 }
 
 pub(super) fn read_legacy_rows(path: &Path) -> Result<LegacyRows, nessa_data::SqlError> {
-    let schema = Schema::new(SCHEMA)?;
+    let schema = ledger_schema()?;
     let connection = open(path, &schema)?;
     let pages = connection
         .prepare(
