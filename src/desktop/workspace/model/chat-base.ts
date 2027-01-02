@@ -1,9 +1,64 @@
 import type { FailureDiagnostic } from "./failure"
 
+export const usualPlaces = ["folder", "own"] as const
+
+export type UsualPlace = (typeof usualPlaces)[number]
+
+export const placeNames: Readonly<Record<UsualPlace, string>> = {
+  folder: "Project folder",
+  own: "Own worktree",
+}
+
+export const parseUsualPlace = (stored: unknown): UsualPlace =>
+  usualPlaces.find((each) => each === stored) ?? "folder"
+
 export interface ProjectBranches {
   readonly items: readonly string[]
   readonly current?: string
   readonly whole: boolean
+}
+
+export interface BranchesRead {
+  readonly asked: number
+  readonly answered: number
+  readonly branches?: ProjectBranches | null
+  readonly start?: string
+}
+
+const neverRead: BranchesRead = { asked: 0, answered: 0 }
+
+export const ownWorktreeStart = ({
+  current,
+  items,
+}: Pick<ProjectBranches, "current" | "items">): string | undefined => current ?? items[0]
+
+export const branchesAsked = (read: BranchesRead = neverRead): BranchesRead => ({
+  ...read,
+  asked: read.asked + 1,
+})
+
+export function branchesAnswered(
+  read: BranchesRead,
+  ask: number,
+  branches: ProjectBranches | null,
+): BranchesRead {
+  if (ask <= read.answered) return read
+  const start = branches ? ownWorktreeStart(branches) : undefined
+  return {
+    asked: read.asked,
+    answered: ask,
+    branches,
+    ...(start === undefined ? {} : { start }),
+  }
+}
+
+export function branchesMissed(read: BranchesRead, ask: number): BranchesRead {
+  if (ask <= read.answered || !read.branches) return read
+  return {
+    ...read,
+    answered: ask,
+    branches: { items: read.branches.items, whole: false },
+  }
 }
 
 export interface ChatBase {
@@ -15,6 +70,7 @@ export interface BaseChoice {
   readonly channelId: string
   readonly from?: string
   readonly byItself?: true
+  readonly unread?: true
   readonly state: "open" | "asked" | "unsure"
 }
 
@@ -61,6 +117,12 @@ const refusals: Readonly<Record<string, FailureDiagnostic>> = {
   },
 }
 
+export const branchesUnread: FailureDiagnostic = {
+  code: "branches_unread",
+  message:
+    "This project’s branches could not be read, so the chat has no worktree yet. Send it again, or choose Project folder in Settings, Chat.",
+}
+
 const earlierNotCleared: FailureDiagnostic = {
   code: "earlier_try_in_the_way",
   message: "What an earlier try left could not be cleared yet. Try again soon.",
@@ -89,7 +151,7 @@ export function baseAfterRestart(
   channelId: string | undefined,
   wasOnItsWay: boolean,
 ): BaseChoice | undefined {
-  if (!wasOnItsWay && choice?.state !== "asked") return choice
+  if (choice?.unread || (!wasOnItsWay && choice?.state !== "asked")) return choice
   const held = choice ?? (channelId === undefined ? undefined : { channelId })
   return held && { ...held, state: "unsure" }
 }

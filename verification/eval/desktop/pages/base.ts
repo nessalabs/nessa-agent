@@ -39,6 +39,11 @@ export async function chooseOwnWorktree(page: Page, container: Locator): Promise
   await page.getByRole("menuitemradio", { name: /^Own worktree/ }).click()
 }
 
+export async function chooseProjectFolder(page: Page, container: Locator): Promise<void> {
+  await placeOf(container).click()
+  await page.getByRole("menuitemradio", { name: /^Project folder/ }).click()
+}
+
 export async function chooseBranch(
   page: Page,
   container: Locator,

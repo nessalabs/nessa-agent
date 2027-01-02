@@ -127,6 +127,8 @@ export function unsentLabel(
       return "Worktree not made"
     case "earlier_try_in_the_way":
       return "Earlier try in the way"
+    case "branches_unread":
+      return "Couldn’t read the branches"
     case "own_worktree_not_offered":
       return "No worktrees here"
     case "environment_not_configured":

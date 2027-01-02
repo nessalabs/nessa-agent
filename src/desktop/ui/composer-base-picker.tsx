@@ -1,3 +1,4 @@
+import { placeNames } from "../workspace/model/chat-base"
 import { DesktopIcon } from "./icons"
 import {
   DropdownMenu,
@@ -15,6 +16,7 @@ import { tooltip } from "./tooltip"
 
 export interface ComposerBase {
   readonly from: string | undefined
+  readonly start: string | undefined
   readonly current: string | undefined
   readonly branches: readonly string[] | undefined
   readonly whole: boolean
@@ -33,11 +35,11 @@ export function ComposerBasePicker({
   base: ComposerBase
   side: "top" | "bottom"
 }) {
-  const { from, current, branches, whole, open, onChange, onAsk } = base
+  const { from, start, current, branches, whole, open, onChange, onAsk } = base
   const own = from !== undefined
-  const place = own ? "Own worktree" : "Project folder"
+  const place = placeNames[own ? "own" : "folder"]
   const branch = own ? `from ${from}` : current && `on ${current}`
-  const startsFrom = from ?? current ?? branches?.[0]
+  const startsFrom = from ?? start
   return (
     <DropdownMenu onOpenChange={(next) => next && onAsk()}>
       <DropdownMenuTrigger asChild>
@@ -71,7 +73,7 @@ export function ComposerBasePicker({
         >
           <MenuRadioItem value={projectFolder} className="desktop-composer-base-place">
             <DesktopIcon name="folder" />
-            <PlaceWords name="Project folder" detail="Changes your files directly" />
+            <PlaceWords name={placeNames.folder} detail="Changes your files directly" />
           </MenuRadioItem>
           <MenuRadioItem
             value={ownWorktree}
@@ -79,7 +81,7 @@ export function ComposerBasePicker({
             className="desktop-composer-base-place"
           >
             <DesktopIcon name="branch" />
-            <PlaceWords name="Own worktree" detail="Keeps your files as they are" />
+            <PlaceWords name={placeNames.own} detail="Keeps your files as they are" />
           </MenuRadioItem>
         </MenuRadioGroup>
         {own ? (

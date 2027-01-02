@@ -44,6 +44,13 @@ export const chatPage = {
       gate: "worktrees",
       settings: [
         {
+          id: "new-chats-work-in",
+          label: "New chats work in",
+          detail:
+            "For projects with Git, on every environment. You can change it for each chat.",
+          keywords: "default place project folder own worktree start git isolate",
+        },
+        {
           id: "share-disk-space",
           label: "Share disk space",
           detail: "New worktrees share files with the project until they change.",

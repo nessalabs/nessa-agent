@@ -1,5 +1,6 @@
 import { DRAFT_IMAGE_LIMITS } from "./draft-image-limits"
 import type { TurnPlace } from "../../../model/chat-address"
+import type { ProjectBranches } from "../../model/chat-base"
 import type { ArtifactAsk } from "../../model/artifacts"
 import type { AppViewRef } from "../../model/pane-item"
 import type { AgentRuntimeStatus } from "@nessa/client/internal"
@@ -652,6 +653,20 @@ const workspaceSlice = createSlice({
       access.startingAccessSet(state, payload),
     startsByItselfSet: (state, { payload }: Payload<{ byItself: boolean }>) =>
       base.startsByItselfSet(state, payload),
+    startsInOwnWorktreeSet: (state, { payload }: Payload<{ own: boolean }>) =>
+      base.startsInOwnWorktreeSet(state, payload),
+    projectBranchesAsked: (state, { payload }: Payload<{ projectId: string }>) =>
+      base.projectBranchesAsked(state, payload),
+    projectBranchesAnswered: (
+      state,
+      {
+        payload,
+      }: Payload<{ projectId: string; ask: number; branches: ProjectBranches | null }>,
+    ) => base.projectBranchesAnswered(state, payload),
+    projectBranchesMissed: (
+      state,
+      { payload }: Payload<{ projectId: string; ask: number }>,
+    ) => base.projectBranchesMissed(state, payload),
     accessChoiceDropped: (state, { payload }: Payload<{ sessionId: string }>) =>
       access.accessChoiceDropped(state, payload),
     accessCaptured: (

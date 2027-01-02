@@ -72,9 +72,15 @@ import {
   type WorkspaceState,
 } from "../../application/workspace-state"
 import { accessToStart } from "../../application/usecases/access"
-import { baseChoiceOf } from "../../application/usecases/chat-base"
-import { baseDiagnostic, baseOf, refusesBase } from "../../model/chat-base"
+import { baseChoiceOf, projectToRead } from "../../application/usecases/chat-base"
+import {
+  baseDiagnostic,
+  baseOf,
+  branchesUnread,
+  refusesBase,
+} from "../../model/chat-base"
 import type { AccessMode } from "../../model/access"
+import { readBranches } from "./base-commands"
 import type { WorkspaceCommand } from "./commands"
 import {
   profileBindingAnswered,
@@ -124,6 +130,14 @@ export function sendWaits(state: WorkspaceState, sessionId: string): boolean {
   )
 }
 
+function usualPlaceFound(sessionId: string): WorkspaceCommand<Promise<boolean>> {
+  return async (dispatch, getState) => {
+    const project = projectToRead(getState().workspace, sessionId)
+    if (project === undefined) return true
+    return (await dispatch(readBranches(project))) && dispatch(usualPlaceFound(sessionId))
+  }
+}
+
 function deliver(
   sessionId: string,
   message: TurnMessage,
@@ -133,11 +147,24 @@ function deliver(
   return async (dispatch, getState, { workspace, newId }) => {
     const asked = sessionOf(getState().workspace, sessionId)
     if (asked && !knownToSource(asked)) await dispatch(chatProfilesSettled(sessionId))
+    const isPlaced = await dispatch(usualPlaceFound(sessionId))
     const state = getState().workspace
     const session = sessionOf(state, sessionId)
     const stillHeld = () => holdsOutboxEntry(getState().workspace, sessionId, message)
     if (!session || !holdsOutboxEntry(state, sessionId, message)) return "not-asked"
     if (dispatch(refuseStaleAnswer(sessionId, message))) return "stale"
+    if (!isPlaced) {
+      dispatch(
+        sendFailed({
+          sessionId,
+          messageId: message.id,
+          reason: "unavailable",
+          model,
+          diagnostic: branchesUnread,
+        }),
+      )
+      return "not-asked"
+    }
     const profile = profileTurnNow(state, sessionId)
     const profileStart = knownToSource(session) ? undefined : profile
     const runsOn = profile?.model ?? model
