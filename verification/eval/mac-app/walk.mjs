@@ -47,7 +47,25 @@ async function step(name, act) {
   }
 }
 
+async function typeIn(pid, field, text) {
+  const spot = mac
+    .words(pid)
+    .find((one) => one.role === "AXTextField" && one.text === field)
+  if (!spot) throw new Error(`there is no field ${field}`)
+  mac.click(spot)
+  await sleep(600)
+  mac.click(spot)
+  await sleep(200)
+  mac.keys(`keystroke "${text}"`)
+}
+
 async function start() {
+  if (mac.nessa().length > 0) {
+    mac.quit()
+    if (!(await until(() => mac.nessa().length === 0, 15_000)))
+      throw new Error("the Nessa before this one still runs")
+    await sleep(2000)
+  }
   const before = startMarks(mac.log()).length
   const at = mac.open()
   const marks = () => startMarks(mac.log()).slice(before)
@@ -57,7 +75,15 @@ async function start() {
     30_000,
   )
   const ready = marks().find(({ mark }) => mark === "gateway_ready")
-  return { at, windowMs: window && window.at - at, readyMs: ready?.ms }
+  await sleep(2000)
+  const front = mac.front()
+  note("in front", front, "Nessa Panel", mac.panels())
+  return {
+    at,
+    windowMs: window && window.at - at,
+    readyMs: ready?.ms,
+    panelInFront: front && mac.panels().some(({ pid }) => pid === front),
+  }
 }
 
 const running = () => ({
@@ -114,9 +140,8 @@ await step("vault", async () => {
   const { at } = facts.second
   const [{ pid }] = mac.nessa()
   if (!named(await page(pid), "Create vault")) await sleep(3000)
-  mac.keys(`keystroke "${PASSWORD}"`)
-  mac.keys("key code 48")
-  mac.keys(`keystroke "${PASSWORD}"`)
+  await typeIn(pid, "Password", PASSWORD)
+  await typeIn(pid, "Password again", PASSWORD)
   await sleep(500)
   mac.keys("key code 36")
   const code = await until(
@@ -186,7 +211,7 @@ await step("next-build", async () => {
   await answer(10_000)
   show("next-build")
   dump("next", mac.words(pid))
-  mac.keys(`keystroke "${PASSWORD}"`)
+  await typeIn(pid, "Password", PASSWORD)
   mac.keys("key code 36")
   await answer(15_000)
   show("next-build-unlocked")

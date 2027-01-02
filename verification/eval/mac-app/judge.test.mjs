@@ -5,8 +5,9 @@ import { CHECKS, judge } from "./judge.mjs"
 const good = {
   vaultKey: true,
   first: { windowMs: 2900, readyMs: 4700, prompts: 0 },
+  second: { panelInFront: false },
   again: { windowMs: 500, readyMs: 1900, prompts: 0 },
-  next: { windowMs: 500, readyMs: 4300, prompts: 1 },
+  next: { windowMs: 500, readyMs: 4300, prompts: 1, panelInFront: false },
   reconnect: { ended: true, server: 900, lost: 200, back: 2100 },
   running: { windows: 1, panels: 1, gateways: 1 },
   dock: ["Nessa"],
@@ -47,6 +48,11 @@ test("a slow start is broken even when another start was not measured", () => {
     "broken",
   )
   assert.equal(result("startup", { first: undefined }), "unknown")
+})
+
+test("a panel that takes the place in front at a start is broken", () => {
+  assert.equal(result("startup", { second: { panelInFront: true } }), "broken")
+  assert.equal(result("startup", { second: {} }), "unknown")
 })
 
 test("a connection that stays away or comes back late is broken", () => {

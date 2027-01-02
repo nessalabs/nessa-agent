@@ -57,8 +57,8 @@ owns the chart and the TLA+ model.
 - **PANELAPP-013**: A Nessa in a bundle is started and restarted through macOS (`open`), which passes its environment on. When macOS would not count what Nessa starts as Nessa's, because another process started it, Nessa opens itself again that way once, unless it runs in a terminal. When macOS does not open it, that is logged with what macOS said.
   Check: `cargo test -p nessa-app panelapp_013`.
 
-- **PANELAPP-014**: On macOS the panel tells the system that it has no place in the Dock before it starts running, so the Dock never lists it, and its window takes the first click on it even while another window is in use.
-  Check: `one-icon` and `access-drag` of the [Mac walk](../tooling/mac-app-walk.md).
+- **PANELAPP-014**: On macOS the panel tells the system that it has no place in the Dock before it starts running, so the Dock never lists it, and its window takes the first click on it even while another window is in use. When the panel starts it leaves the window in use in front.
+  Check: `one-icon`, `startup` and `access-drag` of the [Mac walk](../tooling/mac-app-walk.md).
 
 ## Plan
 

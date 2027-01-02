@@ -315,7 +315,9 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(diagnostics::init());
     #[cfg(target_os = "macos")]
-    let builder = builder.menu(app_menu::build);
+    let builder = builder
+        .menu(app_menu::build)
+        .activate_ignoring_other_apps(role == app_link::Role::Nessa);
     let mut app = builder
         .on_menu_event(|app, event| {
             let browser_menu = preview_pane::take_browser_menu(app, event.id().as_ref());
