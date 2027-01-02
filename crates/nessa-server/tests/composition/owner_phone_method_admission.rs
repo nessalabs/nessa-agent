@@ -1,4 +1,5 @@
 use super::*;
+use crate::composition::machines_area::phone_alerts;
 use crate::conversation::application::{
     OwnerPhoneDecision, OwnerPhonePolicyEvaluator, OwnerPhonePolicyFacts,
 };
@@ -6,6 +7,7 @@ use nessa_auth::application::ports::AccessError;
 use nessa_auth_pairing::adapters::pairing::{GatewayTrust, NativeTransport};
 use nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator;
 use nessa_device_pairing::alerts::infrastructure::FilePhoneAlerts;
+use nessa_device_pairing::application::LinkingSwitch;
 use nessa_protocol::pairing::{
     encode_frame,
     wire::{encode_request, NativePairingRequest},
@@ -122,7 +124,7 @@ async fn spec_ophone_003_a_request_is_refused_before_its_handler_once_the_phone_
             let terminal_host = Arc::new(crate::terminal::SystemTerminalHost);
             let desk = crate::composition::desk_area::desk(
                 &state,
-                nessa_device_pairing::application::LinkingSwitch::new(true),
+                (LinkingSwitch::new(true), None, None),
                 None,
                 terminal_host,
                 None,
@@ -131,9 +133,8 @@ async fn spec_ophone_003_a_request_is_refused_before_its_handler_once_the_phone_
             );
             state = state.with_areas(desk.routes);
             let alerts = FilePhoneAlerts::open(&namespace.root(), Arc::new(SystemClock));
-            state = state.with_phone_alerts(Arc::new(alerts));
             let devices = Arc::new(DeviceStore::new(Arc::clone(registry)));
-            let alerts = crate::composition::machines_area::phone_alerts(&state, devices);
+            let alerts = phone_alerts(&state, devices, Some(Arc::new(alerts)));
             state.with_areas(alerts)
         })
         .await;

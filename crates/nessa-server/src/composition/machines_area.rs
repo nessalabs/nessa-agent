@@ -1,9 +1,13 @@
 use std::sync::Arc;
 
+use nessa_auth::application::group_admin::GroupAdmin;
 use nessa_auth_pairing::application::pairing::CredentialDeviceSource;
 use nessa_aws_setup::application::{Desk, SignIn};
-
-use nessa_device_pairing::application::{LinkingSwitch, NativeLinking};
+use nessa_device_pairing::{
+    alerts::application::PhoneAlerts,
+    application::{LinkingSwitch, NativeLinking},
+    tunnel::application::TunnelView,
+};
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_frame::Routes;
 #[cfg(unix)]
@@ -32,6 +36,7 @@ use nessa_gateway_machines::{
     CloudAccountsArea, CloudBoxesArea,
 };
 use nessa_gateway_simulators::SimulatorsArea;
+use nessa_protocol::relay::RelayAddress;
 
 use super::shown_agents::GatewayAgents;
 
@@ -57,18 +62,19 @@ pub(super) fn cloud_boxes(boxes: Arc<CloudBoxes>) -> Routes {
 pub(super) fn linked_devices(
     product: &ProductRouteState,
     linking: Option<Arc<dyn NativeLinking>>,
-    served: LinkingSwitch,
+    (served, tunnel, relay): (LinkingSwitch, Option<TunnelView>, Option<RelayAddress>),
 ) -> Routes {
-    let reached = &product.linking;
-    let pairing = reached.commands.clone();
-    let peers = reached.peers.clone();
+    let (pairing, peers) = (
+        product.linking.commands.clone(),
+        product.linking.peers.clone(),
+    );
     let devices = DeviceLinkingArea {
         gateway: product.gateway.clone(),
         pairing: pairing.map(|commands| commands as Arc<dyn OwnersPairing>),
         linking,
         served: served.clone(),
-        tunnel: reached.tunnel.clone(),
-        relay: reached.relay.clone(),
+        tunnel,
+        relay,
     };
     let peers = PeersArea {
         peers: peers.map(|commands| commands as Arc<dyn OwnersPeers>),
@@ -80,23 +86,24 @@ pub(super) fn linked_devices(
 pub(super) fn phone_alerts(
     product: &ProductRouteState,
     devices: Arc<dyn CredentialDeviceSource>,
+    alerts: Option<Arc<dyn PhoneAlerts>>,
 ) -> Routes {
+    let access = product.access.clone();
     PhoneAlertsArea {
-        alerts: product.linking.phone_alerts.clone(),
+        alerts,
         devices,
-        access: product.access.clone(),
+        access,
     }
     .routes()
 }
 
 pub(super) fn model_spending(
     product: &ProductRouteState,
+    groups: Option<Arc<dyn GroupAdmin>>,
     ledger: Option<Ledger>,
     worked_on: Option<WorkedOn>,
     kept: Option<ModelKeys>,
 ) -> Routes {
-    let accounts = &product.accounts;
-    let groups = accounts.groups.clone();
     let budgets = BudgetsArea {
         ledger,
         groups: groups.clone(),
@@ -105,13 +112,14 @@ pub(super) fn model_spending(
         worked_on,
         groups: groups.clone(),
     };
-    let keys = ModelAccountsArea::new(kept, groups, accounts.group_admission.clone());
+    let keys = ModelAccountsArea::new(kept, groups, product.accounts.group_admission.clone());
     budgets.routes().join(usage.routes()).join(keys.routes())
 }
 
 pub(super) fn aws_setup(desk: Option<Arc<Desk>>, sign_in: Option<Arc<SignIn>>) -> Routes {
-    let sign_in = AwsSignInArea { sign_in };
-    TeamSetupArea { desk }.routes().join(sign_in.routes())
+    TeamSetupArea { desk }
+        .routes()
+        .join(AwsSignInArea { sign_in }.routes())
 }
 
 pub(super) fn rented_machines(desk: Arc<ComputeDesk>) -> Routes {

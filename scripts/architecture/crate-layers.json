@@ -276,9 +276,6 @@
     "nessa-cedar": {
       "layer": "helpers"
     },
-    "nessa-hpke": {
-      "layer": "helpers"
-    },
     "nessa-images": {
       "layer": "helpers"
     },

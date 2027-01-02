@@ -424,10 +424,7 @@ async fn gateway_child() {
         metadata.clone(),
         crate::conversation_test_support::access_policy(),
     )
-    .with_change_watches(
-        Arc::new(NessaRecordWatches::new(storage.clone())),
-        metadata.clone(),
-    )
+    .with_record_watches(Arc::new(NessaRecordWatches::new(storage.clone())))
     .with_record_source(Arc::new(GatedRead {
         source: record.clone(),
         storage: storage.clone(),
@@ -499,6 +496,7 @@ async fn gateway_child() {
         None,
         Arc::new(nessa_gateway_sessions::NothingSetAside),
         None,
+        Some(metadata.clone()),
     );
     let state = state.with_areas(sessions).with_follow_openers(
         nessa_gateway_frame::FollowOpeners::new()

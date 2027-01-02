@@ -3,7 +3,7 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_sessions::{methods::names, shapes::*};
 use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, GrantedConversationRead,
-    PermissionRuleCatalog, ReadOpening,
+    PermissionRuleCatalog, ReadOpening, WatchCatalogue,
 };
 use nessa_gateway::product::{
     admission_code, admit_grant, admit_now, ChatAccess, NotRead, ProductRouteState,
@@ -33,6 +33,7 @@ pub(super) fn sessions(
     webhooks: Option<Arc<WebhookRuntime>>,
     set_aside: Arc<dyn SetAside>,
     definitions: Option<Arc<DefinitionsArea>>,
+    catalogue_watches: Option<Arc<dyn WatchCatalogue>>,
 ) -> (Routes, SessionFollows) {
     let conversation = &product.conversation;
     let door = Arc::new(Door(ChatAccess::over(product.clone()), webhooks));
@@ -77,7 +78,7 @@ pub(super) fn sessions(
         door,
         service: conversation.service.clone(),
         record_watches: product.reads.record_watches.clone(),
-        catalogue_watches: product.reads.catalogue_watches.clone(),
+        catalogue_watches,
         follow_name: product.follow_name.clone(),
         view_clock: product.view_clock.clone(),
         focus: product.follow_focus.clone(),

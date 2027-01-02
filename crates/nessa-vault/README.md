@@ -13,7 +13,7 @@ request clones  -> Lease      |           |
                               +-> Audit <- FileAudit <- ObservationClock
                               +-> Clock
 EncryptedFileVault -> DeviceKeyStore <- the gateway's key store entry
-                   -> nessa-hpke (the recovery lock)
+                   -> infrastructure/hpke (the recovery lock)
 ```
 
 Arrows name calls/ownership or port implementation. A request's lease clone does

@@ -1265,8 +1265,8 @@ The passphrase never enters command arguments, environment variables or settings
 `nessa-vault-core` owns the rules for passwords, waits after wrong ones and the
 recovery code. A password under 15 characters also needs a random key that the
 gateway keeps in this computer's key store (`SecretDeviceKeys`), behind the vault's
-`DeviceKeyStore` port. `nessa-hpke` seals to a public key for both the recovery
-code's lock and the webhook inbox.
+`DeviceKeyStore` port. `nessa-vault`'s internal `infrastructure/hpke` module seals
+the recovery code's lock to an X25519 public key.
 
 `src/vault` owns the setup/unlock dialog and typed UI port. Protected GitHub use
 asks that port to unlock; backend Cedar admission and cryptographic availability

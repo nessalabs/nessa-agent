@@ -1,6 +1,7 @@
 mod device_key;
 mod encrypted_file;
 mod file_tries;
+mod hpke;
 mod layout;
 mod recovery_key;
 pub use device_key::{load_or_make, NoDeviceKeys};

@@ -17,6 +17,7 @@ boat_client = { git = "https://github.com/nessalabs/workspace-sdk", rev = "e3e5e
 getrandom = "0.3"
 nessa-aws = { path = "../nessa-aws" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
+nessa-host-pattern = { path = "../nessa-host-pattern" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-sandbox-core = { path = "../nessa-sandbox-core" }
 nessa-data = { path = "../nessa-data" }

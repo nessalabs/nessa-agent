@@ -1159,9 +1159,8 @@ pub(super) async fn product_state(
     .with_build_version(crate::env::VERSION)
     .with_windows(admin.clone())
     .with_admin(admin)
-    .with_groups(groups, group_admission)
+    .with_group_admission(group_admission)
     .with_people(people)
-    .with_fence_capture(inventory)
     .with_settings(settings.session()?)
     .with_limits(limits)
     .with_runs(Runs::new(telemetry.clone()))
@@ -1201,9 +1200,9 @@ pub(super) async fn product_state(
             organization.as_str().to_owned(),
         );
     }
-    let model_keys =
-        super::egress::model_keys(profiles.accounts.clone(), deployment_secrets.as_ref());
-    let spending = super::machines_area::model_spending(&product, budgets, worked_on, model_keys);
+    let keys = super::egress::model_keys(profiles.accounts.clone(), deployment_secrets.as_ref());
+    let g = Some(groups.clone() as _);
+    let spending = super::machines_area::model_spending(&product, g, budgets, worked_on, keys);
     product = product.with_areas(spending);
     let standard_changes = agent_probe.1.as_ref().map(|sign_ins| sign_ins.changes());
     let standard_sign_ins = agent_probe.1;
@@ -1350,9 +1349,9 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     let restart = Arc::new(crate::core::self_restart::SelfRestart::default());
     #[cfg(not(unix))]
-    let native_linking = None;
+    let (native_linking, tunnel_view) = (None, None);
     #[cfg(unix)]
-    let native_linking = {
+    let (native_linking, tunnel_view) = {
         let audit = nessa_device_pairing::infrastructure::DurableLinkingAudit::new(
             conversation_root(namespace)
                 .join("audit")
@@ -1379,14 +1378,14 @@ pub(super) async fn product_state(
                 None => tokio::sync::watch::channel(None).1,
             },
         );
-        if let Some(tunnel) = &tunnel {
-            product = product.with_tunnel(tunnel.view());
-        }
         let linking = Arc::new(linking);
         if let Some(listing) = listing {
             listing.turns_on(linking.clone());
         }
-        Some(linking as Arc<dyn nessa_device_pairing::application::NativeLinking>)
+        (
+            Some(linking as Arc<dyn nessa_device_pairing::application::NativeLinking>),
+            tunnel.as_ref().map(|tunnel| tunnel.view()),
+        )
     };
     let devices = Arc::new(crate::devices::application::Devices::new(Arc::new(
         crate::devices::infrastructure::SystemMachine::new(namespace.to_path_buf()),
@@ -1539,7 +1538,7 @@ pub(super) async fn product_state(
     }));
     let names = ViewCachePersonNames::new(linked.clone(), people_store.clone());
     product = product.with_people(Arc::new(names)).with_enterprise(linked);
-    let mut attest = None;
+    let (mut attest, mut tunnel_secrets, mut served_relay) = (None, None, None);
     let prover = native
         .as_ref()
         .map(|(prepared, _, _)| prepared.gateway_prover());
@@ -1565,12 +1564,11 @@ pub(super) async fn product_state(
                     .ok()
                     .filter(|relay| !relay.is_empty()),
             ));
+            (tunnel_secrets, served_relay) = (Some(prepared.tunnel_secrets()), prepared.relay());
             product = product
                 .with_pairing(Arc::new(commands))
                 .with_peers(peers)
-                .with_shared_chats(shared_chats)
-                .with_tunnel_secrets(prepared.tunnel_secrets())
-                .with_served_relay(prepared.relay());
+                .with_shared_chats(shared_chats);
             #[cfg(unix)]
             let prepared = match tunnel {
                 Some(tunnel) => prepared.with_tunnel(tunnel),
@@ -1580,12 +1578,11 @@ pub(super) async fn product_state(
         }
         None => None,
     };
-    product = product.with_phone_alerts(phone_alerts.clone());
-    let linked = super::machines_area::linked_devices(&product, native_linking, served.clone());
+    let reach = (served, tunnel_view, served_relay);
+    let linked = super::machines_area::linked_devices(&product, native_linking, reach.clone());
     product = product.with_areas(linked);
-    let mut webhook_delivery = None;
-    let mut record_reader = None;
-    let mut catalogue_reader = None;
+    let (mut webhook_delivery, mut record_reader, mut catalogue_reader) = (None, None, None);
+    let (mut session_catalogue_watches, mut mcp_auth_owner) = (None, None);
     if let Some((
         service,
         chat_artifacts,
@@ -1680,11 +1677,12 @@ pub(super) async fn product_state(
                 Arc::new(review_audit),
                 Arc::new(nessa_timer::TokioTimer::new()),
             )))
-            .with_change_watches(record_watches, catalogue_watches)
+            .with_record_watches(record_watches)
             .with_record_source(reader)
             .with_catalogue_source(catalogue)
             .with_attachments(attachments.0, attachments.1)
             .with_shown_agents(agents.served());
+        session_catalogue_watches = Some(catalogue_watches);
         enablements = Some(Arc::new(
             nessa_gateway_machines::agents::application::EnablementCommands::new(
                 Arc::new(super::catalog::CatalogEnabler(catalog_service.clone())),
@@ -1722,9 +1720,7 @@ pub(super) async fn product_state(
         if let Some(settings) = mcp_server_settings {
             product = product.with_mcp_server_settings(settings);
         }
-        if let Some(authorization) = mcp_authorization {
-            product = product.with_mcp_authorization(authorization);
-        }
+        mcp_auth_owner = mcp_authorization;
     }
     if let Some(namespace) = directory.parent() {
         product = product.with_local_timings(Arc::new(
@@ -1736,9 +1732,11 @@ pub(super) async fn product_state(
         ));
     }
     let roster = hosted.as_ref().map(super::identity::HostedSignIn::people);
+    let phone = Some(phone_alerts.clone());
     if let Some(people) = super::areas::people(
         &product,
         super::areas::GroupWork {
+            groups,
             owned: group_resources,
             documents: cloud.documents.clone(),
         },
@@ -1748,10 +1746,12 @@ pub(super) async fn product_state(
         prover,
         offers,
         webhooks.clone(),
+        Some(inventory),
+        (tunnel_secrets, phone.clone()),
     ) {
         product = product.with_areas(people);
     }
-    let alerts = super::machines_area::phone_alerts(&product, device_store.clone());
+    let alerts = super::machines_area::phone_alerts(&product, device_store.clone(), phone);
     product = product.with_areas(alerts);
     let (sessions, session_follows) = super::sessions_area::sessions(
         &product,
@@ -1759,6 +1759,7 @@ pub(super) async fn product_state(
         webhooks.clone(),
         super::reminders::set_aside(reminders.clone()),
         Some(chat_tools.definitions_area.clone()),
+        session_catalogue_watches,
     );
     product = product.with_areas(sessions);
     product = super::text_messages::of_the_person(product, hosted.is_some(), sent_texts);
@@ -1790,6 +1791,7 @@ pub(super) async fn product_state(
         github_answered,
         workflows.clone(),
         chat_tools.definitions_area.clone(),
+        mcp_auth_owner,
     );
     product = product.with_areas(work.routes);
     let kept_vault = vault.vault.clone();
@@ -1798,7 +1800,7 @@ pub(super) async fn product_state(
     let (cloud, documents) = cloud.set_up(&product);
     let desk = super::desk_area::desk(
         &product,
-        served,
+        reach,
         terminals,
         terminal_host,
         webhooks.clone(),

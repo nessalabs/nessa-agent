@@ -10,7 +10,7 @@ pub(super) const SALT: usize = 16;
 pub(super) const NONCE: usize = 24;
 pub(super) const TAG: usize = 16;
 pub(super) const WRAPPED: usize = 32 + TAG;
-pub(super) const SEALED: usize = 32 + nessa_hpke::OVERHEAD;
+pub(super) const SEALED: usize = 32 + super::hpke::OVERHEAD;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct PasswordLock {

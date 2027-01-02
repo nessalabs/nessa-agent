@@ -443,14 +443,13 @@ in this repository, and physical-device execution remains unverified.
 
 - `crates/nessa-vault-core`: password, waiting and recovery-code rules, no I/O, with
   Kani proofs beside each.
-- `crates/nessa-hpke`: seals bytes to an X25519 public key; used by the vault's
-  recovery lock and the gateway's webhook inbox.
 - `crates/nessa-vault`: domain passphrase/name/secret and recovery values;
   application repository, clock, entropy, key-store and audit ports plus lease
   lifecycle; `named_secret.rs`, one entry handed out alone (`SecretStore`,
-  `VaultSecret`); infrastructure Argon2id, authenticated encrypted file, saved count of
-  wrong passwords and bounded secret-free audit journal. Its README
-  maps the shared contract and regression tests.
+  `VaultSecret`); infrastructure Argon2id, authenticated encrypted file, internal
+  RFC 9180 X25519 HPKE sealing for the recovery lock, saved count of wrong
+  passwords and bounded secret-free audit journal. Its README maps the shared
+  contract and regression tests.
 - `crates/nessa-gateway-machines/src/local_vault`: the `vault.*` methods, the guard that
   closes a connection's vault session, `OnVaultOpened` (what waits for the vault to open),
   the verified legacy import and its OS source adapter, and the key-store entry holding

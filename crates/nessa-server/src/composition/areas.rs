@@ -5,7 +5,7 @@ use crate::webhooks::infrastructure::WebhookRuntime;
 use async_trait::async_trait;
 use nessa_auth::{
     application::{
-        group_admin::OwnerWorkStores,
+        group_admin::{GroupAdmin, OwnerWorkStores},
         org_link::{OrgLink, OrgLinks},
         org_publication::OrganizationRegistry,
         ports::{AccessError, Clock, PortFuture},
@@ -37,11 +37,19 @@ use nessa_gateway_people::{
     ThisGateway, TransferArea, VisitRefusal, VisitorSessions, Voucher, VouchingArea, WebhookGrants,
     WhoReaches, Withdrawn, WorkShares,
 };
+use nessa_github_access::GithubInstallationTokens;
+use nessa_session_view::fence_capture::FenceCapture;
 
 pub(super) struct GroupWork {
+    pub groups: Arc<dyn GroupAdmin>,
     pub owned: OwnerWorkStores,
     pub documents: Option<DocHub>,
 }
+
+pub(super) type KeptCredentials = (
+    Option<Arc<dyn DeviceTunnelSecrets>>,
+    Option<Arc<dyn PhoneAlerts>>,
+);
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn people(
@@ -53,15 +61,16 @@ pub(super) fn people(
     prover: Option<Arc<dyn GatewayProver>>,
     offers: Arc<EnterpriseOffers>,
     webhooks: Option<Arc<WebhookRuntime>>,
+    fence_capture: Option<Arc<dyn FenceCapture>>,
+    kept: KeptCredentials,
 ) -> Option<Routes> {
-    let groups = product.accounts.groups.clone()?;
     let people = product.accounts.people.clone()?;
     let owners = OwnersArea {
-        groups: groups.clone(),
+        groups: group_work.groups.clone(),
     };
     let reaches: Arc<dyn WhoReaches> = Arc::new(LiveDocuments(group_work.documents));
     let groups = GroupsArea {
-        groups,
+        groups: group_work.groups,
         owned_work: group_work.owned,
         people: people.clone(),
         clock: product.clock.clone(),
@@ -93,9 +102,7 @@ pub(super) fn people(
     let guests = product.accounts.guests.as_ref();
     let linking =
         LinkingArea {
-            links: service
-                .clone()
-                .map(|service| service as Arc<dyn OrgLinkKeeper>),
+            links: service.clone().map(|s| s as Arc<dyn OrgLinkKeeper>),
             this_gateway: guests.zip(prover).map(|(guests, prover)| ThisGateway {
                 key: guests.this_gateway,
                 prover,
@@ -106,13 +113,12 @@ pub(super) fn people(
             ),
             clock: product.clock.clone(),
         };
+    let chats = service
+        .clone()
+        .map(|s| Arc::new(ProjectChats(s)) as Arc<dyn SharedChats>);
     let sharing = SharingArea {
-        shares: service
-            .clone()
-            .map(|service| service as Arc<dyn WorkShares>),
-        chats: service
-            .clone()
-            .map(|service| Arc::new(ProjectChats(service)) as Arc<dyn SharedChats>),
+        shares: service.clone().map(|s| s as Arc<dyn WorkShares>),
+        chats,
         groups: groups.groups.clone(),
         admission: product.accounts.group_admission.clone(),
         offers: Some(offers),
@@ -121,21 +127,22 @@ pub(super) fn people(
     };
     let read = product.reads.passive_read.as_ref();
     let folders = FoldersArea {
-        links: service
-            .clone()
-            .map(|service| service as Arc<dyn LinkedFolders>),
-        grants: service.map(|service| service as Arc<dyn FolderGrants>),
+        links: service.clone().map(|s| s as Arc<dyn LinkedFolders>),
+        grants: service.map(|s| s as Arc<dyn FolderGrants>),
         devices: read.map(|(devices, _, _)| devices.clone()),
         reaches: Some(reaches.clone()),
     };
     let own = groups.routes().join(owners.routes()).join(people.routes());
-    let own = own.join(enterprise.routes()).join(org_policy.routes());
-    let own = own.join(linking.routes());
-    let own = own.join(transfers(product)).join(visits(product));
-    let own = own.join(credentials(product));
-    let own = own.join(chat_grants(product, webhooks, Some(reaches)));
-    let own = own.join(sharing.routes());
-    let own = own.join(folders.routes());
+    let own = own
+        .join(enterprise.routes())
+        .join(org_policy.routes())
+        .join(linking.routes());
+    let own = own
+        .join(transfers(product))
+        .join(visits(product))
+        .join(credentials(product, kept));
+    let own = own.join(chat_grants(product, webhooks, Some(reaches), fence_capture));
+    let own = own.join(sharing.routes()).join(folders.routes());
     Some(own.join(attest.map_or_else(Routes::new, AttestArea::routes)))
 }
 
@@ -143,6 +150,7 @@ pub(super) fn chat_grants(
     product: &ProductRouteState,
     webhooks: Option<Arc<WebhookRuntime>>,
     reaches: Option<Arc<dyn WhoReaches>>,
+    fence_capture: Option<Arc<dyn FenceCapture>>,
 ) -> Routes {
     let read = product.reads.passive_read.as_ref();
     let policy = product.reads.conversation_access.as_ref();
@@ -156,7 +164,7 @@ pub(super) fn chat_grants(
                 access: product.access.clone(),
                 gateway: product.gateway.clone(),
                 policy: policy.clone(),
-                inventory: product.conversation.fence_capture.clone(),
+                inventory: fence_capture,
             })
         });
     let webhooks = webhooks.map(|runtime| {
@@ -166,26 +174,34 @@ pub(super) fn chat_grants(
         }) as Arc<dyn WebhookGrants>
     });
     let rules = product.conversation.permission_rules.clone();
-    let area = ChatGrantsArea {
+    ChatGrantsArea {
         grants,
         webhooks,
         reviews: rules.map(|rules| rules as Arc<dyn ReviewBoard>),
         clock: product.clock.clone(),
         reaches,
-    };
-    area.routes()
+    }
+    .routes()
 }
 
-pub(super) fn team(product: &ProductRouteState) -> Routes {
-    let registry = product.conversation.service.clone();
-    let sign_ins = product.mcp.team.clone();
-    let github = product.mcp.github_app.clone();
-    let github = github.zip(product.mcp.github_tokens.clone());
-    let area = TeamArea {
-        registry: registry.map(|service| service as Arc<dyn TeamRegistry>),
+pub(super) fn team(
+    product: &ProductRouteState,
+    github_tokens: Option<Arc<dyn GithubInstallationTokens>>,
+) -> Routes {
+    let github = product.mcp.github_app.clone().zip(github_tokens);
+    TeamArea {
+        registry: product
+            .conversation
+            .service
+            .clone()
+            .map(|s| s as Arc<dyn TeamRegistry>),
         access: product.access.clone(),
         admission: product.accounts.group_admission.clone(),
-        sign_ins: sign_ins.map(|team| team as Arc<dyn ConnectorSignIns>),
+        sign_ins: product
+            .mcp
+            .team
+            .clone()
+            .map(|t| t as Arc<dyn ConnectorSignIns>),
         github: github.map(|(registrations, tokens)| {
             Arc::new(OrganizationApp {
                 registrations,
@@ -193,8 +209,8 @@ pub(super) fn team(product: &ProductRouteState) -> Routes {
             }) as Arc<dyn TeamGithub>
         }),
         clock: product.clock.clone(),
-    };
-    area.routes()
+    }
+    .routes()
 }
 
 fn transfers(product: &ProductRouteState) -> Routes {
@@ -307,11 +323,11 @@ impl WebhookGrants for RegisteredWebhooks {
     }
 }
 
-pub(super) fn credentials(product: &ProductRouteState) -> Routes {
-    let linking = &product.linking;
-    let secrets = linking.tunnel_secrets.clone();
+pub(super) fn credentials(
+    product: &ProductRouteState,
+    (secrets, alerts): KeptCredentials,
+) -> Routes {
     let secrets = secrets.map(|kept| Arc::new(PairedSecrets(kept)) as Arc<dyn KeptForCredential>);
-    let alerts = linking.phone_alerts.clone();
     let alerts = alerts.map(|kept| Arc::new(PairedAlerts(kept)) as Arc<dyn KeptForCredential>);
     let area = CredentialsArea {
         admin: product.accounts.admin.clone(),
