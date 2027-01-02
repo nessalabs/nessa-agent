@@ -144,9 +144,10 @@ impl Handle<MessagesListTalks> for MessagesArea {
         params: MessagesListTalksParams,
     ) -> Result<MessageTalks, Refused<MessagesListTalksError>> {
         let most = most(params.limit, USUAL_LISTED)?;
+        let wanted = params.text.map(words).transpose()?;
         let unread = params.unread.unwrap_or_default();
         let chats = self
-            .read(move |library| library.chats(unread, most))
+            .read(move |library| library.chats(wanted.as_deref(), unread, most))
             .await?;
         Ok(told::chats(chats))
     }

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest"
-import type { MessagesAccess, NessaPage } from "@nessa/client"
+import type { MessagesAccess, MessagesListTalksParams, NessaPage } from "@nessa/client"
 
 import { openDesk } from "./app/desk"
 import { showPage } from "./app/page"
+import { isAbout } from "./app/words"
 
 const settled = () => new Promise((done) => setTimeout(done))
 
@@ -20,13 +21,16 @@ async function aPage(pick: (mac: { access: MessagesAccess }) => Promise<unknown>
     client: {
       messages: {
         getAccess: async () => mac.access,
-        listTalks: async () => ({
-          items: [
+        listTalks: async ({ text }: MessagesListTalksParams = {}) => {
+          const talks = [
             { talkId: "mia", name: "Mia Chen", group: false, people: [mia], unread: 1 },
             { talkId: "trip", name: "Lake trip", group: true, people: [mia], unread: 0 },
-          ],
-          complete: true,
-        }),
+          ]
+          if (text === "broken") throw new Error("messages_failed")
+          if (text === "i") return { items: talks, complete: false }
+          const items = text ? talks.filter((one) => isAbout(one, text)) : talks
+          return { items, complete: text !== undefined }
+        },
         list: async () => ({ items: [] }),
       },
     },
@@ -93,19 +97,32 @@ it("[MESSAGES-016|test|found-by-name-or-number] finds a conversation by its name
   })
   await press("Allow")
   const search = main.querySelector<HTMLInputElement>("input[type=search]")
-  const found = (words: string) => {
+  const found = async (words: string) => {
     if (search) search.value = words
     search?.dispatchEvent(new Event("input"))
+    await settled()
     return Array.from(main.querySelectorAll<HTMLElement>("[data-talk]")).map(
       (row) => row.dataset.talk,
     )
   }
-  expect(found("LAKE")).toEqual(["trip"])
-  expect(found("0142")).toEqual(["mia", "trip"])
-  expect(found("604-555 01")).toEqual(["mia", "trip"])
-  expect(found("nobody")).toEqual([])
-  expect(main.textContent).toContain("Nobody found")
-  expect(found("")).toEqual(["mia", "trip"])
+  const older = "Search to find older ones"
+  expect(search?.spellcheck).toBe(false)
+  expect(search?.getAttribute("autocorrect")).toBe("off")
+  expect(main.textContent).toContain(older)
+  expect(await found("LAKE")).toEqual(["trip"])
+  expect(main.textContent).not.toContain(older)
+  expect(await found("0142")).toEqual(["mia", "trip"])
+  expect(await found("604-555 01")).toEqual(["mia", "trip"])
+  expect(await found("nobody")).toEqual([])
+  expect(main.querySelector(".list")?.textContent).toBe("Nobody found.")
+  const under = () => main.querySelector(".list > .quiet")?.textContent
+  expect(await found("broken")).toEqual([])
+  expect(under()).toBe("Older conversations can’t be searched now.")
+  expect(await found("i")).toEqual(["mia", "trip"])
+  expect(under()).toBe("Type more to find older ones.")
+  void found("somebody")
+  expect(under()).toBe("Searching…")
+  expect(await found("")).toEqual(["mia", "trip"])
   expect(main.querySelector("[data-talk=mia] img")?.getAttribute("src")).toBe(
     "data:image/png;base64,AAAA",
   )

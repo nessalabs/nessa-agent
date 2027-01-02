@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
-import type { MessageEntry, MessagesAccess, MessagesListParams } from "@nessa/client"
+import type {
+  MessageEntry,
+  MessagesAccess,
+  MessagesListParams,
+  MessagesListTalksParams,
+} from "@nessa/client"
 
 import { openDesk } from "./app/desk"
 import { openFaces } from "./app/faces"
@@ -43,6 +48,8 @@ function aMac() {
     listsLate: undefined as Promise<void> | undefined,
     arrived: [] as MessageEntry[],
     quiet: false,
+    searched: [] as string[],
+    searchesLate: undefined as Promise<void> | undefined,
     next: "page-2",
   }
   const answer = async <Told>(told: () => Told) => {
@@ -62,8 +69,17 @@ function aMac() {
     client: {
       messages: {
         getAccess: () => answer(() => mac.access),
-        listTalks: () =>
-          answer(() => ({ items: [talk("mia"), talk("sam")], complete: true })),
+        listTalks: async ({ text }: MessagesListTalksParams = {}) => {
+          if (text === undefined)
+            return answer(() => ({ items: [talk("mia"), talk("sam")], complete: false }))
+          mac.searched.push(text)
+          await mac.searchesLate
+          const all = [talk("mia"), talk("sam"), talk("samira")]
+          return answer(() => ({
+            items: all.filter(({ name }) => name.includes(text)),
+            complete: true,
+          }))
+        },
         list: async (asked = {}) => {
           mac.asked.push(asked)
           const late = mac.listsLate
@@ -123,6 +139,83 @@ describe("the iMessage page", () => {
     mac.refuses = undefined
     await desk.load()
     expect(desk.showsNothing()).toBe(false)
+  })
+
+  it("[MESSAGES-016|test|found-however-old] shows what it has at once, then every talk, and answers only the newest words", async () => {
+    const { mac, desk } = aMac()
+    const found = () => {
+      const { found } = desk.state()
+      return [found?.kind, ...(found?.talks.map(({ talkId }) => talkId) ?? [])]
+    }
+    const settled = () => new Promise((done) => setTimeout(done))
+    await desk.load()
+    let answerNow = () => {}
+    mac.searchesLate = new Promise((done) => {
+      answerNow = done
+    })
+    desk.search("s")
+    desk.search(" sam ")
+    desk.search("sam")
+    expect(found()).toEqual(["looking", "sam"])
+    answerNow()
+    await settled()
+    expect(mac.searched).toEqual(["s", "sam"])
+    expect(found()).toEqual(["found", "sam", "samira"])
+    desk.search("sami")
+    expect(found()).toEqual(["looking", "samira"])
+    await settled()
+    await desk.open("samira")
+    desk.search("")
+    expect(desk.state().found).toBeUndefined()
+    expect(desk.state().open?.talk?.name).toBe("samira")
+
+    desk.search("sam")
+    await settled()
+    mac.refuses = "messages_failed"
+    desk.search("mia")
+    await settled()
+    expect(found()).toEqual(["failed", "mia"])
+    await desk.load()
+    expect(desk.state().found).toBeUndefined()
+    mac.refuses = undefined
+    await desk.load()
+    await settled()
+    expect(found()).toEqual(["found", "mia"])
+  })
+
+  it.each(["not_allowed", "messages_not_ready"])(
+    "[MESSAGES-016|test|refused-or-failed] keeps nothing it read when a search is the first to hear %s",
+    async (refused) => {
+      const { mac, desk } = aMac()
+      await desk.load()
+      await desk.open("mia")
+      mac.refuses = refused
+      desk.search("sam")
+      await new Promise((done) => setTimeout(done))
+      expect(desk.state()).toEqual({ shown: { kind: "failed", code: refused } })
+      expect(desk.showsNothing()).toBe(true)
+    },
+  )
+
+  it("[MESSAGES-016|test|found-however-old] asks again after a look that came while it was asking", async () => {
+    const { mac, desk } = aMac()
+    const settled = () => new Promise((done) => setTimeout(done))
+    await desk.load()
+    let fail = () => {}
+    mac.searchesLate = new Promise((_, no) => {
+      fail = () => no(new Error("late"))
+    })
+    desk.search("sam")
+    mac.access = { missing: "full_disk_access" }
+    await desk.load()
+    mac.access = {}
+    await desk.load()
+    const late = fail
+    mac.searchesLate = undefined
+    late()
+    await settled()
+    expect(mac.searched).toEqual(["sam", "sam"])
+    expect(desk.state().found).toMatchObject({ kind: "found", words: "sam" })
   })
 
   it("[MESSAGES-016|test|earlier-messages] puts earlier messages before the ones shown", async () => {

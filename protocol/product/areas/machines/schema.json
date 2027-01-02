@@ -8686,6 +8686,12 @@
       "additionalProperties": false,
       "description": "Which talks to list (messages.listTalks).",
       "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Part of the talk's name, or of a name, a number or an address in it, over all talks. A number matches however it is written."
+        },
         "unread": {
           "type": "boolean",
           "description": "Only those with messages the person has not read."

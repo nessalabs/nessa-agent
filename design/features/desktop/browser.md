@@ -154,6 +154,8 @@ Sources this file rests on:
   Required scenarios: each-data-folder-has-its-own-socket-and-token, a-long-data-folder-still-has-a-socket, a-link-in-place-of-the-sockets-folder-is-refused
 - **BROWSER-044**: A browser history file that is not JSON, or has a section of the wrong kind, is kept beside the new one as `everyday.unread.json`, the newest one only, and the log says so. What could be read of it is carried over. A file that cannot be opened is left as it is and nothing is saved over it until Nessa opens again. Clearing history and signing out of all sites remove the kept file and a file that could not be opened too, and say so when some history could not be removed.
   Required scenarios: a-damaged-file-is-kept-aside-and-a-new-one-is-started, a-section-of-the-wrong-kind-is-kept-and-the-rest-is-read, a-file-that-cannot-be-opened-is-left-alone, clearing-history-and-signing-out-remove-the-file-kept-aside, history-that-could-not-be-removed-is-not-called-cleared
+- **BROWSER-045**: On macOS only the web view on top under the mouse sets the pointer, so a page shows its own hand, text bar and resize arrows, and Nessa's window shows its own again once no page covers it. WebKit before version 7625 lets every web view under the mouse set the pointer, whichever one is on top.
+  Required scenarios: a-page-over-the-window-shows-its-own-pointer, the-window-has-its-pointer-back-when-the-page-is-hidden
 
 ## Everyday browsing
 
@@ -229,6 +231,7 @@ that chart, as that page already says.
 - [ ] `eval` P4: a mock agent reads a fake SSO page after approval, a navigation in between refuses, a site removed while the card is open refuses, a lost answer is unconfirmed, `local-read-under-300ms`, `published-tabs-are-title-and-site`, `browser-use-own-chats`, `browser-request-audited`, `read-omits-credentials`, and `agent-tab-accent`.
 - [x] `unit` `browser_navigate` and `browser_act` ask every time, then admission and settle (BROWSER-016, BROWSER-021 through BROWSER-024). A passed deadline is unconfirmed before a bad document token. The active tab is BROWSER-032.
 - [x] `unit` A late request, the time the page is given, waking the main thread, the socket's place and the damaged history file (BROWSER-024, BROWSER-042 through BROWSER-044). `src-tauri/tests/main_thread.rs` opens a real menu in a real event loop on macOS.
+- [x] `unit` The pointer over a page (BROWSER-045). `src-tauri/tests/page_pointer.rs` lays one real web view over another, moves the real mouse, and reads the pointer macOS shows. It runs on GitHub's Macs only, because it takes the mouse.
 - [x] `unit` Browser cards in chat, the folded line and the bar on the agent's tab (BROWSER-037 through BROWSER-039).
 - [ ] `eval` P5: a mock agent acts after approval, a resend does not act twice, and the scenarios named on BROWSER-033.
 

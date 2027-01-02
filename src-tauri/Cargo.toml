@@ -137,6 +137,7 @@ objc2-app-kit = { version = "0.3", features = [
   # trackpad taps back.
   "NSEvent",
   "NSHapticFeedback",
+  "NSTrackingArea",
   # Control and Option are VoiceOver's own keys while it is on.
   "NSWorkspace",
   "NSAccessibility",
@@ -277,6 +278,7 @@ tauri-utils = "2"
 nessa-app-package = { path = "../crates/nessa-app-package", features = ["disposable-store"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-app-kit = { version = "0.3", features = ["NSCursor", "NSRunningApplication", "NSScreen"] }
 # The standalone nil-URL regression must link WebKit itself; no Tauri/Wry
 # webview is constructed in that test process to load the framework for it.
 objc2-web-kit = { version = "0.3", default-features = false, features = [
@@ -336,6 +338,11 @@ harness = false
 [[example]]
 name = "page_load_acceptance"
 path = "examples/page_load_acceptance/main.rs"
+
+# Two real web views in one window and the real pointer, on the process main thread.
+[[test]]
+name = "page_pointer"
+harness = false
 
 [[test]]
 name = "dictation_close_acceptance"
