@@ -126,7 +126,10 @@ export function openDesk(nessa: {
       const words = wanted
       const got = await messages
         .listTalks({ text: words, limit: 100 })
-        .catch(() => undefined)
+        .catch((cause: unknown) => {
+          const refused = nessa.refusal(cause) ?? ""
+          if (["messages_not_ready", "not_allowed"].includes(refused)) void load()
+        })
       const { shown, found } = state
       if (shown.kind !== "talks" || !found || mine !== ask) continue
       now({

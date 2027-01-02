@@ -183,6 +183,20 @@ describe("the iMessage page", () => {
     expect(found()).toEqual(["found", "mia"])
   })
 
+  it.each(["not_allowed", "messages_not_ready"])(
+    "[MESSAGES-016|test|refused-or-failed] keeps nothing it read when a search is the first to hear %s",
+    async (refused) => {
+      const { mac, desk } = aMac()
+      await desk.load()
+      await desk.open("mia")
+      mac.refuses = refused
+      desk.search("sam")
+      await new Promise((done) => setTimeout(done))
+      expect(desk.state()).toEqual({ shown: { kind: "failed", code: refused } })
+      expect(desk.showsNothing()).toBe(true)
+    },
+  )
+
   it("[MESSAGES-016|test|found-however-old] asks again after a look that came while it was asking", async () => {
     const { mac, desk } = aMac()
     const settled = () => new Promise((done) => setTimeout(done))
