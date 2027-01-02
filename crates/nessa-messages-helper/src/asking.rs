@@ -110,8 +110,18 @@ impl Library for ByTheApp {
         }
     }
 
-    fn chats(&self, unread: bool, most: usize) -> Result<(Vec<Chat>, bool), Refused> {
-        match self.ask(&Ask::Chats { unread, most }) {
+    fn chats(
+        &self,
+        words: Option<&str>,
+        unread: bool,
+        most: usize,
+    ) -> Result<(Vec<Chat>, bool), Refused> {
+        let words = words.map(str::to_owned);
+        match self.ask(&Ask::Chats {
+            words,
+            unread,
+            most,
+        }) {
             Ok(Answer::Chats(chats)) => chats,
             other => odd(other),
         }

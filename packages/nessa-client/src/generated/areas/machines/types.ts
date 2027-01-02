@@ -3507,6 +3507,8 @@ export interface MessageTalks {
 }
 /** Which talks to list (messages.listTalks). */
 export interface MessagesListTalksParams {
+  /** Part of the talk's name, or of a name, a number or an address in it, over all talks. A number matches however it is written. */
+  text?: string
   /** Only those with messages the person has not read. */
   unread?: boolean
   /** How many talks at most. 20 when left out. */
