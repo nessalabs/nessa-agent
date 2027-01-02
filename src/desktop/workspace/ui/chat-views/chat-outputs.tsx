@@ -32,7 +32,7 @@ import { publishedKeys } from "../chrome/chat-context"
 import { DropdownMenuItems } from "../../../ui/menu"
 import { useOutputsMenu } from "./outputs-menu"
 import type { ViewFrame } from "./view-frame"
-import { SaveFileButton, SaveHeldFile } from "./save-held-file"
+import { SaveHeldFile } from "./save-held-file"
 
 const outputRenderers: FileBrowserProps["renderers"] = {
   markdown: (props) => (
@@ -179,7 +179,7 @@ export function ChatOutputs({
                 choices={choices}
                 onChoices={onChoices}
               >
-                {({ title: heading, actions, body, leading, note, onEscape, saving }) =>
+                {({ title: heading, actions, body, leading, note, onEscape }) =>
                   view(
                     <span className="artifact-toolbar-title">{heading}</span>,
                     <>
@@ -188,7 +188,7 @@ export function ChatOutputs({
                     </>,
                     body,
                     onEscape,
-                    <SaveFileButton {...saving} data-output-save="" />,
+                    null,
                     leading,
                   )
                 }

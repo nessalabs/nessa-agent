@@ -123,7 +123,6 @@ export interface ArtifactParts {
   readonly version: number | undefined
   readonly newest: FilePart | undefined
   readonly gone: boolean
-  readonly saving: SavingFile
   readonly actions: ReactNode
   readonly body: ReactNode
   readonly leading: ReactNode
@@ -765,8 +764,8 @@ export function ArtifactDocument({
       {file && !shut ? (
         <ShareAction name={title} onLeave={() => dispatch(closeView())} />
       ) : null}
-      {file && !shut && shownText !== undefined ? (
-        <ShareMenu kind={kind} text={shownText} save={saving.save} />
+      {file && !shut && (shownText !== undefined || saving.save) ? (
+        <ShareMenu kind={kind} text={shownText} {...saving} />
       ) : null}
     </>
   )
@@ -954,7 +953,6 @@ export function ArtifactDocument({
         version: version?.version,
         newest,
         gone,
-        saving,
         actions,
         body: (
           <div className="artifact-pane">
@@ -1296,17 +1294,18 @@ function OutlineList({
 function ShareMenu({
   kind,
   text,
+  saving,
   save,
 }: {
   kind: ArtifactKind
-  text: string
-  save: (() => void) | undefined
-}) {
+  text: string | undefined
+} & SavingFile) {
   const { publish } = useCloudSources()
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
-  const copy = () =>
-    void writeClipboardText(text).then(
+  const notSaved = saving.state === "failed" ? "Not saved · Try again" : undefined
+  const copy = (words: string) =>
+    void writeClipboardText(words).then(
       () => resolve(copyFailure.key),
       () => raise(copyFailure),
     )
@@ -1317,7 +1316,7 @@ function ShareMenu({
           <Button
             variant="ghost"
             size="icon"
-            label={publish ? "Copy or save" : "Share"}
+            label={notSaved ?? (publish ? "Copy or save" : "Share")}
             className="artifact-action"
             data-artifact-action="share"
           >
@@ -1326,14 +1325,16 @@ function ShareMenu({
         </Tooltip>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={6} className="artifact-menu">
-        <DropdownMenuItem onSelect={copy}>
-          <Copy />
-          {copyLabels[kind]}
-        </DropdownMenuItem>
+        {text !== undefined ? (
+          <DropdownMenuItem onSelect={() => copy(text)}>
+            <Copy />
+            {copyLabels[kind]}
+          </DropdownMenuItem>
+        ) : null}
         {save ? (
-          <DropdownMenuItem onSelect={save}>
+          <DropdownMenuItem disabled={saving.state === "saving"} onSelect={save}>
             <Download />
-            Save as file…
+            {notSaved ?? "Save as file…"}
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>
