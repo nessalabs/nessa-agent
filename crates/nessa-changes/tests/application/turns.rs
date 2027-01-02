@@ -8,6 +8,7 @@ const FOLDER: &str = "/work";
 #[derive(Default)]
 struct Folder {
     slow: Mutex<Duration>,
+    is_full: Mutex<bool>,
     looks: Mutex<Vec<&'static str>>,
     owned: Mutex<Vec<OwnFiles>>,
     started: Mutex<BTreeSet<TurnName>>,
@@ -115,6 +116,9 @@ impl TurnKeeper for Folder {
     ) -> ChangesFuture<'a, ()> {
         self.looks.lock().unwrap().push("end");
         self.owned.lock().unwrap().push(end.own.clone());
+        if *self.is_full.lock().unwrap() {
+            return Box::pin(async { Err(SourceError::GitFailed("the disk is full".into())) });
+        }
         if !self.started.lock().unwrap().contains(turn) {
             return done(());
         }
@@ -271,6 +275,38 @@ async fn spec_turnkeep_006_old_turns_go() {
         starts(&turns, &turn).await;
         turns.ends(&name(&turn), std::future::ready(Vec::new()));
     }
+    let kept = is_kept(&turns).await;
+    assert_eq!((kept.len(), kept[0].0.as_str()), (MAX_KEPT_TURNS, "0003"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_turnkeep_006_turns_that_were_not_kept_go_too() {
+    let folder = Arc::new(Folder::default());
+    *folder.is_full.lock().unwrap() = true;
+    let turns = kept_in(&folder);
+    for turn in 0..MAX_KEPT_TURNS + 3 {
+        let turn = format!("{turn:04}");
+        starts(&turns, &turn).await;
+        turns.ends(&name(&turn), std::future::ready(Vec::new()));
+    }
+    let kept = is_kept(&turns).await;
+    assert_eq!(
+        (kept.len(), &kept[0]),
+        (MAX_KEPT_TURNS, &("0003".into(), false))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_turnkeep_006_turns_the_next_one_overtook_go_too() {
+    let folder = Arc::new(Folder::default());
+    let turns = kept_in(&folder);
+    *folder.slow.lock().unwrap() = Duration::from_secs(60);
+    for turn in 0..MAX_KEPT_TURNS + 3 {
+        let turn = format!("{turn:04}");
+        starts(&turns, &turn).await;
+        turns.ends(&name(&turn), std::future::ready(Vec::new()));
+    }
+    clock::sleep(Duration::from_secs(60 * 60 * 24)).await;
     let kept = is_kept(&turns).await;
     assert_eq!((kept.len(), kept[0].0.as_str()), (MAX_KEPT_TURNS, "0003"));
 }

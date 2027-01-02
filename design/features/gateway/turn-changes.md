@@ -58,8 +58,8 @@ file and going back each add their rules here when they are built.
   Model rules: gateway-turn-sharing#NothingOfOthers, gateway-turn-sharing#AloneIsAlone
 - **TURNKEEP-005**: A chat's turns are listed with their counts, and one turn's changes and both sides of its files can be read later, whatever became of the files since. Only the chat's owner reads them.
   Required scenarios: turns-are-listed, a-list-says-that-a-turn-is-still-being-kept, a-turn-reads-the-same-later, only-the-owner-reads
-- **TURNKEEP-006**: The 200 latest turns of a chat are kept. Deleting the chat removes them. When Git refuses that, it is logged and the chat is still deleted.
-  Required scenarios: old-turns-go, a-chat-deleted-while-its-folder-is-looked-for-leaves-nothing, deleting-removes-them, deleting-through-the-gateway
+- **TURNKEEP-006**: The 200 latest turns of a chat are kept, and the ones told as not kept count too. Deleting the chat removes them. When Git refuses that, it is logged and the chat is still deleted.
+  Required scenarios: old-turns-go, turns-that-were-not-kept-go-too, turns-the-next-one-overtook-go-too, a-chat-deleted-while-its-folder-is-looked-for-leaves-nothing, deleting-removes-them, deleting-through-the-gateway
 
 ## Plan
 

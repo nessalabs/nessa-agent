@@ -384,6 +384,13 @@ impl TurnChanges {
                     "the files after a turn were not kept"
                 );
             }
+            if let Err(error) = turns.drops_old(id, turn.chat()).await {
+                tracing::warn!(
+                    turn = turn.turn(),
+                    ?error,
+                    "a chat's oldest turns were not removed"
+                );
+            }
             turns.running.send_modify(|running| {
                 let was_placed = running
                     .iter()
@@ -441,7 +448,18 @@ impl TurnChanges {
             ended: now(),
         };
         self.keeper.keep_end(&repository, turn, end, &look).await?;
-        let kept = self.keeper.turns(&repository, Some(turn.chat())).await?;
+        Ok(())
+    }
+
+    async fn drops_old(&self, id: u64, chat: &str) -> Result<(), SourceError> {
+        let Some(Place::In(root)) = self.find(id).map(|running| running.place) else {
+            return Ok(());
+        };
+        let Opened::Repository(repository) = self.reader.open(&root).await? else {
+            return Ok(());
+        };
+        let _one = self.one_look(&repository.root).await;
+        let kept = self.keeper.turns(&repository, Some(chat)).await?;
         let old = kept.len().saturating_sub(MAX_KEPT_TURNS);
         let old: Vec<TurnName> = kept.into_iter().take(old).map(|kept| kept.name).collect();
         if !old.is_empty() {
