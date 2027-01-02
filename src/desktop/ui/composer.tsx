@@ -66,7 +66,7 @@ export interface ComposerVoice {
 
 export interface ComposerAsk {
   readonly card: ReactNode
-  readonly onEnter: () => void
+  readonly onEnter?: () => void
 }
 
 export function Composer({
@@ -125,6 +125,8 @@ export function Composer({
   onPress?: () => void
 }) {
   const draft = text
+  const onAskEnter = ask?.onEnter
+  const isAsked = onAskEnter !== undefined
   const onSend = unsendable ? undefined : offeredSend
   const formRef = useRef<HTMLFormElement>(null)
   const field = () => formRef.current?.querySelector<HTMLElement>(composerFieldSelector)
@@ -171,7 +173,7 @@ export function Composer({
   const latest = useRef({ onSend, empty, draft })
   latest.current = { onSend, empty, draft }
   const send = () => {
-    if (empty && ask) return ask.onEnter()
+    if (empty && onAskEnter) return onAskEnter()
     if (!onSend || empty) return
     onPress?.()
     if (profile && !profile.shown && !profile.sendsUnshown) {
@@ -246,10 +248,10 @@ export function Composer({
           ref={formRef}
           className="desktop-composer"
           data-shape={shape}
-          data-running={onStop && !ask ? "" : undefined}
-          data-asks={ask ? "" : undefined}
+          data-running={onStop && !isAsked ? "" : undefined}
+          data-asks={isAsked ? "" : undefined}
           data-empty={
-            !ask && !live && draft === "" && images.length === 0 && quoteCount === 0
+            !isAsked && !live && draft === "" && images.length === 0 && quoteCount === 0
               ? ""
               : undefined
           }
@@ -367,7 +369,7 @@ export function Composer({
                     }}
                   />
                 ) : null}
-                {onStop && (!ask || empty) ? (
+                {onStop && (!isAsked || empty) ? (
                   <button
                     key="stop"
                     type="button"

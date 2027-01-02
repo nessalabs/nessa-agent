@@ -2,12 +2,12 @@ import {
   deckAfter,
   deckWords,
   freshDeck,
-  ownerQuestion,
   type AskedQuestion,
   type DeckEvent,
   type Given,
   type QuestionDeck,
-} from "../../../conversation"
+} from "../../../conversation/ask"
+import { ownerQuestion } from "../../../conversation"
 import {
   entryOf,
   locked,

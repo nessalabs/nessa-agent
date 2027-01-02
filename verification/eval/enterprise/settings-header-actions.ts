@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import type { CheckContext } from "../src/index.ts"
+import { waitFor, type CheckContext } from "../src/index.ts"
 import { startPreviewServer } from "./preview-server.ts"
 
 export type Engine = "chromium" | "webkit"
@@ -34,26 +34,40 @@ export async function actionsSitBesideTheTitle(
             assert.ok(box, `${name}: ${what} is drawn`)
             return box
           }
-          const title = await boxOf("the title", page.locator(".settings-title"))
-          const pressed = await boxOf("the button", button)
-          const card = await boxOf("the list", page.locator(".teams-card").first())
-          const searched = await boxOf(
-            "the search",
-            page.locator(".teams-people-search").first(),
-          )
           const middle = (box: { y: number; height: number }) => box.y + box.height / 2
-          assert.ok(
-            Math.abs(middle(pressed) - middle(title)) <= 2,
-            `${name}: ${action} is centred at ${middle(pressed)}, the title at ${middle(title)}`,
-          )
-          assert.ok(
-            Math.abs(pressed.x + pressed.width - (card.x + card.width)) <= 1,
-            `${name}: ${action} ends at ${pressed.x + pressed.width}, the list at ${card.x + card.width}`,
-          )
-          assert.ok(
-            (searchFills ? Math.abs(searched.x - card.x) <= 1 : searched.x > card.x) &&
-              Math.abs(searched.x + searched.width - (card.x + card.width)) <= 1,
-            `${name}: search is ${searched.width} wide at ${searched.x}, the list ${card.width} at ${card.x}`,
+          const misplaced = async () => {
+            const title = await boxOf("the title", page.locator(".settings-title"))
+            const pressed = await boxOf("the button", button)
+            const card = await boxOf("the list", page.locator(".teams-card").first())
+            const searched = await boxOf(
+              "the search",
+              page.locator(".teams-people-search").first(),
+            )
+            const end = card.x + card.width
+            const isCentred = Math.abs(middle(pressed) - middle(title)) <= 2
+            const isEnding = Math.abs(pressed.x + pressed.width - end) <= 1
+            const isSearchPlaced =
+              (searchFills ? Math.abs(searched.x - card.x) <= 1 : searched.x > card.x) &&
+              Math.abs(searched.x + searched.width - end) <= 1
+            return [
+              ...(isCentred
+                ? []
+                : [`centred at ${middle(pressed)}, the title at ${middle(title)}`]),
+              ...(isEnding
+                ? []
+                : [`ends at ${pressed.x + pressed.width}, the list at ${end}`]),
+              ...(isSearchPlaced
+                ? []
+                : [
+                    `search is ${searched.width} wide at ${searched.x}, the list ${card.width} at ${card.x}`,
+                  ]),
+            ]
+          }
+          await waitFor(
+            misplaced,
+            (found) => found.length === 0,
+            abort,
+            `${name}: ${action} centred beside the title and ending with the list`,
           )
         }
       } finally {

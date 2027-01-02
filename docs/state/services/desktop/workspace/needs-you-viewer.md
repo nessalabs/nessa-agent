@@ -4,7 +4,7 @@ title: Step through what needs you and answer it
 kind: statechart
 status: implemented
 parent: desktop-workspace
-sourceRevision: "46490ba619988081c14448a335ccf1e9fee986de"
+sourceRevision: "6f6f36759a14747a6c21bab6d13baf2476a234b3"
 summary: The Needs you viewer steps through the decisions waiting on the person,
   one in front at a time; an answer is the person's own message in the asking
   chat, at most one goes to a chat at once, an answered ask is never offered
@@ -17,6 +17,7 @@ sources:
   - src/desktop/workspace/model/chat-ask.ts
   - src/desktop/workspace/model/sent-answer.ts
   - src/desktop/workspace/ui/panes/chat-ask.tsx
+  - src/desktop/workspace/ui/panes/use-chat-ask.tsx
   - src/desktop/workspace/ui/decisions/decision-answers.tsx
   - src/desktop/workspace/ui/decisions/decisions-view.tsx
   - src/desktop/workspace/ui/decisions/decision-doc.tsx
@@ -95,7 +96,8 @@ page.
   viewer show the same half-finished answer. What a pick does to words already
   written is the shared question deck's rule in both places; words it replaces go
   to the chat's message box. The card keeps only which of its questions is in
-  front. It sends without the hold.
+  front. It sends without the hold. Its code loads when something waits; until
+  then `use-chat-ask.tsx` keeps what is sent in the message box.
 - **The answer** is the person's own message in the asking chat. The chat draws
   it as the folded question card instead of a bubble (`sent-answer.ts`), from what
   the gateway kept with the message; until then from what the window expects. The

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../clock"
 import type { AgentView } from "../model/agent-view"
-import { AgentViewCard } from "./agent-view"
+import { AgentViewCard, loadFactCards } from "./agent-view"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -12,6 +12,8 @@ const NOW = Date.parse("2026-12-30T17:20:00-08:00")
 let nowMs = NOW
 let host: HTMLDivElement
 let root: Root
+
+beforeAll(loadFactCards)
 
 beforeEach(() => {
   vi.useFakeTimers()
