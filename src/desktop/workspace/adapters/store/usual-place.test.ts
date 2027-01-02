@@ -12,7 +12,7 @@ import {
   settle,
   shown,
 } from "../../testing"
-import { chooseBase, readBranches } from "./base-commands"
+import { chooseBase, readBranches, startInOwnWorktree } from "./base-commands"
 import {
   loadWorkspace,
   newSession,
@@ -46,8 +46,7 @@ async function newChat(branches: NonNullable<ChannelSource["branches"]>) {
   await store.dispatch(loadWorkspace())
   store.dispatch(newSession({ channelId: "empty" }))
   const [sessionId] = shown(store).slice(-1)
-  const usually = (own: boolean) =>
-    store.dispatch(workspaceActions.startsInOwnWorktreeSet({ own }))
+  const usually = (own: boolean) => store.dispatch(startInOwnWorktree(own))
   usually(true)
   return {
     store,
@@ -165,9 +164,29 @@ describe("the place new chats usually work in", () => {
     const sent = chat.send()
     await settle()
     chat.usually(false)
+    void chat.send("second")
+    expect(await sent).toBe("sent")
+    await settle()
+    const texts = chat.source.calls.flatMap(([method, message]) =>
+      method === "send" ? [(message as OutgoingMessage).text] : [],
+    )
+    expect(texts).toEqual(["hello", "second"])
+    expect(chat.bases()[0]).toBeUndefined()
     answer(on("main"))
-    await sent
-    expect(chat.bases()).toEqual([undefined])
+  })
+
+  it("[BASECHOICE-008|unit|the-setting-changes-meanwhile] goes on waiting when the setting is changed and changed back", async () => {
+    let answer = (_branches: ProjectBranches) => {}
+    const chat = await newChat(() => new Promise((resolve) => (answer = resolve)))
+    const sent = chat.send()
+    await settle()
+    chat.usually(false)
+    chat.usually(true)
+    await settle()
+    expect(chat.failed()?.delivery).toMatchObject({ state: "sending" })
+    answer(on("main"))
+    expect(await sent).toBe("sent")
+    expect(chat.bases()).toEqual([{ branch: "main", ownCopy: true }])
   })
 
   it("[BASECHOICE-008|unit|branches-not-read] keeps the message when the branches can't be read, and reads them again with it", async () => {

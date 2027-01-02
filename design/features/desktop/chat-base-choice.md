@@ -67,7 +67,7 @@ Sources, each quoted where a rule below rests on it:
 | While this is out | What can change | What happens |
 | --- | --- | --- |
 | The branches, for the menu | A newer read answers first | The older answer is dropped |
-| The branches, for a first message | The setting, or the chat's project | The place is worked out again after the answer |
+| The branches, for a first message | The setting, or the chat's project | The place is worked out again at once when the setting changes, else after the answer |
 | | The message is taken back | Nothing is sent |
 | | The app stops | The place is still open, and sending again reads the branches |
 | | The read fails | The place is worked out again, and the message stays, with the reason, only if the branches are still needed |

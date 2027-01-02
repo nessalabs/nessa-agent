@@ -9,8 +9,8 @@ const { projectBranchesAnswered, projectBranchesAsked, projectBranchesMissed } =
 export const chooseBase = workspaceActions.baseChosen
 
 interface Waiting {
-  readonly ended: Promise<void>
-  readonly end: () => void
+  readonly ended: Promise<"look-again" | "read-ended">
+  readonly end: (why: "look-again" | "read-ended") => void
 }
 
 const waitingReads = new WeakMap<object, Map<string, Waiting>>()
@@ -28,7 +28,7 @@ export function readBranches(projectId: string): WorkspaceCommand<Promise<void>>
     try {
       const branches = (await channels?.branches?.(projectId)) ?? null
       dispatch(projectBranchesAnswered({ projectId, ask, branches }))
-      waitingFor(workspace).get(projectId)?.end()
+      waitingFor(workspace).get(projectId)?.end("look-again")
     } catch (error) {
       console.warn("Could not read a project's branches", error)
       dispatch(projectBranchesMissed({ projectId, ask }))
@@ -36,22 +36,29 @@ export function readBranches(projectId: string): WorkspaceCommand<Promise<void>>
   }
 }
 
-function branchesWaitedFor(projectId: string): WorkspaceCommand<Promise<void>> {
+export function startInOwnWorktree(own: boolean): WorkspaceCommand {
+  return (dispatch, _getState, { workspace }) => {
+    dispatch(workspaceActions.startsInOwnWorktreeSet({ own }))
+    for (const { end } of [...waitingFor(workspace).values()]) end("look-again")
+  }
+}
+
+function branchesWaitedFor(projectId: string): WorkspaceCommand<Waiting["ended"]> {
   return (dispatch, _getState, { workspace }) => {
     const waiting = waitingFor(workspace)
     const held = waiting.get(projectId)
     if (held) return held.ended
-    let resolve = () => {}
-    const ended = new Promise<void>((done) => (resolve = done))
+    let resolve: Waiting["end"] = () => {}
+    const ended: Waiting["ended"] = new Promise((done) => (resolve = done))
     const mine: Waiting = {
       ended,
-      end: () => {
+      end: (why) => {
         if (waiting.get(projectId) === mine) waiting.delete(projectId)
-        resolve()
+        resolve(why)
       },
     }
     waiting.set(projectId, mine)
-    void dispatch(readBranches(projectId)).then(mine.end)
+    void dispatch(readBranches(projectId)).then(() => mine.end("read-ended"))
     return ended
   }
 }
@@ -61,9 +68,9 @@ export function usualPlaceFound(sessionId: string): WorkspaceCommand<Promise<boo
     const toRead = () => projectToRead(getState().workspace, sessionId)
     let project = toRead()
     while (project !== undefined) {
-      await dispatch(branchesWaitedFor(project))
+      const why = await dispatch(branchesWaitedFor(project))
       const next = toRead()
-      if (next === project) return false
+      if (why === "read-ended" && next === project) return false
       project = next
     }
     return true
