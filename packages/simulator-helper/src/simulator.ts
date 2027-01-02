@@ -104,6 +104,7 @@ export class Simulator {
   readonly #finger: Finger
   #isSettled = false
   #folds = 0
+  #hinge: "off" | "starting" | "on" = "off"
 
   constructor(private readonly parts: Parts) {
     this.#finger = new Finger({
@@ -143,18 +144,34 @@ export class Simulator {
   async #ready(isTouchOff: boolean): Promise<undefined> {
     const { hingeDegrees } = await this.#screen()
     await this.parts.input.ready(isTouchOff)
-    if (hingeDegrees !== undefined && this.#folds === 0)
-      void this.#fold(hingeDegrees).catch(() => {})
+    if (hingeDegrees !== undefined && this.#hinge === "off") void this.#startHinge()
+  }
+
+  async #startHinge(): Promise<void> {
+    this.#hinge = "starting"
+    const folds = this.#folds
+    for (let tries = 0; this.#hinge === "starting" && tries < foldTries; tries += 1)
+      try {
+        const { hingeDegrees } = await this.#screen()
+        if (hingeDegrees === undefined || folds !== this.#folds) break
+        await this.parts.input.fold(hingeDegrees)
+        this.#hinge = "on"
+      } catch {
+        continue
+      }
+    if (this.#hinge === "starting") this.#hinge = "off"
   }
 
   async #fold(degrees: number): Promise<void> {
-    const asked = ++this.#folds
+    this.#folds += 1
     for (let tries = 1; ; tries += 1)
       try {
-        return await this.parts.input.fold(degrees)
+        await this.parts.input.fold(degrees)
+        this.#hinge = "on"
+        return
       } catch (error) {
         const isRefused = error instanceof NotDone && error.why === "refused"
-        if (!isRefused || tries === foldTries || asked !== this.#folds) throw error
+        if (!isRefused || tries === foldTries) throw error
       }
   }
 
