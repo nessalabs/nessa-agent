@@ -308,9 +308,7 @@ export const Transcript = React.memo(function Transcript({
                           skipped={part.skipped}
                           turnId={sourceTurn?.turnId}
                           conversation={conversation}
-                          newest={
-                            part === lastMissed && waitingUsers.length === 0
-                          }
+                          newest={part === lastMissed && waitingUsers.length === 0}
                           ownerAsked={ownerAsked}
                           reachable={gatewayAvailable}
                           agentName={agentName}
