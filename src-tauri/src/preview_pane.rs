@@ -1561,7 +1561,7 @@ impl WryBrowser {
             }
         }
         if !forgotten {
-            return refused(ProfileRefusal::NotCleared);
+            return refused(ProfileRefusal::HistoryStays);
         }
         answer
     }

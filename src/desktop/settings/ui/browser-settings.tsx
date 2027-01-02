@@ -14,6 +14,7 @@ import {
 } from "../../browser/search-engine"
 import { customSearchTemplate } from "../../browser/browser-address"
 import { useBrowserRuntime } from "../../browser/browser-runtime"
+import { signedOut } from "../../browser/browser-session"
 import { swipeRests, useSwipeRest } from "../../browser/swipe-rest"
 import { isMac } from "../../adapters/platform"
 import { Choice, Group, ItemRow, RowAction } from "./settings-controls"
@@ -107,8 +108,8 @@ export function BrowserTab() {
     setError("")
     const answer = await session.signOutAll()
     setBusy(false)
-    if (answer.kind === "wiped" || answer.kind === "noneSignedIn") setSignIn("none")
-    else if (answer.kind === "refused") setError(answer.message)
+    if (signedOut(answer) || answer.kind === "noneSignedIn") setSignIn("none")
+    if (answer.kind === "refused") setError(answer.message)
   }
 
   return (

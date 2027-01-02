@@ -1,6 +1,6 @@
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, ErrorKind, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 
@@ -98,6 +98,13 @@ fn install(directory: &Path) -> std::io::Result<()> {
         .recursive(true)
         .mode(0o700)
         .create(directory)?;
+    let found = fs::symlink_metadata(directory)?;
+    if !found.is_dir() || found.uid() != current_uid() {
+        return Err(std::io::Error::other(format!(
+            "{} is not a directory this user owns",
+            directory.display()
+        )));
+    }
     fs::set_permissions(directory, fs::Permissions::from_mode(0o700))
 }
 
@@ -213,6 +220,19 @@ fn same_token(left: &str, right: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spec_browser_043_a_link_in_place_of_the_sockets_folder_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let (real, link) = (root.path().join("real"), root.path().join("link"));
+        fs::create_dir(&real).unwrap();
+        fs::set_permissions(&real, fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert!(install(&link).is_err());
+        assert_eq!(fs::metadata(&real).unwrap().mode() & 0o777, 0o755);
+        install(&real).unwrap();
+        assert_eq!(fs::metadata(&real).unwrap().mode() & 0o777, 0o700);
+    }
 
     #[test]
     fn spec_browser_024_a_request_whose_sender_hung_up_is_not_started() {
