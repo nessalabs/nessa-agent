@@ -30,7 +30,7 @@ use std::{
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     sync::broadcast::error::RecvError,
-    task::{AbortHandle, Id, JoinSet},
+    task::{AbortHandle, Id, JoinError, JoinSet},
 };
 
 /// What a finished call hands back: the harness's key and id for it, the
@@ -146,6 +146,11 @@ pub(crate) async fn serve(
             _ = &mut ended => return,
             frame = frames.next() => frame,
             Some(done) = calls.join_next_with_id(), if !calls.is_empty() => {
+                if let Some(id) = crashed(&mut waiting, &done) {
+                    if !send(&mut output, &failure(&id, -32603, "the call crashed")).await {
+                        return;
+                    }
+                }
                 if let Ok((task, (key, id, reply, listed, call))) = done {
                     if !answered_by(&waiting, &key, task) {
                         continue;
@@ -265,6 +270,18 @@ pub(crate) async fn serve(
             _ => {}
         }
     }
+}
+
+fn crashed<T>(
+    waiting: &mut HashMap<String, AbortHandle>,
+    done: &Result<T, JoinError>,
+) -> Option<Value> {
+    let error = done.as_ref().err().filter(|error| error.is_panic())?;
+    let key = waiting
+        .iter()
+        .find_map(|(key, call)| (call.id() == error.id()).then(|| key.clone()))?;
+    waiting.remove(&key);
+    serde_json::from_str(&key).ok()
 }
 
 /// Whether the call that finished as `task` is still the one waiting under
