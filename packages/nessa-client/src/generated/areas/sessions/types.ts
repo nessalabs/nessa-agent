@@ -1958,6 +1958,7 @@ export interface DecisionRuleQuestion {
 }
 /** Follow changes to project rules, proposals, or helper settings, told as a monotonic revision at once and each time an admitted change occurs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
 export interface ProjectsFollowRulesParams {
+  /** Identifier the client chose for this follow. Changes to the rules arrive under it, and it ends the follow. */
   followId: FollowId
 }
 /** Current revision of admitted project rule, proposal, or helper changes for this follow (projects.followRules). */
