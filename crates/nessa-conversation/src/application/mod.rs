@@ -249,7 +249,7 @@ pub use ports::{
     ConversationOwnershipState, ConversationRepository, ConversationSummaries, CreationCount,
     DecisionChangeRecord, DecisionLogPage, DecisionsRead, DueScreeningAsk, HeldRange,
     HeldRangeError, HelperConversationBinding, HelperNoteRulePointer, HelperNoteWrite,
-    HelperSettingsChange, HelperSettingsFlags, HelperSettingsKey, HelperTurnKind,
+    HelperSettingsChange, HelperSettingsFlags, HelperSettingsKey, HelperTurnClaim, HelperTurnKind,
     ListedConversation, ListedConversations, ObservationCursor, ObservedConversations,
     OwedHelperTurn, OwedHelperTurns, OwnerTransfer, ProjectRuleWrite, ProjectRuleWriteOutcome,
     ReopenReturnedAsk, RuleQuestionResolution, RuntimeReadiness, SentFrom, SettledChoice, SideChat,

@@ -824,7 +824,7 @@ pub trait ConversationSummaries: Send + Sync {
         &self,
         _conversation_id: &ConversationId,
         _ask_id: &str,
-        _kind: HelperTurnKind,
+        _claim: HelperTurnClaim,
         _at_ms: u64,
     ) -> ConversationFuture<'_, bool> {
         Box::pin(async { Err(ConversationError::Unavailable) })
@@ -1075,10 +1075,39 @@ pub enum HelperTurnKind {
     Reason,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HelperTurnClaim {
+    Learn {
+        change_count: usize,
+        latest_execution: Option<String>,
+    },
+    Reason {
+        reason: Option<String>,
+    },
+}
+
 #[derive(Clone, Debug)]
 pub struct OwedHelperTurn {
     pub kind: HelperTurnKind,
     pub row: StoredDecisionLogRow,
+}
+
+impl OwedHelperTurn {
+    pub fn claim(&self) -> HelperTurnClaim {
+        match self.kind {
+            HelperTurnKind::Learn => HelperTurnClaim::Learn {
+                change_count: self.row.changes.len(),
+                latest_execution: self
+                    .row
+                    .changes
+                    .last()
+                    .map(|change| change.execution.clone()),
+            },
+            HelperTurnKind::Reason => HelperTurnClaim::Reason {
+                reason: self.row.reason.clone(),
+            },
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]

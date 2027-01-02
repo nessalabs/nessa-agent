@@ -1,7 +1,8 @@
 use super::*;
 use crate::application::{
     ConversationListing, DecisionChangeRecord, DecisionScreenInput, DecisionScreenOutcome,
-    HelperNotesEditInput, HelperSettingsFlags, Reader, SubmissionMode, SubmittedMessage,
+    HelperNotesEditInput, HelperProposeRuleInput, HelperSettingsFlags, HelperTurnClaim, Reader,
+    SubmissionMode, SubmittedMessage,
 };
 use nessa_agent_domain::agent_execution::executions::{
     GrantInitiator, Initiation, SharedInitiator,
@@ -10,7 +11,8 @@ use nessa_agent_engine::handles::{HostTurn, NewTurn};
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use nessa_conversation_core::decision_helper::{
-    EasyChoices, ScreeningVerdictKind, ANSWERED_LISTED_MS, MAX_DECISION_CHANGES,
+    EasyChoices, ScreeningVerdictKind, ANSWERED_LISTED_MS, HELPER_TURN_RETRY_WINDOW_MS,
+    MAX_DECISION_CHANGES,
 };
 use nessa_data::local::rusqlite::{Connection, OptionalExtension};
 use nessa_session_store::RecordStorage;
@@ -2068,4 +2070,247 @@ async fn spec_dhlp_013_one_setting_owns_easy_choices_for_each_person_and_project
             Err(ConversationError::InvalidInput)
         ));
     }
+}
+
+#[tokio::test]
+async fn spec_dhlp_012_change_of_plan_reopens_helper_learning_and_proposes_rule() {
+    let (h, receipts) = harness_with_commands();
+    let helper = helper_of(&h, "owner").await;
+    easy_choices(&h, None, EasyChoices::Helper, 300)
+        .await
+        .unwrap();
+    let asking = chat(&h, 1, "owner").await;
+    let ask_id = key('1');
+    screening(&h, &asking, &ask_id, h.now_ms + 20_000).await;
+    assert_eq!(
+        screen(&h, &helper, verdict(&ask_id, ScreeningVerdictKind::Answer))
+            .await
+            .unwrap(),
+        DecisionScreenOutcome::Answered
+    );
+
+    let runner = tokio::spawn({
+        let service = h.service.clone();
+        async move {
+            service.run_owed_helper_turns().await;
+        }
+    });
+
+    eventually(
+        "initial helper-settled learn turn runs and closes",
+        async || {
+            sent(
+                &h,
+                &format!("Learn from confirmed decision learn-{ask_id}."),
+            ) == 1
+                && decision_cell(&h, "learn_closed_at_ms", &ask_id).is_some()
+        },
+    )
+    .await;
+
+    write(
+        &h,
+        &format!(
+            "UPDATE owner_decisions SET settled_at_ms = settled_at_ms - {} WHERE ask_id = '{ask_id}'",
+            HELPER_TURN_RETRY_WINDOW_MS + 5_000
+        ),
+    );
+
+    follow_up(
+        &h,
+        &receipts,
+        &asking,
+        "owner",
+        "leave-billing-alone",
+        &ask_id,
+    )
+    .await
+    .unwrap();
+
+    eventually(
+        "override wakes helper runner and sends change-keyed learn turn",
+        async || {
+            sent(&h, &format!("learn-{ask_id}-change-1-")) == 1
+                && decision_cell(&h, "learn_closed_at_ms", &ask_id).is_some()
+        },
+    )
+    .await;
+
+    let override_prompt = h
+        .provider
+        .messages
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|message| message.text_str().to_owned())
+        .find(|text| text.contains(&format!("learn-{ask_id}-change-1-")))
+        .expect("change-keyed learn prompt must be sent");
+    assert!(override_prompt.contains("Change of plan: leave-billing-alone"));
+    assert!(override_prompt.contains("helper_notes_edit"));
+    assert!(override_prompt.contains("helper_propose_rule"));
+
+    let note_id = note(
+        &h,
+        &helper,
+        "owner",
+        "Leave billing.rs warnings untouched during release freezes",
+    )
+    .await;
+    let proposed = h
+        .service
+        .helper_propose_rule(
+            &helper,
+            &caller("org", "owner", "propose-from-override"),
+            HelperProposeRuleInput {
+                text: "Do not touch billing.rs warnings during release freezes".into(),
+                rule_id: None,
+                base_rev: None,
+                ask_id: Some(ask_id.clone()),
+                label: Some("Learned from change of plan".into()),
+            },
+        )
+        .await
+        .unwrap();
+    let proposal_id = proposed["proposalId"]
+        .as_str()
+        .expect("helper_propose_rule returns proposalId")
+        .to_owned();
+    let notes = ConversationSummaries::list_helper_notes(
+        h.store.as_ref(),
+        &org(),
+        &person("owner"),
+        Some("default"),
+    )
+    .await
+    .unwrap();
+    assert!(notes.notes.iter().any(|stored| stored.note_id == note_id));
+    let proposals = ConversationSummaries::list_project_rule_proposals(
+        h.store.as_ref(),
+        &org(),
+        Some("default"),
+        "owner",
+    )
+    .await
+    .unwrap();
+    assert!(proposals
+        .iter()
+        .any(|item| item.id == proposal_id && item.source.ask_id.as_deref() == Some(&ask_id)));
+
+    follow_up(
+        &h,
+        &receipts,
+        &asking,
+        "owner",
+        "leave-billing-alone",
+        &ask_id,
+    )
+    .await
+    .unwrap();
+    runner.abort();
+    let _ = runner.await;
+
+    h.service.dispatch_owed_helper_turns().await;
+    assert_eq!(sent(&h, &format!("learn-{ask_id}-change-")), 1);
+
+    write(&h, "UPDATE owner_decisions SET learn_closed_at_ms = NULL");
+    assert!(!ConversationSummaries::close_helper_turn(
+        h.store.as_ref(),
+        &asking,
+        &ask_id,
+        HelperTurnClaim::Learn {
+            change_count: 0,
+            latest_execution: None,
+        },
+        h.now_ms,
+    )
+    .await
+    .unwrap());
+    assert_eq!(decision_cell(&h, "learn_closed_at_ms", &ask_id), None);
+
+    h.service.dispatch_owed_helper_turns().await;
+    assert!(decision_cell(&h, "learn_closed_at_ms", &ask_id).is_some());
+    assert_eq!(sent(&h, &format!("learn-{ask_id}-change-")), 1);
+
+    follow_up(
+        &h,
+        &receipts,
+        &asking,
+        "owner",
+        "use-explicit-allow-in-tests",
+        &ask_id,
+    )
+    .await
+    .unwrap();
+    assert_eq!(decision_cell(&h, "learn_closed_at_ms", &ask_id), None);
+    for _ in 0..2 {
+        h.service.dispatch_owed_helper_turns().await;
+    }
+    eventually("second change dispatches change-2 learn turn", async || {
+        sent(&h, &format!("learn-{ask_id}-change-2-")) == 1
+    })
+    .await;
+    assert!(decision_cell(&h, "learn_closed_at_ms", &ask_id).is_some());
+}
+
+#[tokio::test]
+async fn spec_dhlp_008_editing_reason_within_window_reopens_reason_turn_idempotently() {
+    let h = harness(None);
+    let _helper = helper_of(&h, "owner").await;
+    let asking = chat(&h, 1, "owner").await;
+    let ask_id = key('1');
+    screening(&h, &asking, &ask_id, h.now_ms + 20_000).await;
+    settle(
+        &h,
+        &asking,
+        &ask_id,
+        "Keep order",
+        DecisionActor::Chat,
+        SettleKind::Decided,
+    )
+    .await;
+
+    explain(&h, &asking, &ask_id, "Draft reason.").await;
+    for _ in 0..2 {
+        h.service.dispatch_owed_helper_turns().await;
+    }
+    eventually("initial reason turn runs", async || {
+        sent(&h, &format!("reason-{ask_id}-")) == 1
+    })
+    .await;
+    assert!(decision_cell(&h, "reason_closed_at_ms", &ask_id).is_some());
+
+    explain(&h, &asking, &ask_id, "Draft reason.").await;
+    assert!(decision_cell(&h, "reason_closed_at_ms", &ask_id).is_some());
+    h.service.dispatch_owed_helper_turns().await;
+    assert_eq!(sent(&h, &format!("reason-{ask_id}-")), 1);
+
+    explain(
+        &h,
+        &asking,
+        &ask_id,
+        "Money events must stay ordered across retries.",
+    )
+    .await;
+    assert_eq!(decision_cell(&h, "reason_closed_at_ms", &ask_id), None);
+    assert!(!ConversationSummaries::close_helper_turn(
+        h.store.as_ref(),
+        &asking,
+        &ask_id,
+        HelperTurnClaim::Reason {
+            reason: Some("Draft reason.".into()),
+        },
+        h.now_ms,
+    )
+    .await
+    .unwrap());
+    assert_eq!(decision_cell(&h, "reason_closed_at_ms", &ask_id), None);
+
+    for _ in 0..2 {
+        h.service.dispatch_owed_helper_turns().await;
+    }
+    eventually("updated reason turn runs", async || {
+        sent(&h, &format!("reason-{ask_id}-")) == 2
+    })
+    .await;
+    assert!(decision_cell(&h, "reason_closed_at_ms", &ask_id).is_some());
 }

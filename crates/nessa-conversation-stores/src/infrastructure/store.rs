@@ -28,10 +28,10 @@ use super::catalogue_changes::CatalogueChanges;
 use crate::application::{
     can_show_anyway, AnswerAttempt, DecisionChangeRecord, DecisionLogPage, DecisionsRead,
     DueScreeningAsk, HelperConversationBinding, HelperNoteWrite, HelperSettingsChange,
-    HelperTurnKind, OwedHelperTurns, ProjectRuleWrite, ProjectRuleWriteOutcome, ReopenReturnedAsk,
-    StoredDecisionLogRow, StoredHelperNote, StoredHelperNotes, StoredHelperQueue,
-    StoredHelperSettings, StoredProjectRule, StoredProjectRuleProposal, StoredRuleQuestion,
-    SurfaceScreeningUpdate, WaitingAutoPick,
+    HelperTurnClaim, HelperTurnKind, OwedHelperTurns, ProjectRuleWrite, ProjectRuleWriteOutcome,
+    ReopenReturnedAsk, StoredDecisionLogRow, StoredHelperNote, StoredHelperNotes,
+    StoredHelperQueue, StoredHelperSettings, StoredProjectRule, StoredProjectRuleProposal,
+    StoredRuleQuestion, SurfaceScreeningUpdate, WaitingAutoPick,
 };
 use crate::application::{
     Catalogue, CatalogueChangeWatch, CatalogueDescriptor, CatalogueHead, CatalogueKey,
@@ -2707,15 +2707,16 @@ impl ConversationSummaries for LocalConversationStore {
             let changed = transaction
                 .cached_execute(
                     "UPDATE owner_decisions
-                     SET reason = ?3, explained_at_ms = ?4
+                     SET reason = ?3, explained_at_ms = ?4,
+                         reason_closed_at_ms = CASE WHEN reason IS ?3 THEN reason_closed_at_ms ELSE NULL END
                      WHERE conversation_id = ?1 AND ask_id = ?2 AND outcome IS NOT NULL",
                     params![id.to_string(), ask_id, reason, explained_at_ms],
                 )
                 .map_err(failed)?;
-            let changed_owner = if changed > 0 {
-                let conversation = read(&transaction, &id)?;
+            let mut changed_owner = None;
+            if changed > 0 {
                 if let Some(conversation) =
-                    conversation.filter(|conversation| conversation.deletion().is_none())
+                    read(&transaction, &id)?.filter(|conversation| conversation.deletion().is_none())
                 {
                     let current_updated: Option<i64> = transaction
                         .cached_row(
@@ -2745,13 +2746,9 @@ impl ConversationSummaries for LocalConversationStore {
                             params![revision, id.to_string()],
                         )
                         .map_err(failed)?;
-                    Some(conversation.owner().clone())
-                } else {
-                    None
+                    changed_owner = Some(conversation.owner().clone());
                 }
-            } else {
-                None
-            };
+            }
             transaction.commit().map_err(failed)?;
             if let Some(owner) = changed_owner {
                 changes.publish(&owner);
@@ -3222,13 +3219,13 @@ impl ConversationSummaries for LocalConversationStore {
         &self,
         conversation_id: &ConversationId,
         ask_id: &str,
-        kind: HelperTurnKind,
+        claim: HelperTurnClaim,
         at_ms: u64,
     ) -> ConversationFuture<'_, bool> {
         let conversation_id = conversation_id.clone();
         let ask_id = ask_id.to_owned();
         self.run(move |connection| {
-            decision_helper::close_helper_turn(connection, &conversation_id, &ask_id, kind, at_ms)
+            decision_helper::close_helper_turn(connection, &conversation_id, &ask_id, claim, at_ms)
         })
     }
     fn reopen_returned_ask(&self, reopen: ReopenReturnedAsk) -> ConversationFuture<'_, bool> {
