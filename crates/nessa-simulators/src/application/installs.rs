@@ -311,7 +311,7 @@ mod tests {
             None
         }
 
-        async fn open(&self, _: &SimulatorId) -> Result<Box<dyn Helper>, String> {
+        async fn open(&self, _: &SimulatorId, _: bool) -> Result<Box<dyn Helper>, String> {
             Err("none".to_owned())
         }
     }

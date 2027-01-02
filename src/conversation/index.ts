@@ -12,7 +12,9 @@ export {
   UNNAMED_PERSON,
 } from "./model"
 export { ConversationNotification } from "./ui/conversation-notification"
+export { PendingModelSwitch } from "./ui/pending-model-switch"
 export { OpenCards } from "./ui/open-cards"
+export { withHidden } from "./model/open-views"
 export { ConversationList } from "./ui/conversation-list"
 export { commandErrorCleared } from "./adapters/store/history"
 export { Transcript } from "./ui/transcript"
@@ -30,6 +32,15 @@ export { TextMessagesIcon } from "./ui/text-messages-icon"
 export { stackWhenCrowded } from "./ui/view-actions"
 export { AnsweredCard } from "./ui/answered-card"
 export type { AnsweredAsk } from "./model/answered-ask"
+export {
+  expectedAnswer,
+  messageAnswer,
+  type AskedDecision,
+  type EarlierMessage,
+  type MessageAnswered,
+} from "./model/message-answer"
+export { letterAt, optionLetter, optionNamed } from "./model/option-letter"
+export { askedDecision, ownerQuestion } from "./model/owner-question"
 export { KeyAskCard } from "./ui/key-ask"
 export { MessageEditsProvider, useArrival, usePressedTurns } from "./ui/message-edits"
 export { OpenNessa } from "./ui/open-nessa"
@@ -53,7 +64,7 @@ export {
   type ViewClock,
   type ViewPress,
 } from "./model"
-export { OwnerAskCard, OwnerAskScreening } from "./ui/owner-ask-card"
+export { OwnerAskScreening } from "./ui/owner-ask-screening"
 export {
   AccessRequestCard,
   AccessRequestHost,
@@ -244,10 +255,28 @@ export {
 
 export { keepsWorking } from "./application/queries/keeps-working"
 export { takesAccessPick } from "./application/queries/access-pick"
+export { pendingSwitch, shownModel, takesImages } from "./model/model-pick"
 export { shownAccess } from "./model/held-access"
 export { waitsForAnswer } from "./application/queries/waits-for-answer"
-export { AskCard } from "./ui/ask-card"
-export { useQuestionAsks } from "./ui/use-question-asks"
+export { ANSWER_HINT, AskCard } from "./ui/ask-card"
+export { useQuestionAsks, type QuestionAsks } from "./ui/use-question-asks"
+export { useSettling } from "./ui/use-settling"
+export {
+  deckAfter,
+  deckDone,
+  deckField,
+  deckWords,
+  deskDeck,
+  deskHolding,
+  emptyQuestionDesk,
+  freshDeck,
+  questionDeskListing,
+  type AskedQuestion,
+  type DeckEvent,
+  type Given,
+  type QuestionDeck,
+  type QuestionDesk,
+} from "./model/question-deck"
 
 export { ClipboardProvider, SendFailure, useClipboardWrite } from "./ui/send-failure"
 

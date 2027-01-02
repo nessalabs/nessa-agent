@@ -50,7 +50,7 @@ export const undoLabels = {
   no: "Can't undo",
 } as const satisfies Record<NonNullable<OwnerAskChoiceView["undo"]>, string>
 
-export function undoDiffers(ask: OwnerAskShown): boolean {
+export function undoDiffers(ask: Pick<OwnerAskShown, "choices">): boolean {
   const undos = ask.choices.map((choice) => choice.undo)
   return undos.every((undo) => undo !== undefined) && new Set(undos).size > 1
 }

@@ -203,6 +203,7 @@ export const Transcript = memo(function Transcript({
   onHeadingVisible,
   jumpSlot = null,
   own = true,
+  asksOnBox = false,
   footRoom = 0,
 }: {
   sessionId: string
@@ -210,6 +211,7 @@ export const Transcript = memo(function Transcript({
   onHeadingVisible: (visible: boolean) => void
   jumpSlot?: HTMLElement | null
   own?: boolean
+  asksOnBox?: boolean
   footRoom?: number
 }) {
   const dispatch = useWorkspaceDispatch()
@@ -868,7 +870,7 @@ export const Transcript = memo(function Transcript({
           ) : null}
           {own && loaded ? <WorkCard sessionId={sessionId} /> : null}
           {own && loaded ? <SetupCard sessionId={sessionId} /> : null}
-          {(own ? (transcript?.questions ?? []) : []).map((question) => (
+          {(own && !asksOnBox ? (transcript?.questions ?? []) : []).map((question) => (
             <QuestionCard
               key={JSON.stringify([
                 question.key ?? null,
@@ -879,7 +881,7 @@ export const Transcript = memo(function Transcript({
               question={question}
             />
           ))}
-          {own ? <OwnerAsk sessionId={sessionId} /> : null}
+          {own ? <OwnerAsk sessionId={sessionId} onBox={asksOnBox} /> : null}
           {own ? <FolderAskCard sessionId={sessionId} /> : null}
           {own && model
             ? transcript?.approvals.map((approval) =>

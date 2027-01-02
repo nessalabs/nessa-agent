@@ -137,29 +137,11 @@
   }
 
   .workspace-pending-switch {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
     column-gap: var(--desktop-row-gap);
-    row-gap: calc(var(--spacing) * 0.75);
     margin: 0 0 var(--desktop-row-gap);
     padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2.5);
     color: var(--desktop-muted);
     font-size: var(--desktop-text-footnote);
-  }
-
-  .workspace-pending-switch-model {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--spacing);
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .workspace-pending-switch-model svg {
-    width: calc(var(--spacing) * 3.5);
-    height: calc(var(--spacing) * 3.5);
   }
 
   .workspace-dock:has(> .desktop-composer-strip) {
@@ -229,6 +211,14 @@
       padding: 4px 4px 4px 12px;
       border-radius: var(--desktop-radius-md);
       animation: workspace-composer-quiet var(--desktop-fast) var(--desktop-out) both;
+    }
+
+    .split-panes-grid[data-split-multi]
+      .workspace-pane:not([data-focused])
+      .workspace-dock
+      .chat-ask {
+      flex-basis: calc(100% + 8px);
+      margin: 0 0 0 -8px;
     }
 
     .split-panes-grid[data-split-multi]

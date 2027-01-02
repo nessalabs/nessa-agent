@@ -78,7 +78,7 @@ refuses! {
     SimulatorsTurnError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone | Why::TouchOff { .. } };
     SimulatorsGetLookError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone | Why::TouchOff { .. } };
     SimulatorsSetLookError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone | Why::TouchOff { .. } };
-    SimulatorsRepairError { Off => SimulatorOff } cut SimulatorStopped never { Why::ElementGone | Why::TouchOff { .. } };
+    SimulatorsRepairError { Off => SimulatorOff } cut SimulatorStopped off SimulatorTouchOff never { Why::ElementGone };
     SimulatorsPressError { Off => SimulatorOff } cut SimulatorStopped off SimulatorTouchOff never { Why::ElementGone };
 }
 

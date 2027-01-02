@@ -17,29 +17,30 @@ use super::{
     installs::Installs,
     requests::{Request, Requests},
     Apple, Audit, Change, Helper, HelperFailure, Helpers, Installer, Picture, PowerChange,
-    PowerEnd, Repair, SimulatorError,
+    PowerEnd, SimulatorError,
 };
 
 const MOST_FAILURES: u8 = 3;
 const LONGEST_WAIT: Duration = Duration::from_secs(240);
 
 #[derive(Default)]
-struct Phone {
-    stops: watch::Sender<u64>,
+pub(super) struct Phone {
+    pub(super) stops: watch::Sender<u64>,
     may_still_start: AtomicBool,
-    is_half_repaired: AtomicBool,
+    pub(super) is_half_repaired: AtomicBool,
+    pub(super) has_refused_touch: AtomicBool,
     turn: Arc<Turn<()>>,
-    helper: Turn<Option<Held>>,
+    pub(super) helper: Turn<Option<Held>>,
 }
 
-struct Held {
-    helper: Box<dyn Helper>,
+pub(super) struct Held {
+    pub(super) helper: Box<dyn Helper>,
     failures: u8,
     watched: Arc<()>,
 }
 
-struct Taken {
-    stops: watch::Receiver<u64>,
+pub(super) struct Taken {
+    pub(super) stops: watch::Receiver<u64>,
     _turn: OwnedMutexGuard<()>,
 }
 
@@ -50,7 +51,7 @@ pub struct Watched {
 }
 
 pub struct Simulators {
-    apple: Arc<dyn Apple>,
+    pub(super) apple: Arc<dyn Apple>,
     helpers: Arc<dyn Helpers>,
     pub(super) installer: Arc<dyn Installer>,
     audit: Arc<dyn Audit>,
@@ -59,7 +60,7 @@ pub struct Simulators {
     pub(super) requests: Requests,
 }
 
-async fn unless_stopped<T>(
+pub(super) async fn unless_stopped<T>(
     stops: &mut watch::Receiver<u64>,
     perhaps_done: bool,
     work: impl Future<Output = Result<T, SimulatorError>>,
@@ -87,7 +88,12 @@ impl Watched {
 }
 
 impl Phone {
-    async fn turn(&self) -> Result<Taken, SimulatorError> {
+    pub(super) fn is_anew(&self) {
+        self.is_half_repaired.store(false, Ordering::Relaxed);
+        self.has_refused_touch.store(false, Ordering::Relaxed);
+    }
+
+    pub(super) async fn turn(&self) -> Result<Taken, SimulatorError> {
         let mut stops = self.stops.subscribe();
         let _turn = unless_stopped(&mut stops, false, self.next()).await?;
         Ok(Taken { stops, _turn })
@@ -132,12 +138,12 @@ impl Simulators {
         Ok(listed(mac, install))
     }
 
-    fn phone(&self, id: &SimulatorId) -> Arc<Phone> {
+    pub(super) fn phone(&self, id: &SimulatorId) -> Arc<Phone> {
         let mut phones = self.phones.lock().unwrap_or_else(PoisonError::into_inner);
         phones.entry(id.clone()).or_default().clone()
     }
 
-    fn told<T>(
+    pub(super) fn told<T>(
         &self,
         id: &SimulatorId,
         phone: Arc<Phone>,
@@ -185,6 +191,7 @@ impl Simulators {
                 phone
                     .may_still_start
                     .store(may_still_start, Ordering::Relaxed);
+                phone.is_anew();
                 all.ended(change, true, turned).await
             }
             .await;
@@ -208,6 +215,7 @@ impl Simulators {
                 *phone.helper.lock().await = None;
                 let mut before = power_of(&all.apple.read().await?, &id)?;
                 if before == Power::Off {
+                    phone.is_anew();
                     if !phone.may_still_start.load(Ordering::Relaxed) {
                         return Ok(());
                     }
@@ -218,64 +226,12 @@ impl Simulators {
                 let turned = all.apple.turn_off(&id).await;
                 if turned.is_ok() {
                     phone.may_still_start.store(false, Ordering::Relaxed);
+                    phone.is_anew();
                 }
                 all.ended(change, asked_is_kept, turned).await
             }
             .await;
             drop(turn);
-            all.told(&id, phone, done)
-        };
-        self.requests.once(request, &asked, work).await
-    }
-
-    pub async fn repair(
-        self: &Arc<Self>,
-        request: Request,
-        id: SimulatorId,
-    ) -> Result<(), SimulatorError> {
-        let (all, asker) = (self.clone(), request.clone());
-        let asked = format!("repair {id}");
-        let work = async move {
-            let phone = all.phone(&id);
-            let mut taken = phone.turn().await?;
-            let done = async {
-                all.is_on(&id).await?;
-                let is_half_done = phone.is_half_repaired.load(Ordering::Relaxed);
-                if !all.apple.touch_is_off(&id).await? && !is_half_done {
-                    *phone.helper.lock().await = None;
-                    return Ok(());
-                }
-                let mut change = Repair {
-                    simulator: id.clone(),
-                    end: None,
-                    request: asker,
-                };
-                if !all.is_kept(Change::Repair(change.clone())).await {
-                    return Err(SimulatorError::failed(
-                        "the record of who asked could not be written, so nothing was repaired",
-                    ));
-                }
-                phone.is_half_repaired.store(true, Ordering::Relaxed);
-                let work = all.apple.repair_touch(&id);
-                let repaired = unless_stopped(&mut taken.stops, true, work).await;
-                phone
-                    .is_half_repaired
-                    .store(repaired.is_err(), Ordering::Relaxed);
-                *phone.helper.lock().await = None;
-                change.end = Some(match &repaired {
-                    Ok(()) => PowerEnd::Done,
-                    Err(error) => PowerEnd::Failed(error.clone()),
-                });
-                let end_is_kept = all.is_kept(Change::Repair(change)).await;
-                repaired?;
-                if end_is_kept {
-                    return Ok(());
-                }
-                Err(SimulatorError::perhaps(
-                    "it was repaired, and the record of it could not be written",
-                ))
-            }
-            .await;
             all.told(&id, phone, done)
         };
         self.requests.once(request, &asked, work).await
@@ -386,6 +342,9 @@ impl Simulators {
     ) -> Result<Told, SimulatorError> {
         let mut held = phone.helper.lock().await;
         let done = self.held(id, &mut held).await?.helper.ask(ask).await;
+        if matches!(done, Err(HelperFailure::TouchOff { .. })) {
+            phone.has_refused_touch.store(true, Ordering::Relaxed);
+        }
         self.kept_if_well(id, &mut held, done).await
     }
 
@@ -413,7 +372,7 @@ impl Simulators {
         self.told(id, phone, done)
     }
 
-    async fn held<'a>(
+    pub(super) async fn held<'a>(
         &self,
         id: &SimulatorId,
         held: &'a mut Option<Held>,
@@ -428,7 +387,7 @@ impl Simulators {
         }
     }
 
-    async fn kept_if_well<T>(
+    pub(super) async fn kept_if_well<T>(
         &self,
         id: &SimulatorId,
         held: &mut Option<Held>,
@@ -454,7 +413,7 @@ impl Simulators {
         }
     }
 
-    async fn is_on(&self, id: &SimulatorId) -> Result<(), SimulatorError> {
+    pub(super) async fn is_on(&self, id: &SimulatorId) -> Result<Mac, SimulatorError> {
         let mac = self.read().await?;
         let power = power_of(&mac, id)?;
         if let Some(missing) = mac.missing {
@@ -463,12 +422,13 @@ impl Simulators {
         if power != Power::On {
             return Err(SimulatorError::Off);
         }
-        Ok(())
+        Ok(mac)
     }
 
     async fn open(&self, id: &SimulatorId) -> Result<Box<dyn Helper>, SimulatorError> {
-        self.is_on(id).await?;
-        self.helpers.open(id).await.map_err(SimulatorError::failed)
+        let folds = self.is_on(id).await?.folds(id);
+        let opened = self.helpers.open(id, folds).await;
+        opened.map_err(SimulatorError::failed)
     }
 
     async fn why(&self, id: &SimulatorId, failure: HelperFailure) -> SimulatorError {
@@ -622,7 +582,7 @@ mod tests {
             None
         }
 
-        async fn open(&self, _: &SimulatorId) -> Result<Box<dyn Helper>, String> {
+        async fn open(&self, _: &SimulatorId, _: bool) -> Result<Box<dyn Helper>, String> {
             Err("none".to_owned())
         }
     }

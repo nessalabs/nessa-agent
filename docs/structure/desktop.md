@@ -54,17 +54,26 @@ writing the full defaults on first launch is buying.
   hook; rendering takes props and has no idea where they came from.
   `src/panel/ui/app.tsx` is the chrome. Conversation UI lives in
   `src/conversation/ui/`. Host subscriptions live in `src/panel/adapters/`.
+  A decision or an agent's own question in a window chat is
+  `src/desktop/workspace/ui/panes/chat-ask.tsx` on the message box, over the pure
+  `src/desktop/workspace/model/chat-ask.ts`; a sent answer is drawn as its folded
+  card by `src/desktop/workspace/model/sent-answer.ts`
+  ([rules](../../design/features/desktop/window-question-card.md)).
   A permission question is `src/conversation/ui/permission-question.tsx`, drawn on
   top of the panel's message box ([rules](../../design/features/desktop/panel-permission-question.md)).
   Its sentences, choices and order are pure files in `src/conversation/model/`
   (`asked-tool.ts`, `permission-words.ts`, `permission-choices.ts`, `panel-asks.ts`), beside the ones
   the desktop's review card reads too (`command-gist.ts`, `browser-ask.ts`,
   `publish-ask.ts`, `tool-input.ts`).
+  A decision an agent asks for goes on that card through `src/panel/ui/owner-ask.tsx`.
   The agent's own question is `src/conversation/ui/ask-card.tsx` in the same place,
   and `src/conversation/model/question-deck.ts` decides what a press, words or Enter
   does to it. Once answered it stays in the chat as
   `src/conversation/ui/answered-card.tsx`, which the main window draws too;
   `src/conversation/model/answered-ask.ts` says what was picked.
+  `option-letter.ts` beside it owns the letters of the options, `owner-question.ts`
+  turns an agent's decision into the question that card takes, and
+  `message-answer.ts` turns a message that answered one into the answered card.
   Clock-driven labels share the provider-scoped publication in
   `src/clock/ui/provider.tsx`; `src/clock/index.ts` is its public module map.
   Conversation and workspace supply both clocks at their composition roots:
@@ -487,7 +496,8 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   `github-issues/model/pull-changes.ts`, and drawn by `github-issues/ui/github-pull-code.tsx`
   in the review view chats use (`src/desktop/ui/change-review.tsx`). The sample
   workspace's pull requests are in `github-issues/adapters/in-memory/`.
-- The desktop model picker stages a selection for the next message.
+- The model picker stages a selection for the next message, in the window and in
+  the panel ([panel](../state/services/desktop/chat/change-the-model-in-the-panel.md)).
   `src/chat-core/` decides what a message's model needs (`model/model-change.ts`),
   runs the change in order (`application/make-model-change.ts`) and asks the
   gateway for it (`adapters/ask-for-model.ts`). It imports neither app, which

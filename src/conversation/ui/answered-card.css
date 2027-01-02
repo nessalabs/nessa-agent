@@ -1,74 +1,100 @@
 .answered-card {
-  --answered-surface: 5%;
-  --answered-option: 3%;
-  --answered-picked: 16%;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 2px;
   align-self: stretch;
   min-width: 0;
-  padding: 12px 14px 14px;
+  padding: 4px;
   border-radius: var(--desktop-radius-lg, 18px);
-  background: color-mix(in oklab, var(--foreground) var(--answered-surface), transparent);
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
   color: var(--foreground);
+  font-size: 14px;
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
-.dark .answered-card {
-  --answered-surface: 7%;
-  --answered-option: 6%;
-  --answered-picked: 20%;
-}
-.answered-card p {
+.answered-card .answered-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
   margin: 0;
+  padding: 9px 10px;
+  border-radius: 14px;
+  text-align: start;
+  transition: background-color 140ms ease;
 }
-.answered-card .answered-card-framing,
-.answered-card .answered-card-skipped {
+.answered-card-head > span,
+.answered-card li > span {
+  flex: 1;
+  min-width: 0;
+}
+.answered-card-head svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 2.5px;
+  color: var(--muted-foreground);
+}
+.answered-card-head[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.answered-card-head:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.answered-card .answered-card-framing {
+  margin: 0;
+  padding: 2px 10px 6px;
   font-size: 13px;
   line-height: 18px;
   color: var(--muted-foreground);
 }
-.answered-card .answered-card-prompt {
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 500;
-}
 .answered-card ul {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin: 8px 0 0;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 .answered-card li {
   display: flex;
-  gap: 5px;
-  max-width: 100%;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
   margin: 0;
-  padding: 4px 11px;
+  padding: 7px 10px 7px 8px;
   border-radius: 14px;
-  background: color-mix(in oklab, var(--foreground) var(--answered-option), transparent);
-  font-size: 13px;
-  line-height: 20px;
   color: var(--muted-foreground);
 }
-.answered-card li > span {
-  min-width: 0;
-}
 .answered-card li[data-picked] {
-  background: color-mix(in oklab, var(--foreground) var(--answered-picked), transparent);
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
   color: var(--foreground);
-  font-weight: 500;
 }
-.answered-card li[data-own-words] {
+.answered-card li:is([data-own-words], [data-skipped]) {
+  padding-inline-start: 10px;
+}
+.answered-card li:not([data-picked]) kbd {
+  color: var(--muted-foreground);
+}
+.answered-card li[data-own-words] span {
   white-space: pre-wrap;
 }
-.answered-card li svg {
+.answered-card li > svg {
   flex: none;
-  width: 14px;
-  height: 14px;
-  margin: 3px 0 0 -2px;
+  width: 16px;
+  height: 16px;
+  color: var(--muted-foreground);
 }
-.answered-card .answered-card-skipped {
-  margin-top: 6px;
+@media (hover: hover) and (pointer: fine) {
+  button.answered-card-head:hover {
+    background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  }
+  button.answered-card-head:hover svg {
+    color: var(--foreground);
+  }
+}
+button.answered-card-head:active {
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
 }

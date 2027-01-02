@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { chmodSync, mkdtempSync, rmSync, writeSync } from "node:fs"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
@@ -11,9 +12,11 @@ import { pathToFileURL } from "node:url"
 
 import { NotDone, type Asked } from "./asked"
 import { now } from "./composition/clock"
-import { Simulator } from "./simulator"
+import { Hands } from "./hands"
+import { OwnHand, type Begin } from "./own-hand"
+import { Simulator, wanted } from "./simulator"
 import { Poses, sendPicture } from "./picture"
-import { poseOf } from "./turned"
+import { poseOf, type Screen } from "./turned"
 import { ask, headersOf, InputLine, rawGet } from "./wire"
 
 interface Middleware {
@@ -36,18 +39,43 @@ const basePath = "/sim"
 const picturePath = "/picture"
 
 const answers = 3
+const handMs = 20_000
 
 function say(line: object) {
   let left = Buffer.from(`${JSON.stringify(line)}\n`)
   while (left.length > 0) left = left.subarray(writeSync(answers, left))
 }
 
+const handIn =
+  (xcrun: string, device: string, program: string): Begin =>
+  (told) => {
+    const child = spawn(xcrun, ["simctl", "spawn", device, program], {
+      stdio: ["pipe", "pipe", "ignore"],
+    })
+    createInterface({ input: child.stdout }).on("line", told.line)
+    child.stdin.on("error", () => {})
+    child.on("error", told.ended)
+    child.on("close", told.ended)
+    return {
+      say: (line) => child.stdin.write(line),
+      end: () => child.kill(),
+    }
+  }
+
 interface Opened {
   readonly simulator: Simulator
   readonly picture: { readonly socket: string; readonly request: string }
 }
 
-async function open(library: string, device: string): Promise<Opened> {
+interface Given {
+  readonly library: string
+  readonly device: string
+  readonly xcrun: string
+  readonly hand: string
+  readonly folds: boolean
+}
+
+async function open({ library, device, xcrun, hand, folds }: Given): Promise<Opened> {
   const { simMiddleware } = (await import(
     pathToFileURL(join(library, "dist", "middleware.js")).href
   )) as ServeSim
@@ -66,9 +94,17 @@ async function open(library: string, device: string): Promise<Opened> {
   const reach = { socketPath, secret }
   const helper = `${basePath}/helper/${encodeURIComponent(device)}`
   const poses = new Poses((ms) => wait(ms))
-  const input = new InputLine(reach, `${helper}/ws`, (screen) =>
-    poses.hear(poseOf(screen)),
-  )
+  const input = new InputLine(reach, `${helper}/ws`, (told) => {
+    poses.hear(poseOf(told))
+  })
+  const own = hand
+    ? new OwnHand(
+        handIn(xcrun, device, hand),
+        (ms) => wait(ms),
+        handMs,
+        async () => wanted<Screen>(await ask(reach, `${helper}/config`)),
+      )
+    : undefined
   const isPicture = ({ url, headers }: IncomingMessage) =>
     url === picturePath && headers.authorization === headersOf(reach).authorization
   const server = createServer((asked, answer) => {
@@ -98,10 +134,11 @@ async function open(library: string, device: string): Promise<Opened> {
     get: (path) => ask(reach, `${helper}${path}`),
     pasteboard: (sent) =>
       ask(reach, `${basePath}/pasteboard?device=${encodeURIComponent(device)}`, sent),
-    input,
+    input: new Hands(input, own),
     poses,
     wait: (ms) => wait(ms),
     now,
+    folds,
     run: randomBytes(4).toString("hex"),
   })
   return {
@@ -123,10 +160,11 @@ async function answered(simulator: Simulator, asked: Asked): Promise<object> {
   }
 }
 
-const [library = "", device = ""] = process.argv.slice(2)
+const [library = "", device = "", xcrun = "", hand = "", folds = ""] =
+  process.argv.slice(2)
 const lines = createInterface({ input: process.stdin })
 lines.on("close", () => process.exit(0))
-const opened = open(library, device)
+const opened = open({ library, device, xcrun, hand, folds: folds !== "" })
 opened.then(
   ({ picture }) => say({ ready: true, picture }),
   (error: unknown) => {

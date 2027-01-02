@@ -893,6 +893,8 @@ pub struct SessionMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub press: Option<SessionViewPress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered: Option<SessionMessageAnswered>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person_words: Option<Vec<SessionPersonWords>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_app: Option<SessionMessageMcpApp>,
@@ -3166,6 +3168,15 @@ pub struct SessionPlanStep {
     pub status: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionMessageAnswered {
+    pub ask_id: String,
+    pub question: String,
+    pub options: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picked: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

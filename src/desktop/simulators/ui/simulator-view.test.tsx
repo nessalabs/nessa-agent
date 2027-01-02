@@ -39,6 +39,7 @@ afterEach(async () => {
   })
   await act(async () => root.unmount())
   host.remove()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -621,63 +622,112 @@ it("[SIMVIEW-007|test|finger-stays] a finger that rests is told each second unti
   expect(inputs).toHaveLength(told)
 })
 
-it("[SIMVIEW-013|test|repair] says that touch is off, and repairs it after a press", async () => {
-  const { source } = phones(on("17"))
-  const repaired = later<typeof done>()
-  const repair = vi.fn(() => repaired.value)
-  await show(
-    {
-      ...source,
-      input: async (_, input) =>
-        input.kind === "press" && input.button === "home"
-          ? done
-          : { ok: false, why: "touchOff" },
-      repair,
-    },
-    "17",
-  )
-  await press("Lock or wake")
-  expect(host.textContent).toContain("Touch stopped working. Repairing closes open apps")
-  await press("Home")
-  expect(repair).not.toHaveBeenCalled()
-  await press("Repair")
-  expect(repair).toHaveBeenCalledExactlyOnceWith("17")
-  expect(host.textContent).toContain("Repairing touch")
-  await act(async () => repaired.finish(done))
-  expect(host.querySelector(".phone-notice")).toBeNull()
+const touchGoes = (source: SimulatorsSource, readied: ReturnType<typeof vi.fn>) => ({
+  ...source,
+  input: async (_: string, input: PhoneInput) =>
+    input.kind === "press" && input.button === "home"
+      ? done
+      : ({ ok: false, why: "touchOff" } as const),
+  repair: readied as unknown as SimulatorsSource["repair"],
 })
 
-it("[SIMVIEW-013|test|stays] keeps saying so when a finger that touch stopped under is lifted", async () => {
-  const { source, readers, inputs } = phones(on("17"))
+it("[SIMVIEW-024|test|checked-first,says-so] checks a phone that is on before it opens its picture, and says what it does until there is one", async () => {
+  const { source, readers } = phones(on("17"))
+  const checked = later<typeof done>()
+  const repair = vi.fn(() => checked.value)
+  await show({ ...source, repair }, "17")
+  expect(repair).toHaveBeenCalledExactlyOnceWith("17")
+  expect(host.textContent).toContain("Getting it ready")
+  expect(host.querySelector("[role=application]")).toBeNull()
+  expect(readers).toHaveLength(0)
+  await act(async () => checked.finish(done))
+  expect(readers).toHaveLength(1)
+  expect(host.textContent).toContain("Getting the picture")
+  await act(async () => readers[0]?.reader.draw(still))
+  expect(host.querySelector(".phone-starting")).toBeNull()
+})
+
+it("[SIMVIEW-024|test|says-so] says that the first picture can take longer once it does", async () => {
+  const { source, readers } = phones(on("17"))
+  await show(source, "17")
+  expect(host.textContent).toContain("Getting the picture")
+  expect(host.textContent).not.toContain("half a minute")
+  now += 15_000
+  await pass(5_000)
+  expect(host.textContent).toContain("This can take half a minute")
+  await act(async () => readers[0]?.reader.draw(still))
+  expect(host.textContent).not.toContain("half a minute")
+})
+
+it("[SIMVIEW-024|test|checked-first] turns a phone on, then checks it, one after the other", async () => {
+  const { source } = phones()
+  const did: string[] = []
+  await show({
+    ...source,
+    start: async (phoneId) => {
+      did.push("start")
+      return source.start(phoneId)
+    },
+    repair: async () => {
+      did.push("check")
+      return done
+    },
+  })
+  await press("Start iPhone 17")
+  expect(did).toEqual(["start"])
+  expect(host.textContent).toContain("Starting")
+  await pass(600)
+  expect(did).toEqual(["start", "check"])
+})
+
+it("[SIMVIEW-024|test|not-ready] says why a phone could not be made ready and tries again after a press", async () => {
+  const { source, readers } = phones(on("17"))
+  let isBroken = true
   await show(
     {
       ...source,
-      input: async (_, input) => {
-        inputs.push(input)
-        return input.kind === "type" ? { ok: false, why: "touchOff" } : done
-      },
+      repair: async () =>
+        isBroken ? { ok: false, why: "failed", words: "No helper" } : done,
     },
     "17",
   )
+  expect(host.textContent).toContain("No helper")
+  expect(readers).toHaveLength(0)
+  isBroken = false
+  await press("Start iPhone 17")
+  await pass(600)
+  expect(readers).toHaveLength(1)
+})
+
+it("[SIMVIEW-013|test|by-itself] brings touch back by itself when it is switched off, with the focus on the phone", async () => {
+  const { source, readers } = phones(on("17"))
+  const back = later<typeof done>()
+  const readied = vi.fn(async () => done).mockImplementationOnce(async () => done)
+  await show(touchGoes(source, readied), "17")
   await act(async () => readers[0]?.reader.draw(still))
-  const pointer = (type: string) =>
-    act(async () => {
-      screen().dispatchEvent(
-        new PointerEvent(type, {
-          bubbles: true,
-          isPrimary: true,
-          clientX: 5,
-          clientY: 5,
-        }),
-      )
-    })
-  await pointer("pointerdown")
-  await act(async () => {
-    screen().dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true }))
-  })
-  await pointer("pointerup")
-  expect(inputs.map(({ kind }) => kind)).toEqual(["touch", "type"])
-  expect(the("Repair")).toBeDefined()
+  readied.mockImplementationOnce(() => back.value)
+  await press("Lock or wake")
+  expect(readied).toHaveBeenCalledTimes(2)
+  expect(host.textContent).toContain("Bringing touch back")
+  expect(readers[0]?.closed).toBe(true)
+  await act(async () => back.finish(done))
+  expect(readers).toHaveLength(2)
+  expect(document.activeElement).toBe(screen())
+})
+
+it("[SIMVIEW-013|test|gives-up] stops after the third time and says what to do", async () => {
+  const { source } = phones(on("17"))
+  const readied = vi.fn(async () => done)
+  await show(touchGoes(source, readied), "17")
+  await press("Lock or wake")
+  await press("Lock or wake")
+  await press("Lock or wake")
+  expect(readied).toHaveBeenCalledTimes(3)
+  expect(host.textContent).toContain("Another app keeps switching touch off")
+  expect(host.textContent).toContain("Device Hub")
+  await press("Start iPhone 17")
+  await pass(600)
+  expect(readied).toHaveBeenCalledTimes(4)
 })
 
 const duo = {
@@ -708,7 +758,11 @@ it("[SIMVIEW-014|test|slides] folds with the slider, and goes back to what the p
     )
     slider?.dispatchEvent(new Event("input", { bubbles: true }))
   })
-  expect(inputs).toEqual([{ kind: "fold", degrees: 92 }])
+  expect(slider?.value).toBe("92")
+  expect(inputs).toEqual([])
+  await pass(400)
+  expect(inputs.length).toBeGreaterThan(3)
+  expect(inputs.at(-1)).toEqual({ kind: "fold", degrees: 92 })
   expect(percent()).toBe("51%")
   await act(async () => readers[0]?.reader.draw(holds(40)))
   expect(percent()).toBe("51%")
@@ -722,6 +776,17 @@ it("[SIMVIEW-014|test|slides] folds with the slider, and goes back to what the p
   await pass(500)
   await act(async () => readers[0]?.reader.draw(holds(36)))
   expect(percent()).toBe("20%")
+})
+
+it("[SIMVIEW-014|test|off] measures a folding phone chosen after one that doesn't fold", async () => {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(400)
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(700)
+  const leaf = () =>
+    host.querySelector<HTMLElement>(".phone-fold")?.style.getPropertyValue("--fold-leaf")
+  const { draw } = await show(phones().source, "17")
+  expect(leaf()).toBeUndefined()
+  for (const at of ["duo", "17", "duo"]) await draw(at)
+  expect(Number.parseFloat(leaf() ?? "0")).toBeGreaterThan(100)
 })
 
 it("[SIMVIEW-014|test|refused] shows how the phone really is when it never folds", async () => {
@@ -741,10 +806,17 @@ it("[SIMVIEW-014|test|bends] bends to a pose and presses its button in", async (
   await show(source, "duo")
   await act(async () => readers[0]?.reader.draw(holds(0)))
   await press("Book")
-  await pass(1_000)
+  const pressed = () =>
+    ["Closed", "Book", "Open"].filter(
+      (name) => the(name)?.getAttribute("aria-pressed") === "true",
+    )
+  expect(pressed()).toEqual(["Book"])
+  await pass(200)
+  expect(pressed()).toEqual(["Book"])
+  await pass(800)
   expect(inputs.at(-1)).toEqual({ kind: "fold", degrees: 130 })
   expect(inputs.length).toBeGreaterThan(3)
-  expect(the("Book")?.getAttribute("aria-pressed")).toBe("true")
+  expect(pressed()).toEqual(["Book"])
 })
 
 it("[SIMVIEW-014|test|lit-side] turns to the screen that is lit when the bend alone would hide it", async () => {
@@ -827,6 +899,22 @@ it("[SIMVIEW-015|test|turns] turns the phone and draws it as it is held", async 
   ).toBe("90deg")
   await press("Rotate")
   expect(inputs.at(-1)).toEqual({ kind: "turn", to: "portrait_upside_down" })
+})
+
+it("[SIMVIEW-015|test|as-held] keeps the shape of the last picture while the phone is off", async () => {
+  const { source, readers } = phones(on("17"))
+  await show(source, "17")
+  const wide = () =>
+    host
+      .querySelector<HTMLElement>(".phone-body")
+      ?.style.getPropertyValue("--phone-width")
+  await act(async () => readers[0]?.reader.draw(still))
+  await act(async () => drawing?.onSize({ width: 2_622, height: 1_206 }))
+  expect(wide()).toBe("2622")
+  await menuItem("Turn off")
+  await pass(600)
+  expect(the("Start iPhone 17")).toBeDefined()
+  expect(wide()).toBe("2622")
 })
 
 it("[SIMVIEW-016|test|added,refused] puts a picture of the phone in the message and says what became of it", async () => {

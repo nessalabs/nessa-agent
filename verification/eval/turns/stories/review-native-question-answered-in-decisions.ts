@@ -69,14 +69,12 @@ export default story(
     const window = await people.owner.window("chromium")
     await openChat(window.page, conversationId)
 
-    const card = window.page.locator(".decision-pointer[data-question]").first()
+    const card = window.page.locator(".desktop-composer [data-question]").first()
     await card.waitFor({ state: "visible", timeout: STEP_MS })
     const said = (await card.innerText()).replace(/\s+/g, " ")
-    assert.ok(said.includes(`is asking you ${QUESTION.fields.length} questions`))
+    assert.ok(said.includes(`1 of ${QUESTION.fields.length}`))
     assert.equal(await card.locator("input").count(), 0)
-    for (const field of QUESTION.fields) {
-      assert.ok(said.includes(field.prompt))
-    }
+    assert.ok(said.includes(QUESTION.fields[0].prompt))
 
     await card.locator("[data-question-answer]").click({ timeout: STEP_MS })
     const view = window.page.locator(chat.decisionsView)

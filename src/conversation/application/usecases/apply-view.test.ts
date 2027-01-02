@@ -116,6 +116,49 @@ it("projects exact review and tool targets while preserving the next unsent draf
   expect(projected.remote?.tools).toEqual(view.tools)
   expect(projected.remote?.truncated).toBe(true)
 })
+it("[PANELASK-018|test|the-answer-comes-with-the-message] a message keeps the decision it answered, and takes one that a later view adds", () => {
+  const answered = { askId: "0".repeat(32), question: "Which?", options: ["A", "B"] }
+  const turnOf = (current: ReturnType<typeof applyView>, more: object) =>
+    applyView(current, {
+      ...view,
+      messages: [{ ...view.messages[0]!, ...more }],
+    })
+  const plain = turnOf({ ...conversation("tab"), serverConversationId: "server" }, {})
+  expect(plain.turns[0]).not.toHaveProperty("answered")
+  const given = turnOf(plain, { answered: { ...answered, picked: 1 } })
+  expect(given.turns[0]).toMatchObject({ answered: { ...answered, picked: 1 } })
+  const again = turnOf(given, { answered: { ...answered, picked: 1 } })
+  expect(again.turns[0]).toBe(given.turns[0])
+})
+
+it("[PANELASK-019|test|waiting-answer-stays-a-card] an answer that waits in the queue keeps what it answers until its message is there", () => {
+  const asked = { askId: "0".repeat(32), question: "Which?", options: ["A"] }
+  const answered = { ...asked, picked: 0 }
+  const current = {
+    ...conversation("tab"),
+    serverConversationId: "server",
+    turns: [
+      {
+        id: "sent",
+        from: "user" as const,
+        turnId: "next",
+        receipt: "sending" as const,
+        content: textContent("A"),
+        sentWhileAsked: asked,
+        answered,
+      },
+    ],
+  }
+  const waiting = applyView(current, {
+    ...view,
+    messages: [],
+    pending: [{ turnId: "next", text: "A", attachments: [], files: [], mode: "queued" }],
+  })
+  expect(waiting.turns).toMatchObject([
+    { turnId: "next", sentWhileAsked: asked, answered },
+  ])
+})
+
 it("keeps the plan with the turn that set it, also before the answer has words (CHATVIEW-012)", () => {
   const plan = {
     version: "run/1",

@@ -103,6 +103,11 @@ impl Mac {
         let mut all = self.simulators.iter();
         all.find(|each| each.id == *id).map(|each| each.power)
     }
+
+    pub fn folds(&self, id: &SimulatorId) -> bool {
+        let mut models = self.simulators.iter().filter(|each| each.id == *id);
+        models.any(|each| each.model.as_ref().is_some_and(|model| model.folds))
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

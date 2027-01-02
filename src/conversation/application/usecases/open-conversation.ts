@@ -1,8 +1,4 @@
-import {
-  conversation,
-  conversationSelectionOpen,
-  type ConversationSelection,
-} from "../../model"
+import { conversation, type ConversationSelection } from "../../model"
 import type { LocalTabs } from "../local-tabs"
 import { takeConversationId } from "../internal"
 
@@ -15,25 +11,5 @@ export function openConversation(
     ...next.tabs,
     conversations: [...next.tabs.conversations, { ...conversation(next.id), selection }],
     activeId: next.id,
-  }
-}
-
-export function chooseModel(
-  tabs: LocalTabs,
-  selection: ConversationSelection,
-): LocalTabs {
-  const active = tabs.conversations.find((item) => item.id === tabs.activeId)
-  if (active && !conversationSelectionOpen(active))
-    return openConversation(tabs, selection)
-  return {
-    ...tabs,
-    conversations: tabs.conversations.map((item) =>
-      item.id === tabs.activeId
-        ? {
-            ...item,
-            selection,
-          }
-        : item,
-    ),
   }
 }

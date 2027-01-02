@@ -39,7 +39,7 @@ const ASK = {
 export default story(
   {
     rule: "DPILL-006",
-    scenario: "chat-pill-opens-modal",
+    scenario: "chat-card-opens-modal",
     needs: ["world.local", "agent.mock", "world.window.chromium", "world.window.host"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -109,18 +109,16 @@ export default story(
       assert.ok(ask)
       assert.equal(ask.choices[0]?.detail, ASK.choices[0].detail)
 
-      const pill = window.page.locator(
-        `[data-owner-ask="${ask.askId}"] .decision-chat-pill`,
+      const card = window.page.locator(
+        `.desktop-composer [data-owner-ask="${ask.askId}"]`,
       )
-      await pill
+      await card
         .locator("[data-owner-ask-decide]")
         .waitFor({ state: "visible", timeout: STEP_MS })
-      assert.equal(
-        (await pill.innerText()).replace(/\s+/g, " ").trim(),
-        `${ASK.question} Decide`,
-      )
+      assert.ok((await card.innerText()).includes(ASK.question))
+      assert.equal(await card.locator(".ask-card-option").count(), ASK.choices.length)
 
-      await pill.locator("[data-owner-ask-decide]").click({ timeout: STEP_MS })
+      await card.locator("[data-owner-ask-decide]").click({ timeout: STEP_MS })
       const view = window.page.locator(`${chat.decisionsView}[data-place="modal"]`)
       const page = view.locator(`[data-decisions-decide="${ask.askId}"]`)
       await page.waitFor({ state: "visible", timeout: STEP_MS })

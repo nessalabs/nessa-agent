@@ -126,6 +126,10 @@ stateDiagram-v2
 - **One path, one lock.** The settle path takes the chat's summary lock, asks
   `decision.settle`, binds the answer (`answer_attempt`), sends it to the agent,
   and confirms or takes it back under the lock.
+- **The message keeps what it answered.** A message that decides an ask is saved
+  with the ask's id, question, option labels and the option its text names, if it
+  names one. The chat's view carries it as `answered`. A message that sends the ask
+  back keeps nothing, and one sent again keeps what was saved the first time.
 - **Sent back.** Either the person's pill Rethink or the decision helper (while
   screening, when `sendBack` is on in Cedar and the person still has drive
   standing) settles with kind `returned`.

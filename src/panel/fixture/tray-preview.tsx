@@ -11,6 +11,7 @@ import { KeptPagePreview } from "./kept-page-preview"
 import { PagePreview } from "./page-preview"
 import { AnsweredPreview } from "./answered-preview"
 import { MissedPreview } from "./missed-preview"
+import { ModelSwitchPreview } from "./model-switch-preview"
 import { OpenCardsPreview } from "./open-cards-preview"
 import { PlanPreview } from "./plan-preview"
 import { QuotesPreview } from "./quotes-preview"
@@ -20,7 +21,7 @@ import { QuestionPreview } from "./question-preview"
 import { WeatherPreview } from "./weather-preview"
 import { WorkPreview } from "./work-preview"
 import { SAMPLE_NOW } from "./weather-samples"
-import { PanelOwnerAsk } from "../ui/owner-ask"
+import { DecisionPreview } from "./decision-preview"
 import { ComposerTray } from "../ui/composer-tray"
 import { WaveformIcon } from "../ui/waveform-icon"
 
@@ -40,6 +41,7 @@ const permission = new URLSearchParams(window.location.search).get("permission")
 const question = new URLSearchParams(window.location.search).get("question")
 const answered = new URLSearchParams(window.location.search).get("answered")
 const missed = new URLSearchParams(window.location.search).get("missed")
+const model = new URLSearchParams(window.location.search).get("model")
 const timer = new URLSearchParams(window.location.search).get("timer")
 const message = new URLSearchParams(window.location.search).get("message")
 const page = new URLSearchParams(window.location.search).get("page")
@@ -70,6 +72,11 @@ createRoot(element).render(
     {missed ? (
       <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
         <MissedPreview name={missed} />
+      </ClockProvider>
+    ) : null}
+    {model ? (
+      <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
+        <ModelSwitchPreview name={model} />
       </ClockProvider>
     ) : null}
     {message ? (
@@ -128,33 +135,13 @@ createRoot(element).render(
       </ClockProvider>
     ) : null}
     <div className="nessa-composer -mx-4 -mb-3">
-      {ask ? (
-        <PanelOwnerAsk
-          ask={{
-            askId: "preview",
-            question: "Retry failed payment events in place, or through a queue?",
-            summary: "About 40 events a day fail while the database is busy.",
-            choices: [
-              {
-                label: "Retry in place",
-                consequence: "Tries three times, then logs it.",
-                undo: "easy",
-              },
-              {
-                label: "Add a retry queue",
-                consequence: "Failed events wait and replay in order.",
-                undo: "costly",
-              },
-            ],
-            recommended: 1,
-            reason: "A refund must not arrive before its charge.",
-            ...(ask === "screening" ? { screeningDeadlineMs: 60_000 } : {}),
-          }}
-          submit={async () => "sent"}
-        />
-      ) : null}
+      {ask ? <DecisionPreview name={ask} /> : null}
       {question ? <QuestionPreview name={question} /> : null}
-      <PillComposer hidden={question !== null} generating={false} onSubmit={() => {}}>
+      <PillComposer
+        hidden={question !== null || ask !== null}
+        generating={false}
+        onSubmit={() => {}}
+      >
         {permission ? (
           <ClockProvider now={() => 0} elapsed={monotonicElapsed()}>
             <PermissionPreview name={permission} />
@@ -169,7 +156,7 @@ createRoot(element).render(
             approval={quiet ? undefined : { mode: "ask", modes, onChange: () => {} }}
           />
           <ChatComposerMarkdownEditor
-            placeholder={permission ? "Or say what to do instead" : "Ask me anything"}
+            placeholder="Ask me anything"
             aria-label="Message"
           />
           <ChatComposerAction

@@ -90,7 +90,7 @@ export default story(
         await page.keyboard.press("Escape")
         await modal.waitFor({ state: "detached", timeout: STEP_MS })
       }
-      const pill = page.locator(`[data-owner-ask="${askId}"] .decision-chat-pill`)
+      const pill = page.locator(`[data-owner-ask="${askId}"] .ask-card`)
       await pill.waitFor({ state: "visible", timeout: STEP_MS })
       await pill.locator("[data-owner-ask-decide]").click({ timeout: STEP_MS })
       const decide = page

@@ -12,7 +12,10 @@ import {
   resendMessage,
 } from "../../adapters/store/commands"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectWaitingDecisions } from "../../adapters/store/selectors"
+import {
+  selectComposerDraft,
+  selectWaitingDecisions,
+} from "../../adapters/store/selectors"
 import { paneIds } from "../../application/workspace-state"
 import { OpeningRefused } from "../transcript/opening-refused"
 import { UnsentRow } from "../transcript/unsent-row"
@@ -1193,7 +1196,7 @@ it("lists each option's facts under it, and says what the agent recommends and w
   expect(find("[data-decisions-reason]", view()).textContent).toBe("Why yes on two.")
 })
 
-it("gives a kept answer in the person's own words back in its field on Change", async () => {
+it("[WINASK-003|test|words-back] gives own words back in their field on Change, and to the chat's message box when an option replaces them", async () => {
   const index = testIndex()
   const field = (key: string) => ({
     key,
@@ -1265,6 +1268,10 @@ it("gives a kept answer in the person's own words back in its field on Change", 
   expect(find<HTMLInputElement>("[data-decisions-own]", page()).value).toBe(
     "Only the API",
   )
+  await act(async () => find("[data-decisions-send]", page()).focus())
+  await press("a")
+  expect(page().querySelector("[data-decisions-own]")).toBeNull()
+  expect(selectComposerDraft(store.getState(), "a")?.text).toBe("Only the API")
 })
 
 async function typeInto(field: HTMLInputElement, words: string) {

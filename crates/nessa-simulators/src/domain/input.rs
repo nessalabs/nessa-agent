@@ -52,6 +52,9 @@ pub const FLAT: u8 = 180;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
+    Ready {
+        touch_is_off: bool,
+    },
     Describe,
     TapElement(String),
     TapSpot(Spot),

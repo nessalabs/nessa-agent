@@ -1278,6 +1278,20 @@ export const screens = [
     })),
   ),
   {
+    name: "panel-open-cards-many-list",
+    page: "/tray-preview.html?quiet&open=many",
+    ready: "[data-pill]",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.locator("[data-pill]").last().click()
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      "src/panel/fixture/open-cards-preview.tsx",
+      "src/conversation/ui/open-cards.",
+    ],
+  },
+  {
     name: "panel-ask-three-linux",
     page: "/tray-preview.html?question=three&layout",
     ready: ".question-dock",
@@ -1344,10 +1358,10 @@ export const screens = [
       "src/styles.css",
     ],
   },
-  ...["one", "three", "many", "long"].map((kind) => ({
+  ...["one", "three", "many", "long", "decision"].map((kind) => ({
     name: `panel-answered-${kind}`,
     page: `/tray-preview.html?answered=${kind}`,
-    ready: "[data-answered-question]",
+    ready: kind === "decision" ? "[data-message-answer]" : "[data-answered-question]",
     size: { width: 420, height: 760 },
     sources: [
       "tray-preview.html",
@@ -1370,6 +1384,23 @@ export const screens = [
       "src/panel/fixture/missed-preview.tsx",
       "src/conversation/ui/skipped-question.tsx",
       "src/conversation/model/skipped-ask.ts",
+    ],
+  })),
+  ...[
+    ["picked", "[data-pending-model-switch]"],
+    ["waiting", "[data-message-waiting] button"],
+    ["switching", "[data-message-waiting]"],
+    ["refused", "[data-send-failure]"],
+  ].map(([state, ready]) => ({
+    name: `panel-model-${state}`,
+    page: `/tray-preview.html?model=${state}`,
+    ready,
+    size: { width: 420, height: 760 },
+    sources: [
+      "src/panel/fixture/model-switch-preview.tsx",
+      "src/conversation/ui/pending-model-switch.tsx",
+      "src/conversation/ui/transcript.tsx",
+      "src/conversation/ui/conversation-notification.tsx",
     ],
   })),
   {
@@ -1708,15 +1739,22 @@ export const screens = [
       ],
     }),
   ),
-  ...["waiting", "screening"].map((state) => ({
-    name: `panel-ask-${state}`,
+  ...["waiting", "sending", "failed", "screening"].map((state) => ({
+    name: `panel-decision-${state}`,
     page: `/tray-preview.html?ask=${state}`,
-    ready: "[data-owner-ask]",
+    ready: state === "screening" ? "[data-owner-ask]" : ".ask-card",
     size: { width: 420, height: 760 },
+    open: async (page) => {
+      if (state !== "sending" && state !== "failed") return
+      await page.locator(".ask-card-option[aria-disabled=false]").first().click()
+      if (state === "failed") await page.locator(".ask-card-failure").waitFor()
+    },
     sources: [
       "src/panel/fixture/tray-preview.",
       "src/panel/ui/owner-ask.tsx",
-      "src/conversation/ui/owner-ask-card.",
+      "src/panel/fixture/decision-preview.tsx",
+      "src/conversation/ui/owner-ask-screening.",
+      "src/conversation/ui/ask-card.",
     ],
   })),
   ...["page", "modal"].map((place) => ({

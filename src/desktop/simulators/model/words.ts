@@ -10,7 +10,6 @@ const didNot = {
   cancel: "The download couldn’t be cancelled",
   input: "The phone didn’t take that",
   look: "The phone didn’t change its look",
-  repair: "Touch couldn’t be repaired",
 } as const
 
 export type AskedOf = keyof typeof didNot
@@ -26,8 +25,9 @@ export function troubleOf(
       return { words: "The phone was turned off" }
     case "touchOff":
       return {
-        words: "Touch stopped working. Repairing closes open apps",
-        reason: "Another app on this Mac may be using this phone",
+        words: "Another app keeps switching touch off",
+        reason:
+          "Close what else is using this phone, such as Apple’s Device Hub, and start it again",
         isTouchOff: true,
       }
     case "unanswered":
