@@ -33,8 +33,10 @@ export { stackWhenCrowded } from "./ui/view-actions"
 export { AnsweredCard } from "./ui/answered-card"
 export type { AnsweredAsk } from "./model/answered-ask"
 export {
+  expectedAnswer,
   messageAnswer,
   type AskedDecision,
+  type EarlierMessage,
   type MessageAnswered,
 } from "./model/message-answer"
 export { letterAt, optionLetter, optionNamed } from "./model/option-letter"
@@ -257,9 +259,24 @@ export { pendingSwitch, shownModel, takesImages } from "./model/model-pick"
 export { shownAccess } from "./model/held-access"
 export { waitsForAnswer } from "./application/queries/waits-for-answer"
 export { ANSWER_HINT, AskCard } from "./ui/ask-card"
-export type { QuestionAsks } from "./ui/use-question-asks"
+export { useQuestionAsks, type QuestionAsks } from "./ui/use-question-asks"
 export { useSettling } from "./ui/use-settling"
-export { useQuestionAsks } from "./ui/use-question-asks"
+export {
+  deckAfter,
+  deckDone,
+  deckField,
+  deckWords,
+  deskDeck,
+  deskHolding,
+  emptyQuestionDesk,
+  freshDeck,
+  questionDeskListing,
+  type AskedQuestion,
+  type DeckEvent,
+  type Given,
+  type QuestionDeck,
+  type QuestionDesk,
+} from "./model/question-deck"
 
 export { ClipboardProvider, SendFailure, useClipboardWrite } from "./ui/send-failure"
 

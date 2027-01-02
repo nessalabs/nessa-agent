@@ -41,8 +41,9 @@ import {
   type ViewerDraft,
   type ViewerState,
 } from "../../model/decisions-viewer"
+import { pagePick } from "../../model/chat-ask"
 import { AnswerStatus } from "./answer-status"
-import { useDecisionAnswers, useWaitingAnswer } from "./decision-answers"
+import { returnWords, useDecisionAnswers, useWaitingAnswer } from "./decision-answers"
 import {
   acceptable,
   acceptedByDefault,
@@ -718,6 +719,7 @@ function DecisionPage({
   transcriptOpen: boolean
   onTranscript: () => void
 }) {
+  const store = useWorkspaceStore()
   const { viewer, change, answer, hold, unhold } = useDecisionAnswers()
   const { ask, page } = decision
   const askId = ask.askId
@@ -784,14 +786,11 @@ function DecisionPage({
   const picked = picksOf(draft)
   const pick = (index: number) => {
     if (answering || held || lock) return
-    if (multiple)
-      setDraft({
-        picks: picked.includes(index)
-          ? picked.filter((at) => at !== index)
-          : [...picked, index].sort((a, b) => a - b),
-      })
-    else if (page) setDraft({ choice: index })
-    else if (ask.choices[index]?.picks && onAskFolder)
+    if (page) {
+      const next = pagePick(page, draft, index)
+      setDraft(next.draft)
+      if (next.displaced) returnWords(store, decision.sessionId, [next.displaced])
+    } else if (ask.choices[index]?.picks && onAskFolder)
       onAskFolder({
         askId,
         focuses: true,
@@ -968,7 +967,10 @@ function DecisionPage({
         decision={decision}
         picked={picked}
         note={
-          draft && "choice" in draft && !draft.noting && !held && !answering
+          draft &&
+          ("picks" in draft || ("choice" in draft && !draft.noting)) &&
+          !held &&
+          !answering
             ? draft.note
             : undefined
         }

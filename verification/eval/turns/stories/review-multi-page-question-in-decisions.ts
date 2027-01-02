@@ -94,10 +94,10 @@ export default story(
       }
 
       await openChat(window.page, conversationId)
-      const card = window.page.locator(".decision-pointer[data-question]").first()
-      await waitVisible(card, "question pointer card to become visible")
+      const card = window.page.locator(".desktop-composer [data-question]").first()
+      await waitVisible(card, "question card to become visible")
       const cardText = await card.innerText()
-      assert.ok(cardText.includes("is asking you 3 questions"))
+      assert.ok(cardText.includes("1 of 3"))
       assert.equal(await card.locator("input").count(), 0)
 
       await card.locator("[data-question-answer]").click({ timeout: STEP_MS })

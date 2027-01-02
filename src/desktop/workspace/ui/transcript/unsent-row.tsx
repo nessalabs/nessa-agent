@@ -5,7 +5,7 @@ import { useState } from "react"
 import { useClipboardWrite } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
 import { openSettings, useOffersTeams } from "../../../settings"
-import { useRetryMessage } from "../decisions/decision-answers"
+import { useDecisionAnswersIfAny, useRetryMessage } from "../decisions/decision-answers"
 import { discardUnsent } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { entry, chatGateway } from "../../application/workspace-state"
@@ -31,6 +31,7 @@ export function UnsentRow({
 }) {
   const dispatch = useWorkspaceDispatch()
   const retry = useRetryMessage(sessionId)
+  const answers = useDecisionAnswersIfAny()
   const models = useSessionModels(sessionId)
   const team = useWorkspaceSelector((state) => teamChat(state.workspace, sessionId))
   const write = useClipboardWrite()
@@ -110,7 +111,11 @@ export function UnsentRow({
         type="button"
         className="workspace-unsent-action"
         data-unsent-dismiss=""
-        onClick={() => dispatch(discardUnsent({ sessionId, messageId: message.id }))}
+        onClick={() => {
+          dispatch(discardUnsent({ sessionId, messageId: message.id }))
+          if (message.expectedAskId !== undefined)
+            answers?.change({ type: "dismissed", item: message.expectedAskId })
+        }}
       >
         Dismiss
       </button>

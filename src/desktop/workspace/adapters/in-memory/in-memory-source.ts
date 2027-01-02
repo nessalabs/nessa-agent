@@ -1,3 +1,4 @@
+import { askedDecision, expectedAnswer, textContent } from "../../../../conversation"
 import { companionKey, withCompanion } from "../../model/companion"
 import { conversationTitle } from "@nessa/client/internal"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
@@ -387,6 +388,10 @@ export function inMemorySource(
         message: "This question is no longer waiting.",
       })
     const found = stateOf(message.sessionId)
+    const answers =
+      existing?.ask && message.followUpOf === undefined
+        ? expectedAnswer(askedDecision(existing.ask), textContent(message.text), [])
+        : undefined
     const reply = replyTo(
       message.text,
       channelName(message.sessionId, message.start?.channelId),
@@ -394,9 +399,7 @@ export function inMemorySource(
     if (existing?.ask && message.followUpOf === undefined) {
       const ask = existing.ask
       const text = message.text.trim()
-      const choice = ask.choices.findIndex(
-        (each) => text === each.label || text.startsWith(`${each.label}. `),
-      )
+      const choice = answers?.picked
       answered.set(message.sessionId, [
         {
           ask,
@@ -407,7 +410,7 @@ export function inMemorySource(
                 state: "decided",
                 settledBy: message.expectedAskId === undefined ? "session" : "pill",
                 text,
-                ...(choice >= 0 ? { choice } : {}),
+                ...(choice === undefined ? {} : { choice }),
                 atMs: at,
               },
         },
@@ -448,6 +451,7 @@ export function inMemorySource(
       at,
       parts: [{ kind: "text", text: message.text }],
       ...(app ? { app } : {}),
+      ...(answers && !message.returnsAsk ? { answered: answers } : {}),
     }
     if (found?.waitingOn)
       entries = Object.freeze([

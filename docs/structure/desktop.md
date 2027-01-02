@@ -54,6 +54,11 @@ writing the full defaults on first launch is buying.
   hook; rendering takes props and has no idea where they came from.
   `src/panel/ui/app.tsx` is the chrome. Conversation UI lives in
   `src/conversation/ui/`. Host subscriptions live in `src/panel/adapters/`.
+  A decision or an agent's own question in a window chat is
+  `src/desktop/workspace/ui/panes/chat-ask.tsx` on the message box, over the pure
+  `src/desktop/workspace/model/chat-ask.ts`; a sent answer is drawn as its folded
+  card by `src/desktop/workspace/model/sent-answer.ts`
+  ([rules](../../design/features/desktop/window-question-card.md)).
   A permission question is `src/conversation/ui/permission-question.tsx`, drawn on
   top of the panel's message box ([rules](../../design/features/desktop/panel-permission-question.md)).
   Its sentences, choices and order are pure files in `src/conversation/model/`

@@ -2,7 +2,9 @@ import { undoDiffers, undoLabels, type OwnerAskShown } from "./owner-ask"
 import type { AskedDecision } from "./message-answer"
 import type { AskedQuestion } from "./question-deck"
 
-export function askedDecision(ask: OwnerAskShown): AskedDecision {
+export function askedDecision(
+  ask: Pick<OwnerAskShown, "askId" | "question" | "choices">,
+): AskedDecision {
   return {
     askId: ask.askId,
     question: ask.question,
@@ -10,7 +12,10 @@ export function askedDecision(ask: OwnerAskShown): AskedDecision {
   }
 }
 
-export function ownerQuestion(ask: OwnerAskShown, folderHint: string): AskedQuestion {
+export function ownerQuestion(
+  ask: Omit<OwnerAskShown, "access">,
+  folderHint: string,
+): AskedQuestion {
   const undo = undoDiffers(ask)
   return {
     questionSetId: ask.askId,

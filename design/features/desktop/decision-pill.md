@@ -10,8 +10,8 @@ pill floating at the bottom of the page: Go with the recommended (or
 picked) option, the option letters, a chat icon to type their own answer,
 the voice icon to talk it through, and Later. An answer waits a few seconds
 with Undo before it leaves. In a chat that is being watched, a decision
-shows as a small pill above the composer with only the question and
-Decide; Decide opens the page as a modal. Otherwise the decision waits in
+asks on the message box ([window question card](window-question-card.md)),
+and Details there opens the page as a modal. Otherwise the decision waits in
 the Decisions list, which shows only the questions, not which agent asks.
 
 Sources:
@@ -74,8 +74,8 @@ Sources:
   Required scenarios: undo-sends-nothing
 - **DPILL-005**: A held answer is released when its hold ends or the page closes, and only while the window's list still asks that exact ask; otherwise nothing is sent and the page says it is no longer asked.
   Required scenarios: replaced-during-hold, close-releases
-- **DPILL-006**: A watched chat with a waiting decision shows a pill with only the question and Decide; Decide opens the page as a modal over the chat.
-  Required scenarios: chat-pill-opens-modal
+- **DPILL-006**: A watched chat with a waiting decision asks it on the message box with its options; Details opens the page as a modal over the chat. A chat with no message box keeps the small pill with the question and Decide.
+  Required scenarios: chat-card-opens-modal
 - **DPILL-007**: The Decisions list shows the waiting questions and the decided ones, with no grouping by agent.
   Required scenarios: list-questions-only
 - **DPILL-008**: On an agent's ask, tapping or pressing a letter picks it and opens the pill's note field ("Add a note to B (optional)"); Enter holds "Label. note", or the label alone when the note is empty, and Esc closes the field with the pick kept. A note is held only for the ask it was typed for.
