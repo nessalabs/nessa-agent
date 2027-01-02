@@ -224,7 +224,7 @@ pub fn opens_again_through_macos(
     ) {
         return false;
     }
-    match launcher.launch(Role::Nessa) {
+    match launcher.launch(Role::Nessa, crate::app_link::Launch::Plain) {
         Ok(_) => {
             tracing::info!(
                 target: "nessa.launch",

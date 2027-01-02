@@ -33,10 +33,10 @@ impl FileStorage {
                 Err(error)
                     if error.kind() == io::ErrorKind::NotFound
                         || nessa_local_storage::is_unsafe_file(&error) => {}
-                Err(error) => eprintln!(
-                    "[nessa] could not make {} private: {error}",
+                Err(error) => crate::host_log::warn(format!(
+                    "could not make {} private: {error}",
                     folder.display()
-                ),
+                )),
             }
         }
         #[cfg(not(unix))]
@@ -72,7 +72,10 @@ impl Storage for FileStorage {
                     Ok(false) => Err(refused),
                     Err(error) if nessa_local_storage::is_unsafe_file(&error) => Err(refused),
                     Err(error) => {
-                        eprintln!("[nessa] could not make {} private: {error}", path.display());
+                        crate::host_log::warn(format!(
+                            "could not make {} private: {error}",
+                            path.display()
+                        ));
                         Err(refused)
                     }
                 }

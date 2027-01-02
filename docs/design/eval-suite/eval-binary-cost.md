@@ -11,11 +11,10 @@ than a guess.
 What follows from it:
 
 - It never shares artifacts with `target/debug`, so a job that builds both
-  pays both. Only the nightly and chaos tiers build it (`eval-binary: true` on
-  the eval-world action), never the PR tier.
-- Its Rust cache has its own key, `eval-binary`, written only from `main`, so
-  a warm nightly run recompiles only the crates that changed since the last
-  run on `main`, as the stress build's cache does.
+  pays both. One job a run builds both (`.github/actions/eval-programs`), and
+  every eval job of the run unpacks what it needs.
+- Its dependencies are in that job's Rust cache, `eval-programs`, written only
+  from `main`, so a warm run recompiles only our own crates.
 - The crates whose behavior the `eval` feature changes (`nessa-timer`,
   `nessa-eval-control`, `nessa-data`) are small, and their eval tests run on
   every PR in `local-auth` without the binary.

@@ -1,5 +1,4 @@
 import * as React from "react"
-import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 
 import "@fontsource-variable/geist"
@@ -47,6 +46,7 @@ import {
   observeNessaInstall,
   quitNessa,
   openNessaApp,
+  recordWindowFailure,
   tellPanelUse,
   restartNessa,
   saveFile,
@@ -58,7 +58,6 @@ import {
 } from "./host"
 import { StartupMounted, StartupRefused } from "./startup"
 import { RootBoundary } from "./startup/ui/root-boundary"
-import { reportWithComponents } from "./startup/ui/render-error"
 import type { AskedPlace } from "./panel/adapters/asked-place"
 import { hostPanelAccess } from "./panel/adapters/panel-access"
 import { publishWindowSize } from "./panel/adapters/panel-frame"
@@ -67,8 +66,11 @@ import { offersScreen } from "./panel/adapters/panel-screen"
 import { environmentFromVite } from "./env/vite"
 import { gatewaySignIn } from "./provider-authentication/adapters/gateway-sign-in"
 import { installDevConsoleForwarding } from "./diagnostics/dev-console"
+import { recordedWindow } from "./diagnostics/recorded-window"
 
 document.documentElement.dataset.nessaModule = "started"
+
+const recorded = recordedWindow(recordWindowFailure)
 
 if (import.meta.env.DEV) installDevConsoleForwarding()
 void installMenuShortcuts()
@@ -141,10 +143,7 @@ const panel = (
   </Provider>
 )
 
-const root = createRoot(container, {
-  onUncaughtError: reportWithComponents,
-  onCaughtError: reportWithComponents,
-})
+const root = recorded.rootIn(container)
 
 const pagesWith = (live: LivePage): AgentPages | undefined =>
   sandbox && {

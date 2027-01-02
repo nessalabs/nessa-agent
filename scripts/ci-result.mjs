@@ -9,6 +9,7 @@ export const PLANNED_SKIPS = {
   "conversation-checks": "full",
   "linux-desktop": "full",
   evals: "full",
+  "macos-rust-tests": "platform_tests",
   "local-auth": "windows",
 }
 

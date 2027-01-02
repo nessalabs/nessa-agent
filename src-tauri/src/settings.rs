@@ -196,12 +196,12 @@ fn load_from(path: &Path, store: &dyn storage::Storage) -> Settings {
         Found::Absent => {
             let settings = Settings::default();
             if let Err(error) = write(path, &settings, store) {
-                eprintln!("[nessa] could not write {}: {error}", path.display());
+                crate::host_log::warn(format!("could not write {}: {error}", path.display()));
             }
             settings
         }
         Found::Unusable(error) => {
-            eprintln!("[nessa] {error}");
+            crate::host_log::warn(format!("{error}"));
             Settings::default()
         }
     }

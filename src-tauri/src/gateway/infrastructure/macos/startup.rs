@@ -155,7 +155,9 @@ pub(super) fn forget_recorded_failure(logs: &Path) {
     match std::fs::remove_file(logs.join(RECORD_FILE)) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => eprintln!("[nessa] could not clear the gateway's startup failure: {error}"),
+        Err(error) => crate::host_log::warn(format!(
+            "could not clear the gateway's startup failure: {error}"
+        )),
     }
 }
 

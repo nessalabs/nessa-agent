@@ -1,4 +1,5 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+#![cfg_attr(not(test), deny(clippy::print_stderr, clippy::print_stdout))]
 
 mod agent_credentials;
 mod app_folder;
@@ -75,7 +76,7 @@ pub fn run_if_asked_for_messages() -> Option<std::process::ExitCode> {
 }
 
 pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
-    host_log::install(startup_log_directory().as_deref());
+    host_log::install(startup_log_directory().as_deref(), role.name());
     log_process_started();
 
     let arguments: Vec<String> = std::env::args_os()
@@ -598,7 +599,9 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                     .try_state::<startup::Relaunch>()
                     .is_some_and(|relaunch| relaunch.is_asked())
                 {
-                    if let Err(error) = relauncher.launch(app_link::Role::Nessa) {
+                    if let Err(error) =
+                        relauncher.launch(app_link::Role::Nessa, app_link::Launch::Plain)
+                    {
                         host_log::error(format!("Nessa did not open again: {error}"));
                         host_log::flush();
                     }
@@ -700,7 +703,7 @@ fn stop_agents_if_asked(settings: &dyn SettingsStore, gateway: Option<&Gateway>)
     }
     if let Err(error) = gateway.stop_agents(nessa_timer::clock::os::now() + Duration::from_secs(5))
     {
-        eprintln!("[nessa] could not request agent shutdown: {error}");
+        crate::host_log::warn(format!("could not request agent shutdown: {error}"));
     }
 }
 

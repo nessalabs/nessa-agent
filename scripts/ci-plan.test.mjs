@@ -569,14 +569,12 @@ test("the workflow builds this script's list and narrows only the Linux run", ()
     ),
   )
   assert.ok(
-    workflow.includes(
-      `--run-packages "\${{ runner.os == 'Linux' && needs.changes.outputs.rust_packages || '' }}" -- CRATES`,
-    ),
+    workflow.includes(`RUN_PACKAGES: \${{ needs.changes.outputs.rust_packages }}`),
   )
   assert.ok(workflow.includes("node scripts/ci-plan.mjs --files-jsonl --github-output"))
   assert.match(
     workflow,
-    /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.rust != 'false' && \(runner\.os == 'Linux' \|\| needs\.changes\.outputs\.platform_tests != 'false'\)/,
+    /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.rust != 'false' && runner\.os == 'Linux' \}\}\r?\n\s+env:\r?\n\s+RUN_PACKAGES: /,
   )
   assert.match(
     workflow,
