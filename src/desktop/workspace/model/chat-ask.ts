@@ -14,11 +14,17 @@ import {
   pagesOf,
   picksOf,
   shownOf,
+  writtenIn,
   type ViewerDraft,
   type ViewerEvent,
   type ViewerState,
 } from "./decisions-viewer"
-import { answerText, toPick, type WaitingDecision } from "./waiting-decisions"
+import {
+  answerText,
+  toPick,
+  type QuestionPage,
+  type WaitingDecision,
+} from "./waiting-decisions"
 
 export interface ChatAsk {
   readonly item: string
@@ -74,10 +80,32 @@ function questionOf(
     turnId: first.page.executionId,
     questionId: first.page.questionId,
     message: first.page.message,
-    questions: pagesOf(parts, item).map(({ page }) => ({
-      ...page.field,
-      options: page.field.options.map((option) => ({ ...option })),
-    })),
+    questions: pagesOf(parts, item).map(({ page }) => askedField(page)),
+  }
+}
+
+function askedField({ field }: QuestionPage): AskedQuestion["questions"][number] {
+  return { ...field, options: field.options.map((option) => ({ ...option })) }
+}
+
+export function pagePick(
+  page: QuestionPage,
+  draft: ViewerDraft | undefined,
+  index: number,
+): { readonly draft: ViewerDraft; readonly displaced?: string } {
+  const field = askedField(page)
+  const values = picksOf(draft).flatMap((at) => field.options[at]?.value ?? [])
+  const ownWords = writtenIn(draft)
+  const before = { values, ...(ownWords ? { ownWords } : {}) }
+  const { deck, displaced } = deckAfter(
+    { ...freshDeck, given: new Map([[field.key, before]]) },
+    [field],
+    { kind: "pick", value: field.options[index]?.value ?? "" },
+  )
+  const given = deck.given.get(field.key)
+  return {
+    draft: given ? draftOf(field, given) : { picks: [] },
+    ...(displaced === undefined ? {} : { displaced }),
   }
 }
 
@@ -102,10 +130,12 @@ function givenBy(
   return values.length > 0 ? { values, ...(ownWords ? { ownWords } : {}) } : undefined
 }
 
-function draftOf(ask: ChatAsk, part: number, given: Given | null): ViewerDraft {
+function draftOf(
+  field: AskedQuestion["questions"][number] | undefined,
+  given: Given | null,
+): ViewerDraft {
   if (given === null) return { none: true }
   const { values, ownWords } = given
-  const field = ask.question.questions[part]
   const picks = values.flatMap((value) => {
     const at = field?.options.findIndex((option) => option.value === value) ?? -1
     return at < 0 ? [] : [at]
@@ -167,7 +197,13 @@ export function chatAskAfter(
         ? []
         : given === undefined
           ? [{ type: "undraft" as const, askId }]
-          : [{ type: "draft" as const, askId, draft: draftOf(ask, part, given) }]),
+          : [
+              {
+                type: "draft" as const,
+                askId,
+                draft: draftOf(ask.question.questions[part], given),
+              },
+            ]),
       ...(locks && (isChanged || !wasLocked)
         ? [{ type: "lock" as const, askId, listed }]
         : []),
@@ -185,8 +221,8 @@ export function chatAskAfter(
 function answerOf(ask: ChatAsk, deck: QuestionDeck, isDeclined: boolean): ChatAnswer {
   const [first] = ask.parts
   if (!first || first.page) return { kind: isDeclined ? "declined" : "choices" }
-  const key = ask.question.questions[0]?.key ?? ""
-  const draft = draftOf(ask, 0, deck.given.get(key) ?? null)
+  const field = ask.question.questions[0]
+  const draft = draftOf(field, deck.given.get(field?.key ?? "") ?? null)
   if ("own" in draft) return { kind: "message", text: draft.own }
   if (!("choice" in draft)) return { kind: "declined" }
   const unpicked = toPick(first.ask, draft)

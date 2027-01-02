@@ -5,6 +5,7 @@ import {
   chatAsks,
   deckOf,
   firstPlace,
+  pagePick,
   type ChatAnswer,
   type ChatAsk,
   type Place,
@@ -12,7 +13,6 @@ import {
 import {
   openViewer,
   questionAnswer,
-  pagePick,
   viewerReducer,
   type ViewerState,
 } from "./decisions-viewer"
@@ -310,13 +310,34 @@ describe("an agent's own questions on the message box", () => {
   })
 })
 
-it("[WINASK-004|test|words-stay-beside-picks] a pick in the Decisions view keeps the words", () => {
-  const many = field("a", { multiSelect: true })
-  const both = pagePick(many, { picks: [1], note: "w" }, 0)
-  expect(both).toEqual({ picks: [0, 1], note: "w" })
-  expect(pagePick(many, { picks: [1], note: "w" }, 1)).toEqual({ own: "w" })
-  expect(pagePick(field("a", { required: true }), { own: "w" }, 0)).toEqual({
-    choice: 0,
-    note: "w",
+describe("a pick in the Decisions view", () => {
+  const page = (more: Partial<TranscriptAsked> = {}) => {
+    const [first] = questionPages({
+      executionId: "e",
+      questionId: "q",
+      message: "All of it",
+      questions: [field("a", more)],
+    })
+    if (!first) throw new Error("no page")
+    return first
+  }
+
+  it("[WINASK-004|test|words-stay-beside-picks] keeps the words beside it where the question takes both", () => {
+    const many = page({ multiSelect: true })
+    expect(pagePick(many, { picks: [1], note: "w" }, 0)).toEqual({
+      draft: { picks: [0, 1], note: "w" },
+    })
+    expect(pagePick(many, { picks: [1], note: "w" }, 1)).toEqual({ draft: { own: "w" } })
+    expect(pagePick(many, { picks: [1] }, 1)).toEqual({ draft: { picks: [] } })
+    expect(pagePick(page({ required: true }), { own: "w" }, 0)).toEqual({
+      draft: { choice: 0, note: "w" },
+    })
+  })
+
+  it("[WINASK-003|test|words-back] hands back the words it replaced", () => {
+    expect(pagePick(page(), { own: "w" }, 0)).toEqual({
+      draft: { choice: 0 },
+      displaced: "w",
+    })
   })
 })

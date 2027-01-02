@@ -92,8 +92,10 @@ page.
 - **The card on a chat's message box** holds no answer of its own. `chat-ask.ts`
   reads this reducer's drafts and locks as the card's picks and turns each press
   into its `draft`, `undraft`, `lock` and `unlock` events, so the card and the
-  viewer show the same half-finished answer. The card keeps only which of its
-  questions is in front. It sends without the hold.
+  viewer show the same half-finished answer. What a pick does to words already
+  written is the shared question deck's rule in both places; words it replaces go
+  to the chat's message box. The card keeps only which of its questions is in
+  front. It sends without the hold.
 - **The answer** is the person's own message in the asking chat. The chat draws
   it as the folded question card instead of a bubble (`sent-answer.ts`), from what
   the gateway kept with the message; until then from what the window expects. The

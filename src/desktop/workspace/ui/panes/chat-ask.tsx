@@ -25,7 +25,6 @@ import {
 } from "../../adapters/store/hooks"
 import {
   selectAnswerableDecisions,
-  selectComposerDraft,
   selectOutbox,
   selectSession,
   selectTranscript,
@@ -43,6 +42,7 @@ import { answerText, waitingDecisions } from "../../model/waiting-decisions"
 import { AutoPickLine } from "../chrome/auto-pick"
 import { AnswerStatus } from "../decisions/answer-status"
 import {
+  returnWords,
   useDecisionAnswersIfAny,
   useWaitingAnswer,
   type DecisionAnswers,
@@ -118,10 +118,6 @@ export function useChatAsk(
       selectOutbox(state, sessionId).find((row) => row.id === sentId)?.delivery?.state,
   )
   const isToldInChat = rowState === "waiting" || rowState === "failed"
-  const giveBack = (words: string) => {
-    const now = selectComposerDraft(store.getState(), sessionId)?.text ?? ""
-    onTextChange(now.trim() ? `${now}\n\n${words}` : words)
-  }
   const onPress = () => {
     pressedFor.current = shown
   }
@@ -215,7 +211,7 @@ export function useChatAsk(
       }),
       settled: now.settled && next.at === place.at,
     }))
-    if (next.displaced !== undefined) giveBack(next.displaced)
+    if (next.displaced !== undefined) returnWords(store, sessionId, [next.displaced])
     if (next.answer) act(next.answer)
   }
 

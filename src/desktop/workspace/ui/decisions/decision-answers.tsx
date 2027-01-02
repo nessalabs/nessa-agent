@@ -130,6 +130,16 @@ export function useWaitingAnswer(decision: WaitingDecision | undefined) {
 
 const AnswersContext = createContext<DecisionAnswers | null>(null)
 
+export function returnWords(
+  store: ReturnType<typeof useWorkspaceStore>,
+  sessionId: string,
+  words: readonly string[],
+) {
+  const now = selectComposerDraft(store.getState(), sessionId)?.text ?? ""
+  const text = [...(now.trim() ? [now] : []), ...words].join("\n\n")
+  store.dispatch(setComposerText({ sessionId, text }))
+}
+
 function useWordsKept(
   viewer: ViewerState,
   listed: readonly WaitingDecision[],
@@ -167,9 +177,7 @@ function useWordsKept(
           selectOutbox(state, sessionId).some((row) => row.id === sentId))
       if (!session || isSent) continue
       for (const askId of words.keys()) change({ type: "undraft", askId })
-      const now = selectComposerDraft(state, sessionId)?.text ?? ""
-      const text = [...(now.trim() ? [now] : []), ...words.values()].join("\n\n")
-      store.dispatch(setComposerText({ sessionId, text }))
+      returnWords(store, sessionId, [...words.values()])
     }
   }, [change, listed, store, viewer])
 }
