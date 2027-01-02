@@ -93,3 +93,42 @@ pub(super) async fn sweep_loop(store: super::ArtifactStore, interval: std::time:
         nessa_timer::clock::sleep(interval).await;
     }
 }
+
+const SWEEP_LIST_PAGE: usize = 1_000;
+
+pub(super) async fn sweep_pages(
+    bytes: &dyn super::ArtifactBytes,
+    records: &dyn super::ArtifactRecords,
+    read_pinned: impl Fn() -> std::collections::HashSet<crate::domain::BlobName>,
+    now_ms: u64,
+    grace_ms: u64,
+) -> Result<usize, super::ArtifactStoreError> {
+    let mut left = 0;
+    let mut after: Option<String> = None;
+    loop {
+        let page = bytes.list_page(after.as_deref(), SWEEP_LIST_PAGE).await?;
+        let pinned = read_pinned();
+        let named = records.named_blobs().await?;
+        for super::ListedBlob { blob, modified_ms } in page.blobs {
+            if pinned.contains(&blob) || named.contains(&blob) {
+                continue;
+            }
+            if grace_ms > 0
+                && modified_ms.is_none_or(|modified| now_ms.saturating_sub(modified) < grace_ms)
+            {
+                continue;
+            }
+            match bytes.remove(blob).await {
+                Ok(()) | Err(super::BytesError::Missing) => {}
+                Err(error) => {
+                    tracing::warn!(%blob, %error, "removed artifact file stayed on disk");
+                    left += 1;
+                }
+            }
+        }
+        match page.next {
+            Some(token) => after = Some(token),
+            None => return Ok(left),
+        }
+    }
+}

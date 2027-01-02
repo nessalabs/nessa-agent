@@ -5,7 +5,7 @@ use nessa_auth::application::ports::Clock;
 use nessa_builders::{
     application::{BuildersParts, PageBuilders},
     domain::{PageHosts, PagesProblem},
-    infrastructure::{DurableBuildersAudit, SqlReleaseRecords, UnixMilliseconds, WirePages},
+    infrastructure::{SqlBuildersAudit, SqlReleaseRecords, UnixMilliseconds, WirePages},
 };
 use nessa_conversation::application::AgentPages;
 use nessa_gateway_cloud::nessa_cloud::{
@@ -18,7 +18,7 @@ use nessa_gateway_cloud::nessa_cloud::{
 use nessa_gateway_cloud::{PageBuilding, SignedInBuilding};
 use nessa_publish::{
     application::{AccountProblem, Ledger, Pages, SharedContent, World},
-    infrastructure::{migrate_legacy_sqlite, SqlLedger, SqliteLedger},
+    infrastructure::open_ledger_and_audit,
 };
 use nessa_sdk::sessions::PublishedFile;
 use url::Url;
@@ -49,37 +49,19 @@ pub(in super::super) fn compose(
         stores,
         signed_in,
     } = inputs;
-    let legacy_path = directory.join("pages").join("pages.sqlite3");
-    let ledger: Arc<dyn Ledger> = match stores.pages {
-        Some((store, place)) => {
-            if let Err(error) = migrate_legacy_sqlite(&store, &legacy_path, &place) {
-                tracing::error!(
-                    ?error,
-                    path = %legacy_path.display(),
-                    "publishing is off this run: existing records could not be migrated"
-                );
-                return None;
-            }
-            Arc::new(SqlLedger::new(store))
-        }
-        None => {
-            let folder = directory.join("pages");
-            if let Err(error) = nessa_local_storage::create_directory(&folder) {
-                tracing::error!(%error, "publishing is off this run: its folder could not be made");
-                return None;
-            }
-            match SqliteLedger::open(&legacy_path) {
-                Ok(ledger) => Arc::new(ledger),
-                Err(error) => {
-                    tracing::error!(
-                        ?error,
-                        "publishing is off this run: its records could not be opened"
-                    );
-                    return None;
-                }
-            }
-        }
-    };
+    let now: UnixMilliseconds = Arc::new(|| SystemClock.unix_milliseconds());
+    let (ledger, pages_audit) = open_ledger_and_audit(
+        stores.pages,
+        directory,
+        now.clone(),
+        nessa_local_storage::create_directory,
+        || {
+            Arc::new(DurablePagesAudit::new(
+                directory.join("audit").join("pages"),
+                Arc::new(SystemClock),
+            ))
+        },
+    )?;
     let gate = Arc::new(BuildersGate::default());
     let publishes = accounts.clone();
     let accounts = Arc::new(PublishingAccounts::new(accounts, gate.clone()));
@@ -88,10 +70,7 @@ pub(in super::super) fn compose(
         artifacts: Arc::new(ConversationArtifacts::new(artifacts.clone())),
         shared: shared(ledger.clone()),
         ledger: ledger.clone(),
-        audit: Arc::new(DurablePagesAudit::new(
-            directory.join("audit").join("pages"),
-            Arc::new(SystemClock),
-        )),
+        audit: pages_audit,
     }));
     let follow = signed_in
         .zip(artifacts.artifact_store().cloned())
@@ -108,8 +87,7 @@ pub(in super::super) fn compose(
         pages_url.clone(),
     ));
     let builders = stores.builders.map(|store| {
-        let records = Arc::new(SqlReleaseRecords::new(store));
-        let now: UnixMilliseconds = Arc::new(|| SystemClock.unix_milliseconds());
+        let records = Arc::new(SqlReleaseRecords::new(store.clone()));
         let nobodys = Arc::new(pages.signed_in_as(Err(AccountProblem::NotConnected)));
         let builders = Arc::new(PageBuilders::new(BuildersParts {
             pages: Arc::new(WirePages::of(Err(PagesProblem::NotConnected))),
@@ -121,10 +99,10 @@ pub(in super::super) fn compose(
             records: records.clone(),
             maker: Arc::new(PublishedReleases::new(nobodys)),
             requests: records,
-            audit: Arc::new(DurableBuildersAudit::new(
-                directory.join("audit").join("page-builders"),
-                now.clone(),
-            )),
+            audit: Arc::new(
+                SqlBuildersAudit::new(store, now.clone())
+                    .with_retained_dir(directory.join("audit").join("page-builders")),
+            ),
             hosts: PageHosts::new(pages_url.clone()),
             most_file_bytes: PublishedFile::MAX_BYTES,
         }));

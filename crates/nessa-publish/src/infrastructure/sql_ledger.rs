@@ -2,7 +2,7 @@ use std::path::Path;
 
 use async_trait::async_trait;
 use nessa_cloud_contract::PageReach;
-use nessa_data::{params, Row, SqlError, SqlSchema, SqlStore};
+use nessa_data::{params, Row, SqlError, SqlSchema, SqlStep, SqlStore};
 use nessa_publish_core::{Request, Switch};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tokio::sync::watch;
@@ -12,11 +12,32 @@ use crate::domain::{
     Access, Asked, Making, Moving, PageRecord, PageSlot, ReleaseNote, RequestRecord,
 };
 
+pub(super) const PAGES_AUDIT_SQLITE: &str = "CREATE TABLE IF NOT EXISTS pages_audit (
+    id TEXT PRIMARY KEY,
+    observed_at_ms INTEGER NOT NULL,
+    operation_id TEXT NOT NULL,
+    body TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS pages_audit_by_time ON pages_audit (observed_at_ms, id);
+PRAGMA user_version = 2;";
+
+const PAGES_AUDIT_STEP: SqlStep = SqlStep {
+    from: 1,
+    sqlite: PAGES_AUDIT_SQLITE,
+    postgres: "CREATE TABLE IF NOT EXISTS pages_audit (
+    id text COLLATE \"C\" PRIMARY KEY,
+    observed_at_ms bigint NOT NULL,
+    operation_id text NOT NULL,
+    body text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pages_audit_by_time ON pages_audit (observed_at_ms, id);",
+};
+
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "pages",
     sqlite: include_str!("ledger.sql"),
     postgres: include_str!("ledger.postgres.sql"),
-    steps: &[],
+    steps: &[PAGES_AUDIT_STEP],
 };
 
 const PAGE: &str = "SELECT artifact, making, page, kind, access, moving, was_public, owner, role, \

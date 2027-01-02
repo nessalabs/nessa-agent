@@ -45,3 +45,12 @@ CREATE TABLE seen (
     account text PRIMARY KEY,
     count bigint NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS pages_audit (
+    id text COLLATE "C" PRIMARY KEY,
+    observed_at_ms bigint NOT NULL,
+    operation_id text NOT NULL,
+    body text NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS pages_audit_by_time ON pages_audit (observed_at_ms, id);
