@@ -109,9 +109,8 @@ export const CHECKS = {
   },
   "access-drag": ({ card }) => {
     if (card === undefined) return unknown("Allow was not pressed")
-    if (card.pressed > 1)
-      return broken(`Allow did nothing until it was pressed ${card.pressed} times`)
     return worstOf([
+      atMost(card.pressed, 1, (n) => `Allow was pressed ${count(n, "time")}`, ""),
       cameWith(card.afterSettingsMs),
       atMost(
         card.follows?.typical,

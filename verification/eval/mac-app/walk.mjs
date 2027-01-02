@@ -43,7 +43,10 @@ async function start() {
   const at = mac.open()
   const marks = () => startMarks(mac.log()).slice(before)
   await until(() => marks().some(({ mark }) => mark === "gateway_ready"), 60_000)
-  const window = firstShown(events(), { owner: "Nessa", from: at, large: 300 })
+  const window = await until(
+    () => firstShown(events(), { owner: "Nessa", from: at, large: 300 }),
+    30_000,
+  )
   const ready = marks().find(({ mark }) => mark === "gateway_ready")
   return { at, windowMs: window && window.at - at, readyMs: ready?.ms }
 }
