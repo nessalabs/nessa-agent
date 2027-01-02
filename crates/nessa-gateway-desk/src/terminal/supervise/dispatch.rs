@@ -214,9 +214,22 @@ impl Supervisor {
             }
             state.protocol = envelope.generation;
             state.pinned = true;
+            state.delivering = true;
             return true;
         }
-        envelope.generation == state.protocol
+        let accepted = envelope.generation == state.protocol;
+        if accepted {
+            state.delivering = true;
+            state.watch.answered();
+        }
+        accepted
+    }
+
+    pub(super) fn frame_done(&self, link: u64) {
+        let mut state = self.lock();
+        if state.link == link {
+            state.delivering = false;
+        }
     }
 
     pub(super) fn fail_unencodable(&self, id: &str, close: bool) {
@@ -326,8 +339,7 @@ impl Supervisor {
                     if !hooked {
                         let mut state = self.lock();
                         if state.link == link && state.phase == Phase::Starting && state.pinned {
-                            state.phase = Phase::Ready;
-                            state.reached_ready = true;
+                            state.reached_ready = state.enter(Phase::Ready);
                         }
                     }
                 }

@@ -2,6 +2,7 @@ use super::resume_report::{verify, ReportAction, Verdict};
 use nessa_processes::{descends_from, Processes};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::time::Duration;
 
 pub const OWNER_GRACE_MS: u64 = 2_000;
 pub const OWNER_POLL_MS: u64 = 500;
@@ -135,6 +136,13 @@ impl ResumeTracker {
             self.owner = Owner::None;
             self.gone_since_ms = None;
             ResumeChange::Forget
+        })
+    }
+
+    pub fn next_poll(&self, now_ms: u64) -> Option<Duration> {
+        matches!(self.owner, Owner::Process { .. }).then(|| {
+            let since = now_ms.saturating_sub(self.last_poll_ms);
+            Duration::from_millis(OWNER_POLL_MS.saturating_sub(since))
         })
     }
 

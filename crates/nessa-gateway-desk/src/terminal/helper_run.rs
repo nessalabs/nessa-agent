@@ -509,6 +509,7 @@ fn dispatch(
     message: HelperMessage,
 ) {
     match message {
+        HelperMessage::Ping => outbox.push(Item::Control(HelperMessage::Pong)),
         HelperMessage::ResumeCleared { id, token } => link.cleared(id, token),
         HelperMessage::Open { id, spec } => {
             let spec = *spec;

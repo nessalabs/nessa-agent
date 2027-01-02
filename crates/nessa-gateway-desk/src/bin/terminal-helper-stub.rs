@@ -156,6 +156,7 @@ mod unix_stub {
         message: HelperMessage,
     ) -> Vec<HelperMessage> {
         match message {
+            HelperMessage::Ping => vec![HelperMessage::Pong],
             HelperMessage::Open { id, spec } => {
                 let spec = *spec;
                 if shells

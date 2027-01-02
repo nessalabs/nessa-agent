@@ -1,5 +1,7 @@
 mod batch;
 #[cfg(all(unix, feature = "terminal-engine"))]
+mod bell;
+#[cfg(all(unix, feature = "terminal-engine"))]
 mod engine;
 #[cfg(all(unix, feature = "terminal-engine"))]
 mod helper_run;
