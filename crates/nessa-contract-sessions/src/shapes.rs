@@ -1934,10 +1934,12 @@ pub struct DecisionRuleQuestion {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RuleChanged {
-    pub project_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rule_id: Option<String>,
+pub struct ProjectsFollowRulesParams {
+    pub follow_id: FollowId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectRulesFollowed {
     pub revision: u64,
 }
 #[derive(Deserialize, Serialize)]

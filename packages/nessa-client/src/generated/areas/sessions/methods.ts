@@ -44,6 +44,7 @@ import type {
   ProjectFilesReadResult,
   ProjectFilesSearchParams,
   ProjectFilesSearchResult,
+  ProjectRulesFollowed,
   ProjectTools,
   ProjectToolsAnswerSuggestionParams,
   ProjectToolsGetParams,
@@ -53,6 +54,7 @@ import type {
   ProjectsChangeRuleResult,
   ProjectsCreateParams,
   ProjectsCreateResult,
+  ProjectsFollowRulesParams,
   ProjectsGetIconParams,
   ProjectsGetIconResult,
   ProjectsListBranchesParams,
@@ -908,6 +910,12 @@ export interface AreaMethods {
     params: ProjectsChangeRuleParams
     result: ProjectsChangeRuleResult
   }
+  "projects.followRules": {
+    params: ProjectsFollowRulesParams
+    result: EmptyResult
+    change: ProjectRulesFollowed
+    errors: "follow_limit_reached"
+  }
   "sessions.delete": {
     params: Omit<SessionsDeleteParams, "requestId">
     result: SessionMutationResult
@@ -1735,6 +1743,7 @@ export const areaMethodNames = {
   DecisionsDeleteHelperNote: "decisions.deleteHelperNote",
   ProjectsListRules: "projects.listRules",
   ProjectsChangeRule: "projects.changeRule",
+  ProjectsFollowRules: "projects.followRules",
   SessionsDelete: "sessions.delete",
   SessionsReorderTurns: "sessions.reorderTurns",
   AttachmentsBeginUpload: "attachments.beginUpload",
@@ -1845,6 +1854,7 @@ export const areaReadyMethods = [
   "decisions.deleteHelperNote",
   "projects.listRules",
   "projects.changeRule",
+  "projects.followRules",
   "sessions.delete",
   "sessions.reorderTurns",
   "attachments.beginUpload",
@@ -1955,6 +1965,7 @@ export const areaMethodGrants = {
   "decisions.deleteHelperNote": "sessions.change",
   "projects.listRules": "projects.read",
   "projects.changeRule": "projects.change",
+  "projects.followRules": "projects.read",
   "sessions.delete": "sessions.change",
   "sessions.reorderTurns": "sessions.change",
   "attachments.beginUpload": "artifacts.change",
@@ -2026,7 +2037,4 @@ export const areaMethodGrants = {
   "projects.listBranches": "projects.read",
   "sessions.setProfile": "sessions.change",
 } as const
-export const areaEventNames = {
-  ReviewsWaitingChanged: "reviews.waitingChanged",
-  ProjectsRuleChanged: "projects.ruleChanged",
-} as const
+export const areaEventNames = { ReviewsWaitingChanged: "reviews.waitingChanged" } as const

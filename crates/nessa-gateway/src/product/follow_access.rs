@@ -113,6 +113,13 @@ impl ChatAccess {
         Ok((reader, owner, policy))
     }
 
+    pub async fn admit_follow_rules(
+        &self,
+        session: &AuthenticatedSession,
+    ) -> Result<(), &'static str> {
+        super::read_access::library_reader(self.state(), session).await
+    }
+
     pub fn access_policy_built_from(&self) -> String {
         self.state()
             .reads

@@ -388,7 +388,6 @@ export const streamOwners = [
     },
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
     patterns: [
-      /["'`]projects\.ruleChanged["'`]/,
       ...callsOf([
         "decisions.explain",
         "decisions.listSettled",
@@ -400,6 +399,7 @@ export const streamOwners = [
         "decisions.deleteHelperNote",
         "projects.listRules",
         "projects.changeRule",
+        "projects.followRules",
       ]),
     ],
   },

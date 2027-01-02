@@ -10,7 +10,7 @@ use axum::Error;
 use futures_util::stream::SplitSink;
 use futures_util::{Sink, SinkExt, Stream};
 use nessa_contract_machines::shapes::PairingWaiting;
-use nessa_contract_sessions::shapes::{PermissionReviewWaiting, RuleChanged};
+use nessa_contract_sessions::shapes::PermissionReviewWaiting;
 use nessa_product_values::shapes::ConnectionCloseReason;
 use nessa_product_values::ProductLane;
 use nessa_product_values::{limits::MAX_RECORD_RESPONSE_BYTES, shapes::ConnectionEnded};
@@ -84,9 +84,6 @@ pub(super) enum WireResponse {
     Pushed {
         name: &'static str,
         payload: Box<serde_json::Value>,
-    },
-    RuleChanged {
-        payload: Box<RuleChanged>,
     },
 }
 
@@ -398,8 +395,7 @@ pub(super) async fn send_queued<S: Sink<Message> + Unpin>(
         }
         WireResponse::ReviewWaiting { .. }
         | WireResponse::PairingWaiting { .. }
-        | WireResponse::Pushed { .. }
-        | WireResponse::RuleChanged { .. } => Err(()),
+        | WireResponse::Pushed { .. } => Err(()),
     }
 }
 
@@ -433,8 +429,7 @@ pub(super) async fn send_record_queued<S: Sink<Message> + Unpin>(
         message @ (WireResponse::Board(_)
         | WireResponse::ReviewWaiting { .. }
         | WireResponse::PairingWaiting { .. }
-        | WireResponse::Pushed { .. }
-        | WireResponse::RuleChanged { .. }) => {
+        | WireResponse::Pushed { .. }) => {
             drop((slot, record_work, mount));
             return missed_record_deadline(
                 within_deadline(deadline, send_queued(write_timeout, socket, message)).await,
@@ -495,17 +490,6 @@ fn number_review_notice(message: WireResponse, sequence: &EventSequence) -> Opti
             payload,
             seq,
             *generation,
-        )
-        .ok()?;
-        return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
-    }
-    if let WireResponse::RuleChanged { payload } = &message {
-        let seq = sequence.next()?;
-        let frame = EventFrame::push(
-            nessa_contract_sessions::events::PROJECTS_RULE_CHANGED,
-            payload,
-            seq,
-            0,
         )
         .ok()?;
         return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));

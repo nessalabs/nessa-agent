@@ -16,6 +16,7 @@ import {
   type IssuesFollowParams,
   type KeptPagesFollowed,
   type PluginRecord,
+  type ProjectRulesFollowed,
   type RemindersFollowed,
   type TurnFollowed,
   type WorkflowRun,
@@ -66,6 +67,9 @@ export type ClientFollows = {
   readonly issues: {
     follow(what?: IssuesToFollow, options?: FollowOptions): Following<IssuesFollowed>
   }
+  readonly projects: {
+    followRules(options?: PictureOptions): Following<ProjectRulesFollowed>
+  }
   readonly records: {
     follow(
       what?: { readonly prefix?: string },
@@ -113,7 +117,12 @@ export type PluginFollows = {
 }
 
 export const pluginClientFollows: (follower: Follower) => PluginFollows = (follower) => {
-  const { window: _window, artifacts, ...open } = clientFollows(follower)
+  const {
+    window: _window,
+    projects: _projects,
+    artifacts,
+    ...open
+  } = clientFollows(follower)
   return { ...open, artifacts: { follow: artifacts.follow } }
 }
 
@@ -172,6 +181,18 @@ export const clientFollows = (follower: Follower): ClientFollows => ({
           method: ProductMethod.IssuesFollow,
           params: what,
           read: issueFollowed,
+        },
+        options,
+      ),
+  },
+  projects: {
+    followRules: (options) =>
+      follower.follow(
+        {
+          method: ProductMethod.ProjectsFollowRules,
+          params: {},
+          read: (change) =>
+            checkedChange("projects.followRules", change) as ProjectRulesFollowed,
         },
         options,
       ),

@@ -169,6 +169,7 @@ export const areaPluginFollows = {
   },
 } as const
 export const areaInternalMethods = {
+  "projects.followRules": "following",
   "sessions.followView": "following",
   "turns.followView": "following",
   "sessions.followList": "following",

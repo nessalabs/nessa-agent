@@ -243,7 +243,6 @@ import {
   draftStoreHere,
   keptDraftStoreHere,
   decisionsGateway,
-  type DecisionInsightsClient,
   gatewaysReadIn,
   type DecisionSource,
   type DecisionInsightsSource,
@@ -1687,8 +1686,7 @@ type WindowGatewayClient = ClientGroups &
   WindowCommandClient &
   TerminalClient &
   IssueClient &
-  ArtifactFollowClient &
-  Required<Pick<DecisionInsightsClient, "on">> & {
+  ArtifactFollowClient & {
     readonly files: ClientFiles
     on(event: ListChanged, handler: () => void): () => void
     readonly live: LiveFeeds
