@@ -794,6 +794,16 @@ export interface SessionMessage {
   plan?: SessionAgentPlan
   /** The views this turn's agent showed, in the order it showed them, each as it is now whatever turn changed it since. Listed with the turn's end, as plan is. */
   views?: SessionAgentView[]
+  /** Unix milliseconds when the turn was submitted. */
+  submittedAtMs?: number
+  /** Unix milliseconds when the turn entered active execution. */
+  startedAtMs?: number
+  /** Unix milliseconds when the turn settled. */
+  endedAtMs?: number
+  /** Count of distinct tool calls denied by a person during this turn. */
+  permissionDenials?: number
+  /** Token counts, context window occupancy, and reported cost for this turn. */
+  usage?: SessionPromptUsage
 }
 /** A waiting input that may be removed before dispatch. */
 export interface SessionPending {
@@ -1192,6 +1202,8 @@ export interface SessionView {
   postsOnly?: true
   /** The org sandbox this session runs in, carried by its view. Absent for a session that does not run in an org sandbox. */
   sandbox?: SessionSandbox
+  /** Session-wide folded token totals, latest context window occupancy, and reported cost. */
+  usage?: SessionPromptUsage
 }
 /** Idempotently create or reopen one named session. */
 export interface SessionsCreateParams {
@@ -4449,6 +4461,25 @@ export interface SessionsSetAgentResult {
   applied: boolean
   /** Approval preset committed by this switch. */
   approvalMode?: ApprovalMode
+}
+/** Token counts, context occupancy, and reported cost for a turn or session. */
+export interface SessionPromptUsage {
+  /** Input tokens reported for this turn or session. */
+  inputTokens?: number
+  /** Output tokens reported for this turn or session. */
+  outputTokens?: number
+  /** Reasoning tokens reported separately by the provider. */
+  reasoningTokens?: number
+  /** Cached input tokens read during this turn or session. */
+  cacheReadTokens?: number
+  /** Live context window tokens occupied after the turn. */
+  contextUsedTokens?: number
+  /** Context window limit in tokens reported by the provider. */
+  contextSizeTokens?: number
+  /** Provider-reported cost amount string. */
+  costAmount?: string
+  /** ISO or provider currency code for costAmount. */
+  costCurrency?: string
 }
 export const transcriptStates = [
   "not_loaded",

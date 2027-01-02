@@ -317,6 +317,63 @@ export function agentTranscript(
     }
     flush(execution.activityRunning)
     if (turn.status && !["running", "queued"].includes(turn.status)) {
+      const u = turn.usage
+      const rawCost =
+        u?.costCurrency?.toUpperCase() === "USD" && u.costAmount !== undefined
+          ? Number.parseFloat(u.costAmount.replace(/^\$/, ""))
+          : Number.NaN
+      const totalCostUsd = Number.isFinite(rawCost) ? rawCost : undefined
+      const hasTokens =
+        u?.inputTokens !== undefined ||
+        u?.outputTokens !== undefined ||
+        u?.reasoningTokens !== undefined ||
+        u?.cacheReadTokens !== undefined
+      const usage = u
+        ? {
+            totalTokens: hasTokens
+              ? (u.inputTokens ?? 0) +
+                (u.outputTokens ?? 0) +
+                (u.reasoningTokens ?? 0) +
+                (u.cacheReadTokens ?? 0)
+              : null,
+            inputTokens: u.inputTokens ?? null,
+            outputTokens: u.outputTokens ?? null,
+            cacheReadTokens: u.cacheReadTokens ?? null,
+            cacheCreationTokens: null,
+            reasoningTokens: u.reasoningTokens ?? null,
+            ...(totalCostUsd === undefined ? {} : { totalCostUsd }),
+          }
+        : null
+      const startMs = turn.startedAtMs ?? turn.submittedAtMs
+      const durationMs =
+        turn.endedAtMs !== undefined && startMs !== undefined
+          ? Math.max(0, turn.endedAtMs - startMs)
+          : null
+      const deniedCount = turn.permissionDenials ?? 0
+      const deniedTools =
+        deniedCount > 0
+          ? usedTools
+              .filter(
+                (t): t is ToolEntry =>
+                  t !== undefined && (t.status === "failed" || t.status === "denied"),
+              )
+              .slice(0, deniedCount)
+          : []
+      const permissionDenials = [
+        ...deniedTools.map((t) => ({
+          toolName: t.title,
+          callId: t.toolId,
+          input: parsedToolPayloads(t).input,
+        })),
+        ...Array.from(
+          { length: Math.max(0, deniedCount - deniedTools.length) },
+          (_, idx) => ({
+            toolName: "permission",
+            callId: `${turn.id}:denied:${idx + 1}`,
+            input: null,
+          }),
+        ),
+      ]
       push(
         `${turn.id}:end`,
         {
@@ -330,10 +387,10 @@ export function agentTranscript(
           stopReason: turn.status,
           terminalReason: turn.status,
           finalText: null,
-          usage: null,
-          durationMs: null,
-          numTurns: null,
-          permissionDenials: [],
+          usage,
+          durationMs,
+          numTurns: u || durationMs !== null || deniedCount > 0 ? 1 : null,
+          permissionDenials,
         },
         execution,
       )

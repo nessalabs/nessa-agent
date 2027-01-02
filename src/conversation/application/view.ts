@@ -13,7 +13,7 @@ import type {
   PublishedFile,
   UsageLimitNotice,
 } from "../model"
-import type { AgentPart, PendingModelChange } from "../model/types"
+import type { AgentPart, PendingModelChange, TurnUsageSummary } from "../model/types"
 import type { AgentPlan } from "../model/agent-plan"
 import type { AgentView } from "../model/agent-view"
 import type { MessageAnswered } from "../model/message-answer"
@@ -23,6 +23,7 @@ export type ConversationView = {
   agent: string
   model: string
   runtime?: ConversationRuntime
+  usage?: TurnUsageSummary
   lease?: ConversationLease
   artifacts: PublishedFile[]
   notes: Note[]
@@ -62,6 +63,11 @@ export type ConversationView = {
     authenticationRequired?: boolean
     requiredWorkFailed?: boolean
     usageLimit?: UsageLimitNotice
+    submittedAtMs?: number
+    startedAtMs?: number
+    endedAtMs?: number
+    permissionDenials?: number
+    usage?: TurnUsageSummary
     error?: string
     status: string
   }[]
