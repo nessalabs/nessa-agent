@@ -67,9 +67,11 @@ prove that the patch exists.
 
 ## The deadline and the request id
 
-Each command carries a deadline that the host enforces. The gateway gives up
-only after that deadline, so nothing runs after the agent was told
-"unconfirmed". The deadline is a timing assumption. The model has no clock.
+Each command carries the time it may take to start, `BRIDGE_ALLOWANCE`. The
+host counts it from the moment the command arrives, checks it before it runs
+anything, and gives the page what is left. The page checks it before each step.
+The gateway waits longer, `BRIDGE_ANSWER_WAIT`, so nothing starts after the
+agent was told "unconfirmed". The deadline is a timing assumption. The model has no clock.
 `Expired` is the outcome "unconfirmed", and a run after that outcome is
 `lateRun`.
 

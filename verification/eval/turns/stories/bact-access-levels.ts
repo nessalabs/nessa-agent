@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import {
-  browserRuntimeDir,
   gateway,
   mock,
   startBrowserHost,
@@ -18,8 +17,6 @@ import {
   sendFromDock,
   waitForTurn,
 } from "../turns.ts"
-
-const RUNTIME = browserRuntimeDir()
 
 function navigateStep(save: string, document: string, requestId: string) {
   return {
@@ -116,12 +113,12 @@ export default story(
     scenario: "acts-follow-the-access-level",
     needs: ["world.local", "agent.mock", "world.window.chromium"],
     world: {
-      gateway: gateway.local({ environment: { XDG_RUNTIME_DIR: RUNTIME } }),
+      gateway: gateway.local(),
       agents: { codex: mock.codex() },
     },
   },
   async ({ world, people, abort }) => {
-    const host = await startBrowserHost(RUNTIME, {
+    const host = await startBrowserHost(world.server.namespace, {
       access: "on",
       revision: 1,
       allowedHosts: ["wiki.test", "graphs.test"],

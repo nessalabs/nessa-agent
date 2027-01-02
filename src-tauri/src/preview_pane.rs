@@ -1099,7 +1099,7 @@ pub async fn browser_profile(
     let commands = deps.browser_commands.clone();
     window
         .run_on_main_thread(move || {
-            let _ = commands.0.send(Request::Profile(query, reply));
+            commands.enqueue(Request::Profile(query, reply));
         })
         .map_err(|err| err.to_string())?;
     let answer = result
@@ -1131,7 +1131,7 @@ pub async fn browser_everyday(
     let commands = deps.browser_commands.clone();
     window
         .run_on_main_thread(move || {
-            let _ = commands.0.send(Request::Everyday(query, reply));
+            commands.enqueue(Request::Everyday(query, reply));
         })
         .map_err(|err| err.to_string())?;
     let answer = result
@@ -1158,7 +1158,7 @@ pub async fn browser_describe(
     let app = tauri::Manager::app_handle(&window).clone();
     window
         .run_on_main_thread(move || {
-            let _ = commands.0.send(Request::Describe { query, reply, app });
+            commands.enqueue(Request::Describe { query, reply, app });
         })
         .map_err(|err| err.to_string())?;
     Ok(
@@ -1199,9 +1199,7 @@ pub async fn preview_pane(
     let asked = key.clone();
     window
         .run_on_main_thread(move || {
-            let _ = commands
-                .0
-                .send(Request::Apply(Box::new(parent), asked, action, reply));
+            commands.enqueue(Request::Apply(Box::new(parent), asked, action, reply));
         })
         .map_err(|err| err.to_string())?;
     let (mut page, pending) = result
@@ -1271,7 +1269,7 @@ async fn top_color(
     let url = url.to_owned();
     window
         .run_on_main_thread(move || {
-            let _ = commands.0.send(Request::TopStrip { key, url, reply });
+            commands.enqueue(Request::TopStrip { key, url, reply });
         })
         .ok()?;
     let mut color = strip.await.ok()??;
