@@ -1,8 +1,8 @@
 use crate::core::RunError;
 use crate::env::{Environment, LocalLease, MissingNamespace, NamespaceLockError};
 use nessa_deployment::application::{
-    DeploymentLease, Job, LeaderRoute, Leadership, LeadershipEnd, Published, Scheduler, Term,
-    WorkloadIdentity,
+    each_run, DeploymentLease, Job, LeaderRoute, Leadership, LeadershipEnd, Published, Scheduler,
+    Term, WorkloadIdentity,
 };
 use nessa_deployment::infrastructure::{MemoryLease, TermTasks};
 use nessa_deployment::{Epoch, RelayAddress, SlotId};
@@ -33,9 +33,9 @@ pub(crate) struct Leader {
 struct NamedJobs(Arc<TermTasks>);
 
 impl Scheduler for NamedJobs {
-    fn spawn(&self, name: &'static str, job: Job) {
+    fn once(&self, name: &'static str, job: Job) {
         let named = Box::pin(nessa_telemetry::background(name, job));
-        self.0.spawn(name, named);
+        self.0.once(name, named);
     }
 }
 
@@ -658,13 +658,15 @@ impl Leader {
             standing: self.term.standing(),
             router,
         });
-        let route = relay.route.clone();
-        let address = relay.address.clone();
-        let grant = self.term.grant().clone();
         let retry = relay.retry;
-        self.scheduler().spawn(
+        let published = (
+            relay.route.clone(),
+            relay.address.clone(),
+            self.term.grant().clone(),
+        );
+        self.scheduler().keep(
             "publish_route",
-            Box::pin(async move {
+            each_run(published, move |(route, address, grant)| async move {
                 loop {
                     match route.publish(&grant, &address).await {
                         Ok(Published::Landed) => {
@@ -776,209 +778,9 @@ fn format_lease_end(end: &LeadershipEnd) -> Option<String> {
 }
 
 #[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-    use nessa_sdk::sessions::SessionStorage;
-
-    #[tokio::test]
-    async fn spec_devrun_002_a_job_of_the_leader_has_the_name_it_was_started_with() {
-        let (tell, name) = tokio::sync::oneshot::channel();
-        let job = Box::pin(async move {
-            tell.send(nessa_telemetry::Run::here().started_by().name())
-                .unwrap();
-        });
-        let jobs = NamedJobs(Arc::new(TermTasks::new()));
-        jobs.spawn("parking", job);
-        assert_eq!(name.await.unwrap(), "parking");
-    }
-
-    #[tokio::test]
-    async fn a_restored_record_image_from_a_later_epoch_still_opens() {
-        let directory = tempfile::tempdir().unwrap();
-        let namespace = directory.path().join("namespace");
-        nessa_local_storage::create_directory(&namespace).unwrap();
-        let restored = RecordStorage::new(local_records(&namespace))
-            .unwrap()
-            .fenced(5);
-        restored.initialize().await.unwrap();
-        restored.shutdown().await.unwrap();
-        drop(restored);
-
-        let leader = lead_locally(Some(&namespace), None, Duration::from_secs(3600))
-            .await
-            .unwrap();
-        assert_eq!(leader.epoch().get(), 6);
-        let records = leader.record_storage(local_records(&namespace)).unwrap();
-        records.initialize().await.unwrap();
-        records.shutdown().await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn a_local_leader_starts_above_its_sql_stores_fences_and_opens_them() {
-        let directory = tempfile::tempdir().unwrap();
-        let namespace = directory.path().join("namespace");
-        let auth = directory.path().join("auth");
-        nessa_local_storage::create_directory(&namespace).unwrap();
-        nessa_local_storage::create_directory(&auth).unwrap();
-        drop(
-            nessa_data::SqlStore::sqlite(
-                &auth.join(BROWSER_SESSIONS.file),
-                BROWSER_SESSIONS.schema,
-                Epoch::new(7).unwrap(),
-            )
-            .unwrap(),
-        );
-        drop(
-            nessa_data::SqlStore::sqlite(
-                &auth.join(SANDBOXES.file),
-                SANDBOXES.schema,
-                Epoch::new(9).unwrap(),
-            )
-            .unwrap(),
-        );
-        std::fs::write(auth.join("browser-sessions.jsonl"), b"{}\n").unwrap();
-        let leader = lead_locally(Some(&namespace), Some(&auth), Duration::from_secs(3600))
-            .await
-            .unwrap();
-        assert_eq!(leader.epoch().get(), 10);
-        assert_eq!(
-            leader.sql(&BROWSER_SESSIONS).unwrap().place,
-            auth.join(BROWSER_SESSIONS.file)
-        );
-        assert!(!auth.join("browser-sessions.jsonl").exists());
-    }
-
-    #[tokio::test]
-    async fn a_fresh_local_leader_creates_its_auth_directory_before_opening_its_sql_stores() {
-        let directory = tempfile::tempdir().unwrap();
-        let namespace = directory.path().join("namespace");
-        let auth = directory.path().join("auth");
-        nessa_local_storage::create_directory(&namespace).unwrap();
-        let leader = lead_locally(Some(&namespace), Some(&auth), Duration::from_secs(3600))
-            .await
-            .unwrap();
-        assert_eq!(
-            leader.sql(&BROWSER_SESSIONS).unwrap().place,
-            auth.join(BROWSER_SESSIONS.file)
-        );
-        assert!(auth.join(BROWSER_SESSIONS.file).exists());
-        assert_eq!(
-            leader.sql(&SANDBOXES).unwrap().place,
-            auth.join(SANDBOXES.file)
-        );
-        assert!(auth.join(SANDBOXES.file).exists());
-    }
-
-    #[tokio::test]
-    async fn a_damaged_sql_store_stops_the_local_leader_for_good() {
-        let directory = tempfile::tempdir().unwrap();
-        let namespace = directory.path().join("namespace");
-        let auth = directory.path().join("auth");
-        nessa_local_storage::create_directory(&namespace).unwrap();
-        nessa_local_storage::create_directory(&auth).unwrap();
-        std::fs::write(auth.join(BROWSER_SESSIONS.file), vec![7_u8; 8192]).unwrap();
-        let Err(error) =
-            lead_locally(Some(&namespace), Some(&auth), Duration::from_secs(3600)).await
-        else {
-            panic!("a damaged store opened");
-        };
-        assert!(matches!(error, RunError::Dataset(_)), "{error}");
-    }
-
-    #[tokio::test]
-    async fn an_older_store_generation_starts_again_before_its_records_are_probed() {
-        let directory = tempfile::tempdir().unwrap();
-        let namespace = directory.path().join("namespace");
-        let conversations = super::super::local_auth::conversation_root(&namespace);
-        std::fs::create_dir_all(local_records(&namespace)).unwrap();
-        nessa_data::local::rusqlite::Connection::open(
-            conversations.join(nessa_conversation_stores::infrastructure::METADATA_FILE),
-        )
-        .unwrap()
-        .execute_batch("CREATE TABLE kept (value TEXT); PRAGMA user_version = 1;")
-        .unwrap();
-        std::fs::write(local_records(&namespace).join("records.sqlite3"), b"old").unwrap();
-        let leader = lead_locally(Some(&namespace), None, Duration::from_secs(3600))
-            .await
-            .unwrap();
-        assert!(!local_records(&namespace).join("records.sqlite3").exists());
-        let records = leader.record_storage(local_records(&namespace)).unwrap();
-        records.initialize().await.unwrap();
-        records.shutdown().await.unwrap();
-    }
-}
+#[path = "../../tests/composition/leader.rs"]
+mod tests;
 
 #[cfg(test)]
-mod format_tests {
-    use super::*;
-    use nessa_deployment::application::LeaseExpiry;
-    use nessa_deployment::{Incarnation, ReplicaId};
-
-    #[test]
-    fn expired_lease_message_names_last_renewal_deadline_and_lateness() {
-        let last_renewal = UNIX_EPOCH + Duration::from_secs(1_765_700_000);
-        let deadline = last_renewal + Duration::from_secs(10);
-        let late_seconds = format_lease_end(&LeadershipEnd::Expired(LeaseExpiry {
-            last_renewal,
-            deadline,
-            overdue: Some(Duration::from_millis(42_500)),
-        }))
-        .expect("expired lease logs a message");
-        assert!(
-            late_seconds.contains("the lease expired before it was renewed"),
-            "{late_seconds}"
-        );
-        assert!(
-            late_seconds.contains("last renewal 2025-12-14T08:13:20Z"),
-            "{late_seconds}"
-        );
-        assert!(
-            late_seconds.contains("deadline 2025-12-14T08:13:30Z"),
-            "{late_seconds}"
-        );
-        assert!(late_seconds.contains("42.5s late"), "{late_seconds}");
-        assert!(!late_seconds.contains("another replica"), "{late_seconds}");
-
-        let subsecond = format_lease_end(&LeadershipEnd::Expired(LeaseExpiry {
-            last_renewal,
-            deadline,
-            overdue: Some(Duration::from_millis(500)),
-        }))
-        .unwrap();
-        assert!(subsecond.contains("500ms late"), "{subsecond}");
-
-        let exact_second = format_lease_end(&LeadershipEnd::Expired(LeaseExpiry {
-            last_renewal,
-            deadline,
-            overdue: Some(Duration::from_secs(1)),
-        }))
-        .unwrap();
-        assert!(exact_second.contains("1.0s late"), "{exact_second}");
-
-        let proactive = format_lease_end(&LeadershipEnd::Expired(LeaseExpiry {
-            last_renewal,
-            deadline,
-            overdue: None,
-        }))
-        .unwrap();
-        assert_eq!(
-            proactive,
-            "the lease expired before it was renewed (last renewal 2025-12-14T08:13:20Z, deadline 2025-12-14T08:13:30Z); stopping"
-        );
-    }
-
-    #[test]
-    fn superseded_lease_message_names_new_holder_slot_and_incarnation() {
-        let holder = ReplicaId::new(SlotId::new("a").unwrap(), Incarnation::new(2).unwrap());
-        let message = format_lease_end(&LeadershipEnd::Lost {
-            holder: Some(holder),
-        })
-        .expect("superseded lease logs a message");
-        assert_eq!(message, "replica a/2 now holds the lease; stopping");
-        assert_eq!(
-            format_lease_end(&LeadershipEnd::Lost { holder: None }).as_deref(),
-            Some("the deployment lease is no longer held; stopping")
-        );
-        assert_eq!(format_lease_end(&LeadershipEnd::Released), None);
-    }
-}
+#[path = "../../tests/composition/leader_format.rs"]
+mod format_tests;

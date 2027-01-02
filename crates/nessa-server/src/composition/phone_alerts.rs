@@ -6,7 +6,7 @@ use self::{cloud::ThroughCloud, sees::OwnerSees, wakes::Wakes};
 use super::cloud_account::CloudAccount;
 use nessa_auth::application::ports::Clock;
 use nessa_away::application::Handovers;
-use nessa_deployment::application::Scheduler;
+use nessa_deployment::application::{each_run, Scheduler};
 use nessa_device_pairing::alerts::application::PhoneAlerts;
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_machines::phone_alerts::{Connected, TellsPhones};
@@ -52,5 +52,12 @@ pub(super) fn start(parts: Parts<'_>, scheduler: &dyn Scheduler) {
         Arc::new(sends),
         parts.clock,
     );
-    scheduler.spawn("phone_alerts", Box::pin(tells.run(Box::new(wakes))));
+    let alerts = Arc::new(tokio::sync::Mutex::new((tells, wakes)));
+    scheduler.keep(
+        "phone_alerts",
+        each_run(alerts, |alerts| async move {
+            let (tells, wakes) = &mut *alerts.lock().await;
+            tells.run(wakes).await;
+        }),
+    );
 }

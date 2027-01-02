@@ -22,6 +22,7 @@ use super::{
 };
 use crate::domain::{own_branch_of, AwayError, AwayEvent, OwnCopy};
 use nessa_databases_talk::ProjectDatabases;
+use nessa_timer::again::contained;
 use nessa_timer::clock;
 use std::{
     collections::HashMap,
@@ -446,15 +447,24 @@ impl OwnCopies {
 
     pub async fn look(&self) {
         for copy in readable(self.records.all(), "own copies") {
-            if let Err(error) = self.look_at(&copy.chat).await {
-                tracing::warn!(%error, chat = copy.chat, "a chat's own copy is looked at again later");
+            match contained(self.look_at(&copy.chat)).await {
+                Ok(Ok(_)) => {}
+                Ok(Err(error)) => {
+                    tracing::warn!(%error, chat = copy.chat, "a chat's own copy is looked at again later");
+                }
+                Err(crash) => {
+                    tracing::error!(%crash, chat = copy.chat, "looking at a chat's own copy crashed; it is looked at again later");
+                }
             }
         }
         let mut is_first = true;
         for copy in readable(self.records.all_kept(), "kept copies") {
-            match self.look_at_kept(&copy.chat, is_first).await {
-                Ok(took_long) => is_first &= !took_long,
-                Err(error) => {
+            match contained(self.look_at_kept(&copy.chat, is_first)).await {
+                Ok(Ok(took_long)) => is_first &= !took_long,
+                Err(crash) => {
+                    tracing::error!(%crash, chat = copy.chat, "looking at a kept copy crashed; it is looked at again later");
+                }
+                Ok(Err(error)) => {
                     tracing::warn!(%error, chat = copy.chat, "a kept copy is looked at again later");
                 }
             }
@@ -468,8 +478,14 @@ impl OwnCopies {
         };
         for removed in removed {
             let chat = &removed.copy.chat;
-            if let Err(error) = self.look_at_removed(chat).await {
-                tracing::warn!(%error, chat, "a removed copy is looked at again later");
+            match contained(self.look_at_removed(chat)).await {
+                Ok(Ok(_)) => {}
+                Ok(Err(error)) => {
+                    tracing::warn!(%error, chat, "a removed copy is looked at again later");
+                }
+                Err(crash) => {
+                    tracing::error!(%crash, chat, "looking at a removed copy crashed; it is looked at again later");
+                }
             }
         }
         self.look_at_servers().await;

@@ -1,3 +1,4 @@
+use super::stopping::{serve_with_cleanup, UnixListener, READS_END};
 use crate::cli::entrypoint::{Command, LocalProvisioning, ServerOptions, HELP};
 use crate::conversation::application::{
     CatalogueReadError, ConversationError, RecordReadError, ReviewNoticeAuditor,
@@ -20,7 +21,7 @@ use crate::{
     },
     env::UptimeBackend,
 };
-use axum::{serve::Listener, Extension, Router};
+use axum::Extension;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use nessa_conversation_local::desktop_runtime::{
     ConversationDirectory, RetirementFiles, Retirements,
@@ -42,12 +43,11 @@ use nessa_gateway_sessions::ServiceDecisions;
 use nessa_timer::again::{until_done, Failed};
 use std::future::Future;
 use std::io::{Error, Write};
-use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 #[cfg(unix)]
 use tokio::signal::unix::{signal, SignalKind};
-use tokio::{net::TcpStream, task::JoinError};
+use tokio::task::JoinError;
 use uuid::Uuid;
 
 fn print_limits() -> Result<(), RunError> {
@@ -619,21 +619,40 @@ impl CompositionRoot {
         super::view_timers::run(scheduler.as_ref(), conversations.as_deref());
         super::workflows::run(scheduler.as_ref(), workflows);
         if let Some(service) = conversations.clone() {
-            scheduler.spawn("resume", Box::pin(async move {
-                if let Err(error) = service.resume_background_tasks().await {
-                    tracing::error!(?error, "saved background tasks could not be recovered");
-                }
-                if let Err(error) = service.resume_thread_reports().await {
-                    tracing::error!(%error, "saved thread reports could not be read to resume them");
-                }
-                if let Err(error) = service.resume_project_notices().await {
-                    tracing::error!(%error, "saved project notices could not be read to resume them");
-                }
-            }));
+            scheduler.keep(
+                "resume_background_tasks",
+                each_run(service.clone(), |service| async move {
+                    until_done(
+                        || service.resume_background_tasks(),
+                        tried_again("resume_background_tasks"),
+                    )
+                    .await;
+                }),
+            );
+            scheduler.keep(
+                "resume_thread_reports",
+                each_run(service.clone(), |service| async move {
+                    until_done(
+                        || service.resume_thread_reports(),
+                        tried_again("resume_thread_reports"),
+                    )
+                    .await;
+                }),
+            );
+            scheduler.keep(
+                "resume_project_notices",
+                each_run(service, |service| async move {
+                    until_done(
+                        || service.resume_project_notices(),
+                        tried_again("resume_project_notices"),
+                    )
+                    .await;
+                }),
+            );
         }
         if let Some(service) = conversations.clone() {
             scheduler.keep("finish_deletions", each_run(service, |service| async move {
-                let left = until_done(|| service.finish_deletions(), tried_again).await;
+                let left = until_done(|| service.finish_deletions(), tried_again("finish_deletions")).await;
                 if !left.unfinished.is_empty() || left.unreadable > 0 {
                     tracing::warn!(
                         unfinished = left.unfinished.len(),
@@ -692,7 +711,11 @@ impl CompositionRoot {
             scheduler.keep(
                 "resume_unfinished",
                 each_run(service, |service| async move {
-                    let marked = until_done(|| service.resume_unfinished(), tried_again).await;
+                    let marked = until_done(
+                        || service.resume_unfinished(),
+                        tried_again("resume_unfinished"),
+                    )
+                    .await;
                     if marked > 0 {
                         tracing::info!(marked, "resumed conversations with unfinished turns");
                     }
@@ -787,6 +810,12 @@ impl CompositionRoot {
         let (served, cleanup) =
             serve_with_cleanup(listener, unix_listener, router, stop, async move {
                 desk.hub.freeze();
+                let agents = conversations.clone();
+                let agents_stopped = tokio::spawn(async move {
+                    let Some(service) = agents else { return Ok(()) };
+                    let request = Uuid::new_v4().to_string();
+                    service.retire("server_shutdown", &request).await
+                });
                 #[cfg(unix)]
                 if let (None, Some(reserve)) = (&native, &reserve) {
                     native = reserve.close().await;
@@ -817,7 +846,11 @@ impl CompositionRoot {
                         let held_reads = shutdown_product.files.held_reads.clone();
                         let slot = &slot;
                         async move {
-                            let drained = service.shutdown().await;
+                            let drained = match agents_stopped.await {
+                                Ok(Ok(())) => service.close_store().await,
+                                Ok(failed) => failed,
+                                Err(_) => Err(ConversationError::Unavailable),
+                            };
                             if let Some(reads) = held_reads {
                                 let result = reads.shutdown().await;
                                 update_report(slot, |report| report.observe_held_reads(result));
@@ -848,7 +881,7 @@ impl CompositionRoot {
                             None => Ok(()),
                         }
                     },
-                    Duration::from_secs(30),
+                    READS_END,
                 )
                 .await;
                 let _ = leader_tasks.drain(Duration::from_millis(250)).await;
@@ -925,49 +958,6 @@ fn compose_run_result(
     });
     serve_outcome(served, native_failed, report)?;
     cleanup
-}
-
-#[cfg(unix)]
-type UnixListener = tokio::net::UnixListener;
-#[cfg(not(unix))]
-type UnixListener = std::convert::Infallible;
-
-async fn serve_with_cleanup(
-    listener: impl Listener<Io = TcpStream, Addr = SocketAddr>,
-    unix: Option<UnixListener>,
-    router: Router,
-    signal: impl Future<Output = ()> + Send + 'static,
-    cleanup: impl Future<Output = ()> + Send + 'static,
-) -> (Result<(), Error>, Result<(), JoinError>) {
-    let (stop, stopped) = tokio::sync::watch::channel(false);
-    let cleanup = tokio::spawn(async move {
-        signal.await;
-        let _ = stop.send(true);
-        cleanup.await;
-    });
-    let until_stopped = |mut stopped: tokio::sync::watch::Receiver<bool>| async move {
-        let _ = stopped.wait_for(|stopped| *stopped).await;
-    };
-    #[cfg(unix)]
-    let unix = unix.map(|unix| {
-        let serving = axum::serve(unix, router.clone())
-            .with_graceful_shutdown(until_stopped(stopped.clone()));
-        let task = tokio::spawn(async move { serving.await });
-        task
-    });
-    #[cfg(not(unix))]
-    let unix: Option<tokio::task::JoinHandle<Result<(), Error>>> = unix.map(|never| match never {});
-    let served = axum::serve(listener, router)
-        .with_graceful_shutdown(until_stopped(stopped))
-        .await;
-    let served = match unix {
-        Some(unix) => match unix.await {
-            Ok(unix_served) => served.and(unix_served),
-            Err(error) => served.and(Err(Error::other(error.to_string()))),
-        },
-        None => served,
-    };
-    (served, cleanup.await)
 }
 
 #[cfg(unix)]
@@ -1247,13 +1237,16 @@ fn shutdown_signal() -> std::io::Result<impl Future<Output = ()> + Send + 'stati
     })
 }
 
-fn tried_again(failed: Failed<ConversationError>) {
-    tracing::warn!(
-        error = %failed.reason,
-        in_a_row = failed.in_a_row,
-        tries_again_ms = failed.wait.as_millis(),
-        "saved work could not be read at start; it is tried again"
-    );
+pub(super) fn tried_again<Reason: std::fmt::Debug>(job: &'static str) -> impl Fn(Failed<Reason>) {
+    move |failed| {
+        tracing::warn!(
+            job,
+            error = ?failed.reason,
+            in_a_row = failed.in_a_row,
+            tries_again_ms = failed.wait.as_millis(),
+            "a job of the gateway's start failed; it is tried again"
+        );
+    }
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -1273,12 +1266,14 @@ mod tests {
     use super::*;
     use crate::core::{Outcome, ShutdownFailure, ShutdownStage};
     use crate::env::{MockEnv, Stage, STAGE};
+    use axum::{serve::Listener, Router};
     use nessa_auth_pairing::application::pairing::PairingWorkerFault;
     use std::future::Ready;
     use std::io::Result as IoResult;
+    use std::net::SocketAddr;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::task::Poll;
-    use tokio::net::TcpListener;
+    use tokio::net::{TcpListener, TcpStream};
     use tokio::sync::oneshot::Sender;
     use tokio::sync::{oneshot, Notify};
 

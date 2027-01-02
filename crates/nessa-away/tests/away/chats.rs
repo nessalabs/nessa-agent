@@ -93,6 +93,7 @@ pub struct Side {
     pub deleted: AtomicBool,
     pub erases: AtomicBool,
     pub halts: AtomicUsize,
+    pub crashes: AtomicUsize,
     pub unseen: AtomicBool,
     pub title: Mutex<Option<String>>,
     pub settles: Mutex<Vec<Option<String>>>,
@@ -110,6 +111,7 @@ impl Side {
             deleted: AtomicBool::new(false),
             erases: AtomicBool::new(false),
             halts: AtomicUsize::new(0),
+            crashes: AtomicUsize::new(0),
             unseen: AtomicBool::new(false),
             title: Mutex::default(),
             settles: Mutex::default(),
@@ -158,6 +160,11 @@ impl ChatsHere for Side {
         Ok(self.began_here.load(Ordering::SeqCst) || has_card)
     }
     async fn stands(&self, _: &str) -> Result<ChatStands, AwayError> {
+        let crashes = self.crashes.load(Ordering::SeqCst);
+        if crashes > 0 {
+            self.crashes.store(crashes - 1, Ordering::SeqCst);
+            panic!("the chat can't be looked at");
+        }
         Ok(match self.deleted.load(Ordering::SeqCst) {
             false => ChatStands::Kept,
             true if self.erases.load(Ordering::SeqCst) => ChatStands::Deleted,
@@ -897,6 +904,19 @@ async fn spec_chatmove_011_a_step_that_could_not_be_noted_is_noted_once_it_can_b
     assert_eq!(both.moves.read(THREAD).unwrap().unwrap().untold, []);
     let notes = both.world.notes.0.lock().unwrap();
     assert_eq!(notes.iter().filter(|note| **note == event).count(), 2);
+}
+
+#[tokio::test]
+async fn spec_keptjob_005_a_crash_on_one_copy_is_over_at_the_next_look() {
+    let both = Both::new().await;
+    both.goes().await;
+    let (side, copies) = (&both.there.side, &both.there.area.copies);
+    side.deleted.store(true, Ordering::SeqCst);
+    side.crashes.store(1, Ordering::SeqCst);
+    copies.forget_deleted().await;
+    assert!(both.there.records.read(THREAD).unwrap().is_some());
+    copies.forget_deleted().await;
+    assert_eq!(both.there.records.read(THREAD).unwrap(), None);
 }
 
 #[tokio::test]

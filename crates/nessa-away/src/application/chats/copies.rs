@@ -5,6 +5,7 @@ use crate::{
 };
 use nessa_away_core::{ChatCopy, CopyStands};
 use nessa_contract_machines::shapes;
+use nessa_timer::again::contained;
 use nessa_timer::clock;
 use std::{sync::Arc, time::Duration};
 
@@ -262,19 +263,25 @@ impl ChatCopies {
             if !matches!(record.runs, ChatRuns::Visits(_)) {
                 continue;
             }
-            if !record.untold.is_empty() {
-                if let Err(error) = self.tells(&record.chat).await {
-                    tracing::warn!(%error, chat = record.chat, "a step of a copy is noted later");
-                }
+            if let Err(crash) = contained(self.forget_if_deleted(&record)).await {
+                tracing::error!(%crash, chat = record.chat, "looking at a copy crashed; it is looked at again later");
             }
-            let forgotten = match self.here.stands(&record.chat).await {
-                Ok(ChatStands::Kept) => Ok(()),
-                Ok(_) => self.clear_deleted(&record.chat, &record.who).await,
-                Err(error) => Err(error),
-            };
-            if let Err(error) = forgotten {
-                tracing::warn!(%error, chat = record.chat, "a deleted copy is cleared later");
+        }
+    }
+
+    async fn forget_if_deleted(&self, record: &ChatRecord) {
+        if !record.untold.is_empty() {
+            if let Err(error) = self.tells(&record.chat).await {
+                tracing::warn!(%error, chat = record.chat, "a step of a copy is noted later");
             }
+        }
+        let forgotten = match self.here.stands(&record.chat).await {
+            Ok(ChatStands::Kept) => Ok(()),
+            Ok(_) => self.clear_deleted(&record.chat, &record.who).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = forgotten {
+            tracing::warn!(%error, chat = record.chat, "a deleted copy is cleared later");
         }
     }
 

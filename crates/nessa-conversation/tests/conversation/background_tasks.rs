@@ -1197,3 +1197,226 @@ async fn a_principals_stop_ends_a_command_its_turn_starts_while_the_close_is_hel
     .await
     .expect("once the agent is closed, a last pass stops the later command");
 }
+
+struct FailingSaves {
+    inner: Arc<LocalBackgroundTasks>,
+    left: AtomicUsize,
+    crashes: bool,
+}
+
+impl BackgroundStore for FailingSaves {
+    fn read(
+        &self,
+        conversation: &ConversationId,
+        task: &BackgroundTaskId,
+    ) -> BackgroundRun<'_, Result<Option<BackgroundRecord>, BackgroundTaskError>> {
+        self.inner.read(conversation, task)
+    }
+    fn save(
+        &self,
+        record: BackgroundRecord,
+        previous: Option<u64>,
+    ) -> BackgroundRun<'_, Result<(), BackgroundTaskError>> {
+        let fails = self
+            .left
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            })
+            .is_ok();
+        assert!(!(fails && self.crashes), "this save crashes");
+        if fails {
+            return Box::pin(async { Err(BackgroundTaskError::Storage) });
+        }
+        self.inner.save(record, previous)
+    }
+    fn forget_conversation(
+        &self,
+        conversation: &ConversationId,
+        initiator: crate::domain::TaskInitiator,
+    ) -> BackgroundRun<'_, Result<(), BackgroundTaskError>> {
+        self.inner.forget_conversation(conversation, initiator)
+    }
+    fn pending(&self) -> BackgroundRun<'_, Result<Vec<BackgroundRecord>, BackgroundTaskError>> {
+        self.inner.pending()
+    }
+    fn for_calls(
+        &self,
+        conversation: &ConversationId,
+        calls: Vec<(String, String)>,
+    ) -> BackgroundRun<
+        '_,
+        Result<crate::application::background_tasks::BackgroundCalls, BackgroundTaskError>,
+    > {
+        self.inner.for_calls(conversation, calls)
+    }
+}
+
+fn left_running(task: &str, conversation: &str) -> BackgroundRecord {
+    BackgroundRecord {
+        id: BackgroundTaskId::new(task).unwrap(),
+        command: BackgroundCommand::new("make", 120).unwrap(),
+        source: crate::application::background_tasks::BackgroundSource {
+            conversation: ConversationId::new(conversation).unwrap(),
+            execution: "old".into(),
+            tool_call: "old-call".into(),
+            caller: caller("old"),
+            workspace: "/tmp".into(),
+        },
+        lifecycle: crate::domain::TaskLifecycle::admitted(1),
+    }
+}
+
+struct Recovering {
+    service: ConversationService,
+    provider: Arc<ProviderFactory>,
+    tasks: Arc<LocalBackgroundTasks>,
+    _kept: Box<dyn std::any::Any>,
+}
+
+async fn recovering(left: &[BackgroundRecord], crashes: bool) -> Recovering {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    nessa_local_storage::create_directory(&root).unwrap();
+    let tasks = Arc::new(LocalBackgroundTasks::open(&root.join("tasks.sqlite3")).unwrap());
+    for record in left {
+        tasks.save(record.clone(), None).await.unwrap();
+    }
+    let provider = Arc::new(ProviderFactory::default());
+    let store = Arc::new(FailingSaves {
+        inner: tasks.clone(),
+        left: AtomicUsize::new(1),
+        crashes,
+    });
+    let (mut service, storage, metadata) = fixture_with_wiring(
+        &root,
+        provider.clone(),
+        crate::application::ConversationWiring {
+            agent_tool_audit: Some(Arc::new(Audit)),
+            background_tasks: Some(crate::application::BackgroundTasksWiring {
+                store,
+                runner: Arc::new(Runner::default()),
+                matcher: Arc::new(Matcher),
+                timer: Arc::new(crate::timer::TokioTimer::new()),
+            }),
+            ..Default::default()
+        },
+    );
+    Arc::get_mut(&mut service.inner).unwrap().workspace = Some(root.to_str().unwrap().into());
+    Recovering {
+        service,
+        provider,
+        tasks,
+        _kept: Box::new((directory, storage, metadata)),
+    }
+}
+
+async fn a_leftover_that_fails_once_is_taken_up_later(crashes: bool) {
+    let left = [
+        left_running("one", "00000000-0000-0000-0000-000000009998"),
+        left_running("two", "00000000-0000-0000-0000-000000009999"),
+    ];
+    let world = recovering(&left, crashes).await;
+    let (service, provider, tasks) = (&world.service, &world.provider, &world.tasks);
+    let outcomes = || async {
+        let mut settled = 0;
+        for record in &left {
+            let saved = tasks.read(&record.source.conversation, &record.id).await;
+            let saved = saved.unwrap().unwrap();
+            settled += usize::from(saved.lifecycle.outcome().is_some());
+        }
+        settled
+    };
+
+    assert_eq!(
+        service.resume_background_tasks().await,
+        Err(BackgroundTaskError::Storage)
+    );
+    assert_eq!(outcomes().await, 1);
+
+    let target = id();
+    opened(service, provider, &target).await;
+    let release = turn(
+        service,
+        provider,
+        &target,
+        "first",
+        vec![update("original", "build", "make")],
+    )
+    .await;
+    start(service, &target, "build", "make").await.unwrap();
+
+    assert_eq!(service.resume_background_tasks().await, Ok(1));
+    assert_eq!(outcomes().await, 2);
+    assert_eq!(service.resume_background_tasks().await, Ok(0));
+    let started = BackgroundTaskId::new("build").unwrap();
+    let started = tasks.read(&target, &started).await.unwrap().unwrap();
+    assert!(started.lifecycle.outcome().is_none());
+    release.send(()).unwrap();
+}
+
+#[tokio::test]
+async fn spec_keptjob_006_one_failed_save_at_start_leaves_background_tasks_on() {
+    a_leftover_that_fails_once_is_taken_up_later(false).await;
+}
+
+#[tokio::test]
+async fn spec_keptjob_006_one_crash_at_start_leaves_background_tasks_on() {
+    a_leftover_that_fails_once_is_taken_up_later(true).await;
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Stops {
+    Never,
+    BeforeTheFirstTry,
+    BeforeTheRetry,
+}
+
+async fn stop_chat(service: &ConversationService, chat: &ConversationId) {
+    let actor = nessa_agent_ports::agent_execution::permissions::ActionContext::new(
+        "person", "test", "stop",
+    );
+    let stop = crate::application::service::sending::background_tasks::CommandStop::Stopped(chat);
+    let stopped = service.stop_background_tasks(stop, &actor.unwrap()).await;
+    assert!(matches!(
+        stopped,
+        Err(BackgroundTaskError::CleanupIncomplete(_))
+    ));
+}
+
+#[tokio::test]
+async fn spec_keptjob_006_a_chat_stopped_before_the_retry_gets_no_result() {
+    for stops in [
+        Stops::Never,
+        Stops::BeforeTheFirstTry,
+        Stops::BeforeTheRetry,
+    ] {
+        let target = id();
+        let left = left_running("left", &target.to_string());
+        let world = recovering(std::slice::from_ref(&left), false).await;
+        let service = &world.service;
+        opened(service, &world.provider, &target).await;
+        if stops == Stops::BeforeTheFirstTry {
+            stop_chat(service, &target).await;
+        } else {
+            assert!(service.resume_background_tasks().await.is_err());
+        }
+        if stops == Stops::BeforeTheRetry {
+            stop_chat(service, &target).await;
+        }
+        assert_eq!(service.resume_background_tasks().await, Ok(1));
+        let delivery = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                let saved = world.tasks.read(&target, &left.id).await.unwrap().unwrap();
+                if saved.lifecycle.delivery() != TaskDelivery::Waiting {
+                    return saved.lifecycle.delivery();
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        });
+        let expected = match stops {
+            Stops::Never => TaskDelivery::Delivered,
+            Stops::BeforeTheFirstTry | Stops::BeforeTheRetry => TaskDelivery::Discarded,
+        };
+        assert_eq!(delivery.await.unwrap(), expected);
+    }
+}

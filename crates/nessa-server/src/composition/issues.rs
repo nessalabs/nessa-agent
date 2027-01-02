@@ -1,4 +1,5 @@
 use nessa_auth::domain::Owner;
+use nessa_deployment::application::each_run;
 use nessa_issues::application::{
     GithubMirrors, GithubRepos, IssueSources, IssuesService, LinkedWorkNotifier, LinkedWorkReads,
     LinkedWorkSource, SourceNotifier,
@@ -121,7 +122,7 @@ pub(super) fn compose(
     }
     assert!(feed.0.set(service.clone()).is_ok(), "feed wired once");
     if tokio::runtime::Handle::try_current().is_ok() {
-        scheduler.spawn("issue_sync_timer", Box::pin(timer(sources)));
+        scheduler.keep("issue_sync_timer", each_run(sources, timer));
     }
     Some(ComposedIssues {
         service: Arc::new(service),

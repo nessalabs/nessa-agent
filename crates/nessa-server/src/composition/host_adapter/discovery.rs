@@ -80,7 +80,7 @@ impl Discovery {
         false
     }
 
-    pub async fn follow(self) {
+    pub async fn follow(&self) {
         let mut changes = self.host.runtimes().changes();
         let reads = Arc::new(Semaphore::new(1));
         let observe = || Runtime::observe(&self.host, self.agent, self.sign_in.clone(), &reads);

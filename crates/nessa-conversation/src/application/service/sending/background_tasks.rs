@@ -12,8 +12,7 @@ use crate::application::{
     AgentToolRequest, AgentToolSource,
 };
 use crate::domain::{
-    BackgroundCommand, BackgroundTaskId, TaskDelivery, TaskInitiator, TaskLifecycle, TaskOutcome,
-    TaskStop,
+    BackgroundCommand, BackgroundTaskId, TaskDelivery, TaskInitiator, TaskLifecycle, TaskStop,
 };
 use crate::timer::Timer;
 use futures_util::FutureExt;
@@ -23,13 +22,14 @@ use nessa_conversation_core::ConversationId;
 use std::{
     collections::HashMap,
     panic::AssertUnwindSafe,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc, Mutex as StdMutex, PoisonError,
-    },
+    sync::{Arc, Mutex as StdMutex, PoisonError},
     time::Duration,
 };
 use tokio::sync::{watch, Mutex};
+
+mod left_over;
+
+use left_over::LeftOver;
 
 type Key = (ConversationId, BackgroundTaskId);
 
@@ -52,7 +52,7 @@ pub(in crate::application::service) struct BackgroundTasks {
     writes: Mutex<()>,
     owners: StdMutex<HashMap<Key, Owner>>,
     starts: StdMutex<Starts>,
-    ready: AtomicBool,
+    left_over: StdMutex<Option<Vec<LeftOver>>>,
 }
 
 #[derive(Default)]
@@ -141,7 +141,7 @@ impl BackgroundTasks {
             writes: Mutex::new(()),
             owners: StdMutex::new(HashMap::new()),
             starts: StdMutex::new(Starts::default()),
-            ready: AtomicBool::new(false),
+            left_over: StdMutex::new(None),
         })
     }
 }
@@ -173,39 +173,6 @@ impl ConversationService {
             .clone()
     }
 
-    pub async fn resume_background_tasks(&self) -> Result<usize, BackgroundTaskError> {
-        let Some(tasks) = self.inner.sending.background_tasks.as_ref() else {
-            return Ok(0);
-        };
-        let _writes = tasks.writes.lock().await;
-        if tasks.ready.load(Ordering::Acquire) {
-            return Ok(0);
-        }
-        let pending = tasks.store.pending().await?;
-        let count = pending.len();
-        for mut record in pending {
-            if record.lifecycle.outcome().is_none() {
-                let previous = record.lifecycle.revision();
-                record.lifecycle = record
-                    .lifecycle
-                    .settle(
-                        TaskOutcome::interrupted(),
-                        self.inner
-                            .clock
-                            .unix_milliseconds()
-                            .max(record.lifecycle.admitted_at_ms()),
-                    )
-                    .map_err(|_| BackgroundTaskError::Conflict)?;
-                tasks.store.save(record.clone(), Some(previous)).await?;
-            }
-            if record.lifecycle.delivery() == TaskDelivery::Waiting {
-                self.spawn_background_owner(tasks.clone(), record, None);
-            }
-        }
-        tasks.ready.store(true, Ordering::Release);
-        Ok(count)
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub async fn start_background_task(
         &self,
@@ -221,7 +188,7 @@ impl ConversationService {
             .background_tasks
             .clone()
             .ok_or(BackgroundTaskError::Unavailable)?;
-        if !tasks.ready.load(Ordering::Acquire) {
+        if !tasks.know_what_was_left() {
             return Err(BackgroundTaskError::Unavailable);
         }
         let physical = self
@@ -303,7 +270,7 @@ impl ConversationService {
                 lifecycle: TaskLifecycle::admitted(service.inner.clock.unix_milliseconds()),
             };
             tasks.store.save(record.clone(), None).await?;
-            service.spawn_background_owner(tasks.clone(), record.clone(), Some(target));
+            service.spawn_background_owner(tasks.clone(), record.clone(), Some(target), false);
             service
                 .inner
                 .live_changes
@@ -475,10 +442,11 @@ impl ConversationService {
         tasks: Arc<BackgroundTasks>,
         record: BackgroundRecord,
         execute: Option<BackgroundTarget>,
+        is_withdrawn: bool,
     ) {
         let key = (record.source.conversation.clone(), record.id.clone());
         let (stop, stopped) = watch::channel(record.lifecycle.stop().cloned());
-        let (delivery_withdrawn, withdrawal) = watch::channel(false);
+        let (delivery_withdrawn, withdrawal) = watch::channel(is_withdrawn);
         let (finished, completion) = watch::channel(None);
         {
             let mut owners = tasks.owners();
@@ -749,6 +717,9 @@ impl ConversationService {
                     if id == conversation {
                         owner.delivery_withdrawn.send_replace(true);
                     }
+                }
+                for left in tasks.left_over().iter_mut().flatten() {
+                    left.withdrawn |= left.key.0 == *conversation;
                 }
             }
             match tasks.store.pending().await {
