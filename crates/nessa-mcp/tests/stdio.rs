@@ -268,3 +268,60 @@ async fn every_pinned_agent_accepts_the_revision_nessa_mcp_answers() {
         assert!(accepted, "{agent} asks {asks} and is answered {answered}");
     }
 }
+
+#[tokio::test]
+async fn a_large_answer_that_is_read_late_leaves_the_tool_running() {
+    let root = tempfile::tempdir().unwrap();
+    let mut client = Client::new(root.path()).await;
+    client
+        .shell("head -c 60000 /dev/zero | tr '\\0' '\"'", 10)
+        .await;
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    assert_eq!(client.read().await["id"], 2);
+    client
+        .send(json!({"jsonrpc":"2.0","id":3,"method":"ping"}))
+        .await;
+    assert_eq!(client.read().await["id"], 3);
+    client.close().await;
+}
+
+#[tokio::test]
+async fn a_host_that_stops_the_tool_is_heard_while_an_answer_is_not_read() {
+    let root = tempfile::tempdir().unwrap();
+    let mut client = Client::new(root.path()).await;
+    client.shell("sleep 30", 60).await;
+    wait_started(root.path()).await;
+    let flood = json!({"jsonrpc":"2.0","id":"x".repeat(200),"method":"ping"}).to_string() + "\n";
+    let unread = async {
+        loop {
+            client.raw(&flood).await;
+        }
+    };
+    assert!(tokio::time::timeout(Duration::from_secs(1), unread)
+        .await
+        .is_err());
+    let stopped = Command::new("kill")
+        .arg(client.child.id().unwrap().to_string())
+        .status()
+        .await
+        .unwrap();
+    assert!(stopped.success());
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !records(root.path())
+            .iter()
+            .any(|record| record["event"] == "finished")
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the running command is stopped and recorded");
+    let finished = records(root.path())
+        .into_iter()
+        .find(|record| record["event"] == "finished")
+        .unwrap();
+    assert_eq!(
+        finished["state"]["cause"], "Stopped(HostShutdown)",
+        "{finished}"
+    );
+}
