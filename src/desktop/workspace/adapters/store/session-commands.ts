@@ -74,8 +74,14 @@ import {
 } from "../../application/workspace-state"
 import { accessToStart } from "../../application/usecases/access"
 import { baseChoiceOf } from "../../application/usecases/chat-base"
-import { baseDiagnostic, baseOf, refusesBase } from "../../model/chat-base"
+import {
+  baseDiagnostic,
+  baseOf,
+  branchesUnread,
+  refusesBase,
+} from "../../model/chat-base"
 import type { AccessMode } from "../../model/access"
+import { usualPlaceFound } from "./base-commands"
 import type { WorkspaceCommand } from "./commands"
 import {
   profileBindingAnswered,
@@ -134,11 +140,24 @@ function deliver(
   return async (dispatch, getState, { workspace, newId }) => {
     const asked = sessionOf(getState().workspace, sessionId)
     if (asked && !knownToSource(asked)) await dispatch(chatProfilesSettled(sessionId))
+    const isPlaced = await dispatch(usualPlaceFound(sessionId))
     const state = getState().workspace
     const session = sessionOf(state, sessionId)
     const stillHeld = () => holdsOutboxEntry(getState().workspace, sessionId, message)
     if (!session || !holdsOutboxEntry(state, sessionId, message)) return "not-asked"
     if (dispatch(refuseStaleAnswer(sessionId, message))) return "stale"
+    if (!isPlaced) {
+      dispatch(
+        sendFailed({
+          sessionId,
+          messageId: message.id,
+          reason: "unavailable",
+          model,
+          diagnostic: branchesUnread,
+        }),
+      )
+      return "refused"
+    }
     const profile = profileTurnNow(state, sessionId)
     const profileStart = knownToSource(session) ? undefined : profile
     const runsOn = profile?.model ?? model

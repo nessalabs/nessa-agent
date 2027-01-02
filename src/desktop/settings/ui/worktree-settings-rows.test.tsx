@@ -3,6 +3,11 @@ import type { WorktreeSettings } from "@nessa/client/internal"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
+import { changeFeatures } from "../../app-mode"
+import {
+  followStartsInOwnWorktree,
+  usualPlacePreference,
+} from "../../workspace/adapters/storage/usual-place-preference"
 import { environmentChatSettings } from "../adapters/environment-settings-gateway"
 import {
   inMemoryEnvironmentSettings,
@@ -34,6 +39,8 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount())
+  usualPlacePreference.choose("folder")
+  changeFeatures({ kind: "mode", mode: "simple" })
   container.remove()
 })
 
@@ -137,4 +144,43 @@ it("[WTCLEAR-005|unit|the-switch] turns clearing up on and off and leaves sharin
   await press("clear-old-worktrees")
   expect(kept.kept("local")).toEqual(off)
   expect(kept.kept("box")).toEqual({ shareDiskSpace: true, clearOldWorktrees: true })
+})
+
+it("[BASECHOICE-007|unit|the-setting] starts as the project's folder and keeps what the person picks", async () => {
+  await draw()
+  const trigger = () =>
+    container.querySelector<HTMLElement>(
+      '[data-setting="new-chats-work-in"] [data-choice-trigger]',
+    )
+  expect(trigger()?.dataset.choice).toBe("folder")
+  await act(async () =>
+    trigger()?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    ),
+  )
+  await act(async () =>
+    document
+      .querySelector<HTMLElement>('[role="menuitemradio"][data-value="own"]')
+      ?.click(),
+  )
+  expect(trigger()?.dataset.choice).toBe("own")
+  expect(usualPlacePreference.current()).toBe("own")
+  usualPlacePreference.choose("else" as never)
+  expect(usualPlacePreference.current()).toBe("folder")
+})
+
+it("[BASECHOICE-007|unit|only-with-worktrees-on] holds only in Advanced mode with Worktrees on", () => {
+  const told: boolean[] = []
+  const stop = followStartsInOwnWorktree((own) => told.push(own))
+  const last = () => told.at(-1)
+  usualPlacePreference.choose("own")
+  expect(last()).toBe(false)
+  changeFeatures({ kind: "mode", mode: "advanced" })
+  expect(last()).toBe(true)
+  changeFeatures({ kind: "feature", id: "own-worktree", on: false })
+  expect(last()).toBe(false)
+  changeFeatures({ kind: "feature", id: "own-worktree", on: true })
+  usualPlacePreference.choose("folder")
+  expect(last()).toBe(false)
+  stop()
 })

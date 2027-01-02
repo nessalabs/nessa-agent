@@ -5657,7 +5657,7 @@
       "properties": {
         "followId": {
           "$ref": "#/$defs/FollowId",
-          "description": "The caller's name for this follow. Its changes and its end carry it."
+          "description": "The id this connection gives the follow."
         }
       },
       "required": ["followId"]

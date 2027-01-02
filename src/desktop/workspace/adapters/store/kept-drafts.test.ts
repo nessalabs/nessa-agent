@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { makeDesktopStore } from "../../../store"
 import { createDraftKeeper } from "../../application/draft-keeper"
-import type { KeptDraftStore } from "../../application/ports"
+import type {
+  ChannelSource,
+  KeptDraftStore,
+  OutgoingMessage,
+} from "../../application/ports"
 import { createQuestionFlights } from "../../application/question-flights"
 import { DEFAULT_CHANNEL_ID, qualifyEntityId } from "../../model/gateway-id"
 import type { DraftImage } from "../../model/draft-images"
@@ -48,7 +52,12 @@ function openApp(
   {
     source = fakeSource(),
     read,
-  }: { source?: ReturnType<typeof fakeSource>; read?: Promise<void> } = {},
+    branches,
+  }: {
+    source?: ReturnType<typeof fakeSource>
+    read?: Promise<void>
+    branches?: ChannelSource["branches"]
+  } = {},
 ) {
   const kept: KeptDraftStore = {
     async read() {
@@ -68,6 +77,7 @@ function openApp(
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    ...(branches ? { channels: { branches } as unknown as ChannelSource } : {}),
     chatActs: silentChatActs,
     draftKeeper: createDraftKeeper({
       store: kept,
@@ -237,6 +247,35 @@ describe("drafts after a restart", () => {
       expect(choice).toMatchObject({ byItself: true, state: "unsure" })
     },
   )
+
+  it("[BASECHOICE-008|unit|restart-before-it-was-asked] reads the branches again after a restart that came before they were read", async () => {
+    const disk: Disk = new Map()
+    const own = workspaceActions.startsInOwnWorktreeSet({ own: true })
+    const { store, source } = await opened(disk, {
+      branches: () => new Promise(() => {}),
+    })
+    store.dispatch(own)
+    store.dispatch(newSession({ channelId: "empty" }))
+    const [draftId] = shown(store).slice(-1)
+    store.dispatch(setComposerText({ sessionId: draftId, text: "first" }))
+    void send(store, draftId)
+    await settle(20)
+    expect(source.calls.filter(([method]) => method === "send")).toEqual([])
+
+    const later = await opened(disk, {
+      branches: async () => ({ items: ["main"], current: "main", whole: true }),
+    })
+    later.store.dispatch(own)
+    expect(selectBaseIsOpen(later.store.getState(), draftId)).toBe(true)
+    const messageId = outboxOf(later.store, draftId)[0].id
+    await later.store.dispatch(
+      resendMessage({ initiator: "person", sessionId: draftId, messageId }),
+    )
+    const starts = later.source.calls.flatMap(([method, message]) =>
+      method === "send" ? [(message as OutgoingMessage).start?.base] : [],
+    )
+    expect(starts).toEqual([{ branch: "main", ownCopy: true }])
+  })
 
   it("[BASECHOICE-004|unit|second-message-on-its-way] stays closed after a restart while another first message may still arrive", async () => {
     const disk: Disk = new Map()
