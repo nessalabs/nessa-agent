@@ -46,8 +46,7 @@ export const chatPage = {
         {
           id: "new-chats-work-in",
           label: "New chats work in",
-          detail:
-            "For projects with Git. You can change it for each chat.",
+          detail: "For projects with Git. You can change it for each chat.",
           keywords: "default place project folder own worktree start git isolate",
         },
         {
