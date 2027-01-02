@@ -166,10 +166,17 @@ await step("next-build", async () => {
         const words = agent ? mac.words(agent) : []
         met.set(prompt.id, words.map(({ text }) => text).join(" "))
         show(`prompt-${met.size}`)
+        const label = words.find(({ text }) => text.startsWith("Password"))
+        const deny = named(words, "Deny")
+        if (label && deny) mac.click({ x: deny.x, y: label.y })
+        await sleep(300)
         mac.keys(`keystroke "${KEYCHAIN_PASSWORD}"`)
         if (agent && !mac.press(agent, "AXButton", "Always Allow"))
           mac.keys("key code 36")
-        await sleep(1000)
+        const isGone = () => lastPlace(events(), prompt.id) === undefined
+        const answered = (await until(isGone, 5000)) === true
+        note("prompt", met.size, answered ? "answered" : "still open")
+        show(`prompt-${met.size}-after`)
       }
       await sleep(300)
     }
@@ -183,7 +190,6 @@ await step("next-build", async () => {
   mac.keys("key code 36")
   await answer(15_000)
   show("next-build-unlocked")
-  facts.next.prompts = counted(facts.next, met.size, 1)
   facts.next.asked = [...met.values()]
 })
 
@@ -301,6 +307,12 @@ await step("panel", async () => {
   show("drag-card-after")
 })
 
+await step("every-question", () => {
+  const asked = prompts(events(), facts.next.at)
+  const isOpen = asked.some(({ id }) => lastPlace(events(), id) !== undefined)
+  facts.next.prompts =
+    isOpen && asked.length < 2 ? undefined : counted(facts.next, asked.length, 1)
+})
 await step("quit", quit)
 mac.close()
 note("FACTS", facts)

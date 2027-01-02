@@ -31,7 +31,7 @@ To try something new, add a step that writes a fact, and a check that reads it.
 - **MACWALK-001**: A check is unknown when its facts are missing, never working. One that fails on a fact it has is broken, even when another fact is missing. What could not be read, listed or watched is a missing fact, not a zero.
 - **MACWALK-002**: The walk replaces the installed Nessa, its data and the default keychain, so it refuses every computer but a Mac that GitHub throws away, before it touches anything.
 - **MACWALK-003**: The next build is the same app with other signatures and another runtime fingerprint, which is what a local build without a certificate looks like to macOS. A next build that kept a signature stops that step.
-- **MACWALK-004**: After an update macOS asks at most once, and at any other start never. Without a key of the vault in the keychain there is nothing to ask for, so the check is unknown.
+- **MACWALK-004**: After an update macOS asks at most once, and at any other start never. Questions are counted until Nessa is quit, and one that stays open hides the next, so the count is then unknown. Without a key of the vault in the keychain there is nothing to ask for, so the check is unknown.
 - **MACWALK-005**: The card that is dragged into System Settings comes at the first press, beside its window, names Nessa, and stays with the window when it moves.
 - **MACWALK-006**: After an update one app, one panel and one server run, and the Dock shows one Nessa.
 - **MACWALK-007**: When the server ends, a new one runs, and a window that said so is connected again within five seconds.
