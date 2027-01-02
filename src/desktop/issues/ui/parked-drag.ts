@@ -30,6 +30,11 @@ export function overZone(selector: string, x: number, y: number): boolean {
   )
 }
 
+export type Press = Pick<PointerEvent, "button" | "clientX" | "clientY" | "pointerId"> & {
+  readonly target: EventTarget | null
+  readonly currentTarget: EventTarget | null
+}
+
 const threshold = 5
 const landingMs = 320
 
@@ -46,7 +51,7 @@ export interface ParkDragOptions {
 export interface ParkDragController {
   subscribe(listener: () => void): () => void
   current(): ParkDrag
-  dragToZone(event: React.PointerEvent<HTMLElement>, options: ParkDragOptions): void
+  dragToZone(event: Press, options: ParkDragOptions): void
 }
 
 export function createParkDrag(): ParkDragController {
@@ -66,14 +71,14 @@ export function createParkDrag(): ParkDragController {
   }
 
   function dragToZone(
-    event: React.PointerEvent<HTMLElement>,
+    event: Press,
     { kind, label, zone, onDrop, onMove, landOn, elsewhere }: ParkDragOptions,
   ) {
     if (event.button !== 0) return
     if ((event.target as HTMLElement).closest("button") !== null && kind === "tab") return
     const startX = event.clientX
     const startY = event.clientY
-    const source = event.currentTarget
+    const source = event.currentTarget as HTMLElement
     const pointer = event.pointerId
     let moving = false
     const hold = (native: Event) => native.preventDefault()

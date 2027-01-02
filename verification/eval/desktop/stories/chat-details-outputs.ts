@@ -183,6 +183,11 @@ export default story(
       abort,
       "HTML output preview to load",
     )
+    assert.equal(
+      await view.locator('[data-artifact-action="share"], [data-output-save]').count(),
+      1,
+      "one button copies or saves the open page",
+    )
 
     await page.locator('[data-slot="focus-view-menu-trigger"]').click()
     await waitFor(
