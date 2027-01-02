@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use nessa_catalog::application::CatalogSnapshot;
 use nessa_contract_desk::shapes::FollowsChanged;
 use nessa_contract_machines::shapes::AgentsListResult;
-use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
+use nessa_gateway_follows::contract_tests::{SourceHarness, whole_contract};
 use nessa_gateway_follows::{Followed, Limits, Place};
 use nessa_gateway_frame::{ConnectionIds, FollowAsk, FollowCaller, FollowOpeners};
 use nessa_gateway_machines::agent_programs::{Agents, AgentsFollow, AgentsListing, ShownAgents};
@@ -297,8 +297,8 @@ async fn spec_follow_022_many_followers_read_the_agents_in_turn() {
 
 #[test]
 fn spec_follow_020_an_id_and_a_place_have_one_size_everywhere() {
-    let wire: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON)
-    .unwrap();
+    let wire: Value =
+        serde_json::from_str(nessa_product_values::schema::SHARED_SCHEMA_JSON).unwrap();
     let most = |name: &str| wire["$defs"][name]["maxLength"].as_u64().unwrap() as usize;
     assert_eq!(most("FollowId"), Limits::MOST_FOLLOW_ID_BYTES);
     assert_eq!(most("FollowPlace"), Place::MOST_BYTES);

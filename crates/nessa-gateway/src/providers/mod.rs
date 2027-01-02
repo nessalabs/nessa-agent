@@ -398,7 +398,7 @@ impl Probe {
                 return Phase::Retry {
                     original: original.to_string(),
                     cleanup: slot.release().await,
-                }
+                };
             }
             Slot::Opening => return Phase::NotLaunched,
             Slot::Idle => *slot = Slot::Opening,
@@ -441,8 +441,10 @@ fn validator(reference: &str) -> Option<&'static Validator> {
             let schema: Value =
                 serde_json::from_str(include_str!("../../../../protocol/providers/v1.json"))
                     .ok()?;
-            let product: Value =
-                serde_json::from_str(nessa_product_values::schema::V1_JSON).ok()?;
+            let product = nessa_product_values::schema::area_schema(
+                "work",
+                nessa_contract_work::schema::SCHEMA_JSON,
+            );
             let id = product["$id"].as_str()?.to_owned();
             let registry = Registry::new()
                 .add(&id, Resource::from_contents(product))

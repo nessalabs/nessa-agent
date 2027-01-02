@@ -4,7 +4,7 @@ mod attachment_gateway {
     use nessa_attachments::application::{AttachmentAuditRecord, AttachmentLimits};
     use nessa_attachments::domain::TicketLimits;
     use nessa_attachments::test_support::{
-        digest_of, ChannelBody, Fixture, StubNormalizer, CONVERSATION,
+        CONVERSATION, ChannelBody, Fixture, StubNormalizer, digest_of,
     };
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -87,8 +87,7 @@ mod attachment_gateway {
                 "ticket"
             ]
         );
-        let schema: serde_json::Value = serde_json::from_str(nessa_product_values::schema::V1_JSON)
-        .unwrap();
+        let schema = crate::product::schema::v1();
         for required in schema["$defs"]["AttachmentsBeginUploadResult"]["required"]
             .as_array()
             .unwrap()
@@ -548,8 +547,7 @@ mod attachment_gateway {
 
     #[test]
     fn the_schema_bounds_a_range_where_the_reads_do() {
-        let schema: serde_json::Value = serde_json::from_str(nessa_product_values::schema::V1_JSON)
-        .unwrap();
+        let schema = crate::product::schema::v1();
         let max = nessa_attachments::application::HeldReads::MAX_RANGE_BYTES;
         let defs = &schema["$defs"];
         assert_eq!(

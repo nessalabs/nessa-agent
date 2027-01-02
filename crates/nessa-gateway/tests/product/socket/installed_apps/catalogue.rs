@@ -1,5 +1,5 @@
 use super::*;
-use base64::{engine::general_purpose::STANDARD, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use nessa_apps_core::shipped::{
     MAX_SHIPPED_DESCRIPTION_BYTES, MAX_SHIPPED_NAME_BYTES, MAX_SHIPPED_VERSIONS, SHIPPED,
 };
@@ -447,10 +447,11 @@ async fn spec_plugin_018_the_largest_catalogue_fits_one_frame() {
         );
         let version = format!("{approved:0>128}");
         let (package, digest) = shaped(&state, &session, &app, &version, |manifest| {
-            manifest["requestedCapabilities"] =
-                json!(nessa_types::app_rights::PluginRight::ALL
+            manifest["requestedCapabilities"] = json!(
+                nessa_types::app_rights::PluginRight::ALL
                     .map(|right| right.as_str())
-                    .to_vec());
+                    .to_vec()
+            );
             manifest["desktop"] = json!(["notifications", "tray"]);
         })
         .await;
@@ -471,8 +472,7 @@ async fn spec_plugin_018_the_largest_catalogue_fits_one_frame() {
     let answer = call(&state, &session, "plugins.listCatalog", json!({})).await;
     let text = answer.to_wire_text().unwrap();
     assert!(text.len() <= MAX_PAYLOAD_BYTES as usize, "{}", text.len());
-    let schema: Value =
-        serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
+    let schema: Value = serde_json::from_str(nessa_contract_work::schema::SCHEMA_JSON).unwrap();
     let entry = &schema["$defs"]["PluginCatalogueEntry"]["properties"];
     let bound = |field: &str| entry[field]["x-utf8MaxBytes"].as_u64().unwrap() as usize;
     assert_eq!(bound("name"), MAX_SHIPPED_NAME_BYTES);
@@ -484,8 +484,7 @@ async fn spec_plugin_018_the_largest_catalogue_fits_one_frame() {
     let another =
         bound("pluginId") + bound("name") + bound("description") + bound("packageVersion");
     assert!(
-        text.len() + (MAX_SHIPPED_VERSIONS - SHIPPED.len()) * another
-            <= MAX_PAYLOAD_BYTES as usize,
+        text.len() + (MAX_SHIPPED_VERSIONS - SHIPPED.len()) * another <= MAX_PAYLOAD_BYTES as usize,
         "a full store leaves no room for the versions a later Nessa ships"
     );
     assert_eq!(

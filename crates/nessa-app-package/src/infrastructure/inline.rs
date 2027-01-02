@@ -203,8 +203,10 @@ mod tests {
 
     #[test]
     fn the_schema_bounds_are_the_profile_and_an_inline_install_fits_one_frame() {
-        let schema: serde_json::Value =
-            serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
+        let schema = nessa_product_values::schema::area_schema(
+            "work",
+            nessa_contract_work::schema::SCHEMA_JSON,
+        );
         let defs = &schema["$defs"];
         for bound in [
             &defs["PluginPackage"]["properties"]["manifest"]["maxLength"],

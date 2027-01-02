@@ -122,6 +122,12 @@ export const TENANT_GLOBALS = {
       "built only with the test-support feature: per thread, where a test pauses a release",
     ),
   },
+  "crates/nessa-conversation/src/changes_wire/guide_shape.rs": {
+    SCHEMA: fixed(
+      "std::sync::OnceLock<Value>",
+      "the sessions area product schema, assembled once from the protocol files compiled into the binary",
+    ),
+  },
   "crates/nessa-conversation/src/limit_log.rs": {
     CALLSITE: fixed(
       "tracing::callsite::DefaultCallsite",
@@ -215,6 +221,20 @@ export const TENANT_GLOBALS = {
     PUBLISHED_PASSIVE_READ_GRANTS: fixed(
       "PublishedPassiveReadGrants",
       "a unit value: the mapping is in the code",
+    ),
+  },
+  "crates/nessa-gateway/src/product/schema.rs": {
+    V1: fixed(
+      "OnceLock<Value>",
+      "the assembled product protocol schema, built once from the per-area protocol files compiled into the binary",
+    ),
+    MANIFEST: fixed(
+      "OnceLock<Value>",
+      "the assembled product protocol manifest, built once from the per-area protocol files compiled into the binary",
+    ),
+    SURFACE_CATALOG: fixed(
+      "OnceLock<Value>",
+      "the assembled product surface catalog, built once from the per-area protocol files compiled into the binary",
     ),
   },
   "crates/nessa-gateway/src/product/socket/sign_in.rs": {

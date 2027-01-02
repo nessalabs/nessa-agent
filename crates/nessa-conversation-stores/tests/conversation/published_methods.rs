@@ -15,7 +15,28 @@ struct Declared {
 
 fn declared() -> &'static BTreeMap<String, Declared> {
     static MANIFEST: OnceLock<Manifest> = OnceLock::new();
-    let read = || serde_json::from_str(nessa_product_values::schema::MANIFEST_JSON).unwrap();
+    let read = || {
+        let product =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../protocol/product");
+        let meta: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(product.join("meta.json")).unwrap())
+                .unwrap();
+        let owned: Vec<(String, String)> = meta["names"]["areas"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(|area| {
+                let path = product.join("areas").join(area).join("manifest.json");
+                (area.clone(), std::fs::read_to_string(path).unwrap())
+            })
+            .collect();
+        let refs: Vec<(&str, &str)> = owned
+            .iter()
+            .map(|(area, json)| (area.as_str(), json.as_str()))
+            .collect();
+        let assembled = nessa_product_values::schema::assemble_manifest(&refs);
+        serde_json::from_value(assembled).unwrap()
+    };
     &MANIFEST.get_or_init(read).methods
 }
 

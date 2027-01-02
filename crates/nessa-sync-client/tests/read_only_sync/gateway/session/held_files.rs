@@ -39,7 +39,7 @@ fn refuse(socket: &mut PeerSocket, code: &str) {
 #[test]
 fn ranges_and_sizes_are_the_schema_bounds() {
     let schema: serde_json::Value =
-        serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
+        serde_json::from_str(nessa_contract_work::schema::SCHEMA_JSON).unwrap();
     let params = &schema["$defs"]["ArtifactsReadParams"]["properties"];
     assert_eq!(params["maxBytes"]["maximum"], json!(HELD_FILE_RANGE_BYTES));
     assert_eq!(params["size"]["minimum"], json!(1));

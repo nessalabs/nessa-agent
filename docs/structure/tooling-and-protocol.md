@@ -465,8 +465,11 @@ own product transport shapes, `x-passiveReadTiming` phase budgets, method/event 
 names, method facts, and surface hints (with generated per-area `surface-catalog.generated.json`
 files alongside each product area). `scripts/product-protocol/load-product.mjs` is the single
 JavaScript loader that assembles the sharded files and rejects duplicate keys across areas.
-`crates/nessa-product-values/build.rs` assembles `meta.json` and `areas/*/{schema,manifest}.json`
-in pure Rust at build time and exports `nessa_product_values::schema::{V1_JSON, MANIFEST_JSON}`.
+Each `nessa-contract-<area>` crate embeds its own area's `schema.json`, `manifest.json`, and
+`surface-catalog.generated.json` via `include_str!` under `nessa_contract_<area>::schema`.
+`nessa-product-values::schema` embeds `meta.json` and `areas/shared/{schema,manifest}.json`
+with pure zero-I/O assembly helpers, and `nessa-gateway::product::schema` assembles the full
+merged `v1()`, `manifest()`, and `surface_catalog()` views across all areas.
 Generation publishes the read/delivery phases and their sum with
 the client allowance to both languages. The socket consumes those phases;
 TypeScript passive APIs and the default Rust example consume the request floor.

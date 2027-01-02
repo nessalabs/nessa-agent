@@ -2,7 +2,7 @@ use super::*;
 use nessa_changes::domain::{MAX_GUIDE_PARTS, MAX_TEXT_BYTES};
 
 fn schema() -> Value {
-    serde_json::from_str(SCHEMA_JSON).unwrap()
+    sessions_schema().clone()
 }
 
 #[test]

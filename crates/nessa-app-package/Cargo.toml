@@ -26,6 +26,7 @@ nessa-timer = { path = "../nessa-timer", default-features = false }
 tracing = "0.1"
 
 [dev-dependencies]
+nessa-contract-work = { path = "../nessa-contract-work" }
 nessa-policy-table = { path = "../nessa-policy-table" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-product-values = { path = "../nessa-product-values" }

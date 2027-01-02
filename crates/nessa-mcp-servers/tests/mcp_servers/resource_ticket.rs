@@ -2,7 +2,7 @@ use super::*;
 use serde_json::Value;
 
 fn schema_ticket() -> Value {
-    let schema: Value = serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
+    let schema: Value = serde_json::from_str(nessa_contract_work::schema::SCHEMA_JSON).unwrap();
     schema["$defs"]["McpAppsGetResourceResult"]["properties"]["ticket"].clone()
 }
 

@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn a_rows_origin_is_a_word_the_contract_lists() {
         let contract: serde_json::Value =
-            serde_json::from_str(nessa_product_values::schema::V1_JSON).unwrap();
+            serde_json::from_str(nessa_contract_machines::schema::SCHEMA_JSON).unwrap();
         let words = contract["$defs"]["ModelUsageRow"]["properties"]["originKind"]["enum"]
             .as_array()
             .unwrap();

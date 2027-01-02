@@ -2,4 +2,12 @@
 
 pub mod events;
 pub mod methods;
+pub mod schema {
+    pub const SCHEMA_JSON: &str =
+        include_str!("../../../protocol/product/areas/services/schema.json");
+    pub const MANIFEST_JSON: &str =
+        include_str!("../../../protocol/product/areas/services/manifest.json");
+    pub const SURFACE_CATALOG_JSON: &str =
+        include_str!("../../../protocol/product/areas/services/surface-catalog.generated.json");
+}
 pub mod shapes;

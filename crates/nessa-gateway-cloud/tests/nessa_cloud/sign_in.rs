@@ -955,7 +955,7 @@ fn spec_ncloud_001_the_window_is_told_no_more_than_the_wire_holds() {
     let shown = CloudAccount::of("maya", Some("\n".into()), Some("x".repeat(400)));
     assert_eq!((shown.name(), shown.email()), (None, None));
 
-    let schema = nessa_product_values::schema::V1_JSON;
+    let schema = nessa_contract_cloud::schema::SCHEMA_JSON;
     let schema: Value = serde_json::from_str(schema).unwrap();
     let fields = &schema["$defs"]["NessaCloudAccount"]["properties"];
     for (field, most) in [

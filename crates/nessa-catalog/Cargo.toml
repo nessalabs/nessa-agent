@@ -25,6 +25,7 @@ tokio = { version = "1", features = ["rt", "sync"] }
 tracing = "0.1"
 
 [dev-dependencies]
+nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-acp = { path = "../nessa-acp" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }

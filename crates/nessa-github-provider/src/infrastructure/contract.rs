@@ -2,7 +2,6 @@ use jsonschema::{Registry, Resource, Validator};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
-const PRODUCT: &str = nessa_product_values::schema::V1_JSON;
 const PROVIDER: &str = include_str!("../../../../protocol/providers/mcp/v1.json");
 const PROVIDER_ID: &str = "nessa://protocol/providers/mcp/v1";
 
@@ -29,7 +28,10 @@ pub struct Contract {
 
 impl Contract {
     pub fn load() -> Option<Self> {
-        let product: Value = serde_json::from_str(PRODUCT).ok()?;
+        let product = nessa_product_values::schema::area_schema(
+            "work",
+            nessa_contract_work::schema::SCHEMA_JSON,
+        );
         let provider: Value = serde_json::from_str(PROVIDER).ok()?;
         let documents: HashMap<String, Value> = [&product, &provider]
             .into_iter()
