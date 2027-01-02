@@ -4,6 +4,7 @@ use crate::agent_views::{
 use crate::posts::PostedTurns;
 use crate::questions::{answered_ask, answered_part};
 use crate::records;
+use crate::rule_citations::AdmittedTurnRules;
 use crate::tool_uis::{McpToolUis, NoMcpToolUis};
 use crate::usage_limits::{
     published_usage_limit, usage_limit_independent_failure, usage_limit_refusal,
@@ -252,6 +253,7 @@ pub struct Projection {
     budget_refusals: HashMap<String, ConversationBudgetExhausted>,
     person_turns: HashSet<String>,
     posted: Option<Arc<PostedTurns>>,
+    admitted_rules: AdmittedTurnRules,
 }
 
 #[derive(Clone, Debug)]
@@ -816,6 +818,7 @@ impl Projection {
             budget_refusals: snapshot.map_or_else(HashMap::new, budget_refusals),
             person_turns: HashSet::new(),
             posted: snapshot.and_then(PostedTurns::of).map(Arc::new),
+            admitted_rules: AdmittedTurnRules::default(),
             view: ConversationView {
                 selection: None,
                 approval_mode_change: None,
@@ -1294,6 +1297,7 @@ impl Projection {
             error: None,
             plan: self.turn_plans.get(id).map(|plan| turn_plan(id, plan)),
             views: self.turn_views.get(id).cloned().unwrap_or_default(),
+            rule_citations: Vec::new(),
         });
         self.view.messages.len() - 1
     }
@@ -1904,6 +1908,7 @@ impl Projection {
         for id in gone {
             self.tool_parts.remove(&id);
             self.execution_hooks.remove(&id);
+            self.admitted_rules.remove(&id);
         }
         self.tool_rows = self
             .view
@@ -1979,6 +1984,7 @@ impl Projection {
 
     pub(crate) fn record(&mut self, record: &InvocationRecord, restarted: bool) {
         let id = record.request.execution_id.as_str();
+        self.admitted_rules.observe_record(record);
         if let Some((target, offset)) = steering_point(record) {
             let points = self.steering_points.entry(target.to_owned()).or_default();
             if !points.contains(&offset) {
@@ -2052,6 +2058,7 @@ impl Projection {
         self.view.messages[index].plugin = records::message_plugin(&record.request.user_message);
         self.view.messages[index].parts.clear();
         self.view.messages[index].retained_text = 0;
+        self.view.messages[index].rule_citations.clear();
         self.tool_parts.remove(id);
         self.execution_hooks.remove(id);
         self.view.messages[index].event_count = 0;
@@ -2126,6 +2133,7 @@ impl Projection {
         change: Option<ConversationApprovalModeChangeView>,
     ) -> ConversationView {
         let mut view = self.view.clone();
+        self.admitted_rules.finalize_messages(&mut view.messages);
         view.plan = self.plan_view(&view.messages);
         plans_running(&mut view.messages);
         if let Some(posted) = &self.posted {
@@ -2819,3 +2827,6 @@ mod agent_view_tests;
 #[cfg(test)]
 #[path = "../tests/posts.rs"]
 mod post_tests;
+#[cfg(test)]
+#[path = "../tests/rule_citations.rs"]
+mod rule_citation_tests;

@@ -6,7 +6,7 @@ mod artifacts;
 
 pub use artifacts::{
     ConversationArtifact, ConversationArtifactActor, ConversationArtifactActorKind,
-    ConversationArtifactSource, ConversationArtifactSourceKind,
+    ConversationArtifactSource, ConversationArtifactSourceKind, ConversationUploadedFile,
 };
 
 pub const MAX_VIEW_BYTES: usize = 60_000;
@@ -262,6 +262,8 @@ pub struct ConversationMessage {
     pub plan: Option<super::plan::ConversationAgentPlan>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub views: Vec<super::agent_view::ConversationAgentView>,
+    #[serde(skip)]
+    pub rule_citations: Vec<(String, u64)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -2020,14 +2022,4 @@ pub struct ConversationAnswerChoice {
 pub struct ConversationSkippedAsk {
     pub tool_id: String,
     pub tool_name: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConversationUploadedFile {
-    pub digest: String,
-    #[serde(rename = "mediaType")]
-    pub mime_type: String,
-    pub size: u64,
-    pub name: String,
 }

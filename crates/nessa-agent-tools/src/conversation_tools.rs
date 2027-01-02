@@ -41,7 +41,9 @@ use nessa_conversation_core::decision_helper::{
     MAX_HELPER_NOTE_BYTES, MAX_HELPER_NOTE_SOURCE_BYTES, MAX_SCREENING_REASON_BYTES,
     MAX_WHY_YOU_BYTES,
 };
-use nessa_conversation_core::project_rules::{MAX_RULE_SOURCE_LABEL_BYTES, MAX_RULE_TEXT_BYTES};
+use nessa_conversation_core::project_rules::{
+    MAX_RULES_IN_FORCE, MAX_RULE_ID_BYTES, MAX_RULE_SOURCE_LABEL_BYTES, MAX_RULE_TEXT_BYTES,
+};
 use nessa_conversation_core::ConversationId;
 use nessa_mcp_servers::application::{BuiltInAnswer, BuiltInFuture, BuiltInServer, OfferedFuture};
 use nessa_session_view::domain::ConversationApprovalMode;
@@ -406,6 +408,11 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                             "additionalProperties": false,
                         },
                         "note": {"type": "string", "minLength": 1, "maxLength": MAX_SCREENING_REASON_BYTES},
+                        "citedRuleIds": {
+                            "type": "array",
+                            "maxItems": MAX_RULES_IN_FORCE,
+                            "items": {"type": "string", "minLength": 1, "maxLength": MAX_RULE_ID_BYTES},
+                        },
                     },
                     "required": ["askId", "verdict"],
                     "additionalProperties": false,
@@ -1848,6 +1855,7 @@ async fn run(
                         prediction_option: args.prediction.as_ref().map(|p| p.option),
                         prediction_confidence: args.prediction.and_then(|p| p.confidence),
                         note: args.note,
+                        cited_rule_ids: args.cited_rule_ids,
                     },
                 )
                 .await

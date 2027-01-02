@@ -65,7 +65,7 @@ async fn mode_holds(live: &LiveConversation) -> bool {
     })
 }
 
-fn completed_reply(snapshot: &SessionSnapshot, execution: &str) -> Option<String> {
+pub(super) fn completed_reply(snapshot: &SessionSnapshot, execution: &str) -> Option<String> {
     let start = nessa_projection::reply_from(snapshot, execution)?;
     let record = snapshot
         .invocations
@@ -83,14 +83,16 @@ fn completed_reply(snapshot: &SessionSnapshot, execution: &str) -> Option<String
                     reply.clear();
                     after_tool = false;
                 }
-                let room = MAX_TEXT.saturating_sub(reply.len());
-                reply.push_str(&clipped(chunk.as_str(), room));
+                reply.push_str(chunk.as_str());
             }
             ExecutionUpdate::Tool(_) => after_tool = true,
             _ => {}
         }
     }
-    (!reply.is_empty()).then_some(reply)
+    let clean =
+        nessa_conversation_core::rule_citations::extract_rule_citations::<&str>(&reply, &[])
+            .display_text;
+    (!clean.is_empty()).then(|| clipped(clean, MAX_TEXT))
 }
 
 fn screen_turn(conversation: &ConversationId, execution: &str) -> ScreenTurn {
@@ -1236,27 +1238,15 @@ impl ConversationService {
             self.screen_asks()
                 .over(&screen_turn(conversation, id.as_str()));
             let (sign_in, reply) = if new_submission {
-                live.agent
-                    .session()
-                    .read_snapshot(|snapshot| {
-                        (
-                            super::sign_in::settled_sign_in(snapshot, &id),
-                            completed_reply(snapshot, &id),
-                        )
-                    })
-                    .await
-                    .unwrap_or((None, None))
+                self.settled_turn_facts(conversation, &live, &id).await
             } else {
                 (None, None)
             };
             if new_submission {
                 self.report_sign_in(live.opened_agent, sign_in);
             }
-            let service = self.clone();
-            let settled_in = conversation.clone();
-            let settled = live.clone();
+            let (service, settled_in, settled) = (self.clone(), conversation.clone(), live);
             self.spawn_task(async move { service.turn_is_over(&settled_in, settled).await });
-            drop(live);
             if let Some(reply) = reply {
                 self.summarize_reply(conversation, &reply).await;
             }
@@ -1267,25 +1257,14 @@ impl ConversationService {
         if !live.watched.lock().await.insert(id.clone()) {
             return false;
         }
-        let service = self.clone();
-        let conversation = conversation.clone();
+        let (service, conversation) = (self.clone(), conversation.clone());
         self.spawn_task(async move {
             let _result = turn.result().await;
             service.turns_ended(&conversation);
             service
                 .screen_asks()
                 .over(&screen_turn(&conversation, id.as_str()));
-            let (sign_in, reply) = live
-                .agent
-                .session()
-                .read_snapshot(|snapshot| {
-                    (
-                        super::sign_in::settled_sign_in(snapshot, &id),
-                        completed_reply(snapshot, &id),
-                    )
-                })
-                .await
-                .unwrap_or((None, None));
+            let (sign_in, reply) = service.settled_turn_facts(&conversation, &live, &id).await;
             service.report_sign_in(live.opened_agent, sign_in);
             live.watched.lock().await.remove(&id);
             service.turn_is_over(&conversation, live).await;

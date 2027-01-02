@@ -85,6 +85,8 @@ pub(super) struct Screen {
     pub(super) prediction: Option<Prediction>,
     #[serde(default, deserialize_with = "supplied")]
     pub(super) note: Option<String>,
+    #[serde(default, deserialize_with = "supplied")]
+    pub(super) cited_rule_ids: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]

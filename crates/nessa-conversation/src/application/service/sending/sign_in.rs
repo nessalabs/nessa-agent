@@ -23,6 +23,37 @@ pub(in crate::application::service) fn settled_sign_in(
 }
 
 impl ConversationService {
+    pub(super) async fn settled_turn_facts(
+        &self,
+        conversation: &nessa_conversation_core::ConversationId,
+        live: &super::super::LiveConversation,
+        id: &str,
+    ) -> (Option<(Option<u64>, TurnSignIn)>, Option<String>) {
+        let (sign_in, reply, citations) = live
+            .agent
+            .session()
+            .read_snapshot(|s| {
+                (
+                    settled_sign_in(s, id),
+                    super::submit::completed_reply(s, id),
+                    super::super::reviewing::rule_uses::settled_turn_rule_citations(s, id),
+                )
+            })
+            .await
+            .unwrap_or((None, None, None));
+        if let Some(found) = citations {
+            self.record_turn_rule_citations(
+                conversation,
+                id,
+                found.turn_number,
+                &found.cited,
+                &found.note,
+            )
+            .await;
+        }
+        (sign_in, reply)
+    }
+
     pub(in crate::application::service) fn report_sign_in(
         &self,
         agent: AgentId,

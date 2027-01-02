@@ -17,6 +17,7 @@ pub use person_links::LocalPersonLinks;
 mod org_links;
 mod project_rules;
 mod resource_shares;
+mod rule_uses;
 mod share_grants;
 
 pub use export::{
@@ -31,7 +32,7 @@ use crate::application::{
     HelperTurnKind, OwedHelperTurns, ProjectRuleWrite, ProjectRuleWriteOutcome, ReopenReturnedAsk,
     StoredDecisionLogRow, StoredHelperNote, StoredHelperNotes, StoredHelperQueue,
     StoredHelperSettings, StoredProjectRule, StoredProjectRuleProposal, StoredRuleQuestion,
-    SurfaceScreeningUpdate, WaitingAutoPick,
+    StoredRuleUse, SurfaceScreeningUpdate, WaitingAutoPick,
 };
 use crate::application::{
     Catalogue, CatalogueChangeWatch, CatalogueDescriptor, CatalogueHead, CatalogueKey,
@@ -151,7 +152,10 @@ impl GrantWritePause {
 }
 
 const DEFINITION: &str = include_str!("schema.sql");
-const UPGRADES: [Upgrade; 1] = [Upgrade::new(27, include_str!("schema_from_27.sql"))];
+const UPGRADES: [Upgrade; 2] = [
+    Upgrade::new(27, include_str!("schema_from_27.sql")),
+    Upgrade::new(28, include_str!("schema_from_28.sql")),
+];
 
 pub(crate) fn schema() -> Result<Schema, OpenError> {
     Schema::new(DEFINITION)?
@@ -229,15 +233,7 @@ impl LocalConversationStore {
         })?;
         model_changes::validate_shape(&connection)?;
         agent_switches::validate_shape(&connection)?;
-        connection
-            .prepare(
-                "SELECT answer_attempt, call_pause_ended_at_ms, organization_id, project_id, asked_of, shown_at_ms, settled_by_principal, settled_at_ms, reason, explained_at_ms, changes_json, prediction_json, surface_cause, reopened_ask_id, reopened_by, reopened_at_ms, learn_closed_at_ms, reason_closed_at_ms FROM owner_decisions LIMIT 0",
-            )
-            .map_err(|error| {
-                OpenError::Damaged(format!(
-                    "conversation metadata lacks decision columns: {error}"
-                ))
-            })?;
+        rule_uses::validate_shape(&connection)?;
         connection.set_prepared_statement_cache_capacity(cached::STATEMENTS);
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
@@ -2858,20 +2854,7 @@ impl ConversationSummaries for LocalConversationStore {
         let organization = organization.as_str().to_owned();
         let project_id = project_id.to_owned();
         self.run(move |connection| {
-            let tx = connection
-                .transaction_with_behavior(TransactionBehavior::Immediate)
-                .map_err(failed)?;
-            project_rules::delete_project_rule_rows(&tx, &organization, &project_id)?;
-            let removed = tx
-                .prepare_cached(
-                    "DELETE FROM owner_decisions
-                     WHERE organization_id = ?1 AND project_id = ?2",
-                )
-                .map_err(failed)?
-                .execute(params![organization, project_id])
-                .map_err(failed)?;
-            tx.commit().map_err(failed)?;
-            Ok(removed)
+            rule_uses::delete_project_decisions(connection, &organization, &project_id)
         })
     }
     fn delete_decision(
@@ -2884,15 +2867,7 @@ impl ConversationSummaries for LocalConversationStore {
         let principal = principal.as_str().to_owned();
         let ask_id = ask_id.to_owned();
         self.run(move |connection| {
-            let removed = connection
-                .prepare_cached(
-                    "DELETE FROM owner_decisions
-                     WHERE organization_id = ?1 AND asked_of = ?2 AND ask_id = ?3",
-                )
-                .map_err(failed)?
-                .execute(params![organization, principal, ask_id])
-                .map_err(failed)?;
-            Ok(removed > 0)
+            rule_uses::delete_decision(connection, &organization, &principal, &ask_id)
         })
     }
     fn list_project_rules(
@@ -3373,6 +3348,20 @@ impl ConversationSummaries for LocalConversationStore {
     ) -> ConversationFuture<'_, u64> {
         self.run(move |connection| {
             decision_helper::convert_notes_to_rule_pointer(connection, &pointer)
+        })
+    }
+    fn upsert_rule_use(&self, rule_use: StoredRuleUse) -> ConversationFuture<'_, ()> {
+        self.run(move |connection| rule_uses::upsert_rule_use(connection, &rule_use))
+    }
+    fn list_conversation_rule_uses(
+        &self,
+        organization: &OrganizationId,
+        conversation_id: &ConversationId,
+    ) -> ConversationFuture<'_, Vec<StoredRuleUse>> {
+        let org_id = organization.as_str().to_owned();
+        let conversation_id = conversation_id.to_string();
+        self.run(move |connection| {
+            rule_uses::list_conversation_rule_uses(connection, &org_id, &conversation_id)
         })
     }
 }

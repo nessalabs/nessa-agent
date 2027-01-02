@@ -5,6 +5,7 @@ mod posts;
 pub mod projection;
 mod questions;
 pub mod records;
+mod rule_citations;
 pub mod tool_uis;
 pub mod transcript;
 mod usage_limits;

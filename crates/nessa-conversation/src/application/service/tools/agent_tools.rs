@@ -370,6 +370,14 @@ impl ConversationService {
                 .await;
             self.after_ask_settled(conversation, &replaced);
         }
+        self.record_ask_rule_assumptions(
+            conversation,
+            record.organization(),
+            &project_id,
+            &ask,
+            turn.map(|t| t.execution.as_str()),
+        )
+        .await;
         self.decision_traces().asked(
             &self.telemetry(),
             conversation,

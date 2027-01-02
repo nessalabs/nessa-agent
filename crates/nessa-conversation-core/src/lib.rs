@@ -23,6 +23,7 @@ pub mod project_rules;
 #[cfg(kani)]
 mod project_rules_proofs;
 pub mod project_tools;
+pub mod rule_citations;
 pub mod selection;
 #[cfg(kani)]
 mod selection_proofs;
