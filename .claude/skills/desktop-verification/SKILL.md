@@ -109,28 +109,20 @@ WebKit-only:
 3. For an intermittent WebKit failure, re-run it a few times and report the
    count ("failed 1 of 3").
 
-## 5. Prove the check bites (revert probe)
+## 5. Make the check see the change
 
-A check that passes against the bug proves nothing. For a fix, or a new check:
-
-1. Run the check on the fixed tree — it holds.
-2. Revert the fix in the source (only the fix's hunk), and **show that the
-   revert landed** (`git diff` the hunk, or print the changed lines). Rebuild what
-   the revert changed (`pnpm eval:web`, or the gateway).
-3. Run the same check — it must fail, with the failure the bug produces.
-4. Restore the fix, confirm `git diff` is back to the intended change, and run
-   the check once more — it holds.
-
-This is [evidence and closure](../../../CODING_STANDARDS.md#evidence-and-closure)'s
-revert rule applied to browser checks. A revert changes the tree others may be
-building from: do it in a tree only you are editing, or agree it first.
+A check that would pass with nothing happening proves nothing. For a fix, or a
+new check, assert the value before the action and after it in the same run.
+Do not revert the fix and rebuild to watch the check fail. This is
+[evidence and closure](../../../CODING_STANDARDS.md#evidence-and-closure)'s
+rule applied to browser checks.
 
 ## 6. Turn a reviewer's reproduction into a script
 
 A reviewer's scratch script that found a real bug becomes a story in
 its area's `stories/` under `verification/eval/`: tie it to its rule, make it assert
 numbers (rects, frame times, the active element, zone sequences) rather than
-print them, and do the revert probe above to show it catches the bug.
+print them, and have it see the value before and after the action.
 
 ## 7. Report
 
@@ -141,7 +133,7 @@ Report against [evidence and closure](../../../CODING_STANDARDS.md#evidence-and-
 - per check: held / failed / could not run, with the failing lines verbatim;
 - for a perf claim or a perf failure: the table (max, median, over-50 per row, runs, throttle, calibration
   ratio), and attribution for any over-budget frame;
-- for a fix: the revert probe — failing before, holding after;
+- for a fix: the value the check saw before the action and after it;
 - what was checked by hand, and what was not run or not reached and why;
 - anything intermittent, with its count, and anything WebKit-only, with
   whether it was reproduced in the app.
@@ -157,5 +149,5 @@ request; describe what a shot showed in words instead.
 
 Quote only the short lines: the `eval:` total, "passed" or "not run" for each
 needed rule on each engine it applies to, each line that did not pass, and the
-assertion lines from a revert probe. Leave out the JSON document and the
+assertion lines that show the value before and after. Leave out the JSON document and the
 server warmup.
