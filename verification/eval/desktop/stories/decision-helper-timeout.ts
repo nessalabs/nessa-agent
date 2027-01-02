@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat } from "../../turns/pages/chat.ts"
 import { STEP_MS } from "../../turns/turns.ts"
-import { loadedWhole } from "../pages/reload.ts"
+import { reloadWhole } from "../pages/reload.ts"
 import {
   askOf,
   askOwnerTurn,
@@ -61,6 +61,7 @@ export default story(
     try {
       const entry = page.locator(DECISIONS_ENTRY)
       const waitingRow = page.locator(`${chat.needsYou} ${chat.row(conversationId)}`)
+      await reloadWhole(page, abort)
       await openProject(page)
       await claude.queueTurn(screeningTurn([{ do: "hang" }]))
       await codex.queueTurn(askOwnerTurn(ASK))
@@ -117,7 +118,6 @@ export default story(
       page.on("load", () => {
         loads += 1
       })
-      await loadedWhole(page)
       await world.server.restart({
         whileStopped: () => claude.queueTurn(screeningTurn([{ do: "hang" }])),
       })

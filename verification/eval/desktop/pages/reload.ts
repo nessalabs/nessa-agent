@@ -1,22 +1,39 @@
-import type { Page } from "playwright"
+import type { Page, Request } from "playwright"
+import { waitFor } from "../../src/index.ts"
+import { realTimer } from "../../src/time.ts"
 
 const QUIET_MS = 2_000
-const LOOK_MS = 100
 
 export async function reloadSettled(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle")
   await page.reload()
 }
 
-export async function loadedWhole(page: Page): Promise<void> {
-  let quietMs = 0
-  const heard = () => {
-    quietMs = 0
+export async function reloadWhole(page: Page, abort: AbortSignal): Promise<void> {
+  const timer = realTimer()
+  const open = new Set<Request>()
+  let heardAt = timer.now()
+  const began = (request: Request) => {
+    open.add(request)
+    heardAt = timer.now()
   }
-  page.on("request", heard).on("requestfinished", heard).on("requestfailed", heard)
-  while (quietMs < QUIET_MS) {
-    quietMs += LOOK_MS
-    await page.waitForTimeout(LOOK_MS)
+  const ended = (request: Request) => {
+    open.delete(request)
+    heardAt = timer.now()
   }
-  page.off("request", heard).off("requestfinished", heard).off("requestfailed", heard)
+  page.on("request", began).on("requestfinished", ended).on("requestfailed", ended)
+  try {
+    await reloadSettled(page)
+    await waitFor(
+      () => ({
+        open: [...open].map((request) => request.url()),
+        quietMs: timer.now() - heardAt,
+      }),
+      (now) => now.open.length === 0 && now.quietMs >= QUIET_MS,
+      abort,
+      "the window to have loaded all of its parts",
+    )
+  } finally {
+    page.off("request", began).off("requestfinished", ended).off("requestfailed", ended)
+  }
 }
