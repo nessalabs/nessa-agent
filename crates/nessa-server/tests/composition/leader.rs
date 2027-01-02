@@ -106,22 +106,45 @@ async fn a_damaged_sql_store_stops_the_local_leader_for_good() {
 }
 
 #[tokio::test]
-async fn an_older_store_generation_starts_again_before_its_records_are_probed() {
+async fn an_older_store_generation_is_left_untouched_when_the_local_leader_starts() {
     let directory = tempfile::tempdir().unwrap();
     let namespace = directory.path().join("namespace");
     let conversations = super::super::local_auth::conversation_root(&namespace);
-    std::fs::create_dir_all(local_records(&namespace)).unwrap();
-    nessa_data::local::rusqlite::Connection::open(
-        conversations.join(nessa_conversation_stores::infrastructure::METADATA_FILE),
-    )
-    .unwrap()
-    .execute_batch("CREATE TABLE kept (value TEXT); PRAGMA user_version = 1;")
-    .unwrap();
-    std::fs::write(local_records(&namespace).join("records.sqlite3"), b"old").unwrap();
+    nessa_local_storage::create_directory(&namespace).unwrap();
+    nessa_local_storage::create_directory(&conversations).unwrap();
+    nessa_local_storage::create_directory(&local_records(&namespace)).unwrap();
+    let metadata_path =
+        conversations.join(nessa_conversation_stores::infrastructure::METADATA_FILE);
+    nessa_data::local::rusqlite::Connection::open(&metadata_path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE kept (value TEXT);
+             INSERT INTO kept (value) VALUES ('saved');
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+    let existing_records = RecordStorage::new(local_records(&namespace))
+        .unwrap()
+        .fenced(1);
+    existing_records.initialize().await.unwrap();
+    existing_records.shutdown().await.unwrap();
+    drop(existing_records);
+
     let leader = lead_locally(Some(&namespace), None, Duration::from_secs(3600))
         .await
         .unwrap();
-    assert!(!local_records(&namespace).join("records.sqlite3").exists());
+    assert!(local_records(&namespace).join("records.sqlite3").exists());
+    let conn = nessa_data::local::rusqlite::Connection::open(&metadata_path).unwrap();
+    let version: i64 = conn
+        .query_row("PRAGMA user_version;", [], |row| row.get(0))
+        .unwrap();
+    let value: String = conn
+        .query_row("SELECT value FROM kept;", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 1);
+    assert_eq!(value, "saved");
+    drop(conn);
+
     let records = leader.record_storage(local_records(&namespace)).unwrap();
     records.initialize().await.unwrap();
     records.shutdown().await.unwrap();

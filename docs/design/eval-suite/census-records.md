@@ -11,7 +11,7 @@ Common stores (named once, then used by name below):
 - **REC**: the conversation record stream. It is an `event-stream` SQLite runtime at `local_records(namespace)/records.sqlite3` (`nessa-server/src/composition/leader.rs:508,598,690`), or Postgres. Each conversation is one stream. A fact is one `SessionChange` (`nessa-agent-ports/src/agent_execution/sessions/storage.rs:478`).
   - **Order key:** `CommittedEventCursor {session, incarnation, position, change_index}` (`nessa-agent-ports/src/agent_execution/sessions/events.rs:41-46`).
   - **Visible:** when the whole outer save commits (`docs/design/semantic-record-writer.md`, "Commit boundaries").
-- **META**: `conversations/metadata.sqlite3` (`nessa-conversation-stores/src/infrastructure/store_reset.rs:11`), with schema `nessa-conversation-stores/src/infrastructure/schema.sql`.
+- **META**: `conversations/metadata.sqlite3` (`nessa-conversation-stores/src/infrastructure/mod.rs:41`), with schema `nessa-conversation-stores/src/infrastructure/schema.sql`.
 - **GRANTS**: `access-grants.sqlite3`, attached as `grants` (`nessa-conversation-stores/src/infrastructure/store/grant_database.rs:1-4`), with schema `store/grants.sql`.
 - **EXEC-AUDIT**: one JSON file per record at `<agent dir>/audit/<recordId>.json` (`nessa-server/src/composition/agent.rs:1613`, `nessa-conversation-stores/src/infrastructure/audit.rs:192-240`). The variants are listed at `nessa-agent-ports/src/agent_execution/executions/audit.rs:623-663`.
   - **Order key:** `(writerId, sequence)`. `writerId` is a fresh UUID for each process (`audit.rs:182-184`), and `sequence` is an `AtomicU64` that starts at 0 (`audit.rs:230`). So the order holds only inside one process lifetime.
@@ -182,7 +182,7 @@ All in `issues.sqlite3` (`nessa-server/src/composition/issues.rs:52`), schema `n
 | backup inventory decision | `backup/inventory-decisions.jsonl`, line `inventory-decision-N` `nessa-backup/src/infrastructure/decision_audit.rs:1-20,49,73` | file | `N` | whole-file replace + sync | file |
 | backup snapshot content | `event_streams` / `event_records` `nessa-backup/src/infrastructure/snapshot.rs:564-577` | snapshot file | stream positions | at capture | `nessa-server` backup verify bin |
 | accepted restore | `backup/accepted-restore.txt` (local_auth.rs:1612-1614) | file | none | — | file |
-| store reset | conversations folder moved aside when a store is older (`store_reset.rs:1-26`) | filesystem | none | startup | (docs/state/services/storage/conversation-store-reset.md) |
+| store reset | retired (#2558; forward upgrades and version refusal replace folder reset) | — | — | — | `design/features/gateway/saved-data.md` |
 | vault | `vault.getStatus` | (unverified) | — | — | `vault.getStatus` |
 
 ## Devices / pairing

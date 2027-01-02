@@ -38,10 +38,10 @@ mod scheduled_messages;
 mod share_rows;
 pub use share_rows::{LateShareRows, LocalShareRows};
 mod store;
-mod store_reset;
+pub const METADATA_FILE: &str = "metadata.sqlite3";
+pub const CHANNELS_FILE: &str = "channels.sqlite3";
 #[cfg(any(test, feature = "test-support"))]
 pub use store::GrantWritePause;
-pub use store_reset::{reset_older_stores, CHANNELS_FILE, METADATA_FILE};
 mod project_notices;
 mod thread_reports;
 pub use background_tasks::LocalBackgroundTasks;
@@ -147,6 +147,11 @@ pub use observed_audit::ObservedExecutionAudit;
 #[cfg(test)]
 #[path = "../../tests/conversation/store.rs"]
 mod store_tests;
+
+#[cfg(feature = "own-tests")]
+#[cfg(test)]
+#[path = "../../tests/conversation/schema_upgrades.rs"]
+mod schema_upgrades_tests;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use record_read::TestReadGate;

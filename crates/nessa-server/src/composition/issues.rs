@@ -76,14 +76,9 @@ pub(super) fn compose(
     let path = root.join("issues.sqlite3");
     let opened = nessa_local_storage::create_directory(&root)
         .map_err(|error| error.to_string())
-        .and_then(|()| LocalIssueStore::open_or_reset(&path).map_err(|error| format!("{error:?}")));
+        .and_then(|()| LocalIssueStore::open(&path).map_err(|error| format!("{error:?}")));
     let store = match opened {
-        Ok((store, reset)) => {
-            if reset {
-                tracing::warn!("the issue store was from an older version and was started again");
-            }
-            Arc::new(store)
-        }
+        Ok(store) => Arc::new(store),
         Err(reason) => {
             tracing::error!(%reason, "issues unavailable: the issue store did not open");
             return None;

@@ -198,7 +198,6 @@
         "crates/nessa-conversation-stores/src/infrastructure/thread_reports.sql",
         "crates/nessa-conversation-stores/src/infrastructure/scheduled_messages.rs",
         "crates/nessa-conversation-stores/src/infrastructure/scheduled_messages.sql",
-        "crates/nessa-conversation-stores/src/infrastructure/store_reset.rs",
         "crates/nessa-conversation-stores/src/infrastructure/permission_rules/store.rs",
         "crates/nessa-conversation-stores/src/infrastructure/trusted_apps.rs",
         "crates/nessa-conversation/src/application/ports.rs",

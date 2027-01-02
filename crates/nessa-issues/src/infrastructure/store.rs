@@ -17,7 +17,7 @@ use nessa_data::local::{
 };
 use serde_json::{json, Value};
 use std::{
-    path::{Path, PathBuf},
+    path::Path,
     sync::{Arc, Mutex, PoisonError},
 };
 
@@ -117,16 +117,6 @@ impl LocalIssueStore {
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
-    }
-
-    pub fn open_or_reset(path: &Path) -> Result<(Self, bool), OpenError> {
-        match Self::open(path) {
-            Err(OpenError::Version { found, .. }) if schema()?.starts_again(found) => {
-                reset(path).map_err(OpenError::File)?;
-                Ok((Self::open(path)?, true))
-            }
-            opened => opened.map(|store| (store, false)),
-        }
     }
 
     pub fn renew_incarnation(path: &Path) -> Result<(), OpenError> {
@@ -2167,19 +2157,7 @@ impl IssueStore for LocalIssueStore {
 }
 
 fn schema() -> Result<Schema, OpenError> {
-    Schema::new(DEFINITION)?
-        .with_upgrades(&UPGRADES)?
-        .starting_again_before(4)
-}
-
-fn reset(path: &Path) -> std::io::Result<()> {
-    let mut journal = path.as_os_str().to_owned();
-    journal.push("-journal");
-    match std::fs::remove_file(PathBuf::from(journal)) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
-    std::fs::remove_file(path)
+    Schema::new(DEFINITION)?.with_upgrades(&UPGRADES)
 }
 
 #[cfg(test)]

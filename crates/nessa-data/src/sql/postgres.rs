@@ -145,8 +145,12 @@ pub fn postgres_layout(name: String, schema: SqlSchema) -> Result<SchemaLayout, 
         table: FENCE_TABLE,
         column: "epoch",
     };
-    SchemaLayout::store(name, vec![FENCE, component(schema)?], vec![fence])
-        .map_err(|error| SqlError::Invalid(error.to_string()))
+    SchemaLayout::store_with_steps(
+        name,
+        vec![(FENCE, Vec::new()), (component(schema)?, steps(schema)?)],
+        vec![fence],
+    )
+    .map_err(|error| SqlError::Invalid(error.to_string()))
 }
 
 impl PostgresEngine {

@@ -324,7 +324,7 @@ async fn lead_with(config: &Environment, wait: Wait) -> Result<Leader, RunError>
     };
     let mut accepted_restore = None;
     if let Some(namespace) = config.namespace() {
-        start_older_stores_again(namespace, config.auth_directory.as_deref())?;
+        retire_older_browser_session_journal(config.auth_directory.as_deref())?;
         accepted_restore = nessa_server_backup::startup_authority(namespace)?;
     }
     let database = nessa_postgres::BlockingDatabase::open(
@@ -415,20 +415,14 @@ async fn stand_by_for(
     ))
 }
 
-fn start_older_stores_again(namespace: &Path, auth: Option<&Path>) -> Result<(), RunError> {
-    if let Some(auth) = auth {
-        if nessa_browser_session_store::retire_older_journal(auth).map_err(|error| {
-            RunError::Authentication(format!("browser session journal: {error}"))
-        })? {
-            tracing::warn!("browser sessions were from an older build; browsers sign in once");
-        }
-    }
-    if nessa_conversation_stores::infrastructure::reset_older_stores(
-        &super::local_auth::conversation_root(namespace),
-    )
-    .map_err(|error| RunError::Agent(format!("conversation store reset: {error}")))?
+fn retire_older_browser_session_journal(auth: Option<&Path>) -> Result<(), RunError> {
+    let Some(auth) = auth else {
+        return Ok(());
+    };
+    if nessa_browser_session_store::retire_older_journal(auth)
+        .map_err(|error| RunError::Authentication(format!("browser session journal: {error}")))?
     {
-        tracing::warn!("conversation stores were from an older build and were started again");
+        tracing::warn!("browser sessions were from an older build; browsers sign in once");
     }
     Ok(())
 }
@@ -460,7 +454,7 @@ pub(in crate::composition) async fn lead_locally(
                         other => RunError::Serve(std::io::Error::other(other.to_string())),
                     }
                 })?;
-            start_older_stores_again(namespace, auth)?;
+            retire_older_browser_session_journal(auth)?;
             accepted_restore = nessa_server_backup::startup_authority(namespace)?;
             let fence = RecordStorage::stored_fence(&local_records(namespace))
                 .await

@@ -476,37 +476,24 @@ fn upgrades_must_chain_to_the_schemas_version() {
 }
 
 #[test]
-fn spec_saved_004_only_a_version_before_the_first_kept_one_starts_again() {
-    let from_three = upgraded().starting_again_before(3).unwrap();
-    let only_five = (Schema::new(UPGRADED).unwrap())
-        .starting_again_before(5)
+fn an_unreached_older_version_is_refused_and_left_byte_identical() {
+    let (_directory, root) = private_directory();
+    let path = root.join("store.sqlite3");
+    drop(open(&path, &schema()).unwrap());
+    let connection = rusqlite_connection(&path);
+    connection
+        .execute_batch("INSERT INTO parents VALUES ('kept'); PRAGMA user_version = 2;")
         .unwrap();
-    let again = |schema: &Schema| {
-        (-1..=6)
-            .filter(|found| schema.starts_again(*found))
-            .collect::<Vec<i64>>()
-    };
-    assert_eq!(again(&from_three), [1, 2]);
-    assert_eq!(again(&only_five), [1, 2, 3, 4]);
-    assert!(again(&upgraded()).is_empty());
-}
-
-#[test]
-fn spec_saved_004_a_new_version_without_its_step_is_refused() {
-    let five = || Schema::new(UPGRADED).unwrap();
-    let after_four = || five().with_upgrades(&STEPS[1..]).unwrap();
-    for (schema, first_kept) in [
-        (five(), 4),
-        (five(), 6),
-        (after_four(), 3),
-        (after_four(), 5),
-        (upgraded(), 4),
-    ] {
-        assert!(matches!(
-            schema.starting_again_before(first_kept),
-            Err(OpenError::UnversionedSchema)
-        ));
-    }
+    drop(connection);
+    let before = std::fs::read(&path).unwrap();
+    assert!(matches!(
+        open(&path, &upgraded()),
+        Err(OpenError::Version {
+            found: 2,
+            expected: 5
+        })
+    ));
+    assert_eq!(std::fs::read(&path).unwrap(), before);
 }
 
 #[test]

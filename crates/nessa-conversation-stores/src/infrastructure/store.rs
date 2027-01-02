@@ -154,9 +154,7 @@ const DEFINITION: &str = include_str!("schema.sql");
 const UPGRADES: [Upgrade; 1] = [Upgrade::new(27, include_str!("schema_from_27.sql"))];
 
 pub(crate) fn schema() -> Result<Schema, OpenError> {
-    Schema::new(DEFINITION)?
-        .with_upgrades(&UPGRADES)?
-        .starting_again_before(27)
+    Schema::new(DEFINITION)?.with_upgrades(&UPGRADES)
 }
 
 pub fn list_query() -> String {

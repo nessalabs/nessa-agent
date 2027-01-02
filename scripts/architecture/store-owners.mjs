@@ -24,11 +24,10 @@ export const STORE_OWNERS = [
   },
   {
     fact: "a reset of an older store generation",
-    pattern: /\b(?:retire_older_journal|reset_older_stores)\(/,
+    pattern: /\bretire_older_journal\(/,
     owners: [
       "crates/nessa-server/src/composition/leader.rs",
       "crates/nessa-browser-session-store/src/store.rs",
-      "crates/nessa-conversation-stores/src/infrastructure/store_reset.rs",
     ],
   },
   {

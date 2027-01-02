@@ -255,8 +255,7 @@ fn world() -> World {
     let a = Github::new(101, "nessalabs/alpha");
     let b = Github::new(202, "nessalabs/beta");
     let path = directory.path().join("private/issues.sqlite3");
-    let (store, reset) = LocalIssueStore::open_or_reset(&path).unwrap();
-    assert!(!reset);
+    let store = LocalIssueStore::open(&path).unwrap();
     let store = Arc::new(store);
     let told = Arc::new(Told::default());
     let hub = Arc::new(Hub {

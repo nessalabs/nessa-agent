@@ -102,4 +102,4 @@ forks.").
   `verification/eval/desktop/stories/side-chat.ts`.
 - SIDECHAT-004: `spec_sidechat_004_*` in
   `crates/nessa-conversation/tests/conversation/handoffs.rs` and
-  `crates/nessa-conversation-stores/tests/conversation/store_reset.rs`.
+  `crates/nessa-conversation-stores/tests/conversation/schema_upgrades.rs`.

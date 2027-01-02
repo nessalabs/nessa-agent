@@ -9,6 +9,7 @@ pub struct SchemaVersion {
     pub component: &'static str,
     pub found: Option<i32>,
     pub expected: i32,
+    pub upgradable: bool,
 }
 
 impl SchemaVersion {
@@ -16,7 +17,16 @@ impl SchemaVersion {
         self.found == Some(self.expected)
     }
 
+    pub fn needs_upgrade(&self) -> bool {
+        self.found.is_some() && !self.matches() && self.upgradable
+    }
+
     pub fn conflicts(&self) -> bool {
+        self.found
+            .is_some_and(|found| found != self.expected && !self.upgradable)
+    }
+
+    pub fn differs(&self) -> bool {
         self.found.is_some_and(|found| found != self.expected)
     }
 }
@@ -48,7 +58,14 @@ impl fmt::Display for AdminError {
             }
             Self::Mismatch(versions) => {
                 formatter.write_str("the database schema is from another version:")?;
-                for version in versions.iter().filter(|version| version.conflicts()) {
+                let any_conflict = versions.iter().any(SchemaVersion::conflicts);
+                for version in versions.iter().filter(|version| {
+                    if any_conflict {
+                        version.conflicts()
+                    } else {
+                        version.differs()
+                    }
+                }) {
                     let found = version
                         .found
                         .map_or_else(|| "missing".to_owned(), |found| found.to_string());

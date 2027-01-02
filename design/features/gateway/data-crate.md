@@ -42,7 +42,7 @@ waits for the last write of the earlier leader and refuses the next one.
 
 - [x] `merge` `nessa-local-database` as `local`, `nessa-sql` as the crate's root; every user moved.
 - [x] `steps` `SqlSchema::steps` on both engines.
-- [ ] `restore` `nessa deployment check` and a restore still call an older Postgres store a mismatch, even where a step would bring it forward. No schema has a Postgres step yet; this comes with the first one.
+- [x] `restore` `nessa deployment check` accepts older Postgres stores that `SqlSchema::steps` can bring forward on start, while `adopt-restore` still requires exact version parity.
 - [ ] `encryption` `SqlStore` on an encrypted file, with the first store that needs it. Today's encrypted files stay on `local::open_encrypted`. That opener exchanges a plain file for an encrypted one at the same path, so a plain handle still open there would share the new file's journal name and could remove it. The first store must give the encrypted file its own name, or show that no plain handle is open.
 - [ ] `stores` Move the stores that manage their own SQLite connection to `SqlStore`.
 

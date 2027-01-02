@@ -223,6 +223,23 @@ enum Standing {
     Older(i32),
 }
 
+pub(crate) fn can_upgrade(steps: &[SchemaStep], found: i32, expected: i32) -> bool {
+    if found >= expected {
+        return false;
+    }
+    let mut reached = found;
+    for step in steps.iter().skip_while(|step| step.from != found) {
+        if step.from != reached {
+            break;
+        }
+        let Some(next) = reached.checked_add(1) else {
+            return false;
+        };
+        reached = next;
+    }
+    reached == expected
+}
+
 async fn standing(
     transaction: &tokio_postgres::Transaction<'_>,
     schema: &str,
@@ -241,11 +258,12 @@ async fn standing(
         component: component.name,
         found,
         expected: component.version,
+        upgradable: found.is_some_and(|found| can_upgrade(steps, found, component.version)),
     };
     match found {
         None => Ok(Standing::Absent),
         Some(_) if version.matches() => Ok(Standing::Current),
-        Some(found) if steps.iter().any(|step| step.from == found) => Ok(Standing::Older(found)),
+        Some(found) if version.needs_upgrade() => Ok(Standing::Older(found)),
         Some(found) => Err(PostgresError::SchemaMismatch {
             schema: schema.into(),
             component: component.name,

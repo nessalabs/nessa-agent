@@ -116,7 +116,7 @@ fn a_failed_provider_upgrade_preserves_the_existing_file() {
     let before = incarnation();
     db.execute_batch("PRAGMA user_version = 4;").unwrap();
     assert!(matches!(
-        LocalIssueStore::open_or_reset(&path),
+        LocalIssueStore::open(&path),
         Err(nessa_data::local::OpenError::Upgrade { .. })
     ));
     assert_eq!(incarnation(), before);
@@ -127,6 +127,6 @@ fn a_failed_provider_upgrade_preserves_the_existing_file() {
     );
     db.execute_batch("DROP TABLE provider_adoptions; DROP TABLE provider_writes; DROP TABLE provider_scan_items; DROP TABLE provider_links; DROP TABLE provider_scopes; DROP TABLE provider_receipts; ALTER TABLE project_sources DROP COLUMN provider_checkpoint; ALTER TABLE project_sources DROP COLUMN provider_registration; ALTER TABLE issues DROP COLUMN asked; ALTER TABLE entries DROP COLUMN asked; ALTER TABLE issues DROP COLUMN created_by_app; ALTER TABLE entries DROP COLUMN author_app;")
         .unwrap();
-    assert!(!LocalIssueStore::open_or_reset(&path).unwrap().1);
+    drop(LocalIssueStore::open(&path).unwrap());
     assert_eq!(incarnation(), before);
 }
