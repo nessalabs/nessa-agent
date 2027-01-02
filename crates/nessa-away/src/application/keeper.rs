@@ -6,6 +6,7 @@ use super::{
 use crate::domain::AwayError;
 use futures_util::StreamExt;
 use nessa_away_core::{Machine, Quiet, Seen, Step, Work};
+use nessa_timer::again::contained;
 use nessa_timer::clock;
 use std::{sync::Arc, time::Duration};
 
@@ -46,8 +47,15 @@ impl Aways {
         }
         futures_util::stream::iter(list.records)
             .for_each_concurrent(AT_ONCE, |record| async move {
-                if let Err(error) = self.look_at(&record.thread).await {
-                    tracing::warn!(%error, thread = record.thread, "a thread's machine is looked at again later");
+                let thread = &record.thread;
+                match contained(self.look_at(thread)).await {
+                    Ok(Ok(_)) => {}
+                    Ok(Err(error)) => {
+                        tracing::warn!(%error, thread, "a thread's machine is looked at again later");
+                    }
+                    Err(crash) => {
+                        tracing::error!(%crash, thread, "looking at a thread's machine crashed; it is looked at again later");
+                    }
                 }
             })
             .await;

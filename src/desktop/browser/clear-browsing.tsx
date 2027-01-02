@@ -23,7 +23,13 @@ export function ClearBrowsingDialog({ onClose }: { onClose: () => void }) {
           setError(answer.message)
           return
         }
-      } else if (parts.includes("history")) await clearHistory()
+      } else if (parts.includes("history")) {
+        const refusal = await clearHistory()
+        if (refusal) {
+          setError(refusal)
+          return
+        }
+      }
       onClose()
     } finally {
       setBusy(false)

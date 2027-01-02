@@ -888,6 +888,18 @@
     "note": ""
   },
   {
+    "id": "B27",
+    "item": "Serving and its cleanup at a stop, with one limit",
+    "sites": ["crates/nessa-server/src/composition/stopping.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Each process serves its own listeners and ends its own work when it is told to stop."
+  },
+  {
     "id": "B19",
     "item": "Per-socket current-identity poll (1 s)",
     "sites": ["crates/nessa-gateway/src/product/socket.rs"],

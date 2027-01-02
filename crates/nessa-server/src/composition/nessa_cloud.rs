@@ -1,3 +1,4 @@
+use nessa_deployment::application::each_run;
 use std::{path::Path, sync::Arc};
 
 use nessa_account_sign_in::{application::SignedIn, infrastructure::cloud::CloudCalls};
@@ -119,9 +120,9 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         callbacks: Arc::new(LoopbackCloudCallbacks),
         audit: audit.clone(),
     }));
-    scheduler.spawn(
+    scheduler.keep(
         "cloud_connection",
-        Box::pin(NessaCloudConnections::run(Arc::downgrade(&connections))),
+        each_run(Arc::downgrade(&connections), NessaCloudConnections::run),
     );
 
     let signed_in = Arc::new(SignedIn::new(Arc::new(CloudSignIns {
@@ -165,9 +166,9 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
     }));
     let watcher: Arc<dyn CloudConnectionWatcher> = directory.clone();
     connections.add_watcher(Arc::downgrade(&watcher));
-    scheduler.spawn(
+    scheduler.keep(
         "cloud_directory",
-        Box::pin(NessaCloudDirectory::run(Arc::downgrade(&directory))),
+        each_run(Arc::downgrade(&directory), NessaCloudDirectory::run),
     );
 
     if let Some(native) = native {

@@ -2,12 +2,14 @@ use crate::composition::BrowserDeps;
 use crate::platform::Host;
 use base64::Engine;
 use lifecycle::{Children, NativeBrowser};
+#[cfg(unix)]
+use nessa_browser_contracts::BRIDGE_ANSWER_WAIT;
 use profile::{refusal_code, refusal_message, ProfileRefusal};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::mpsc;
-mod agent;
+use std::sync::{mpsc, Arc, OnceLock};
+use std::time::Instant;
 #[cfg(unix)]
 mod bridge;
 mod capture;
@@ -26,6 +28,7 @@ mod popup;
 mod profile;
 mod snapshot;
 mod swipe;
+mod waker;
 use content_process::ContentProcess;
 use tauri::{Url, WebviewWindow};
 use wry::{
@@ -84,6 +87,7 @@ enum Request {
     #[cfg_attr(not(unix), allow(dead_code))]
     Agent {
         line: String,
+        arrived: Instant,
         reply: std::sync::mpsc::Sender<String>,
         app: tauri::AppHandle,
     },
@@ -118,36 +122,44 @@ enum Request {
         navigate: bool,
     },
     Describe {
-        query: agent::DescribeQuery,
-        reply: tokio::sync::oneshot::Sender<agent::DescribeAnswer>,
+        query: nessa_browser_desk::DescribeQuery,
+        reply: tokio::sync::oneshot::Sender<nessa_browser_desk::DescribeAnswer>,
         app: tauri::AppHandle,
     },
     Described {
-        run: Box<agent::DescribeRun>,
+        run: Box<nessa_browser_desk::DescribeRun>,
         raw: String,
-        reply: tokio::sync::oneshot::Sender<agent::DescribeAnswer>,
+        reply: tokio::sync::oneshot::Sender<nessa_browser_desk::DescribeAnswer>,
     },
 }
 
+type Wake = Box<dyn Fn() + Send + Sync>;
+
 #[derive(Clone)]
-pub struct BrowserCommands(mpsc::Sender<Request>);
+pub struct BrowserCommands {
+    requests: mpsc::Sender<Request>,
+    wake: Arc<OnceLock<Wake>>,
+}
 pub struct BrowserLoop {
     requests: mpsc::Receiver<Request>,
     children: Children<WryBrowser>,
-    agent: agent::AgentDesk,
+    agent: nessa_browser_desk::AgentDesk,
     commands: BrowserCommands,
     pending: std::collections::HashMap<u64, std::sync::mpsc::Sender<String>>,
 }
 
 pub fn compose(host: &'static dyn Host) -> (BrowserCommands, BrowserLoop) {
     let (sender, requests) = mpsc::channel();
-    let commands = BrowserCommands(sender);
+    let commands = BrowserCommands {
+        requests: sender,
+        wake: Arc::new(OnceLock::new()),
+    };
     (
         commands.clone(),
         BrowserLoop {
             requests,
             children: Children::new(WryBrowser::new(host, commands.clone())),
-            agent: agent::AgentDesk::new(),
+            agent: nessa_browser_desk::AgentDesk::new(),
             commands,
             pending: std::collections::HashMap::new(),
         },
@@ -156,40 +168,47 @@ pub fn compose(host: &'static dyn Host) -> (BrowserCommands, BrowserLoop) {
 
 impl BrowserCommands {
     pub fn clear(&self) {
-        let _ = self.0.send(Request::Clear);
+        self.enqueue(Request::Clear);
     }
 
     pub fn use_profile(&self, root: PathBuf) {
-        let _ = self.0.send(Request::UseProfile(root));
+        self.enqueue(Request::UseProfile(root));
     }
 
     fn page(&self, key: String, page: String, body: String) {
-        let _ = self.0.send(Request::Page { key, page, body });
+        self.enqueue(Request::Page { key, page, body });
     }
 
     fn menu(&self, id: String) {
-        let _ = self.0.send(Request::Menu(id));
+        self.enqueue(Request::Menu(id));
     }
 
     fn note(&self, key: String, url: String, title: String) {
-        let _ = self.0.send(Request::Note { key, url, title });
+        self.enqueue(Request::Note { key, url, title });
     }
 
     fn enqueue(&self, request: Request) {
-        let _ = self.0.send(request);
+        if self.requests.send(request).is_ok() {
+            if let Some(wake) = self.wake.get() {
+                wake();
+            }
+        }
+    }
+
+    fn wake_with(&self, wake: impl Fn() + Send + Sync + 'static) {
+        let _ = self.wake.set(Box::new(wake));
     }
 
     #[cfg(unix)]
-    fn ask(&self, line: &str, app: tauri::AppHandle) -> Option<String> {
+    fn ask(&self, line: &str, arrived: Instant, app: tauri::AppHandle) -> Option<String> {
         let (reply, received) = std::sync::mpsc::channel();
-        self.0
-            .send(Request::Agent {
-                line: line.to_owned(),
-                reply,
-                app,
-            })
-            .ok()?;
-        match received.recv_timeout(std::time::Duration::from_secs(3)) {
+        self.enqueue(Request::Agent {
+            line: line.to_owned(),
+            arrived,
+            reply,
+            app,
+        });
+        match received.recv_timeout(BRIDGE_ANSWER_WAIT) {
             Ok(line) => Some(line),
             Err(_) => {
                 drop(received);
@@ -200,27 +219,42 @@ impl BrowserCommands {
 
     #[cfg(unix)]
     fn ack(&self, line: &str) {
-        let _ = self.0.send(Request::AgentAck {
+        self.enqueue(Request::AgentAck {
             line: line.to_owned(),
         });
     }
 
     #[cfg(unix)]
     fn cancel(&self, line: &str) {
-        let _ = self.0.send(Request::AgentCancel {
+        self.enqueue(Request::AgentCancel {
             line: line.to_owned(),
         });
     }
 }
 
 pub fn listen(app: tauri::AppHandle, commands: BrowserCommands) {
+    match waker::from_any_thread(app.clone()) {
+        Ok(wake) => commands.wake_with(wake),
+        Err(error) => tracing::error!(
+            target: "nessa.browser",
+            %error,
+            "browser requests wait for the next event: nothing can wake the main thread"
+        ),
+    }
     #[cfg(unix)]
-    bridge::serve(app, commands);
-    #[cfg(not(unix))]
     {
-        let _ = (app, commands);
+        let folder = tauri::Manager::try_state::<BrowserDeps>(&app)
+            .and_then(|deps| deps.gateway_folder.clone());
+        match folder {
+            Some(folder) => bridge::serve(app, commands, &folder),
+            None => tracing::warn!(
+                target: "nessa.browser",
+                "agents cannot use the browser: the gateway's folder is not known"
+            ),
+        }
     }
 }
+
 impl BrowserLoop {
     pub fn drain(&mut self) {
         while let Ok(request) = self.requests.try_recv() {
@@ -278,7 +312,7 @@ impl BrowserLoop {
                 Request::Profile(query, reply) => {
                     let wiped = matches!(query, ProfileQuery::SignOut);
                     let answer = self.answer(query);
-                    if wiped && matches!(answer, ProfileAnswer::Wiped) {
+                    if wiped {
                         match self.children.backend().profile_root() {
                             Some(root) => self.agent.set_policy(enforce::agent_policy(&root)),
                             None => self.agent.set_policy(None),
@@ -313,7 +347,12 @@ impl BrowserLoop {
                     self.children
                         .with_view(&key, |child| child.popups.tell_refused());
                 }
-                Request::Agent { line, reply, app } => self.agent_request(line, reply, app),
+                Request::Agent {
+                    line,
+                    arrived,
+                    reply,
+                    app,
+                } => self.agent_request(&line, arrived, reply, app),
                 Request::AgentScript { ticket, raw } => {
                     let current = self
                         .agent
@@ -368,7 +407,7 @@ impl BrowserLoop {
         let started = self.children.with_view(&ask.key, |child| {
             let app = tauri::Manager::app_handle(&child.window).clone();
             child.view.evaluate_script_in_world_with_callback(
-                agent::read_world(),
+                nessa_browser_desk::read_world(),
                 &swipe::ask_script(ask),
                 move |raw| {
                     let commands = commands.clone();
@@ -386,17 +425,17 @@ impl BrowserLoop {
     fn describe(
         &mut self,
         app: &tauri::AppHandle,
-        query: &agent::DescribeQuery,
-        reply: tokio::sync::oneshot::Sender<agent::DescribeAnswer>,
+        query: &nessa_browser_desk::DescribeQuery,
+        reply: tokio::sync::oneshot::Sender<nessa_browser_desk::DescribeAnswer>,
     ) {
         let run = match self.agent.describe_run(query) {
-            Some(agent::DescribeStep::Run(run)) => run,
-            Some(agent::DescribeStep::Replay(answer)) => {
+            Some(nessa_browser_desk::DescribeStep::Run(run)) => run,
+            Some(nessa_browser_desk::DescribeStep::Replay(answer)) => {
                 let _ = reply.send(answer);
                 return;
             }
             None => {
-                let _ = reply.send(agent::DescribeAnswer::Unavailable);
+                let _ = reply.send(nessa_browser_desk::DescribeAnswer::Unavailable);
                 return;
             }
         };
@@ -405,7 +444,7 @@ impl BrowserLoop {
             .with_view(&run.key, |view| view.private)
             .unwrap_or(true);
         if private {
-            let _ = reply.send(agent::DescribeAnswer::Unavailable);
+            let _ = reply.send(nessa_browser_desk::DescribeAnswer::Unavailable);
             return;
         }
         let commands = self.commands.clone();
@@ -417,7 +456,7 @@ impl BrowserLoop {
         let run = std::sync::Arc::new(std::sync::Mutex::new(Some(Box::new(run))));
         let started = self.children.with_view(&key, move |view| {
             view.view.evaluate_script_in_world_with_callback(
-                agent::read_world(),
+                nessa_browser_desk::read_world(),
                 &script,
                 move |raw| {
                     let reply = held.lock().ok().and_then(|mut reply| reply.take());
@@ -432,30 +471,38 @@ impl BrowserLoop {
         });
         if started.and_then(Result::ok).is_none() {
             if let Some(reply) = reply.lock().ok().and_then(|mut reply| reply.take()) {
-                let _ = reply.send(agent::DescribeAnswer::Unavailable);
+                let _ = reply.send(nessa_browser_desk::DescribeAnswer::Unavailable);
             }
         }
     }
 
     fn agent_request(
         &mut self,
-        line: String,
+        line: &str,
+        arrived: Instant,
         reply: std::sync::mpsc::Sender<String>,
         app: tauri::AppHandle,
     ) {
         let facts = self.tab_facts();
-        let decision = self.agent.handle(&line, |tab| {
-            facts.get(&tab).cloned().unwrap_or(agent::TabFacts {
-                live: false,
-                site: None,
-                private: false,
-            })
+        let arrival = nessa_browser_desk::Arrival {
+            waited: nessa_timer::clock::os::now().saturating_duration_since(arrived),
+            wall: nessa_timer::clock::wall_now(),
+        };
+        let decision = self.agent.handle(line, arrival, |tab| {
+            facts
+                .get(&tab)
+                .cloned()
+                .unwrap_or(nessa_browser_desk::TabFacts {
+                    live: false,
+                    site: None,
+                    private: false,
+                })
         });
         match decision {
-            agent::Decision::Line(text) => {
+            nessa_browser_desk::Decision::Line(text) => {
                 let _ = reply.send(text);
             }
-            agent::Decision::Extract {
+            nessa_browser_desk::Decision::Extract {
                 key,
                 script,
                 ticket,
@@ -463,15 +510,15 @@ impl BrowserLoop {
                 self.pending.insert(ticket, reply);
                 self.start_read(&app, &key, &script, ticket);
             }
-            agent::Decision::Shoot { key, ticket } => {
+            nessa_browser_desk::Decision::Shoot { key, ticket } => {
                 self.pending.insert(ticket, reply);
                 self.start_shot(&app, &key, ticket);
             }
-            agent::Decision::Navigate { key, url, ticket } => {
+            nessa_browser_desk::Decision::Navigate { key, url, ticket } => {
                 self.pending.insert(ticket, reply);
                 self.start_navigate(&app, &key, &url, ticket);
             }
-            agent::Decision::Act {
+            nessa_browser_desk::Decision::Act {
                 key,
                 script,
                 ticket,
@@ -534,7 +581,7 @@ impl BrowserLoop {
             let commands = commands.clone();
             let app = app.clone();
             view.view.evaluate_script_in_world_with_callback(
-                agent::read_world(),
+                nessa_browser_desk::read_world(),
                 &script,
                 move |raw| {
                     let _ = app.run_on_main_thread(move || {
@@ -560,14 +607,15 @@ impl BrowserLoop {
 
     fn tab_facts(
         &self,
-    ) -> std::collections::HashMap<nessa_browser_contracts::TabId, agent::TabFacts> {
+    ) -> std::collections::HashMap<nessa_browser_contracts::TabId, nessa_browser_desk::TabFacts>
+    {
         let mut facts = std::collections::HashMap::new();
         for (tab, key) in self.agent.bindings() {
             let site = self.children.with_view(&key, |view| {
                 current_url(&view.view)
                     .ok()
                     .as_deref()
-                    .and_then(agent::published_address)
+                    .and_then(nessa_browser_desk::published_address)
             });
             let private = self
                 .children
@@ -575,7 +623,7 @@ impl BrowserLoop {
                 .unwrap_or(false);
             facts.insert(
                 tab,
-                agent::TabFacts {
+                nessa_browser_desk::TabFacts {
                     live: self.children.contains(&key),
                     site: site.flatten(),
                     private,
@@ -593,7 +641,7 @@ impl BrowserLoop {
             let commands = commands.clone();
             let app = app.clone();
             view.view.evaluate_script_in_world_with_callback(
-                agent::read_world(),
+                nessa_browser_desk::read_world(),
                 &script,
                 move |raw| {
                     let _ = app.run_on_main_thread(move || {
@@ -619,7 +667,7 @@ impl BrowserLoop {
                 current_url(&view.view)
                     .ok()
                     .as_deref()
-                    .and_then(agent::published_address)
+                    .and_then(nessa_browser_desk::published_address)
             })
             .flatten()
     }
@@ -1061,7 +1109,7 @@ pub async fn browser_profile(
     let commands = deps.browser_commands.clone();
     window
         .run_on_main_thread(move || {
-            let _ = commands.0.send(Request::Profile(query, reply));
+            commands.enqueue(Request::Profile(query, reply));
         })
         .map_err(|err| err.to_string())?;
     let answer = result
@@ -1095,7 +1143,7 @@ pub async fn browser_everyday(
     let commands = deps.browser_commands.clone();
     window
         .run_on_main_thread(move || {
-            let _ = commands.0.send(Request::Everyday(query, reply));
+            commands.enqueue(Request::Everyday(query, reply));
         })
         .map_err(|err| err.to_string())?;
     let answer = result
@@ -1112,19 +1160,19 @@ pub async fn browser_everyday(
 pub async fn browser_describe(
     window: WebviewWindow,
     deps: tauri::State<'_, BrowserDeps>,
-    query: agent::DescribeQuery,
-) -> Result<agent::DescribeAnswer, String> {
+    query: nessa_browser_desk::DescribeQuery,
+) -> Result<nessa_browser_desk::DescribeAnswer, String> {
     if crate::window_policy::require_window_label(&window, crate::window_policy::DESKTOP_ONLY)
         .is_err()
     {
-        return Ok(agent::DescribeAnswer::Unavailable);
+        return Ok(nessa_browser_desk::DescribeAnswer::Unavailable);
     }
     let (reply, result) = tokio::sync::oneshot::channel();
     let commands = deps.browser_commands.clone();
     let app = tauri::Manager::app_handle(&window).clone();
     window
         .run_on_main_thread(move || {
-            let _ = commands.0.send(Request::Describe { query, reply, app });
+            commands.enqueue(Request::Describe { query, reply, app });
         })
         .map_err(|err| err.to_string())?;
     Ok(
@@ -1132,7 +1180,7 @@ pub async fn browser_describe(
             .await
             .ok()
             .and_then(Result::ok)
-            .unwrap_or(agent::DescribeAnswer::Unavailable),
+            .unwrap_or(nessa_browser_desk::DescribeAnswer::Unavailable),
     )
 }
 
@@ -1168,9 +1216,7 @@ pub async fn preview_pane(
     let asked = key.clone();
     window
         .run_on_main_thread(move || {
-            let _ = commands
-                .0
-                .send(Request::Apply(Box::new(parent), asked, action, reply));
+            commands.enqueue(Request::Apply(Box::new(parent), asked, action, reply));
         })
         .map_err(|err| err.to_string())?;
     let (mut page, pending) = result
@@ -1240,7 +1286,7 @@ async fn top_color(
     let url = url.to_owned();
     window
         .run_on_main_thread(move || {
-            let _ = commands.0.send(Request::TopStrip { key, url, reply });
+            commands.enqueue(Request::TopStrip { key, url, reply });
         })
         .ok()?;
     let mut color = strip.await.ok()??;
@@ -1328,8 +1374,8 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
         },
     )
     .with_initialization_script(script)
-    .with_initialization_script_in_world(swipe::page_script(), agent::read_world())
-    .with_initialization_script_in_world(point::page_script(), agent::read_world())
+    .with_initialization_script_in_world(swipe::page_script(), nessa_browser_desk::read_world())
+    .with_initialization_script_in_world(point::page_script(), nessa_browser_desk::read_world())
     .with_download_started_handler(move |url, destination| {
         if !enforce::download_allowed(&gate, &url, &download_notice) {
             return false;
@@ -1516,14 +1562,18 @@ impl WryBrowser {
 
     fn wipe(&self) -> ProfileAnswer {
         let answer = self.profile.borrow_mut().wipe();
+        let mut forgotten = true;
         if matches!(answer, ProfileAnswer::Wiped) {
-            self.everyday.borrow_mut().wipe();
+            forgotten = self.everyday.borrow_mut().wipe();
             if let Some(root) = self.profile.borrow().root.clone() {
                 enforce::reload_after_wipe(&self.gate, &root);
                 self.enterprise.reload(&root);
             } else {
                 *self.gate.borrow_mut() = nessa_browser_policy::EnforcementGate::open();
             }
+        }
+        if !forgotten {
+            return refused(ProfileRefusal::HistoryStays);
         }
         answer
     }
@@ -1912,5 +1962,41 @@ impl NativeBrowser for WryBrowser {
         }
         .map_err(|e| e.to_string())?;
         Ok((None, None))
+    }
+}
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    #[test]
+    fn spec_browser_042_each_request_wakes_the_main_thread_once_it_is_waiting() {
+        let (sender, requests) = mpsc::channel();
+        let commands = BrowserCommands {
+            requests: sender,
+            wake: Arc::new(OnceLock::new()),
+        };
+        commands.clear();
+        assert!(matches!(requests.try_recv(), Ok(Request::Clear)));
+
+        let requests = Arc::new(Mutex::new(requests));
+        let (woken, wakes) = mpsc::channel();
+        let waiting = Arc::clone(&requests);
+        commands.wake_with(move || {
+            let found = waiting.lock().unwrap().try_recv().is_ok();
+            woken.send(found).unwrap();
+        });
+        let bridge = commands.clone();
+        std::thread::spawn(move || {
+            bridge.enqueue(Request::AgentAck {
+                line: String::new(),
+            });
+        })
+        .join()
+        .unwrap();
+        commands.menu("menu".to_owned());
+
+        assert_eq!(wakes.try_iter().collect::<Vec<_>>(), [true, true]);
     }
 }

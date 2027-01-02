@@ -16,7 +16,7 @@ use std::future::Future;
 use std::time::Duration;
 use tokio::runtime::Runtime;
 
-const BLOCKED_WORK_WAIT: Duration = Duration::from_secs(3);
+pub(crate) const BLOCKED_WORK_WAIT: Duration = Duration::from_secs(3);
 
 pub fn run() -> std::process::ExitCode {
     logging::init();

@@ -1,8 +1,8 @@
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { createServer, type Server, type Socket } from "node:net"
 import { userInfo } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 export type FakeTab = {
   readonly id: number
@@ -23,10 +23,6 @@ export type BrowserHost = {
   readonly state: BrowserHostState
   readonly calls: readonly string[]
   close(): Promise<void>
-}
-
-export function browserRuntimeDir(): string {
-  return `/tmp/nessa-eval-b-${process.pid}`
 }
 
 function answer(state: BrowserHostState, call: Record<string, unknown>): string {
@@ -179,15 +175,18 @@ function serve(
 }
 
 export async function startBrowserHost(
-  runtimeDir: string,
+  namespace: string,
   state: BrowserHostState,
 ): Promise<BrowserHost> {
-  const directory = join(runtimeDir, `nessa-browser-${userInfo().uid}`)
-  mkdirSync(directory, { recursive: true, mode: 0o700 })
-  chmodSync(directory, 0o700)
+  const tokenPath = join(namespace, "browser", "bridge.token")
+  const name = createHash("sha256").update(namespace).digest("hex").slice(0, 16)
+  const socketPath = `/tmp/nessa-browser-${userInfo().uid}/${name}.sock`
+  for (const directory of [dirname(tokenPath), dirname(socketPath)]) {
+    mkdirSync(directory, { recursive: true, mode: 0o700 })
+    chmodSync(directory, 0o700)
+  }
   const token = randomBytes(32).toString("hex")
-  writeFileSync(join(directory, "bridge.token"), `${token}\n`, { mode: 0o600 })
-  const socketPath = join(directory, "bridge.sock")
+  writeFileSync(tokenPath, `${token}\n`, { mode: 0o600 })
   rmSync(socketPath, { force: true })
   const host = { state, calls: [] as string[] }
   const open = new Set<Socket>()
@@ -207,7 +206,8 @@ export async function startBrowserHost(
     async close() {
       for (const socket of open) socket.destroy()
       await new Promise<void>((resolve) => server.close(() => resolve()))
-      rmSync(runtimeDir, { recursive: true, force: true })
+      rmSync(socketPath, { force: true })
+      rmSync(dirname(tokenPath), { recursive: true, force: true })
     },
   }
 }

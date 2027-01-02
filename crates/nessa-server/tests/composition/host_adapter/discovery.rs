@@ -147,7 +147,7 @@ async fn spec_catalog_017_discovery_worker() {
         catalog: service,
         models: Box::new(ControlledModels(send)),
     };
-    let task = tokio::spawn(worker.follow());
+    let task = tokio::spawn(async move { worker.follow().await });
     let listed = |id| catalog.current().models().select("openai", id).is_ok();
     nessa_timer::clock::timeout(Duration::from_secs(3600), async {
         let slow = requests.recv().await.unwrap();

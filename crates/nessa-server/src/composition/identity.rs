@@ -4,6 +4,7 @@ use nessa_auth::adapters::oidc::{
 };
 use nessa_auth::adapters::workos::{ApiAnswer, WorkosApi, WorkosDirectory, WorkosSettings};
 use nessa_auth::application::directory_feed::DirectoryFeed;
+use nessa_auth::application::directory_feed::FeedCursor;
 use nessa_auth::application::hosted_people::{HostedPeople, HostedPeopleError, MemberManagement};
 use nessa_auth::application::identity_verifier::{
     EitherCredential, HostedCredentials, IdentityVerifier, ListingNudge, MembershipSource,
@@ -14,7 +15,7 @@ use nessa_auth::application::ports::{AccessError, Clock, CredentialVerifier, Por
 use nessa_auth::domain::NormalizedEmail;
 use nessa_auth_adapters::local::PeopleStore;
 use nessa_cognito_aws::{CognitoConfig, CognitoUsers};
-use nessa_deployment::application::Scheduler;
+use nessa_deployment::application::{each_run, Scheduler};
 use nessa_gateway_host::env::{
     CognitoPool, HostedIdentity, HostedMembership, WorkosDirectorySettings, COGNITO_ROLE_CLAIM,
 };
@@ -29,6 +30,13 @@ const POLL_INTERVAL: Duration = Duration::from_secs(1);
 const LISTING_INTERVAL: Duration = Duration::from_secs(5);
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 const BODY_LIMIT: usize = 4 * 1024 * 1024;
+
+struct FeedPlace {
+    cursor: Option<FeedCursor>,
+    takeover_marked: bool,
+    pending_refresh: bool,
+    last_reconciled_rev: u64,
+}
 
 struct Follow {
     feed: Arc<dyn DirectoryFeed>,
@@ -424,11 +432,21 @@ impl HostedSignIn {
         let caught_up = self.caught_up.clone();
         let members = self.members.clone();
         let epoch = self.epoch;
-        scheduler.spawn(
+        let place = Arc::new(tokio::sync::Mutex::new(FeedPlace {
+            cursor: initial_cursor.and_then(|raw| FeedCursor::new(raw).ok()),
+            takeover_marked: false,
+            pending_refresh: false,
+            last_reconciled_rev: 0,
+        }));
+        let parts = (place, feed, nudge, sync, link, members, clock);
+        let names = (organization, client_id, caught_up, enterprise_id);
+        scheduler.keep(
             "directory_feed",
-            Box::pin(async move {
+            each_run((parts, names), move |(parts, names)| async move {
+                let (place, feed, nudge, sync, link, members, clock) = parts;
+                let (organization, client_id, caught_up, enterprise_id) = names;
                 use nessa_auth::application::directory_feed::{
-                    DirectoryRead, FeedCursor, MembershipChange,
+                    DirectoryRead, MembershipChange,
                 };
                 use nessa_auth::application::identity_verifier::ExternalRole;
                 use nessa_enterprise::application::{
@@ -438,20 +456,21 @@ impl HostedSignIn {
                     Binding, ClientId, FeedCursor as EnterpriseCursor, Issuer, Milliseconds,
                     ProviderRole, Subject, VerifiedEmail,
                 };
-                let mut cursor: Option<FeedCursor> =
-                    initial_cursor.and_then(|raw| FeedCursor::new(raw).ok());
-                let mut takeover_marked = false;
-                let mut pending_refresh = false;
-                let mut last_reconciled_rev: u64 = 0;
+                let FeedPlace {
+                    cursor,
+                    takeover_marked,
+                    pending_refresh,
+                    last_reconciled_rev,
+                } = &mut *place.lock().await;
                 let role_of = |role: ExternalRole| match role {
                     ExternalRole::Admin => ProviderRole::Admin,
                     ExternalRole::Member => ProviderRole::Member,
                 };
                 loop {
-                    if !takeover_marked {
+                    if !*takeover_marked {
                         match sync.set_caught_up(&enterprise_id, false).await {
                             StoreAnswer::Committed(_) | StoreAnswer::Unchanged => {
-                                takeover_marked = true;
+                                *takeover_marked = true;
                                 let _ = link.refresh().await;
                             }
                             other => {
@@ -465,13 +484,12 @@ impl HostedSignIn {
                         }
                     }
                     let mut more = false;
-                    let mut updated = false;
                     match feed.read(cursor.as_ref()).await {
                         Ok(DirectoryRead::Facts(facts)) => {
                             let mut failed = false;
                             for fact in facts {
                                 if fact.organization != organization {
-                                    cursor = Some(fact.cursor);
+                                    *cursor = Some(fact.cursor);
                                     more = true;
                                     continue;
                                 }
@@ -531,12 +549,12 @@ impl HostedSignIn {
                                     .await
                                 {
                                     StoreAnswer::Committed(_) => {
-                                        cursor = Some(fact.cursor);
+                                        *cursor = Some(fact.cursor);
                                         more = true;
-                                        updated = true;
+                                        *pending_refresh = true;
                                     }
                                     StoreAnswer::Unchanged => {
-                                        cursor = Some(fact.cursor);
+                                        *cursor = Some(fact.cursor);
                                         more = true;
                                     }
                                     other => {
@@ -553,7 +571,7 @@ impl HostedSignIn {
                                 match sync.set_caught_up(&enterprise_id, true).await {
                                     StoreAnswer::Committed(_) | StoreAnswer::Unchanged => {
                                         caught_up.store(true, Ordering::Release);
-                                        updated = true;
+                                        *pending_refresh = true;
                                         tracing::info!(
                                             "enterprise directory feed caught up; admitting hosted sign-ins"
                                         );
@@ -637,9 +655,9 @@ impl HostedSignIn {
                                         .await
                                     {
                                         StoreAnswer::Committed(_) | StoreAnswer::Unchanged => {
-                                            cursor = snapshot.cursor;
+                                            *cursor = snapshot.cursor;
                                             more = true;
-                                            updated = true;
+                                            *pending_refresh = true;
                                         }
                                         other => {
                                             tracing::warn!(
@@ -661,17 +679,14 @@ impl HostedSignIn {
                             tracing::warn!(?error, "the directory feed could not be read");
                         }
                     }
-                    if updated {
-                        pending_refresh = true;
-                    }
-                    if pending_refresh {
+                    if *pending_refresh {
                         match link.refresh().await {
                             nessa_enterprise::link::application::Refreshed::Applied
                             | nessa_enterprise::link::application::Refreshed::Kept
                             | nessa_enterprise::link::application::Refreshed::Dropped(
                                 nessa_enterprise::domain::Dropped::NotNewer,
                             ) => {
-                                pending_refresh = false;
+                                *pending_refresh = false;
                             }
                             _ => {}
                         }
@@ -680,7 +695,7 @@ impl HostedSignIn {
                         let rev = view.revision().get();
                         if view.of_one()
                             && view.identity().membership.has_follower()
-                            && rev > last_reconciled_rev
+                            && rev > *last_reconciled_rev
                         {
                             let roles: Vec<(nessa_auth::domain::PrincipalId, ExternalRole)> =
                                 view.people()
@@ -708,7 +723,7 @@ impl HostedSignIn {
                                 clock.unix_seconds(),
                             ) {
                                 Ok(_) => {
-                                    last_reconciled_rev = rev;
+                                    *last_reconciled_rev = rev;
                                 }
                                 Err(error) => {
                                     tracing::warn!(

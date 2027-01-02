@@ -8,6 +8,7 @@ use futures_util::{stream::FuturesUnordered, StreamExt};
 use nessa_away_core::{Stands, Work};
 use nessa_contract_machines::shapes::{FolderCallsAnswerParams, FolderCallsTakeResult};
 use nessa_conversation::application::{FolderAsk, FolderRequest};
+use nessa_timer::again::contained;
 use nessa_timer::clock::{self, Instant};
 use serde_json::{json, Value};
 use std::{
@@ -356,7 +357,9 @@ impl FolderRuns {
                     continue;
                 }
                 running.push(async {
-                    self.serve(&of.0, &of.1).await;
+                    if let Err(crash) = contained(self.serve(&of.0, &of.1)).await {
+                        tracing::error!(%crash, chat = of.0, "serving a chat's linked folders crashed; they are served again later");
+                    }
                     of
                 });
             }

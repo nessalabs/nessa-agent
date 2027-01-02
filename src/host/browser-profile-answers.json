@@ -21,5 +21,10 @@
     "kind": "refused",
     "code": "unavailable",
     "message": "The browser profile could not be cleared."
+  },
+  {
+    "kind": "refused",
+    "code": "history-stays",
+    "message": "Some browsing history is still on this computer. Try again."
   }
 ]

@@ -1,15 +1,17 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_browser_contracts::{accept_hello_ok, hello_line};
+use nessa_browser_contracts::{
+    accept_hello_ok, bridge_socket, bridge_token, caps::BRIDGE_ANSWER_WAIT, hello_line,
+};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::sync::Mutex;
 
 use crate::application::BrowserReadBridge;
 
-const WAIT: Duration = Duration::from_secs(3);
+const WAIT: Duration = BRIDGE_ANSWER_WAIT;
 const MAX_HELLO_LINE: usize = 256;
 const MAX_LINE: usize = 4 * 1024 * 1024;
 
@@ -20,11 +22,10 @@ pub struct BrowserBridgeClient {
 }
 
 impl BrowserBridgeClient {
-    pub fn open() -> Self {
-        let uid = current_uid();
+    pub fn open(namespace: &Path) -> Self {
         Self::at(
-            nessa_browser_contracts::bridge_socket(uid),
-            nessa_browser_contracts::bridge_token(uid),
+            bridge_socket(namespace, current_uid()),
+            bridge_token(namespace),
         )
     }
 

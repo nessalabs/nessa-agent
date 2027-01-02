@@ -6,10 +6,10 @@ pub type Job = Pin<Box<dyn Future<Output = ()> + Send + 'static>>;
 pub type MakeJob = Box<dyn FnMut() -> Job + Send + 'static>;
 
 pub trait Scheduler: Send + Sync {
-    fn spawn(&self, name: &'static str, job: Job);
+    fn once(&self, name: &'static str, job: Job);
 
     fn keep(&self, name: &'static str, make: MakeJob) {
-        self.spawn(
+        self.once(
             name,
             Box::pin(keep_running(make, move |crash| {
                 tracing::warn!(

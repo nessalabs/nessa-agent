@@ -172,6 +172,7 @@ pub(crate) use root::cleanup_product;
 mod vault;
 
 mod desk_area;
+mod stopping;
 mod vault_session;
 mod view_timers;
 mod windows;

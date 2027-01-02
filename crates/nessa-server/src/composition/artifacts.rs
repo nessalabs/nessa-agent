@@ -1,4 +1,3 @@
-#[cfg(unix)]
 use super::aws;
 use super::leader::{Leader, ARTIFACTS};
 #[cfg(unix)]
@@ -14,6 +13,8 @@ use nessa_artifacts_s3::S3ArtifactBytes;
 use nessa_auth::application::group_admin::WorkStore;
 #[cfg(unix)]
 use nessa_aws::s3::S3Bucket;
+#[cfg(unix)]
+use nessa_deployment::application::each_run;
 #[cfg(unix)]
 use nessa_gateway_host::env::BlobSettings;
 use std::sync::Arc;
@@ -64,14 +65,16 @@ pub(super) fn open(
         }
     };
     let store = ArtifactStore::new(Arc::new(records), bytes);
-    leader.scheduler().spawn(
+    leader.scheduler().keep(
         "artifact_sweep",
-        Box::pin(store.clone().sweep_loop(SWEEP_EVERY)),
+        each_run(store.clone(), |store| store.sweep_loop(SWEEP_EVERY)),
     );
     if !leader.is_local() {
-        leader.scheduler().spawn(
+        leader.scheduler().keep(
             "artifact_remote_events",
-            Box::pin(store.clone().poll_remote_events_loop(LOOK_EVERY)),
+            each_run(store.clone(), |store| {
+                store.poll_remote_events_loop(LOOK_EVERY)
+            }),
         );
     }
     Ok(Some(store))

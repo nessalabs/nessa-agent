@@ -5,6 +5,7 @@ use nessa_copies::{
     infrastructure::{CloudCopies, SqlCopies},
 };
 use nessa_data::SqlStore;
+use nessa_deployment::application::each_run;
 use nessa_gateway_cloud::nessa_cloud::{
     application::{CloudConnectionWatcher, CloudDeparture, NessaCloudConnections},
     copies::{
@@ -51,6 +52,6 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Arc<CopyKeeper> {
     connections.add_departure(Arc::downgrade(&departure));
     let watcher: Arc<dyn CloudConnectionWatcher> = keeper.clone();
     connections.add_watcher(Arc::downgrade(&watcher));
-    scheduler.spawn("cloud_copies", Box::pin(keeper.clone().run()));
+    scheduler.keep("cloud_copies", each_run(keeper.clone(), CopyKeeper::run));
     keeper
 }

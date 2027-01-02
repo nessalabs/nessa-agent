@@ -1,12 +1,14 @@
 use super::*;
 use crate::core::{Outcome, ShutdownFailure, ShutdownStage};
 use crate::env::{MockEnv, Stage, STAGE};
+use axum::{serve::Listener, Router};
 use nessa_auth_pairing::application::pairing::PairingWorkerFault;
 use std::future::Ready;
 use std::io::Result as IoResult;
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::Poll;
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot::Sender;
 use tokio::sync::{oneshot, Notify};
 

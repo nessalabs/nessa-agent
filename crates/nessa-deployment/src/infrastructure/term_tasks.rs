@@ -111,7 +111,7 @@ impl Default for TermTasks {
 }
 
 impl Scheduler for TermTasks {
-    fn spawn(&self, _name: &'static str, job: Job) {
+    fn once(&self, _name: &'static str, job: Job) {
         self.spawn_future(job);
     }
 }
@@ -224,7 +224,7 @@ mod tests {
         let rounds = Arc::new(AtomicUsize::new(0));
         let once = Arc::new(AtomicUsize::new(0));
         let counted = once.clone();
-        tasks.spawn(
+        tasks.once(
             "once",
             Box::pin(async move {
                 counted.fetch_add(1, Ordering::SeqCst);

@@ -25,7 +25,7 @@ fn at() -> Arc<FixedClock> {
 struct Spawned;
 
 impl Scheduler for Spawned {
-    fn spawn(&self, _name: &'static str, job: Job) {
+    fn once(&self, _name: &'static str, job: Job) {
         tokio::spawn(job);
     }
 }

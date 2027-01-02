@@ -8,6 +8,7 @@ mod billings;
 mod boxes;
 mod closure;
 mod journal;
+mod kept_jobs;
 #[cfg(unix)]
 mod mcp_ports;
 mod providers;
@@ -33,12 +34,16 @@ use self::journal::{
 };
 use self::journal::{prepare_access_grants_path, receiver_access};
 #[cfg(unix)]
+use self::kept_jobs::look_at_chats_elsewhere;
+use self::kept_jobs::{keep_following_guests, keep_visitor_ages, reconcile_offers};
+#[cfg(unix)]
 pub(super) use self::mcp_ports::mcp_app_ports;
 #[cfg(unix)]
 use self::providers::github_provider;
 use self::providers::issue_provider;
 use self::restore::{accepted_restore_live, bind_restored_catalogue_owner};
 use self::terminal_runtime::prepare_terminal_runtime;
+use nessa_deployment::application::each_run;
 
 use super::agent::AgentsConfig;
 use crate::timer::clock;
@@ -60,7 +65,9 @@ use crate::{
     },
 };
 #[cfg(unix)]
-use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
+use nessa_conversation_stores::infrastructure::{
+    BrowserBridgeClient, LocalChannelStore, ShepherdBackgroundTasks,
+};
 use nessa_device_pairing::alerts::application::PhoneAlerts;
 use nessa_device_pairing::alerts::infrastructure::FilePhoneAlerts;
 #[cfg(unix)]
@@ -285,12 +292,14 @@ pub(super) async fn product_state(
         &super::catalog::namespace(directory)?.join("logs"),
     )?;
     let catalog_service = super::catalog::start(directory)?;
-    leader.scheduler().spawn(
+    leader.scheduler().keep(
         "catalog_override",
-        Box::pin(nessa_catalog::application::keep_current(
-            catalog_service.clone(),
-            nessa_catalog::application::OVERRIDE_POLL,
-        )),
+        each_run(catalog_service.clone(), |catalog| {
+            nessa_catalog::application::keep_current(
+                catalog,
+                nessa_catalog::application::OVERRIDE_POLL,
+            )
+        }),
     );
     let host_environment = super::host_environment::start(bundle);
     let gateway_catalog = nessa_gateway_machines::agents::application::GatewayCatalog::start(
@@ -495,9 +504,9 @@ pub(super) async fn product_state(
             )
             .with_timing(timing),
         );
-        leader.scheduler().spawn(
+        leader.scheduler().keep(
             "cloud_box_sweep",
-            Box::pin(cloud_boxes.clone().sweep_from_time_to_time()),
+            each_run(cloud_boxes.clone(), |boxes| boxes.sweep_from_time_to_time()),
         );
         let boat_account = super::compute::BoatAccount {
             settings: boat_settings,
@@ -1017,32 +1026,11 @@ pub(super) async fn product_state(
                     organization: organization.clone(),
                     gateway: gateway.clone(),
                 });
-                let scheduler = leader.scheduler();
-                let threads = away.threads.clone();
-                scheduler.spawn("away_threads", Box::pin(threads.keep_looking()));
-                let own = away.own.clone();
-                scheduler.spawn(
-                    "own_copies",
-                    Box::pin(own.keep_looking(super::away::LONGEST_LOOK)),
-                );
-                let moves = moving.moves.clone();
-                scheduler.spawn(
-                    "moved_chats",
-                    Box::pin(moves.keep_looking(moving.copies.clone())),
-                );
-                let folders = moving.folders.clone();
-                scheduler.spawn("linked_folders", Box::pin(folders.keep_serving()));
+                look_at_chats_elsewhere(leader.scheduler().as_ref(), away, &moving);
                 moving_chats = Some(moving);
             }
             if let Some(guests) = &guest_routes {
-                leader.scheduler().spawn(
-                    "follow_guests",
-                    Box::pin(nessa_gateway::product::follow_guests(
-                        guests.clone(),
-                        built.service.clone(),
-                        Arc::new(SystemClock),
-                    )),
-                );
+                keep_following_guests(leader.scheduler().as_ref(), guests, built.service.clone());
             }
             creation_counts = Some(built.metadata.clone());
             let owner_work = (
@@ -1295,9 +1283,10 @@ pub(super) async fn product_state(
                 .webhooks
                 .tells_of_invitations(Arc::new(super::away::HearsOfInvitations(handovers.clone())));
             handed_over = Some(handovers.clone());
-            leader
-                .scheduler()
-                .spawn("handed_chats", Box::pin(handovers.keep_looking()));
+            leader.scheduler().keep(
+                "handed_chats",
+                each_run(handovers, |chats| chats.keep_looking()),
+            );
         }
         handovers_area = moving_chats
             .as_ref()
@@ -1483,16 +1472,19 @@ pub(super) async fn product_state(
             );
         }
     }
-    leader.scheduler().spawn(
+    let view = (enterprise.link.clone(), org_registry.clone(), store.clone());
+    leader.scheduler().keep(
         "enterprise_view",
-        Box::pin(nessa_enterprise::link::application::keep_fresh(
-            enterprise.link.clone(),
-            nessa_enterprise::link::application::LinkRegistry {
-                registry: org_registry.clone(),
-                revisions: store.clone(),
-            },
-            nessa_enterprise::domain::DEFAULT_MAX_AGE_MS,
-        )),
+        each_run(view, |(link, registry, revisions)| {
+            nessa_enterprise::link::application::keep_fresh(
+                link,
+                nessa_enterprise::link::application::LinkRegistry {
+                    registry,
+                    revisions,
+                },
+                nessa_enterprise::domain::DEFAULT_MAX_AGE_MS,
+            )
+        }),
     );
     let connector = Some(super::enterprise_link::served_connector(
         organization.clone(),
@@ -1533,18 +1525,12 @@ pub(super) async fn product_state(
         },
     ));
     visitor_closures.attach(visitor_roster.clone());
-    let sweep_linked = linked.clone();
-    leader.scheduler().spawn(
-        "visitor_age_timer",
-        Box::pin(nessa_enterprise::link::visitor::run_age_timer(
-            visitor_roster.clone(),
-            enterprise.link.cache().clone(),
-            product.clock.clone(),
-            move || {
-                let linked = sweep_linked.clone();
-                async move { nessa_enterprise::link::visitor::sharing_out_now(&linked).await }
-            },
-        )),
+    keep_visitor_ages(
+        leader.scheduler().as_ref(),
+        &visitor_roster,
+        enterprise.link.cache().clone(),
+        product.clock.clone(),
+        linked.clone(),
     );
     product = product.with_visitor(Arc::new(nessa_gateway::product::visitor::VisitorRuntime {
         roster: visitor_roster,
@@ -1643,12 +1629,12 @@ pub(super) async fn product_state(
         catalogue_reader = Some(catalogue.clone());
         let shared_service = Arc::new(service);
         if let Some(by_principal) = apps_by_principal {
-            leader.scheduler().spawn(
+            let told = (by_principal.apps.changes(), (*shared_service).clone());
+            leader.scheduler().keep(
                 "companion_views",
-                Box::pin(super::companion_views::keep_told(
-                    by_principal.apps.changes(),
-                    (*shared_service).clone(),
-                )),
+                each_run(told, |(changes, service)| {
+                    super::companion_views::keep_told(changes, service)
+                }),
             );
             record_tools.attach((*shared_service).clone(), by_principal);
             machine_tools.attach((*shared_service).clone());
@@ -1669,9 +1655,11 @@ pub(super) async fn product_state(
                 ),
             );
             if let Some(copies) = copies {
-                leader.scheduler().spawn(
+                leader.scheduler().keep(
                     "cloud_copies_artifacts",
-                    Box::pin(copies.follows_artifacts(changes)),
+                    each_run((copies, changes), |(copies, changes)| {
+                        copies.follows_artifacts(changes)
+                    }),
                 );
             }
         }
@@ -1725,13 +1713,15 @@ pub(super) async fn product_state(
         }
         if let Some(service) = product.conversation.service.clone() {
             let clock = product.clock.clone();
-            let following = offers
-                .clone()
-                .restore_and_follow(service, organization.clone(), clock);
-            let following = Box::pin(following.await);
-            leader
-                .scheduler()
-                .spawn("enterprise_offer_reconcile", following);
+            let scheduler = leader.scheduler();
+            reconcile_offers(
+                scheduler.as_ref(),
+                offers.clone(),
+                service,
+                organization.clone(),
+                clock,
+            )
+            .await;
         }
         if let Some(settings) = mcp_server_settings {
             product = product.with_mcp_server_settings(settings);
@@ -2433,9 +2423,12 @@ async fn conversations(
                         gate: gate.clone(),
                     }),
                 };
-                leader
-                    .scheduler()
-                    .spawn("model_discovery", Box::pin(worker.follow()));
+                leader.scheduler().keep(
+                    "model_discovery",
+                    each_run(Arc::new(worker), |worker| async move {
+                        worker.follow().await;
+                    }),
+                );
             }
         }
     }
@@ -2587,7 +2580,7 @@ async fn conversations(
         .map_err(|error| RunError::Agent(error.to_string()))?,
     );
     let browser_reads = crate::conversation::application::BrowserReadsWiring {
-        bridge: Arc::new(nessa_conversation_stores::infrastructure::BrowserBridgeClient::open()),
+        bridge: Arc::new(BrowserBridgeClient::open(namespace)),
         audit: browser_audit.clone(),
         policy: Arc::new(
             nessa_conversation_stores::infrastructure::CedarBrowserPolicyEvaluator::validated()
@@ -2856,9 +2849,7 @@ async fn conversations(
                 policy: Arc::new(browser_policy),
                 rules: permission_memory.clone(),
                 audit: browser_audit,
-                link: Arc::new(
-                    nessa_conversation_stores::infrastructure::BrowserBridgeClient::open(),
-                ),
+                link: Arc::new(BrowserBridgeClient::open(namespace)),
             }),
             app_holdings,
             far_folders,
@@ -2978,19 +2969,21 @@ async fn conversations(
         .take()
         .expect("chat_parts closure runs during ConversationService::with_wiring");
     if chat_artifacts.live_docs().is_some() {
-        let docs_runner = chat_artifacts.clone();
-        leader.scheduler().spawn(
+        leader.scheduler().keep(
             "live_docs_versions",
-            Box::pin(async move { docs_runner.run_live_versions().await }),
+            each_run(chat_artifacts.clone(), |docs| async move {
+                docs.run_live_versions().await;
+            }),
         );
     }
     if let Some(follow) = composed_pages
         .as_mut()
         .and_then(|composed| composed.follow.take())
     {
-        leader
-            .scheduler()
-            .spawn("pages_follow", Box::pin(follow.run()));
+        leader.scheduler().keep(
+            "pages_follow",
+            each_run(Arc::new(follow), |follow| async move { follow.run().await }),
+        );
     }
     service
         .resume_owned_threads()

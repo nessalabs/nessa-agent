@@ -109,6 +109,10 @@ pub trait Host: Send + Sync {
 
     fn tap_trackpad(&self, _tap: TrackpadTap) {}
 
+    fn after_this_event(&self, work: Box<dyn FnOnce()>) {
+        work();
+    }
+
     fn on_window_event(&self, _window: &Window, _event: &WindowEvent) {}
 
     fn open_externally(&self, _url: &str) -> Result<(), String> {

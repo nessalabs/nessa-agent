@@ -1,14 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import {
-  browserRuntimeDir,
-  gateway,
-  mock,
-  startBrowserHost,
-  story,
-  waitFor,
-} from "../../src/index.ts"
+import { gateway, mock, startBrowserHost, story, waitFor } from "../../src/index.ts"
 import type { PersonClient } from "../../src/index.ts"
 import type { Page } from "playwright"
 import { chat, openChat } from "../pages/chat.ts"
@@ -20,7 +13,6 @@ import {
   waitForTurn,
 } from "../turns.ts"
 
-const RUNTIME = browserRuntimeDir()
 const WIKI_TEXT = "Handbook: releases ship on Fridays."
 const GRAPHS_TEXT = "secret-dashboard-numbers"
 
@@ -89,12 +81,12 @@ export default story(
     scenario: "ask-card-always-allow-then-no-card",
     needs: ["world.local", "agent.mock", "world.window.chromium"],
     world: {
-      gateway: gateway.local({ environment: { XDG_RUNTIME_DIR: RUNTIME } }),
+      gateway: gateway.local(),
       agents: { codex: mock.codex() },
     },
   },
   async ({ world, people, abort }) => {
-    const host = await startBrowserHost(RUNTIME, {
+    const host = await startBrowserHost(world.server.namespace, {
       access: "on",
       revision: 1,
       allowedHosts: ["wiki.test", "graphs.test"],

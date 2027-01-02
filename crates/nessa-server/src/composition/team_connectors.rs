@@ -1,6 +1,7 @@
 use crate::core::RunError;
 use nessa_auth::domain::OrganizationId;
 use nessa_conversation::application::ConversationService;
+use nessa_deployment::application::each_run;
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_host::env::Environment;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
@@ -113,10 +114,10 @@ async fn connect(
         site.clone(),
     ));
     if let Some(service) = product.conversation.service.clone() {
-        let (owner, presence) = (owner.clone(), Arc::new(Registered(service)));
-        leader.scheduler().spawn(
+        let sweeps = (owner.clone(), Arc::new(Registered(service)));
+        leader.scheduler().keep(
             "team_connector_sweep",
-            Box::pin(async move {
+            each_run(sweeps, |(owner, presence)| async move {
                 loop {
                     owner.sweep(presence.clone()).await;
                     nessa_timer::clock::sleep(SWEEP_EVERY).await;
