@@ -40,13 +40,25 @@ export const probes = [
   control(
     "Forget the choice was sent when the app restarts",
     ["ChatIsWhereShown", "OnePlaceAsked"],
-    `    /\\ waits' = {} /\\ lock' = "unsure"`,
-    `    /\\ waits' = {} /\\ lock' = "open"`,
+    `IF waits = {} THEN lock ELSE "unsure"`,
+    `"open"`,
   ),
   control(
     "Stay locked after a refusal",
     ["LockHasReason"],
     `IF lock = "asked" /\\ waits' = {} THEN "open" ELSE lock`,
     `lock`,
+  ),
+  control(
+    "Start in the project's folder while the branches are not read",
+    ["StartsInUsualPlace"],
+    `start = "unread" -> "unread"`,
+    `start = "unread" -> "folder"`,
+  ),
+  control(
+    "Follow the usual place after a message was sent",
+    ["ChatIsWhereShown", "OnePlaceAsked"],
+    `Shown == IF picked THEN pick ELSE Usual`,
+    `Shown == IF picked /\\ asks = 0 THEN pick ELSE Usual`,
   ),
 ]

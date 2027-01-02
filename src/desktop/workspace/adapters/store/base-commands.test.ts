@@ -53,7 +53,7 @@ async function newChat() {
   }
 }
 
-it("[BASECHOICE-004|unit|another-project] goes back to the project's folder when the chat moves to another project", async () => {
+it("[BASECHOICE-004|unit|another-project] goes back to the usual place when the chat moves to another project", async () => {
   const { store } = await ready()
   store.dispatch(newSession({ channelId: "empty" }))
   const [sessionId] = shown(store).slice(-1)
@@ -68,6 +68,11 @@ it("[BASECHOICE-004|unit|another-project] goes back to the project's folder when
   }
   expect(baseChoiceOf(workspace, sessionId)?.from).toBe("older")
   expect(baseChoiceOf(moved, sessionId)).toEqual({ channelId: other.id, state: "open" })
+  const usual = { ...moved, startsInOwnWorktree: true }
+  expect(baseChoiceOf(usual, sessionId)).toMatchObject({
+    channelId: other.id,
+    unread: true,
+  })
 })
 
 it("[BASECHOICE-003|unit|project-joined] keeps the place and its lock when the chat's project joins another one", async () => {

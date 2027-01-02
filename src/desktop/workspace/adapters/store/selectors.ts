@@ -53,6 +53,7 @@ import {
   type AgentsGroup,
   type Held,
 } from "../../model/overview/agents-glance"
+import type { ProjectBranches } from "../../model/chat-base"
 import type { AgentsFilter } from "../../model/overview/filter"
 import type { Draft } from "../../model/session-lifecycle"
 import {
@@ -370,6 +371,12 @@ export const selectAccess = (state: Root, sessionId: string): AccessMode =>
 
 export const selectBaseFrom = (state: Root, sessionId: string): string | undefined =>
   baseChoiceOf(state.workspace, sessionId)?.from
+
+export const selectProjectBranches = (
+  state: Root,
+  projectId: string,
+): ProjectBranches | undefined =>
+  entry(state.workspace.branchReads, projectId)?.branches ?? undefined
 
 export const selectBaseIsOpen = (state: Root, sessionId: string): boolean =>
   baseIsOpen(state.workspace, sessionId)

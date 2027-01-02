@@ -162,6 +162,8 @@ import {
   showWaitingReviews,
 } from "./workspace/adapters/gateway/review-notices"
 import { followFeature, followSimpleMode } from "./app-mode"
+import { startInOwnWorktree } from "./workspace/adapters/store/base-commands"
+import { followStartsInOwnWorktree } from "./workspace/adapters/storage/usual-place-preference"
 import { ChatFactsProvider } from "./chat-card"
 import {
   ActiveWorkspaceProvider,
@@ -431,6 +433,7 @@ function startWindow(
   followSimpleMode((isSimple) =>
     store.dispatch(workspaceActions.startsByItselfSet({ byItself: isSimple })),
   )
+  followStartsInOwnWorktree((own) => store.dispatch(startInOwnWorktree(own)))
   bindConversationTitles((conversationId) => {
     const title = sessionOf(store.getState().workspace, conversationId)?.title.trim()
     return title ? title : null
