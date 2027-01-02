@@ -1,6 +1,5 @@
 export * from "./api.ts"
 export {
-  browserRuntimeDir,
   startBrowserHost,
   type BrowserHost,
   type BrowserHostState,

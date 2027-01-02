@@ -2600,7 +2600,9 @@ async fn conversations(
         .map_err(|error| RunError::Agent(error.to_string()))?,
     );
     let browser_reads = crate::conversation::application::BrowserReadsWiring {
-        bridge: Arc::new(nessa_conversation_stores::infrastructure::BrowserBridgeClient::open()),
+        bridge: Arc::new(
+            nessa_conversation_stores::infrastructure::BrowserBridgeClient::open(namespace),
+        ),
         audit: browser_audit.clone(),
         policy: Arc::new(
             nessa_conversation_stores::infrastructure::CedarBrowserPolicyEvaluator::validated()
@@ -2873,7 +2875,7 @@ async fn conversations(
                 rules: permission_memory.clone(),
                 audit: browser_audit,
                 link: Arc::new(
-                    nessa_conversation_stores::infrastructure::BrowserBridgeClient::open(),
+                    nessa_conversation_stores::infrastructure::BrowserBridgeClient::open(namespace),
                 ),
             }),
             app_holdings,

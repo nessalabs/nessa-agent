@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use nessa_browser_contracts::lifecycle::TabResidency;
 use nessa_browser_contracts::{
@@ -23,6 +23,27 @@ pub(super) struct TabFacts {
     pub live: bool,
     pub site: Option<PublishedSite>,
     pub private: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Arrival {
+    pub waited: Duration,
+    pub wall: SystemTime,
+}
+
+impl Arrival {
+    fn too_late(self, allowed: Duration) -> bool {
+        Deadline::at(Moment::from_origin(allowed)).has_passed(Moment::from_origin(self.waited))
+    }
+
+    fn page_clock_until(self, allowed: Duration) -> u64 {
+        let until = self.wall + allowed.saturating_sub(self.waited);
+        until
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .ok()
+            .and_then(|since| u64::try_from(since.as_millis()).ok())
+            .unwrap_or(0)
+    }
 }
 
 pub(super) enum Decision {
@@ -347,19 +368,24 @@ impl AgentDesk {
         }
     }
 
-    pub(super) fn handle(&mut self, line: &str, facts: impl Fn(TabId) -> TabFacts) -> Decision {
+    pub(super) fn handle(
+        &mut self,
+        line: &str,
+        arrival: Arrival,
+        facts: impl Fn(TabId) -> TabFacts,
+    ) -> Decision {
         let call = match accept_call(line) {
             Ok(call) => call,
             Err(_) => return Decision::Line(String::new()),
         };
         match call {
             BridgeCall::Describe { id } => Decision::Line(self.describe(&id, &facts)),
-            BridgeCall::Read(ask) => self.read(ask, &facts),
-            BridgeCall::Screenshot(ask) => self.shot(ask, &facts),
+            BridgeCall::Read(ask) => self.read(ask, arrival, &facts),
+            BridgeCall::Screenshot(ask) => self.shot(ask, arrival, &facts),
             BridgeCall::Policy(ask) => Decision::Line(self.policy_answer(&ask)),
             BridgeCall::View { id, tab } => Decision::Line(self.view_answer(&id, tab, &facts)),
-            BridgeCall::Navigate(ask) => self.begin_navigate(ask, &facts),
-            BridgeCall::Act(ask) => self.begin_act(ask, &facts),
+            BridgeCall::Navigate(ask) => self.begin_navigate(ask, arrival, &facts),
+            BridgeCall::Act(ask) => self.begin_act(ask, arrival, &facts),
         }
     }
 
@@ -602,7 +628,12 @@ impl AgentDesk {
         describe_line(id, access, revision, &allowed, &tabs, unsent, active)
     }
 
-    fn read(&mut self, ask: HostAsk, facts: &impl Fn(TabId) -> TabFacts) -> Decision {
+    fn read(
+        &mut self,
+        ask: HostAsk,
+        arrival: Arrival,
+        facts: &impl Fn(TabId) -> TabFacts,
+    ) -> Decision {
         if let Some(outcome) = self.reads.outcome(&ask.request) {
             return Decision::Line(read_from_outcome(&ask.id, &ask.site, outcome));
         }
@@ -618,7 +649,7 @@ impl AgentDesk {
         if fact.private || self.noted_private(ask.tab) {
             return Decision::Line(refused_read(&ask.id, &ask.request, "incognito"));
         }
-        if let Some(line) = self.gate(&ask, fact.live) {
+        if let Some(line) = self.gate(&ask, arrival, fact.live) {
             return Decision::Line(line);
         }
         let Some(site) = fact.site else {
@@ -660,7 +691,12 @@ impl AgentDesk {
         }
     }
 
-    fn shot(&mut self, ask: HostAsk, facts: &impl Fn(TabId) -> TabFacts) -> Decision {
+    fn shot(
+        &mut self,
+        ask: HostAsk,
+        arrival: Arrival,
+        facts: &impl Fn(TabId) -> TabFacts,
+    ) -> Decision {
         if let Some(outcome) = self.shots.outcome(&ask.request) {
             return Decision::Line(shot_from_outcome(&ask.id, outcome));
         }
@@ -668,7 +704,7 @@ impl AgentDesk {
         if fact.private || self.noted_private(ask.tab) {
             return Decision::Line(shot_refused(&ask, "incognito"));
         }
-        if let Some(line) = self.gate(&ask, fact.live) {
+        if let Some(line) = self.gate(&ask, arrival, fact.live) {
             return Decision::Line(shot_refused(&ask, line_code(&line)));
         }
         let Some(site) = fact.site.filter(|site| site.same_origin(&ask.site)) else {
@@ -692,7 +728,7 @@ impl AgentDesk {
         Decision::Shoot { key, ticket }
     }
 
-    fn gate(&self, ask: &HostAsk, live: bool) -> Option<String> {
+    fn gate(&self, ask: &HostAsk, arrival: Arrival, live: bool) -> Option<String> {
         let (access, revision) = self.access();
         if access == nessa_browser_contracts::AgentAccessMode::Off {
             return Some(refused_read(&ask.id, &ask.request, "browser_off"));
@@ -701,8 +737,8 @@ impl AgentDesk {
             ask.request.clone(),
             PolicyRevision::new(ask.revision),
             PolicyRevision::new(revision),
-            Deadline::at(Moment::from_origin(Duration::from_nanos(ask.deadline_ns))),
-            Moment::from_origin(Duration::from_nanos(ask.now_ns)),
+            Deadline::at(Moment::from_origin(ask.allowed)),
+            Moment::from_origin(arrival.waited),
         );
         let view = nessa_browser_contracts::TabView {
             residency: if live && self.keys.contains_key(&ask.tab) {
@@ -1044,7 +1080,19 @@ impl AgentDesk {
             .and_then(|noted| noted.site.clone())
     }
 
-    fn begin_navigate(&mut self, ask: NavigateAsk, facts: &impl Fn(TabId) -> TabFacts) -> Decision {
+    fn begin_navigate(
+        &mut self,
+        ask: NavigateAsk,
+        arrival: Arrival,
+        facts: &impl Fn(TabId) -> TabFacts,
+    ) -> Decision {
+        if arrival.too_late(ask.allowed) {
+            return Decision::Line(navigate_line(
+                &ask.id,
+                &ask.request,
+                &NavigateReport::Unconfirmed { ran: false },
+            ));
+        }
         let fact = facts(ask.tab);
         if fact.private || self.noted_private(ask.tab) {
             return Decision::Line(self.navigate_refused(&ask, "incognito"));
@@ -1095,7 +1143,19 @@ impl AgentDesk {
         }
     }
 
-    fn begin_act(&mut self, ask: ActAsk, facts: &impl Fn(TabId) -> TabFacts) -> Decision {
+    fn begin_act(
+        &mut self,
+        ask: ActAsk,
+        arrival: Arrival,
+        facts: &impl Fn(TabId) -> TabFacts,
+    ) -> Decision {
+        if arrival.too_late(ask.allowed) {
+            return Decision::Line(act_line(
+                &ask.id,
+                &ask.request,
+                &ActReport::Unconfirmed { ran: false },
+            ));
+        }
         let fact = facts(ask.tab);
         if fact.private || self.noted_private(ask.tab) {
             return Decision::Line(self.act_refused(&ask, "incognito"));
@@ -1126,7 +1186,12 @@ impl AgentDesk {
             return Decision::Line(self.act_refused(&ask, "tab_not_live"));
         };
         let prints = self.prints_for(&ask);
-        let script = act_world_script(ask.document, &ask.batch, &prints);
+        let script = act_world_script(
+            ask.document,
+            &ask.batch,
+            &prints,
+            arrival.page_clock_until(ask.allowed),
+        );
         let ticket = self.ticket();
         self.inflight.insert(ask.id.clone(), ticket);
         self.commits.insert(
@@ -1371,7 +1436,18 @@ fn act_result(raw: &str) -> ActReport {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_browser_contracts::describe_request;
+    use nessa_browser_contracts::{describe_request, BRIDGE_ALLOWANCE};
+
+    fn after(waited: Duration) -> Arrival {
+        Arrival {
+            waited,
+            wall: SystemTime::UNIX_EPOCH + Duration::from_secs(1_000),
+        }
+    }
+
+    fn fresh() -> Arrival {
+        after(Duration::ZERO)
+    }
 
     fn quiet(_: TabId) -> TabFacts {
         TabFacts {
@@ -1402,7 +1478,9 @@ mod tests {
                 "front": true,
             })],
         );
-        let Decision::Line(line) = desk.handle(&describe_request("call-1").unwrap(), quiet) else {
+        let Decision::Line(line) =
+            desk.handle(&describe_request("call-1").unwrap(), fresh(), quiet)
+        else {
             panic!("describe answers a line");
         };
         assert!(!line.contains("supersecretvalue"), "{line}");
@@ -1431,12 +1509,11 @@ mod tests {
             shape: ReadShape::Page,
             request: RequestId::parse("call-1").unwrap(),
             revision: 0,
-            now_ns: 0,
-            deadline_ns: 1,
+            allowed: BRIDGE_ALLOWANCE,
             site: PublishedSite::parse("https://wiki.example/docs").unwrap(),
         })
         .unwrap();
-        let Decision::Line(line) = desk.handle(&ask, |tab| TabFacts {
+        let Decision::Line(line) = desk.handle(&ask, fresh(), |tab| TabFacts {
             live: tab == TabId::from_number(1),
             site: PublishedSite::parse("https://wiki.example/docs").ok(),
             private: false,
@@ -1482,8 +1559,7 @@ mod tests {
             shape: ReadShape::Page,
             request: RequestId::parse(request).unwrap(),
             revision: 1,
-            now_ns: 0,
-            deadline_ns: 5_000_000_000,
+            allowed: BRIDGE_ALLOWANCE,
             site: PublishedSite::parse("https://wiki.example/docs").unwrap(),
         })
         .unwrap()
@@ -1493,7 +1569,8 @@ mod tests {
     fn a_preexisting_world_token_is_reported_and_a_mismatch_hides_the_text() {
         let mut desk = AgentDesk::new();
         open_wiki(&mut desk);
-        let Decision::Extract { ticket, .. } = desk.handle(&read_ask(None, "call-1"), live_wiki)
+        let Decision::Extract { ticket, .. } =
+            desk.handle(&read_ask(None, "call-1"), fresh(), live_wiki)
         else {
             panic!("the first read extracts");
         };
@@ -1508,6 +1585,7 @@ mod tests {
         desk.ack(&line);
         let Decision::Extract { ticket, .. } = desk.handle(
             &read_ask(Some(DocumentToken::from_number(1)), "call-2"),
+            fresh(),
             live_wiki,
         ) else {
             panic!("a bound read still extracts");
@@ -1548,7 +1626,9 @@ mod tests {
                 }),
             ],
         );
-        let Decision::Line(line) = desk.handle(&describe_request("call-1").unwrap(), quiet) else {
+        let Decision::Line(line) =
+            desk.handle(&describe_request("call-1").unwrap(), fresh(), quiet)
+        else {
             panic!("describe answers a line");
         };
         assert!(!line.contains("payroll-secret"), "{line}");
@@ -1579,7 +1659,9 @@ mod tests {
             }));
         }
         desk.publish("project", tabs);
-        let Decision::Line(line) = desk.handle(&describe_request("call-1").unwrap(), quiet) else {
+        let Decision::Line(line) =
+            desk.handle(&describe_request("call-1").unwrap(), fresh(), quiet)
+        else {
             panic!("describe answers a line");
         };
         assert!(!line.contains("denied-"), "{line}");
@@ -1591,7 +1673,8 @@ mod tests {
     fn a_changed_origin_hides_the_capture_and_keeps_the_baseline() {
         let mut desk = AgentDesk::new();
         open_wiki(&mut desk);
-        let Decision::Extract { ticket, .. } = desk.handle(&read_ask(None, "call-1"), live_wiki)
+        let Decision::Extract { ticket, .. } =
+            desk.handle(&read_ask(None, "call-1"), fresh(), live_wiki)
         else {
             panic!("the read extracts");
         };
@@ -1612,7 +1695,8 @@ mod tests {
         let mut desk = AgentDesk::new();
         open_wiki(&mut desk);
         let site = PublishedSite::parse("https://wiki.example/docs").unwrap();
-        let Decision::Extract { ticket, .. } = desk.handle(&read_ask(None, "call-1"), live_wiki)
+        let Decision::Extract { ticket, .. } =
+            desk.handle(&read_ask(None, "call-1"), fresh(), live_wiki)
         else {
             panic!("the read extracts");
         };
@@ -1630,12 +1714,11 @@ mod tests {
             shape: ReadShape::Diff,
             request: RequestId::parse("call-2").unwrap(),
             revision: 1,
-            now_ns: 0,
-            deadline_ns: 5_000_000_000,
+            allowed: BRIDGE_ALLOWANCE,
             site: site.clone(),
         })
         .unwrap();
-        let Decision::Extract { ticket, .. } = desk.handle(&second, live_wiki) else {
+        let Decision::Extract { ticket, .. } = desk.handle(&second, fresh(), live_wiki) else {
             panic!("the diff extracts");
         };
         let line = desk.complete_read(
@@ -1652,7 +1735,8 @@ mod tests {
         let mut desk = AgentDesk::new();
         open_wiki(&mut desk);
         let site = PublishedSite::parse("https://wiki.example/docs").unwrap();
-        let Decision::Extract { ticket, .. } = desk.handle(&read_ask(None, "call-1"), live_wiki)
+        let Decision::Extract { ticket, .. } =
+            desk.handle(&read_ask(None, "call-1"), fresh(), live_wiki)
         else {
             panic!("the read extracts");
         };
@@ -1687,21 +1771,22 @@ mod tests {
                 "private": true,
             })],
         );
-        let Decision::Line(described) = desk.handle(&describe_request("call-1").unwrap(), quiet)
+        let Decision::Line(described) =
+            desk.handle(&describe_request("call-1").unwrap(), fresh(), quiet)
         else {
             panic!("describe answers a line");
         };
         assert!(!described.contains("Hidden title"), "{described}");
         let policy =
             nessa_browser_contracts::policy_request("policy", "wiki.example", 443).unwrap();
-        let Decision::Line(allowed) = desk.handle(&policy, quiet) else {
+        let Decision::Line(allowed) = desk.handle(&policy, fresh(), quiet) else {
             panic!("policy answers a line");
         };
         assert!(allowed.contains("\"allowed\":true"), "{allowed}");
         assert!(!allowed.contains("wiki.example"), "{allowed}");
         let denied =
             nessa_browser_contracts::policy_request("policy", "other.example", 443).unwrap();
-        let Decision::Line(denied) = desk.handle(&denied, quiet) else {
+        let Decision::Line(denied) = desk.handle(&denied, fresh(), quiet) else {
             panic!("policy answers a line");
         };
         assert!(denied.contains("\"allowed\":false"), "{denied}");
@@ -1709,7 +1794,7 @@ mod tests {
         open_wiki(&mut ordinary);
         let site = PublishedSite::parse("https://wiki.example/docs").unwrap();
         let Decision::Extract { ticket, .. } =
-            ordinary.handle(&read_ask(None, "call-1"), live_wiki)
+            ordinary.handle(&read_ask(None, "call-1"), fresh(), live_wiki)
         else {
             panic!("the read extracts");
         };
@@ -1725,13 +1810,12 @@ mod tests {
             shape: ReadShape::Page,
             request: RequestId::parse("shot-1").unwrap(),
             revision: 1,
-            now_ns: 0,
-            deadline_ns: 5_000_000_000,
+            allowed: BRIDGE_ALLOWANCE,
             site: site.clone(),
         })
         .unwrap();
         assert!(matches!(
-            ordinary.handle(&shot, live_wiki),
+            ordinary.handle(&shot, fresh(), live_wiki),
             Decision::Shoot { .. }
         ));
         let url = PageUrl::parse("https://wiki.example/docs?token=secret#frag").unwrap();
@@ -1743,9 +1827,10 @@ mod tests {
                 request: RequestId::parse("nav-1").unwrap(),
                 document: DocumentToken::from_number(1),
                 revision: 1,
+                allowed: BRIDGE_ALLOWANCE,
             })
             .unwrap();
-        let Decision::Navigate { ticket, .. } = ordinary.handle(&ask, live_wiki) else {
+        let Decision::Navigate { ticket, .. } = ordinary.handle(&ask, fresh(), live_wiki) else {
             panic!("an allowed tab navigates");
         };
         let script = ordinary.plant_script(ticket);
@@ -1767,11 +1852,12 @@ mod tests {
             revision: 1,
             site: site.clone(),
             batch,
+            allowed: BRIDGE_ALLOWANCE,
         })
         .unwrap();
         let Decision::Act {
             ticket: act_ticket, ..
-        } = ordinary.handle(&act, live_wiki)
+        } = ordinary.handle(&act, fresh(), live_wiki)
         else {
             panic!("an allowed tab acts");
         };
@@ -1787,7 +1873,7 @@ mod tests {
         assert!(!line.contains('#'), "{line}");
         assert!(!line.contains("secret"), "{line}");
         assert!(line.contains("https://wiki.example/docs"), "{line}");
-        let private_nav = ordinary.handle(&ask, |tab| TabFacts {
+        let private_nav = ordinary.handle(&ask, fresh(), |tab| TabFacts {
             live: tab == TabId::from_number(1),
             site: Some(site.clone()),
             private: true,
@@ -1799,7 +1885,8 @@ mod tests {
     }
 
     fn read_bound(desk: &mut AgentDesk) -> DocumentToken {
-        let Decision::Extract { ticket, .. } = desk.handle(&read_ask(None, "read-1"), live_wiki)
+        let Decision::Extract { ticket, .. } =
+            desk.handle(&read_ask(None, "read-1"), fresh(), live_wiki)
         else {
             panic!("the first read extracts");
         };
@@ -1827,8 +1914,80 @@ mod tests {
             revision: 1,
             site: PublishedSite::parse("https://wiki.example/docs").unwrap(),
             batch,
+            allowed: BRIDGE_ALLOWANCE,
         })
         .unwrap()
+    }
+
+    fn open_on(document: DocumentToken, request: &str) -> String {
+        nessa_browser_contracts::navigate_request(&NavigateAsk {
+            id: request.to_owned(),
+            tab: TabId::from_number(1),
+            url: PageUrl::parse("https://wiki.example/next").unwrap(),
+            request: RequestId::parse(request).unwrap(),
+            document,
+            revision: 1,
+            allowed: BRIDGE_ALLOWANCE,
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn spec_browser_024_a_request_whose_time_has_passed_is_not_run() {
+        let mut desk = AgentDesk::new();
+        open_wiki(&mut desk);
+        let document = read_bound(&mut desk);
+        let in_time = after(BRIDGE_ALLOWANCE - Duration::from_millis(1));
+        let late = after(BRIDGE_ALLOWANCE);
+
+        assert!(matches!(
+            desk.handle(&act_on(document, "act-in-time"), in_time, live_wiki),
+            Decision::Act { .. }
+        ));
+        assert!(matches!(
+            desk.handle(&open_on(document, "open-in-time"), in_time, live_wiki),
+            Decision::Navigate { .. }
+        ));
+        assert!(matches!(
+            desk.handle(&read_ask(None, "read-in-time"), in_time, live_wiki),
+            Decision::Extract { .. }
+        ));
+
+        let other = DocumentToken::from_number(99);
+        for request in [
+            act_on(document, "act-late"),
+            act_on(other, "act-late-elsewhere"),
+            open_on(document, "open-late"),
+            open_on(other, "open-late-elsewhere"),
+        ] {
+            let Decision::Line(line) = desk.handle(&request, late, live_wiki) else {
+                panic!("a late request runs nothing: {request}");
+            };
+            assert!(line.contains(r#""outcome":"unconfirmed""#), "{line}");
+            assert!(line.contains(r#""ran":false"#), "{line}");
+        }
+        let Decision::Line(line) = desk.handle(&read_ask(None, "read-late"), late, live_wiki)
+        else {
+            panic!("a late read reads nothing");
+        };
+        assert!(line.contains("unconfirmed"), "{line}");
+    }
+
+    #[test]
+    fn spec_browser_024_the_page_is_given_only_the_time_that_is_left() {
+        let mut desk = AgentDesk::new();
+        open_wiki(&mut desk);
+        let document = read_bound(&mut desk);
+        for (request, waited, until) in [("act-1", 0, 1_002_000), ("act-2", 500, 1_001_500)] {
+            let Decision::Act { script, .. } = desk.handle(
+                &act_on(document, request),
+                after(Duration::from_millis(waited)),
+                live_wiki,
+            ) else {
+                panic!("the act runs");
+            };
+            assert!(script.contains(&format!("var until={until};")), "{script}");
+        }
     }
 
     #[test]
@@ -1837,13 +1996,14 @@ mod tests {
         open_wiki(&mut desk);
         let document = read_bound(&mut desk);
         desk.publish("project", Vec::new());
-        let Decision::Line(line) = desk.handle(&act_on(document, "act-1"), live_wiki) else {
+        let Decision::Line(line) = desk.handle(&act_on(document, "act-1"), fresh(), live_wiki)
+        else {
             panic!("an unpublished tab refuses");
         };
         assert!(line.contains("tab_not_live"), "{line}");
         open_wiki(&mut desk);
         assert!(matches!(
-            desk.handle(&act_on(document, "act-2"), live_wiki),
+            desk.handle(&act_on(document, "act-2"), fresh(), live_wiki),
             Decision::Act { .. }
         ));
     }
@@ -1898,7 +2058,8 @@ mod tests {
             panic!("the bar replays the card's answer");
         };
         assert_eq!(again, shown);
-        let Decision::Act { script, .. } = desk.handle(&act_on(document, "act-2"), live_wiki)
+        let Decision::Act { script, .. } =
+            desk.handle(&act_on(document, "act-2"), fresh(), live_wiki)
         else {
             panic!("another act runs");
         };
@@ -1906,7 +2067,8 @@ mod tests {
             !script.contains("PRINT-OF-SUBMIT"),
             "another request has no prints"
         );
-        let Decision::Act { script, .. } = desk.handle(&act_on(document, "act-1"), live_wiki)
+        let Decision::Act { script, .. } =
+            desk.handle(&act_on(document, "act-1"), fresh(), live_wiki)
         else {
             panic!("the card's act runs");
         };

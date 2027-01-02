@@ -7,11 +7,10 @@ use nessa_agent_ports::agent_execution::permissions::{
 use nessa_browser_contracts::{
     accept_describe, accept_read, accept_shot, describe_request, read_request, screenshot_request,
     AcceptedDescribe, AgentAccessMode, DocumentToken, HostAsk, PublishedSite, ReadResult,
-    ReadShape, RequestId, TabId, TabSummary, WindowPublicationBrowserTabs, MAX_PUBLISHED_TABS,
+    ReadShape, RequestId, TabId, TabSummary, WindowPublicationBrowserTabs, BRIDGE_ALLOWANCE,
+    MAX_PUBLISHED_TABS,
 };
-use nessa_timer::{Timer, TokioTimer};
 use serde_json::{json, Value};
-use std::time::Duration;
 
 use super::{
     open_browser_bridge, recheck_browser_send, BridgeRefusal, BrowserFacts, BrowserPolicyEvaluator,
@@ -403,16 +402,6 @@ async fn refuse(
     };
     note(audit, record).await?;
     Err(code)
-}
-
-fn moments() -> (u64, u64) {
-    let timer = TokioTimer::new();
-    let now = timer.now();
-    let deadline = now + Duration::from_secs(2);
-    let nanos = |moment: nessa_timer::Moment| {
-        u64::try_from(moment.since_origin().as_nanos()).unwrap_or(u64::MAX)
-    };
-    (nanos(now), nanos(deadline))
 }
 
 fn request_of(call: &str, given: Option<&str>) -> Result<RequestId, &'static str> {
@@ -966,7 +955,6 @@ async fn prepare(
 }
 
 fn ask_of(_turn: &BrowserTurn, asked: &Asked) -> Result<HostAsk, &'static str> {
-    let (now_ns, deadline_ns) = moments();
     Ok(HostAsk {
         id: message_of(&asked.request)?,
         tab: asked.tab,
@@ -974,8 +962,7 @@ fn ask_of(_turn: &BrowserTurn, asked: &Asked) -> Result<HostAsk, &'static str> {
         shape: asked.shape,
         request: asked.request.clone(),
         revision: asked.revision,
-        now_ns,
-        deadline_ns,
+        allowed: BRIDGE_ALLOWANCE,
         site: asked.site.clone(),
     })
 }

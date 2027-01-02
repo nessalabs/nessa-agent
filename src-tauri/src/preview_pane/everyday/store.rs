@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use nessa_browser_contracts::caps::MAX_HISTORY_ENTRIES;
@@ -50,6 +51,7 @@ enum StackMove {
 
 pub(in crate::preview_pane) struct EverydayStores {
     path: Option<PathBuf>,
+    held: bool,
     next_id: u64,
     downloads: Vec<DownloadRow>,
     permissions: BTreeMap<(SiteOrigin, SitePrompt), PermissionAnswer>,
@@ -87,6 +89,49 @@ pub enum Travel {
     Forward,
 }
 
+enum Unread {
+    Damaged,
+    Refused(std::io::Error),
+}
+
+fn aside(path: &Path) -> PathBuf {
+    path.with_extension("unread.json")
+}
+
+fn set_aside(path: &Path, reason: Unread) -> bool {
+    let kept = aside(path);
+    let moved = match reason {
+        Unread::Damaged => fs::rename(path, &kept),
+        Unread::Refused(error) => Err(error),
+    };
+    match moved {
+        Ok(()) => {
+            tracing::error!(
+                target: "nessa.browser",
+                kept = %kept.display(),
+                "the browser's history file was damaged; it was kept aside and a new one was started"
+            );
+            true
+        }
+        Err(error) => {
+            tracing::error!(
+                target: "nessa.browser",
+                file = %path.display(),
+                %error,
+                "the browser's history file could not be read; it is left alone and nothing is saved until Nessa reopens"
+            );
+            false
+        }
+    }
+}
+
+fn remove(path: &Path) -> bool {
+    match fs::remove_file(path) {
+        Ok(()) => true,
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    }
+}
+
 pub(in crate::preview_pane) enum SettleOrAsk {
     Settle(Settle),
     Ask,
@@ -97,6 +142,7 @@ impl EverydayStores {
     pub(in crate::preview_pane) fn new() -> Self {
         Self {
             path: None,
+            held: false,
             next_id: 1,
             downloads: Vec::new(),
             permissions: BTreeMap::new(),
@@ -119,7 +165,10 @@ impl EverydayStores {
         let private_views = self.private_views;
         *self = Self::new();
         self.private_views = private_views;
-        self.load(&path);
+        self.held = match self.load(&path) {
+            Ok(()) => false,
+            Err(reason) => !set_aside(&path, reason),
+        };
         self.path = Some(path);
     }
 
@@ -127,10 +176,13 @@ impl EverydayStores {
         if let Some(path) = &self.path {
             let _ = fs::remove_file(path);
         }
+        self.forget_unread();
         let path = self.path.clone();
+        let held = self.held;
         let tabs = present_pages(&self.tabs);
         *self = Self::new();
         self.path = path;
+        self.held = held;
         self.tabs = tabs;
     }
 
@@ -419,7 +471,18 @@ impl EverydayStores {
     pub(in crate::preview_pane) fn clear_history(&mut self) {
         self.journal.clear();
         self.tabs = present_pages(&self.tabs);
+        self.forget_unread();
         self.save();
+    }
+
+    fn forget_unread(&mut self) {
+        let Some(path) = &self.path else {
+            return;
+        };
+        remove(&aside(path));
+        if self.held {
+            self.held = !remove(path);
+        }
     }
 
     pub(in crate::preview_pane) fn can_travel(
@@ -631,16 +694,15 @@ impl EverydayStores {
         map.entry(tab).or_default()
     }
 
-    fn load(&mut self, path: &Path) {
-        let Ok(text) = fs::read_to_string(path) else {
-            return;
+    fn load(&mut self, path: &Path) -> Result<(), Unread> {
+        let text = match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(error) if error.kind() == ErrorKind::InvalidData => return Err(Unread::Damaged),
+            Err(error) => return Err(Unread::Refused(error)),
         };
-        let Ok(value) = serde_json::from_str::<Value>(&text) else {
-            return;
-        };
-        let Some(root) = value.as_object() else {
-            return;
-        };
+        let value = serde_json::from_str::<Value>(&text).map_err(|_| Unread::Damaged)?;
+        let root = value.as_object().ok_or(Unread::Damaged)?;
         if let Some(rows) = root.get("downloads").and_then(Value::as_array) {
             for row in rows {
                 let Some(row) = parse_download(row) else {
@@ -682,9 +744,13 @@ impl EverydayStores {
             .max()
             .unwrap_or(0)
             .saturating_add(1);
+        Ok(())
     }
 
     fn save(&self) {
+        if self.held {
+            return;
+        }
         let Some(path) = &self.path else {
             return;
         };

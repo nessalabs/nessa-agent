@@ -79,6 +79,10 @@ impl ServiceNamespace {
         self.root.join(self.logs_relative())
     }
 
+    pub(crate) fn browser_bridge(&self) -> PathBuf {
+        nessa_browser_contracts::bridge_directory(&self.root.join(&self.relative))
+    }
+
     pub(crate) fn config_file(&self) -> PathBuf {
         self.root.join(&self.relative).join("config.json")
     }

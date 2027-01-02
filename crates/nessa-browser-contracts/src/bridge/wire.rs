@@ -1,6 +1,8 @@
 //! The local bridge's messages. A response is accepted only after its site
 //! parses as a [`PublishedSite`] and its read has been through [`present_read`].
 
+use std::time::Duration;
+
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -9,7 +11,9 @@ use super::{
     accept_screenshot, clipped_element, present_read, ActBatch, ActStep, FittedScreenshot,
     ReadError, ReadResult, ReadShape, Refusal, TabView,
 };
-use crate::caps::{MAX_ACT_STEPS, MAX_PUBLISHED_TABS, MAX_READ_ELEMENTS, MAX_SCREENSHOT_BYTES};
+use crate::caps::{
+    BRIDGE_ALLOWANCE, MAX_ACT_STEPS, MAX_PUBLISHED_TABS, MAX_READ_ELEMENTS, MAX_SCREENSHOT_BYTES,
+};
 use crate::identity::{DocumentToken, RequestId, TabId};
 use crate::lifecycle::TabResidency;
 use crate::page::{PageError, PageUrl, PublishedSite};
@@ -199,6 +203,8 @@ pub struct NavigateAsk {
     pub document: DocumentToken,
     /// The revision the grant was stamped with.
     pub revision: u64,
+    /// How long the desktop has to start this, counted from its arrival there.
+    pub allowed: Duration,
 }
 
 /// Steps the person has already been asked about.
@@ -218,6 +224,8 @@ pub struct ActAsk {
     pub site: PublishedSite,
     /// The steps.
     pub batch: ActBatch,
+    /// How long the desktop has to start this, counted from its arrival there.
+    pub allowed: Duration,
 }
 
 /// A navigation the desktop finished.
@@ -279,10 +287,8 @@ pub struct HostAsk {
     pub request: RequestId,
     /// The revision the grant was stamped with.
     pub revision: u64,
-    /// `now` on the gateway's timer, in nanoseconds from its origin.
-    pub now_ns: u64,
-    /// The deadline on that same timer.
-    pub deadline_ns: u64,
+    /// How long the desktop has to start this, counted from its arrival there.
+    pub allowed: Duration,
     /// The site the grant approved.
     pub site: PublishedSite,
 }
@@ -439,8 +445,7 @@ fn ask_line(op: &str, ask: &HostAsk) -> Result<String, WireError> {
         },
         "request": ask.request.as_str(),
         "revision": ask.revision,
-        "nowNs": ask.now_ns,
-        "deadlineNs": ask.deadline_ns,
+        "allowedMs": allowed_ms(ask.allowed)?,
         "site": ask.site.as_str(),
     })
     .to_string())
@@ -472,9 +477,7 @@ struct RawCall {
     #[serde(default)]
     revision: Option<u64>,
     #[serde(default)]
-    now_ns: Option<u64>,
-    #[serde(default)]
-    deadline_ns: Option<u64>,
+    allowed_ms: Option<u64>,
     #[serde(default)]
     site: Option<String>,
     #[serde(default)]
@@ -551,8 +554,7 @@ pub fn accept_call(line: &str) -> Result<BridgeCall, WireError> {
                 shape,
                 request,
                 revision: raw.revision.ok_or(WireError)?,
-                now_ns: raw.now_ns.ok_or(WireError)?,
-                deadline_ns: raw.deadline_ns.ok_or(WireError)?,
+                allowed: allowed(raw.allowed_ms)?,
                 site,
             };
             if raw.op == "read" {
@@ -943,6 +945,18 @@ pub fn accept_shot(
     }
 }
 
+fn allowed_ms(allowed: Duration) -> Result<u64, WireError> {
+    if allowed.is_zero() || allowed > BRIDGE_ALLOWANCE {
+        return Err(WireError);
+    }
+    u64::try_from(allowed.as_millis()).map_err(|_| WireError)
+}
+
+fn allowed(millis: Option<u64>) -> Result<Duration, WireError> {
+    let allowed = Duration::from_millis(millis.ok_or(WireError)?);
+    allowed_ms(allowed).map(|_| allowed)
+}
+
 fn policy_call(id: String, raw: RawCall) -> Result<BridgeCall, WireError> {
     if raw.tab.is_some() || raw.url.is_some() || raw.site.is_some() || raw.steps.is_some() {
         return Err(WireError);
@@ -971,6 +985,7 @@ fn navigate_call(id: String, raw: RawCall) -> Result<BridgeCall, WireError> {
         request,
         document,
         revision: raw.revision.ok_or(WireError)?,
+        allowed: allowed(raw.allowed_ms)?,
     }))
 }
 
@@ -992,6 +1007,7 @@ fn act_call(id: String, raw: RawCall) -> Result<BridgeCall, WireError> {
         revision: raw.revision.ok_or(WireError)?,
         site,
         batch,
+        allowed: allowed(raw.allowed_ms)?,
     }))
 }
 
@@ -1155,6 +1171,7 @@ pub fn navigate_request(ask: &NavigateAsk) -> Result<String, WireError> {
         "request": ask.request.as_str(),
         "document": ask.document.to_string(),
         "revision": ask.revision,
+        "allowedMs": allowed_ms(ask.allowed)?,
     })
     .to_string())
 }
@@ -1231,6 +1248,7 @@ pub fn act_request(ask: &ActAsk) -> Result<String, WireError> {
         "request": ask.request.as_str(),
         "document": ask.document.to_string(),
         "revision": ask.revision,
+        "allowedMs": allowed_ms(ask.allowed)?,
         "site": ask.site.as_str(),
         "steps": steps,
     })

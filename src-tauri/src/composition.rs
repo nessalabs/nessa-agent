@@ -83,6 +83,8 @@ pub struct SavingDeps {
 #[derive(Clone)]
 pub struct BrowserDeps {
     pub browser_commands: crate::preview_pane::BrowserCommands,
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub bridge_directory: Option<PathBuf>,
     pub preview_transport: Arc<dyn crate::preview_forward::PreviewTransport>,
     pub ssh_hosts: Arc<crate::ssh_hosts::SshHosts>,
 }
@@ -224,6 +226,9 @@ impl HostComposition {
             service_configuration.stage(),
             service_configuration.instance(),
         );
+        let bridge_directory = service_namespace
+            .as_ref()
+            .map(|namespace| namespace.browser_bridge());
         if let Some(namespace) = &service_namespace {
             let logs = namespace.log_directory();
             match crate::host_log::open(&logs) {
@@ -447,6 +452,7 @@ impl HostComposition {
             ask: (role == crate::app_link::Role::Panel).then(|| asks(app, settings.clone())),
             browser: BrowserDeps {
                 browser_commands,
+                bridge_directory,
                 preview_transport: Arc::new(crate::preview_forward::GatewayPreviewTransport),
                 ssh_hosts,
             },

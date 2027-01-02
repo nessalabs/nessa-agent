@@ -2,11 +2,14 @@ use crate::composition::BrowserDeps;
 use crate::platform::Host;
 use base64::Engine;
 use lifecycle::{Children, NativeBrowser};
+#[cfg(unix)]
+use nessa_browser_contracts::BRIDGE_ANSWER_WAIT;
 use profile::{refusal_code, refusal_message, ProfileRefusal};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc, OnceLock};
+use std::time::Instant;
 mod agent;
 #[cfg(unix)]
 mod bridge;
@@ -84,6 +87,7 @@ enum Request {
     #[cfg_attr(not(unix), allow(dead_code))]
     Agent {
         line: String,
+        arrived: Instant,
         reply: std::sync::mpsc::Sender<String>,
         app: tauri::AppHandle,
     },
@@ -129,8 +133,13 @@ enum Request {
     },
 }
 
+type Wake = Box<dyn Fn() + Send + Sync>;
+
 #[derive(Clone)]
-pub struct BrowserCommands(mpsc::Sender<Request>);
+pub struct BrowserCommands {
+    requests: mpsc::Sender<Request>,
+    wake: Arc<OnceLock<Wake>>,
+}
 pub struct BrowserLoop {
     requests: mpsc::Receiver<Request>,
     children: Children<WryBrowser>,
@@ -141,7 +150,10 @@ pub struct BrowserLoop {
 
 pub fn compose(host: &'static dyn Host) -> (BrowserCommands, BrowserLoop) {
     let (sender, requests) = mpsc::channel();
-    let commands = BrowserCommands(sender);
+    let commands = BrowserCommands {
+        requests: sender,
+        wake: Arc::new(OnceLock::new()),
+    };
     (
         commands.clone(),
         BrowserLoop {
@@ -156,40 +168,47 @@ pub fn compose(host: &'static dyn Host) -> (BrowserCommands, BrowserLoop) {
 
 impl BrowserCommands {
     pub fn clear(&self) {
-        let _ = self.0.send(Request::Clear);
+        self.enqueue(Request::Clear);
     }
 
     pub fn use_profile(&self, root: PathBuf) {
-        let _ = self.0.send(Request::UseProfile(root));
+        self.enqueue(Request::UseProfile(root));
     }
 
     fn page(&self, key: String, page: String, body: String) {
-        let _ = self.0.send(Request::Page { key, page, body });
+        self.enqueue(Request::Page { key, page, body });
     }
 
     fn menu(&self, id: String) {
-        let _ = self.0.send(Request::Menu(id));
+        self.enqueue(Request::Menu(id));
     }
 
     fn note(&self, key: String, url: String, title: String) {
-        let _ = self.0.send(Request::Note { key, url, title });
+        self.enqueue(Request::Note { key, url, title });
     }
 
     fn enqueue(&self, request: Request) {
-        let _ = self.0.send(request);
+        if self.requests.send(request).is_ok() {
+            if let Some(wake) = self.wake.get() {
+                wake();
+            }
+        }
+    }
+
+    fn wake_with(&self, wake: impl Fn() + Send + Sync + 'static) {
+        let _ = self.wake.set(Box::new(wake));
     }
 
     #[cfg(unix)]
-    fn ask(&self, line: &str, app: tauri::AppHandle) -> Option<String> {
+    fn ask(&self, line: &str, arrived: Instant, app: tauri::AppHandle) -> Option<String> {
         let (reply, received) = std::sync::mpsc::channel();
-        self.0
-            .send(Request::Agent {
-                line: line.to_owned(),
-                reply,
-                app,
-            })
-            .ok()?;
-        match received.recv_timeout(std::time::Duration::from_secs(3)) {
+        self.enqueue(Request::Agent {
+            line: line.to_owned(),
+            arrived,
+            reply,
+            app,
+        });
+        match received.recv_timeout(BRIDGE_ANSWER_WAIT) {
             Ok(line) => Some(line),
             Err(_) => {
                 drop(received);
@@ -200,27 +219,38 @@ impl BrowserCommands {
 
     #[cfg(unix)]
     fn ack(&self, line: &str) {
-        let _ = self.0.send(Request::AgentAck {
+        self.enqueue(Request::AgentAck {
             line: line.to_owned(),
         });
     }
 
     #[cfg(unix)]
     fn cancel(&self, line: &str) {
-        let _ = self.0.send(Request::AgentCancel {
+        self.enqueue(Request::AgentCancel {
             line: line.to_owned(),
         });
     }
 }
 
 pub fn listen(app: tauri::AppHandle, commands: BrowserCommands) {
+    let waking = app.clone();
+    commands.wake_with(move || {
+        let _ = waking.run_on_main_thread(|| {});
+    });
     #[cfg(unix)]
-    bridge::serve(app, commands);
-    #[cfg(not(unix))]
     {
-        let _ = (app, commands);
+        let directory = tauri::Manager::try_state::<BrowserDeps>(&app)
+            .and_then(|deps| deps.bridge_directory.clone());
+        match directory {
+            Some(directory) => bridge::serve(app, commands, &directory),
+            None => tracing::warn!(
+                target: "nessa.browser",
+                "agents cannot use the browser: the gateway's folder is not known"
+            ),
+        }
     }
 }
+
 impl BrowserLoop {
     pub fn drain(&mut self) {
         while let Ok(request) = self.requests.try_recv() {
@@ -313,7 +343,12 @@ impl BrowserLoop {
                     self.children
                         .with_view(&key, |child| child.popups.tell_refused());
                 }
-                Request::Agent { line, reply, app } => self.agent_request(line, reply, app),
+                Request::Agent {
+                    line,
+                    arrived,
+                    reply,
+                    app,
+                } => self.agent_request(&line, arrived, reply, app),
                 Request::AgentScript { ticket, raw } => {
                     let current = self
                         .agent
@@ -439,12 +474,17 @@ impl BrowserLoop {
 
     fn agent_request(
         &mut self,
-        line: String,
+        line: &str,
+        arrived: Instant,
         reply: std::sync::mpsc::Sender<String>,
         app: tauri::AppHandle,
     ) {
         let facts = self.tab_facts();
-        let decision = self.agent.handle(&line, |tab| {
+        let arrival = agent::Arrival {
+            waited: nessa_timer::clock::os::now().saturating_duration_since(arrived),
+            wall: nessa_timer::clock::wall_now(),
+        };
+        let decision = self.agent.handle(line, arrival, |tab| {
             facts.get(&tab).cloned().unwrap_or(agent::TabFacts {
                 live: false,
                 site: None,
@@ -1903,5 +1943,41 @@ impl NativeBrowser for WryBrowser {
         }
         .map_err(|e| e.to_string())?;
         Ok((None, None))
+    }
+}
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    #[test]
+    fn spec_browser_042_each_request_wakes_the_main_thread_once_it_is_waiting() {
+        let (sender, requests) = mpsc::channel();
+        let commands = BrowserCommands {
+            requests: sender,
+            wake: Arc::new(OnceLock::new()),
+        };
+        commands.clear();
+        assert!(matches!(requests.try_recv(), Ok(Request::Clear)));
+
+        let requests = Arc::new(Mutex::new(requests));
+        let (woken, wakes) = mpsc::channel();
+        let waiting = Arc::clone(&requests);
+        commands.wake_with(move || {
+            let found = waiting.lock().unwrap().try_recv().is_ok();
+            woken.send(found).unwrap();
+        });
+        let bridge = commands.clone();
+        std::thread::spawn(move || {
+            bridge.enqueue(Request::AgentAck {
+                line: String::new(),
+            });
+        })
+        .join()
+        .unwrap();
+        commands.menu("menu".to_owned());
+
+        assert_eq!(wakes.try_iter().collect::<Vec<_>>(), [true, true]);
     }
 }

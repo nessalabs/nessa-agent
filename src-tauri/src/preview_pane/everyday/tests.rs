@@ -768,3 +768,53 @@ fn spec_pageswipe_007_the_newest_pages_and_the_one_shown_are_kept() {
         assert_eq!(kept.entries()[at], all[shown]);
     }
 }
+
+fn visit(stores: &mut EverydayStores, url: &str) {
+    stores.note(Some(TabId::from_number(1)), url, "", false, 1);
+}
+
+fn unread(path: &std::path::Path) -> std::path::PathBuf {
+    path.with_extension("unread.json")
+}
+
+#[test]
+fn spec_browser_044_a_damaged_file_is_kept_aside_and_a_new_one_is_started() {
+    for damaged in [&b"{\"journal\": {\"vis"[..], b"[]", b"", b"\xff\xfe"] {
+        let path = scratch();
+        fs::write(&path, damaged).unwrap();
+        let mut stores = EverydayStores::new();
+        stores.use_path(path.clone());
+        visit(&mut stores, "https://new.example/");
+
+        assert_eq!(fs::read(unread(&path)).unwrap(), damaged);
+        assert!(fs::read_to_string(&path).unwrap().contains("new.example"));
+        fs::remove_file(unread(&path)).unwrap();
+    }
+}
+
+#[test]
+fn spec_browser_044_a_file_that_cannot_be_opened_is_left_alone() {
+    let path = scratch();
+    fs::create_dir(&path).unwrap();
+    let mut stores = EverydayStores::new();
+    stores.use_path(path.clone());
+    visit(&mut stores, "https://new.example/");
+
+    assert!(path.is_dir());
+    assert!(!unread(&path).exists());
+    assert!(!path.with_extension("json.tmp").exists());
+    fs::remove_dir(&path).unwrap();
+}
+
+#[test]
+fn spec_browser_044_clearing_history_and_signing_out_remove_the_file_kept_aside() {
+    for clear in [EverydayStores::clear_history, EverydayStores::wipe] {
+        let path = scratch();
+        fs::write(&path, "{\"journal\"").unwrap();
+        let mut stores = EverydayStores::new();
+        stores.use_path(path.clone());
+        assert!(unread(&path).exists());
+        clear(&mut stores);
+        assert!(!unread(&path).exists());
+    }
+}

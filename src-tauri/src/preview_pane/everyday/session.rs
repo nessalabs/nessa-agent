@@ -328,7 +328,12 @@ impl BrowserChild {
             page,
         });
         let armed = self.everyday.borrow_mut().arm(&self.child_key(), &lines);
-        let _ = popup_menu(&self.window, armed);
+        let window = self.window.clone();
+        self.host.after_this_event(Box::new(move || {
+            if let Err(error) = popup_menu(&window, armed) {
+                tracing::warn!(target: "nessa.browser", %error, "the page's menu did not open");
+            }
+        }));
     }
 
     pub(in crate::preview_pane) fn run(&self, command: MenuCommand) -> Option<String> {
