@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_aws::{
-    s3::{S3Bucket, S3Error},
+    s3::{S3Bucket, S3Error, ServerSideEncryption},
     AwsCredentials,
 };
 use nessa_docs::{
@@ -50,6 +50,11 @@ impl S3DocCheckpoints {
         }
     }
 
+    pub fn with_tenant_prefix(mut self, tenant: impl AsRef<str>) -> Self {
+        self.prefix = crate::join_tenant_prefix(tenant.as_ref(), &self.prefix);
+        self
+    }
+
     pub fn with_concurrency(mut self, max_concurrent: usize) -> Self {
         self.in_flight = Arc::new(Semaphore::new(max_concurrent.max(1)));
         self
@@ -67,18 +72,21 @@ impl S3DocCheckpoints {
         };
         let endpoint = read_trimmed(&read, "NESSA_ARTIFACT_ENDPOINT")
             .or_else(|| read_trimmed(&read, "AWS_ENDPOINT_URL"));
+        let sse = ServerSideEncryption::from_env_vars(&read)?;
         let keys = credentials()?;
         let s3 = S3Bucket::new(&bucket, &region, endpoint.as_deref(), keys, S3_CALL_TIMEOUT)
-            .map_err(|error| error.to_string())?;
-        let prefix = match read_trimmed(&read, "NESSA_ARTIFACT_PREFIX")
+            .map_err(|error| error.to_string())?
+            .with_sse(sse);
+        let explicit_prefix = read_trimmed(&read, "NESSA_ARTIFACT_PREFIX")
             .as_deref()
-            .map(|value| value.trim_matches('/'))
-            .filter(|value| !value.is_empty())
-        {
-            Some(base) => format!("{base}/{DEFAULT_CHECKPOINT_PREFIX}"),
-            None => DEFAULT_CHECKPOINT_PREFIX.to_owned(),
+            .map(|value| value.trim_matches('/').to_owned())
+            .filter(|value| !value.is_empty());
+        let (prefix, explicit_set) = match explicit_prefix {
+            Some(base) => (format!("{base}/{DEFAULT_CHECKPOINT_PREFIX}"), true),
+            None => (DEFAULT_CHECKPOINT_PREFIX.to_owned(), false),
         };
-        Ok(Some(Self::with_prefix(Arc::new(s3), prefix)))
+        let resolved = crate::resolve_tenant_prefix(&prefix, explicit_set, &read);
+        Ok(Some(Self::with_prefix(Arc::new(s3), resolved)))
     }
 
     pub fn key_for(&self, doc: &DocId, seq: u64) -> Result<String, CheckpointError> {

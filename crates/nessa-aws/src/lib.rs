@@ -5,6 +5,7 @@ pub mod json;
 pub mod query;
 pub mod rest;
 pub mod s3;
+mod s3_options;
 pub mod sigv4;
 pub mod transport;
 pub mod xml;

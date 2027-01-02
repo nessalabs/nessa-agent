@@ -1,4 +1,4 @@
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 
 CREATE TABLE pages (
     account TEXT NOT NULL,
@@ -47,3 +47,12 @@ CREATE TABLE seen (
     account TEXT PRIMARY KEY,
     count INTEGER NOT NULL
 ) STRICT;
+
+CREATE TABLE pages_audit (
+    id TEXT PRIMARY KEY,
+    observed_at_ms INTEGER NOT NULL,
+    operation_id TEXT NOT NULL,
+    body TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX pages_audit_by_time ON pages_audit (observed_at_ms, id);

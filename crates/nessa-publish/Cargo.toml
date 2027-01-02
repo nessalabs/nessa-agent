@@ -25,6 +25,7 @@ sha2 = "0.10"
 tokio = { version = "1", features = ["rt", "sync"] }
 tracing = "0.1"
 url = "2"
+uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 nessa-account-sign-in = { path = "../nessa-account-sign-in", features = ["stand-in"] }
