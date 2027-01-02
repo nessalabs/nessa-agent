@@ -16,9 +16,9 @@ model:
   config: tla/services/sdk/MidTurnInputCodex.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-07T05:06:35.967Z
+  date: 2027-01-02T02:42:19.349Z
   config: tla/services/sdk/MidTurnInputCodex.cfg
-  modelDigest: def09a484af4e7c19e09966d97c98a24e35422cfc81d8f3bf0cd5a6e10023557
+  modelDigest: 6c083cc1b67b52db3f597352cba2340990b84a7f4a52e79c9f5cb822b12f3136
   states: 1521
   held:
     - TypeOK
