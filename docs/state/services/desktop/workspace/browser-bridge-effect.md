@@ -13,7 +13,8 @@ sources:
   - docs/state/tla/services/desktop/workspace/BrowserBridgeEffect.tla
   - crates/nessa-browser-contracts/src/caps.rs
   - src-tauri/src/preview_pane.rs
-  - src-tauri/src/preview_pane/agent.rs
+  - crates/nessa-browser-desk/src/desk.rs
+  - crates/nessa-browser-desk/src/desk/effects.rs
   - src-tauri/src/preview_pane/bridge.rs
   - src/desktop/browser/browser-surface.tsx
 diagramLinks: {}

@@ -66,6 +66,7 @@ tauri-plugin-clipboard-manager = "2"
 # Preview pages use a child webview without the desktop IPC bridge.
 # The workspace patch pins the fork that adds frame navigation and pop-up close.
 wry = { version = "0.57", default-features = false, features = ["os-webview"] }
+nessa-browser-desk = { path = "../crates/nessa-browser-desk" }
 nessa-browser-policy = { path = "../crates/nessa-browser-policy" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }

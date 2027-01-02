@@ -10,7 +10,6 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{mpsc, Arc, OnceLock};
 use std::time::Instant;
-mod agent;
 #[cfg(unix)]
 mod bridge;
 mod capture;
@@ -123,14 +122,14 @@ enum Request {
         navigate: bool,
     },
     Describe {
-        query: agent::DescribeQuery,
-        reply: tokio::sync::oneshot::Sender<agent::DescribeAnswer>,
+        query: nessa_browser_desk::DescribeQuery,
+        reply: tokio::sync::oneshot::Sender<nessa_browser_desk::DescribeAnswer>,
         app: tauri::AppHandle,
     },
     Described {
-        run: Box<agent::DescribeRun>,
+        run: Box<nessa_browser_desk::DescribeRun>,
         raw: String,
-        reply: tokio::sync::oneshot::Sender<agent::DescribeAnswer>,
+        reply: tokio::sync::oneshot::Sender<nessa_browser_desk::DescribeAnswer>,
     },
 }
 
@@ -144,7 +143,7 @@ pub struct BrowserCommands {
 pub struct BrowserLoop {
     requests: mpsc::Receiver<Request>,
     children: Children<WryBrowser>,
-    agent: agent::AgentDesk,
+    agent: nessa_browser_desk::AgentDesk,
     commands: BrowserCommands,
     pending: std::collections::HashMap<u64, std::sync::mpsc::Sender<String>>,
 }
@@ -160,7 +159,7 @@ pub fn compose(host: &'static dyn Host) -> (BrowserCommands, BrowserLoop) {
         BrowserLoop {
             requests,
             children: Children::new(WryBrowser::new(host, commands.clone())),
-            agent: agent::AgentDesk::new(),
+            agent: nessa_browser_desk::AgentDesk::new(),
             commands,
             pending: std::collections::HashMap::new(),
         },
@@ -408,7 +407,7 @@ impl BrowserLoop {
         let started = self.children.with_view(&ask.key, |child| {
             let app = tauri::Manager::app_handle(&child.window).clone();
             child.view.evaluate_script_in_world_with_callback(
-                agent::read_world(),
+                nessa_browser_desk::read_world(),
                 &swipe::ask_script(ask),
                 move |raw| {
                     let commands = commands.clone();
@@ -426,17 +425,17 @@ impl BrowserLoop {
     fn describe(
         &mut self,
         app: &tauri::AppHandle,
-        query: &agent::DescribeQuery,
-        reply: tokio::sync::oneshot::Sender<agent::DescribeAnswer>,
+        query: &nessa_browser_desk::DescribeQuery,
+        reply: tokio::sync::oneshot::Sender<nessa_browser_desk::DescribeAnswer>,
     ) {
         let run = match self.agent.describe_run(query) {
-            Some(agent::DescribeStep::Run(run)) => run,
-            Some(agent::DescribeStep::Replay(answer)) => {
+            Some(nessa_browser_desk::DescribeStep::Run(run)) => run,
+            Some(nessa_browser_desk::DescribeStep::Replay(answer)) => {
                 let _ = reply.send(answer);
                 return;
             }
             None => {
-                let _ = reply.send(agent::DescribeAnswer::Unavailable);
+                let _ = reply.send(nessa_browser_desk::DescribeAnswer::Unavailable);
                 return;
             }
         };
@@ -445,7 +444,7 @@ impl BrowserLoop {
             .with_view(&run.key, |view| view.private)
             .unwrap_or(true);
         if private {
-            let _ = reply.send(agent::DescribeAnswer::Unavailable);
+            let _ = reply.send(nessa_browser_desk::DescribeAnswer::Unavailable);
             return;
         }
         let commands = self.commands.clone();
@@ -457,7 +456,7 @@ impl BrowserLoop {
         let run = std::sync::Arc::new(std::sync::Mutex::new(Some(Box::new(run))));
         let started = self.children.with_view(&key, move |view| {
             view.view.evaluate_script_in_world_with_callback(
-                agent::read_world(),
+                nessa_browser_desk::read_world(),
                 &script,
                 move |raw| {
                     let reply = held.lock().ok().and_then(|mut reply| reply.take());
@@ -472,7 +471,7 @@ impl BrowserLoop {
         });
         if started.and_then(Result::ok).is_none() {
             if let Some(reply) = reply.lock().ok().and_then(|mut reply| reply.take()) {
-                let _ = reply.send(agent::DescribeAnswer::Unavailable);
+                let _ = reply.send(nessa_browser_desk::DescribeAnswer::Unavailable);
             }
         }
     }
@@ -485,22 +484,25 @@ impl BrowserLoop {
         app: tauri::AppHandle,
     ) {
         let facts = self.tab_facts();
-        let arrival = agent::Arrival {
+        let arrival = nessa_browser_desk::Arrival {
             waited: nessa_timer::clock::os::now().saturating_duration_since(arrived),
             wall: nessa_timer::clock::wall_now(),
         };
         let decision = self.agent.handle(line, arrival, |tab| {
-            facts.get(&tab).cloned().unwrap_or(agent::TabFacts {
-                live: false,
-                site: None,
-                private: false,
-            })
+            facts
+                .get(&tab)
+                .cloned()
+                .unwrap_or(nessa_browser_desk::TabFacts {
+                    live: false,
+                    site: None,
+                    private: false,
+                })
         });
         match decision {
-            agent::Decision::Line(text) => {
+            nessa_browser_desk::Decision::Line(text) => {
                 let _ = reply.send(text);
             }
-            agent::Decision::Extract {
+            nessa_browser_desk::Decision::Extract {
                 key,
                 script,
                 ticket,
@@ -508,15 +510,15 @@ impl BrowserLoop {
                 self.pending.insert(ticket, reply);
                 self.start_read(&app, &key, &script, ticket);
             }
-            agent::Decision::Shoot { key, ticket } => {
+            nessa_browser_desk::Decision::Shoot { key, ticket } => {
                 self.pending.insert(ticket, reply);
                 self.start_shot(&app, &key, ticket);
             }
-            agent::Decision::Navigate { key, url, ticket } => {
+            nessa_browser_desk::Decision::Navigate { key, url, ticket } => {
                 self.pending.insert(ticket, reply);
                 self.start_navigate(&app, &key, &url, ticket);
             }
-            agent::Decision::Act {
+            nessa_browser_desk::Decision::Act {
                 key,
                 script,
                 ticket,
@@ -579,7 +581,7 @@ impl BrowserLoop {
             let commands = commands.clone();
             let app = app.clone();
             view.view.evaluate_script_in_world_with_callback(
-                agent::read_world(),
+                nessa_browser_desk::read_world(),
                 &script,
                 move |raw| {
                     let _ = app.run_on_main_thread(move || {
@@ -605,14 +607,15 @@ impl BrowserLoop {
 
     fn tab_facts(
         &self,
-    ) -> std::collections::HashMap<nessa_browser_contracts::TabId, agent::TabFacts> {
+    ) -> std::collections::HashMap<nessa_browser_contracts::TabId, nessa_browser_desk::TabFacts>
+    {
         let mut facts = std::collections::HashMap::new();
         for (tab, key) in self.agent.bindings() {
             let site = self.children.with_view(&key, |view| {
                 current_url(&view.view)
                     .ok()
                     .as_deref()
-                    .and_then(agent::published_address)
+                    .and_then(nessa_browser_desk::published_address)
             });
             let private = self
                 .children
@@ -620,7 +623,7 @@ impl BrowserLoop {
                 .unwrap_or(false);
             facts.insert(
                 tab,
-                agent::TabFacts {
+                nessa_browser_desk::TabFacts {
                     live: self.children.contains(&key),
                     site: site.flatten(),
                     private,
@@ -638,7 +641,7 @@ impl BrowserLoop {
             let commands = commands.clone();
             let app = app.clone();
             view.view.evaluate_script_in_world_with_callback(
-                agent::read_world(),
+                nessa_browser_desk::read_world(),
                 &script,
                 move |raw| {
                     let _ = app.run_on_main_thread(move || {
@@ -664,7 +667,7 @@ impl BrowserLoop {
                 current_url(&view.view)
                     .ok()
                     .as_deref()
-                    .and_then(agent::published_address)
+                    .and_then(nessa_browser_desk::published_address)
             })
             .flatten()
     }
@@ -1153,10 +1156,10 @@ pub async fn browser_everyday(
 pub async fn browser_describe(
     window: WebviewWindow,
     deps: tauri::State<'_, BrowserDeps>,
-    query: agent::DescribeQuery,
-) -> Result<agent::DescribeAnswer, String> {
+    query: nessa_browser_desk::DescribeQuery,
+) -> Result<nessa_browser_desk::DescribeAnswer, String> {
     if window.label() != crate::desktop_window::DESKTOP_WINDOW {
-        return Ok(agent::DescribeAnswer::Unavailable);
+        return Ok(nessa_browser_desk::DescribeAnswer::Unavailable);
     }
     let (reply, result) = tokio::sync::oneshot::channel();
     let commands = deps.browser_commands.clone();
@@ -1171,7 +1174,7 @@ pub async fn browser_describe(
             .await
             .ok()
             .and_then(Result::ok)
-            .unwrap_or(agent::DescribeAnswer::Unavailable),
+            .unwrap_or(nessa_browser_desk::DescribeAnswer::Unavailable),
     )
 }
 
@@ -1362,8 +1365,8 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
         },
     )
     .with_initialization_script(script)
-    .with_initialization_script_in_world(swipe::page_script(), agent::read_world())
-    .with_initialization_script_in_world(point::page_script(), agent::read_world())
+    .with_initialization_script_in_world(swipe::page_script(), nessa_browser_desk::read_world())
+    .with_initialization_script_in_world(point::page_script(), nessa_browser_desk::read_world())
     .with_download_started_handler(move |url, destination| {
         if !enforce::download_allowed(&gate, &url, &download_notice) {
             return false;
