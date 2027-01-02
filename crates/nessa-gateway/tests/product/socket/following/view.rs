@@ -17,7 +17,7 @@ impl SourceHarness for Chat {
     type Source = ChatView;
 
     async fn follow(&self) -> ChatView {
-        session_follows(&self.fixture.state).view(self.fixture.id.clone(), None)
+        session_follows(&self.fixture.state, None).view(self.fixture.id.clone(), None)
     }
 
     fn caller(&self) -> Viewer {
@@ -761,7 +761,7 @@ async fn a_grant_that_changed_during_a_read_is_asked_for_again() {
         proof: granted.unwrap(),
     };
     assert!(before.proof.is_some());
-    let mut view = session_follows(&fixture.state).view(fixture.id.clone(), None);
+    let mut view = session_follows(&fixture.state, None).view(fixture.id.clone(), None);
     fixture.session = owner;
     fixture.grant_to(share(Capabilities::comment())).await;
     let read = view.read(&before, None).await;

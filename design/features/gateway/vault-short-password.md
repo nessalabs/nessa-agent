@@ -79,13 +79,13 @@ Sources:
 ## Plan
 
 - [x] `nessa-vault-core`: password, tries and recovery-code rules with proofs.
-- [x] `nessa-hpke`: the sealed-box functions the webhook inbox already uses, shared with the vault.
+- [x] `nessa-vault` (`infrastructure/hpke`): RFC 9180 X25519+ChaCha20Poly1305 sealed-box functions for the recovery lock (folded in from the former `nessa-hpke` crate).
 - [x] `nessa-vault`: the second file layout, computer key and saved count.
 - [x] Wire, native host, client and readers; the unlock dialog takes four characters. The full screens are chunk D7.
 
 ## Verification
 
 - Models with their probes: `node scripts/state-docs/probe-models.mjs --page=vault-locks --page=vault-guesses`.
-- `cargo test -p nessa-vault-core -p nessa-hpke -p nessa-vault`, and Kani for `nessa-vault-core`.
+- `cargo test -p nessa-vault-core -p nessa-vault`, and Kani for `nessa-vault-core`.
 - `crates/nessa-gateway/tests/product/socket/vault.rs` for the wire.
 - On a Mac: save and read the real keychain item, after an app update and after a local rebuild, and Touch ID with a short password.

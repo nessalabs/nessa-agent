@@ -8,7 +8,9 @@ use nessa_auth::application::dto::{
     CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
     OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
 };
-use nessa_auth::application::group_admin::{GroupResources, OwnerWorkStores, WorkStore};
+use nessa_auth::application::group_admin::{
+    GroupAdmin, GroupResources, OwnerWorkStores, WorkStore,
+};
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{GroupRefusal, MembershipRole, MembershipStatus, Owner};
@@ -156,9 +158,9 @@ impl WhoReaches for NoDocuments {
 
 pub(crate) fn with_people_area(
     state: ProductRouteState,
+    groups: Arc<dyn GroupAdmin>,
     roster: Option<Roster>,
 ) -> ProductRouteState {
-    let groups = state.accounts.groups.clone().unwrap();
     let people = state.accounts.people.clone().unwrap();
     let owners = OwnersArea {
         groups: groups.clone(),
@@ -183,8 +185,9 @@ pub(crate) async fn session(
     role: MembershipRole,
     file: Arc<RegistryFile>,
 ) -> (ProductRouteState, AuthenticatedSession) {
+    let groups = Arc::new(GroupStore::new(Arc::clone(&file)));
     let (state, session) = session_without_areas(role, file).await;
-    (with_people_area(state, None), session)
+    (with_people_area(state, groups, None), session)
 }
 
 pub(crate) async fn session_without_areas(
@@ -198,9 +201,8 @@ pub(crate) async fn session_without_areas(
         &nessa_types::permissions::owner(),
     );
     let sign_in = Arc::new(SignInStore::new(Arc::clone(&file)));
-    let groups = Arc::new(GroupStore::new(Arc::clone(&file)));
     let people = Arc::new(PeopleStore::new(file));
-    let state = state.with_groups(groups, sign_in).with_people(people);
+    let state = state.with_group_admission(sign_in).with_people(people);
     let session = AuthenticateSession {
         policy: state.policy.as_ref(),
         verifier: state.verifier.as_ref(),

@@ -126,6 +126,36 @@ fn the_default_egress_hosts_are_registries_over_https() {
 }
 
 #[test]
+fn host_names_require_canonical_dns_or_ipv4_without_ports_ipv6_trailing_dots_or_broad_wildcards() {
+    for accepted in ["localhost", "api.github.com", "*.npmjs.org", "127.0.0.1"] {
+        assert_eq!(
+            HostName::new(accepted).unwrap().as_str(),
+            accepted,
+            "{accepted}"
+        );
+    }
+    for refused in [
+        "*.com",
+        "*.local",
+        "api.github.com:443",
+        "*.npmjs.org:443",
+        "127.0.0.1:443",
+        "::1",
+        "[::1]",
+        "::ffff:127.0.0.1",
+        "api.github.com.",
+        "localhost.",
+        "*.npmjs.org.",
+    ] {
+        assert_eq!(
+            HostName::new(refused),
+            Err(SandboxIdError::NotAHost),
+            "{refused}"
+        );
+    }
+}
+
+#[test]
 fn hex_is_parsed_only_from_lowercase_ascii_digits_of_the_exact_length() {
     let digest = "ab".repeat(32);
     assert_eq!(

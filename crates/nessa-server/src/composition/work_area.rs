@@ -42,6 +42,7 @@ use nessa_gateway_work::workflows::{ShownWorkflows, WorkflowsArea};
 use nessa_issues::application::{IssuesService, SourceView};
 use nessa_issues::domain::{Issue, IssueId, ProjectId, ThreadId};
 use nessa_issues_wire::{ProbeRefused, TrackerRefused};
+use nessa_mcp_authorization::application::AuthorizationOwner;
 use nessa_product_values::shapes::WorkOwner;
 use nessa_product_values::SharedRefusal;
 use nessa_session_view::domain::{ConversationId, ConversationModelId};
@@ -60,30 +61,27 @@ pub(super) fn work(
     github: Option<Github>,
     workflows: Option<Arc<Workflows>>,
     definitions: Arc<DefinitionsArea>,
+    mcp_authorization: Option<Arc<AuthorizationOwner>>,
 ) -> Work {
+    let service = product.conversation.service.clone();
+    let kept = product.conversation.artifacts.clone();
+    let installed = product.accounts.apps.clone();
     let door = Arc::new(OwnLibrary(WhoseLibrary::new(product.clone())));
     let artifacts = ArtifactsArea {
         door: door.clone(),
-        artifacts: product
-            .conversation
-            .artifacts
+        artifacts: kept
             .clone()
-            .map(|artifacts| Arc::new(ServiceArtifacts(artifacts)) as Arc<dyn Artifacts>),
+            .map(|a| Arc::new(ServiceArtifacts(a)) as Arc<dyn Artifacts>),
     };
     let artifact_door = Arc::new(ToArtifacts(ArtifactAccess::over(product.clone())));
     let contents = ContentsArea {
         door: artifact_door.clone(),
-        contents: product
-            .conversation
-            .artifacts
-            .clone()
-            .zip(product.conversation.service.clone())
-            .map(|(artifacts, conversations)| {
-                Arc::new(ServiceContents {
-                    artifacts,
-                    conversations,
-                }) as Arc<dyn Contents>
-            }),
+        contents: kept.clone().zip(service.clone()).map(|(a, c)| {
+            Arc::new(ServiceContents {
+                artifacts: a,
+                conversations: c,
+            }) as Arc<dyn Contents>
+        }),
         people: product.accounts.people.clone(),
     };
     let files = FilesArea {
@@ -91,41 +89,31 @@ pub(super) fn work(
     };
     let kept_pages = KeptPagesArea {
         door: door.clone(),
-        artifacts: product.conversation.artifacts.clone(),
+        artifacts: kept.clone(),
     };
     let folders = FoldersArea {
         door,
-        library: product
-            .conversation
-            .artifacts
+        library: kept
             .clone()
-            .map(|artifacts| Arc::new(ServiceLibrary(artifacts)) as Arc<dyn Library>),
+            .map(|a| Arc::new(ServiceLibrary(a)) as Arc<dyn Library>),
     };
     let saved = SavedArea {
-        saves: product
-            .conversation
-            .service
+        saves: service
             .clone()
-            .map(|service| Arc::new(ServiceAppSaves(service)) as Arc<dyn AppSaves>),
+            .map(|s| Arc::new(ServiceAppSaves(s)) as Arc<dyn AppSaves>),
     };
     let app_calls = McpAppsArea {
-        calls: product
-            .conversation
-            .service
+        calls: service
             .clone()
-            .map(|service| Arc::new(ServiceAppCalls(service)) as Arc<dyn AppCalls>),
+            .map(|s| Arc::new(ServiceAppCalls(s)) as Arc<dyn AppCalls>),
     };
     let servers = McpServersArea {
         servers: product
             .mcp
             .settings
             .clone()
-            .map(|settings| settings as Arc<dyn StoredServers>),
-        sign_ins: product
-            .mcp
-            .authorization
-            .clone()
-            .map(|owner| Arc::new(owner) as Arc<dyn SignIns>),
+            .map(|s| s as Arc<dyn StoredServers>),
+        sign_ins: mcp_authorization.map(|owner| Arc::new(owner) as Arc<dyn SignIns>),
     };
     let github = GithubArea {
         github,
@@ -133,7 +121,7 @@ pub(super) fn work(
         clock: product.clock.clone(),
     };
     let records = RecordsArea {
-        apps: product.accounts.apps.clone(),
+        apps: installed.clone(),
     };
     let issues_door = Arc::new(ToIssues(IssueAccess::over(product.clone())));
     let issues = IssuesArea {
@@ -142,45 +130,30 @@ pub(super) fn work(
         issues: product.issues.clone(),
         moves: product.owner_moves(),
     };
-    let transfers = HeldTransfers::new(
-        product.accounts.apps.clone(),
-        product.accounts.held_transfers.clone(),
-    );
+    let transfers = HeldTransfers::new(installed.clone(), product.accounts.held_transfers.clone());
     let apps = InstalledAppsArea {
-        apps: product.accounts.apps.clone(),
-        chats: product
-            .conversation
-            .service
-            .clone()
-            .map(|service| AppChats {
-                conversations: Arc::new(ServiceAppConversations(service.clone())),
-                projects: Arc::new(ServiceProjects {
-                    service,
-                    defaults: Arc::new(DefaultAgent(product.clone())),
-                }),
+        apps: installed.clone(),
+        chats: service.clone().map(|s| AppChats {
+            conversations: Arc::new(ServiceAppConversations(s.clone())),
+            projects: Arc::new(ServiceProjects {
+                service: s,
+                defaults: Arc::new(DefaultAgent(product.clone())),
             }),
+        }),
         transfers: transfers.clone(),
     };
     let trusted = TrustedAppsArea {
-        trusted: product
-            .conversation
-            .service
-            .clone()
-            .map(|service| Arc::new(ServiceTrustedApps(service)) as Arc<dyn TrustedApps>),
+        trusted: service.map(|s| Arc::new(ServiceTrustedApps(s)) as Arc<dyn TrustedApps>),
     };
     let follows = Arc::new(WorkFollows {
-        artifacts: product.conversation.artifacts.clone(),
+        artifacts: kept,
         artifact_door,
         issues: product.issues.clone(),
         issues_door,
-        records: product
-            .accounts
-            .apps
-            .clone()
-            .map(|apps| apps as Arc<dyn RecordsFollowDoor>),
+        records: installed.map(|apps| apps as Arc<dyn RecordsFollowDoor>),
         workflows: workflows
             .clone()
-            .map(|workflows| Arc::new(ShownWorkflows(workflows)) as Arc<dyn WorkflowsView>),
+            .map(|w| Arc::new(ShownWorkflows(w)) as Arc<dyn WorkflowsView>),
     });
     let routes = folders
         .routes()

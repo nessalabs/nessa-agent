@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_artifacts::domain::{CommentAnchor, CommentId, CommentText};
-use nessa_chat_artifacts::artifact_wire::{people_in, thread_told};
+use nessa_chat_artifacts::artifact_wire::{decode_anchor, people_in, thread_told};
 use nessa_chat_artifacts::{CommentAnswer, CommentAsk};
 use nessa_contract_work::methods::{
     ArtifactsAddComment, ArtifactsAddCommentError, ArtifactsAddReply, ArtifactsAddReplyError,
@@ -27,7 +27,7 @@ fn thread<E>(id: &str) -> Result<CommentId, Refused<E>> {
 }
 
 fn anchor<E>(anchor: &ArtifactAnchor) -> Result<CommentAnchor, Refused<E>> {
-    CommentAnchor::new(&anchor.quote, &anchor.prefix, &anchor.suffix).map_err(|_| malformed())
+    decode_anchor(anchor).map_err(|_| malformed())
 }
 
 impl ContentsArea {

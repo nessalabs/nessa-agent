@@ -215,7 +215,7 @@ impl EncryptedFileVault {
     ) -> Result<(Header, VaultKey), Failure> {
         let (wrapping, device, salt) = password;
         let data = self.random::<32>()?;
-        let sealed = nessa_hpke::seal(
+        let sealed = super::hpke::seal(
             &*self.random::<32>()?,
             &recovery.public_key.sealing,
             RECOVERY_USE,

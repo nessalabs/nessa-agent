@@ -100,11 +100,12 @@ impl Namespace {
 }
 
 fn linked(state: ProductRouteState) -> ProductRouteState {
-    let areas = crate::composition::machines_area::linked_devices(
-        &state,
-        None,
+    let reach = (
         nessa_device_pairing::application::LinkingSwitch::new(true),
+        None,
+        None,
     );
+    let areas = crate::composition::machines_area::linked_devices(&state, None, reach);
     state.with_areas(areas)
 }
 

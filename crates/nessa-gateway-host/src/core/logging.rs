@@ -39,7 +39,6 @@ const DEFAULT_FILTER: &str = concat!(
     "nessa_gateway_endpoint=error,",
     "nessa_gateway_frame_core=off,",
     "nessa_host_core=off,",
-    "nessa_hpke=off,",
     "nessa_images=off,",
     "nessa_lambda_client=off,",
     "nessa_data::local=off,",

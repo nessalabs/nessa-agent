@@ -92,8 +92,7 @@ async fn spec_plugin_006_an_app_blocked_between_its_sign_in_and_its_session_is_j
     let gateway = with_an_app().await;
     let state = gateway.started_unchecked();
     let evidence = CredentialEvidence::new(gateway.secret.clone().into_bytes()).unwrap();
-    let Some(Ok(app)) = crate::product::app_session::authenticate(&state, &evidence).await
-    else {
+    let Some(Ok(app)) = crate::product::app_session::authenticate(&state, &evidence).await else {
         panic!("the app signs in");
     };
     let journal = SocketJournal::enter(&state, SessionKind::App, app.app_identity().clone())
@@ -248,8 +247,8 @@ async fn spec_appright_007_an_app_reads_spend_and_only_one_that_may_sets_a_limit
             spend(&kept, n, "team", "person", 100).await;
         }
         let shared = Arc::new(kept);
-        let state = budgeted(gateway.started_unchecked(), Some(shared));
-        let state = crate::product::usage::summing(state, None);
+        let state = budgeted(gateway.started_unchecked(), None, Some(shared));
+        let state = crate::product::usage::summing(state, None, None);
         let (mut peer, ready) = gateway.sign_in_to(state).await;
         let mut offered = vec![
             "connection.get",
@@ -308,10 +307,7 @@ async fn spec_appright_007_an_app_reads_spend_and_only_one_that_may_sets_a_limit
                 .iter()
                 .find(|record| record.event == SessionEvent::Denied)
                 .unwrap();
-            assert_eq!(
-                refused.target.as_deref(),
-                Some("organization")
-            );
+            assert_eq!(refused.target.as_deref(), Some("organization"));
         }
     }
 }
@@ -321,8 +317,8 @@ async fn spec_appright_007_an_app_reads_spend_and_only_one_that_may_sets_a_limit
 async fn spec_appright_015_an_app_sees_computers_and_only_one_that_may_forgets_one() {
     use nessa_gateway_machines::remote_gateways::{
         application::{
-            AuditUnavailable, RemoteAudit, RemoteCaller, RemoteGateways, RemotePorts,
-            RemoteRecord, RemoteStore, StoreFailure,
+            AuditUnavailable, RemoteAudit, RemoteCaller, RemoteGateways, RemotePorts, RemoteRecord,
+            RemoteStore, StoreFailure,
         },
         domain::{NewRemote, RemoteList},
     };
@@ -464,7 +460,10 @@ async fn spec_appright_015_an_app_sees_computers_and_only_one_that_may_forgets_o
             assert_eq!(read["ok"], true, "{read}");
         }
         let far = asked_of(&mut peer, "far", "remoteGateways.list", json!({})).await;
-        assert_eq!(far["payload"]["items"][0]["remoteGatewayId"], "box-1", "{far}");
+        assert_eq!(
+            far["payload"]["items"][0]["remoteGatewayId"], "box-1",
+            "{far}"
+        );
         assert!(!far.to_string().contains("far-secret"), "{far}");
         let key = asked_of(
             &mut peer,
@@ -529,8 +528,7 @@ async fn spec_appright_015_a_box_change_is_kept_under_the_apps_name() {
     use nessa_gateway_machines::workspaces::{
         application::{CloudBoxAction, CloudBoxStore},
         domain::{
-            AccountName, Cloud, CloudBoxId, CloudBoxName, CloudBoxRecord, MadeFor, MadeFrom,
-            Power,
+            AccountName, Cloud, CloudBoxId, CloudBoxName, CloudBoxRecord, MadeFor, MadeFrom, Power,
         },
         infrastructure::FileCloudBoxStore,
     };
@@ -575,7 +573,6 @@ async fn spec_appright_015_a_box_change_is_kept_under_the_apps_name() {
     assert!(records[0].initiator.starts_with("app:"), "{records:?}");
 }
 
-
 #[tokio::test]
 async fn spec_appright_017_a_terminal_change_is_journaled_first_or_not_made() {
     use nessa_contract_desk::methods::{TerminalsClose, TerminalsRename, TerminalsWrite};
@@ -593,7 +590,12 @@ async fn spec_appright_017_a_terminal_change_is_journaled_first_or_not_made() {
     methods.sort();
     assert_eq!(
         methods,
-        ["connection.get", "terminals.close", "terminals.rename", "terminals.write"]
+        [
+            "connection.get",
+            "terminals.close",
+            "terminals.rename",
+            "terminals.write"
+        ]
     );
     let changes = |id: &str| {
         [

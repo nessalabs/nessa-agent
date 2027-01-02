@@ -651,7 +651,8 @@ export function ArtifactDocument({
         const isMissing = !!wanted.quote && source !== undefined && source !== text
         return isMissing ? { ...wanted, unsaved: true } : { ...wanted, version }
       }
-      const { anchor } = place
+      const relpos = span ? live?.encodeAnchor(span) : undefined
+      const anchor = relpos ? { ...place.anchor, ...relpos } : place.anchor
       const at = { ...wanted, anchor, quote: anchor.quote }
       return place.in === "saved" ? { ...at, version } : { ...at, unsaved: true }
     },
@@ -677,7 +678,8 @@ export function ArtifactDocument({
     (comment: ArtifactComment): readonly Range[] => {
       if (!comment.anchor || shownText === undefined) return []
       const source = live ? (editor.current?.getMarkdown() ?? shownText) : shownText
-      const span = spanOfAnchor(source, comment.anchor)
+      const span =
+        live?.resolveAnchor(comment.anchor) ?? spanOfAnchor(source, comment.anchor)
       if (!span) return []
       const range = editor.current?.getSourceDomRange(span)
       if (range) return [range]

@@ -57,13 +57,13 @@ fn problem(error: CallError) -> AwayError {
 fn problem_of(problem: CallProblem) -> AwayError {
     match problem {
         CallProblem::Refused(refused) => refusal(&refused),
-        CallProblem::SignInRequired | CallProblem::SignInEnded => {
+        problem if problem.needs_sign_in() => {
             AwayError::NoSignIn("Sign in to Nessa on this computer again".into())
         }
         CallProblem::SlowDown { .. } => AwayError::Cloud(
             "it was asked too often, or too many invitations wait for an answer".into(),
         ),
-        CallProblem::AnswerNotUnderstood | CallProblem::AnswerTooLarge => {
+        problem if problem.is_malformed_answer() => {
             AwayError::Cloud("its answer can't be read. Update Nessa".into())
         }
         CallProblem::CannotBeSent => cannot_be_sent(RequestProblem::UnusablePart),

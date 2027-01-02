@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_cloud_client::{
-    Applied, CallError, CallProblem, CloudRequest, Method, SignedCalls, Target,
-};
+use nessa_cloud_client::{CallError, CallProblem, CloudRequest, Method, SignedCalls, Target};
 use nessa_cloud_contract::{
     self as contract, CloseDraftRequest, InviteRequest, LivePage, Member, MemberPage,
     MemberRoleRequest, PageRecord as Page, PageToCopy, Refusal, Release, ReleaseSummaryPage,
@@ -57,14 +55,14 @@ fn refusal(refusal: Refusal) -> PagesProblem {
 }
 
 fn problem(error: CallError, change: bool) -> PagesProblem {
-    let applied = error.applied();
+    if change && error.maybe_applied() {
+        return PagesProblem::Unconfirmed;
+    }
     match error.into_problem() {
-        _ if change && applied == Applied::Unknown => PagesProblem::Unconfirmed,
-        CallProblem::SignInRequired => PagesProblem::NotConnected,
         CallProblem::Refused(refused) => refusal(*refused),
         CallProblem::RefusedWithUnknownCode(_) | CallProblem::CannotBeSent => PagesProblem::Refused,
-        CallProblem::SignInEnded => PagesProblem::NotConnected,
-        CallProblem::AnswerTooLarge | CallProblem::AnswerNotUnderstood => PagesProblem::Malformed,
+        problem if problem.needs_sign_in() => PagesProblem::NotConnected,
+        problem if problem.is_malformed_answer() => PagesProblem::Malformed,
         _ => PagesProblem::Unavailable,
     }
 }

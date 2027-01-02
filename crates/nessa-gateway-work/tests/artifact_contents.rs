@@ -740,3 +740,66 @@ fn spec_workarea_026_a_door_is_told_by_the_code_it_was_closed_with() {
         assert_eq!(Closed::told(code), closed, "{code}");
     }
 }
+
+#[tokio::test]
+async fn artifacts_add_comment_validates_and_forwards_relpos_anchors() {
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine as _;
+
+    let contents = StandIn::new(Failed::Lost);
+    let area = area(&Door::new(None), Some(contents.clone()));
+    let valid_start = STANDARD.encode([1u8, 2, 3, 4]);
+    let valid_end = STANDARD.encode([5u8, 6, 7, 8]);
+
+    let make_params = |anchor: serde_json::Value| {
+        serde_json::json!({
+            "requestId": "req-relpos",
+            "artifactId": "a".repeat(32),
+            "version": 1,
+            "anchor": anchor,
+            "text": "anchored note"
+        })
+    };
+
+    for bad_anchor in [
+        serde_json::json!({ "quote": "hello", "prefix": "", "suffix": "", "startRelpos": valid_start }),
+        serde_json::json!({ "quote": "hello", "prefix": "", "suffix": "", "endRelpos": valid_end }),
+        serde_json::json!({ "quote": "hello", "prefix": "", "suffix": "", "startRelpos": "!!!", "endRelpos": valid_end }),
+        serde_json::json!({
+            "quote": "hello",
+            "prefix": "",
+            "suffix": "",
+            "startRelpos": STANDARD.encode(vec![9u8; 257]),
+            "endRelpos": valid_end
+        }),
+    ] {
+        assert_eq!(
+            call(
+                &area,
+                &ann(AdmittedAs::Owner),
+                "artifacts.addComment",
+                make_params(bad_anchor),
+            )
+            .await,
+            Err(("invalid_request", "no"))
+        );
+    }
+    assert!(contents.seen().is_empty());
+
+    let ok_params = make_params(serde_json::json!({
+        "quote": "hello",
+        "prefix": "",
+        "suffix": "",
+        "startRelpos": valid_start,
+        "endRelpos": valid_end
+    }));
+    let result = call(
+        &area,
+        &ann(AdmittedAs::Owner),
+        "artifacts.addComment",
+        ok_params,
+    )
+    .await;
+    assert_eq!(result, Err((AWAY, "unknown")));
+    assert_eq!(contents.seen().len(), 1);
+}

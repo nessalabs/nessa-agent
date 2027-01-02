@@ -8,6 +8,7 @@ description = "Chat artifacts, comments, library, places, live documents, and fi
 
 [dependencies]
 async-trait = "0.1"
+base64 = "0.22"
 getrandom = "0.3"
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }

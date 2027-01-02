@@ -263,9 +263,13 @@ impl CommentThread {
 
     fn head_bytes(&self) -> usize {
         let anchor = self.anchor.as_ref().map_or(0, |anchor| {
+            let relpos = anchor.relative_positions().map_or(0, |(start, end)| {
+                start.len().div_ceil(3) * 4 + end.len().div_ceil(3) * 4 + 34
+            });
             json_text_bytes(anchor.quote())
                 + json_text_bytes(anchor.prefix())
                 + json_text_bytes(anchor.suffix())
+                + relpos
         });
         ArtifactCommentLimits::THREAD_FRAME_BYTES
             + self.author.bytes()
@@ -321,7 +325,7 @@ pub fn anchor_admitted(anchor: &CommentAnchor, version: &VersionText) -> bool {
 pub fn outdated(thread: &CommentThread, newest_version: u32, newest: &VersionText) -> bool {
     match (&thread.anchor, newest) {
         (None, _) => false,
-        (Some(anchor), _) if anchor.relative_positions().is_some() => false,
+        (Some(anchor), VersionText::Text(_)) if anchor.relative_positions().is_some() => false,
         (Some(_), _) if thread.version == newest_version => false,
         (Some(anchor), VersionText::Text(text)) => !anchor.found_in(text),
         (Some(_), VersionText::Unanchorable) => true,

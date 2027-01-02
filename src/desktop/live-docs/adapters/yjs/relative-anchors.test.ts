@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 import * as Y from "yjs"
 import {
+  encodeByteSpanAnchor,
   encodeRangeAnchor,
   MAX_RELPOS_BYTES,
+  resolveByteSpanAnchor,
   resolveRangeAnchor,
 } from "./relative-anchors"
 
@@ -30,6 +32,41 @@ describe("relative-anchors", () => {
     expect(
       docA.getText("content").toString().slice(resolvedA!.start, resolvedA!.end),
     ).toBe("beta")
+  })
+
+  it("converts UTF-8 byte spans across multi-byte characters and concurrent shifts", () => {
+    const doc = new Y.Doc()
+    const text = doc.getText("markdown")
+    text.insert(0, "Hi 🚀 alpha\nbeta")
+    const encoder = new TextEncoder()
+    const decoder = new TextDecoder()
+    const start = encoder.encode("Hi 🚀 ").length
+    const end = start + encoder.encode("alpha").length
+
+    const anchor = encodeByteSpanAnchor(text, { start, end })
+    expect(anchor).toBeDefined()
+    if (!anchor) return
+
+    text.insert(0, "é ")
+    const resolved = resolveByteSpanAnchor(doc, text, anchor)
+    expect(resolved).toBeDefined()
+    if (!resolved) return
+    const bytes = encoder.encode(text.toString())
+    expect(decoder.decode(bytes.subarray(resolved.start, resolved.end))).toBe("alpha")
+
+    const bomDoc = new Y.Doc()
+    const bomText = bomDoc.getText("markdown")
+    bomText.insert(0, "\uFEFFHello world")
+    const bomStart = encoder.encode("\uFEFFHello ").length
+    const bomEnd = bomStart + encoder.encode("world").length
+    const bomAnchor = encodeByteSpanAnchor(bomText, { start: bomStart, end: bomEnd })
+    expect(bomAnchor).toBeDefined()
+    if (bomAnchor) {
+      const bomResolved = resolveByteSpanAnchor(bomDoc, bomText, bomAnchor)
+      expect(bomResolved).toEqual({ start: bomStart, end: bomEnd })
+    }
+
+    expect(encodeByteSpanAnchor(text, { start: 1, end: 2 })).toBeUndefined()
   })
 
   it("rejects out-of-bounds, empty, and oversized relative position anchors", () => {

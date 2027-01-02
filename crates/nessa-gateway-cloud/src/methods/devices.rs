@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use nessa_account_sign_in::application::{Over, SignedIn, StoreProblem};
-use nessa_cloud_client::{CallError, CallProblem};
+use nessa_cloud_client::CallError;
 use nessa_contract_cloud::methods;
 use nessa_contract_cloud::shapes::{
     CloudDevice, CloudDeviceErrorCode, CloudDeviceKind, CloudDevicesListParams,
@@ -180,10 +180,9 @@ fn not_removed(problem: RemovalProblem) -> Refusal {
 }
 
 fn not_answered(error: &CallError) -> Refusal {
-    own(match error.problem() {
-        CallProblem::SignInRequired | CallProblem::SignInEnded => {
-            CloudDeviceErrorCode::CloudNotConnected
-        }
-        _ => CloudDeviceErrorCode::CloudUnreachable,
+    own(if error.problem().needs_sign_in() {
+        CloudDeviceErrorCode::CloudNotConnected
+    } else {
+        CloudDeviceErrorCode::CloudUnreachable
     })
 }

@@ -95,7 +95,7 @@ fn target(path: &[&str]) -> Result<Target, InboxProblem> {
 }
 
 fn problem_of(error: &CallError) -> InboxProblem {
-    let may_be_done = error.applied() == nessa_cloud_client::Applied::Unknown;
+    let may_be_done = error.maybe_applied();
     match error.problem() {
         CallProblem::Refused(_) if may_be_done => InboxProblem::Unconfirmed,
         CallProblem::Refused(refusal) => match refusal.as_ref() {

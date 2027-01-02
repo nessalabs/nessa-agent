@@ -368,4 +368,63 @@ describe("an artifact's newest version through the gateway adapter", () => {
     expect(asked[0]?.params).toMatchObject({ size: 1 })
     expect(asked[1]?.params).toMatchObject({ upload: { size: 1 } })
   })
+
+  it("roundtrips paired startRelpos and endRelpos on addComment and listComments", async () => {
+    const anchor = {
+      quote: "beta",
+      prefix: "Alpha ",
+      suffix: " gamma",
+      startRelpos: "AQID",
+      endRelpos: "BAUG",
+    }
+    const { source, asked } = over({
+      "artifacts.addComment": (params) => ({
+        requestId: params.requestId,
+        comment: {
+          commentId: threadId,
+          artifactId: reportId,
+          version: params.version,
+          ...(params.anchor ? { anchor: params.anchor } : {}),
+          outdated: false,
+          author: { kind: "person", person: "p", surface: "s" },
+          text: params.text,
+          createdAtMs: 1,
+          replies: [],
+          replyCount: 0,
+          resolved: false,
+        },
+        revision: 3,
+      }),
+      "artifacts.listComments": () => ({
+        artifactId: reportId,
+        items: [
+          {
+            commentId: threadId,
+            artifactId: reportId,
+            version: 1,
+            anchor,
+            outdated: false,
+            author: { kind: "person", person: "p", surface: "s" },
+            text: "Check wording",
+            createdAtMs: 1,
+            replies: [],
+            replyCount: 0,
+            resolved: false,
+          },
+        ],
+        revision: 3,
+      }),
+    })
+
+    const added = await source.comment(key, "req-relpos", {
+      version: 1,
+      anchor,
+      text: "Check wording",
+    })
+    expect(added).toEqual({ commentId: threadId, change: 3 })
+    expect(asked()[0]).toMatchObject({ anchor })
+
+    const listed = await source.comments(key)
+    expect(listed.comments[0]?.anchor).toEqual(anchor)
+  })
 })

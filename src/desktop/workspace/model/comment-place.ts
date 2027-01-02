@@ -32,7 +32,11 @@ export function anchorNow(
 ): ArtifactAnchor | undefined {
   if (standsTwice(source, anchor)) return undefined
   const span = spanOfAnchor(source, anchor)
-  return span && anchorOfSpan(source, span, limits)
+  const updated = span && anchorOfSpan(source, span, limits)
+  if (!updated) return undefined
+  return anchor.startRelpos !== undefined && anchor.endRelpos !== undefined
+    ? { ...updated, startRelpos: anchor.startRelpos, endRelpos: anchor.endRelpos }
+    : updated
 }
 
 function standsTwice(source: string, anchor: ArtifactAnchor): boolean {

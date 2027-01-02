@@ -6,9 +6,7 @@ use crate::nessa_cloud::domain::{
     listed, page_answer, phone_name, CloudAccount, CloudDevice, CloudFailure, CloudPerson,
 };
 use crate::pairing::{IntroducingKey, PhoneIntroduction};
-use nessa_cloud_client::{
-    contract::Account, CallError, CallProblem, CloudClient, DeviceKey, SeedKey, Target,
-};
+use nessa_cloud_client::{contract::Account, CallError, CloudClient, DeviceKey, SeedKey, Target};
 use nessa_cloud_sealing::{sign_as_device, Entropy, SigningSecret};
 use std::sync::Arc;
 use tokio::sync::Mutex as AsyncMutex;
@@ -209,12 +207,12 @@ impl NessaCloud {
     }
 
     fn failure(&self, error: CallError) -> CloudFailure {
-        match error.problem() {
-            CallProblem::SignInRequired | CallProblem::SignInEnded => self
-                .book
+        if error.problem().needs_sign_in() {
+            self.book
                 .account()
-                .map_or_else(|failure| failure, CloudFailure::from),
-            _ => error.into(),
+                .map_or_else(|failure| failure, CloudFailure::from)
+        } else {
+            error.into()
         }
     }
 }

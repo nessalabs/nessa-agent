@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::conversation::application::WatchCatalogue;
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_agent_ports::agent_execution::executions::AdmissionNotice;
@@ -243,13 +244,16 @@ impl TimerDoor for Door {
     }
 }
 
-pub(crate) fn session_follows(state: &ProductRouteState) -> SessionFollows {
+pub(crate) fn session_follows(
+    state: &ProductRouteState,
+    catalogue_watches: Option<Arc<dyn WatchCatalogue>>,
+) -> SessionFollows {
     let door = Arc::new(Door(ChatAccess::over(state.clone())));
     SessionFollows {
         door,
         service: state.conversation.service.clone(),
         record_watches: state.reads.record_watches.clone(),
-        catalogue_watches: state.reads.catalogue_watches.clone(),
+        catalogue_watches,
         follow_name: state.follow_name.clone(),
         view_clock: state.view_clock.clone(),
         focus: state.follow_focus.clone(),
@@ -327,7 +331,7 @@ pub(crate) fn with_sessions_area(state: &ProductRouteState) -> ProductRouteState
     let openers = state
         .follow_openers
         .clone()
-        .and(Arc::new(session_follows(&state)));
+        .and(Arc::new(session_follows(&state, None)));
     state.with_follow_openers(openers)
 }
 
