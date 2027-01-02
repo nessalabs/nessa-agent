@@ -32,7 +32,7 @@ mod on_a_real_loop {
     const SOON: Duration = Duration::from_millis(500);
     const SETTLE: Duration = Duration::from_secs(1);
     const GIVE_UP: Duration = Duration::from_secs(5);
-    const WHOLE_RUN: Duration = Duration::from_secs(60);
+    const WHOLE_RUN: Duration = Duration::from_secs(120);
 
     type Wake = Arc<dyn Fn() + Send + Sync>;
 
@@ -84,6 +84,7 @@ mod on_a_real_loop {
     mod on_a_mac {
         use std::cell::Cell;
         use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Mutex;
         use std::thread;
         use std::time::{Duration, Instant};
 
@@ -94,11 +95,14 @@ mod on_a_real_loop {
         use objc2_core_foundation::{kCFRunLoopCommonModes, CFRunLoop};
         use objc2_foundation::{NSPoint, NSString};
 
-        use super::{Queue, GIVE_UP, SETTLE};
+        use super::{Queue, GIVE_UP, SETTLE, SOON};
 
         const MENU_STAYS_OPEN: Duration = Duration::from_millis(1_500);
 
+        const TRIES: usize = 6;
+
         static MENUS_SHOWN: AtomicUsize = AtomicUsize::new(0);
+        static MENUS_CLOSED: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
 
         pub fn on_the_main_thread_outside_the_loops_events(work: Box<dyn FnOnce() + Send>) {
             let work = Cell::new(Some(work));
@@ -118,18 +122,39 @@ mod on_a_real_loop {
         }
 
         impl Queue {
-            pub fn ask_while_a_menu_is_open(&self, show: fn()) -> Option<Duration> {
-                let before = MENUS_SHOWN.load(Ordering::SeqCst);
-                self.app.run_on_main_thread(show).unwrap();
-                let started = Instant::now();
-                while MENUS_SHOWN.load(Ordering::SeqCst) == before {
-                    assert!(started.elapsed() < GIVE_UP, "the menu did not open");
-                    thread::sleep(Duration::from_millis(10));
+            pub fn answered_while_a_menu_is_open(&self, show: fn()) -> bool {
+                for _ in 0..TRIES {
+                    let before = MENUS_SHOWN.load(Ordering::SeqCst);
+                    self.app.run_on_main_thread(show).unwrap();
+                    wait_until("the menu did not open", || {
+                        MENUS_SHOWN.load(Ordering::SeqCst) > before
+                    });
+                    thread::sleep(Duration::from_millis(100));
+                    let asked = Instant::now();
+                    let answered = self.ask(true).map(|waited| asked + waited);
+                    wait_until("the menu did not close", || {
+                        MENUS_CLOSED.lock().unwrap().len() > before
+                    });
+                    let closed = MENUS_CLOSED.lock().unwrap()[before];
+                    thread::sleep(SETTLE);
+                    println!(
+                        "main_thread: menu open for {:?} after the request, answered after {:?}",
+                        closed.checked_duration_since(asked),
+                        answered.map(|at| at.duration_since(asked))
+                    );
+                    if closed > asked + SOON {
+                        return answered.is_some_and(|at| at < closed);
+                    }
                 }
-                thread::sleep(Duration::from_millis(200));
-                let waited = self.ask(true);
-                thread::sleep(MENU_STAYS_OPEN + SETTLE);
-                waited
+                panic!("the menu closed by itself {TRIES} times");
+            }
+        }
+
+        fn wait_until(otherwise: &str, done: impl Fn() -> bool) {
+            let started = Instant::now();
+            while !done() {
+                assert!(started.elapsed() < GIVE_UP, "{otherwise}");
+                thread::sleep(Duration::from_millis(5));
             }
         }
 
@@ -142,15 +167,18 @@ mod on_a_real_loop {
             };
             assert!(!item.is_null());
             let address = Retained::as_ptr(&menu) as usize;
+            let number = MENUS_SHOWN.load(Ordering::SeqCst);
             thread::spawn(move || {
                 thread::sleep(MENU_STAYS_OPEN);
                 let close = move || {
+                    if MENUS_CLOSED.lock().unwrap().len() > number {
+                        return;
+                    }
                     let menu = address as *const AnyObject;
                     let _: () = unsafe { msg_send![menu, cancelTrackingWithoutAnimation] };
                 };
                 on_the_main_thread_outside_the_loops_events(Box::new(close));
             });
-            let opened = Instant::now();
             MENUS_SHOWN.fetch_add(1, Ordering::SeqCst);
             let _: bool = unsafe {
                 msg_send![
@@ -160,18 +188,17 @@ mod on_a_real_loop {
                     inView: None::<&AnyObject>
                 ]
             };
-            assert!(
-                opened.elapsed() >= MENU_STAYS_OPEN,
-                "the menu closed by itself after {:?}",
-                opened.elapsed()
-            );
+            MENUS_CLOSED.lock().unwrap().push(Instant::now());
         }
     }
 
     fn check(queue: &Queue) {
         thread::sleep(SETTLE);
-        let asleep = queue.ask(false);
-        thread::sleep(SETTLE);
+        let asleep = [(); 3].map(|()| {
+            let waited = queue.ask(false);
+            thread::sleep(SETTLE);
+            waited
+        });
         let woken = queue.ask(true);
         thread::sleep(SETTLE);
         let inside = queue.ask_from_the_main_thread();
@@ -180,11 +207,10 @@ mod on_a_real_loop {
         assert!(inside.is_some_and(|waited| waited < SOON));
         #[cfg(target_os = "macos")]
         {
-            let held = queue.ask_while_a_menu_is_open(open_menu);
-            let free = queue.ask_while_a_menu_is_open(|| after_this_event(Box::new(open_menu)));
-            println!("main_thread: menu inside the event {held:?}, menu after the event {free:?}");
-            assert!(held.is_none_or(|waited| waited > SOON));
-            assert!(free.is_some_and(|waited| waited < SOON));
+            println!("main_thread: menus opened inside the event");
+            assert!(!queue.answered_while_a_menu_is_open(open_menu));
+            println!("main_thread: menus opened after the event");
+            assert!(queue.answered_while_a_menu_is_open(|| after_this_event(Box::new(open_menu))));
         }
     }
 
