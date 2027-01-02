@@ -930,18 +930,12 @@ async function simulatorOn(page) {
   await page.waitForTimeout(600)
 }
 
-async function touchOff(page) {
+async function touchComingBack(page) {
   await simulatorOn(page)
   await page.getByRole("button", { name: "Home", exact: true }).click()
-  await page.getByRole("button", { name: "Repair", exact: true }).waitFor()
+  await page.getByText("Bringing touch back").waitFor()
   await page.mouse.move(900, 20)
   await page.waitForTimeout(400)
-}
-
-async function touchRepairing(page) {
-  await touchOff(page)
-  await page.getByRole("button", { name: "Repair", exact: true }).click()
-  await page.getByText("Repairing touch").waitFor()
 }
 
 async function duoAt(page, name) {
@@ -949,16 +943,9 @@ async function duoAt(page, name) {
   await page.locator("[data-picture=shown]").first().waitFor()
   await page.getByRole("button", { name, exact: true }).click()
   await page.mouse.move(900, 20)
-  await page.waitForFunction(
-    (part) => {
-      const canvas = document.querySelector(`.fold-face[data-part="${part}"] canvas`)
-      const pen = canvas?.width ? canvas.getContext("2d") : undefined
-      const middle = pen?.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
-      return middle !== undefined && Math.max(...middle.slice(0, 3)) > 0
-    },
-    name === "Closed" ? "outside" : "right",
-  )
-  await page.waitForTimeout(700)
+  const [bent, lit] = name === "Closed" ? ["shut", "outside"] : ["spread", "inside"]
+  await page.locator(`.phone-fold[data-bent=${bent}][data-lit=${lit}]`).waitFor()
+  await page.waitForTimeout(1200)
 }
 
 async function backInChat(page) {
@@ -1029,9 +1016,12 @@ const simulatorScreens = [
     (page) => smallDuoAt(page, name),
     { width: 1280, height: 860 },
   ]),
-  ["touch-off", "?simulatorsOn=touch-off", touchOff, { width: 1280, height: 860 }],
-  ["touch-off-narrow", "?simulatorsOn=touch-off", touchOff, { width: 800, height: 760 }],
-  ["repairing", "?simulatorsOn=touch-off", touchRepairing, { width: 800, height: 760 }],
+  ...[1280, 800].map((width) => [
+    width === 800 ? "touch-coming-back-narrow" : "touch-coming-back",
+    "?simulatorsOn=touch-off",
+    touchComingBack,
+    { width, height: width === 800 ? 760 : 860 },
+  ]),
   [
     "getting-ready",
     "?simulatorsOn=no-helper",

@@ -1560,6 +1560,7 @@ export const areaMethodErrors: Readonly<Record<string, readonly string[]>> = {
     "simulator_not_found",
     "simulator_off",
     "simulator_stopped",
+    "simulator_touch_off",
     "simulators_not_ready",
   ],
   "simulators.install": ["simulator_failed", "simulators_not_ready"],

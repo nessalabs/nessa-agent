@@ -8,23 +8,6 @@
   justify-content: center;
 }
 
-.phone-notice {
-  display: flex;
-  max-width: 100%;
-  min-height: 48px;
-  box-sizing: border-box;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 8px 12px;
-  padding: 8px 16px;
-  color: var(--muted-foreground);
-  font-size: var(--desktop-text-body);
-  text-align: center;
-  text-wrap: balance;
-}
-
 @property --phone-lying {
   syntax: "<number>";
   inherits: true;
@@ -184,144 +167,64 @@
 }
 
 .phone-fold {
-  --fold-detail: 1;
-  --fold-dot: calc(1px * var(--fold-detail));
-  --fold-leaf: calc(
-    min(
-        (100cqw - 48px) / var(--fold-wide) / 1.07,
-        min(100cqh - 12px, 860px) / 1.09 * var(--fold-shape)
-      ) *
-      (1 - var(--phone-lying)) +
-      min(
-        (100cqh - 12px) / var(--fold-wide) / 1.07,
-        min(100cqw - 48px, 860px) / 1.09 * var(--fold-shape)
-      ) *
-      var(--phone-lying)
-  );
-  --fold-round: calc(var(--fold-leaf) * 0.13);
-  --fold-spine: calc(var(--fold-leaf) * 0.05);
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 0;
-  height: 0;
-  perspective: calc(var(--fold-leaf) * var(--fold-eye));
-  scale: calc(1 / var(--fold-detail));
-  rotate: var(--phone-roll);
-  transition:
-    --phone-roll calc(var(--desktop-slow) * 4 / 3) cubic-bezier(0.77, 0, 0.175, 1),
-    --phone-lying calc(var(--desktop-slow) * 4 / 3) cubic-bezier(0.77, 0, 0.175, 1);
+  inset: 6px 24px;
 }
 
-.fold-shadow {
+.fold-scene {
   position: absolute;
-  top: calc(var(--fold-leaf) / var(--fold-shape) / -2);
-  left: calc(var(--fold-leaf) * var(--fold-wide) / -2);
-  width: calc(var(--fold-leaf) * var(--fold-wide));
-  height: calc(var(--fold-leaf) / var(--fold-shape));
-  border-radius: var(--fold-round);
-  box-shadow:
-    calc(24 * var(--fold-dot) * sin(var(--phone-roll)))
-      calc(24 * var(--fold-dot) * cos(var(--phone-roll))) calc(48 * var(--fold-dot))
-      rgb(0 0 0 / 16%),
-    calc(6 * var(--fold-dot) * sin(var(--phone-roll)))
-      calc(6 * var(--fold-dot) * cos(var(--phone-roll))) calc(14 * var(--fold-dot))
-      rgb(0 0 0 / 10%);
+  pointer-events: none;
 }
 
-.fold-over > :is(button, [role="status"]) {
-  pointer-events: auto;
-}
-
-.fold-turner,
-.fold-leaf {
-  position: absolute;
-  transform-style: preserve-3d;
-}
-
-.fold-leaf {
-  top: calc(var(--fold-leaf) / var(--fold-shape) / -2);
-  left: 0;
-  width: var(--fold-leaf);
-  height: calc(var(--fold-leaf) / var(--fold-shape));
-}
-
-.fold-leaf[data-leaf="left"] {
-  left: calc(var(--fold-leaf) * -1);
-  transform-origin: right;
+.fold-scene > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .fold-face {
-  --fold-corners: var(--fold-round);
   position: absolute;
-  inset: 0;
-  overflow: hidden;
-  box-sizing: border-box;
-  padding: calc(2.5 * var(--fold-dot));
-  border-radius: var(--fold-corners);
-  backface-visibility: hidden;
-  background: linear-gradient(#a3a5ad, #5a5c63 30%, #7e8088 60%, #54565c 85%, #8f9199);
+  top: 50%;
+  left: 50%;
+  width: var(--fold-leaf);
+  height: var(--fold-high);
+  border-radius: var(--fold-round);
   color: #f4f4f5;
+  transform-origin: 0 0;
 }
 
 .fold-face[data-part="left"] {
-  --fold-corners: var(--fold-round) 0 0 var(--fold-round);
-  right: calc(-1 * var(--fold-dot));
-  padding-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
-.fold-face[data-part="right"] {
-  --fold-corners: 0 var(--fold-round) var(--fold-round) 0;
-  padding-left: 0;
-}
-
-.fold-face[data-part="outside"] {
-  --fold-corners: var(--fold-spine) var(--fold-round) var(--fold-round) var(--fold-spine);
-  transform: rotateY(180deg) translateZ(1px);
-}
-
-.phone-fold[data-bent="shut"] .fold-face[data-part="right"] {
-  --fold-corners: var(--fold-spine) var(--fold-round) var(--fold-round) var(--fold-spine);
-}
-
-.fold-glass {
-  position: relative;
-  height: 100%;
-  border-radius: inherit;
-  background: #030304;
+.fold-face:not([data-part="left"]) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
 .fold-screen {
-  --fold-side: calc(var(--fold-leaf) * var(--fold-rim) - 2.5 * var(--fold-dot));
-  --fold-end: calc(
-    var(--fold-leaf) / var(--fold-shape) * var(--fold-rim-high) - 2.5 * var(--fold-dot)
-  );
   position: absolute;
-  inset: var(--fold-end) var(--fold-side);
+  inset: var(--fold-rim);
   overflow: hidden;
-  border-radius: calc(var(--fold-round) * 0.72);
-  background: #000;
+  border-radius: calc(var(--fold-round) - var(--fold-rim));
 }
 
 .fold-face[data-part="outside"] .fold-screen {
-  border-radius: calc(var(--fold-spine) * 0.6) calc(var(--fold-round) * 0.72)
-    calc(var(--fold-round) * 0.72) calc(var(--fold-spine) * 0.6);
+  border-top-left-radius: var(--fold-inner-round);
+  border-bottom-left-radius: var(--fold-inner-round);
 }
 
 .fold-face[data-part="left"] .fold-screen {
   right: 0;
-  border-radius: calc(var(--fold-round) * 0.72) 0 0 calc(var(--fold-round) * 0.72);
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 .fold-face[data-part="right"] .fold-screen {
   left: 0;
-  border-radius: 0 calc(var(--fold-round) * 0.72) calc(var(--fold-round) * 0.72) 0;
-}
-
-.phone-fold[data-lit="inside"] .fold-face[data-part="outside"] .phone-picture,
-.phone-fold[data-lit="outside"] .fold-face:not([data-part="outside"]) .phone-picture {
-  transition: opacity var(--desktop-slow) var(--desktop-out);
-  opacity: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
 .fold-over {
@@ -331,18 +234,11 @@
 }
 
 .fold-face[data-part="left"] .fold-over {
-  right: calc(-100% + 2 * var(--fold-dot));
+  right: -100%;
 }
 
 .fold-face[data-part="right"] .fold-over {
   left: -100%;
-}
-
-.fold-shade {
-  position: absolute;
-  inset: 0;
-  background: #000;
-  pointer-events: none;
 }
 
 .phone-touch[data-picture="shown"]:has(.phone-fold) {
@@ -380,22 +276,28 @@
   pointer-events: none;
 }
 
-.phone-finger {
+.phone-finger,
+.phone-touched {
   position: absolute;
-  width: 38px;
-  height: 38px;
-  margin: -19px 0 0 -19px;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
   border-radius: 50%;
-  background: rgb(154 160 170 / 42%);
-  box-shadow:
-    inset 0 0 0 1.5px rgb(255 255 255 / 75%),
-    0 1px 6px rgb(0 0 0 / 28%);
+  background: radial-gradient(
+    closest-side,
+    rgb(136 140 150 / 34%) 55%,
+    rgb(136 140 150 / 20%) 82%,
+    rgb(136 140 150 / 0%)
+  );
   opacity: 0;
   pointer-events: none;
-  transform: scale(1.35);
+}
+
+.phone-finger {
+  transform: scale(1.15);
   transition:
-    opacity var(--desktop-slow) cubic-bezier(0.23, 1, 0.32, 1),
-    transform var(--desktop-slow) cubic-bezier(0.23, 1, 0.32, 1);
+    opacity var(--desktop-medium) cubic-bezier(0.23, 1, 0.32, 1),
+    transform var(--desktop-medium) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .phone-finger[data-down] {
@@ -407,26 +309,18 @@
 @starting-style {
   .phone-finger[data-down] {
     opacity: 0.4;
-    transform: scale(0.7);
+    transform: scale(0.85);
   }
 }
 
 .phone-touched {
-  position: absolute;
-  width: 30px;
-  height: 30px;
-  margin: -15px 0 0 -15px;
-  border-radius: 50%;
-  background: rgb(154 160 170 / 55%);
-  opacity: 0;
-  pointer-events: none;
   animation: phone-touched var(--desktop-slow) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @keyframes phone-touched {
   from {
-    opacity: 0.7;
-    transform: scale(0.6);
+    opacity: 0.9;
+    transform: scale(0.85);
   }
 }
 
@@ -445,7 +339,7 @@
 
 .agent-arrow-glass {
   position: absolute;
-  --arrow-width: clamp(12 * var(--fold-dot, 1px), 7cqi, 21 * var(--fold-dot, 1px));
+  --arrow-width: clamp(12px, 7cqi, 21px);
   top: calc(var(--arrow-width) * -0.097);
   left: calc(var(--arrow-width) * -0.106);
   width: var(--arrow-width);
@@ -480,21 +374,10 @@
   }
 }
 
-.phone-picture-first,
 .phone-looking {
   color: var(--muted-foreground);
   font-size: var(--desktop-text-body);
   animation: phone-late 200ms ease 700ms backwards;
-}
-
-.phone-picture-first {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  margin: 0;
-  color: #a5a5aa;
-  place-items: center;
-  pointer-events: none;
 }
 
 @keyframes phone-late {
@@ -548,6 +431,25 @@
 .phone-start,
 .phone-starting {
   outline: none;
+}
+
+.phone-start {
+  pointer-events: auto;
+}
+
+.phone-upon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--upon-wide);
+  height: var(--upon-high);
+  color: #f4f4f5;
+  pointer-events: none;
+  translate: -50% -50%;
+}
+
+.phone-upon > :is(.phone-start, .phone-starting) {
+  background: none;
 }
 
 .phone-start-mark {
@@ -657,6 +559,11 @@
 
 .phone-dock .desktop-icon-button[aria-pressed="true"] {
   background: color-mix(in oklab, var(--foreground) 16%, transparent);
+  color: var(--foreground);
+}
+
+.phone-fold-controls .desktop-icon-button:not([aria-pressed="true"]):hover {
+  background: transparent;
   color: var(--foreground);
 }
 

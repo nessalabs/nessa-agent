@@ -11,12 +11,8 @@ import { typedByKeys, type Key } from "./us-keyboard"
 import type { Poses } from "./picture"
 import { appTurnOf, seenAt, type Box, type Reading, type Shown } from "./seen"
 import { edgeOf, uprightSpot, type Orientation, type Screen } from "./turned"
-import type { Input, Reply } from "./wire"
+import { buttonKind, keyKind, touchKind, turnKind, type Input, type Reply } from "./wire"
 
-const touchKind = 0x03
-const buttonKind = 0x04
-const keyKind = 0x06
-const turnKind = 0x07
 const command = 0xe3
 const shift = 0xe1
 const letterV: Key = { usage: 0x19, shift: false }
@@ -24,16 +20,18 @@ const keys = { delete: 0x2a, return: 0x28 } as const
 const stepMs = 16
 const turnMs = 4_000
 const lookMs = 50
+const settleMs = 2_000
 
 export type Told = { readonly elements: readonly Element[] } | { readonly at: Spot }
 
 export interface Parts {
   readonly get: (path: string) => Promise<Reply>
   readonly pasteboard: (sent: object) => Promise<Reply>
-  readonly input: Input
+  readonly input: Input & { ready(isTouchOff: boolean): Promise<void> }
   readonly poses: Pick<Poses, "now" | "folding" | "sideways">
   readonly wait: (ms: number) => Promise<void>
   readonly now: () => number
+  readonly folds: boolean
   readonly run: string
 }
 
@@ -79,7 +77,7 @@ const isBroken = ({ status }: Reply) => status >= 500
 
 const unreadable = "ax_unavailable"
 
-function wanted<Body>(reply: Reply): Body {
+export function wanted<Body>(reply: Reply): Body {
   if (isOk(reply)) return reply.body as Body
   const { code, words } = reasonOf(reply)
   const isFault = isBroken(reply) && code !== unreadable
@@ -103,6 +101,7 @@ function elementOf(node: Node, { x, y, w, h }: Box, run: string): Element {
 
 export class Simulator {
   readonly #finger: Finger
+  #isSettled = false
 
   constructor(private readonly parts: Parts) {
     this.#finger = new Finger({
@@ -113,7 +112,8 @@ export class Simulator {
   }
 
   async answer(asked: Asked): Promise<Told | undefined> {
-    if (asked.ask !== "touch" && asked.ask !== "describe") await this.#finger.lift()
+    if (asked.ask === "ready") return this.#ready(asked.isTouchOff)
+    if (asked.ask !== "touch" && asked.ask !== "describe") await this.#finger.clear()
     switch (asked.ask) {
       case "describe":
         return this.#describe()
@@ -136,6 +136,11 @@ export class Simulator {
       case "turn":
         return this.#turn(asked.to)
     }
+  }
+
+  async #ready(isTouchOff: boolean): Promise<undefined> {
+    await this.#screen()
+    await this.parts.input.ready(isTouchOff)
   }
 
   async #describe(): Promise<Told> {
@@ -161,7 +166,19 @@ export class Simulator {
   }
 
   async #screen(): Promise<Screen> {
-    return wanted<Screen>(await this.parts.get("/config"))
+    const { get, wait, now, folds } = this.parts
+    const read = async () => wanted<Screen>(await get("/config"))
+    const began = now()
+    let last: Screen | undefined
+    let screen = await read()
+    while (!this.#isSettled) {
+      this.#isSettled = isSure(screen, last, folds) || now() - began > settleMs
+      if (this.#isSettled) break
+      await wait(lookMs)
+      last = screen
+      screen = await read()
+    }
+    return screen
   }
 
   async #tapElement(element: string): Promise<Told> {
@@ -262,6 +279,12 @@ export class Simulator {
     }
   }
 }
+
+const isSure = (screen: Screen, last: Screen | undefined, folds: boolean) =>
+  screen.width > 0 &&
+  (!folds ||
+    (screen.hingeDegrees !== undefined &&
+      JSON.stringify(screen) === JSON.stringify(last)))
 
 async function begun<Done>(step: () => Promise<Done>): Promise<Done> {
   try {

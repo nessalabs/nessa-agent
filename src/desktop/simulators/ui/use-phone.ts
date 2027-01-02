@@ -5,7 +5,7 @@ import {
   isUnderWay,
   newPhoneSession,
   nextStep,
-  onWithoutHelper,
+  onButUnready,
   phoneSession,
   phonesShown,
   standsBeside,
@@ -18,6 +18,19 @@ import { usePhoneList } from "./use-phone-list"
 
 const lookSoonMs = 1_000
 const lookMs = 4_000
+
+async function attached(
+  source: SimulatorsSource,
+  { phoneId, isAlreadyOn }: Extract<NextStep, { do: "start" }>,
+  onCameOn: () => void,
+) {
+  if (!isAlreadyOn) {
+    const started = await source.start(phoneId)
+    if (!started.ok) return started
+    onCameOn()
+  }
+  return source.repair(phoneId)
+}
 
 export function usePhone({
   source,
@@ -65,7 +78,10 @@ export function usePhone({
     forgetLists()
     const answer = await (isInstall
       ? source.install(step.part)
-      : source.start(step.phoneId))
+      : attached(source, step, () => {
+          forgetLists()
+          if (own === attempt.current) tell({ type: "cameOn" })
+        }))
     forgetLists()
     const isCurrent = own === attempt.current
     if (isCurrent && isInstall && answer.ok) tell({ type: "accepted" })
@@ -74,11 +90,11 @@ export function usePhone({
     if (!answer.ok) tell({ type: "notStarted", trouble: troubleOf("start", answer) })
     else if (!isInstall) tell({ type: "started" })
   }
-  const unready = onWithoutHelper(session, beside)
+  const unready = onButUnready(session, beside)
   useEffect(() => {
     if (unready === undefined) return
     attempt.current += 1
-    tell({ type: "start", phoneId: unready, isAlreadyOn: true })
+    tell({ type: "ready", phoneId: unready })
   }, [unready])
   const step = nextStep(session, beside)
   const key = step
@@ -130,7 +146,6 @@ export function usePhone({
     shown,
     phones: session.listed?.phones ?? [],
     trouble: session.trouble,
-    touchOff: session.touchOff,
     look,
     start: (phoneId: string | undefined) => {
       attempt.current += 1
@@ -159,13 +174,6 @@ export function usePhone({
     },
     onWorked: (phoneId: string, isTouchOn: boolean) => {
       if (shownId.current === phoneId) tell({ type: "worked", isTouchOn })
-    },
-    isRepairing: session.repairing !== undefined,
-    repair: async (phoneId: string) => {
-      tell({ type: "repair", phoneId })
-      const answer = await source.repair(phoneId)
-      const trouble = answer.ok ? {} : { trouble: troubleOf("repair", answer) }
-      tell({ type: "repaired", phoneId, ...trouble })
     },
   }
 }

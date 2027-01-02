@@ -58,6 +58,10 @@ export class Finger {
     void this.#liftWhenQuiet(held)
   }
 
+  clear(): Promise<void> {
+    return this.lift().catch(() => this.lift())
+  }
+
   lift(): Promise<void> {
     const held = this.#held
     this.#held = undefined
@@ -78,9 +82,8 @@ export class Finger {
     try {
       await this.#tell(held, "end")
     } catch (error) {
-      if (held.isLeft) return
+      if (!held.isLeft) this.#left = held
       held.isLeft = true
-      this.#left = held
       throw error
     }
   }
@@ -88,9 +91,9 @@ export class Finger {
   async #begin(touch: string, first: Spot): Promise<Held | undefined> {
     if (this.#known.has(touch)) return undefined
     const { screen, now } = this.hand
-    await this.lift()
+    await this.clear()
     const shown = await screen()
-    while (this.#held) await this.lift()
+    while (this.#held) await this.clear()
     this.#learn(touch)
     this.#held = { screen: shown, began: now(), touch, first, at: first, step: 0 }
     return this.#held
