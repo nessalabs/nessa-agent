@@ -317,6 +317,9 @@ impl BrowserChild {
     }
 
     fn show_menu(&self, page: &str, link: Option<PageUrl>, image: Option<PageUrl>) {
+        if self.everyday.borrow().menu_is_open() {
+            return;
+        }
         let page = PageUrl::parse(page).ok();
         let (can_back, can_forward) = self.ways();
         let lines = menu_lines(&MenuTarget {
@@ -329,10 +332,15 @@ impl BrowserChild {
         });
         let armed = self.everyday.borrow_mut().arm(&self.child_key(), &lines);
         let window = self.window.clone();
+        let everyday = self.everyday.clone();
         self.host.after_this_event(Box::new(move || {
+            if !everyday.borrow_mut().open_menu(&armed) {
+                return;
+            }
             if let Err(error) = popup_menu(&window, armed) {
                 tracing::warn!(target: "nessa.browser", %error, "the page's menu did not open");
             }
+            everyday.borrow_mut().close_menu();
         }));
     }
 

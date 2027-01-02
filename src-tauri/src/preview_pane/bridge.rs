@@ -1,5 +1,5 @@
 use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
@@ -53,13 +53,18 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
     }
 }
 
-pub(super) fn serve(app: AppHandle, commands: BrowserCommands, directory: &Path) {
-    if let Err(error) = install(directory) {
-        tracing::warn!(target: "nessa.browser", %error, "browser bridge directory was not created");
-        return;
+pub(super) fn serve(app: AppHandle, commands: BrowserCommands, namespace: &Path) {
+    let token_path = bridge_token(namespace);
+    let socket_path = bridge_socket(namespace, current_uid());
+    for directory in [&token_path, &socket_path]
+        .into_iter()
+        .filter_map(|path| path.parent())
+    {
+        if let Err(error) = install(directory) {
+            tracing::warn!(target: "nessa.browser", %error, "browser bridge directory was not created");
+            return;
+        }
     }
-    let token_path = bridge_token(directory);
-    let socket_path = bridge_socket(directory);
     let token = match mint(&token_path) {
         Ok(token) => token,
         Err(error) => {
@@ -159,6 +164,9 @@ fn session(stream: UnixStream, token: &str, app: AppHandle, commands: BrowserCom
         if request.is_empty() {
             continue;
         }
+        if !still_waited_for(&mut reader) {
+            return;
+        }
         let response = commands.ask(&request, arrived, app.clone());
         let stream = reader.get_mut();
         match response {
@@ -172,6 +180,17 @@ fn session(stream: UnixStream, token: &str, app: AppHandle, commands: BrowserCom
             None => commands.cancel(&request),
         }
     }
+}
+
+fn still_waited_for(reader: &mut BufReader<UnixStream>) -> bool {
+    if reader.get_ref().set_nonblocking(true).is_err() {
+        return false;
+    }
+    let waited_for = match reader.fill_buf() {
+        Ok(more) => !more.is_empty(),
+        Err(error) => error.kind() == ErrorKind::WouldBlock,
+    };
+    waited_for && reader.get_ref().set_nonblocking(false).is_ok()
 }
 
 fn write_line(mut stream: &UnixStream, line: &str) -> std::io::Result<()> {
@@ -189,4 +208,25 @@ fn same_token(left: &str, right: &str) -> bool {
         diff |= a ^ b;
     }
     diff == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spec_browser_024_a_request_whose_sender_hung_up_is_not_started() {
+        let (mut sender, desktop) = UnixStream::pair().unwrap();
+        let mut reader = BufReader::new(desktop);
+        let mut line = String::new();
+        sender.write_all(b"first\n").unwrap();
+        reader.read_line(&mut line).unwrap();
+        assert!(still_waited_for(&mut reader));
+
+        sender.write_all(b"second\n").unwrap();
+        drop(sender);
+        reader.read_line(&mut line).unwrap();
+        assert_eq!(line, "first\nsecond\n");
+        assert!(!still_waited_for(&mut reader));
+    }
 }

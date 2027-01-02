@@ -672,7 +672,7 @@ fn forgetting_and_clearing_history_are_saved_and_private_pages_are_never_listed(
     let mut restored = EverydayStores::new();
     restored.use_path(path.clone());
     assert_eq!(restored.history("", None).rows.len(), 1);
-    stores.clear_history();
+    assert!(stores.clear_history());
     assert!(stores.history("", None).rows.is_empty());
     assert_eq!(stores.stack(tab).entries().len(), 1);
     assert!(!stores.note(Some(tab), "https://example.com/b", "B", false, 4));
@@ -707,7 +707,7 @@ fn signing_out_forgets_history_and_the_open_pages_do_not_come_back() {
     let tab = TabId::from_number(1);
     stores.note(Some(tab), "https://example.com/a", "A", false, 1);
     stores.note(Some(tab), "https://example.com/b", "B", false, 2);
-    stores.wipe();
+    assert!(stores.wipe());
     assert!(stores.history("", None).rows.is_empty());
     assert_eq!(stores.stack(tab).entries().len(), 1);
     assert!(!stores.note(Some(tab), "https://example.com/b", "B", false, 3));
@@ -814,7 +814,62 @@ fn spec_browser_044_clearing_history_and_signing_out_remove_the_file_kept_aside(
         let mut stores = EverydayStores::new();
         stores.use_path(path.clone());
         assert!(unread(&path).exists());
-        clear(&mut stores);
+        fs::write(path.with_extension("json.tmp"), "history").unwrap();
+        assert!(clear(&mut stores));
         assert!(!unread(&path).exists());
+        assert!(!path.with_extension("json.tmp").exists());
     }
+}
+
+#[test]
+fn spec_browser_044_a_section_of_the_wrong_kind_is_kept_and_the_rest_is_read() {
+    for damaged in [
+        r#"{"journal":5,"permissions":[{"origin":"https://a.example","prompt":"camera","answer":"allow"}]}"#,
+        r#"{"journal":{"visits":"x"},"permissions":[{"origin":"https://a.example","prompt":"camera","answer":"allow"}]}"#,
+        r#"{"downloads":{},"permissions":[{"origin":"https://a.example","prompt":"camera","answer":"allow"}]}"#,
+    ] {
+        let path = scratch();
+        fs::write(&path, damaged).unwrap();
+        let mut stores = EverydayStores::new();
+        stores.use_path(path.clone());
+
+        assert_eq!(fs::read_to_string(unread(&path)).unwrap(), damaged);
+        assert!(fs::read_to_string(&path).unwrap().contains("a.example"));
+    }
+}
+
+#[test]
+fn spec_browser_044_history_that_could_not_be_removed_is_not_called_cleared() {
+    for clear in [EverydayStores::clear_history, EverydayStores::wipe] {
+        let path = scratch();
+        fs::create_dir(&path).unwrap();
+        let mut stores = EverydayStores::new();
+        stores.use_path(path.clone());
+        assert!(!clear(&mut stores));
+        fs::remove_dir(&path).unwrap();
+        assert!(clear(&mut stores));
+        visit(&mut stores, "https://new.example/");
+        assert!(fs::read_to_string(&path).unwrap().contains("new.example"));
+    }
+}
+
+#[test]
+fn spec_browser_042_only_the_newest_menu_opens_and_one_at_a_time() {
+    let mut stores = EverydayStores::new();
+    let lines = menu_lines(&MenuTarget {
+        can_back: false,
+        can_forward: false,
+        can_reload: true,
+        link: None,
+        image: None,
+        page: None,
+    });
+    let first = stores.arm("view", &lines);
+    let second = stores.arm("view", &lines);
+    assert!(!stores.open_menu(&first));
+    assert!(!stores.menu_is_open());
+    assert!(stores.open_menu(&second));
+    assert!(stores.menu_is_open());
+    stores.close_menu();
+    assert!(!stores.menu_is_open());
 }

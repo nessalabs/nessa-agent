@@ -64,6 +64,7 @@ pub(in crate::preview_pane) struct EverydayStores {
     pending: BTreeMap<String, PendingAsk>,
     armed: BTreeMap<String, Armed>,
     menu_nonce: u64,
+    menu_open: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -96,6 +97,10 @@ enum Unread {
 
 fn aside(path: &Path) -> PathBuf {
     path.with_extension("unread.json")
+}
+
+fn unfinished(path: &Path) -> PathBuf {
+    path.with_extension("json.tmp")
 }
 
 fn set_aside(path: &Path, reason: Unread) -> bool {
@@ -155,6 +160,7 @@ impl EverydayStores {
             pending: BTreeMap::new(),
             armed: BTreeMap::new(),
             menu_nonce: 1,
+            menu_open: false,
         }
     }
 
@@ -165,18 +171,18 @@ impl EverydayStores {
         let private_views = self.private_views;
         *self = Self::new();
         self.private_views = private_views;
-        self.held = match self.load(&path) {
-            Ok(()) => false,
-            Err(reason) => !set_aside(&path, reason),
-        };
-        self.path = Some(path);
+        let read = self.load(&path);
+        self.path = Some(path.clone());
+        if let Err(reason) = read {
+            self.held = !set_aside(&path, reason);
+            self.save();
+        }
     }
 
-    pub(in crate::preview_pane) fn wipe(&mut self) {
-        if let Some(path) = &self.path {
-            let _ = fs::remove_file(path);
-        }
-        self.forget_unread();
+    #[must_use]
+    pub(in crate::preview_pane) fn wipe(&mut self) -> bool {
+        let removed = self.path.as_deref().is_none_or(remove);
+        let forgotten = self.forget_unread() && removed;
         let path = self.path.clone();
         let held = self.held;
         let tabs = present_pages(&self.tabs);
@@ -184,6 +190,7 @@ impl EverydayStores {
         self.path = path;
         self.held = held;
         self.tabs = tabs;
+        forgotten
     }
 
     pub(in crate::preview_pane) fn private_opened(&mut self) {
@@ -468,21 +475,23 @@ impl EverydayStores {
         forgotten
     }
 
-    pub(in crate::preview_pane) fn clear_history(&mut self) {
+    #[must_use]
+    pub(in crate::preview_pane) fn clear_history(&mut self) -> bool {
         self.journal.clear();
         self.tabs = present_pages(&self.tabs);
-        self.forget_unread();
-        self.save();
+        let forgotten = self.forget_unread();
+        self.save() && forgotten
     }
 
-    fn forget_unread(&mut self) {
+    fn forget_unread(&mut self) -> bool {
         let Some(path) = &self.path else {
-            return;
+            return true;
         };
-        remove(&aside(path));
+        let forgotten = remove(&aside(path)) & remove(&unfinished(path));
         if self.held {
             self.held = !remove(path);
         }
+        forgotten && !self.held
     }
 
     pub(in crate::preview_pane) fn can_travel(
@@ -600,6 +609,19 @@ impl EverydayStores {
                 (id, line)
             })
             .collect()
+    }
+
+    pub(in crate::preview_pane) fn menu_is_open(&self) -> bool {
+        self.menu_open
+    }
+
+    pub(in crate::preview_pane) fn open_menu(&mut self, lines: &[(String, MenuLine)]) -> bool {
+        self.menu_open = lines.iter().all(|(id, _)| self.armed.contains_key(id));
+        self.menu_open
+    }
+
+    pub(in crate::preview_pane) fn close_menu(&mut self) {
+        self.menu_open = false;
     }
 
     pub(in crate::preview_pane) fn take_armed(&mut self, id: &str) -> Option<Armed> {
@@ -744,28 +766,36 @@ impl EverydayStores {
             .max()
             .unwrap_or(0)
             .saturating_add(1);
-        Ok(())
+        let whole = ["downloads", "permissions", "tabs"]
+            .iter()
+            .all(|section| root.get(*section).is_none_or(Value::is_array))
+            && root
+                .get("journal")
+                .is_none_or(|journal| journal.get("visits").is_some_and(Value::is_array));
+        whole.then_some(()).ok_or(Unread::Damaged)
     }
 
-    fn save(&self) {
+    fn save(&self) -> bool {
         if self.held {
-            return;
+            return false;
         }
         let Some(path) = &self.path else {
-            return;
+            return true;
         };
         if let Some(parent) = path.parent() {
             if fs::create_dir_all(parent).is_err() {
-                return;
+                return false;
             }
         }
         let Ok(body) = serde_json::to_vec_pretty(&self.export()) else {
-            return;
+            return false;
         };
-        let temporary = path.with_extension("json.tmp");
-        if fs::write(&temporary, body).is_ok() {
-            let _ = fs::rename(&temporary, path);
+        let temporary = unfinished(path);
+        let saved = fs::write(&temporary, body).is_ok() && fs::rename(&temporary, path).is_ok();
+        if !saved {
+            remove(&temporary);
         }
+        saved
     }
 
     fn export(&self) -> Value {

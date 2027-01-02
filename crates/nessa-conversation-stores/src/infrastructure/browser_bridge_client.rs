@@ -3,8 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_browser_contracts::{
-    accept_hello_ok, bridge_directory, bridge_socket, bridge_token, caps::BRIDGE_ANSWER_WAIT,
-    hello_line,
+    accept_hello_ok, bridge_socket, bridge_token, caps::BRIDGE_ANSWER_WAIT, hello_line,
 };
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
@@ -23,8 +22,10 @@ pub struct BrowserBridgeClient {
 
 impl BrowserBridgeClient {
     pub fn open(namespace: &Path) -> Self {
-        let directory = bridge_directory(namespace);
-        Self::at(bridge_socket(&directory), bridge_token(&directory))
+        Self::at(
+            bridge_socket(namespace, current_uid()),
+            bridge_token(namespace),
+        )
     }
 
     pub fn at(socket: PathBuf, token: PathBuf) -> Self {

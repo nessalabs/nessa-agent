@@ -11,7 +11,10 @@ parent: desktop-workspace
 sources:
   - design/features/desktop/browser.md
   - docs/state/tla/services/desktop/workspace/BrowserBridgeEffect.tla
+  - crates/nessa-browser-contracts/src/caps.rs
   - src-tauri/src/preview_pane.rs
+  - src-tauri/src/preview_pane/agent.rs
+  - src-tauri/src/preview_pane/bridge.rs
   - src/desktop/browser/browser-surface.tsx
 diagramLinks: {}
 model:
@@ -71,7 +74,10 @@ Each command carries the time it may take to start, `BRIDGE_ALLOWANCE`. The
 host counts it from the moment the command arrives, checks it before it runs
 anything, and gives the page what is left. The page checks it before each step.
 The gateway waits longer, `BRIDGE_ANSWER_WAIT`, so nothing starts after the
-agent was told "unconfirmed". The deadline is a timing assumption. The model has no clock.
+agent was told "unconfirmed". A command whose sender already hung up is not
+started either. The deadline is a timing assumption: the host reads a command
+within a second of its being sent, and the computer's clock is not set back
+while a page is busy. The model has no clock.
 `Expired` is the outcome "unconfirmed", and a run after that outcome is
 `lateRun`.
 

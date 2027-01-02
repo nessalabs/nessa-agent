@@ -29,6 +29,7 @@ mod popup;
 mod profile;
 mod snapshot;
 mod swipe;
+mod waker;
 use content_process::ContentProcess;
 use tauri::{Url, WebviewWindow};
 use wry::{
@@ -233,16 +234,20 @@ impl BrowserCommands {
 }
 
 pub fn listen(app: tauri::AppHandle, commands: BrowserCommands) {
-    let waking = app.clone();
-    commands.wake_with(move || {
-        let _ = waking.run_on_main_thread(|| {});
-    });
+    match waker::from_any_thread(app.clone()) {
+        Ok(wake) => commands.wake_with(wake),
+        Err(error) => tracing::error!(
+            target: "nessa.browser",
+            %error,
+            "browser requests wait for the next event: nothing can wake the main thread"
+        ),
+    }
     #[cfg(unix)]
     {
-        let directory = tauri::Manager::try_state::<BrowserDeps>(&app)
-            .and_then(|deps| deps.bridge_directory.clone());
-        match directory {
-            Some(directory) => bridge::serve(app, commands, &directory),
+        let folder = tauri::Manager::try_state::<BrowserDeps>(&app)
+            .and_then(|deps| deps.gateway_folder.clone());
+        match folder {
+            Some(folder) => bridge::serve(app, commands, &folder),
             None => tracing::warn!(
                 target: "nessa.browser",
                 "agents cannot use the browser: the gateway's folder is not known"
@@ -308,7 +313,7 @@ impl BrowserLoop {
                 Request::Profile(query, reply) => {
                     let wiped = matches!(query, ProfileQuery::SignOut);
                     let answer = self.answer(query);
-                    if wiped && matches!(answer, ProfileAnswer::Wiped) {
+                    if wiped {
                         match self.children.backend().profile_root() {
                             Some(root) => self.agent.set_policy(enforce::agent_policy(&root)),
                             None => self.agent.set_policy(None),
@@ -1545,14 +1550,18 @@ impl WryBrowser {
 
     fn wipe(&self) -> ProfileAnswer {
         let answer = self.profile.borrow_mut().wipe();
+        let mut forgotten = true;
         if matches!(answer, ProfileAnswer::Wiped) {
-            self.everyday.borrow_mut().wipe();
+            forgotten = self.everyday.borrow_mut().wipe();
             if let Some(root) = self.profile.borrow().root.clone() {
                 enforce::reload_after_wipe(&self.gate, &root);
                 self.enterprise.reload(&root);
             } else {
                 *self.gate.borrow_mut() = nessa_browser_policy::EnforcementGate::open();
             }
+        }
+        if !forgotten {
+            return refused(ProfileRefusal::NotCleared);
         }
         answer
     }
