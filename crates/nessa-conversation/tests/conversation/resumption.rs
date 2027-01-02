@@ -45,6 +45,7 @@ const BOUND: Duration = Duration::from_secs(5);
 struct MemoryMarks(
     StdMutex<HashMap<ConversationId, (u32, Option<u64>)>>,
     AtomicBool,
+    StdMutex<Option<ConversationId>>,
 );
 impl UnfinishedTurns for MemoryMarks {
     fn mark(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
@@ -55,6 +56,8 @@ impl UnfinishedTurns for MemoryMarks {
         Box::pin(async { Ok(()) })
     }
     fn clear(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
+        let crash = self.2.lock().unwrap().take_if(|at| at == id).is_some();
+        assert!(!crash, "clearing the mark crashed");
         self.0.lock().unwrap().remove(id);
         Box::pin(async { Ok(()) })
     }
@@ -674,6 +677,35 @@ async fn a_failure_a_retry_cannot_fix_is_not_retried() {
     .await;
     until(|| !durable.marks.holds(&id)).await;
     assert_eq!(durable.texts().len(), 1, "nothing was sent again");
+    service.shutdown().await.unwrap();
+    tokio::time::timeout(BOUND, retries).await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_keptjob_005_a_crash_on_one_chat_keeps_every_retry() {
+    let durable = Durable::new();
+    let ids: Vec<_> = (0..3)
+        .map(|_| ConversationId::new(&Uuid::new_v4().to_string()).unwrap())
+        .collect();
+    for id in &ids {
+        durable
+            .marks
+            .0
+            .lock()
+            .unwrap()
+            .insert(id.clone(), (0, None));
+    }
+    *durable.marks.2.lock().unwrap() = Some(ids[0].clone());
+    let service = durable.start();
+    assert_eq!(service.resume_unfinished().await.unwrap(), 3);
+    assert!(durable.marks.holds(&ids[0]));
+    assert!(!durable.marks.holds(&ids[1]));
+    assert!(!durable.marks.holds(&ids[2]));
+    let retries = {
+        let service = service.clone();
+        tokio::spawn(async move { service.run_failure_retries().await })
+    };
+    until(|| !durable.marks.holds(&ids[0])).await;
     service.shutdown().await.unwrap();
     tokio::time::timeout(BOUND, retries).await.unwrap().unwrap();
 }

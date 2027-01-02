@@ -36,16 +36,20 @@ async fn made(service: &ConversationService) {
     service.create(chat, caller, wanted).await.unwrap();
 }
 
+fn standings() -> Standings {
+    let person = || Arc::new(SignedIn::now("person", "org", MembershipRole::Admin));
+    Standings {
+        access: person(),
+        clock: person(),
+    }
+}
+
 fn sending(service: &ConversationService) -> SendingArea {
     let sending = Arc::new(ServiceSending(service.clone()));
-    let person = || Arc::new(SignedIn::now("person", "org", MembershipRole::Admin));
     SendingArea {
         set_aside: Arc::new(NothingSetAside),
         door: Arc::new(StandInDoor::default()),
-        standings: Standings {
-            access: person(),
-            clock: person(),
-        },
+        standings: standings(),
         teams: None,
         times: Arc::new(StandInTimes::default()),
         chats: sending.clone(),
@@ -61,6 +65,7 @@ fn running(service: &ConversationService) -> RunningArea {
         door: Arc::new(StandInDoor::default()),
         runs: running.clone(),
         turns: running,
+        standings: standings(),
     }
 }
 

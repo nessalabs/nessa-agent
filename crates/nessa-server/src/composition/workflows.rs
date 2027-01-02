@@ -1,7 +1,7 @@
 use std::{path::Path, sync::Arc};
 
 use nessa_conversation::application::ConversationService;
-use nessa_deployment::application::Scheduler;
+use nessa_deployment::application::{each_run, Scheduler};
 use nessa_gateway_work::workflows::{ServiceAgents, ServiceMakers};
 use nessa_workflows::application::{StepWork, WorkflowParts, Workflows};
 use nessa_workflows_keel::{
@@ -61,10 +61,12 @@ pub(super) fn run(scheduler: &dyn Scheduler, workflows: Option<Arc<Workflows>>) 
     let Some(workflows) = workflows else {
         return;
     };
-    let due = workflows.clone();
-    scheduler.spawn(
+    scheduler.keep(
         "workflow_schedules",
-        Box::pin(async move { due.keep_time().await }),
+        each_run(
+            workflows.clone(),
+            |due| async move { due.keep_time().await },
+        ),
     );
     scheduler.spawn(
         "workflow_runs",

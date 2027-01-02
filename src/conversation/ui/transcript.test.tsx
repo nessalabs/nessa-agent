@@ -310,8 +310,7 @@ it("[TURN-019|test|panel-says-not-sent] says a message left behind was not sent,
   expect(row()?.textContent).toBe("Not sent")
 })
 
-it("[PANELASK-010|test|asks-again-as-the-person] offers one Ask again for every question the newest turn missed", async () => {
-  const sentAgain: string[] = []
+it("[PANELASK-010|test|when-ask-again-is-offered] offers one Ask again for every question the newest turn missed", async () => {
   const chat = conversation("tab")
   const missed = (turnId: string, commands: readonly string[]) => ({
     tools: commands.map((command, index) => ({
@@ -334,13 +333,13 @@ it("[PANELASK-010|test|asks-again-as-the-person] offers one Ask again for every 
         kind: "local_notice" as const,
         noticeKind: "deadline" as const,
         toolId: "",
-        noticeId: `${turnId}:${index}`,
+        noticeId: `${index}`,
         text: "Ran out of time",
         skipped: { toolId: `${index}`, toolName: "Bash" },
       })),
     },
   })
-  const older = missed("older", ["rm -rf /"])
+  const older = missed("older", ["ls", "rm -rf /"])
   const newest = missed("newest", ["npm test", "npm run lint"])
   const show = (
     ownerAsked: boolean,
@@ -371,7 +370,6 @@ it("[PANELASK-010|test|asks-again-as-the-person] offers one Ask again for every 
               onOpenPaste={() => {}}
               onOpenQuote={() => {}}
               ownerAsked={ownerAsked}
-              onSendAgain={(text) => sentAgain.push(text)}
             />
           </ClockProvider>
         </Provider>,
@@ -383,15 +381,10 @@ it("[PANELASK-010|test|asks-again-as-the-person] offers one Ask again for every 
     )
   await show(false)
   expect(lines()).toEqual([
+    "Not answered: ls",
     "Not answered: rm -rf /",
     "Not answered: npm test",
     "Not answered: npm run lint·Ask again",
-  ])
-  await React.act(async () =>
-    container.querySelector<HTMLElement>("[data-skipped-question] button")?.click(),
-  )
-  expect(sentAgain).toEqual([
-    "I missed these questions:\n- Run this command? npm test\n- Run this command? npm run lint\nPlease ask me again.",
   ])
   await show(true)
   expect(container.querySelector("[data-skipped-question] button")).toBeNull()

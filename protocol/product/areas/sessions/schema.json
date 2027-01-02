@@ -5994,6 +5994,35 @@
       },
       "required": ["sessionId", "requestId", "turnId", "text", "attachments", "files"]
     },
+    "ReviewsRetryParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Ask again the permission questions of one turn that nobody answered in time. Nessa tells the agent which ones and the chat shows no message. Asking again for the same turn is one request.",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "Canonical lowercase hyphenated UUID identifying the session within the authenticated organization."
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "turnId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The turn whose questions ran out of time. A turn with none is refused."
+        }
+      },
+      "required": ["sessionId", "requestId", "turnId"]
+    },
     "TurnsRemoveParams": {
       "type": "object",
       "additionalProperties": false,

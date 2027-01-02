@@ -682,6 +682,7 @@ pub(super) enum Writer {
         _admission: Arc<OwnedMutexGuard<()>>,
     },
     Internal,
+    Pressed(Initiation, bool),
     Nudge(Initiation),
     App {
         sender: McpAppSource,
@@ -704,19 +705,19 @@ impl Writer {
         matches!(self, Self::Person(initiation, _) if *initiation == Initiation::owner())
     }
     fn is_internal(&self) -> bool {
-        matches!(self, Self::Internal | Self::Nudge(_))
+        matches!(self, Self::Internal | Self::Pressed(..) | Self::Nudge(_))
     }
     fn initiation(&self) -> Initiation {
         match self {
             Self::Person(initiation, _) => initiation.clone(),
             Self::Agent(source) | Self::Relayed { source, .. } => Initiation::agent(source.clone()),
             Self::App { .. } | Self::Internal | Self::Plugin(_) => Initiation::owner(),
-            Self::Nudge(initiation) => initiation.clone(),
+            Self::Pressed(initiation, _) | Self::Nudge(initiation) => initiation.clone(),
         }
     }
     fn offers_remember(&self) -> bool {
         match self {
-            Self::Person(_, offered) => *offered,
+            Self::Person(_, offered) | Self::Pressed(_, offered) => *offered,
             Self::Agent(_) | Self::Plugin(_) => false,
             Self::Internal | Self::Nudge(_) => false,
             Self::App { .. } => true,
@@ -729,7 +730,7 @@ impl Writer {
             Self::Agent(source) | Self::Relayed { source, .. } => {
                 MessageSender::Agent(source.clone())
             }
-            Self::Internal | Self::Nudge(_) => MessageSender::Internal,
+            Self::Internal | Self::Pressed(..) | Self::Nudge(_) => MessageSender::Internal,
             Self::Plugin(plugin) => MessageSender::Plugin(plugin.clone()),
             Self::App { sender, .. } => MessageSender::App(sender.clone()),
         }
@@ -747,7 +748,11 @@ impl Writer {
     fn opening_ended(&self) -> bool {
         match self {
             Self::Agent(_) | Self::Plugin(_) => false,
-            Self::Person(_, _) | Self::Relayed { .. } | Self::Internal | Self::Nudge(_) => false,
+            Self::Person(..)
+            | Self::Pressed(..)
+            | Self::Relayed { .. }
+            | Self::Internal
+            | Self::Nudge(_) => false,
             Self::App {
                 apps, epoch, mount, ..
             } => apps.admit(*epoch, mount).is_err(),

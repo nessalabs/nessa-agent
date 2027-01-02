@@ -1,5 +1,6 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 pub mod agent_view;
+pub mod ask_again;
 pub mod catalogue_metadata;
 pub mod catalogue_payload;
 pub mod domain;

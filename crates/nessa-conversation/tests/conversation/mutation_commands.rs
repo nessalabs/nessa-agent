@@ -2063,6 +2063,24 @@ async fn spec_owncall_003_only_a_message_the_owner_sent_starts_an_attended_turn(
     let shared = Initiation::shared(SharedInitiator::new("kai").unwrap());
     let others = [
         ("app", app, Initiation::owner(), TurnStanding::OwnerAway),
+        (
+            "pressed",
+            Writer::Pressed(Initiation::owner(), true),
+            Initiation::owner(),
+            TurnStanding::OwnerPresent,
+        ),
+        (
+            "pressed-no-rules",
+            Writer::Pressed(Initiation::owner(), false),
+            Initiation::owner(),
+            TurnStanding::Other,
+        ),
+        (
+            "pressed-grant",
+            Writer::Pressed(grant.clone(), true),
+            grant.clone(),
+            TurnStanding::Other,
+        ),
         ("agent", agent, Initiation::owner(), TurnStanding::Other),
         (
             "grant",

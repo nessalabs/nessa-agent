@@ -83,6 +83,8 @@ Sources, each quoted where a rule below rests on it:
   Also checked by the `spec_gwstart_006_*` tests in `crates/nessa-gateway-endpoint/tests/infrastructure/file.rs` and `src-tauri/tests/gateway_endpoint/application.rs`, and by `src/session/adapters/client/credential-source.test.ts` and `src/desktop/workspace/adapters/gateway/gateway-source.test.ts`.
 - **GWSTART-007**: A sign-in the gateway spent more than a second on, finished or not, leaves one log line with the time of each step: checking the credential (with a guest's record, which is part of letting the guest in), writing the record, and reading what the person may do. Time spent waiting for the client or writing to it is shown but never the reason for the line, and no name or secret is in it.
   Checked by the `spec_gwstart_007_*` tests in `crates/nessa-gateway`.
+- **GWSTART-008**: A window that asks for the gateway while a start is being closed waits for that start to end and begins the next one, instead of being told the gateway failed. Joining a start and closing it take turns, so no one joins a start whose record is already complete.
+  Checked by the `spec_gwstart_008_*` test in `src-tauri/tests/gateway/application.rs`.
 
 ## Plan
 

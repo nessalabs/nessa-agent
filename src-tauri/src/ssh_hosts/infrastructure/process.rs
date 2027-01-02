@@ -4,12 +4,12 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-const KILL_WAIT: Duration = Duration::from_secs(2);
-const QUIT_WAIT: Duration = Duration::from_secs(5);
 const OPEN_WAIT: Duration = Duration::from_secs(5);
+const DROPPED_WITHIN: Duration = Duration::from_secs(7);
 const OPEN_READY_WAIT: Duration = Duration::from_secs(90);
 
 pub type LoginPath = Arc<dyn Fn() -> Option<OsString> + Send + Sync>;
@@ -40,6 +40,7 @@ pub struct SshHosts {
     forwards: Arc<Mutex<Forwards>>,
     running: Mutex<HashSet<String>>,
     opens: Mutex<Opens>,
+    closing: AtomicUsize,
 }
 
 #[derive(Default)]
@@ -63,6 +64,7 @@ impl SshHosts {
             forwards: Arc::new(Mutex::new(Forwards::default())),
             running: Mutex::new(HashSet::new()),
             opens: Mutex::new(Opens::default()),
+            closing: AtomicUsize::new(0),
         }
     }
 
@@ -210,72 +212,8 @@ impl SshHosts {
         Ok(())
     }
 
-    pub fn end(&self) {
-        {
-            let started = nessa_timer::clock::os::now();
-            let forwards: Vec<Arc<Forward>> = match self.forwards.lock() {
-                Ok(forwards) if forwards.closed => return,
-                Ok(mut forwards) => {
-                    forwards.closed = true;
-                    forwards
-                        .held
-                        .values()
-                        .map(|(_, forward)| forward.clone())
-                        .chain(
-                            forwards
-                                .stopping
-                                .values()
-                                .map(|(_, forward)| forward.clone()),
-                        )
-                        .collect()
-                }
-                Err(_) => Vec::new(),
-            };
-            for forward in &forwards {
-                forward.remove();
-            }
-            while self.syncing.try_lock().is_err()
-                && nessa_timer::clock::os::now() - started < QUIT_WAIT
-            {
-                nessa_timer::clock::os::sleep(Duration::from_millis(20));
-            }
-            let forwards: Vec<Arc<Forward>> = self
-                .forwards
-                .lock()
-                .map(|forwards| {
-                    forwards
-                        .held
-                        .values()
-                        .map(|(_, forward)| forward.clone())
-                        .chain(
-                            forwards
-                                .stopping
-                                .values()
-                                .map(|(_, forward)| forward.clone()),
-                        )
-                        .collect()
-                })
-                .unwrap_or(forwards);
-            for forward in &forwards {
-                forward.remove();
-            }
-            let left = QUIT_WAIT.saturating_sub(nessa_timer::clock::os::now() - started);
-            let deadline = nessa_timer::clock::os::now() + left;
-            let mut stubborn = Vec::new();
-            for forward in &forwards {
-                let now = nessa_timer::clock::os::now();
-                if !forward.wait_removed(deadline.saturating_duration_since(now)) {
-                    stubborn.push(forward.clone());
-                }
-            }
-            for forward in &stubborn {
-                forward.kill();
-            }
-            for forward in &stubborn {
-                forward.wait_removed(KILL_WAIT);
-            }
-        }
-        let opens: Vec<Child> = self
+    pub fn end(&self, until: Instant) {
+        let closing: Vec<Child> = self
             .opens
             .lock()
             .map(|mut opens| {
@@ -287,8 +225,78 @@ impl SshHosts {
                     .collect()
             })
             .unwrap_or_default();
-        for child in opens {
-            end_open(child);
+        let now = nessa_timer::clock::os::now();
+        let asked_until = now + until.saturating_duration_since(now).mul_f32(0.6);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                end_opens(closing, asked_until, || false);
+                while self.closing.load(Ordering::SeqCst) > 0
+                    && nessa_timer::clock::os::now() < until
+                {
+                    nessa_timer::clock::os::sleep(Duration::from_millis(20));
+                }
+            });
+            self.end_forwards(asked_until, until);
+        });
+    }
+
+    fn end_forwards(&self, asked_until: Instant, until: Instant) {
+        let forwards: Vec<Arc<Forward>> = match self.forwards.lock() {
+            Ok(forwards) if forwards.closed => return,
+            Ok(mut forwards) => {
+                forwards.closed = true;
+                forwards
+                    .held
+                    .values()
+                    .map(|(_, forward)| forward.clone())
+                    .chain(
+                        forwards
+                            .stopping
+                            .values()
+                            .map(|(_, forward)| forward.clone()),
+                    )
+                    .collect()
+            }
+            Err(_) => Vec::new(),
+        };
+        for forward in &forwards {
+            forward.remove();
+        }
+        while self.syncing.try_lock().is_err() && nessa_timer::clock::os::now() < asked_until {
+            nessa_timer::clock::os::sleep(Duration::from_millis(20));
+        }
+        let forwards: Vec<Arc<Forward>> = self
+            .forwards
+            .lock()
+            .map(|forwards| {
+                forwards
+                    .held
+                    .values()
+                    .map(|(_, forward)| forward.clone())
+                    .chain(
+                        forwards
+                            .stopping
+                            .values()
+                            .map(|(_, forward)| forward.clone()),
+                    )
+                    .collect()
+            })
+            .unwrap_or(forwards);
+        for forward in &forwards {
+            forward.remove();
+        }
+        let mut stubborn = Vec::new();
+        for forward in &forwards {
+            let now = nessa_timer::clock::os::now();
+            if !forward.wait_removed(asked_until.saturating_duration_since(now)) {
+                stubborn.push(forward.clone());
+            }
+        }
+        for forward in &stubborn {
+            forward.kill();
+        }
+        for forward in &stubborn {
+            forward.wait_removed(until.saturating_duration_since(nessa_timer::clock::os::now()));
         }
     }
 
@@ -360,10 +368,12 @@ impl SshHosts {
             let number = opens.next;
             let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
             let earlier = opens.children.insert(alias.to_owned(), (number, child));
+            self.closing
+                .fetch_add(usize::from(earlier.is_some()), Ordering::SeqCst);
             (number, stdout, stderr, earlier)
         };
         if let Some((_, earlier)) = earlier {
-            end_open(earlier);
+            self.end_open(earlier);
         }
         let (ready, opened) = std::sync::mpsc::channel::<()>();
         if let Some(stderr) = stderr {
@@ -427,17 +437,33 @@ impl SshHosts {
         Ok(OpenState::Waiting)
     }
 
+    fn take_open(&self, opens: &mut Opens, alias: &str) -> Option<(u64, Child)> {
+        let taken = opens.children.remove(alias);
+        self.closing
+            .fetch_add(usize::from(taken.is_some()), Ordering::SeqCst);
+        taken
+    }
+
+    fn end_open(&self, child: Child) {
+        end_opens(
+            vec![child],
+            nessa_timer::clock::os::now() + OPEN_WAIT,
+            || self.opens.lock().is_ok_and(|opens| opens.closed),
+        );
+        self.closing.fetch_sub(1, Ordering::SeqCst);
+    }
+
     fn close_numbered(&self, alias: &str, number: u64) {
         let open = self
             .opens
             .lock()
             .ok()
             .and_then(|mut opens| match opens.children.get(alias) {
-                Some((held, _)) if *held == number => opens.children.remove(alias),
+                Some((held, _)) if *held == number => self.take_open(&mut opens, alias),
                 _ => None,
             });
         if let Some((_, child)) = open {
-            end_open(child);
+            self.end_open(child);
         }
     }
 
@@ -446,9 +472,9 @@ impl SshHosts {
             .opens
             .lock()
             .ok()
-            .and_then(|mut opens| opens.children.remove(alias));
+            .and_then(|mut opens| self.take_open(&mut opens, alias));
         if let Some((_, child)) = open {
-            end_open(child);
+            self.end_open(child);
         }
     }
 }
@@ -461,7 +487,7 @@ enum OpenState {
 
 impl Drop for SshHosts {
     fn drop(&mut self) {
-        self.end();
+        self.end(nessa_timer::clock::os::now() + DROPPED_WITHIN);
     }
 }
 
@@ -485,19 +511,23 @@ fn open_refusal(text: &str) -> String {
         .unwrap_or_else(|| "nessa host open ended without opening the browser.".into())
 }
 
-fn end_open(mut child: Child) {
-    {
+fn end_opens(mut children: Vec<Child>, until: Instant, hurry: impl Fn() -> bool) {
+    for child in &children {
         // SAFETY: the child is not reaped yet, so its pid is still ours, and SIGINT is a valid signal.
         let _ = unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) };
-        let started = nessa_timer::clock::os::now();
-        while matches!(child.try_wait(), Ok(None))
-            && nessa_timer::clock::os::now() - started < OPEN_WAIT
-        {
-            nessa_timer::clock::os::sleep(Duration::from_millis(50));
-        }
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    while children
+        .iter_mut()
+        .any(|child| matches!(child.try_wait(), Ok(None)))
+        && nessa_timer::clock::os::now() < until
+        && !hurry()
+    {
+        nessa_timer::clock::os::sleep(Duration::from_millis(50));
+    }
+    for mut child in children {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 }
 
 #[cfg(test)]
@@ -599,11 +629,62 @@ mod tests {
         let log = scratch.path().join("opens");
         let (_home, hosts) = opening(&log);
         let (opener, pid) = waiting_open(&hosts, &log);
-        hosts.end();
+        hosts.end(nessa_timer::clock::os::now() + Duration::from_secs(5));
         assert!(opener.join().unwrap().is_err());
         assert!(!alive(&pid));
         assert_eq!(hosts.open("box"), Err("The app is quitting.".into()));
         assert_eq!(masters(&log).len(), 1);
+    }
+
+    fn stubborn(script: &std::path::Path, log: &std::path::Path) {
+        std::fs::write(
+            script,
+            format!(
+                "#!/bin/sh\ncase \"$*\" in *-O*) exit 1;; esac\ntrap '' TERM INT\necho $$ >> {}\nexec sleep 600\n",
+                log.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[test]
+    fn spec_hostquit_001_processes_that_ignore_the_ask_are_ended_within_the_limit() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (opens, forwards) = (scratch.path().join("opens"), scratch.path().join("masters"));
+        let (nessa, ssh) = (scratch.path().join("nessa"), scratch.path().join("ssh"));
+        stubborn(&nessa, &opens);
+        stubborn(&ssh, &forwards);
+        let hosts = Arc::new(SshHosts::new(SshPlace {
+            cli: Some(CliPlace {
+                nessa,
+                stage: "prod".into(),
+                data_dir: None,
+                instance: None,
+            }),
+            ssh: ssh.into_os_string(),
+            home: Some(scratch.path().to_path_buf()),
+            login_path: Arc::new(|| None),
+        }));
+        let (opener, open) = waiting_open(&hosts, &opens);
+        hosts
+            .hold(&[host("gw-lab", free_port())], Arc::new(|_| {}))
+            .unwrap();
+        let waited = nessa_timer::clock::os::now();
+        while masters(&forwards).is_empty()
+            && nessa_timer::clock::os::now() - waited < Duration::from_secs(10)
+        {
+            nessa_timer::clock::os::sleep(Duration::from_millis(20));
+        }
+        let master = masters(&forwards).pop().expect("ssh started");
+
+        let started = nessa_timer::clock::os::now();
+        hosts.end(started + Duration::from_secs(2));
+
+        assert!(nessa_timer::clock::os::now() - started < Duration::from_millis(2500));
+        assert!(!alive(&open), "the open was left running");
+        assert!(!alive(&master), "the ssh connection was left running");
+        assert!(opener.join().unwrap().is_err());
     }
 
     #[test]
@@ -682,7 +763,7 @@ mod tests {
         assert_eq!(moved[0].port, second);
         assert!(moved[0].forward > held[0].forward);
         assert!(within(&|| masters(&log).len() == 2));
-        hosts.end();
+        hosts.end(nessa_timer::clock::os::now() + Duration::from_secs(5));
         assert!(
             masters(&log).iter().all(|pid| !alive(pid)),
             "quit left a master"
