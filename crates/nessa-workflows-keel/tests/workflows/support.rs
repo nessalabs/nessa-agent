@@ -239,9 +239,12 @@ impl Clock for SetClock {
     }
 
     async fn sleep(&self, duration: Duration) {
+        self.wait_until(self.now().saturating_add(duration)).await;
+    }
+
+    async fn wait_until(&self, at: Timestamp) {
         let mut seen = self.0.subscribe();
-        let until = self.now().saturating_add(duration).as_millis();
-        let _open = seen.wait_for(|now| *now >= until).await;
+        let _open = seen.wait_for(|now| *now >= at.as_millis()).await;
     }
 }
 
