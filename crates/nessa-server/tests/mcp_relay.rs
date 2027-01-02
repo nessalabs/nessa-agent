@@ -54,7 +54,7 @@ async fn serve(directory: &Path, server: &StdioMcpServer) -> (PathBuf, StandInGr
     let token = grant.environment()[0].1.clone();
     tokio::spawn(listen(
         Arc::new(Relay::new(Arc::new(servers), grants, key())),
-        listener,
+        Arc::new(listener),
     ));
     (socket, grant, token)
 }

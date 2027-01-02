@@ -3,7 +3,9 @@ use crate::conversation::application::{
     CatalogueReadError, ConversationError, RecordReadError, ReviewNoticeAuditor,
 };
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-use crate::desktop_runtime::application::{restore_retirement, retire};
+use crate::desktop_runtime::application::restore_retirement;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use crate::desktop_runtime::domain::RunningRuntime;
 use crate::env::Environment;
 use crate::mcp_servers::application::Unfinished;
 use crate::product::ProductRouteState;
@@ -20,9 +22,12 @@ use crate::{
 };
 use axum::{serve::Listener, Extension, Router};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-use nessa_conversation_local::desktop_runtime::{ConversationDirectory, RetirementFiles};
+use nessa_conversation_local::desktop_runtime::{
+    ConversationDirectory, RetirementFiles, Retirements,
+};
 #[cfg(unix)]
-use nessa_conversation_local::mcp_servers::relay_socket;
+use nessa_conversation_local::mcp_servers::{infrastructure::ResourceTicketStore, relay_socket};
+use nessa_deployment::application::each_run;
 use nessa_gateway_desk::previews::preview_routes;
 use nessa_gateway_endpoint::{
     application::PublishGatewayEndpoint,
@@ -40,7 +45,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 #[cfg(unix)]
-use tokio::signal::unix::{signal, SignalKind};
+use tokio::signal::unix::{signal, Signal, SignalKind};
 use tokio::{net::TcpStream, task::JoinError};
 use uuid::Uuid;
 
@@ -584,18 +589,20 @@ impl CompositionRoot {
         let scheduler = leader.scheduler();
         #[cfg(unix)]
         let mcp_servers = mcp.map(|mcp| {
-            scheduler.spawn(
+            scheduler.keep(
                 "mcp_relay_socket",
-                Box::pin(relay_socket::listen(mcp.relay, mcp.listener)),
+                each_run((mcp.relay, Arc::new(mcp.listener)), |(relay, listener)| {
+                    relay_socket::listen(relay, listener)
+                }),
             );
-            scheduler.spawn(
+            scheduler.keep(
                 "mcp_resource_ticket_sweep",
-                Box::pin(
-                    nessa_conversation_local::mcp_servers::infrastructure::ResourceTicketStore::sweep_periodically(
-                        std::sync::Arc::downgrade(&mcp.resource_tickets),
+                each_run(Arc::downgrade(&mcp.resource_tickets), |tickets| {
+                    ResourceTicketStore::sweep_periodically(
+                        tickets,
                         super::mcp_servers::RESOURCE_TICKET_SWEEP,
-                    ),
-                ),
+                    )
+                }),
             );
             (mcp.servers, mcp.ticket_recorder, mcp.context_drop_recorder)
         });
@@ -604,9 +611,9 @@ impl CompositionRoot {
         if let Some(sandboxes) = &sandboxes {
             sandboxes.run(&scheduler);
         }
-        scheduler.spawn(
+        scheduler.keep(
             "compute_sweep",
-            Box::pin(async move { compute.run_sweep().await }),
+            each_run(compute, |compute| async move { compute.run_sweep().await }),
         );
         super::view_timers::run(scheduler.as_ref(), conversations.as_deref());
         super::workflows::run(scheduler.as_ref(), workflows);
@@ -640,41 +647,49 @@ impl CompositionRoot {
             }));
         }
         if let Some(service) = conversations.clone() {
-            let retries = service.clone();
-            scheduler.spawn(
+            scheduler.keep(
                 "failure_retries",
-                Box::pin(async move { retries.run_failure_retries().await }),
+                each_run(service.clone(), |service| async move {
+                    service.run_failure_retries().await
+                }),
             );
-            let continuations = service.clone();
-            scheduler.spawn(
+            scheduler.keep(
                 "scheduled_messages",
-                Box::pin(async move { continuations.run_scheduled_messages().await }),
+                each_run(service.clone(), |service| async move {
+                    service.run_scheduled_messages().await
+                }),
             );
-            let parking = service.clone();
-            scheduler.spawn(
+            scheduler.keep(
                 "parking",
-                Box::pin(async move { parking.run_parking().await }),
+                each_run(service.clone(), |service| async move {
+                    service.run_parking().await
+                }),
             );
-            let picks = service.clone();
-            scheduler.spawn(
+            scheduler.keep(
                 "auto_picks",
-                Box::pin(async move { picks.run_auto_picks().await }),
+                each_run(service.clone(), |service| async move {
+                    service.run_auto_picks().await
+                }),
             );
-            let screening = service.clone();
-            scheduler.spawn(
+            scheduler.keep(
                 "helper_screening_sweeper",
-                Box::pin(async move { screening.run_screening_sweeper().await }),
+                each_run(service.clone(), |service| async move {
+                    service.run_screening_sweeper().await
+                }),
             );
-            let owed_turns = service.clone();
-            scheduler.spawn(
+            scheduler.keep(
                 "helper_owed_turns",
-                Box::pin(async move { owed_turns.run_owed_helper_turns().await }),
+                each_run(service.clone(), |service| async move {
+                    service.run_owed_helper_turns().await
+                }),
             );
             if let Some(voice) = voice {
                 let pause = Arc::new(ServiceDecisions(service.as_ref().clone()));
-                scheduler.spawn(
+                scheduler.keep(
                     "voice_lease_sweeper",
-                    Box::pin(async move { voice.calls.run_lease_sweeper(pause).await }),
+                    each_run((voice.calls, pause), |(calls, pause)| {
+                        calls.run_lease_sweeper(pause)
+                    }),
                 );
             }
             scheduler.spawn(
@@ -697,10 +712,12 @@ impl CompositionRoot {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if bundle.is_some() {
             if let Some(service) = conversations.clone() {
-                let mut requests = signal(SignalKind::user_defined1()).map_err(RunError::Serve)?;
-                scheduler.spawn(
+                let requests = signal(SignalKind::user_defined1()).map_err(RunError::Serve)?;
+                let requests = Arc::new(tokio::sync::Mutex::new(requests));
+                scheduler.keep(
                     "sigusr1_stop_agents",
-                    Box::pin(async move {
+                    each_run((requests, service), |(requests, service)| async move {
+                        let mut requests = requests.lock().await;
                         while requests.recv().await.is_some() {
                             if let Err(error) = service.stop_active_agents().await {
                                 tracing::error!(%error, "could not stop active agents");
@@ -722,33 +739,18 @@ impl CompositionRoot {
                         .and_then(|path| path.parent())
                         .ok_or_else(|| RunError::Agent("missing desktop namespace".into()))?,
                 ));
-            let service = conversations.clone();
-            let mut requests = signal(SignalKind::user_defined2()).map_err(RunError::Serve)?;
-            scheduler.spawn(
+            let requests = signal(SignalKind::user_defined2()).map_err(RunError::Serve)?;
+            let retirements = Arc::new(Retirements {
+                requests: tokio::sync::Mutex::new(requests),
+                files,
+                running: identity,
+                conversations: conversations.clone(),
+                conversation_data,
+                background,
+            });
+            scheduler.keep(
                 "sigusr2_desktop_retire",
-                Box::pin(async move {
-                    while requests.recv().await.is_some() {
-                        let request = match files.request() {
-                            Ok(request) => request,
-                            Err(error) => {
-                                tracing::error!(%error, "invalid desktop retirement request");
-                                continue;
-                            }
-                        };
-                        let result = retire(
-                            request,
-                            identity.clone(),
-                            service.as_deref(),
-                            &conversation_data,
-                            &background,
-                            &files,
-                        )
-                        .await;
-                        if let Err(error) = files.result(&result) {
-                            tracing::error!(%error, "could not acknowledge desktop retirement");
-                        }
-                    }
-                }),
+                each_run(retirements, Retirements::answer),
             );
         }
         let mut native = native
@@ -897,7 +899,7 @@ impl CompositionRoot {
 async fn desktop_identity(
     bundle: Option<&std::path::Path>,
     service: Service,
-) -> Result<Option<crate::desktop_runtime::domain::RunningRuntime>, RunError> {
+) -> Result<Option<RunningRuntime>, RunError> {
     let (Some(bundle), Service::Desktop) = (bundle, service) else {
         return Ok(None);
     };

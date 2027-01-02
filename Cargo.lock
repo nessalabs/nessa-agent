@@ -5501,6 +5501,7 @@ dependencies = [
  "nessa-timer",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
