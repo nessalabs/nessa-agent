@@ -36,6 +36,7 @@ export {
   expectedAnswer,
   messageAnswer,
   type AskedDecision,
+  type EarlierMessage,
   type MessageAnswered,
 } from "./model/message-answer"
 export { letterAt, optionLetter, optionNamed } from "./model/option-letter"

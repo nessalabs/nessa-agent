@@ -1,6 +1,22 @@
-import { askedDecision, expectedAnswer, textContent } from "../../../../conversation"
+import {
+  askedDecision,
+  expectedAnswer,
+  textContent,
+  type EarlierMessage,
+} from "../../../../conversation"
 import { messageText, type TurnMessage } from "../../model/transcript"
 import { entry, sessionOf, type WorkspaceState } from "../workspace-state"
+
+const earlierMessage = ({
+  sentWhileAsked,
+  answered,
+  delivery,
+}: TurnMessage): EarlierMessage => ({
+  from: "user",
+  sentWhileAsked,
+  answered,
+  receipt: delivery?.state === "failed" ? "failed" : "sending",
+})
 
 export function withExpectedAnswer(
   state: WorkspaceState,
@@ -17,18 +33,13 @@ export function withExpectedAnswer(
     (row.expectedAskId ?? ask.askId) !== ask.askId
   )
     return row
-  const isAnswered = [
+  const sentWhileAsked = askedDecision(ask)
+  const earlier = [
     ...(entry(state.outbox, sessionId) ?? []),
     ...(entry(state.transcripts, sessionId)?.messages ?? []),
-  ].some(
-    (each) =>
-      each.role === "user" &&
-      each.id !== row.id &&
-      (each.sentWhileAsked ?? each.answered?.askId) === ask.askId &&
-      each.delivery?.state !== "failed",
+  ].flatMap((each) =>
+    each.role === "user" && each.id !== row.id ? [earlierMessage(each)] : [],
   )
-  const answered = isAnswered
-    ? undefined
-    : expectedAnswer(askedDecision(ask), textContent(messageText(row)), [])
-  return { ...row, sentWhileAsked: ask.askId, ...(answered ? { answered } : {}) }
+  const answered = expectedAnswer(sentWhileAsked, textContent(messageText(row)), earlier)
+  return { ...row, sentWhileAsked, ...(answered ? { answered } : {}) }
 }
