@@ -10,6 +10,7 @@ sources:
   - design/features/gateway/turn-changes.md
   - crates/nessa-changes/src/application/turns.rs
   - crates/nessa-changes-git/src/turns.rs
+  - crates/nessa-changes-git/src/look.rs
   - crates/nessa-changes-git/src/room.rs
   - crates/nessa-conversation/src/application/service/sending/kept_turns.rs
   - crates/nessa-agent-engine/src/agent_execution/hooks/invocation.rs

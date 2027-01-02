@@ -1,4 +1,5 @@
 use super::*;
+use nessa_changes::domain::blob_id;
 use nessa_changes::domain::ObjectFormat;
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::PermissionsExt;

@@ -107,6 +107,7 @@ struct Running {
     agent_ran: bool,
     was_resumed: bool,
     met_others: bool,
+    is_forgotten: bool,
     stage: Stage,
 }
 
@@ -185,6 +186,7 @@ impl TurnChanges {
                 agent_ran: false,
                 was_resumed: false,
                 met_others: false,
+                is_forgotten: false,
                 stage: Stage::Runs,
             });
         });
@@ -199,6 +201,9 @@ impl TurnChanges {
             };
             let found = turns.finds(id, place()).await;
             let is_found = found.is_ok();
+            if !is_found {
+                turns.change(id, |running| running.place = Place::Unknown);
+            }
             let done = match found {
                 Ok(Some(at)) => {
                     turns
@@ -274,6 +279,20 @@ impl TurnChanges {
         let _ = running.wait_for(is_over).await;
     }
 
+    async fn marks(
+        &self,
+        id: u64,
+        at: &RepositoryRoot,
+        turn: &TurnName,
+        start: TurnStart,
+    ) -> Result<(), SourceError> {
+        self.keeper.mark(at, turn, start).await?;
+        if self.find(id).is_some_and(|running| running.is_forgotten) {
+            self.keeper.forget(at, std::slice::from_ref(turn)).await?;
+        }
+        Ok(())
+    }
+
     async fn marks_late(
         &self,
         id: u64,
@@ -282,12 +301,9 @@ impl TurnChanges {
         start: TurnStart,
     ) {
         let marked = match self.finds(id, place).await {
-            Ok(Some(at)) => self.keeper.mark(&at, turn, start).await,
+            Ok(Some(at)) => self.marks(id, &at, turn, start).await,
             Ok(None) => Ok(()),
-            Err(error) => {
-                self.change(id, |running| running.place = Place::Unknown);
-                Err(error)
-            }
+            Err(error) => Err(error),
         };
         if let Err(error) = marked {
             tracing::warn!(
@@ -311,7 +327,7 @@ impl TurnChanges {
             self.change(id, |running| running.was_resumed = true);
             return Ok(());
         }
-        self.keeper.mark(at, turn, start.clone()).await?;
+        self.marks(id, at, turn, start.clone()).await?;
         self.settled_chat(turn.chat()).await;
         let _one = self.one_look(&at.root).await;
         let look = self.keeper.look(at, now()).await?;
@@ -436,14 +452,16 @@ impl TurnChanges {
 
     async fn all_placed(&self, chat: &str) -> bool {
         let mut running = self.running.subscribe();
-        let placed = running.wait_for(|running| {
-            let mut others = running
+        let others = |running: &Vec<Running>, place: Place| {
+            running
                 .iter()
-                .filter(|other| other.turn.chat() != chat && other.agent_ran);
-            others.all(|other| other.place.is_known())
+                .any(|other| other.turn.chat() != chat && other.agent_ran && other.place == place)
+        };
+        let answered = running.wait_for(|running| {
+            others(running, Place::Unknown) || !others(running, Place::BeingRead)
         });
-        let placed = clock::timeout(START_WAIT, placed).await;
-        placed.is_ok()
+        let answered = clock::timeout(START_WAIT, answered).await;
+        matches!(answered, Ok(Ok(running)) if !others(&running, Place::Unknown))
     }
 
     async fn others_since(
@@ -576,6 +594,11 @@ impl TurnChanges {
     }
 
     pub async fn forget(&self, folder: &Path, chat: &str) -> Result<(), SourceError> {
+        self.running.send_modify(|running| {
+            for running in running.iter_mut().filter(|other| other.turn.chat() == chat) {
+                running.is_forgotten = true;
+            }
+        });
         self.settled_chat(chat).await;
         let Opened::Repository(repository) = self.reader.open(folder).await? else {
             return Ok(());

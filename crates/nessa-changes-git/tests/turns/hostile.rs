@@ -1,7 +1,9 @@
 use super::*;
+use crate::look::{index_name, INDEX_AGE_MS, LOCK_AGE_MS};
 use nessa_changes::application::{Look, SourceError, TurnEnd, TurnStart};
 use nessa_changes::domain::OwnFiles;
 use std::os::unix::fs::PermissionsExt;
+use std::time::UNIX_EPOCH;
 
 async fn one_turn(chats: &Chats, change: impl FnOnce(&Path)) -> Arc<ReadyChange> {
     let turn = name("chat", "one");
@@ -85,6 +87,8 @@ async fn spec_turnkeep_003_a_file_that_is_still_there_is_never_told_as_gone() {
         execution: execution.clone(),
         started,
     };
+    let marked = chats.reader.mark(&root, &turn, start.clone()).await;
+    marked.unwrap();
     chats
         .reader
         .keep_start(&root, &turn, start, &look)
@@ -262,15 +266,63 @@ async fn spec_turnkeep_003_a_look_does_not_depend_on_the_looks_before() {
 #[tokio::test]
 async fn spec_turnkeep_003_what_a_killed_look_left_is_cleared() {
     let chats = repository();
-    let left = chats.path().join(".git/nessa-turns-indexAbC.lock");
+    let killed_at = 5 * INDEX_AGE_MS;
+    let left = chats
+        .path()
+        .join(format!(".git/nessa-turns-index-{killed_at}-AbC.lock"));
     std::fs::write(&left, "").unwrap();
-    let written = left.metadata().unwrap().modified().unwrap();
-    let written = written.duration_since(UNIX_EPOCH).unwrap().as_millis();
-    let written = u64::try_from(written).unwrap();
-    look(&chats, written + 1).await;
+    look(&chats, killed_at + LOCK_AGE_MS).await;
     assert!(left.exists(), "another look may be using it");
-    look(&chats, written + LOCK_AGE_MS + 1000).await;
+    look(&chats, killed_at + LOCK_AGE_MS + 1).await;
     assert!(!left.exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_turnkeep_003_two_gateways_look_at_one_repository() {
+    let chats = repository();
+    for nth in 0..40 {
+        write(chats.path(), &format!("many/{nth}"), b"1\n");
+    }
+    let at = 9 * INDEX_AGE_MS;
+    let seen = look(&chats, at).await;
+    let kept = chats.path().join(".git").join(index_name(at));
+    for _ in 0..8 {
+        let index = File::options().write(true).open(&kept).unwrap();
+        index.set_modified(UNIX_EPOCH).unwrap();
+        let (one, two, three) = tokio::join!(look(&chats, at), look(&chats, at), look(&chats, at));
+        assert_eq!([&one, &two, &three], [&seen; 3]);
+    }
+}
+
+#[tokio::test]
+async fn spec_turnkeep_003_an_absorbed_repository_is_not_new() {
+    let chats = repository();
+    for (folder, file) in [("sub", "sub/a.txt"), ("vendor", "vendor/v.c")] {
+        write(chats.path(), file, b"was there\n");
+        git(&chats.path().join(folder), &["init", "-q"]);
+        git(&chats.path().join(folder), &["add", "."]);
+        git(&chats.path().join(folder), &["commit", "-qm", "inside"]);
+        git(chats.path(), &["add", folder]);
+    }
+    let ready = one_turn(&chats, |root| {
+        for folder in ["sub", "vendor"] {
+            git(root, &["rm", "-qf", "--cached", folder]);
+            std::fs::remove_dir_all(root.join(folder).join(".git")).unwrap();
+        }
+    })
+    .await;
+    assert!(paths(&ready).is_empty(), "{:?}", paths(&ready));
+    assert!(!is_whole(&ready));
+}
+
+#[tokio::test]
+async fn spec_turnkeep_001_a_file_that_becomes_a_folder_has_new_files() {
+    let chats = repository();
+    std::fs::remove_file(chats.path().join("b.txt")).unwrap();
+    write(chats.path(), "b.txt/one", b"1\n");
+    let ready = one_turn(&chats, |root| write(root, "b.txt/two", b"2\n")).await;
+    assert_eq!(paths(&ready), ["b.txt/two"]);
+    assert!(is_whole(&ready));
 }
 
 fn unread() -> SourceError {

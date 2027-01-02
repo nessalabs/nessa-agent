@@ -3,7 +3,9 @@ use nessa_changes::application::{
     ChangesRead, ChangesService, FileAnswer, FileRequest, FileSide, Opened, OtherChange,
     ReadyChange, RepositoryReader, TurnChanges, TurnPlace,
 };
+use nessa_changes::domain::MAX_KEPT_FILE_BYTES;
 use nessa_changes::plain_guides::{NoGuides, PlainGuides};
+use std::fs::File;
 use std::process::Stdio;
 use std::sync::Arc;
 use tempfile::TempDir;

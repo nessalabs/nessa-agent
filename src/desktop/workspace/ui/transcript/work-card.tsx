@@ -233,10 +233,12 @@ function Merged({
           disabled={disabled}
           data-chat-work-asks="undo"
         >
-          {isUndoing ? "Undoing…" : "Merged"}
-          {isEarlier && !isUndoing ? (
-            <span className="work-card-since"> earlier</span>
-          ) : null}
+          <span>
+            {isUndoing ? "Undoing…" : "Merged"}
+            {isEarlier && !isUndoing ? (
+              <span className="work-card-since"> earlier</span>
+            ) : null}
+          </span>
           <DesktopIcon name="chevronDown" size={14} aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>

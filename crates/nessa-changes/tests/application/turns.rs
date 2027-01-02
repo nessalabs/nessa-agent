@@ -420,3 +420,39 @@ async fn spec_turnkeep_004_a_turn_whose_folder_was_never_read_may_share_the_copy
     clock::sleep(Duration::from_secs(20)).await;
     assert_eq!(*folder.owned.lock().unwrap(), [only_reported()]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn spec_turnkeep_006_a_chat_deleted_while_its_folder_is_looked_for_leaves_nothing() {
+    let folder = Arc::new(Folder::default());
+    let turns = kept_in(&folder);
+    let at = || async {
+        clock::sleep(Duration::from_secs(10)).await;
+        Ok(Some(here()))
+    };
+    turns.starts(name("one"), "one".into(), at).await;
+    turns.ends(&name("one"), std::future::ready(Vec::new()));
+    turns.forget(Path::new(FOLDER), "chat").await.unwrap();
+    clock::sleep(Duration::from_secs(20)).await;
+    assert!(folder.turns.lock().unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_turnkeep_002_a_neighbour_whose_folder_can_not_be_read_holds_nobody_up() {
+    let folder = Arc::new(Folder::default());
+    let turns = kept_in(&folder);
+    let other = TurnName::new("other", "two").unwrap();
+    let unread = || std::future::ready(Err(SourceError::GitFailed("no".into())));
+    turns.starts(other, "two".into(), unread).await;
+    let asked = clock::now();
+    for turn in ["one", "two"] {
+        starts(&turns, turn).await;
+        turns.ends(&name(turn), std::future::ready(Vec::new()));
+    }
+    let expected = [("one".to_owned(), true), ("two".to_owned(), true)];
+    assert_eq!(is_kept(&turns).await, expected);
+    assert_eq!(asked.elapsed(), Duration::ZERO);
+    assert_eq!(
+        *folder.owned.lock().unwrap(),
+        [only_reported(), only_reported()]
+    );
+}

@@ -204,7 +204,7 @@ function Unavailable({
     )
     if (!listing.others) return nothing
     return (
-      <div className="h-full overflow-y-auto">
+      <div className="h-full overflow-y-auto px-5">
         {nothing}
         <AlsoChanged others={listing.others} />
       </div>
