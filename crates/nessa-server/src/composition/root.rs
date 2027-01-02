@@ -1,11 +1,12 @@
-use super::stopping::{serve_with_cleanup, UnixListener, READS_END};
+#[cfg(unix)]
+use super::stopping::UnixListener;
+use super::stopping::{serve_with_cleanup, READS_END};
 use crate::cli::entrypoint::{Command, LocalProvisioning, ServerOptions, HELP};
 use crate::conversation::application::{
     CatalogueReadError, ConversationError, RecordReadError, ReviewNoticeAuditor,
 };
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::desktop_runtime::application::restore_retirement;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::desktop_runtime::domain::RunningRuntime;
 use crate::env::Environment;
 use crate::mcp_servers::application::Unfinished;

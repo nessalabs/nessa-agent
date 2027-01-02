@@ -35,6 +35,7 @@ use self::journal::{prepare_access_grants_path, receiver_access};
 #[cfg(unix)]
 use self::kept_jobs::look_at_chats_elsewhere;
 use self::kept_jobs::{keep_following_guests, keep_visitor_ages, reconcile_offers};
+#[cfg(unix)]
 use self::providers::github_provider;
 use self::providers::issue_provider;
 use self::restore::{accepted_restore_live, bind_restored_catalogue_owner};

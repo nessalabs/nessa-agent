@@ -39,4 +39,4 @@ where they were, in `root.rs` and `nessa-gateway-host`.
 
 ## Verification
 
-- GWSTOP-001: `crates/nessa-server/src/composition/stopping.rs`.
+- GWSTOP-001: `crates/nessa-server/tests/composition/stopping.rs`.
