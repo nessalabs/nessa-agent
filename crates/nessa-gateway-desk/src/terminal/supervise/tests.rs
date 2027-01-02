@@ -316,7 +316,10 @@ mod delivery {
 
     #[test]
     fn a_link_opened_after_shutdown_looked_is_closed_when_the_steward_ends() {
-        struct IdleChild;
+        struct IdleChild {
+            entered: std::sync::mpsc::SyncSender<()>,
+            gate: Arc<(Mutex<bool>, Condvar)>,
+        }
         impl crate::terminal::HelperChild for IdleChild {
             fn id(&self) -> u32 {
                 7
@@ -326,6 +329,14 @@ mod delivery {
             }
             fn kill(&mut self) {}
             fn wait(&mut self) {}
+            fn attached(&mut self, _: u32) {
+                let _ = self.entered.send(());
+                let (lock, wake) = &*self.gate;
+                let mut open = lock.lock().unwrap();
+                while !*open {
+                    open = wake.wait(open).unwrap();
+                }
+            }
         }
         struct GatedSpawner {
             entered: std::sync::mpsc::SyncSender<()>,
@@ -336,13 +347,10 @@ mod delivery {
                 &self,
                 _spec: &crate::terminal::HelperSpawn,
             ) -> std::io::Result<Box<dyn crate::terminal::HelperChild>> {
-                let _ = self.entered.send(());
-                let (lock, wake) = &*self.gate;
-                let mut open = lock.lock().unwrap();
-                while !*open {
-                    open = wake.wait(open).unwrap();
-                }
-                Ok(Box::new(IdleChild))
+                Ok(Box::new(IdleChild {
+                    entered: self.entered.clone(),
+                    gate: Arc::clone(&self.gate),
+                }))
             }
         }
 

@@ -1,13 +1,15 @@
 use super::mailbox::{split, Mailbox, OpenWait, SocketClose};
+use super::watch::Look;
 use super::{
-    ControlFailure, LiveSession, Phase, State, Supervisor, EARLY_BACKOFF, OPEN_WAIT, POLL,
-    SHUTDOWN_WAIT, WRITE_TIMEOUT,
+    ControlFailure, LiveSession, Phase, State, Supervisor, KEPT_CONNECT_WAIT, LONGEST_EARLY_WAIT,
+    LOOK_EVERY, OPEN_WAIT, POLL, SHUTDOWN_WAIT, WRITE_TIMEOUT,
 };
 use crate::terminal::helper_socket;
 use crate::terminal::infrastructure::{HelperChild, HelperSpawn};
 use crate::terminal::ipc::{self, HelperMessage};
 use crate::terminal::lane;
 use crate::terminal::{TerminalError, TerminalSignal};
+use nessa_timer::again::wait_after;
 use nessa_timer::clock;
 use std::collections::HashMap;
 use std::io::BufReader;
@@ -23,45 +25,40 @@ impl Supervisor {
     }
 
     pub(super) fn steward(self: Arc<Self>) {
+        let mut early_failures = 0;
         loop {
-            if self.lock().phase == Phase::Stopping || self.lock().phase == Phase::Stopped {
-                break;
-            }
             let generation = {
                 let mut state = self.lock();
+                if !state.enter(Phase::Starting) {
+                    break;
+                }
                 state.generation = state.generation.wrapping_add(1);
                 state.replace_link();
-                state.phase = Phase::Starting;
                 state.reached_ready = false;
-                state.link_dead = false;
-                state.wedged = false;
-                state.pinned = false;
-                state.inventory_complete = false;
                 state.writer = None;
                 state.generation
             };
             self.changed.notify_all();
             match self.launch() {
                 Ok(child) => self.run_generation(generation, child),
-                Err(_) => {
+                Err(reason) => {
                     if !self.kept {
                         self.kill_child();
                     }
                     let mut state = self.lock();
-                    if state.generation == generation {
-                        state.phase = Phase::Crashed;
-                        state.child = None;
+                    if state.enter(Phase::Crashed) {
+                        tracing::warn!(%reason, "the terminal helper did not start");
+                        if !self.kept {
+                            state.child = None;
+                        }
                     }
                 }
-            }
-            if self.lock().phase == Phase::Stopping {
-                break;
             }
             let (early, sessions, pending, writer) = {
                 let mut state = self.lock();
                 let early = !state.reached_ready;
-                if state.generation == generation && state.phase != Phase::Stopping {
-                    state.phase = Phase::Crashed;
+                if !state.enter(Phase::Crashed) {
+                    break;
                 }
                 (
                     early,
@@ -76,19 +73,39 @@ impl Supervisor {
             self.finish_sessions(sessions, pending);
             self.fail_waits();
             self.changed.notify_all();
-            if self.lock().phase == Phase::Stopping {
-                break;
-            }
             {
                 let mut state = self.lock();
-                state.phase = Phase::Restarting;
+                if !state.enter(Phase::Restarting) {
+                    break;
+                }
                 state.replay_attaches = false;
             }
+            early_failures = if early { early_failures + 1 } else { 0 };
             if early {
-                clock::os::sleep(EARLY_BACKOFF);
+                self.rest(wait_after(early_failures).min(LONGEST_EARLY_WAIT));
             }
         }
+        let child = self.lock().child.clone();
+        if let Some(child) = child {
+            self.stop_child(&child);
+        }
         self.finish_stopped();
+    }
+
+    fn rest(&self, period: Duration) {
+        let deadline = clock::os::now() + period;
+        let mut state = self.lock();
+        while !state.stopping() {
+            let left = deadline.saturating_duration_since(clock::os::now());
+            if left.is_zero() {
+                return;
+            }
+            state = self
+                .changed
+                .wait_timeout(state, left)
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .0;
+        }
     }
 
     fn finish_stopped(&self) {
@@ -107,6 +124,9 @@ impl Supervisor {
     fn launch(self: &Arc<Self>) -> std::io::Result<Arc<Mutex<Box<dyn HelperChild>>>> {
         if !self.kept {
             let _ = std::fs::remove_file(&self.socket);
+        }
+        if self.lock().stopping() {
+            return Err(stopping());
         }
         let child = self.spawner.spawn(&HelperSpawn {
             program: self.program.clone(),
@@ -134,60 +154,72 @@ impl Supervisor {
 
     fn connect(&self, child: Arc<Mutex<Box<dyn HelperChild>>>) -> std::io::Result<UnixStream> {
         let limit = if self.kept {
-            Duration::from_secs(30)
+            KEPT_CONNECT_WAIT
         } else {
             OPEN_WAIT
         };
         let deadline = clock::os::now() + limit;
+        let mut last = String::from("nothing was tried");
         loop {
+            if self.lock().stopping() {
+                return Err(stopping());
+            }
             if clock::os::now() >= deadline {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::TimedOut,
-                    "terminal helper did not listen",
+                    format!("terminal helper did not listen: {last}"),
                 ));
             }
-            if !self.kept
-                && child
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .try_wait()
-            {
+            if child_exited(&child) {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::BrokenPipe,
                     "terminal helper exited before it listened",
                 ));
             }
             match UnixStream::connect(&self.socket) {
-                Ok(stream) => return Ok(stream),
-                Err(_) => clock::os::sleep(POLL),
+                Ok(stream) if is_awaited(&child, &stream) => return Ok(stream),
+                Ok(_) => last = "another helper still listens".into(),
+                Err(error) => last = error.to_string(),
             }
+            clock::os::sleep(POLL);
         }
     }
 
     fn run_generation(self: &Arc<Self>, generation: u64, child: Arc<Mutex<Box<dyn HelperChild>>>) {
         loop {
-            let phase = self.lock().phase;
-            if phase == Phase::Stopping || phase == Phase::Stopped {
-                self.stop_child(&child);
+            if self.lock().stopping() {
                 return;
             }
-            let (link_dead, wedged) = {
-                let state = self.lock();
-                (state.link_dead, state.wedged)
+            let (link_dead, look) = {
+                let mut state = self.lock();
+                let reading = !state.delivering;
+                (state.link_dead, state.watch.look(clock::os::now(), reading))
             };
             let exited = child
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .try_wait();
-            if wedged && self.lock().generation == generation {
-                self.stop_child(&child);
-                return;
+            match look {
+                Look::Silent if !exited => {
+                    tracing::warn!("the terminal helper stopped answering and is replaced");
+                    self.stop_child(&child);
+                    return;
+                }
+                Look::Ask => {
+                    self.push_control(HelperMessage::Ping);
+                }
+                Look::Silent | Look::Well => {}
             }
             if link_dead && self.kept && !exited && self.lock().generation == generation {
                 match self.reconnect(Arc::clone(&child)) {
                     Ok(()) => continue,
                     Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return,
                     Err(_) if child_exited(&child) => return,
+                    Err(error) if error.kind() == std::io::ErrorKind::TimedOut => {
+                        tracing::warn!("the terminal helper took no new link and is replaced");
+                        self.stop_child(&child);
+                        return;
+                    }
                     Err(_) => {
                         clock::os::sleep(POLL);
                         continue;
@@ -199,9 +231,12 @@ impl Supervisor {
                 return;
             }
             let state = self.lock();
+            if state.stopping() || state.link_dead {
+                continue;
+            }
             let (_guard, _) = self
                 .changed
-                .wait_timeout(state, POLL)
+                .wait_timeout(state, LOOK_EVERY)
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
         }
     }
@@ -224,11 +259,10 @@ impl Supervisor {
         }
         let link = {
             let mut state = self.lock();
+            if !state.enter(Phase::Starting) {
+                return Err(stopping());
+            }
             state.replace_link();
-            state.link_dead = false;
-            state.pinned = false;
-            state.phase = Phase::Starting;
-            state.inventory_complete = false;
             state.replay_attaches = true;
             state.peer = peer;
             state.link
@@ -408,10 +442,6 @@ impl Supervisor {
                     }
                     match ipc::write_frame(&mut writer, protocol, &message) {
                         Ok(()) => {}
-                        Err(error) if error.kind() == std::io::ErrorKind::TimedOut => {
-                            supervisor.mark_wedged(link);
-                            break;
-                        }
                         Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
                             match ipc::session_id(&message) {
                                 Some(id) => {
@@ -447,6 +477,7 @@ impl Supervisor {
                         continue;
                     }
                     supervisor.deliver(link, envelope.message);
+                    supervisor.frame_done(link);
                 }
                 supervisor.mark_dead(link);
             })
@@ -458,23 +489,23 @@ impl Supervisor {
         if state.link == link {
             state.link_dead = true;
             if !self.kept && matches!(state.phase, Phase::Ready | Phase::Starting) {
-                state.phase = Phase::Crashed;
+                state.enter(Phase::Crashed);
             }
         }
         self.changed.notify_all();
     }
+}
 
-    fn mark_wedged(&self, link: u64) {
-        let mut state = self.lock();
-        if state.link == link {
-            state.link_dead = true;
-            state.wedged = true;
-            if matches!(state.phase, Phase::Ready | Phase::Starting) {
-                state.phase = Phase::Crashed;
-            }
-        }
-        self.changed.notify_all();
-    }
+fn stopping() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::Interrupted, "the server is stopping")
+}
+
+fn is_awaited(child: &Mutex<Box<dyn HelperChild>>, stream: &UnixStream) -> bool {
+    let peer = helper_socket::peer_pid(stream).unwrap_or(0);
+    child
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_awaited(peer)
 }
 
 fn child_exited(child: &Mutex<Box<dyn HelperChild>>) -> bool {
