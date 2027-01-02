@@ -1,5 +1,4 @@
 import {
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   Suspense,
   useCallback,
@@ -20,6 +19,7 @@ import { useKeyBindings } from "../../adapters/key-bindings"
 import { chordLabel } from "../../model/keyboard"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { focusInFront, performanceFocusClock } from "../../workspace/adapters/dom/focus"
+import { carriedName } from "../../workspace/adapters/dom/split-panes-drag"
 import { lastInputWasKey } from "../../adapters/last-input"
 import { keysReach } from "../../workspace/ui/keys-in-front"
 import {
@@ -88,6 +88,7 @@ import { type WithIssues, useIssuesSelector } from "./issues-selector"
 import { isStripless, stripShown, useHeldPages } from "./strip-shown"
 import { panelId, tabId } from "./tab-ids"
 import { ParkedDock } from "./parked-dock"
+import { usePaneDrag } from "./pane-drag"
 import { dragToZone } from "./parked-drag"
 import { PaneParkingContext } from "../../workspace/ui/panes/pane-parking"
 import { TabStrip } from "./tab-strip"
@@ -263,21 +264,22 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     }),
     [workspaceDispatch],
   )
-  const dragPane = (event: ReactPointerEvent<HTMLElement>) => {
-    const target = event.target as HTMLElement
-    const handle = target.closest<HTMLElement>("[data-drag-pane]")
-    if (!handle || target.closest("button, input, textarea, a, [role='menuitem']")) return
-    const pane = Number(handle.dataset.dragPane)
-    const carried = workspaceDispatch(itemOfPane(pane))
-    if (carried === null || !paneParking.offers(pane)) return
-    dragToZone(event, {
-      kind: "pane",
-      label: handle.querySelector(".workspace-pane-title")?.textContent ?? "",
-      zone: "[data-park-zone]",
-      landOn: ".project-park",
-      onDrop: () => void workspaceDispatch(parkPane(pane, carried)),
-    })
-  }
+  const dragPane = useCallback(
+    (handle: HTMLElement, event: PointerEvent) => {
+      const pane = Number(handle.dataset.dragPane)
+      const carried = workspaceDispatch(itemOfPane(pane))
+      if (carried === null || !paneParking.offers(pane)) return
+      dragToZone(event, {
+        kind: "pane",
+        label: carriedName(handle.closest("[data-pane-key]"), handle),
+        zone: "[data-park-zone]",
+        landOn: ".project-park",
+        onDrop: () => void workspaceDispatch(parkPane(pane, carried)),
+      })
+    },
+    [workspaceDispatch, paneParking],
+  )
+  const chatArea = usePaneDrag(dragPane)
   const { listing } = useContext(InstalledAppsContext)
   const space = spaceOf(project)
   const ownNewTab =
@@ -348,7 +350,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         {front === null && library ? null : front === null && homeless ? (
           <GeneralStart onNew={() => dispatch(issuesActions.newTabAdded({ project }))} />
         ) : appHome ? null : holdsPanes(front) ? (
-          <div className="project-chat" onPointerDown={dragPane}>
+          <div className="project-chat" ref={chatArea}>
             <PaneParkingContext value={paneParking}>{panes}</PaneParkingContext>
           </div>
         ) : front.kind === "artifact" ? (
