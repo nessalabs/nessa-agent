@@ -3,6 +3,7 @@ import { agentForCatalogProvider, agentChoice } from "../../onboarding/model/onb
 import { conversationTitle } from "@nessa/client/internal"
 import { makeDesktopStore } from "../store"
 import type {
+  ChatActs,
   OutgoingMessage,
   RememberedFilter,
   WorkspaceSource,
@@ -111,6 +112,7 @@ export interface FakeSource extends WorkspaceSource {
     method: Method,
     reason: WorkspaceFailureReason | undefined,
     diagnostic?: FailureDiagnostic,
+    uncertain?: boolean,
   ): void
   eraseChat(sessionId: string): void
   hold(method: Method): void
@@ -122,6 +124,7 @@ export interface FakeSource extends WorkspaceSource {
 export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
   const listeners = new Set<(update: WorkspaceUpdate) => void>()
   const refusals = new Map<Method, WorkspaceFailureReason>()
+  const uncertainties = new Map<Method, boolean | undefined>()
   const diagnostics = new Map<Method, FailureDiagnostic>()
   const held = new Map<Method, (() => void)[] | null>()
   const calls: unknown[][] = []
@@ -178,7 +181,12 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
     const settle = () => {
       const reason = refusals.get(method)
       if (reason)
-        throw new WorkspaceSourceError(reason, undefined, diagnostics.get(method))
+        throw new WorkspaceSourceError(
+          reason,
+          undefined,
+          diagnostics.get(method),
+          uncertainties.get(method),
+        )
       return value()
     }
     const waiting = held.get(method)
@@ -189,7 +197,8 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
   return {
     calls,
     transcripts,
-    refuse: (method, reason, diagnostic) => {
+    refuse: (method, reason, diagnostic, uncertain) => {
+      uncertainties.set(method, uncertain)
       if (reason) refusals.set(method, reason)
       else refusals.delete(method)
       if (reason && diagnostic) diagnostics.set(method, diagnostic)
@@ -461,6 +470,8 @@ export function keptFilter(
   }
 }
 
+export const silentChatActs: ChatActs = { failed: () => {}, asked: () => {} }
+
 export const roomyGrid: PaneRoom = { width: 1100, height: 800, spare: 256 }
 
 export function testStore(
@@ -469,6 +480,7 @@ export function testStore(
   overviewFilter: RememberedFilter = keptFilter(),
   artifacts?: ArtifactSource,
   terminals?: TerminalSource,
+  chatActs: ChatActs = silentChatActs,
 ) {
   let next = 0
   const store = makeDesktopStore({
@@ -478,6 +490,7 @@ export function testStore(
     measure,
     overviewFilter,
     questionFlights: createQuestionFlights(),
+    chatActs,
     ...(artifacts ? { artifacts } : {}),
     ...(terminals ? { terminals } : {}),
   })

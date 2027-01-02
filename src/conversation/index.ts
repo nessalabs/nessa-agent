@@ -18,6 +18,7 @@ export { withHidden } from "./model/open-views"
 export { ConversationList } from "./ui/conversation-list"
 export { commandErrorCleared } from "./adapters/store/history"
 export { Transcript } from "./ui/transcript"
+export { ShownBoundary } from "./ui/shown-boundary"
 export {
   AgentMarkdown,
   agentDocumentImage,

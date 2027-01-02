@@ -33,8 +33,8 @@ struct ConsoleEntry {
     source: String,
 }
 
-#[cfg(debug_assertions)]
 #[allow(clippy::print_stderr)]
+#[cfg(debug_assertions)]
 #[tauri::command]
 fn forward_webview_console(entry: ConsoleEntry) {
     let message = bounded(&entry.message, MOST_MESSAGE_BYTES);

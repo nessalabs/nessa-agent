@@ -9,6 +9,7 @@ sources:
   - "src/desktop/workspace/ui/session-actions.tsx"
   - "src/desktop/workspace/adapters/store/commands.ts"
   - "src/desktop/workspace/adapters/store/session-commands.ts"
+  - "src/desktop/workspace/model/chat-act.ts"
   - "src/desktop/workspace/adapters/in-memory/in-memory-source.ts"
   - "src/desktop/workspace/application/usecases/updates.ts"
   - "src/desktop/workspace/application/usecases/panes.ts"
@@ -18,19 +19,21 @@ diagramLinks: {}
 
 # pin, archive, or close a workspace session view
 
-Pinning and archiving use the current workspace source. The view updates from that source's answer, rather than assuming the action succeeded.
+Pinning and archiving use the current workspace source. The view updates from that source's answer, rather than assuming the action succeeded. An action that fails raises a toast ([TOAST-007](../../../../../design/features/desktop/failure-toasts.md)).
+
+Pin is offered only when the source can pin. The sample source can. A gateway keeps no pins, so its chats have no Pin.
 
 Closing a pane removes its view. It does not delete a remote session. A local draft can be forgotten when nothing still holds it. In [sample mode](README.md#connection-modes), these actions remain fixture behavior. Gateway mode delegates remote actions to its workspace source.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Shown
-    Shown --> RequestingPin: Pin [source knows session]
+    Shown --> RequestingPin: Pin [source can pin]
     RequestingPin --> Shown: Source replacement / apply pin
-    RequestingPin --> Shown: Refused or unavailable / log
+    RequestingPin --> Shown: Refused or unanswered / toast
     Shown --> RequestingArchive: Archive [source knows session]
     RequestingArchive --> Removed: Revisioned source removal / clean retained state
-    RequestingArchive --> Shown: Refused or unavailable / log
+    RequestingArchive --> Shown: Refused or unanswered / toast
     Shown --> Unshown: Close pane [source session exists]
     Unshown --> Shown: Reopen source session
     Shown --> ForgottenDraft: Close last view [draft]

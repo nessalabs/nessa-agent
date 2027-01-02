@@ -62,6 +62,8 @@ Tracking issue: `#3497`.
   Required scenarios: waits-in-order, busy-after-all, taken-back, never-waits, kept-over-a-restart, picture-for-the-picked-agent, panel-picks-a-model, panel-picks-a-model-webkit
 - **CHATCORE-006**: A change that is refused drops the pick, sends nothing, gives the words back and says why in the window's words. A change whose answer is lost keeps the pick, and the next message asks with the same request. When the chat cannot be read after the change, nothing is sent. The chat is followed again after every one of these.
   Required scenarios: refused, unknown, not-read-again, still-followed
+- **CHATCORE-007**: A chat in the panel is followed again after every message and every control that ends, in whatever order they end. A message that was refused or never answered while another change was on its way does not leave the chat silent.
+  Required scenarios: refused-while-access-changes, unanswered-while-access-changes
 
 ## Plan
 
@@ -75,6 +77,7 @@ Tracking issue: `#3497`.
   `src/chat-core/adapters/ask-for-model.test.ts`
 - CHATCORE-003: `scripts/architecture/chat-core-boundary.test.mjs`, run on the
   whole source tree by `scripts/check-architecture.mjs`
+- CHATCORE-007: `src/conversation/adapters/store/still-followed.test.ts`
 - CHATCORE-004 to 006: `src/conversation/adapters/store/pick-model.test.ts`, and the
   running panel in `verification/eval/desktop/stories/panel-picks-a-model.ts`. The
   orders are drawn in [Change the model in the panel](../../../docs/state/services/desktop/chat/change-the-model-in-the-panel.md)

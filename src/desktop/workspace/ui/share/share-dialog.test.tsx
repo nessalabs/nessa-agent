@@ -10,7 +10,7 @@ import { SharingError, type SharingSource } from "../../application/ports"
 import { createQuestionFlights } from "../../application/question-flights"
 import { inMemorySharing } from "../../adapters/in-memory/in-memory-sharing"
 import { closeShare, openShare, readShares } from "../../adapters/store/commands"
-import { fakeSource, keptFilter, roomyGrid, settle } from "../../testing"
+import { fakeSource, keptFilter, roomyGrid, settle, silentChatActs } from "../../testing"
 import { driveNote } from "./share-copy"
 import { ShareDialogHost } from "./share-dialog-host"
 
@@ -59,6 +59,7 @@ async function render(sharing: SharingSource) {
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     sharing,
   })
   await act(async () =>

@@ -90,7 +90,6 @@ function fakeWorkspaceSource(
     setModel: vi.fn(async () => ({ applied: true }) as never),
     setAccess: vi.fn(async () => {}),
     setUsageLimitAutoContinue: vi.fn(async () => {}),
-    setPinned: vi.fn(async () => {}),
     archive: vi.fn(async () => {}),
     rename: vi.fn(async () => {}),
     setCompanion: vi.fn(async () => {}),
@@ -516,13 +515,12 @@ describe("CHATMOVE-009: one row for a chat that moved to a box", () => {
     expect(index.chatPlaces).toEqual([at("there")])
   })
 
-  it("reads and sends where it works, and names, pins and deletes it at home", async () => {
+  it("reads and sends where it works, and names, archives and deletes it at home", async () => {
     const { source, local, cloud } = setUp("there")
     await source.index()
     await source.transcript(CHAT)
     await source.send({ sessionId: CHAT, text: "hi" } as OutgoingMessage)
     await source.rename(CHAT, "Better", "person")
-    await source.setPinned(CHAT, true, "person")
     await source.archive(CHAT, "person")
     await source.delete(CHAT, "person")
     source.keepFollowing(CHAT)
@@ -532,7 +530,6 @@ describe("CHATMOVE-009: one row for a chat that moved to a box", () => {
     expect(local.source.keepFollowing).toHaveBeenLastCalledWith(null)
     expect(local.sent).toEqual([])
     expect(local.source.rename).toHaveBeenCalledWith(CHAT, "Better", "person")
-    expect(local.source.setPinned).toHaveBeenCalledWith(CHAT, true, "person")
     expect(local.source.archive).toHaveBeenCalledWith(CHAT, "person")
     expect(local.source.delete).toHaveBeenCalledWith(CHAT, "person")
     expect(cloud.source.delete).not.toHaveBeenCalled()

@@ -1538,7 +1538,7 @@ export const screens = [
       "src/panel/fixture/chat-preview.tsx",
       "src/conversation/ui/written-screen.tsx",
       "src/conversation/ui/screen-picture.tsx",
-      "src/conversation/ui/late-part-boundary.tsx",
+      "src/conversation/ui/shown-boundary.tsx",
     ],
   })),
   {
@@ -1555,7 +1555,7 @@ export const screens = [
     sources: [
       "src/conversation/ui/fact-card.tsx",
       "src/conversation/ui/late-part.tsx",
-      "src/conversation/ui/late-part-boundary.tsx",
+      "src/conversation/ui/shown-boundary.tsx",
     ],
   },
   {

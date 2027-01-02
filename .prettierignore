@@ -12,3 +12,6 @@ packages/nessa-client/examples/workflows/index.html
 crates/nessa-app-package/shipped/
 crates/nessa-compute/src/infrastructure/modal/helper.mjs
 crates/nessa-simulators-apple/src/helper.mjs
+protocol/fixtures/gateway-endpoint.json
+protocol/enterprise/v1.json
+protocol/enterprise/vectors.json

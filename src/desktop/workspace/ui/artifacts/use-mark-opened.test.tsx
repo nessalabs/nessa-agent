@@ -8,7 +8,13 @@ import { createQuestionFlights } from "../../application/question-flights"
 import type { ArtifactSource } from "../../application/ports"
 import { type ArtifactKey } from "../../model/artifacts"
 import type { FilePart } from "../../model/transcript"
-import { artifactIn, fakeSource, keptFilter, roomyGrid } from "../../testing"
+import {
+  artifactIn,
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  silentChatActs,
+} from "../../testing"
 import {
   useArtifact,
   useArtifactKey,
@@ -56,6 +62,7 @@ it("[LIBRARY-025|unit|the-focus-view-marks-each-artifact-it-shows] tells the gat
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     artifacts,
   })
   const show = (key: ArtifactKey) =>
@@ -100,6 +107,7 @@ it("reads a document once when only the chat's own copy of it can be read", asyn
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     artifacts,
   })
   function Document() {

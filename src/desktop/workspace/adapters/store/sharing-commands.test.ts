@@ -10,7 +10,7 @@ import {
   type ShareRequest,
   type SharingChoices,
 } from "../../model/sharing"
-import { fakeSource, keptFilter, roomyGrid, settle } from "../../testing"
+import { fakeSource, keptFilter, roomyGrid, settle, silentChatActs } from "../../testing"
 import { inMemorySharing } from "../in-memory/in-memory-sharing"
 import {
   askRevoke,
@@ -34,6 +34,7 @@ function storeWith(sharing: SharingSource | undefined) {
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     sharing,
   })
 }

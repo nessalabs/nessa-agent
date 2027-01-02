@@ -12,7 +12,7 @@ import type { ChannelSource } from "../../application/ports"
 import { createQuestionFlights } from "../../application/question-flights"
 import { draftChannel } from "../../adapters/store/commands"
 import { workspaceActions } from "../../adapters/store/slice"
-import { fakeSource, keptFilter, roomyGrid, settle } from "../../testing"
+import { fakeSource, keptFilter, roomyGrid, settle, silentChatActs } from "../../testing"
 import { inMemoryIssues } from "../../../issues/adapters/in-memory/in-memory-issues"
 import type { IssuesGateway } from "../../../issues/application/ports"
 import { IssuesProvider } from "../../../issues/ui/issues-context"
@@ -84,6 +84,7 @@ async function opened(
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     channels: { issueSources: repositories !== undefined } as ChannelSource,
   })
   store.dispatch(

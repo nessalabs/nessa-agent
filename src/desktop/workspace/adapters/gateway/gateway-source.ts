@@ -1962,7 +1962,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           )
         }
       }),
-    setPinned: () => Promise.reject(new WorkspaceSourceError("not-supported")),
     archive: (sessionId) =>
       within(async (live) => {
         archiving.add(sessionId)

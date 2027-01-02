@@ -199,17 +199,17 @@ export function DesktopWindow({
               rows={sidebarRows}
             >
               <ChatCommandsProvider commands={chatCommands}>
-                {layout === "sidebar" ? (
-                  <SessionsInSidebar {...props} />
-                ) : layout === "issues" ? (
-                  <SurfaceBoundary place="inline">
+                <SurfaceBoundary key={layout} place="inline">
+                  {layout === "sidebar" ? (
+                    <SessionsInSidebar {...props} />
+                  ) : layout === "issues" ? (
                     <Suspense fallback={null}>
                       <issuesLayout.Surface {...props} />
                     </Suspense>
-                  </SurfaceBoundary>
-                ) : (
-                  <ThreeColumns {...props} />
-                )}
+                  ) : (
+                    <ThreeColumns {...props} />
+                  )}
+                </SurfaceBoundary>
               </ChatCommandsProvider>
             </PlaceContentProvider>
           </PlacesAttention>

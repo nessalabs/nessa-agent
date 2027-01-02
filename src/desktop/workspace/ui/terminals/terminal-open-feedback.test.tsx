@@ -37,7 +37,14 @@ import {
   type TerminalEntry,
   type TerminalOpenFailure,
 } from "../../model/terminal"
-import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
+import {
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  settle,
+  testIndex,
+  silentChatActs,
+} from "../../testing"
 import { SessionsInSidebar } from "../layouts/sessions-in-sidebar"
 import { workspaceShortcuts } from "../layouts/shortcuts"
 import { ThreeColumns } from "../layouts/three-columns"
@@ -132,6 +139,7 @@ async function mountWorkspace(
     measure: () => roomyGrid,
     overviewFilter: keptFilter(),
     questionFlights: createQuestionFlights(),
+    chatActs: silentChatActs,
     terminals,
   })
   await store.dispatch(loadWorkspace())
@@ -246,6 +254,7 @@ describe("terminal open failure feedback", () => {
       measure: () => roomyGrid,
       overviewFilter: keptFilter(),
       questionFlights: createQuestionFlights(),
+      chatActs: silentChatActs,
       terminals,
     })
     await store.dispatch(loadWorkspace())
@@ -541,6 +550,7 @@ describe("terminal open failure feedback", () => {
       measure: () => roomyGrid,
       overviewFilter: keptFilter(),
       questionFlights: createQuestionFlights(),
+      chatActs: silentChatActs,
       terminals,
     })
     await store.dispatch(loadWorkspace())
