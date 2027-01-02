@@ -253,8 +253,13 @@ export async function forgetVisit(id: string): Promise<void> {
   await ask({ kind: "forgetVisit", id })
 }
 
-export async function clearHistory(): Promise<void> {
-  await ask({ kind: "clearHistory" })
+export async function clearHistory(): Promise<string | null> {
+  const value = await ask({ kind: "clearHistory" })
+  if (!value || typeof value !== "object") return null
+  const answer = value as Record<string, unknown>
+  return answer.kind === "refused" && typeof answer.message === "string"
+    ? answer.message
+    : null
 }
 
 export function listenHistory(handler: () => void): Promise<() => void> {

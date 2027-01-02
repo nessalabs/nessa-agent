@@ -1,16 +1,15 @@
 use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
-use std::time::Duration;
 
-use nessa_browser_contracts::{accept_hello, hello_ok};
+use nessa_browser_contracts::{
+    accept_hello, bridge_socket, bridge_token, hello_ok, BRIDGE_ANSWER_WAIT,
+};
 use tauri::AppHandle;
 
 use super::BrowserCommands;
-
-const WAIT: Duration = Duration::from_secs(3);
 
 fn current_uid() -> u32 {
     unsafe { libc::geteuid() }
@@ -54,15 +53,18 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
     }
 }
 
-pub(super) fn serve(app: AppHandle, commands: BrowserCommands) {
-    let uid = current_uid();
-    let directory = nessa_browser_contracts::bridge_directory(uid);
-    if install(&directory).is_err() {
-        tracing::warn!(target: "nessa.browser", "browser bridge directory was not created");
-        return;
+pub(super) fn serve(app: AppHandle, commands: BrowserCommands, namespace: &Path) {
+    let token_path = bridge_token(namespace);
+    let socket_path = bridge_socket(namespace, current_uid());
+    for directory in [&token_path, &socket_path]
+        .into_iter()
+        .filter_map(|path| path.parent())
+    {
+        if let Err(error) = install(directory) {
+            tracing::warn!(target: "nessa.browser", %error, "browser bridge directory was not created");
+            return;
+        }
     }
-    let token_path = nessa_browser_contracts::bridge_token(uid);
-    let socket_path = nessa_browser_contracts::bridge_socket(uid);
     let token = match mint(&token_path) {
         Ok(token) => token,
         Err(error) => {
@@ -92,10 +94,18 @@ pub(super) fn serve(app: AppHandle, commands: BrowserCommands) {
 }
 
 fn install(directory: &Path) -> std::io::Result<()> {
-    fs::create_dir_all(directory)?;
-    let mut permissions = fs::metadata(directory)?.permissions();
-    permissions.set_mode(0o700);
-    fs::set_permissions(directory, permissions)
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(directory)?;
+    let found = fs::symlink_metadata(directory)?;
+    if !found.is_dir() || found.uid() != current_uid() {
+        return Err(std::io::Error::other(format!(
+            "{} is not a directory this user owns",
+            directory.display()
+        )));
+    }
+    fs::set_permissions(directory, fs::Permissions::from_mode(0o700))
 }
 
 fn mint(path: &Path) -> std::io::Result<String> {
@@ -132,8 +142,8 @@ fn accept_loop(listener: UnixListener, token: String, app: AppHandle, commands: 
 }
 
 fn session(stream: UnixStream, token: &str, app: AppHandle, commands: BrowserCommands) {
-    let _ = stream.set_read_timeout(Some(WAIT));
-    let _ = stream.set_write_timeout(Some(WAIT));
+    let _ = stream.set_read_timeout(Some(BRIDGE_ANSWER_WAIT));
+    let _ = stream.set_write_timeout(Some(BRIDGE_ANSWER_WAIT));
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
     if reader.read_line(&mut line).is_err() {
@@ -156,11 +166,15 @@ fn session(stream: UnixStream, token: &str, app: AppHandle, commands: BrowserCom
             Ok(0) | Err(_) => return,
             Ok(_) => {}
         }
+        let arrived = nessa_timer::clock::os::now();
         let request = line.trim().to_owned();
         if request.is_empty() {
             continue;
         }
-        let response = commands.ask(&request, app.clone());
+        if !still_waited_for(&mut reader) {
+            return;
+        }
+        let response = commands.ask(&request, arrived, app.clone());
         let stream = reader.get_mut();
         match response {
             Some(response) => {
@@ -173,6 +187,17 @@ fn session(stream: UnixStream, token: &str, app: AppHandle, commands: BrowserCom
             None => commands.cancel(&request),
         }
     }
+}
+
+fn still_waited_for(reader: &mut BufReader<UnixStream>) -> bool {
+    if reader.get_ref().set_nonblocking(true).is_err() {
+        return false;
+    }
+    let waited_for = match reader.fill_buf() {
+        Ok(more) => !more.is_empty(),
+        Err(error) => error.kind() == ErrorKind::WouldBlock,
+    };
+    waited_for && reader.get_ref().set_nonblocking(false).is_ok()
 }
 
 fn write_line(mut stream: &UnixStream, line: &str) -> std::io::Result<()> {
@@ -190,4 +215,38 @@ fn same_token(left: &str, right: &str) -> bool {
         diff |= a ^ b;
     }
     diff == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spec_browser_043_a_link_in_place_of_the_sockets_folder_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let (real, link) = (root.path().join("real"), root.path().join("link"));
+        fs::create_dir(&real).unwrap();
+        fs::set_permissions(&real, fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert!(install(&link).is_err());
+        assert_eq!(fs::metadata(&real).unwrap().mode() & 0o777, 0o755);
+        install(&real).unwrap();
+        assert_eq!(fs::metadata(&real).unwrap().mode() & 0o777, 0o700);
+    }
+
+    #[test]
+    fn spec_browser_024_a_request_whose_sender_hung_up_is_not_started() {
+        let (mut sender, desktop) = UnixStream::pair().unwrap();
+        let mut reader = BufReader::new(desktop);
+        let mut line = String::new();
+        sender.write_all(b"first\n").unwrap();
+        reader.read_line(&mut line).unwrap();
+        assert!(still_waited_for(&mut reader));
+
+        sender.write_all(b"second\n").unwrap();
+        drop(sender);
+        reader.read_line(&mut line).unwrap();
+        assert_eq!(line, "first\nsecond\n");
+        assert!(!still_waited_for(&mut reader));
+    }
 }

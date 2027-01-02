@@ -4,6 +4,8 @@
 //! publication, an act batch, and a history stack name a remainder or keep a
 //! fixed window, so a caller can tell a partial answer from a whole one.
 
+use std::time::Duration;
+
 /// Most bytes of page text one read returns.
 pub const MAX_READ_TEXT_BYTES: usize = 48 * 1024;
 
@@ -42,6 +44,18 @@ pub const MAX_REQUEST_ID_BYTES: usize = 64;
 
 /// Most bytes of a search template.
 pub const MAX_TEMPLATE_BYTES: usize = 2_048;
+
+/// How long the desktop has to start what one bridge request asks for.
+///
+/// The request carries this time, and the desktop counts it from the moment
+/// the request arrives. It is shorter than [`BRIDGE_ANSWER_WAIT`], so the
+/// caller gives up only after the desktop has dropped the request.
+pub const BRIDGE_ALLOWANCE: Duration = Duration::from_secs(2);
+
+/// How long the caller waits for the answer to one bridge request.
+pub const BRIDGE_ANSWER_WAIT: Duration = Duration::from_secs(3);
+
+const _: () = assert!(BRIDGE_ALLOWANCE.as_millis() < BRIDGE_ANSWER_WAIT.as_millis());
 
 /// Most bytes of a search query before it is encoded.
 pub const MAX_QUERY_BYTES: usize = 2_000;

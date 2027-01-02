@@ -4390,6 +4390,7 @@ dependencies = [
  "nessa-agent-credentials",
  "nessa-app-package",
  "nessa-browser-contracts",
+ "nessa-browser-desk",
  "nessa-browser-policy",
  "nessa-desktop-notices",
  "nessa-gateway-endpoint",
@@ -4800,7 +4801,18 @@ dependencies = [
  "percent-encoding",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "url",
+]
+
+[[package]]
+name = "nessa-browser-desk"
+version = "0.1.0"
+dependencies = [
+ "nessa-browser-contracts",
+ "nessa-browser-policy",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -371,6 +371,10 @@
     "nessa-browser-contracts": {
       "layer": "use cases"
     },
+    "nessa-browser-desk": {
+      "layer": "use cases",
+      "beside": ["nessa-browser-contracts", "nessa-browser-policy"]
+    },
     "nessa-browser-policy": {
       "layer": "use cases",
       "beside": ["nessa-browser-contracts"]

@@ -107,8 +107,9 @@ Sources this file rests on:
   Model rules: desktop-workspace-browser-bridge-effect#NoFalseRefusal
 - **BROWSER-023** [model]: The gateway reports ok only for the answer that carries the request id it is waiting on.
   Model rules: desktop-workspace-browser-bridge-effect#OkIsItsOwn
-- **BROWSER-024** [model]: After the agent is told unconfirmed, the host does not run that command.
+- **BROWSER-024** [model]: After the agent is told unconfirmed, the host does not run that command. The request says how long it may take to start, counted from its arrival at the desktop, and that time is shorter than the agent's wait. The desktop drops a request whose time has passed or whose sender had already hung up when it arrived, and the page starts no step after it.
   Model rules: desktop-workspace-browser-bridge-effect#NoRunAfterGiveUp
+  Required scenarios: every-request-carries-how-long-it-may-wait, a-request-whose-time-has-passed-is-not-run, a-request-whose-sender-hung-up-is-not-started, the-page-is-given-only-the-time-that-is-left, a-busy-page-runs-no-step-once-the-time-has-passed
 - **BROWSER-025**: A download the page starts is offered to the person. macOS does not cancel it. Windows does not show Edge's own download UI.
   Required scenarios: download-prompt
 - **BROWSER-026**: The address field can search the history of pages this profile has opened.
@@ -146,6 +147,13 @@ Sources this file rests on:
 - **BROWSER-041**: In Clear browsing data, the row under the pointer or the keyboard is tinted as one shape: the same corners on all four sides and the same room before its checkbox as after its text, with the checkboxes in line with the title (Saurav, 2026-12-29: "see how on hover how those rows are not good").
   Required scenarios: clear-browsing-rows-are-even-chromium, clear-browsing-rows-are-even-webkit
   Tier: full
+
+- **BROWSER-042**: A request for the browser wakes the main thread once it is in the queue, whichever thread sent it. On macOS a page's right-click menu opens after the event that asked for it, so requests are still answered while the menu is open. Only the newest menu asked for opens, and none opens over another. On Linux and Windows an open menu, and on Linux an open save dialog, still holds requests back; BROWSER-024 then drops the late ones.
+  Required scenarios: each-request-wakes-the-main-thread-once-it-is-waiting, only-the-newest-menu-opens-and-one-at-a-time
+- **BROWSER-043**: Each Nessa on one computer has its own browser socket and token, named from its gateway's data folder, however long that folder's path is. An agent reaches only the browser of the Nessa it runs in, and closing another Nessa changes nothing for it.
+  Required scenarios: each-data-folder-has-its-own-socket-and-token, a-long-data-folder-still-has-a-socket, a-link-in-place-of-the-sockets-folder-is-refused
+- **BROWSER-044**: A browser history file that is not JSON, or has a section of the wrong kind, is kept beside the new one as `everyday.unread.json`, the newest one only, and the log says so. What could be read of it is carried over. A file that cannot be opened is left as it is and nothing is saved over it until Nessa opens again. Clearing history and signing out of all sites remove the kept file and a file that could not be opened too, and say so when some history could not be removed.
+  Required scenarios: a-damaged-file-is-kept-aside-and-a-new-one-is-started, a-section-of-the-wrong-kind-is-kept-and-the-rest-is-read, a-file-that-cannot-be-opened-is-left-alone, clearing-history-and-signing-out-remove-the-file-kept-aside, history-that-could-not-be-removed-is-not-called-cleared
 
 ## Everyday browsing
 
@@ -220,6 +228,7 @@ that chart, as that page already says.
 - [ ] `eval` P3 scenario `shrink-closes-and-proxy-keeps-signin`, and `webrtc-uses-proxy`.
 - [ ] `eval` P4: a mock agent reads a fake SSO page after approval, a navigation in between refuses, a site removed while the card is open refuses, a lost answer is unconfirmed, `local-read-under-300ms`, `published-tabs-are-title-and-site`, `browser-use-own-chats`, `browser-request-audited`, `read-omits-credentials`, and `agent-tab-accent`.
 - [x] `unit` `browser_navigate` and `browser_act` ask every time, then admission and settle (BROWSER-016, BROWSER-021 through BROWSER-024). A passed deadline is unconfirmed before a bad document token. The active tab is BROWSER-032.
+- [x] `unit` A late request, the time the page is given, waking the main thread, the socket's place and the damaged history file (BROWSER-024, BROWSER-042 through BROWSER-044). `src-tauri/tests/main_thread.rs` opens a real menu in a real event loop on macOS.
 - [x] `unit` Browser cards in chat, the folded line and the bar on the agent's tab (BROWSER-037 through BROWSER-039).
 - [ ] `eval` P5: a mock agent acts after approval, a resend does not act twice, and the scenarios named on BROWSER-033.
 

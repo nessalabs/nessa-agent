@@ -56,7 +56,9 @@ use crate::{
     },
 };
 #[cfg(unix)]
-use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
+use nessa_conversation_stores::infrastructure::{
+    BrowserBridgeClient, LocalChannelStore, ShepherdBackgroundTasks,
+};
 use nessa_device_pairing::alerts::application::PhoneAlerts;
 use nessa_device_pairing::alerts::infrastructure::FilePhoneAlerts;
 #[cfg(unix)]
@@ -2601,7 +2603,7 @@ async fn conversations(
         .map_err(|error| RunError::Agent(error.to_string()))?,
     );
     let browser_reads = crate::conversation::application::BrowserReadsWiring {
-        bridge: Arc::new(nessa_conversation_stores::infrastructure::BrowserBridgeClient::open()),
+        bridge: Arc::new(BrowserBridgeClient::open(namespace)),
         audit: browser_audit.clone(),
         policy: Arc::new(
             nessa_conversation_stores::infrastructure::CedarBrowserPolicyEvaluator::validated()
@@ -2870,9 +2872,7 @@ async fn conversations(
                 policy: Arc::new(browser_policy),
                 rules: permission_memory.clone(),
                 audit: browser_audit,
-                link: Arc::new(
-                    nessa_conversation_stores::infrastructure::BrowserBridgeClient::open(),
-                ),
+                link: Arc::new(BrowserBridgeClient::open(namespace)),
             }),
             app_holdings,
             far_folders,

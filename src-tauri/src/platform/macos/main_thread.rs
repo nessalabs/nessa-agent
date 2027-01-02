@@ -1,6 +1,9 @@
+use std::cell::Cell;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use block2::RcBlock;
+use objc2_core_foundation::{kCFRunLoopDefaultMode, CFRunLoop};
 use objc2_foundation::MainThreadMarker;
 use tauri::AppHandle;
 
@@ -21,6 +24,26 @@ pub(crate) fn on_main<T: Send + 'static>(
     })
     .ok()?;
     answered.recv_timeout(MAIN_THREAD_WAIT).ok()
+}
+
+pub(super) fn after_this_event(work: Box<dyn FnOnce()>) {
+    let Some(run_loop) = CFRunLoop::main().filter(|_| MainThreadMarker::new().is_some()) else {
+        tracing::warn!(target: "nessa.browser", "work for the main thread came from another one");
+        return;
+    };
+    let work = Cell::new(Some(work));
+    let block = RcBlock::new(move || {
+        if let Some(work) = work.take() {
+            work();
+        }
+    });
+    unsafe {
+        run_loop.perform_block(
+            kCFRunLoopDefaultMode.map(|mode| mode.as_ref()),
+            Some(&block),
+        );
+    }
+    run_loop.wake_up();
 }
 
 pub(crate) fn primary_height(marker: MainThreadMarker) -> Option<f64> {
