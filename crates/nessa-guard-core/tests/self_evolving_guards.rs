@@ -348,6 +348,15 @@ fn spec_eguard_004_identical_failure_streak_ignores_denials_and_reads() {
     );
     assert_eq!(
         detector.observe(call(
+            21,
+            101,
+            ToolCallKind::NonCommandRead,
+            ToolCallOutcome::ExecutedFault
+        )),
+        None
+    );
+    assert_eq!(
+        detector.observe(call(
             31,
             201,
             ToolCallKind::Action,
@@ -360,6 +369,45 @@ fn spec_eguard_004_identical_failure_streak_ignores_denials_and_reads() {
             10,
             42,
             ToolCallKind::Command,
+            ToolCallOutcome::ExecutedFault
+        )),
+        Some(SpinVerdict::IdenticalFailureStreak { count: 3 })
+    );
+    assert_eq!(detector.executed_faults_since_user_input(), 4);
+
+    let mut read_spin = SpinDetectorCore::<u64>::new();
+    assert_eq!(
+        read_spin.observe(call(
+            22,
+            102,
+            ToolCallKind::NonCommandRead,
+            ToolCallOutcome::ExecutedFault
+        )),
+        None
+    );
+    assert_eq!(
+        read_spin.observe(call(
+            20,
+            100,
+            ToolCallKind::NonCommandRead,
+            ToolCallOutcome::Succeeded
+        )),
+        None
+    );
+    assert_eq!(
+        read_spin.observe(call(
+            22,
+            102,
+            ToolCallKind::NonCommandRead,
+            ToolCallOutcome::ExecutedFault
+        )),
+        None
+    );
+    assert_eq!(
+        read_spin.observe(call(
+            22,
+            102,
+            ToolCallKind::NonCommandRead,
             ToolCallOutcome::ExecutedFault
         )),
         Some(SpinVerdict::IdenticalFailureStreak { count: 3 })

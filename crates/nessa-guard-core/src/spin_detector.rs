@@ -137,6 +137,7 @@ impl<Id: Copy + Eq> PathEditHistory<Id> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpinDetectorCore<Id, const MAX_PATHS: usize = DEFAULT_PATH_RING_CAPACITY> {
     pub(crate) streak: Option<FailureStreak<Id>>,
+    pub(crate) read_streak: Option<FailureStreak<Id>>,
     pub(crate) paths: [Option<PathEditHistory<Id>>; MAX_PATHS],
     pub(crate) next_evict_slot: usize,
     pub(crate) failed_command_since_pass: bool,
@@ -158,6 +159,7 @@ impl<Id: Copy + Eq, const MAX_PATHS: usize> SpinDetectorCore<Id, MAX_PATHS> {
         assert!(MAX_PATHS > 0);
         Self {
             streak: None,
+            read_streak: None,
             paths: [None; MAX_PATHS],
             next_evict_slot: 0,
             failed_command_since_pass: false,
@@ -173,7 +175,11 @@ impl<Id: Copy + Eq, const MAX_PATHS: usize> SpinDetectorCore<Id, MAX_PATHS> {
 
     #[must_use]
     pub const fn identical_failure_streak(&self) -> Option<FailureStreak<Id>> {
-        self.streak
+        if self.streak.is_some() {
+            self.streak
+        } else {
+            self.read_streak
+        }
     }
 
     #[must_use]
@@ -197,6 +203,7 @@ impl<Id: Copy + Eq, const MAX_PATHS: usize> SpinDetectorCore<Id, MAX_PATHS> {
             || self.next_evict_slot >= MAX_PATHS
             || self.executed_faults_since_user_input > self.executed_tool_calls_since_user_input
             || matches!(self.streak, Some(s) if s.count == 0)
+            || matches!(self.read_streak, Some(s) if s.count == 0)
         {
             return false;
         }
@@ -236,14 +243,26 @@ impl<Id: Copy + Eq, const MAX_PATHS: usize> SpinDetectorCore<Id, MAX_PATHS> {
                     self.executed_tool_calls_since_user_input =
                         self.executed_tool_calls_since_user_input.saturating_add(1);
                     match kind {
-                        ToolCallKind::NonCommandRead => self.unproductive_burn_verdict(),
+                        ToolCallKind::NonCommandRead => {
+                            if matches!(
+                                self.read_streak,
+                                Some(prev)
+                                    if prev.tool_id == tool_id
+                                        && prev.target_fingerprint == target_fingerprint
+                            ) {
+                                self.read_streak = None;
+                            }
+                            self.unproductive_burn_verdict()
+                        }
                         ToolCallKind::Command => {
                             self.streak = None;
+                            self.read_streak = None;
                             self.clear_oscillation_after_passing_command();
                             None
                         }
                         ToolCallKind::VerificationCommand => {
                             self.streak = None;
+                            self.read_streak = None;
                             self.passing_verifications_since_user_input = self
                                 .passing_verifications_since_user_input
                                 .saturating_add(1);
@@ -252,6 +271,7 @@ impl<Id: Copy + Eq, const MAX_PATHS: usize> SpinDetectorCore<Id, MAX_PATHS> {
                         }
                         ToolCallKind::Action => {
                             self.streak = None;
+                            self.read_streak = None;
                             self.unproductive_burn_verdict()
                         }
                     }
@@ -264,26 +284,24 @@ impl<Id: Copy + Eq, const MAX_PATHS: usize> SpinDetectorCore<Id, MAX_PATHS> {
                             .saturating_add(1)
                             .min(self.executed_tool_calls_since_user_input);
                     }
-                    let count = match self.streak {
-                        Some(prev)
-                            if prev.tool_id == tool_id
-                                && prev.target_fingerprint == target_fingerprint =>
-                        {
-                            prev.count.saturating_add(1)
+                    let count = if kind == ToolCallKind::NonCommandRead {
+                        let next_read =
+                            Self::advance_streak(self.read_streak, tool_id, target_fingerprint);
+                        self.read_streak = Some(next_read);
+                        next_read.count
+                    } else {
+                        self.read_streak = None;
+                        let next_main =
+                            Self::advance_streak(self.streak, tool_id, target_fingerprint);
+                        self.streak = Some(next_main);
+                        if matches!(
+                            kind,
+                            ToolCallKind::Command | ToolCallKind::VerificationCommand
+                        ) {
+                            self.failed_command_since_pass = true;
                         }
-                        _ => 1,
+                        next_main.count
                     };
-                    self.streak = Some(FailureStreak {
-                        tool_id,
-                        target_fingerprint,
-                        count,
-                    });
-                    if matches!(
-                        kind,
-                        ToolCallKind::Command | ToolCallKind::VerificationCommand
-                    ) {
-                        self.failed_command_since_pass = true;
-                    }
                     if count >= IDENTICAL_FAILURE_STREAK_THRESHOLD {
                         return Some(SpinVerdict::IdenticalFailureStreak { count });
                     }
@@ -304,6 +322,7 @@ impl<Id: Copy + Eq, const MAX_PATHS: usize> SpinDetectorCore<Id, MAX_PATHS> {
                 self.executed_tool_calls_since_user_input =
                     self.executed_tool_calls_since_user_input.saturating_add(1);
                 self.streak = None;
+                self.read_streak = None;
                 let slot = self.find_or_allocate_path_slot(path_id);
                 let mut history = self.paths[slot].unwrap_or_else(|| PathEditHistory::new(path_id));
                 if let Some(before) = before_blob {
@@ -321,6 +340,26 @@ impl<Id: Copy + Eq, const MAX_PATHS: usize> SpinDetectorCore<Id, MAX_PATHS> {
                 self.context_usage = usage;
                 self.unproductive_burn_verdict()
             }
+        }
+    }
+
+    fn advance_streak(
+        current: Option<FailureStreak<Id>>,
+        tool_id: Id,
+        target_fingerprint: Id,
+    ) -> FailureStreak<Id> {
+        let count = match current {
+            Some(prev)
+                if prev.tool_id == tool_id && prev.target_fingerprint == target_fingerprint =>
+            {
+                prev.count.saturating_add(1)
+            }
+            _ => 1,
+        };
+        FailureStreak {
+            tool_id,
+            target_fingerprint,
+            count,
         }
     }
 

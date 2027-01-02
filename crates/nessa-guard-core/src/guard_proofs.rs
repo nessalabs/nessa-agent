@@ -140,6 +140,11 @@ fn proof_eguard_002_denials_never_trigger_spin() {
             target_fingerprint: kani::any(),
             count: kani::any(),
         }),
+        read_streak: kani::any::<bool>().then(|| FailureStreak {
+            tool_id: kani::any(),
+            target_fingerprint: kani::any(),
+            count: kani::any(),
+        }),
         paths: [any_path_entry(), any_path_entry()],
         next_evict_slot: usize::from(kani::any::<bool>()),
         failed_command_since_pass: kani::any(),
