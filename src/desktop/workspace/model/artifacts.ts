@@ -90,6 +90,8 @@ export interface ArtifactAnchor {
   readonly quote: string
   readonly prefix: string
   readonly suffix: string
+  readonly startRelpos?: string
+  readonly endRelpos?: string
 }
 
 export interface ArtifactReply {

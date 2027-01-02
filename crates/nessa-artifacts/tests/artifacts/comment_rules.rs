@@ -195,3 +195,38 @@ fn a_nul_is_refused_in_every_stored_text() {
         Err(CommentValueError::Context)
     );
 }
+
+#[test]
+fn relpos_marks_unanchorable_outdated_and_counts_wire_bytes() {
+    let plain = CommentAnchor::new("quote", "", "").unwrap();
+    let with_relpos = plain
+        .clone()
+        .with_relative_positions(vec![1; 120], vec![2; 120])
+        .unwrap();
+    let make = |anchor| CommentThread {
+        id: CommentId::from_bytes([1; 16]),
+        position: 1,
+        version: 1,
+        anchor: Some(anchor),
+        author: CommentAuthor {
+            kind: CommentAuthorKind::Person,
+            person: "ana".into(),
+            surface: "desktop".into(),
+            execution: None,
+        },
+        text: CommentText::new("note").unwrap(),
+        created_at_ms: 1,
+        replies: Vec::new(),
+        reply_count: 0,
+        resolved: false,
+    };
+    let t_plain = make(plain);
+    let t_relpos = make(with_relpos);
+    assert!(t_relpos.head_bytes() >= t_plain.head_bytes() + 320);
+    assert!(!outdated(
+        &t_relpos,
+        2,
+        &VersionText::Text(b"completely different".to_vec())
+    ));
+    assert!(outdated(&t_relpos, 2, &VersionText::Unanchorable));
+}

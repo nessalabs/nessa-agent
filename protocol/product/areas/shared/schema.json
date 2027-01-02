@@ -553,6 +553,20 @@
           "maxLength": 32,
           "pattern": "^[^\\u0000]*$",
           "description": "Up to 32 characters right after it."
+        },
+        "startRelpos": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 344,
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$",
+          "description": "Optional standard base64-encoded Yjs RelativePosition for the start of the anchored range (up to 256 decoded bytes; must be paired with endRelpos)."
+        },
+        "endRelpos": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 344,
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$",
+          "description": "Optional standard base64-encoded Yjs RelativePosition for the end of the anchored range (up to 256 decoded bytes; must be paired with startRelpos)."
         }
       },
       "required": ["quote", "prefix", "suffix"]

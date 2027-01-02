@@ -223,6 +223,10 @@ export interface ArtifactAnchor {
   prefix: string
   /** Up to 32 characters right after it. */
   suffix: string
+  /** Optional standard base64-encoded Yjs RelativePosition for the start of the anchored range (up to 256 decoded bytes; must be paired with endRelpos). */
+  startRelpos?: string
+  /** Optional standard base64-encoded Yjs RelativePosition for the end of the anchored range (up to 256 decoded bytes; must be paired with startRelpos). */
+  endRelpos?: string
 }
 /** One comment thread or reply: 128 random bits as 32 lowercase hexadecimal digits. */
 export type ArtifactCommentId = string
