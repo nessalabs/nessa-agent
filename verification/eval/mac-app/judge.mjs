@@ -27,6 +27,13 @@ function cameWith(afterMs) {
   return within(Math.max(0, afterMs), 1000, "the card came beside System Settings", "")
 }
 
+function besideSettings(beside) {
+  if (beside === undefined) return unknown("its place was not seen")
+  return beside
+    ? works("it sits at that window")
+    : broken("it sits away from that window")
+}
+
 function worstOf(results) {
   const found =
     results.find(({ result }) => result === "broken") ??
@@ -80,14 +87,16 @@ export const CHECKS = {
       ),
     ]),
   reconnect: ({ reconnect }) => {
-    if (reconnect?.server === undefined)
-      return unknown("the server did not end and start again, so nothing was cut")
+    if (reconnect?.lost !== undefined && reconnect.back === undefined)
+      return broken("a window still said that the connection was gone after 30 s")
+    if (reconnect?.ended !== true)
+      return unknown("the server was not ended, so nothing was cut")
+    if (reconnect.server === undefined)
+      return broken("no new server ran after the old one ended")
     if (reconnect.lost === undefined)
       return works(
         `a new server ran after ${seconds(reconnect.server)} and no window said the connection was gone`,
       )
-    if (reconnect.back === undefined)
-      return broken("a window still said that the connection was gone after 30 s")
     return within(reconnect.back, 5000, "connected again", "")
   },
   "one-icon": ({ running, dock }) => {
@@ -98,6 +107,13 @@ export const CHECKS = {
     return windows === 1 && panels === 1 && gateways === 1 && dock.length === 1
       ? works(note)
       : broken(note)
+  },
+  quits: ({ quit }) => {
+    if (quit === undefined) return unknown("Nessa was not quit")
+    const left = `still running: ${quit.left.join(" and ") || "nothing"}`
+    return quit.ms === undefined
+      ? broken(`Nessa did not quit within 15 s, ${left}`)
+      : works(`gone after ${seconds(quit.ms)}, ${left}`)
   },
   "access-name": ({ card }) => {
     const words = card?.words ?? []
@@ -112,6 +128,7 @@ export const CHECKS = {
     return worstOf([
       atMost(card.pressed, 1, (n) => `Allow was pressed ${count(n, "time")}`, ""),
       cameWith(card.afterSettingsMs),
+      besideSettings(card.beside),
       atMost(
         card.follows?.typical,
         25,

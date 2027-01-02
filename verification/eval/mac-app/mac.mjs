@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { systemProcesses } from "../src/process.ts"
+import { readTimeline } from "./timeline.mjs"
 
 export const INSTALLED = "/Applications/Nessa.app"
 export const KEYCHAIN_PASSWORD = "walk"
@@ -46,9 +47,14 @@ export function openMac(hands, directory) {
     tag: TAG,
   })
   let pictures = 0
+  const everyProcess = () => {
+    const ran = run("ps", ["-axo", "pid=,ppid=,command="])
+    if (!ran.ok) throw new Error(`could not list what runs: ${ran.err}`)
+    return ran.out
+  }
   const listed = () =>
-    run("ps", ["-axo", "pid=,ppid=,command="])
-      .out.split("\n")
+    everyProcess()
+      .split("\n")
       .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
       .filter(Boolean)
       .map(([, pid, parent, command]) => ({
@@ -60,7 +66,11 @@ export function openMac(hands, directory) {
     listed().filter(({ command }) => command.split(" --")[0].endsWith(ending))
   return {
     close: () => processes.signal(watcher.pid, "SIGTERM"),
-    timeline: () => (existsSync(timeline) ? readFileSync(timeline, "utf8") : ""),
+    timeline() {
+      if (watcher.exitStatus() !== undefined)
+        throw new Error("the windows are no longer watched")
+      return existsSync(timeline) ? readFileSync(timeline, "utf8") : ""
+    },
     install(app) {
       rmSync(INSTALLED, { recursive: true, force: true })
       const copied = run("ditto", [app, INSTALLED])
@@ -90,11 +100,10 @@ export function openMac(hands, directory) {
     panels: () => named("Nessa Panel.app/Contents/MacOS/Nessa Panel"),
     gateways: () => listed().filter(({ command }) => command.includes("/nessa server")),
     pid: (name) => Number(run("pgrep", ["-x", name]).out.split("\n")[0]) || undefined,
-    words: (pid) =>
-      run(hands, ["read", String(pid)])
-        .out.split("\n")
-        .filter((line) => line.endsWith("}"))
-        .map((line) => JSON.parse(line)),
+    words(pid) {
+      const ran = run(hands, ["read", String(pid)])
+      return ran.ok ? readTimeline(ran.out) : []
+    },
     press: (pid, role, words) => run(hands, ["press", String(pid), role, words]).ok,
     click: ({ x, y }) => run(hands, ["click", String(x), String(y)]).ok,
     sweep: (pid, points, ms) =>
@@ -128,7 +137,7 @@ export function openMac(hands, directory) {
       const png = join(directory, `${name}.png`)
       const jpg = join(directory, `${++pictures}-${name}.jpg`)
       if (!run("screencapture", ["-x", png]).ok) return undefined
-      run("sips", [
+      const made = run("sips", [
         "-Z",
         "1100",
         "-s",
@@ -142,7 +151,7 @@ export function openMac(hands, directory) {
         jpg,
       ])
       rmSync(png, { force: true })
-      return jpg
+      return made.ok ? jpg : undefined
     },
   }
 }

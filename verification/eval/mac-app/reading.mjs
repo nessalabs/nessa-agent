@@ -12,5 +12,6 @@ const hasMessageBox = (words) =>
 export function whatIsWrong(window, panel) {
   const said = [...cutOff(window), ...cutOff(panel)]
   if (!hasMessageBox(window)) said.push("no message box in the window")
+  if (panel.length === 0) said.push("the panel could not be read")
   return said.join(" | ")
 }

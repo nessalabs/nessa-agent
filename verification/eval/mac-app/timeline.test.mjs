@@ -1,6 +1,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { firstShown, following, prompts, readTimeline, startMarks } from "./timeline.mjs"
+import {
+  firstShown,
+  following,
+  lastPlace,
+  prompts,
+  readTimeline,
+  startMarks,
+  touches,
+} from "./timeline.mjs"
 
 const shown = (at, owner, id, extra = {}) => ({
   at,
@@ -70,4 +78,35 @@ test("start marks are read from the log and other lines passed over", () => {
     { mark: "window_shown", ms: 812 },
     { mark: "gateway_ready", ms: 3300 },
   ])
+})
+
+test("a window that only changed its name was not moved", () => {
+  const events = [
+    shown(0, "System Settings", 1),
+    shown(0, "Nessa", 2, { x: 50 }),
+    moved(10, 1, 0),
+  ]
+  assert.equal(following(events, 1, 2, 5, 100), undefined)
+})
+
+test("a follower that went away is not measured at its last place", () => {
+  const events = [
+    shown(0, "System Settings", 1),
+    shown(0, "Nessa", 2, { x: 50 }),
+    moved(10, 1, 30),
+    moved(20, 2, 80),
+    { at: 30, event: "gone", id: 2 },
+    moved(40, 1, 30),
+  ]
+  assert.equal(following(events, 1, 2, 5, 100), undefined)
+  assert.equal(lastPlace(events, 2), undefined)
+  assert.equal(lastPlace(events, 1).x, 30)
+})
+
+test("windows touch when they overlap or meet, and not across a gap", () => {
+  const settings = { x: 100, y: 100, width: 700, height: 600 }
+  const card = (x, y) => ({ x, y, width: 372, height: 108 })
+  assert.equal(touches(settings, card(300, 600)), true)
+  assert.equal(touches(settings, card(300, 700)), true)
+  assert.equal(touches(settings, card(900, 900)), false)
 })

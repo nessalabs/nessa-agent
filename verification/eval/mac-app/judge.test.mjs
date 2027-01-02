@@ -7,12 +7,14 @@ const good = {
   first: { windowMs: 2900, readyMs: 4700, prompts: 0 },
   again: { windowMs: 500, readyMs: 1900, prompts: 0 },
   next: { windowMs: 500, readyMs: 4300, prompts: 1 },
-  reconnect: { server: 900, lost: 200, back: 2100 },
+  reconnect: { ended: true, server: 900, lost: 200, back: 2100 },
   running: { windows: 1, panels: 1, gateways: 1 },
   dock: ["Nessa"],
+  quit: { ms: 900, left: ["1 panel", "1 server"] },
   card: {
     pressed: 1,
     afterSettingsMs: 150,
+    beside: true,
     words: ["Drag Nessa into the list above"],
     follows: { typical: 2, worst: 9, end: 0 },
   },
@@ -48,13 +50,20 @@ test("a slow start is broken even when another start was not measured", () => {
 })
 
 test("a connection that stays away or comes back late is broken", () => {
-  assert.equal(result("reconnect", { reconnect: { server: 900, lost: 100 } }), "broken")
   assert.equal(
-    result("reconnect", { reconnect: { server: 900, lost: 100, back: 12_000 } }),
+    result("reconnect", { reconnect: { ended: true, server: 900, lost: 100 } }),
     "broken",
   )
-  assert.equal(result("reconnect", { reconnect: { server: 900 } }), "works")
+  assert.equal(
+    result("reconnect", {
+      reconnect: { ended: true, server: 900, lost: 100, back: 12_000 },
+    }),
+    "broken",
+  )
+  assert.equal(result("reconnect", { reconnect: { ended: true, server: 900 } }), "works")
   assert.equal(result("reconnect", { reconnect: { lost: 100, back: 200 } }), "unknown")
+  assert.equal(result("reconnect", { reconnect: { lost: 100 } }), "broken")
+  assert.equal(result("reconnect", { reconnect: { ended: true } }), "broken")
 })
 
 test("a second panel or an old server left behind is broken", () => {
@@ -90,4 +99,14 @@ test("a card that comes before System Settings is broken, and so is one that nam
   const helper = ["Drag Nessa Messages into the list above"]
   assert.equal(result("access-name", card({ words: helper })), "broken")
   assert.equal(result("access-name", card({ words: [] })), "unknown")
+})
+
+test("a card away from System Settings is broken, and one whose place was not seen is unknown", () => {
+  const card = (beside) => result("access-drag", { card: { ...good.card, beside } })
+  assert.equal(card(false), "broken")
+  assert.equal(card(undefined), "unknown")
+})
+
+test("a Nessa that does not quit is broken", () => {
+  assert.equal(result("quits", { quit: { left: ["1 app"] } }), "broken")
 })

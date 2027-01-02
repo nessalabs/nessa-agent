@@ -95,8 +95,12 @@ func elements(of pid: pid_t) -> AXUIElement {
   return app
 }
 
+func answers(_ app: AXUIElement) -> Bool { attribute(app, kAXRoleAttribute as String) != nil }
+
 func read(_ pid: pid_t) {
-  _ = walk(elements(of: pid)) { element, depth in
+  let app = elements(of: pid)
+  guard answers(app) else { exit(1) }
+  _ = walk(app) { element, depth in
     let text = words(element)
     if !text.isEmpty || depth < 3 {
       let place = frame(of: element) ?? .zero
@@ -107,6 +111,7 @@ func read(_ pid: pid_t) {
     }
     return true
   }
+  guard answers(app) else { exit(1) }
 }
 
 func find(_ pid: pid_t, _ role: String, _ wanted: String) -> AXUIElement? {

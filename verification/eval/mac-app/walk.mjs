@@ -3,7 +3,15 @@ import { INSTALLED, KEYCHAIN_PASSWORD, openMac, sleep, until } from "./mac.mjs"
 import { judge } from "./judge.mjs"
 import { makeNextBuild } from "./next-build.mjs"
 import { whatIsWrong } from "./reading.mjs"
-import { firstShown, following, prompts, readTimeline, startMarks } from "./timeline.mjs"
+import {
+  firstShown,
+  following,
+  lastPlace,
+  prompts,
+  readTimeline,
+  startMarks,
+  touches,
+} from "./timeline.mjs"
 
 const PASSWORD = "739164"
 const [hands, directory, app] = process.argv.slice(2)
@@ -52,10 +60,37 @@ async function start() {
   return { at, windowMs: window && window.at - at, readyMs: ready?.ms }
 }
 
+const running = () => ({
+  windows: mac.nessa().length,
+  panels: mac.panels().length,
+  gateways: mac.gateways().length,
+})
+
+function counted(start, many, limit) {
+  const seen = start.windowMs !== undefined && start.readyMs !== undefined
+  return seen || many > limit ? many : undefined
+}
+
 async function quit() {
+  if (mac.nessa().length === 0) throw new Error("Nessa was gone before it was quit")
+  const from = Date.now()
   mac.quit()
-  if (!(await until(() => mac.nessa().length === 0, 15_000)))
-    throw new Error("Nessa did not quit")
+  const gone = await until(() => mac.nessa().length === 0, 15_000)
+  const ms = gone ? Date.now() - from : undefined
+  await sleep(2000)
+  const { windows, panels, gateways } = running()
+  const stuckBefore = facts.quit !== undefined && facts.quit.ms === undefined
+  facts.quit = {
+    ms: stuckBefore ? undefined : ms,
+    left: [
+      [windows, "app"],
+      [panels, "panel"],
+      [gateways, "server"],
+    ]
+      .filter(([many]) => many > 0)
+      .map(([many, what]) => `${many} ${what}`),
+  }
+  if (!gone) throw new Error("Nessa did not quit")
 }
 
 await step("first-start", async () => {
@@ -64,7 +99,7 @@ await step("first-start", async () => {
   mac.install(app)
   facts.first = await start()
   await sleep(5000)
-  facts.first.prompts = prompts(events(), facts.first.at).length
+  facts.first.prompts = counted(facts.first, prompts(events(), facts.first.at).length, 0)
   note(
     "first windows",
     events().filter(({ event }) => event === "shown"),
@@ -111,7 +146,7 @@ await step("same-build", async () => {
   await sleep(2000)
   facts.again = await start()
   await sleep(8000)
-  facts.again.prompts = prompts(events(), facts.again.at).length
+  facts.again.prompts = counted(facts.again, prompts(events(), facts.again.at).length, 0)
   show("same-build")
   await quit()
 })
@@ -148,8 +183,15 @@ await step("next-build", async () => {
   mac.keys("key code 36")
   await answer(15_000)
   show("next-build-unlocked")
-  facts.next.prompts = met.size
+  facts.next.prompts = counted(facts.next, met.size, 1)
   facts.next.asked = [...met.values()]
+})
+
+await step("one-nessa", () => {
+  facts.running = running()
+  const dock = mac.words(mac.pid("Dock"))
+  if (dock.length === 0) throw new Error("the Dock could not be read")
+  facts.dock = dock.filter(({ text }) => /nessa/i.test(text)).map(({ text }) => text)
 })
 
 await step("reconnect", async () => {
@@ -160,21 +202,26 @@ await step("reconnect", async () => {
   await sleep(1500)
   show("window")
   dump("window", mac.words(pid))
-  const [panel] = mac.panels()
-  const already = whatIsWrong(mac.words(pid), mac.words(panel.pid))
+  const wrong = () => {
+    const [panel] = mac.panels()
+    return whatIsWrong(mac.words(pid), panel ? mac.words(panel.pid) : [])
+  }
+  const already = wrong()
   if (already !== "") throw new Error(`it was not connected before the cut: ${already}`)
-  const gateways = mac.gateways()
+  const before = new Set(mac.gateways().map((gateway) => gateway.pid))
+  const [ended] = before
+  if (ended === undefined) throw new Error("no server runs")
   const from = Date.now()
-  mac.kill(gateways[0].pid)
+  mac.kill(ended)
   let said = ""
   let lost
   let back
   let server
   while (Date.now() - from < 30_000) {
-    server ??= mac.gateways().some((one) => one.pid !== gateways[0].pid)
+    server ??= mac.gateways().some((one) => !before.has(one.pid))
       ? Date.now() - from
       : undefined
-    const now = whatIsWrong(mac.words(pid), mac.words(panel.pid))
+    const now = wrong()
     if (now !== said) note("the window says", Date.now() - from, now)
     if (now !== "" && lost === undefined) lost = Date.now() - from
     if (now === "" && said !== "") back = Date.now() - from
@@ -183,20 +230,13 @@ await step("reconnect", async () => {
     if (back !== undefined && Date.now() - from > back + 4000) break
     if (lost === undefined && Date.now() - from > 12_000) break
   }
-  facts.reconnect = { server, lost, back }
-  show("reconnected")
-})
-
-await step("one-nessa", () => {
-  facts.running = {
-    windows: mac.nessa().length,
-    panels: mac.panels().length,
-    gateways: mac.gateways().length,
+  facts.reconnect = {
+    ended: !mac.gateways().some((one) => one.pid === ended),
+    server,
+    lost,
+    back,
   }
-  facts.dock = mac
-    .words(mac.pid("Dock"))
-    .filter(({ text }) => /nessa/i.test(text))
-    .map(({ text }) => text)
+  show("reconnected")
 })
 
 await step("panel", async () => {
@@ -249,6 +289,9 @@ await step("panel", async () => {
   ]
   await sleep(1500)
   show("drag-card")
+  const places = [settings.id, card.id].map((id) => lastPlace(events(), id))
+  note("places", places)
+  facts.card.beside = places.every(Boolean) ? touches(...places) : undefined
   const swept = Date.now()
   mac.sweep(settings.pid, 120, 3000)
   await sleep(600)
