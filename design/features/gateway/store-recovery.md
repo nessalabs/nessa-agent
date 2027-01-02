@@ -30,7 +30,7 @@ Three things do not change:
 - **STOREREC-003**: A crash while reading a chat's records, the list of chats or an attachment fails that one read. Later reads work, and stopping still reports the crash.
   Required scenarios: a-panicked-read-fails-alone
 - **STOREREC-004**: When the store of chat records stops after a fault, the next call closes it, opens the same file again and goes on, for a chat that was already open too. A write that had landed is found and not repeated. A write or a reset whose end the store could not tell is settled the same way. Calls at the same time share one try. A file that still can't be opened, or is gone or empty, is refused with its reason and left as it is, and the next call tries again. A store that was shut down, or that a newer gateway took over, is not opened again.
-  Required scenarios: the-records-work-again-after-a-fault-that-stopped-them, a-record-file-that-is-gone-is-not-started-over, a-write-that-landed-is-not-repeated-and-one-try-serves-all, a-dropped-wait-or-a-shutdown-leaves-one-owner-of-the-file, a-file-that-stays-bad-is-refused-at-once-each-time, a-reset-whose-end-is-not-known-does-not-keep-its-chat-shut, a-replaced-gateway-does-not-open-the-store-again
+  Required scenarios: the-records-work-again-after-a-fault-that-stopped-them, a-record-file-that-is-gone-is-not-started-over, a-write-that-landed-is-not-repeated-and-one-try-serves-all, a-dropped-wait-or-a-shutdown-leaves-one-owner-of-the-file, a-file-that-stays-bad-is-refused-at-once-each-time, a-reset-whose-end-is-not-known-does-not-keep-its-chat-shut, a-replaced-gateway-does-not-open-the-store-again, a-store-that-closes-late-and-broken-is-opened-again
 - **STOREREC-005**: An operation on the list of chats waits for the link between a person and their linked computers only when that link may have changed: after the saved enrollments changed, when a credential expires, and after a try that failed. Otherwise it takes no turn at the file of grants.
   Required scenarios: a-chat-operation-asks-for-links-only-when-they-are-owed
 
@@ -45,7 +45,8 @@ The same for any small store on `nessa_data::SqliteEngine` is [DATA-004](data-cr
 | The store could not tell whether a write or a reset landed | The file is opened again and the same change is made under its own id. If it had landed, the store answers with the first receipt |
 | The caller stops waiting | The opening goes on to its end |
 | The old one still holds the file after 10 s | The opening is refused; the next call tries again. The store never says that someone else has the chat open |
-| The opening was refused before | The old one is not closed a second time, so each further try answers at once |
+| The opening was refused before | The old one is asked to close once only. Each further try waits for that same closing, and answers at once when it is over |
+| The store could not tell whether a reset landed | The same reset is asked for once more before the file is opened again |
 | The file is bad, gone or empty | Refused with the reason and left alone; the next call tries again |
 | Nessa shuts the store down during an opening | Waits for the opening, closes what it opened, and nothing opens after it |
 | A newer gateway took the store over | Refused each time; this one can't take it back |

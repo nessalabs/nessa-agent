@@ -12,11 +12,15 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
-use tokio::{runtime::Handle, sync::Mutex as AsyncMutex};
+use tokio::{
+    runtime::Handle,
+    sync::{watch, Mutex as AsyncMutex},
+};
 
 type Opened = event_stream::Runtime<RecordStore>;
 
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
+const UNTIL_CLOSED: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 
 #[derive(Clone)]
 pub(super) struct RecordRuntime {
@@ -27,6 +31,7 @@ struct Shared {
     location: RecordLocation,
     saves: Arc<SaveCommits>,
     config: RuntimeConfig,
+    close_wait: Duration,
     executor: Handle,
     state: Mutex<State>,
     reopening: AsyncMutex<()>,
@@ -34,12 +39,14 @@ struct Shared {
 
 struct State {
     runtime: Opened,
-    ended: Option<Result<ShutdownReport>>,
+    ending: Option<Ending>,
     opened: u64,
     refused: u64,
     refusal: Option<Error>,
     shut: bool,
 }
+
+type Ending = watch::Receiver<Option<Result<ShutdownReport>>>;
 
 struct Seen {
     opened: u64,
@@ -52,16 +59,26 @@ impl RecordRuntime {
         saves: Arc<SaveCommits>,
         config: RuntimeConfig,
     ) -> Result<Self> {
+        Self::open_closing_within(location, saves, config, CLOSE_WAIT).await
+    }
+
+    async fn open_closing_within(
+        location: RecordLocation,
+        saves: Arc<SaveCommits>,
+        config: RuntimeConfig,
+        close_wait: Duration,
+    ) -> Result<Self> {
         let runtime = open_store(&location, &saves, &config).await?;
         Ok(Self {
             shared: Arc::new(Shared {
                 location,
                 saves,
                 config,
+                close_wait,
                 executor: Handle::current(),
                 state: Mutex::new(State {
                     runtime,
-                    ended: None,
+                    ending: None,
                     opened: 0,
                     refused: 0,
                     refusal: None,
@@ -87,8 +104,15 @@ impl RecordRuntime {
         request: LifecycleRequest,
     ) -> Result<LifecycleReceipt> {
         let request = &request;
-        self.run(|runtime| async move { runtime.change_lifecycle(request.clone()).await })
-            .await
+        self.run(|runtime| async move {
+            match runtime.change_lifecycle(request.clone()).await {
+                Err(Error::LifecycleCommitUnknown { .. }) => {
+                    runtime.change_lifecycle(request.clone()).await
+                }
+                answer => answer,
+            }
+        })
+        .await
     }
 
     pub(super) async fn cleanup_retired(&self) -> Result<CleanupProgress> {
@@ -146,26 +170,42 @@ impl Shared {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A stopped runtime answers only its first `shutdown`; asked again it
-    /// waits out the whole deadline, so what it answered is kept.
-    async fn end(&self, deadline: Duration) -> Result<ShutdownReport> {
-        let runtime = {
-            let state = self.state();
-            if let Some(ended) = &state.ended {
-                return ended.clone();
-            }
-            state.runtime.clone()
+    /// A runtime that faulted while it closed never answers a second
+    /// `shutdown`, so each one is asked once and every caller waits for that.
+    async fn end(&self, wait: Duration) -> Result<ShutdownReport> {
+        let mut ending = {
+            let mut state = self.state();
+            let runtime = state.runtime.clone();
+            state
+                .ending
+                .get_or_insert_with(|| {
+                    let (answered, ending) = watch::channel(None);
+                    self.executor.spawn(async move {
+                        let answer = runtime.shutdown(UNTIL_CLOSED).await;
+                        answered.send_replace(Some(answer));
+                    });
+                    ending
+                })
+                .clone()
         };
-        let answer = runtime.shutdown(deadline).await;
-        if !matches!(&answer, Ok(report) if !report.closed) {
-            self.state().ended = Some(answer.clone());
+        let answer = tokio::time::timeout(wait, ending.wait_for(Option::is_some)).await;
+        match answer {
+            Ok(Ok(answer)) => answer
+                .clone()
+                .unwrap_or_else(|| Err(Error::RuntimeFaulted("the store gave no answer".into()))),
+            Ok(Err(_)) => Err(Error::RuntimeFaulted("closing the store crashed".into())),
+            Err(_) => Ok(ShutdownReport {
+                closed: false,
+                unresolved: Vec::new(),
+                unresolved_lifecycle: Vec::new(),
+                unfinished_cleanup: 0,
+            }),
         }
-        answer
     }
 
     async fn open_again(&self) -> Result<Opened> {
         let held = || Error::RuntimeFaulted("the stopped record store still holds its file".into());
-        if matches!(self.end(CLOSE_WAIT).await, Ok(report) if !report.closed) {
+        if matches!(self.end(self.close_wait).await, Ok(report) if !report.closed) {
             return Err(held());
         }
         self.location.still_there()?;
@@ -199,7 +239,7 @@ impl Shared {
             Ok(runtime) => {
                 tracing::warn!("the chat record store stopped after a fault and was opened again");
                 state.runtime = runtime.clone();
-                state.ended = None;
+                state.ending = None;
                 state.opened += 1;
                 state.refusal = None;
                 Ok(runtime)
@@ -308,10 +348,15 @@ mod tests {
     }
 
     async fn open(options: SqliteOptions) -> RecordRuntime {
-        RecordRuntime::open(
+        open_closing_within(options, CLOSE_WAIT).await
+    }
+
+    async fn open_closing_within(options: SqliteOptions, wait: Duration) -> RecordRuntime {
+        RecordRuntime::open_closing_within(
             RecordLocation::Sqlite(Box::new(options)),
             Arc::new(SaveCommits::new()),
             RuntimeConfig::default(),
+            wait,
         )
         .await
         .unwrap()
@@ -326,6 +371,15 @@ mod tests {
             },
             payload: Payload::copy_from_slice(id.as_bytes()),
         }
+    }
+
+    fn damaged(file: &std::path::Path) -> (Vec<u8>, Vec<u8>) {
+        let good = std::fs::read(file).unwrap();
+        let mut bad = good.clone();
+        bad[27] = bad[27].wrapping_add(1);
+        bad[4096..].fill(0xff);
+        std::fs::write(file, &bad).unwrap();
+        (good, bad)
     }
 
     async fn stop(runtime: &RecordRuntime) {
@@ -387,14 +441,7 @@ mod tests {
             .await
             .unwrap();
         runtime.append(&stream, event("first")).await.unwrap();
-        let damage = || {
-            let good = std::fs::read(&file).unwrap();
-            let mut bad = good.clone();
-            bad[27] = bad[27].wrapping_add(1);
-            bad[4096..].fill(0xff);
-            std::fs::write(&file, &bad).unwrap();
-            (good, bad)
-        };
+        let damage = || damaged(&file);
         let (good, bad) = damage();
 
         assert!(runtime.append(&stream, event("second")).await.is_err());
@@ -474,5 +521,38 @@ mod tests {
                 })
             ));
         }
+    }
+
+    #[tokio::test]
+    async fn spec_storerec_004_a_store_that_closes_late_and_broken_is_opened_again() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("records.sqlite3");
+        let mut options = SqliteOptions::new(&file);
+        options.busy_timeout = Duration::from_secs(5);
+        let runtime = open_closing_within(options, Duration::from_millis(50)).await;
+        let id = StreamId::new("chat").unwrap();
+        let stream = runtime.create_stream(&id).await.unwrap();
+
+        let (good, _) = damaged(&file);
+        let holder = rusqlite::Connection::open(&file).unwrap();
+        holder.execute_batch("BEGIN EXCLUSIVE;").unwrap();
+        let stuck = {
+            let (first, stream) = (runtime.opened(), stream.clone());
+            tokio::spawn(async move { first.append(&stream, event("first")).await })
+        };
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        for _ in 0..2 {
+            let seen = Seen {
+                opened: 0,
+                refused: runtime.shared.state().refused,
+            };
+            assert!(runtime.reopen(seen).await.is_err());
+        }
+        drop(holder);
+        assert!(stuck.await.unwrap().is_err());
+        assert!(runtime.shared.end(CLOSE_WAIT / 2).await.is_err());
+
+        std::fs::write(&file, &good).unwrap();
+        runtime.append(&stream, event("first")).await.unwrap();
     }
 }
