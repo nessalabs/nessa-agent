@@ -727,6 +727,7 @@ async fn cached_old_incarnation_and_pruned_prefix_are_typed_refusals() {
     append_save(&storage, &replacement, 0, 8).await;
     assert_eq!(head(&storage, &id).await, RecordReadStatus::Ready(2));
     runtime
+        .opened()
         .enable_retry_policy(EnableRetryPolicy {
             operation_id: RetentionOperationId::new("enable-prune").unwrap(),
             stream: replacement.clone(),
@@ -734,6 +735,7 @@ async fn cached_old_incarnation_and_pruned_prefix_are_typed_refusals() {
         .await
         .unwrap();
     runtime
+        .opened()
         .advance_retention_floor(AdvanceRetentionFloor {
             operation_id: RetentionOperationId::new("prune").unwrap(),
             stream: replacement.clone(),

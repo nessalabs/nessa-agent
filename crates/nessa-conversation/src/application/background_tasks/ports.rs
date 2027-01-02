@@ -43,6 +43,12 @@ pub trait BackgroundRunner: Send + Sync {
     fn shutdown(&self) -> BackgroundRun<'_, Result<(), BackgroundTaskError>>;
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BackgroundCalls {
+    pub records: Vec<BackgroundRecord>,
+    pub unreadable: Vec<(String, String)>,
+}
+
 pub trait BackgroundStore: Send + Sync {
     fn read(
         &self,
@@ -64,7 +70,7 @@ pub trait BackgroundStore: Send + Sync {
         &self,
         conversation: &ConversationId,
         calls: Vec<(String, String)>,
-    ) -> BackgroundRun<'_, Result<Vec<BackgroundRecord>, BackgroundTaskError>>;
+    ) -> BackgroundRun<'_, Result<BackgroundCalls, BackgroundTaskError>>;
 }
 
 pub trait BackgroundCallMatcher: Send + Sync {

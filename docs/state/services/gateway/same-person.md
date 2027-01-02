@@ -127,8 +127,8 @@ link and its audit together in
 `<namespace>/access-grants/access-grants.sqlite3`. These are two commits.
 An error can therefore return an Active receipt with `activationStopped`; the
 credential was issued, but attribution remains owed. Reapproving uses the same
-credential and receiver. The next grant write and startup use the same
-reconciler. Read admission reports the person only after the link commits.
+credential and receiver. The next grant write, the next chat operation
+while a link is owed, and startup use the same reconciler. Read admission reports the person only after the link commits.
 
 The chart follows the link obligation, not a new enrollment phase. A grant still
 has its independent subject, capabilities and epoch throughout this flow.

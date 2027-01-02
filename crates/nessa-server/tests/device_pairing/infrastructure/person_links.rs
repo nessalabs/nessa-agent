@@ -1167,3 +1167,78 @@ async fn custom_terminal_evidence_is_correlated_before_any_link_or_audit_effect(
     assert_eq!(audit_count(&path), 0);
     fixture.gateway.shutdown().await;
 }
+
+struct CountedSource {
+    inner: Arc<dyn nessa_auth_pairing::application::pairing::PairingLinkSource>,
+    asked: std::sync::atomic::AtomicUsize,
+}
+impl CountedSource {
+    fn asked(&self) -> usize {
+        self.asked.swap(0, std::sync::atomic::Ordering::SeqCst)
+    }
+}
+impl nessa_auth_pairing::application::pairing::PairingLinkSource for CountedSource {
+    fn with_current_links(
+        &self,
+        effect: &mut dyn FnMut(
+            &[nessa_auth_pairing::application::pairing::PairingLinkEvidence],
+        ) -> Result<
+            (),
+            nessa_auth_pairing::application::pairing::PersonLinkError,
+        >,
+    ) -> Result<(), nessa_auth_pairing::application::pairing::PersonLinkError> {
+        self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.inner.with_current_links(effect)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spec_storerec_005_a_chat_operation_asks_for_links_only_when_they_are_owed() {
+    let fixture = Fixture::new().await;
+    let root = private_root(fixture.directory.path(), "counted-grants");
+    let metadata_path = root.join("metadata.sqlite3");
+    let path = metadata_path.with_extension("grants.sqlite3");
+    let metadata = LocalConversationStore::open(&metadata_path)
+        .unwrap()
+        .with_access_policy(Arc::new(CedarConversationAccessPolicy::new().unwrap()));
+    let source = Arc::new(CountedSource {
+        inner: fixture.devices.clone(),
+        asked: Default::default(),
+    });
+    let links = metadata
+        .bind_person_link_source(source.clone(), fixture.time.clone())
+        .unwrap();
+    fixture.devices.bind_person_links(links).unwrap();
+    let conversation = chat(&fixture);
+    metadata.create(conversation.clone()).await.unwrap();
+    metadata.grants(conversation.id()).await.unwrap();
+    assert_eq!(source.asked(), 0, "binding settled what there was");
+
+    let writer = raw(&path);
+    writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+    metadata.load(conversation.id()).await.unwrap();
+    writer.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(source.asked(), 0, "a chat read needs no turn at the grants");
+
+    let (id, key) = claim(&fixture, "counted", true, 61).await;
+    raw(&path)
+        .execute_batch("CREATE TRIGGER fail_link BEFORE INSERT ON person_links BEGIN SELECT RAISE(ABORT,'unavailable'); END;")
+        .unwrap();
+    let _ = fixture
+        .gateway
+        .approve(&fixture.session, id, key, OsEntropy)
+        .await;
+    source.asked();
+    for _ in 0..2 {
+        metadata.load(conversation.id()).await.unwrap();
+        assert_eq!(source.asked(), 1, "an owed link is tried each time");
+    }
+    assert_eq!(link_count(&path), 0);
+    raw(&path).execute_batch("DROP TRIGGER fail_link").unwrap();
+    metadata.load(conversation.id()).await.unwrap();
+    assert_eq!(source.asked(), 1);
+    assert_eq!(link_count(&path), 1);
+    metadata.load(conversation.id()).await.unwrap();
+    assert_eq!(source.asked(), 0);
+    fixture.gateway.shutdown().await;
+}

@@ -7,8 +7,8 @@
 //! [`RecordReadStatus::Occupied`] and does no validation.
 #![deny(missing_docs)]
 
+use super::record_runtime::RecordRuntime;
 use super::record_source::source_error;
-use super::save_batch::RecordRuntime;
 use event_stream::{Cursor, EventReader, PageLimits, StreamKey};
 use nessa_session_records::{
     save_group::GroupProgress,

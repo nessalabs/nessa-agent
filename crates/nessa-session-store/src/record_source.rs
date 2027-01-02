@@ -2,7 +2,7 @@
 
 #![deny(missing_docs)]
 
-use super::save_batch::RecordRuntime;
+use super::record_runtime::RecordRuntime;
 #[cfg(any(test, feature = "test-support"))]
 use super::terminal_discovery::DiscoveryHold;
 use super::{

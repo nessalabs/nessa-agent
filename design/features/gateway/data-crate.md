@@ -19,6 +19,8 @@ What an update keeps, and which stores still start again, is in
   Required scenarios: sqlite-store-is-brought-forward-and-fenced, postgres-store-is-brought-forward-and-fenced
 - **DATA-003**: Steps that do not go one version at a time up to the schema's own are refused before a file is made.
   Required scenarios: steps-that-fall-short-are-refused-before-a-file-is-made
+- **DATA-004**: A panic inside a transaction undoes that transaction and nothing else. The store answers the next call, and still answers to its fence.
+  Required scenarios: a-panic-inside-a-transaction-leaves-the-store-usable
 
 ## State and order
 
@@ -47,5 +49,6 @@ waits for the last write of the earlier leader and refuses the next one.
 ## Verification
 
 - `spec_data_002_*` and `spec_data_003_*` in `crates/nessa-data/tests/steps.rs`. The Postgres test needs `NESSA_POSTGRES_URL`; the `store-contract` workflow sets it.
+- `spec_data_004_*` in `crates/nessa-data/tests/contract.rs`.
 - `crates/nessa-data/tests/open.rs` and `contract.rs`, the earlier crates' own tests, unchanged but for names.
 - `[DATA-001|test|client-builds-no-postgres]` in `scripts/architecture/rust-dependency-graphs.test.mjs`.

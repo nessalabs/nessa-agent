@@ -1424,3 +1424,150 @@ fn a_stored_record_longer_than_a_write_may_be_is_refused_before_replay_parses_it
         })
     ));
 }
+
+fn raw(path: &std::path::Path) -> nessa_data::local::rusqlite::Connection {
+    nessa_data::local::rusqlite::Connection::open(path).unwrap()
+}
+fn refuse_writes(path: &std::path::Path) {
+    raw(path)
+        .execute_batch(
+            "CREATE TRIGGER refused BEFORE INSERT ON records BEGIN SELECT RAISE(ABORT, 'full'); END;",
+        )
+        .unwrap();
+}
+fn allow_writes(path: &std::path::Path) {
+    raw(path).execute_batch("DROP TRIGGER refused").unwrap();
+}
+
+#[tokio::test]
+async fn spec_storerec_002_a_failed_write_is_refused_and_the_next_call_reads_the_journal_again() {
+    let dir = private_directory();
+    let path = dir.path().join("sessions.sqlite3");
+    let store = reopen(&path).unwrap();
+    let (first, second) = ("b".repeat(64), "c".repeat(64));
+    store
+        .insert(first.clone(), session(None).await, None, 100)
+        .await
+        .unwrap();
+    refuse_writes(&path);
+    for _ in 0..2 {
+        assert_eq!(
+            store
+                .insert(second.clone(), session(None).await, None, 100)
+                .await,
+            Err(AccessError::Unavailable)
+        );
+        assert!(store.get(first.clone()).await.unwrap().is_some());
+        assert!(store.get(second.clone()).await.unwrap().is_none());
+    }
+    allow_writes(&path);
+    store
+        .insert(second.clone(), session(None).await, None, 100)
+        .await
+        .unwrap();
+    drop(store);
+    let store = reopen(&path).unwrap();
+    assert!(store.get(first).await.unwrap().is_some());
+    assert!(store.get(second).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn spec_storerec_002_a_write_that_was_kept_although_it_answered_failure_is_found_again() {
+    let dir = private_directory();
+    let (path, twin) = (dir.path().join("a.sqlite3"), dir.path().join("b.sqlite3"));
+    let id = "b".repeat(64);
+    let kept = reopen(&twin).unwrap();
+    let store = reopen(&path).unwrap();
+    for store in [&store, &kept] {
+        store
+            .insert(id.clone(), session(None).await, None, 100)
+            .await
+            .unwrap();
+    }
+    let sign_out = |store: PersistentSessions| {
+        let id = id.clone();
+        async move {
+            let out = store
+                .remove(id, 200, RemovalReason::SignOut, Some(credential_id()))
+                .await;
+            (store, out)
+        }
+    };
+    let (_kept, out) = sign_out(kept).await;
+    out.unwrap();
+    refuse_writes(&path);
+    let (store, out) = sign_out(store).await;
+    assert_eq!(out, Err(AccessError::Unavailable));
+    allow_writes(&path);
+    let line: String = raw(&twin)
+        .query_row("SELECT record FROM records WHERE sequence = 2", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    raw(&path)
+        .execute(
+            "INSERT INTO records(sequence, record) VALUES(2, ?1)",
+            [line],
+        )
+        .unwrap();
+    assert!(
+        store.get(id.clone()).await.unwrap().is_none(),
+        "a sign-out that was written is not taken back"
+    );
+    store
+        .insert("d".repeat(64), session(None).await, None, 100)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn spec_storerec_002_sign_in_stays_off_while_the_journal_can_not_be_read() {
+    let dir = private_directory();
+    let path = dir.path().join("sessions.sqlite3");
+    let store = reopen(&path).unwrap();
+    let id = "b".repeat(64);
+    store
+        .insert(id.clone(), session(None).await, None, 100)
+        .await
+        .unwrap();
+    refuse_writes(&path);
+    assert!(store
+        .insert("c".repeat(64), session(None).await, None, 100)
+        .await
+        .is_err());
+    allow_writes(&path);
+    raw(&path)
+        .execute("INSERT INTO records(sequence, record) VALUES(2, '{}')", [])
+        .unwrap();
+    for _ in 0..2 {
+        assert_eq!(store.get(id.clone()).await, Err(AccessError::Unavailable));
+    }
+    let left: i64 = raw(&path)
+        .query_row("SELECT count(*) FROM records", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(left, 2, "what cannot be read is left as it is");
+    raw(&path)
+        .execute("DELETE FROM records WHERE sequence = 2", [])
+        .unwrap();
+    assert!(store.get(id).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn spec_storerec_002_a_panic_inside_one_call_does_not_turn_sign_in_off() {
+    let dir = private_directory();
+    let path = dir.path().join("sessions.sqlite3");
+    let store = reopen(&path).unwrap();
+    let id = "b".repeat(64);
+    store
+        .insert(id.clone(), session(None).await, None, 100)
+        .await
+        .unwrap();
+    let panicked: Result<(), AccessError> = store
+        .run(|state| {
+            state.sessions.clear();
+            panic!("one crash inside a call")
+        })
+        .await;
+    assert_eq!(panicked, Err(AccessError::Unavailable));
+    assert!(store.get(id).await.unwrap().is_some());
+}

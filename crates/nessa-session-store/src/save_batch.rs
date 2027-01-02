@@ -21,8 +21,6 @@ use std::sync::{
     Arc, Mutex,
 };
 
-pub(super) type RecordRuntime = event_stream::Runtime<RecordStore>;
-
 #[derive(Clone, Debug)]
 pub(super) enum RecordLocation {
     Sqlite(Box<SqliteOptions>),
@@ -42,6 +40,21 @@ impl RecordLocation {
                 options.fence = epoch;
                 Self::Postgres(options)
             }
+        }
+    }
+
+    /// Opening a store file that is gone or empty would start an empty one.
+    pub(super) fn still_there(&self) -> Result<()> {
+        match self {
+            Self::Sqlite(options) => match std::fs::metadata(&options.path) {
+                Ok(file) if file.len() > 0 => Ok(()),
+                Ok(_) => Err(Error::StoreCorrupt("the record store file is empty".into())),
+                Err(error) => Err(Error::StoreCorrupt(format!(
+                    "the record store file cannot be found: {error}"
+                ))),
+            },
+            #[cfg(feature = "postgres")]
+            Self::Postgres(_) => Ok(()),
         }
     }
 

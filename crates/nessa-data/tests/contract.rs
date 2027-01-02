@@ -441,3 +441,48 @@ fn spec_dsec_004_a_reader_opens_a_store_under_a_linked_directory_but_not_a_linke
         "{refused:?}"
     );
 }
+
+#[test]
+fn spec_data_004_a_panic_inside_a_transaction_leaves_the_store_usable() {
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("store/panicked.sqlite3");
+    nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
+    let store = SqlStore::sqlite(&path, SCHEMA, epoch(1)).unwrap();
+    let put = |id: &str| -> Result<u64, SqlError> {
+        store.write(|tx| tx.execute("INSERT INTO items(id, n, f) VALUES(?1, 1, 0)", params![id]))
+    };
+    let count = || -> Result<i64, SqlError> {
+        store.read(|tx| {
+            tx.query_one("SELECT count(*) FROM items", params![])?
+                .get(0)
+        })
+    };
+    put("before").unwrap();
+    assert!(catch_unwind(AssertUnwindSafe(|| {
+        store.write(|tx| -> Result<(), SqlError> {
+            tx.execute(
+                "INSERT INTO items(id, n, f) VALUES(?1, 1, 0)",
+                params!["half"],
+            )?;
+            panic!("one crash in the middle of a write")
+        })
+    }))
+    .is_err());
+    assert_eq!(count().unwrap(), 1);
+    assert!(catch_unwind(AssertUnwindSafe(|| {
+        store.read(|_| -> Result<(), SqlError> { panic!("one crash in a read") })
+    }))
+    .is_err());
+    put("after").unwrap();
+    assert_eq!(count().unwrap(), 2);
+    SqlStore::sqlite(&path, SCHEMA, epoch(2)).unwrap();
+    assert!(catch_unwind(AssertUnwindSafe(|| {
+        store.read(|_| -> Result<(), SqlError> { panic!("one crash in a read") })
+    }))
+    .is_err());
+    assert!(
+        matches!(put("deposed"), Err(SqlError::Deposed)),
+        "a store that goes on after a panic still answers to its fence"
+    );
+}
