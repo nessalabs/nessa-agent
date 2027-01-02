@@ -63,7 +63,10 @@ button.work-card-standing:focus-visible {
 }
 
 @container (max-width: 380px) {
-  .work-card-value {
+  .work-card-row:has(.work-card-acts)
+    .work-card-standing:has(.work-card-value)
+    :is(.work-card-counts, .work-card-changed),
+  .work-card-since {
     display: none;
   }
 }

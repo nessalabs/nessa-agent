@@ -261,7 +261,7 @@ impl KeptChanges {
             folder: FOLDER.into(),
             is_own_copy: true,
         };
-        let at = std::future::ready(Some(at));
+        let at = move || std::future::ready(Ok(Some(at.clone())));
         let name = turn_of(chat, &execution);
         self.turns.starts(name, turn.to_owned(), at).await;
     }

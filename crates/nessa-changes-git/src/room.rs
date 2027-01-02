@@ -7,22 +7,23 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
 
-const HOW_FILES_ARE_READ: [&str; 6] = [
+const SETTINGS: [&str; 7] = [
     "core.filemode",
     "core.symlinks",
     "core.ignorecase",
     "core.precomposeunicode",
     "core.longpaths",
     "core.excludesfile",
+    "core.sharedrepository",
 ];
 
 pub(crate) struct Room<'a> {
     git: &'a Git,
-    repository: &'a RepositoryRoot,
+    pub repository: &'a RepositoryRoot,
     place: TempDir,
     objects: PathBuf,
     settings: Vec<(String, String)>,
-    pub own: PathBuf,
+    own: PathBuf,
 }
 
 impl<'a> Room<'a> {
@@ -57,7 +58,7 @@ impl<'a> Room<'a> {
             std::fs::copy(excludes, place.path().join("info/exclude")).map_err(went_wrong)?;
         }
         let mut settings = git.settings(repository)?;
-        settings.retain(|(key, _)| HOW_FILES_ARE_READ.contains(&key.as_str()));
+        settings.retain(|(key, _)| SETTINGS.contains(&key.as_str()));
         Ok(Self {
             git,
             repository,
@@ -77,10 +78,27 @@ impl<'a> Room<'a> {
             .env("GIT_OBJECT_DIRECTORY", &self.objects)
             .env("GIT_CONFIG_GLOBAL", self.place.path().join("none"))
             .env("GIT_INDEX_FILE", index);
+        self.configure(&mut command);
+        command
+    }
+
+    pub fn beside_the_persons_index(&self) -> Command {
+        let repository = self.repository;
+        let mut command = self.git.command(&repository.root, Some(repository.format));
+        self.configure(&mut command);
+        command
+    }
+
+    fn configure(&self, command: &mut Command) {
         for (key, value) in &self.settings {
             command.arg("-c").arg(format!("{key}={value}"));
         }
-        command
+        command.args(["-c", "core.splitIndex=false"]);
+        command.args(["-c", "core.untrackedCache=false"]);
+    }
+
+    pub fn own(&self) -> &Path {
+        &self.own
     }
 }
 

@@ -66,7 +66,7 @@ impl TurnKeeper for PlainTurns {
             counts: TurnCounts::default(),
             is_whole: true,
         };
-        let noted = self.note_unkept(repository, turn, start);
+        let noted = self.mark(repository, turn, start);
         if let Some(turn) = self.held().turns.get_mut(turn) {
             turn.kept = Some(kept);
         }
@@ -103,7 +103,7 @@ impl TurnKeeper for PlainTurns {
         done(())
     }
 
-    fn note_unkept<'a>(
+    fn mark<'a>(
         &'a self,
         repository: &'a RepositoryRoot,
         turn: &'a TurnName,

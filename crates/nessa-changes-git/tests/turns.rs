@@ -95,7 +95,7 @@ impl Chats {
             is_own_copy,
         };
         let execution = format!("run-{}", turn.turn());
-        let at = std::future::ready(Some(at));
+        let at = move || std::future::ready(Ok(Some(at.clone())));
         self.turns.starts(turn.clone(), execution, at).await;
     }
 
@@ -236,7 +236,7 @@ async fn spec_turnkeep_002_an_end_does_not_make_up_for_a_start() {
     };
     let noted = chats
         .reader
-        .note_unkept(
+        .mark(
             &repository,
             &turn,
             TurnStart {

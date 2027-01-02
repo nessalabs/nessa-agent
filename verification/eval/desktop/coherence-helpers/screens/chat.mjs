@@ -476,6 +476,7 @@ export const screens = [
       name: `turn-${name}-${width}`,
       page: "/desktop.html",
       ready: css.workspace,
+      scope: name === "earlier" || name === "tools" ? ".workspace-pane" : undefined,
       size: { width, height: 800 },
       open,
       sources: turnSources,

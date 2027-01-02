@@ -54,7 +54,7 @@ pub trait TurnKeeper: Send + Sync {
         end: TurnEnd,
         look: &'a Look,
     ) -> ChangesFuture<'a, ()>;
-    fn note_unkept<'a>(
+    fn mark<'a>(
         &'a self,
         repository: &'a RepositoryRoot,
         turn: &'a TurnName,
@@ -125,6 +125,13 @@ enum Place {
     BeingRead,
     In(PathBuf),
     NoRepository,
+    Unknown,
+}
+
+impl Place {
+    fn is_known(&self) -> bool {
+        matches!(self, Self::In(_) | Self::NoRepository)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,12 +164,14 @@ impl TurnChanges {
         Self::new(repository.clone(), repository)
     }
 
-    pub async fn starts(
+    pub async fn starts<Found>(
         self: &Arc<Self>,
         turn: TurnName,
         execution: String,
-        place: impl Future<Output = Option<TurnPlace>> + Send + 'static,
-    ) {
+        place: impl Fn() -> Found + Send + Sync + 'static,
+    ) where
+        Found: Future<Output = Result<Option<TurnPlace>, SourceError>> + Send + 'static,
+    {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         self.running.send_modify(|running| {
             running.retain(|other| other.turn.chat() != turn.chat() || other.stage != Stage::Runs);
@@ -184,16 +193,27 @@ impl TurnChanges {
         let (agent_runs, too_late) = watch::channel(false);
         let turns = self.clone();
         tokio::spawn(async move {
-            let done = turns
-                .keeps_start(id, &turn, execution, place, &too_late)
-                .await;
-            turns.change(id, |running| {
-                running.start_is_done = true;
-                if running.place == Place::BeingRead {
-                    running.place = Place::NoRepository;
+            let start = TurnStart {
+                execution,
+                started: now(),
+            };
+            let found = turns.finds(id, place()).await;
+            let is_found = found.is_ok();
+            let done = match found {
+                Ok(Some(at)) => {
+                    turns
+                        .keeps_start(id, &at, &turn, start.clone(), &too_late)
+                        .await
                 }
-            });
+                Ok(None) => Ok(()),
+                Err(error) => Err(error),
+            };
             let _ = kept.send(done);
+            if !is_found {
+                turns.no_longer_runs(id).await;
+                turns.marks_late(id, place(), &turn, start).await;
+            }
+            turns.change(id, |running| running.start_is_done = true);
         });
         match clock::timeout(START_WAIT, answered).await {
             Ok(Ok(Ok(()))) => {}
@@ -223,45 +243,82 @@ impl TurnChanges {
         self.change(id, |running| running.agent_ran = true);
     }
 
+    async fn finds(
+        &self,
+        id: u64,
+        place: impl Future<Output = Result<Option<TurnPlace>, SourceError>> + Send,
+    ) -> Result<Option<RepositoryRoot>, SourceError> {
+        let at = place.await?;
+        let opened = match &at {
+            Some(at) => self.reader.open(&at.folder).await?,
+            None => Opened::NotRepository,
+        };
+        let found = match opened {
+            Opened::Repository(repository) => Some(repository),
+            _ => None,
+        };
+        self.change(id, |running| {
+            let root = found.as_ref().map(|found| found.root.clone());
+            running.place = root.map_or(Place::NoRepository, Place::In);
+            running.is_own_copy = at.is_some_and(|at| at.is_own_copy);
+        });
+        Ok(found)
+    }
+
+    async fn no_longer_runs(&self, id: u64) {
+        let mut running = self.running.subscribe();
+        let is_over = |running: &Vec<Running>| {
+            let mut here = running.iter().filter(|other| other.id == id);
+            here.all(|other| other.stage != Stage::Runs)
+        };
+        let _ = running.wait_for(is_over).await;
+    }
+
+    async fn marks_late(
+        &self,
+        id: u64,
+        place: impl Future<Output = Result<Option<TurnPlace>, SourceError>> + Send,
+        turn: &TurnName,
+        start: TurnStart,
+    ) {
+        let marked = match self.finds(id, place).await {
+            Ok(Some(at)) => self.keeper.mark(&at, turn, start).await,
+            Ok(None) => Ok(()),
+            Err(error) => {
+                self.change(id, |running| running.place = Place::Unknown);
+                Err(error)
+            }
+        };
+        if let Err(error) = marked {
+            tracing::warn!(
+                turn = turn.turn(),
+                ?error,
+                "a turn could not be told as not kept"
+            );
+        }
+    }
+
     async fn keeps_start(
         &self,
         id: u64,
+        at: &RepositoryRoot,
         turn: &TurnName,
-        execution: String,
-        place: impl Future<Output = Option<TurnPlace>> + Send,
+        start: TurnStart,
         too_late: &watch::Receiver<bool>,
     ) -> Result<(), SourceError> {
-        let Some(at) = place.await else {
-            return Ok(());
-        };
-        let Opened::Repository(repository) = self.reader.open(&at.folder).await? else {
-            return Ok(());
-        };
-        self.change(id, |running| {
-            running.place = Place::In(repository.root.clone());
-            running.is_own_copy = at.is_own_copy;
-        });
-        self.settled(turn.chat()).await;
-        if self.keeper.resume(&repository, turn).await? {
+        self.settled(|other| other == turn).await;
+        if self.keeper.resume(at, turn).await? {
             self.change(id, |running| running.was_resumed = true);
             return Ok(());
         }
-        let _one = self.one_look(&repository.root).await;
-        let start = TurnStart {
-            execution,
-            started: now(),
-        };
-        match self.keeper.look(&repository, now()).await {
-            Ok(look) if !*too_late.borrow() => {
-                self.keeper
-                    .keep_start(&repository, turn, start, &look)
-                    .await
-            }
-            other => {
-                self.keeper.note_unkept(&repository, turn, start).await?;
-                other.map(|_| ())
-            }
+        self.keeper.mark(at, turn, start.clone()).await?;
+        self.settled_chat(turn.chat()).await;
+        let _one = self.one_look(&at.root).await;
+        let look = self.keeper.look(at, now()).await?;
+        if *too_late.borrow() {
+            return Ok(());
         }
+        self.keeper.keep_start(at, turn, start, &look).await
     }
 
     fn change(&self, id: u64, change: impl FnOnce(&mut Running)) {
@@ -312,10 +369,14 @@ impl TurnChanges {
                 );
             }
             turns.running.send_modify(|running| {
+                let was_placed = running
+                    .iter()
+                    .all(|other| other.id != id || other.place.is_known());
                 running.retain(|other| other.id != id);
                 for other in running.iter_mut() {
-                    let is_unplaced = other.agent_ran && other.place == Place::BeingRead;
-                    other.met_others |= is_unplaced && other.turn.chat() != turn.chat();
+                    let may_have_met = !was_placed || !other.place.is_known();
+                    other.met_others |=
+                        may_have_met && other.agent_ran && other.turn.chat() != turn.chat();
                 }
             });
         });
@@ -379,7 +440,7 @@ impl TurnChanges {
             let mut others = running
                 .iter()
                 .filter(|other| other.turn.chat() != chat && other.agent_ran);
-            others.all(|other| other.place != Place::BeingRead)
+            others.all(|other| other.place.is_known())
         });
         let placed = clock::timeout(START_WAIT, placed).await;
         placed.is_ok()
@@ -427,7 +488,7 @@ impl TurnChanges {
     }
 
     pub async fn turns(&self, folder: &Path, chat: &str) -> Result<ChatTurns, SourceError> {
-        let is_keeping = !self.settled(chat).await;
+        let is_keeping = !self.settled_chat(chat).await;
         let Opened::Repository(repository) = self.reader.open(folder).await? else {
             return Ok(ChatTurns::default());
         };
@@ -454,7 +515,7 @@ impl TurnChanges {
         repository: &RepositoryRoot,
         name: &TurnName,
     ) -> Result<Option<(KeptTurn, Vec<OtherChange>)>, SourceError> {
-        if !self.settled(name.chat()).await {
+        if !self.settled_chat(name.chat()).await {
             return Err(SourceError::GitFailed(
                 "the turn is still being kept".into(),
             ));
@@ -515,7 +576,7 @@ impl TurnChanges {
     }
 
     pub async fn forget(&self, folder: &Path, chat: &str) -> Result<(), SourceError> {
-        self.settled(chat).await;
+        self.settled_chat(chat).await;
         let Opened::Repository(repository) = self.reader.open(folder).await? else {
             return Ok(());
         };
@@ -528,10 +589,14 @@ impl TurnChanges {
         self.keeper.forget(&repository, &names).await
     }
 
-    async fn settled(&self, chat: &str) -> bool {
+    async fn settled_chat(&self, chat: &str) -> bool {
+        self.settled(|turn| turn.chat() == chat).await
+    }
+
+    async fn settled(&self, is_asked: impl Fn(&TurnName) -> bool) -> bool {
         let mut running = self.running.subscribe();
         let quiet = running.wait_for(|running| {
-            let mut of_it = running.iter().filter(|other| other.turn.chat() == chat);
+            let mut of_it = running.iter().filter(|other| is_asked(&other.turn));
             of_it.all(|other| other.stage == Stage::Runs)
         });
         let quiet = clock::timeout(END_WAIT, quiet).await;

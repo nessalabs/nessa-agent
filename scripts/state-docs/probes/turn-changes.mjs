@@ -61,8 +61,14 @@ export const probes = [
   sharing(
     "Trust what was seen in memory after Nessa stopped",
     ["NothingOfOthers"],
-    `Remembers(c) == ~stopped \\/ ~placed[Other(c)]`,
+    `Remembers(c) == ~stopped \\/ ~marked[Other(c)]`,
     `Remembers(c) == TRUE`,
+  ),
+  sharing(
+    "Let an agent work for long without its turn written down",
+    ["NothingOfOthers"],
+    `Works(c) => marked[c]`,
+    `Works(c) => placed[c]`,
   ),
   undo(
     "Put the files back as they were, whatever was edited since",

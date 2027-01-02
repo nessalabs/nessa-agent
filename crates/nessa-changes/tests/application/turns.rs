@@ -97,14 +97,14 @@ impl TurnKeeper for Folder {
     }
     fn keep_start<'a>(
         &'a self,
-        repository: &'a RepositoryRoot,
+        _: &'a RepositoryRoot,
         turn: &'a TurnName,
-        start: TurnStart,
+        _: TurnStart,
         _: &'a Look,
     ) -> ChangesFuture<'a, ()> {
         self.looks.lock().unwrap().push("start");
         self.started.lock().unwrap().insert(turn.clone());
-        self.note_unkept(repository, turn, start)
+        done(())
     }
     fn keep_end<'a>(
         &'a self,
@@ -129,7 +129,7 @@ impl TurnKeeper for Folder {
         });
         done(())
     }
-    fn note_unkept<'a>(
+    fn mark<'a>(
         &'a self,
         repository: &'a RepositoryRoot,
         turn: &'a TurnName,
@@ -142,6 +142,8 @@ impl TurnKeeper for Folder {
             started: start.started,
             kept: None,
         };
+        self.looks.lock().unwrap().push("mark");
+        self.started.lock().unwrap().remove(turn);
         self.turns.lock().unwrap().insert(turn.clone(), kept);
         done(())
     }
@@ -187,7 +189,7 @@ fn here() -> TurnPlace {
 }
 
 async fn starts(turns: &Arc<TurnChanges>, turn: &str) {
-    let at = std::future::ready(Some(here()));
+    let at = || std::future::ready(Ok(Some(here())));
     turns.starts(name(turn), turn.into(), at).await;
 }
 
@@ -228,8 +230,12 @@ async fn spec_turnkeep_001_the_next_start_comes_after_the_last_end() {
     starts(&turns, "one").await;
     turns.ends(&name("one"), std::future::ready(Vec::new()));
     starts(&turns, "two").await;
-    let looks = folder.looks.lock().unwrap().join(" ");
-    assert_eq!(looks, "looks saw start looks saw end looks saw start");
+    let mut looks = folder.looks.lock().unwrap().clone();
+    looks.retain(|step| *step != "mark");
+    assert_eq!(
+        looks.join(" "),
+        "looks saw start looks saw end looks saw start"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -314,7 +320,7 @@ async fn spec_turnkeep_004_an_agent_that_did_not_wait_for_its_files_still_shares
     *folder.slow.lock().unwrap() = Duration::from_secs(3);
     turns.ends(&name("one"), std::future::ready(Vec::new()));
     let other = TurnName::new("other", "two").unwrap();
-    let at = std::future::ready(Some(here()));
+    let at = || std::future::ready(Ok(Some(here())));
     turns.starts(other, "two".into(), at).await;
     clock::sleep(Duration::from_secs(20)).await;
     assert_eq!(*folder.owned.lock().unwrap(), [only_reported()]);
@@ -327,7 +333,7 @@ async fn spec_turnkeep_004_a_turn_in_an_unknown_place_may_share_the_copy() {
     starts(&turns, "one").await;
     let other = TurnName::new("other", "two").unwrap();
     turns
-        .starts(other, "two".into(), std::future::pending())
+        .starts(other, "two".into(), std::future::pending)
         .await;
     turns.ends(&name("one"), std::future::ready(Vec::new()));
     clock::sleep(Duration::from_secs(20)).await;
@@ -353,9 +359,9 @@ async fn spec_turnkeep_004_one_turn_after_another_in_a_copy_is_alone_in_it() {
 async fn spec_turnkeep_002_a_folder_found_late_is_told_as_not_kept() {
     let folder = Arc::new(Folder::default());
     let turns = kept_in(&folder);
-    let at = async {
+    let at = || async {
         clock::sleep(START_WAIT + Duration::from_secs(1)).await;
-        Some(here())
+        Ok(Some(here()))
     };
     turns.starts(name("one"), "one".into(), at).await;
     turns.ends(&name("one"), std::future::ready(Vec::new()));
@@ -369,13 +375,48 @@ async fn spec_turnkeep_004_a_turn_placed_after_the_other_was_kept_still_met_it()
     let turns = kept_in(&folder);
     starts(&turns, "one").await;
     let other = TurnName::new("other", "two").unwrap();
-    let at = async {
+    let at = || async {
         clock::sleep(Duration::from_secs(10)).await;
-        Some(here())
+        Ok(Some(here()))
     };
     turns.starts(other.clone(), "two".into(), at).await;
     turns.ends(&name("one"), std::future::ready(Vec::new()));
     clock::sleep(Duration::from_secs(5)).await;
     let met = turns.running.borrow().iter().any(|other| other.met_others);
     assert!(met);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_turnkeep_004_a_slow_start_is_written_before_the_agent_runs() {
+    let folder = Arc::new(Folder::default());
+    *folder.slow.lock().unwrap() = Duration::from_secs(60);
+    let turns = kept_in(&folder);
+    starts(&turns, "one").await;
+    assert!(folder.turns.lock().unwrap().contains_key(&name("one")));
+    *folder.slow.lock().unwrap() = Duration::ZERO;
+    let mine = TurnName::new("mine", "two").unwrap();
+    let at = || std::future::ready(Ok(Some(here())));
+    kept_in(&folder)
+        .starts(mine.clone(), "two".into(), at)
+        .await;
+    let after_a_stop = kept_in(&folder);
+    after_a_stop.starts(mine.clone(), "two".into(), at).await;
+    after_a_stop.ends(&mine, std::future::ready(Vec::new()));
+    clock::sleep(Duration::from_secs(1)).await;
+    assert_eq!(*folder.owned.lock().unwrap(), [only_reported()]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_turnkeep_004_a_turn_whose_folder_was_never_read_may_share_the_copy() {
+    let folder = Arc::new(Folder::default());
+    let turns = kept_in(&folder);
+    starts(&turns, "one").await;
+    let other = TurnName::new("other", "two").unwrap();
+    let unread = || std::future::ready(Err(SourceError::GitFailed("no".into())));
+    turns.starts(other.clone(), "two".into(), unread).await;
+    turns.ends(&other, std::future::ready(Vec::new()));
+    clock::sleep(Duration::from_secs(1)).await;
+    turns.ends(&name("one"), std::future::ready(Vec::new()));
+    clock::sleep(Duration::from_secs(20)).await;
+    assert_eq!(*folder.owned.lock().unwrap(), [only_reported()]);
 }

@@ -67,7 +67,7 @@ export function ChangesView({
       title="Changes"
       data-changes-view=""
       sideChat={frame.sideChat}
-      toolbar={scope}
+      toolbar={scope ? <div className="turn-picker-alone">{scope}</div> : undefined}
     >
       <Unavailable
         listing={listing}
@@ -195,17 +195,21 @@ function Unavailable({
       />
     )
   if (!listing) return null
-  if (listing.state === "ready")
+  if (listing.state === "ready") {
+    const nothing = (
+      <EmptyState
+        data-changes-unavailable="none"
+        title={listing.truncated ? "Not tracked" : "No changes to show"}
+      />
+    )
+    if (!listing.others) return nothing
     return (
-      <div className="flex h-full min-h-0 flex-col">
-        <EmptyState
-          className="min-h-0 flex-1"
-          data-changes-unavailable="none"
-          title={listing.truncated ? "Not tracked" : "No changes to show"}
-        />
-        {listing.others ? <AlsoChanged others={listing.others} /> : null}
+      <div className="h-full overflow-y-auto">
+        {nothing}
+        <AlsoChanged others={listing.others} />
       </div>
     )
+  }
   const words = {
     notRepository: "This chat's folder is not in a git repository.",
     elsewhere: "This chat's folder is on another computer.",

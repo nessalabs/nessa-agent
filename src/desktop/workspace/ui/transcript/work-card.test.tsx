@@ -174,9 +174,7 @@ async function shown(work: ChatWork | null, files = 3, services?: ServicesSource
 }
 
 const withFakeTimeouts = () => {
-  vi.useFakeTimers({
-    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
-  })
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   onTestFinished(() => void vi.useRealTimers())
 }
 
@@ -602,22 +600,22 @@ it("[TURNCARD-001|test|not-listed-yet] counts no older turn while the latest is 
   withFakeTimeouts()
   await works(null)
   expect(card()).toBeNull()
-  const second = () =>
+  const passes = (seconds: number) =>
     act(async () => {
-      vi.advanceTimersByTime(1_000)
+      vi.advanceTimersByTime(seconds * 1_000)
       await settle()
     })
   const warned = vi.spyOn(console, "warn").mockImplementation(() => {})
   git.isBroken = true
-  await second()
+  await passes(1)
   git.isBroken = false
   expect(warned).toHaveBeenCalled()
   warned.mockRestore()
   git.turns = [changedTurn("one", 2), changedTurn("two", 1)]
   git.isKeeping = false
-  await second()
+  await passes(2)
   expect(card()?.textContent).toContain("1 file changed")
   const settled = git.turnReads
-  await second()
+  await passes(60)
   expect(git.turnReads).toBe(settled)
 })

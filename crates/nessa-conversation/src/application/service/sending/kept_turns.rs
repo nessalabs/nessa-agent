@@ -7,7 +7,7 @@ use nessa_agent_domain::agent_execution::executions::{ExecutionId, ExecutionOutc
 use nessa_agent_domain::agent_execution::tools::{ToolContentView, ToolKind};
 use nessa_agent_engine::agent_execution::hooks::{DispatchStep, InvocationContext, InvocationHook};
 use nessa_agent_ports::agent_execution::{agents::AgentError, hooks::HookError};
-use nessa_changes::application::{TurnChanges, TurnPlace};
+use nessa_changes::application::{SourceError, TurnChanges, TurnPlace};
 use nessa_changes::domain::TurnName;
 use nessa_conversation_core::ConversationId;
 use std::path::PathBuf;
@@ -39,12 +39,16 @@ impl InvocationHook for KeptTurnHook {
         let execution = context.request.execution_id.clone();
         let name = turn_name(&conversation, &execution)?;
         Some(Box::pin(async move {
-            let place = async move {
-                let place = service.place_of_turn(&conversation).await;
-                place.unwrap_or_else(|error| {
-                    tracing::warn!(conversation_id = %conversation, %error, "a turn's folder could not be read, so its changes are not kept");
-                    None
-                })
+            let place = move || {
+                let (service, conversation) = (service.clone(), conversation.clone());
+                async move {
+                    let place = service.place_of_turn(&conversation).await;
+                    place.map_err(|error| {
+                        SourceError::GitFailed(format!(
+                            "the chat's folder could not be read: {error}"
+                        ))
+                    })
+                }
             };
             turns
                 .starts(name, execution.as_str().to_owned(), place)

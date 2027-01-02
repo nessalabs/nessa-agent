@@ -1,5 +1,5 @@
 use super::*;
-use nessa_changes::application::{TurnEnd, TurnStart};
+use nessa_changes::application::{Look, SourceError, TurnEnd, TurnStart};
 use nessa_changes::domain::OwnFiles;
 use std::os::unix::fs::PermissionsExt;
 
@@ -168,6 +168,137 @@ async fn spec_turnkeep_002_a_turn_whose_going_on_was_not_written_is_not_kept() {
     std::fs::write(&lock, "").unwrap();
     chats.starts(&turn, true).await;
     std::fs::remove_file(lock).unwrap();
+    write(chats.path(), "b.txt", b"second\n");
+    chats.ends(&turn, &[]);
+    assert!(matches!(chats.read(&turn).await, ChangesRead::TurnNotKept));
+}
+
+#[tokio::test]
+async fn spec_turnkeep_003_a_shared_repository_stays_shared() {
+    let chats = repository();
+    git(chats.path(), &["config", "core.sharedRepository", "group"]);
+    let objects = chats.path().join(".git/objects");
+    let before: BTreeSet<_> = folders_in(&objects);
+    for nth in 0..20 {
+        write(
+            chats.path(),
+            &format!("new{nth}"),
+            format!("{nth}").as_bytes(),
+        );
+    }
+    one_turn(&chats, |root| write(root, "a.txt", b"mine\n")).await;
+    let made: Vec<_> = folders_in(&objects).difference(&before).cloned().collect();
+    assert!(!made.is_empty());
+    for folder in made {
+        let mode = std::fs::metadata(&folder).unwrap().permissions().mode();
+        assert_eq!(mode & 0o2070, 0o2070, "{folder:?}");
+    }
+}
+
+fn folders_in(folder: &Path) -> BTreeSet<PathBuf> {
+    let entries = std::fs::read_dir(folder).unwrap();
+    entries.map(|entry| entry.unwrap().path()).collect()
+}
+
+#[tokio::test]
+async fn spec_turnkeep_001_a_tracked_file_leaves_an_ignored_folder() {
+    let chats = repository();
+    write(chats.path(), ".gitignore", b"dist/\n");
+    write(chats.path(), "dist/keep.js", b"keep\n");
+    write(chats.path(), "dist/out.js", b"out\n");
+    git(chats.path(), &["add", "-f", "dist/keep.js"]);
+    let ready = one_turn(&chats, |root| {
+        std::fs::rename(root.join("dist/keep.js"), root.join("moved.js")).unwrap();
+    })
+    .await;
+    let row = &ready.listing.files()[0];
+    assert_eq!(paths(&ready), ["moved.js"]);
+    assert_eq!(
+        row.old_path.as_ref().map(RepoPath::as_str),
+        Some("dist/keep.js")
+    );
+    assert!(is_whole(&ready));
+}
+
+#[tokio::test]
+async fn spec_turnkeep_001_a_tracked_file_ignored_by_the_computer_is_told() {
+    let chats = repository();
+    write(chats.path(), ".idea/x", b"1\n");
+    git(chats.path(), &["add", ".idea/x"]);
+    write(chats.path(), ".git/everywhere", b".idea/\n");
+    let ignores = chats.path().join(".git/everywhere");
+    git(
+        chats.path(),
+        &["config", "core.excludesFile", ignores.to_str().unwrap()],
+    );
+    let ready = one_turn(&chats, |root| write(root, ".idea/x", b"2\n")).await;
+    assert_eq!(paths(&ready), [".idea/x"]);
+}
+
+async fn look(chats: &Chats, at: u64) -> Look {
+    let Opened::Repository(root) = chats.reader.open(chats.path()).await.unwrap() else {
+        panic!("a repository")
+    };
+    chats.reader.look(&root, at).await.unwrap()
+}
+
+#[tokio::test]
+async fn spec_turnkeep_003_a_look_does_not_depend_on_the_looks_before() {
+    let chats = repository();
+    write(chats.path(), "a.bin", b"small");
+    write(chats.path(), "d/x", b"1\n");
+    look(&chats, 1).await;
+    for large in ["a.bin", "b.bin"] {
+        let file = File::create(chats.path().join(large)).unwrap();
+        file.set_len(MAX_KEPT_FILE_BYTES + 1).unwrap();
+    }
+    git(&chats.path().join("d"), &["init", "-q"]);
+    write(chats.path(), "d/new", b"2\n");
+    let after_others = look(&chats, 1).await;
+    assert_eq!(look(&chats, 1).await, after_others);
+    assert_eq!(look(&chats, INDEX_AGE_MS + 1).await, after_others);
+}
+
+#[tokio::test]
+async fn spec_turnkeep_003_what_a_killed_look_left_is_cleared() {
+    let chats = repository();
+    let left = chats.path().join(".git/nessa-turns-indexAbC.lock");
+    std::fs::write(&left, "").unwrap();
+    let written = left.metadata().unwrap().modified().unwrap();
+    let written = written.duration_since(UNIX_EPOCH).unwrap().as_millis();
+    let written = u64::try_from(written).unwrap();
+    look(&chats, written + 1).await;
+    assert!(left.exists(), "another look may be using it");
+    look(&chats, written + LOCK_AGE_MS + 1000).await;
+    assert!(!left.exists());
+}
+
+fn unread() -> SourceError {
+    SourceError::GitFailed("the folder can't be read".into())
+}
+
+#[tokio::test]
+async fn spec_turnkeep_002_a_folder_that_could_not_be_read_is_told_as_not_kept() {
+    let chats = repository();
+    let turn = name("chat", "one");
+    chats.starts(&turn, true).await;
+    write(chats.path(), "a.txt", b"first\n");
+    chats.ends(&turn, &[]);
+    assert_eq!(chats.files(&turn).await, ["a.txt"]);
+    let at = TurnPlace {
+        folder: chats.path().to_path_buf(),
+        is_own_copy: true,
+    };
+    let asked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let place = move || {
+        let was_asked = asked.swap(true, std::sync::atomic::Ordering::SeqCst);
+        let at = at.clone();
+        std::future::ready(was_asked.then_some(Some(at)).ok_or_else(unread))
+    };
+    chats
+        .turns
+        .starts(turn.clone(), "again".into(), place)
+        .await;
     write(chats.path(), "b.txt", b"second\n");
     chats.ends(&turn, &[]);
     assert!(matches!(chats.read(&turn).await, ChangesRead::TurnNotKept));

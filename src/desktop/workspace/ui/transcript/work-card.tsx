@@ -26,7 +26,7 @@ import { useWork } from "../chrome/work-source"
 import { RunApp } from "./run-app"
 import {
   besideTheCount,
-  changedWords,
+  filesWords,
   combiningWords,
   filesInTheWay,
   mergeWords,
@@ -197,7 +197,10 @@ function TurnStanding({ turn, sessionId }: { turn: StandingTurn; sessionId: stri
       title="See what this turn changed"
       onClick={() => dispatch(openView({ kind: "changes", sessionId, turnId }))}
     >
-      <span className="work-card-name">{changedWords(changed.files)}</span>
+      <span className="work-card-name">
+        {filesWords(changed.files)}
+        <span className="work-card-changed"> changed</span>
+      </span>
       <DiffCounts
         className="work-card-counts"
         additions={changed.additions}
@@ -230,7 +233,10 @@ function Merged({
           disabled={disabled}
           data-chat-work-asks="undo"
         >
-          {isUndoing ? "Undoing…" : isEarlier ? "Merged earlier" : "Merged"}
+          {isUndoing ? "Undoing…" : "Merged"}
+          {isEarlier && !isUndoing ? (
+            <span className="work-card-since"> earlier</span>
+          ) : null}
           <DesktopIcon name="chevronDown" size={14} aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>

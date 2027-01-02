@@ -21,8 +21,8 @@ import { selectTranscript } from "../../adapters/store/selectors"
 import { latestTurnIds } from "../../model/message-turn"
 import { useFreshReads } from "./fresh-reads"
 
-const stillKeepingMs = 1_000
-const mostAsks = 30
+const firstAskMs = 1_000
+const lastAskMs = 10_000
 
 export class TurnReads {
   private readonly states = new Map<string, TurnsState>()
@@ -41,18 +41,19 @@ export class TurnReads {
     return this.states.get(sessionId) ?? noTurns
   }
 
-  refresh(sessionId: string) {
+  async refresh(sessionId: string) {
     const ticket = this.get(sessionId).issued + 1
     this.apply(sessionId, { kind: "read", ticket })
-    this.source.turns(sessionId).then(
-      (told) => this.apply(sessionId, { kind: "told", ticket, told }),
-      (error: unknown) =>
-        console.warn("What a chat's turns changed could not be read", error),
-    )
+    try {
+      const told = await this.source.turns(sessionId)
+      this.apply(sessionId, { kind: "told", ticket, told })
+    } catch (error) {
+      console.warn("What a chat's turns changed could not be read", error)
+    }
   }
 
   look(sessionId: string) {
-    this.refresh(sessionId)
+    void this.refresh(sessionId)
   }
 
   private apply(sessionId: string, event: TurnsEvent) {
@@ -110,18 +111,24 @@ function useAskedAgain(sessionId: string, reads: TurnReads | null, isIdle: boole
   const { isKeeping } = useTurnsState(reads, sessionId)
   useEffect(() => {
     if (!reads || !isKeeping || !isIdle) return
-    let asks = 0
-    const again = setInterval(() => {
-      asks += 1
-      reads.refresh(sessionId)
-      if (asks >= mostAsks) clearInterval(again)
-    }, stillKeepingMs)
-    return () => clearInterval(again)
+    let next: ReturnType<typeof setTimeout>
+    let isOver = false
+    const asksAfter = (wait: number) => {
+      next = setTimeout(async () => {
+        await reads.refresh(sessionId)
+        if (!isOver) asksAfter(Math.min(wait * 2, lastAskMs))
+      }, wait)
+    }
+    asksAfter(firstAskMs)
+    return () => {
+      isOver = true
+      clearTimeout(next)
+    }
   }, [reads, sessionId, isKeeping, isIdle])
 }
 
 export function useTurnsReadOnOpen(sessionId: string): readonly ChangedTurn[] {
   const reads = useContext(TurnsContext)
-  useEffect(() => reads?.refresh(sessionId), [reads, sessionId])
+  useEffect(() => void reads?.refresh(sessionId), [reads, sessionId])
   return useChangedTurns(sessionId)
 }

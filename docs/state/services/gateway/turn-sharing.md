@@ -16,10 +16,10 @@ model:
   config: tla/services/gateway/TurnSharing.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2027-01-02T08:22:16.286Z
+  date: 2027-01-02T09:01:51.204Z
   config: tla/services/gateway/TurnSharing.cfg
-  modelDigest: 04003dd0e3adf22961d50b746b9fb1da6a0363b1bba566406f25868ca6b898d5
-  states: 384
+  modelDigest: 2a040db9552b6265df2208c2bebb87f4ff660e0cc46d4b4fff9381c12a350531
+  states: 682
   held:
     - TypeOK
     - NothingOfOthers
@@ -67,8 +67,10 @@ agent reported.
 Two chats with one turn each, in one copy. Each place can become known at any moment, also
 after the agent started. Nessa stops once and forgets what it saw.
 
-Nessa stops only when the start of every running turn has been written. A turn without one
-leaves nothing in Git, so nobody could know of it afterwards. This is assumed, not checked.
+A turn is written down in Git as soon as its folder is known, before its files are looked
+at. So a slow look leaves no gap. Nessa stops only when every running turn has been written
+down. This is assumed, not checked: a turn whose folder took longer than two seconds to
+find leaves nothing in Git when Nessa stops right then.
 
 ## Negative controls
 
@@ -77,3 +79,4 @@ leaves nothing in Git, so nobody could know of it afterwards. This is assumed, n
 | Count a turn as alone without asking where the other one works | `NothingOfOthers` |
 | Forget a turn that was kept before the other one's folder was known | `NothingOfOthers` |
 | Trust what was seen in memory after Nessa stopped | `NothingOfOthers` |
+| Let an agent work for long without its turn written down | `NothingOfOthers` |

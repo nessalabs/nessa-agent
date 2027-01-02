@@ -5,6 +5,12 @@
   border-radius: var(--desktop-radius-pill);
 }
 
+.turn-picker-alone {
+  display: flex;
+  min-width: 0;
+  margin-inline-start: 44px;
+}
+
 .turn-picker > span {
   overflow: hidden;
   text-overflow: ellipsis;
