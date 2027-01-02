@@ -157,7 +157,8 @@ const paint = (page: Page) =>
       header: styleOf(toolbar)?.backgroundColor ?? "",
       rule: styleOf(toolbar)?.borderBottomColor ?? "",
       address: styleOf(`${toolbar} .browser-address`)?.color ?? "",
-      add: styleOf(".workspace-titlebar-extra .issues-add")?.color ?? "",
+      add: styleOf(".workspace-titlebar-extra .issues-add")?.backgroundColor ?? "",
+      addInk: styleOf(".workspace-titlebar-extra .issues-add")?.color ?? "",
       tinted: document.querySelector(toolbar)?.hasAttribute("data-page-ink") ?? false,
     }
   }, TOOLBAR)
@@ -186,15 +187,19 @@ export async function headerTakesPageColor(
   const opened = await people.owner.window(engine, { host: "desktop" })
   const { page } = opened
   await openBrowser(page, () => installPaintedBrowser(page), "dark.test")
+  const white = "rgb(255, 255, 255)"
+  const black = "rgb(0, 0, 0)"
   const seen = (what: string, header: string, ink: string) =>
     waitFor(
       () => paint(page),
-      (each) => each.header === header && each.address === ink && each.add === ink,
+      (each) =>
+        each.header === header &&
+        each.address === ink &&
+        each.add === ink &&
+        each.addInk === (ink === white ? black : white),
       abort,
       `${engine}: ${what}`,
     )
-  const white = "rgb(255, 255, 255)"
-  const black = "rgb(0, 0, 0)"
   const dark = await seen(
     "a dark page's colour under light text",
     "rgb(13, 17, 23)",
@@ -237,26 +242,33 @@ export async function headerTakesPageColor(
       page.evaluate((toolbar) => {
         const rest = document.querySelector(`${toolbar} .browser-address-rest`)
         const box = document.querySelector(`${toolbar} .browser-address-box`)
-        const add = document.querySelector(".workspace-titlebar-extra .issues-add")
         return {
-          add: add ? getComputedStyle(add).backgroundColor : "",
           text: rest ? getComputedStyle(rest).color : "",
           shade: box ? getComputedStyle(box).backgroundColor : "",
         }
       }, TOOLBAR),
-    (each) =>
-      each.text === black &&
-      /^oklab\((1|0\.99\d*) .* \/ 0\.07\)$/.test(each.add) &&
-      /^color\(srgb 1 1 1 \/ 0\.07\)$/.test(each.shade),
+    (each) => each.text === black && /^color\(srgb 1 1 1 \/ 0\.07\)$/.test(each.shade),
     abort,
-    `${engine}: the title in full ink, and the address box and Add lightened, over a mid-tone page`,
+    `${engine}: the title in full ink, and the address box lightened, over a mid-tone page`,
+  )
+  const app = await page.evaluate(() => {
+    const probe = document.createElement("span")
+    probe.style.cssText = "color: var(--foreground); background: var(--background)"
+    document.body.append(probe)
+    const { color, backgroundColor } = getComputedStyle(probe)
+    probe.remove()
+    return { ink: color, opposite: backgroundColor }
+  })
+  assert.ok(
+    ![white, black].includes(app.ink),
+    `${engine}: the app's ink differs from a page's`,
   )
   await visit("silent.test")
   await waitFor(
     () => paint(page),
-    (each) => !each.tinted,
+    (each) => !each.tinted && each.add === app.ink && each.addInk === app.opposite,
     abort,
-    `${engine}: a page that names no colour gives the header back to the app`,
+    `${engine}: a page that names no colour gives the header back to the app, with Add a solid fill`,
   )
 }
 

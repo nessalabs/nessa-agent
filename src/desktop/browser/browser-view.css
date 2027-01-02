@@ -49,6 +49,7 @@
   --desktop-focus-ring: color-mix(in oklab, var(--foreground) 42%, transparent);
   --desktop-focus-outline: 1.5px solid var(--desktop-focus-ring);
   --desktop-private-ink: var(--foreground);
+  --nessa-button-inverse-ink: var(--page-opposite);
 }
 .workspace-browser [data-page-ink="light"],
 .workspace-window:has(
