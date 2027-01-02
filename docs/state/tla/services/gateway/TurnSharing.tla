@@ -42,7 +42,7 @@ Ends(c) ==
   /\ UNCHANGED <<placed, met, strange, own, stopped>>
 
 AllPlaced(c) == ~Works(Other(c)) \/ placed[Other(c)]
-Remembers(c) == ~stopped \/ phase[Other(c)] = "idle"
+Remembers(c) == ~stopped \/ ~placed[Other(c)]
 Keeps(c) ==
   /\ phase[c] = "ends" /\ placed[c]
   /\ own' = [own EXCEPT ![c] =
@@ -53,6 +53,7 @@ Keeps(c) ==
 
 NessaStops ==
   /\ ~stopped /\ stopped' = TRUE
+  /\ \A c \in Chats : Works(c) => placed[c]
   /\ met' = [c \in Chats |-> FALSE]
   /\ UNCHANGED <<phase, placed, strange, own>>
 

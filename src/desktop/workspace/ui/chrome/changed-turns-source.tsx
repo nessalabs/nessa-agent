@@ -19,10 +19,10 @@ import {
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectTranscript } from "../../adapters/store/selectors"
 import { latestTurnIds } from "../../model/message-turn"
-import type { Message } from "../../model/transcript"
 import { useFreshReads } from "./fresh-reads"
 
 const stillKeepingMs = 1_000
+const mostAsks = 30
 
 export class TurnReads {
   private readonly states = new Map<string, TurnsState>()
@@ -45,20 +45,10 @@ export class TurnReads {
     const ticket = this.get(sessionId).issued + 1
     this.apply(sessionId, { kind: "read", ticket })
     this.source.turns(sessionId).then(
-      ({ turns, isKeeping }) => {
-        this.apply(sessionId, { kind: "told", ticket, turns })
-        if (isKeeping) this.askAgain(sessionId, ticket)
-      },
+      (told) => this.apply(sessionId, { kind: "told", ticket, told }),
       (error: unknown) =>
         console.warn("What a chat's turns changed could not be read", error),
     )
-  }
-
-  private askAgain(sessionId: string, ticket: number) {
-    setTimeout(() => {
-      const isNewest = this.get(sessionId).issued === ticket
-      if (isNewest && this.listeners.size > 0) this.refresh(sessionId)
-    }, stillKeepingMs)
   }
 
   look(sessionId: string) {
@@ -89,26 +79,45 @@ export function ChangedTurnsProvider({
 
 const unsubscribed = () => () => {}
 
-export function useChangedTurns(sessionId: string): readonly ChangedTurn[] {
-  const reads = useContext(TurnsContext)
+function useTurnsState(reads: TurnReads | null, sessionId: string): TurnsState {
   return useSyncExternalStore(reads?.subscribe ?? unsubscribed, () =>
-    reads ? reads.get(sessionId).turns : noTurns.turns,
+    reads ? reads.get(sessionId) : noTurns,
   )
 }
 
-const noMessages: readonly Message[] = []
+export function useChangedTurns(sessionId: string): readonly ChangedTurn[] {
+  return useTurnsState(useContext(TurnsContext), sessionId).turns
+}
+
+const between = "\n"
 
 export function useStandingTurn(sessionId: string): StandingTurn | null {
   const turns = useChangedTurns(sessionId)
-  const messages = useWorkspaceSelector(
-    (state) => selectTranscript(state, sessionId)?.messages ?? noMessages,
+  const latest = useWorkspaceSelector((state) =>
+    latestTurnIds(selectTranscript(state, sessionId)?.messages ?? []).join(between),
   )
-  return useMemo(() => standingTurn(turns, latestTurnIds(messages)), [turns, messages])
+  return useMemo(() => standingTurn(turns, latest.split(between)), [turns, latest])
 }
 
 export function useFreshStandingTurn(sessionId: string): StandingTurn | null {
-  useFreshReads(sessionId, useContext(TurnsContext))
+  const reads = useContext(TurnsContext)
+  const { isAway, isWorking } = useFreshReads(sessionId, reads)
+  useAskedAgain(sessionId, reads, !isAway && !isWorking)
   return useStandingTurn(sessionId)
+}
+
+function useAskedAgain(sessionId: string, reads: TurnReads | null, isIdle: boolean) {
+  const { isKeeping } = useTurnsState(reads, sessionId)
+  useEffect(() => {
+    if (!reads || !isKeeping || !isIdle) return
+    let asks = 0
+    const again = setInterval(() => {
+      asks += 1
+      reads.refresh(sessionId)
+      if (asks >= mostAsks) clearInterval(again)
+    }, stillKeepingMs)
+    return () => clearInterval(again)
+  }, [reads, sessionId, isKeeping, isIdle])
 }
 
 export function useTurnsReadOnOpen(sessionId: string): readonly ChangedTurn[] {

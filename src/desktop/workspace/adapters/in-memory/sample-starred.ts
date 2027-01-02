@@ -155,7 +155,7 @@ export const starredSamples: readonly SampleSession[] = [
     preview:
       "Opacity below 1 made the peek its own backdrop root. Fixed by sliding instead.",
     pinned: true,
-    messages: [
+    messages: asTurns("frost", [
       ...exchange(
         "When the sidebar peeks in, the blur switches off for a few frames. Why?",
         "An ancestor with opacity below 1 becomes the backdrop root for the glass inside it, so while the peek faded in, the blur had nothing behind it to sample. It now slides fully opaque, like the Dock, and only turns invisible once it is off-screen.",
@@ -163,7 +163,7 @@ export const starredSamples: readonly SampleSession[] = [
         [read("src/desktop/styles.css")],
       ),
       ["note", 50, [text("Looks right on the Mac now, thanks.")]],
-    ],
+    ]),
   },
   {
     id: "traffic-lights",
@@ -179,6 +179,11 @@ export const starredSamples: readonly SampleSession[] = [
         "The window's `trafficLightPosition` now centres them 24px below the top, on the same row as the toggle, measured through the accessibility frames of the close button.",
         150,
         [read("src-tauri/tauri.conf.json")],
+      ),
+      ...exchange(
+        "Does the toggle move as well?",
+        "No, it was already on that row.",
+        140,
       ),
       ...exchange(
         "Keep them there when a second pane opens, and add a test.",

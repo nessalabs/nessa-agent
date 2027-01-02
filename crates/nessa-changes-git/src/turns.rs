@@ -1,6 +1,7 @@
 #![allow(clippy::disallowed_types)]
 
 use crate::reader::{blocking, failed, inside, named, spawn_failure, trimmed, Git};
+use crate::room::Room;
 use crate::GitRepositoryReader;
 use nessa_changes::application::{
     ChangesFuture, Look, Renames, RepositoryRoot, SourceError, Tracked, TrackedRow, TurnEnd,
@@ -122,6 +123,15 @@ fn names_of(output: &[u8]) -> impl Iterator<Item = &[u8]> {
         .filter(|name| !name.is_empty() && !name.ends_with(b"/"))
 }
 
+fn folders_of(output: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let names = output.split(|byte| *byte == 0);
+    names.filter_map(|name| name.strip_suffix(b"/"))
+}
+
+fn without_slash(name: &[u8]) -> &[u8] {
+    name.strip_suffix(b"/").unwrap_or(name)
+}
+
 fn stamp(metadata: &Metadata) -> String {
     let changed = metadata.modified().ok();
     let changed = changed.and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok());
@@ -173,7 +183,7 @@ impl Git {
         command
     }
 
-    fn says(&self, command: &mut Command) -> Result<Vec<u8>, SourceError> {
+    pub(crate) fn says(&self, command: &mut Command) -> Result<Vec<u8>, SourceError> {
         self.checked()?;
         let output = command.output().map_err(spawn_failure)?;
         if output.status.success() {
@@ -184,16 +194,13 @@ impl Git {
     }
 
     fn look_now(&self, repository: &RepositoryRoot, at: u64) -> Result<Look, SourceError> {
-        let own = self.says(
-            self.command(&repository.root, Some(repository.format))
-                .args(["rev-parse", "--absolute-git-dir"]),
-        )?;
-        let own = PathBuf::from(trimmed(&own));
+        let room = Room::of(self, repository)?;
+        let own = &room.own;
         let kept = own.join(index_name(at));
         let scratch = tempfile::Builder::new()
             .prefix(KEPT_INDEX)
             .suffix(".lock")
-            .tempfile_in(&own)
+            .tempfile_in(own)
             .map_err(went_wrong)?
             .into_temp_path();
         std::fs::remove_file(&scratch).map_err(went_wrong)?;
@@ -205,13 +212,13 @@ impl Git {
                     .map_err(went_wrong)?;
             }
             Err(error) if error.kind() == ErrorKind::NotFound => {
-                remove_other_indexes(&own, &kept);
+                remove_other_indexes(own, &kept);
             }
             Err(error) => return Err(went_wrong(error)),
         }
-        let look = self.look_with(repository, &scratch).or_else(|_| {
+        let look = self.look_with(repository, &room, &scratch).or_else(|_| {
             let _ = std::fs::remove_file(&scratch);
-            self.look_with(repository, &scratch)
+            self.look_with(repository, &room, &scratch)
         })?;
         if scratch.exists() {
             std::fs::rename(&scratch, &kept).map_err(went_wrong)?;
@@ -219,27 +226,39 @@ impl Git {
         Ok(look)
     }
 
-    fn look_with(&self, repository: &RepositoryRoot, index: &Path) -> Result<Look, SourceError> {
-        let changed = self.says(self.indexed(repository, index).args([
+    fn look_with(
+        &self,
+        repository: &RepositoryRoot,
+        room: &Room<'_>,
+        index: &Path,
+    ) -> Result<Look, SourceError> {
+        let changed = self.says(room.command(index).args(OWN_INDEX).args([
             "ls-files",
             "--modified",
             "--others",
             "--exclude-standard",
             "-z",
         ]))?;
-        let ignored_but_tracked = self.says(
-            self.command(&repository.root, Some(repository.format))
-                .args(["ls-files", "-i", "-c", "--exclude-standard", "-z"]),
-        )?;
+        let ignored_but = |command: &mut Command| {
+            let ignored = ["ls-files", "-i", "-c", "--exclude-standard", "-z"];
+            self.says(command.args(ignored))
+        };
+        let tracked = ignored_but(&mut self.command(&repository.root, Some(repository.format)))?;
+        let tracked: BTreeSet<&[u8]> = names_of(&tracked).collect();
+        let kept = ignored_but(room.command(index).args(OWN_INDEX))?;
+        let no_longer = names_of(&kept).filter(|name| !tracked.contains(name));
+        let mut gone: BTreeSet<RepoPath> = no_longer.filter_map(named).collect();
         let mut takes = BTreeSet::new();
-        let mut gone = BTreeSet::new();
-        let mut left_out = BTreeSet::new();
+        let mut left_out: BTreeSet<RepoPath> = folders_of(&changed).filter_map(named).collect();
         let mut skipped = String::new();
-        for name in names_of(&changed).chain(names_of(&ignored_but_tracked)) {
+        for name in names_of(&changed).chain(tracked.iter().copied()) {
             let Some(path) = named(name) else {
                 skipped.push_str(&unnamed(repository, name));
                 continue;
             };
+            if gone.contains(&path) {
+                continue;
+            }
             match keeping(repository, &path) {
                 Keeping::Take => {
                     takes.insert(path);
@@ -249,45 +268,34 @@ impl Git {
                 }
                 Keeping::LeaveOut(seen) => {
                     skipped.push_str(&format!("{} {seen}\0", path.as_str()));
+                    gone.insert(path.clone());
                     left_out.insert(path);
                 }
             }
         }
-        if !gone.is_empty() {
-            self.says(
-                self.indexed(repository, index)
-                    .args(["update-index", "-z", "--force-remove", "--stdin"])
-                    .stdin(listed(&gone)?),
-            )?;
-        }
-        if !takes.is_empty() {
-            self.says(
-                self.indexed(repository, index)
-                    .args([
-                        "update-index",
-                        "-z",
-                        "--add",
-                        "--remove",
-                        "--replace",
-                        "--stdin",
-                    ])
-                    .stdin(listed(&takes)?),
-            )?;
-        }
-        let tree = self.says(self.indexed(repository, index).arg("write-tree"))?;
-        let ignored = self.says(self.indexed(repository, index).args([
-            "ls-files",
-            "--others",
-            "--ignored",
-            "--exclude-standard",
-            "--directory",
+        let update = |how: &[&str], paths: &BTreeSet<RepoPath>| {
+            if paths.is_empty() {
+                return Ok(Vec::new());
+            }
+            let mut command = room.command(index);
+            command.args(OWN_INDEX).args(["update-index", "-z"]);
+            self.says(command.args(how).arg("--stdin").stdin(listed(paths)?))
+        };
+        update(&["--force-remove"], &gone)?;
+        update(&["--add", "--remove", "--replace"], &takes)?;
+        let tree = self.says(room.command(index).args(OWN_INDEX).arg("write-tree"))?;
+        let ignored = self.says(room.command(index).args(OWN_INDEX).args([
+            "status",
+            "--porcelain=v1",
             "-z",
+            "--ignored=matching",
+            "--untracked-files=all",
+            "--ignore-submodules=all",
+            "--no-renames",
         ]))?;
-        let ignored = ignored
-            .split(|byte| *byte == 0)
-            .map(|name| name.strip_suffix(b"/").unwrap_or(name))
-            .filter(|name| !name.is_empty());
-        left_out.extend(ignored.filter_map(named));
+        let ignored = ignored.split(|byte| *byte == 0);
+        let ignored = ignored.filter_map(|row| row.strip_prefix(b"!! "));
+        left_out.extend(ignored.map(without_slash).filter_map(named));
         Ok(Look {
             tree: read_id(&tree)?,
             skipped: blob_id(repository.format, skipped.as_bytes()),
@@ -483,16 +491,27 @@ impl Git {
         let Some(before) = self.one(repository, turn)? else {
             return Ok(());
         };
-        if before.note.unkept == Some(true) || before.note.end.is_some() {
+        if before.note.unkept == Some(true) {
             return Ok(());
+        }
+        if before.note.end.is_some() {
+            let note = Note {
+                execution: end.execution,
+                unkept: Some(true),
+                end: None,
+                left_out: false,
+                ..before.note
+            };
+            let commit = self.commit_tree(repository, &look.tree, &[], &kept_as(&note)?)?;
+            return self.point(repository, turn, &commit, Some(&before.commit));
         }
         let start = before.commit.clone();
         let left_out = self.left_out_at(repository, &before)?;
         let changed = self.between_now(repository, &start, &look.tree, Renames::Apart)?;
-        let (was_there, changed): (Vec<_>, Vec<_>) = changed
-            .rows
-            .into_iter()
-            .partition(|row| row.old_blob.is_none() && is_under(&left_out, &row.path));
+        let (not_kept, changed): (Vec<_>, Vec<_>) = changed.rows.into_iter().partition(|row| {
+            (row.old_blob.is_none() && is_under(&left_out, &row.path))
+                || (row.new_blob.is_none() && is_under(&look.left_out, &row.path))
+        });
         let (mine, others) = match end.own {
             OwnFiles::All => (changed, Vec::new()),
             OwnFiles::Only(mut own) => {
@@ -500,7 +519,9 @@ impl Git {
                     let earlier = self.between_now(repository, &start, earlier, Renames::Apart)?;
                     own.extend(earlier.rows.into_iter().map(|row| row.path));
                 }
-                changed.into_iter().partition(|row| own.contains(&row.path))
+                changed.into_iter().partition(|row| {
+                    own.contains(&row.path) || (row.new_blob.is_none() && is_under(&own, &row.path))
+                })
             }
         };
         let to = self.with_rows(repository, &start, &mine)?;
@@ -517,7 +538,7 @@ impl Git {
             whole: before.note.whole
                 && before.note.skipped.as_deref() == Some(look.skipped.as_str())
                 && !counted.left_out
-                && was_there.is_empty(),
+                && not_kept.is_empty(),
             ..before.note
         };
         let note = kept_as(&note)?;

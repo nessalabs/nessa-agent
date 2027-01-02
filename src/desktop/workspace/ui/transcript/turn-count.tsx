@@ -36,7 +36,7 @@ export function TurnCount({
   return (
     <button
       type="button"
-      className="workspace-turn-count"
+      className={under ? "workspace-turn-count" : "workspace-turn-count nessa-text-2"}
       data-turn-changed={turnId}
       data-under={under || undefined}
       title="See what this turn changed"

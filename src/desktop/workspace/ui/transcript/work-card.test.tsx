@@ -102,6 +102,7 @@ async function shown(work: ChatWork | null, files = 3, services?: ServicesSource
     latest: null as string | null,
     isBroken: false,
     reads: 0,
+    turnReads: 0,
     slow: async () => {},
     counts: 0,
     asked: [] as WorkChange[],
@@ -121,7 +122,11 @@ async function shown(work: ChatWork | null, files = 3, services?: ServicesSource
   }
   const changes: ChangesSource = {
     glance: async () => listing(git.files),
-    turns: async () => ({ turns: git.turns, isKeeping: git.isKeeping }),
+    async turns() {
+      git.turnReads += 1
+      if (git.isBroken) throw new Error("no answer")
+      return { turns: git.turns, isKeeping: git.isKeeping }
+    },
     async read() {
       git.counts += 1
       return listing(git.files)
@@ -169,7 +174,9 @@ async function shown(work: ChatWork | null, files = 3, services?: ServicesSource
 }
 
 const withFakeTimeouts = () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+  })
   onTestFinished(() => void vi.useRealTimers())
 }
 
@@ -595,11 +602,22 @@ it("[TURNCARD-001|test|not-listed-yet] counts no older turn while the latest is 
   withFakeTimeouts()
   await works(null)
   expect(card()).toBeNull()
+  const second = () =>
+    act(async () => {
+      vi.advanceTimersByTime(1_000)
+      await settle()
+    })
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => {})
+  git.isBroken = true
+  await second()
+  git.isBroken = false
+  expect(warned).toHaveBeenCalled()
+  warned.mockRestore()
   git.turns = [changedTurn("one", 2), changedTurn("two", 1)]
   git.isKeeping = false
-  await act(async () => {
-    vi.advanceTimersByTime(1_000)
-    await settle()
-  })
+  await second()
   expect(card()?.textContent).toContain("1 file changed")
+  const settled = git.turnReads
+  await second()
+  expect(git.turnReads).toBe(settled)
 })

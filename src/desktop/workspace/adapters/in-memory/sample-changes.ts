@@ -70,7 +70,8 @@ const turnOf = (
 const turns: Readonly<Record<string, Readonly<Record<string, ReadyListing>>>> = {
   "traffic-lights": {
     "traffic-lights-1": turnOf(sampleChangedFiles.slice(1, 3), "sample-lights-1"),
-    "traffic-lights-3": turnOf(sampleChangedFiles.slice(0, 1), "sample-lights-2"),
+    "traffic-lights-3": turnOf([], "sample-lights-none"),
+    "traffic-lights-5": turnOf(sampleChangedFiles.slice(0, 1), "sample-lights-2"),
   },
   frost: {
     "frost-1": turnOf(sampleChangedFiles.slice(2, 4), "sample-frost", [

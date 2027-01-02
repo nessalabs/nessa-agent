@@ -16,16 +16,22 @@ export interface TurnsState {
   readonly issued: number
   readonly applied: number
   readonly turns: readonly ChangedTurn[]
+  readonly isKeeping: boolean
 }
 
-export const noTurns: TurnsState = { issued: 0, applied: 0, turns: [] }
+export const noTurns: TurnsState = {
+  issued: 0,
+  applied: 0,
+  turns: [],
+  isKeeping: false,
+}
 
 export type TurnsEvent =
   | { readonly kind: "read"; readonly ticket: number }
   | {
       readonly kind: "told"
       readonly ticket: number
-      readonly turns: readonly ChangedTurn[]
+      readonly told: ChatTurns
     }
 
 export function stepTurns(state: TurnsState, event: TurnsEvent): TurnsState {
@@ -34,7 +40,7 @@ export function stepTurns(state: TurnsState, event: TurnsEvent): TurnsState {
       return event.ticket > state.issued ? { ...state, issued: event.ticket } : state
     case "told":
       return event.ticket === state.issued && event.ticket > state.applied
-        ? { ...state, applied: event.ticket, turns: event.turns }
+        ? { ...state, applied: event.ticket, ...event.told }
         : state
   }
 }

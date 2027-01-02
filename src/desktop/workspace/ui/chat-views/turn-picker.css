@@ -2,6 +2,7 @@
   min-width: 0;
   max-width: 260px;
   flex: 0 1 auto;
+  border-radius: var(--desktop-radius-pill);
 }
 
 .turn-picker > span {
@@ -11,6 +12,8 @@
 }
 
 .turn-picker > svg {
+  width: 14px;
+  height: 14px;
   flex: none;
 }
 

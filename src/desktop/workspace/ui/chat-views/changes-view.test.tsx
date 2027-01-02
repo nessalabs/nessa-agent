@@ -393,6 +393,28 @@ it("[TURNCARD-003|test|not-tracked] says that a turn was not tracked and still l
   expect((await openPicker())[0]?.textContent).toContain("Not tracked")
 })
 
+it("[TURNCARD-003|test|nothing-changed] says that a turn changed nothing, or that not all of it was tracked", async () => {
+  const { source, state } = changesSource()
+  state.turns = [shownTurn("one"), shownTurn("two", 0)]
+  const ready = listing("v1", [])
+  if (ready.state !== "ready") throw new Error("not ready")
+  state.listing = ready
+  const { store } = await render(source)
+  const opens = async (turnId: string) => {
+    await act(
+      async () =>
+        void store.dispatch(openView({ kind: "changes", sessionId: "a", turnId })),
+    )
+    await settle()
+    await frames()
+    return document.querySelector('[data-changes-unavailable="none"]')?.textContent
+  }
+  expect(await opens("two")).toBe("No changes to show")
+  expect(picker()?.textContent).toBe("Latest turn")
+  state.listing = { ...ready, truncated: true }
+  expect(await opens("one")).toBe("Not tracked")
+})
+
 it("[TURNCARD-004|test|others-are-listed-apart] lists what else changed under the turn's own files", async () => {
   const { source, state } = changesSource()
   const ready = listing("v1", [file("src/a.ts", "a1")])

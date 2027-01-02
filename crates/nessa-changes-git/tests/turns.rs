@@ -8,6 +8,10 @@ use std::process::Stdio;
 use std::sync::Arc;
 use tempfile::TempDir;
 
+#[cfg(unix)]
+#[path = "turns/hostile.rs"]
+mod hostile;
+#[cfg(unix)]
 #[path = "turns/storm.rs"]
 mod storm;
 

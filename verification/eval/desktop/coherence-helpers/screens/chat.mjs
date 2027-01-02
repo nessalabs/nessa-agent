@@ -103,6 +103,50 @@ async function openUnsolvedWork(page) {
   await page.locator('[data-chat-work-refused="unsolved"]').waitFor()
 }
 
+const turnSources = [
+  "src/desktop/workspace/ui/transcript/turn-count.",
+  "src/desktop/workspace/ui/chrome/changed-turns-source.",
+  "src/desktop/workspace/ui/chat-views/turn-picker.",
+  "src/desktop/workspace/ui/chat-views/also-changed.",
+  "src/desktop/workspace/adapters/in-memory/sample-changes.",
+]
+
+const lights = "Titlebar traffic-light inset"
+
+async function openEarlierTurn(page) {
+  await openWorkCard(page, lights)
+  await page.locator(".workspace-turn-count").waitFor()
+}
+
+async function openToolsOfEarlierTurn(page) {
+  await openEarlierTurn(page)
+  await page.locator('[data-slot="tool-trace-line"]').first().click()
+  await page.waitForTimeout(400)
+}
+
+async function openTurnPicker(page) {
+  await openEarlierTurn(page)
+  await page.locator(".workspace-turn-count").click()
+  await page.locator("[data-turn-picker]").click()
+  await page.getByRole("menuitemradio", { name: /Does the toggle/ }).waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function openTurnWithoutChanges(page) {
+  await openTurnPicker(page)
+  await page.getByRole("menuitemradio", { name: /Does the toggle/ }).click()
+  await page.getByText("No changes to show").waitFor()
+  await page.waitForTimeout(400)
+}
+
+async function openOthersFiles(page) {
+  await page.getByText("Frosted sidebar loses blur").first().click()
+  await page.locator(".work-card [data-turn-changed]").click()
+  await page.getByRole("button", { name: "Collapse all" }).click()
+  await page.getByText("Also changed during this turn").waitFor()
+  await page.waitForTimeout(400)
+}
+
 const setupCardSources = [
   "src/desktop/workspace/ui/transcript/setup-card.",
   "src/desktop/workspace/ui/transcript/setup-words.",
@@ -421,6 +465,22 @@ export const screens = [
       sources: workCardSources,
     },
   ]),
+  ...[1440, 850].flatMap((width) =>
+    [
+      ["earlier", openEarlierTurn],
+      ["tools", openToolsOfEarlierTurn],
+      ["picker", openTurnPicker],
+      ["none", openTurnWithoutChanges],
+      ["others", openOthersFiles],
+    ].map(([name, open]) => ({
+      name: `turn-${name}-${width}`,
+      page: "/desktop.html",
+      ready: css.workspace,
+      size: { width, height: 800 },
+      open,
+      sources: turnSources,
+    })),
+  ),
   ...[1440, 820].flatMap((width) =>
     [
       ["asks", (page) => openSetup(page, "Night scene on 4K displays")],

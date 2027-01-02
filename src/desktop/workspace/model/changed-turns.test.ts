@@ -19,7 +19,11 @@ it("[TURNCARD-005|test|newest-read-counts] keeps what the newest read said in ev
   const reads = [1, 2, 3]
   const events: TurnsEvent[] = reads.flatMap((ticket) => [
     { kind: "read" as const, ticket },
-    { kind: "told" as const, ticket, turns: [turn(`${ticket}`, ticket)] },
+    {
+      kind: "told" as const,
+      ticket,
+      told: { turns: [turn(`${ticket}`, ticket)], isKeeping: false },
+    },
   ])
   let orders = 0
   const walk = (state: typeof noTurns, left: readonly TurnsEvent[]) => {

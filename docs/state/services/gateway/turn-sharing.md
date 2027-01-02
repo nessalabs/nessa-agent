@@ -16,10 +16,10 @@ model:
   config: tla/services/gateway/TurnSharing.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2027-01-02T06:54:21.086Z
+  date: 2027-01-02T08:22:16.286Z
   config: tla/services/gateway/TurnSharing.cfg
-  modelDigest: 57bd97115fdfbb567d4752bf233c230c903ab337f34ea2a995ce12fcf301c853
-  states: 402
+  modelDigest: 04003dd0e3adf22961d50b746b9fb1da6a0363b1bba566406f25868ca6b898d5
+  states: 384
   held:
     - TypeOK
     - NothingOfOthers
@@ -66,6 +66,9 @@ agent reported.
 
 Two chats with one turn each, in one copy. Each place can become known at any moment, also
 after the agent started. Nessa stops once and forgets what it saw.
+
+Nessa stops only when the start of every running turn has been written. A turn without one
+leaves nothing in Git, so nobody could know of it afterwards. This is assumed, not checked.
 
 ## Negative controls
 

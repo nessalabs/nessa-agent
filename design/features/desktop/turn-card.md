@@ -25,7 +25,7 @@ stands on.
 - **TURNCARD-002**: Each earlier turn that changed files has a small count: beside its tools in the detailed view, and under the message when it is pointed at or focused in the compact view. The turn the card counts is not counted a second time.
   Required scenarios: beside-the-tools, under-in-compact, not-twice
 - **TURNCARD-003**: A count opens the changes view on the diff of that turn. There another turn, or all of the chat, can be picked. A turn that was not kept says that it was not tracked, never that it changed nothing.
-  Required scenarios: opens-that-turn, picks-a-turn, not-tracked, shown-in-the-window
+  Required scenarios: opens-that-turn, picks-a-turn, not-tracked, nothing-changed, shown-in-the-window
 - **TURNCARD-004**: Files that others changed during the turn are listed under its own, each with the chat whose turn changed it, or "Not sure who". The chat is named as this window knows it on that gateway.
   Required scenarios: others-are-listed-apart, named-on-its-gateway
 - **TURNCARD-005**: Only the newest read of a chat's turns counts, in whatever order the answers come.

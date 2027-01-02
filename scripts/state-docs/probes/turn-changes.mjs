@@ -61,7 +61,7 @@ export const probes = [
   sharing(
     "Trust what was seen in memory after Nessa stopped",
     ["NothingOfOthers"],
-    `Remembers(c) == ~stopped \\/ phase[Other(c)] = "idle"`,
+    `Remembers(c) == ~stopped \\/ ~placed[Other(c)]`,
     `Remembers(c) == TRUE`,
   ),
   undo(

@@ -30,7 +30,7 @@ pub struct GitWorktrees {
     dropping: tokio::sync::Mutex<()>,
 }
 
-const AT_REST: [&str; 17] = [
+const AT_REST: [&str; 16] = [
     "COMMIT_EDITMSG",
     "FETCH_HEAD",
     "HEAD",
@@ -45,7 +45,6 @@ const AT_REST: [&str; 17] = [
     "info",
     "locked",
     "logs",
-    "nessa-turns-index",
     "refs",
     "reftable",
 ];
@@ -202,6 +201,7 @@ impl GitWorktrees {
             }
             if !AT_REST.contains(&name.as_ref())
                 && !name.starts_with("sharedindex.")
+                && !name.starts_with("nessa-turns-index")
                 && !name.starts_with("fsmonitor--daemon")
                 && !name.ends_with(".lock")
             {

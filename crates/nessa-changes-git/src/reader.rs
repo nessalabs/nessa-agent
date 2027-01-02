@@ -73,17 +73,21 @@ impl Git {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         command.arg("--no-lazy-fetch");
+        let mut overrides = vec![("core.hooksPath".to_owned(), "/dev/null")];
         if let Some(format) = format {
             command.arg(format!("--attr-source={}", empty_tree(format)));
             let filters = self.filters.lock().unwrap_or_else(PoisonError::into_inner);
             for driver in filters.get(directory).into_iter().flatten() {
                 for key in ["clean", "smudge", "process"] {
-                    command.arg("-c").arg(format!("filter.{driver}.{key}="));
+                    overrides.push((format!("filter.{driver}.{key}"), ""));
                 }
-                command
-                    .arg("-c")
-                    .arg(format!("filter.{driver}.required=false"));
+                overrides.push((format!("filter.{driver}.required"), "false"));
             }
+        }
+        command.env("GIT_CONFIG_COUNT", overrides.len().to_string());
+        for (nth, (key, value)) in overrides.into_iter().enumerate() {
+            command.env(format!("GIT_CONFIG_KEY_{nth}"), key);
+            command.env(format!("GIT_CONFIG_VALUE_{nth}"), value);
         }
         command.args([
             "-c",
@@ -224,7 +228,10 @@ impl Git {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
-    fn settings(&self, repository: &RepositoryRoot) -> Result<Vec<(String, String)>, SourceError> {
+    pub(crate) fn settings(
+        &self,
+        repository: &RepositoryRoot,
+    ) -> Result<Vec<(String, String)>, SourceError> {
         let listed = self.as_the_person_runs_it(repository, &["config", "--null", "--list"])?;
         let entries = listed.split('\0').filter(|entry| !entry.is_empty());
         Ok(entries

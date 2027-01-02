@@ -394,7 +394,7 @@ impl TurnChanges {
         let started = all.iter().find(|kept| &kept.name == name);
         let started = started.map_or(0, |turn| turn.started);
         Ok(all.iter().any(|other| {
-            let last_seen = other.kept.as_ref().map_or(other.started, |kept| kept.ended);
+            let last_seen = other.kept.as_ref().map_or(u64::MAX, |kept| kept.ended);
             other.name.chat() != name.chat()
                 && other.root == repository.root
                 && last_seen >= started
@@ -438,13 +438,14 @@ impl TurnChanges {
             let mut running = before.iter().chain(now.iter());
             running.any(|running| &running.turn == name)
         };
+        let still_runs = now.iter().any(|running| running.turn.chat() == chat);
         let has_just_ended = before.iter().any(|running| {
             running.turn.chat() == chat && !now.iter().any(|other| other.id == running.id)
         });
         turns.retain(|kept| !runs(&kept.name));
         Ok(ChatTurns {
             turns,
-            is_keeping: is_keeping || has_just_ended,
+            is_keeping: is_keeping || still_runs || has_just_ended,
         })
     }
 

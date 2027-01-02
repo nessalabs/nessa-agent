@@ -46,7 +46,8 @@ export function ChangesView({
   const close = (open: boolean) => {
     if (!open) frame.onClose()
   }
-  if (listing?.state === "ready" && changes)
+  const isEmpty = listing?.state === "ready" && listing.files.length === 0
+  if (listing?.state === "ready" && changes && !isEmpty)
     return (
       <Review
         view={view}
@@ -194,8 +195,18 @@ function Unavailable({
       />
     )
   if (!listing) return null
+  if (listing.state === "ready")
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <EmptyState
+          className="min-h-0 flex-1"
+          data-changes-unavailable="none"
+          title={listing.truncated ? "Not tracked" : "No changes to show"}
+        />
+        {listing.others ? <AlsoChanged others={listing.others} /> : null}
+      </div>
+    )
   const words = {
-    ready: null,
     notRepository: "This chat's folder is not in a git repository.",
     elsewhere: "This chat's folder is on another computer.",
     folderMissing: "This chat's folder no longer exists.",

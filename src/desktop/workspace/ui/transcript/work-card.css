@@ -1,4 +1,5 @@
 .work-card {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   padding: 8px 8px 8px 12px;
@@ -61,8 +62,19 @@ button.work-card-standing:focus-visible {
   color: var(--desktop-muted);
 }
 
+@container (max-width: 380px) {
+  .work-card-value {
+    display: none;
+  }
+}
+
 .work-card-merged {
   color: var(--desktop-muted);
+}
+
+.work-card-merged > svg {
+  width: 14px;
+  height: 14px;
 }
 
 .work-card-merge > span {
