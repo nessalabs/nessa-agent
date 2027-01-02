@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import test from "node:test"
 
 import { githubOutput, planChange } from "./ci-plan.mjs"
@@ -387,7 +387,6 @@ test("the Windows split preserves full build flags, platform coverage, guards, c
       local,
       /if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: pnpm build\n(?:\s+#.*\n)*\s+- name: [^\n]+\n\s+if: \$\{\{ !cancelled\(\) && runner\.os == 'macOS' \}\}\n\s+run: cargo check -p nessa-app --release --all-targets\n/,
     )
-    assert.equal(checkout.match(/runs-on: macos-latest/g)?.length, 1)
     for (const block of [local, server])
       assert.match(
         block,
@@ -613,6 +612,19 @@ test("a release is tagged only from a main run that compiled the commit", () => 
     workflow,
     /select\(\.name == "gateway-contract" and \.conclusion == "success"\)\] \| length'\)"\r?\n\s+if \[ "\$checked" = 0 \]; then[\s\S]*?exit 0\r?\n\s+fi\r?\n\s+version=/,
   )
+})
+
+test("only main's half 2 of the macOS Rust tests can run on our own Mac", () => {
+  const directory = new URL("../.github/workflows/", import.meta.url)
+  const named = readdirSync(directory).flatMap((name) =>
+    readFileSync(new URL(name, directory), "utf8")
+      .split(/\r?\n/)
+      .filter((line) => !/^\s*#/.test(line) && /MAC_RUNNER|self-hosted/.test(line))
+      .map((line) => `${name}: ${line.trim()}`),
+  )
+  assert.deepEqual(named, [
+    "local-auth.yml: runs-on: ${{ github.ref == 'refs/heads/main' && matrix.part == 2 && vars.MAC_RUNNER || 'macos-latest' }}",
+  ])
 })
 
 test("the macOS Rust tests run in halves that together are the whole suite", () => {
