@@ -1,38 +1,36 @@
 ---------------- MODULE PanelPermissionQuestion ----------------
 EXTENDS Naturals, FiniteSets, TLC
 CONSTANTS Reviews, NoReview
-VARIABLES phase, listed, front, settled, covers, shown, job, words, early, late, owed
-vars == <<phase, listed, front, settled, covers, shown, job, words, early, late, owed>>
+VARIABLES phase, listed, front, settled, covers, shown, job, words, early, late
+vars == <<phase, listed, front, settled, covers, shown, job, words, early, late>>
 
 SettleFirst == TRUE
 CoversAreFrozen == TRUE
-AnswersBeforeWords == TRUE
 WordsComeBack == TRUE
 FrontKeepsPlace == TRUE
 WordsStopAnswers == TRUE
-EveryRouteTurnsDown == TRUE
-LoadedNotSettled == TRUE
+WordsLeaveQuestions == TRUE
 WaitsForLate == TRUE
 Witness == TRUE
 
-Idle == [verb |-> "none", left |-> {}]
+Idle == [verb |-> "none", left |-> {}, before |-> FALSE]
 Symmetry == Permutations(Reviews)
 
 Init ==
   /\ phase = [r \in Reviews |-> "unasked"]
   /\ listed = {} /\ front = NoReview /\ settled = FALSE /\ covers = {}
   /\ shown = {}
-  /\ job = Idle /\ words = "draft" /\ early = "no" /\ late = NoReview /\ owed = {}
+  /\ job = Idle /\ words = "draft" /\ early = "no" /\ late = NoReview
 
 Ask(r) ==
   /\ phase[r] = "unasked"
   /\ phase' = [phase EXCEPT ![r] = "waiting"]
-  /\ UNCHANGED <<listed, front, settled, covers, shown, job, words, early, late, owed>>
+  /\ UNCHANGED <<listed, front, settled, covers, shown, job, words, early, late>>
 
 Expire(r) ==
   /\ phase[r] = "waiting"
   /\ phase' = [phase EXCEPT ![r] = "closed"]
-  /\ UNCHANGED <<listed, front, settled, covers, shown, job, words, early, late, owed>>
+  /\ UNCHANGED <<listed, front, settled, covers, shown, job, words, early, late>>
 
 View ==
   LET now == {r \in Reviews : phase[r] = "waiting"}
@@ -45,45 +43,48 @@ View ==
            /\ front' \in (IF now = {} THEN {NoReview} ELSE now)
            /\ settled' = IF FrontKeepsPlace THEN FALSE ELSE settled
            /\ covers' = {}
-     /\ UNCHANGED <<phase, shown, job, words, early, late, owed>>
+     /\ UNCHANGED <<phase, shown, job, words, early, late>>
 
 Settle ==
   /\ front # NoReview /\ ~settled
   /\ settled' = TRUE /\ shown' = shown \cup {front}
-  /\ UNCHANGED <<phase, listed, front, covers, job, words, early, late, owed>>
+  /\ UNCHANGED <<phase, listed, front, covers, job, words, early, late>>
 
 Hide ==
   /\ settled /\ settled' = FALSE
-  /\ UNCHANGED <<phase, listed, front, covers, shown, job, words, early, late, owed>>
+  /\ UNCHANGED <<phase, listed, front, covers, shown, job, words, early, late>>
 
 Choices ==
-  /\ front # NoReview /\ words = "draft"
+  /\ front # NoReview
   /\ covers' = IF covers = {} THEN listed ELSE {}
   /\ shown' = shown \cup covers'
-  /\ UNCHANGED <<phase, listed, front, settled, job, words, early, late, owed>>
+  /\ UNCHANGED <<phase, listed, front, settled, job, words, early, late>>
 
-Ready == front # NoReview /\ job = Idle /\ words # "held" /\ (settled \/ ~SettleFirst)
+Ready == front # NoReview /\ job = Idle /\ late = NoReview /\ (settled \/ ~SettleFirst)
 
 Press(verb) ==
   /\ Ready
-  /\ job' = [verb |-> verb, left |-> {front}]
-  /\ UNCHANGED <<phase, listed, front, settled, covers, shown, words, early, late, owed>>
+  /\ job' = [verb |-> verb, left |-> {front}, before |-> FALSE]
+  /\ UNCHANGED <<phase, listed, front, settled, covers, shown, words, early, late>>
 
 AllowAll ==
   /\ Ready /\ covers # {}
   /\ job' = [verb |-> "allow",
-             left |-> IF CoversAreFrozen THEN covers \cap listed ELSE listed]
+             left |-> IF CoversAreFrozen THEN covers \cap listed ELSE listed,
+             before |-> FALSE]
   /\ job'.left # {}
-  /\ UNCHANGED <<phase, listed, front, settled, covers, shown, words, early, late, owed>>
+  /\ UNCHANGED <<phase, listed, front, settled, covers, shown, words, early, late>>
 
 Send ==
   /\ words = "draft"
-  /\ words' = "held" /\ owed' = listed
+  /\ words' = "held"
   /\ IF job = Idle THEN late' = NoReview ELSE late' \in job.left
-  /\ \E left \in (IF EveryRouteTurnsDown THEN {listed} ELSE {listed, {}}) :
-       job' = IF job.verb = "allow" /\ ~WordsStopAnswers THEN job
-              ELSE [verb |-> "deny", left |-> IF settled \/ LoadedNotSettled THEN left ELSE {}]
-  /\ UNCHANGED <<phase, listed, front, settled, covers, shown, early>>
+  /\ job' = IF job # Idle /\ ~WordsStopAnswers THEN [job EXCEPT !.before = TRUE] ELSE Idle
+  /\ phase' = IF WordsLeaveQuestions THEN phase
+              ELSE [r \in Reviews |-> IF r \in listed /\ phase[r] = "waiting"
+                                       THEN "closed" ELSE phase[r]]
+  /\ early' = IF phase' # phase THEN "closed" ELSE early
+  /\ UNCHANGED <<listed, front, settled, covers, shown>>
 
 LateEnds ==
   /\ late # NoReview
@@ -91,36 +92,30 @@ LateEnds ==
        phase' = [phase EXCEPT ![late] = IF @ = "waiting" THEN end ELSE @]
   /\ late' = NoReview
   /\ early' = IF words = "sent" THEN "sent" ELSE early
-  /\ UNCHANGED <<listed, front, settled, covers, shown, job, words, owed>>
+  /\ UNCHANGED <<listed, front, settled, covers, shown, job, words>>
 
 Answered(r) ==
   /\ r \in job.left /\ late = NoReview
   /\ phase' = [phase EXCEPT ![r] =
        IF @ # "waiting" THEN @ ELSE IF job.verb = "allow" THEN "allowed" ELSE "closed"]
   /\ job' = IF job.left = {r} THEN Idle ELSE [job EXCEPT !.left = @ \ {r}]
-  /\ early' = IF job.verb = "allow" /\ words = "held" THEN "allowed" ELSE early
-  /\ owed' = owed \ {r}
+  /\ early' = IF job.verb = "allow" /\ job.before THEN "allowed" ELSE early
   /\ UNCHANGED <<listed, front, settled, covers, shown, words, late>>
 
 Failed ==
   /\ job.left # {} /\ late = NoReview
-  /\ job' = Idle /\ owed' = {}
-  /\ words' = IF words # "held" THEN words ELSE IF WordsComeBack THEN "draft" ELSE "lost"
-  /\ UNCHANGED <<phase, listed, front, settled, covers, shown, early, late>>
+  /\ job' = Idle
+  /\ UNCHANGED <<phase, listed, front, settled, covers, shown, words, early, late>>
 
 Deliver ==
-  /\ words = "held" /\ (job.left = {} \/ ~AnswersBeforeWords)
-  /\ late = NoReview \/ ~WaitsForLate
-  /\ words' = "sent" /\ job' = Idle
-  /\ early' = IF \E r \in owed : phase[r] = "waiting" THEN "sent" ELSE early
-  /\ owed' = {}
-  /\ UNCHANGED <<phase, listed, front, settled, covers, shown, late>>
+  /\ words = "held" /\ (late = NoReview \/ ~WaitsForLate)
+  /\ words' = "sent"
+  /\ UNCHANGED <<phase, listed, front, settled, covers, shown, job, early, late>>
 
 DeliverRefused ==
-  /\ words = "held" /\ job.left = {} /\ late = NoReview
-  /\ owed' = {}
-  /\ words' = "draft" /\ job' = Idle
-  /\ UNCHANGED <<phase, listed, front, settled, covers, shown, early, late>>
+  /\ words = "held" /\ late = NoReview
+  /\ words' = IF WordsComeBack THEN "draft" ELSE "lost"
+  /\ UNCHANGED <<phase, listed, front, settled, covers, shown, job, early, late>>
 
 Next ==
   \/ \E r \in Reviews : Ask(r) \/ Expire(r) \/ Answered(r)
@@ -141,6 +136,7 @@ FrontWaits == IF listed = {} THEN front = NoReview ELSE front \in listed
 SettledWasShown == settled => front \in shown
 AllowedWasShown == \A r \in Reviews : phase[r] = "allowed" => r \in shown
 WordsAfterAnswers == early # "sent"
+QuestionsKeepWaiting == early # "closed"
 NothingAllowedAfterWords == early # "allowed"
 WordsKept == words # "lost"
 ================================================================

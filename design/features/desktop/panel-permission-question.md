@@ -4,7 +4,7 @@
 
 The menu-bar panel exists to make agents easy to use. When an agent needs a yes,
 the panel asks one short question in plain words, joined to the message box, with
-**Not now** and **Allow**. A person can also type what they want instead. Nobody
+**Not now** and **Allow**. Typing a message meanwhile answers nothing. Nobody
 has to read a tool's name or its arguments, but both stay one press away.
 
 Tracking issue: `#3269`. The
@@ -36,13 +36,13 @@ owns the chart and the model.
   Required scenarios: every-kind-in-plain-words, nothing-is-left-out, unreadable-arguments
 - **PANELASK-004**: Allow and Not now are for this once. A lasting choice is offered only where its label says what it covers: a page, an installed app, a connected app's tool, or [what the gateway would save](../agents/lasting-permissions.md). The agent's own lasting choice is offered for anything else only when it gives no other way to allow, in its own words.
   Required scenarios: lasting-choices, only-a-lasting-allow, the-agents-own-lasting-choice
-- **PANELASK-005**: Words sent while questions wait, by typing, Retry or Send again, turn down every one that has loaded first, and reach the agent after. An answer to the agent's own question turns down none, and neither does asking again after a message whose arrival is unknown: it may have arrived before the question. They stop an "Allow all" on its way before its next question, and wait for the answer already given. A second message waits for the first. A question still loading asks afterwards. A question that was already settled does not hold them back. If one cannot be turned down, the words go back to the message box, or stay as a message to send again when something new was typed there.
-  Required scenarios: words-turn-down, words-after-the-answers, already-answered, words-come-back, words-stop-an-answer-on-its-way, two-messages-keep-their-order, every-way-of-sending, asked-again-after-a-lost-reply
+- **PANELASK-005**: Words sent while questions wait, by typing, Retry or Send again, answer none of them: every question keeps waiting for a press, and the agent gets the message once the running answer has ended. Words sent during an "Allow all" stop it before its next question, which keeps waiting too, and go after the answer already given. Messages keep their order. Asking again after a message whose arrival is unknown answers nothing either. The window does the same.
+  Required scenarios: words-stop-an-answer-on-its-way, two-messages-keep-their-order, every-way-of-sending, asked-again-after-a-lost-reply
 - **PANELASK-006**: The question says when it is loading, when it could not load (with Try again), and when its last minute has begun. Its buttons rest while the gateway is away or an answer is on its way, and an answer to a question settled elsewhere raises no error.
   Required scenarios: loading-and-failed, last-minute, no-answer-offline, focus-goes-back, answered-elsewhere, settled-elsewhere
 - **PANELASK-007**: A request for more access asks in the same place, in Nessa's own words, with the agent's words under Details. Full access is the only red Allow, and its warning stays in view for as long as Allow can be pressed.
   Required scenarios: access-in-the-same-place, access-refused, own-words-for-access, warned-before-allow
-- **PANELASK-008**: From the real panel against a real gateway, a person allows one question and answers the next by typing. The agent gets the words after that question was turned down, and a question answered in another window leaves without an error.
+- **PANELASK-008**: From the real panel against a real gateway, a person allows one question and types while the next one waits. The question stays, a press answers it, and the agent then gets the words. A question answered in another window leaves without an error.
   Required scenarios: panel-asks-one-at-a-time-and-takes-words, panel-asks-one-at-a-time-and-takes-words-webkit
 - **PANELASK-010**: A question nobody answered in time leaves one quiet line in the chat that says what it was; for a command, the command itself. While that is the newest turn and the person has said nothing since, nothing else waits for the person, the agent's own question to its owner included, and the gateway answers, the last such line of the turn offers Ask again, which tells the agent, as the person, every question missed since the person last spoke and to ask again. The gateway names the question; the panel never reads it out of a sentence.
   Required scenarios: the-gateway-names-what-was-skipped, says-what-was-missed, asks-again-as-the-person, when-ask-again-is-offered, asks-again-against-a-gateway
@@ -58,18 +58,20 @@ owns the chart and the model.
   Required scenarios: panel-answers-questions-on-the-message-box, panel-answers-questions-on-the-message-box-webkit
 - **PANELASK-016**: A question that was answered or turned down stays in the chat, on the panel and in the window, where it was answered: what was asked, every option it offered, and what was picked or written. It is folded to the question and what was picked or written; pressing the question shows every option, under the letters it was asked with, and the agent's framing. Everyone who may read the chat sees it, as they see the person's messages; a chat that shows only what its agent posts keeps it too. However large the question and the answer were, the card fits one view: every question, every option and every pick stays, and only written words are cut short, ending in an ellipsis. A question that ended without an answer leaves nothing.
   Required scenarios: an-answered-question-stays-in-the-chat, a-declined-question-says-so-and-a-closed-one-says-nothing, every-option-with-the-picked, own-words-and-skipped, framing-once, folded-to-the-pick, card-in-the-chat, card-in-the-window, a-chat-of-posts-keeps-the-answer, the-largest-answer-still-fits-a-view, any-question-id-gets-a-decimal-notice
-- **PANELASK-017**: The options of a question carry the letters A, B, C and on. A letter alone picks its option: pressed on an option, or typed in the message box and sent. A letter that is the whole label of an option means that option. Any other words are own words. A decision an agent asks for can be put on the same card: one question, one pick or own words, with everything its options say and no Skip.
-  Required scenarios: a-letter-for-each-option, only-a-letter-alone, a-label-before-a-letter, letter-pressed-on-the-card, letter-typed-in-the-box, letter-keeps-earlier-words, a-decision-on-the-card, a-folder-says-where, a-decision-has-no-skip
+- **PANELASK-017**: The options of a question carry the letters A, B, C and on. A letter alone picks its option: pressed on an option, or typed in the message box and sent. A letter that is the whole label of an option means that option, and an option shows its letter only where that letter picks it. Any other words are own words. A decision an agent asks for can be put on the same card: one question, one pick or own words, with everything its options say and no Skip.
+  Required scenarios: a-letter-for-each-option, only-a-letter-alone, a-label-before-a-letter, a-letter-only-where-it-picks, letter-pressed-on-the-card, letter-typed-in-the-box, letter-keeps-earlier-words, a-decision-on-the-card, a-folder-says-where, a-decision-has-no-skip
 - **PANELASK-018**: A message that answered a decision can be drawn as that one card: the option it names, a note that was added, or its own words, from what the gateway kept with the message ([DSET-012](../agents/decision-settlement.md)). Words too long for a card stay a message.
   Required scenarios: one-card-for-a-decision, own-words-pick-nothing, stays-a-message, the-answer-comes-with-the-message
-- **PANELASK-009** [model]: In every interleaving of asking, expiring, pressing, listing and sending, nothing is allowed that was not shown or after the person sent other words, words follow the answers they imply, and words are never lost.
-  Model rules: desktop-chat-answer-a-permission-question-in-the-panel#AllowedWasShown, desktop-chat-answer-a-permission-question-in-the-panel#NothingAllowedAfterWords, desktop-chat-answer-a-permission-question-in-the-panel#WordsAfterAnswers, desktop-chat-answer-a-permission-question-in-the-panel#WordsKept
+- **PANELASK-019**: The panel puts a decision an agent asks for on the question card. A press, or its letter, sends that option once as the answer to that decision; an option that picks a folder sends nothing there. Any other words, and a message with a file, go as an ordinary message. A choice that did not arrive says so and every option is offered again. Each chat keeps what became of its own choice. When the agent's own question waits too, it comes first. In the chat every message that answered, to a decision or to a request for access, is the one folded card of PANELASK-018 in place of the message, from the moment it is sent: until the gateway has said what it answered, the panel draws only what is sure, an option's exact words as that option and words that name none as own words, and leaves the rest a message, as it does with words that wait for another model; and a message sent after the answer, or after words that may be the answer, is not drawn as one. While it is on its way, or was not sent, the card says so below it.
+  Required scenarios: a-press-answers-once, refused-choice-offered-again, replaced-decision-starts-clean, each-chat-keeps-its-choice, agent-question-first, only-what-is-sure, one-answer-for-a-decision, retry-keeps-what-it-answers, sent-again-is-the-answer, waiting-answer-stays-a-card, letter-or-own-words, card-in-place-of-the-message, unsent-card-says-so, a-file-stays-a-message, the-card-is-there-at-once
+- **PANELASK-009** [model]: In every interleaving of asking, expiring, pressing, listing and sending, nothing is allowed that was not shown, an "Allow all" goes no further once the person sent words, words leave every question waiting and follow the answer already on its way, and words are never lost.
+  Model rules: desktop-chat-answer-a-permission-question-in-the-panel#AllowedWasShown, desktop-chat-answer-a-permission-question-in-the-panel#NothingAllowedAfterWords, desktop-chat-answer-a-permission-question-in-the-panel#WordsAfterAnswers, desktop-chat-answer-a-permission-question-in-the-panel#WordsKept, desktop-chat-answer-a-permission-question-in-the-panel#QuestionsKeepWaiting
 
 ## Plan
 
 - [x] `wording` Move the desktop's sentences into the conversation module.
 - [x] `question` The desk, the words, the choices and the dock.
-- [x] `words` Turn questions down before a typed message is sent.
+- [x] `words` Send a typed message while the question keeps waiting (`#3497`).
 - [x] `access` Ask for more access in the same place.
 - [x] `missed` The line for a question nobody answered, and Ask again.
 - [x] `question-card` The agent's own question on the message box (`#3388`).
@@ -90,7 +92,8 @@ folder or a site.
   the list and pressing it would have been allowed unseen. The list is now fixed
   when it opens.
 - Sending words as an ordinary message left the questions waiting and the agent
-  blocked behind them. They are turned down first, in the same command.
+  blocked behind them, so they were turned down first. Saurav chose on 2027-01-01 that
+  they keep waiting, as in the window: words are not an answer, and only a press is.
 - A question answered in another window came back as an error. It is typed as
   settled and says nothing.
 
@@ -104,9 +107,6 @@ folder or a site.
 - Two messages sent behind one held answer took the turn at the same time, and a
   message sent with nothing waiting did not stop an "Allow all". Turns are now a
   line per chat, and every message stops the answer that holds it.
-- Retry and Send again sent words without turning questions down, because what a send
-  does was an argument each caller had to remember. `sendEffect` now decides it for
-  every send. The half second guards presses only: turning down is the safe direction.
 - The panel read "force" from the command's text, a second reader of a push. The
   gateway already read the same words, so it says so in `push.forced`.
 - The panel wrote "in this project" on a choice the agent keeps for a session. Only
@@ -123,6 +123,7 @@ folder or a site.
 ## Verification
 
 - `src/conversation/model/question-deck.test.ts`: every order of presses on the real reducer, for five shapes of question.
+- `src/panel/ui/owner-ask.test.tsx` and `src/conversation/ui/transcript-answer.test.tsx`
 - `src/conversation/ui/ask-card.test.tsx` and `src/conversation/ui/transcript-activity.test.tsx`
 - `src/conversation/model/option-letter.test.ts`, `src/conversation/model/owner-question.test.ts`, `src/conversation/model/message-answer.test.ts` and `src/conversation/ui/answered-card.test.tsx`
 - `src/conversation/adapters/store/question-targets.test.ts`
@@ -130,7 +131,7 @@ folder or a site.
 - `src/conversation/model/panel-asks.test.ts`: every order of three questions on the real reducer.
 - `src/conversation/model/permission-words.test.ts` and `src/conversation/model/skipped-ask.test.ts`
 - `src/conversation/ui/permission-question.test.tsx` and `src/conversation/ui/skipped-question.test.tsx`
-- `src/conversation/adapters/store/turn-down.test.ts`
+- `src/conversation/adapters/store/words-and-questions.test.ts`
 - `src/conversation/adapters/gateway/effects.test.ts`
 - `src/panel/ui/access-ask.test.tsx`
 - `verification/eval/desktop/stories/panel-ask-again.ts`, `verification/eval/desktop/stories/panel-permission-question.ts` and `verification/eval/desktop/stories/panel-permission-question-webkit.ts`

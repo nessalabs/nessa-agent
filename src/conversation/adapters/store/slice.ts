@@ -10,7 +10,6 @@ import {
   executionTargets,
   executionTargetConversation,
   permissionTargetConversation,
-  permissionTargets,
   questionTargetConversation,
   captureQuestionChoices,
   type PreparedSubmission,
@@ -99,7 +98,7 @@ import { heldAccessDue, takesAccessPick } from "../../application/queries/access
 import { keepsWorking } from "../../application/queries/keeps-working"
 import { refusedPick } from "../../model/held-access"
 import { addWordsToDraft } from "../../application/usecases/set-draft"
-import { sendEffect } from "../../model/send-effect"
+import type { AskedDecision } from "../../model/message-answer"
 import { applyView } from "../../application/usecases/apply-view"
 import { controlFailureMessage } from "../../application/usecases/control-failure"
 import { boundSentPreviews } from "../../application/usecases/release-uploads"
@@ -143,11 +142,11 @@ export type SendDraftArg = {
   retryTurnId?: string
   steering?: boolean
   besideDraft?: boolean
-  leavesAsks?: boolean
   neverWaits?: boolean
   executionId?: string
   refused?: () => void
   answersAsk?: string
+  asked?: AskedDecision
   press?: ViewPress
   screen?: SessionScreen
   connected?: boolean
@@ -180,18 +179,6 @@ async function giveQuestionAnswer(
     return true
   } catch (error) {
     if (error instanceof ControlFailedError && error.outcome === "settled") return false
-    throw error
-  }
-}
-
-async function turnedDown(
-  effects: ConversationEffects,
-  answer: PermissionAnswer,
-): Promise<void> {
-  try {
-    await givePermissionAnswer(effects, answer)
-  } catch (error) {
-    if (error instanceof ControlFailedError && error.outcome === "applied") return
     throw error
   }
 }
@@ -535,15 +522,7 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     const images = storedImages(content)
     const files = messageFiles(content)
     const serverId = conv.serverConversationId ?? crypto.randomUUID()
-    const effect = sendEffect(conv.remote, input)
-    const targets = permissionTargets({
-      sessionId: serverId,
-      permissions: effect.turnDown.map(({ ask }) => ({ ...ask })),
-    })
-    const turnDown = effect.turnDown.flatMap(({ optionId }, index) => {
-      const target = targets[index]
-      return target ? [{ target, optionId }] : []
-    })
+    const isSteering = input.steering === true && input.press === undefined
     const executionId = input.executionId ?? crypto.randomUUID()
     const actionId = crypto.randomUUID()
     const model = modelForSend(conv, input)
@@ -553,32 +532,30 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
         sessionId: serverId,
         turnId: executionId,
         requestId: actionId,
-        mode: effect.steering && !model ? "steering" : "queued",
+        mode: isSteering && !model ? "steering" : "queued",
         text,
         attachments: images,
         files,
         ...(input.answersAsk === undefined ? {} : { ifAskId: input.answersAsk }),
         ...(input.press === undefined ? {} : { press: input.press }),
-        ...(input.screen === undefined || effect.steering
-          ? {}
-          : { screen: input.screen }),
+        ...(input.screen === undefined || isSteering ? {} : { screen: input.screen }),
         ...expecting(model),
       })
     } catch (error) {
       dispatch(showError({ id, message: detail(error) }))
       return rejectWithValue({ kind: "invalid-submission" })
     }
+    const started = submissionStarted({
+      content,
+      conversationId: id,
+      prepared,
+      model,
+      retryTurnId: input.retryTurnId,
+      besideDraft: input.besideDraft,
+      asked: input.asked,
+    })
     if (model) {
-      dispatch(
-        submissionStarted({
-          content,
-          conversationId: id,
-          prepared,
-          model,
-          retryTurnId: input.retryTurnId,
-          besideDraft: input.besideDraft,
-        }),
-      )
+      dispatch(started)
       const { refused, screen, neverWaits } = input
       await dispatch(sendWaiting({ id, refused, screen, neverWaits })).unwrap()
       return
@@ -590,20 +567,12 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
     }
     const operations = extra.preparedOperations
     operations.set(id, executionId, operation)
-    dispatch(
-      submissionStarted({
-        content,
-        conversationId: id,
-        prepared,
-        retryTurnId: input.retryTurnId,
-        besideDraft: input.besideDraft,
-      }),
-    )
+    dispatch(started)
     let admissionAttempted = false
     let turn: ControlTurn | undefined
     try {
       extra.controlTurns.stop(id)
-      if (turnDown.length > 0 || extra.controlTurns.busy(id)) {
+      if (extra.controlTurns.busy(id)) {
         turn = await extra.controlTurns.takeNext(id)
         dispatch(controlStarted(id))
       }
@@ -611,7 +580,6 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
       if (created.sessionId !== serverId)
         throw new Error("Gateway returned a different conversation identity.")
       dispatch(conversationReady(id))
-      for (const answer of turnDown) await turnedDown(extra.conversation, answer)
       admissionAttempted = true
       await admit(operation, id, { dispatch, extra })
     } catch (error) {
@@ -634,7 +602,6 @@ export const sendDraft = createAsyncThunk<void, SendDraftArg, ThunkConfig>(
           diagnostic: diagnosed(error),
         }),
       )
-      if (turnDown.length > 0) await dispatch(refollowConversation(id))
       if (commandFailure(error) === "question-changed")
         return rejectWithValue({ kind: "question-changed" })
       throw error
@@ -709,6 +676,7 @@ export const sayBesideDraft =
     content: MessageContent
     connected: boolean
     steering?: boolean
+    asked?: AskedDecision
   }) =>
   (
     dispatch: ThunkDispatch<ThunkConfig["state"], ThunkConfig["extra"], UnknownAction>,
@@ -749,6 +717,7 @@ export const retryFailedTurn = createAsyncThunk<
       content: conv.draft,
       retryTurnId: turnId,
       answersAsk: refused?.from === "user" ? refused.answersAsk : undefined,
+      asked: refused?.from === "user" ? refused.sentWhileAsked : undefined,
     }),
   )
 })
@@ -1435,6 +1404,7 @@ const conversationSlice = createSlice({
         model?: TurnModel
         retryTurnId?: string
         besideDraft?: boolean
+        asked?: AskedDecision
       }>,
     ) {
       const { content, conversationId } = action.payload
@@ -1448,6 +1418,7 @@ const conversationSlice = createSlice({
           actionId: prepared.requestId,
           mode: prepared.mode,
           answersAsk: prepared.ifAskId,
+          asked: action.payload.asked,
           press: prepared.press,
           model: action.payload.model,
           retryTurnId: action.payload.retryTurnId,

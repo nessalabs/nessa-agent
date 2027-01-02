@@ -1,4 +1,5 @@
 import { useEffect } from "react"
+import type { AskedDecision } from "../model/message-answer"
 import {
   joinsRunningAnswer,
   isSaid,
@@ -126,10 +127,11 @@ export function useConversation() {
     gatewayAvailable,
     moveActive: (direction: -1 | 1) => dispatch(moveActive(direction)),
     setActive: (id: string) => dispatch(setActive(id)),
-    submit: async (content: MessageContent): Promise<boolean> => {
+    submit: async (content: MessageContent, asked?: AskedDecision): Promise<boolean> => {
       const finished = await dispatch(
         sendDraft({
           content,
+          asked,
           id: active.id,
           connected: gatewayAvailable,
           steering,
@@ -142,16 +144,27 @@ export function useConversation() {
       dispatch(
         sendAside({ id: active.id, content, connected: gatewayAvailable, selection }),
       ),
-    sayBesideDraft: (content: MessageContent): boolean =>
+    sayBesideDraft: (content: MessageContent, asked?: AskedDecision): boolean =>
       dispatch(
-        sayBesideDraft({ id: active.id, content, connected: gatewayAvailable, steering }),
+        sayBesideDraft({
+          id: active.id,
+          content,
+          connected: gatewayAvailable,
+          steering,
+          asked,
+        }),
       ),
-    answer: async (askId: string, content: MessageContent): Promise<AnswerOutcome> => {
+    answer: async (
+      askId: string,
+      content: MessageContent,
+      asked?: AskedDecision,
+    ): Promise<AnswerOutcome> => {
       const finished = await dispatch(
         sendDraft({
           content,
           besideDraft: true,
           answersAsk: askId,
+          asked,
           id: active.id,
           connected: gatewayAvailable,
           steering,

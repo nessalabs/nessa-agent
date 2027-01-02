@@ -30,6 +30,7 @@ import { MessageContentView } from "./message-content"
 import { PublishedFiles } from "./published-files"
 import { TranscriptNotes } from "./transcript-note"
 import type { AnsweredAsk } from "../model/answered-ask"
+import { turnAnswer } from "../model/message-answer"
 import { AnsweredCard } from "./answered-card"
 import { SkippedQuestion } from "./skipped-question"
 import { UnreadableOverflowLine, UnreadableParts } from "./unreadable-part"
@@ -463,6 +464,20 @@ const TurnRow = React.memo(function TurnRow({
   streaming: boolean
   animateMount: boolean
 }) {
+  const answer = turn.from === "user" ? turnAnswer(turn) : undefined
+  if (answer && turn.from === "user")
+    return (
+      <div className="flex flex-col" data-message-answer={turn.id}>
+        <AnsweredCard ask={answer} />
+        {turn.notSent ? (
+          <NotSent words={turn.notSent.words} onSendAgain={onSendAgain} />
+        ) : turn.receipt === "delivered" ? null : (
+          <ChatMessageReceipt className="self-end">
+            {receiptLabel(turn.receipt)}
+          </ChatMessageReceipt>
+        )}
+      </div>
+    )
   return (
     <ChatMessage
       tone={turn.from === "user" ? "sent" : "received"}

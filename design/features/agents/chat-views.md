@@ -64,7 +64,7 @@ Sources:
 - **CHATVIEW-012**: The panel shows an agent's plan as one card under the answer that set it: how far it is, the step it is on, and every step on request. Once that work is over it is a small card that says whether every step was done, which one failed or where it stopped. The calls that set the plan are no steps of their own.
   Required scenarios: plan-shows-in-the-panel
   Tier: merge
-- **CHATVIEW-013** [test]: The panel asks an agent's question on one card with a row for each answer. The recommended one is marked and says why, and pressing a row answers the question once.
+- **CHATVIEW-013** [test]: The panel asks for an agent's decision on the question card ([PANELASK-019](../desktop/panel-permission-question.md)). The recommended option is marked and says why.
 - **CHATVIEW-014** [test]: The agent sets a timer with a name and a length of up to a day. It cannot change one afterwards, only end it, which cancels it. A timer the turn has no room for never runs.
 - **CHATVIEW-015** [test]: A timer is one bar with the time left, Pause and Cancel, the same in the main window and in the panel. When it ends, the same bar says so in the same place, and once put away it is a small card. A press that did not arrive says so and can be tried again.
 - **CHATVIEW-016**: When a timer in a chat that is not archived rings, the computer shows one notice that names it, wherever the person is looking, and takes it back once the timer is put away. The card is the same timer in both windows, also after the gateway was away.
@@ -160,8 +160,8 @@ request that builds it.
 - A press was first planned as its own command. It is a message with one more
   field instead: the chat's queue already owns order, retries and receipts, so
   a second command would have been a second owner of all three.
-- A press looked like typing to the panel, so it turned down a waiting
-  permission. A press now never answers or interrupts anything else.
+- A press looked like typing to the panel, which then turned down a waiting
+  permission for any message. A press never answers or interrupts anything else.
 - An away chat tells a card in words when it is new or changed. The far view
   carries at most eight changed cards, so an old one that was left out may be
   told once more. That is accepted.

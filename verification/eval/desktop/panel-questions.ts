@@ -124,7 +124,7 @@ export async function answersOneAtATimeAndTakesWords(
       steps: [
         asksToRun("ls build", "Build listed.", "Build unlisted."),
         asksToRun("rm -rf build", "Build cleared.", "Build kept."),
-        { do: "wait-cancel" },
+        { do: "end" },
       ],
     })
     const asked = "tidy the project"
@@ -139,28 +139,42 @@ export async function answersOneAtATimeAndTakesWords(
     await questions.getByLabel("Details").first().waitFor({ timeout: STEP_MS })
 
     await readyToAllow(panel, "Run this command?")
-    const words = "keep the build and only list it"
+    await agent.queueTurn({
+      steps: [{ do: "text", chunks: ["Listed again."] }, { do: "end" }],
+    })
+    const words = "list it again after that"
+    const beforeWords = await seen()
     await type(words)
-    await panel.getByText(`Steered: ${words}`).first().waitFor({ timeout: STEP_MS })
-    await panel
-      .getByRole("button", { name: "Stop active and queued work" })
-      .click({ timeout: STEP_MS })
+    const { permissions: open } = await waitFor(
+      () => client.sessions.get({ sessionId: conversationId }),
+      (view) => view.pending.some((message) => message.text === words),
+      abort,
+      "the words to wait at the gateway",
+    )
+    assert.equal(open.length, 1, "typed words leave the question waiting")
+    await command.filter({ hasText: "rm -rf build" }).waitFor({ timeout: STEP_MS })
+    await questions.getByRole("button", { name: "Not now" }).click({ timeout: STEP_MS })
     const { turn } = await waitForTurn(
       client,
       conversationId,
       before,
       asked,
       abort,
-      "the turn whose second question was answered in words to end",
+      "the turn whose second question was turned down to end",
     )
     const reply = replyText(turn)
     assert.ok(reply.includes("Build listed."), "the allowed command ran")
-    assert.ok(reply.includes("Build kept."), "typed words turned the command down")
+    assert.ok(reply.includes("Build kept."), "the press turned the command down")
     assert.equal(reply.includes("Build cleared."), false)
-    assert.ok(
-      reply.indexOf("Build kept.") < reply.indexOf(`Steered: ${words}`),
-      "the words reach the agent after the question they turn down",
+    const { turn: next } = await waitForTurn(
+      client,
+      conversationId,
+      beforeWords,
+      words,
+      abort,
+      "the agent to answer the words",
     )
+    assert.ok(replyText(next).includes("Listed again."))
     await questions.waitFor({ state: "detached", timeout: STEP_MS })
 
     await agent.queueTurn({
