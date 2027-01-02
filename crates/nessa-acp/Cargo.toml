@@ -12,7 +12,7 @@ adapter = true
 [dependencies]
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
-event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6b69feb63cdbf0256369e95f5a98d74757edf68b", default-features = false, features = ["codec"] }
+event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "92f4f0abc74d25f85cd89c0807b71c9e75b25c0d", default-features = false, features = ["codec"] }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }

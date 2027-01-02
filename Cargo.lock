@@ -2025,7 +2025,7 @@ dependencies = [
 [[package]]
 name = "event-stream"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/event-stream?rev=6b69feb63cdbf0256369e95f5a98d74757edf68b#6b69feb63cdbf0256369e95f5a98d74757edf68b"
+source = "git+https://github.com/nessalabs/event-stream?rev=92f4f0abc74d25f85cd89c0807b71c9e75b25c0d#92f4f0abc74d25f85cd89c0807b71c9e75b25c0d"
 dependencies = [
  "async-trait",
  "fs2",

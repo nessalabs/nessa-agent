@@ -230,3 +230,7 @@ bounded-rule model and its historical `modelCheck` receipt were not refreshed
 or rerun; VM transport and physical cleanup remain outside its stated scope.
 The Markdown references and diagram-detail targets were checked; chart rendering
 was not inspected in a Nessa Docs renderer.
+
+On 2 January 2027 only "An interrupted gateway" was checked again, against
+`8897a6e59973daee3bdbe13b1c325e6ee00e886b`, for entries that can't be read. The
+rest of the page was not, so its checkpoint stays where it was.
