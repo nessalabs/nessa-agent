@@ -21,6 +21,7 @@ const stepMs = 16
 const turnMs = 4_000
 const lookMs = 50
 const settleMs = 2_000
+const foldTries = 3
 
 export type Told = { readonly elements: readonly Element[] } | { readonly at: Spot }
 
@@ -102,6 +103,7 @@ function elementOf(node: Node, { x, y, w, h }: Box, run: string): Element {
 export class Simulator {
   readonly #finger: Finger
   #isSettled = false
+  #folds = 0
 
   constructor(private readonly parts: Parts) {
     this.#finger = new Finger({
@@ -131,7 +133,7 @@ export class Simulator {
       case "press":
         return this.#press(asked.button)
       case "fold":
-        await this.parts.poses.folding(() => this.parts.input.fold(asked.degrees))
+        await this.parts.poses.folding(() => this.#fold(asked.degrees))
         return undefined
       case "turn":
         return this.#turn(asked.to)
@@ -139,8 +141,21 @@ export class Simulator {
   }
 
   async #ready(isTouchOff: boolean): Promise<undefined> {
-    await this.#screen()
+    const { hingeDegrees } = await this.#screen()
     await this.parts.input.ready(isTouchOff)
+    if (hingeDegrees !== undefined && this.#folds === 0)
+      void this.#fold(hingeDegrees).catch(() => {})
+  }
+
+  async #fold(degrees: number): Promise<void> {
+    const asked = ++this.#folds
+    for (let tries = 1; ; tries += 1)
+      try {
+        return await this.parts.input.fold(degrees)
+      } catch (error) {
+        const isRefused = error instanceof NotDone && error.why === "refused"
+        if (!isRefused || tries === foldTries || asked !== this.#folds) throw error
+      }
   }
 
   async #describe(): Promise<Told> {
