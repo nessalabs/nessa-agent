@@ -19,15 +19,10 @@ Sources, each quoted where a rule below rests on it:
   process recomputes them"; "A stale socket left by a dead gateway is
   unlinked only while holding the namespace flock (R45), so a live gateway's
   socket is never removed."
-- [Conversation store reset](../../../docs/state/services/storage/conversation-store-reset.md):
-  "If any file is older and none is newer, the whole folder is renamed aside
-  in one step and removed, and the gateway starts with an empty folder.
-  Session records go with it"; "If any file is newer, nothing is moved:
-  opening refuses with the version it found, and a newer build can still
-  read it"; "The reset is the first thing gateway start does with the
-  folder, before any service opens a file in it"; "a chat store written
-  before conversations were keyed by their owner (a person or a group) is not
-  carried forward."
+- [Saved data](../gateway/saved-data.md):
+  pre-launch conversation store resets have been retired; stores upgrade
+  forward in place when a step reaches them and refuse with a version error
+  without deleting anything otherwise.
 
 ## Observations and assumptions
 

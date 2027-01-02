@@ -319,7 +319,7 @@ Environment ─┬─ no shared deployment ─> LocalLease (namespace lock, epoc
                                  │
                     Leadership::lead() ─> Term at epoch E
                                  │
-  older store generation started again ─> records fence probed (local only)
+  older browser-session journal retired ─> records fence probed (local only)
   record store opened fenced at E (raise, then replay) ─> product composition
   boot sweeps and loops ─> TermTasks (end with the term)
   term ends (lost or expired) ─> stop every job, exit 75
@@ -328,10 +328,7 @@ Environment ─┬─ no shared deployment ─> LocalLease (namespace lock, epoc
 A gateway on one machine leads its namespace for as long as it runs, and
 each start is a new epoch. A restored records image keeps the fence of the
 epoch it was taken at, so before granting, the local leader raises its epoch
-counter above that fence; otherwise the store would refuse to open. The
-leader owns the reset of an older conversation-store generation, and runs it
-before anything reads or probes a file under the conversations folder,
-including that fence probe (`conversation-store-reset.md`). A replica of a
+counter above that fence; otherwise the store would refuse to open. A replica of a
 shared deployment waits until the lease is free. A waiting replica asks for
 the lease again every share of the lease's time to live.
 

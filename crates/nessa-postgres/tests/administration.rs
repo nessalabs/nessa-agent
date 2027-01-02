@@ -9,7 +9,7 @@ use nessa_deployment::{DeploymentId, Epoch, Fenced, LeaseTerm};
 use nessa_postgres::{
     ensure_schema, record_store, BlockingDatabase, DeploymentSchemas, FenceCell, LeaseConnections,
     Pool, PoolOptions, PostgresAdministration, PostgresLease, PostgresRegistry, SchemaComponent,
-    SchemaLayout,
+    SchemaLayout, SchemaStep,
 };
 use nessa_session_store::RecordStorage;
 use std::{
@@ -438,6 +438,88 @@ async fn spec_dadm_002_another_version_is_reported_and_refuses_a_restore() {
         cell.admin.adopt_restore(&grant, &source).await,
         Err(AdminError::Mismatch(_))
     ));
+    cell.drop_scratch().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_data_002_check_accepts_upgradable_schema_and_restore_still_refuses_it() {
+    use nessa_deployment::application::AdminError;
+    let Some(url) = url() else { return };
+    let cell = Cell::open(&url).await;
+    let source = cell.snapshot().await;
+    let fence = FenceCell {
+        table: "probe_fence",
+        column: "epoch",
+    };
+    let probe_v2 = SchemaComponent {
+        name: "probe",
+        version: 2,
+        create: PROBE.create,
+    };
+    let step = SchemaStep {
+        from: 1,
+        statements: "ALTER TABLE {schema}.probe_parents ADD COLUMN note text;",
+    };
+    let upgradable_layout = SchemaLayout::store_with_steps(
+        probe_schema(&cell.deployment),
+        vec![(probe_v2, vec![step])],
+        vec![fence],
+    )
+    .unwrap();
+    let upgradable_admin = PostgresAdministration::new(
+        cell.pool.clone(),
+        cell.deployment.clone(),
+        vec![upgradable_layout],
+    )
+    .unwrap();
+    let report = upgradable_admin.schema_report().await.unwrap();
+    let probe = report
+        .iter()
+        .find(|version| version.component == "probe")
+        .unwrap();
+    assert_eq!(
+        (probe.found, probe.expected, probe.upgradable),
+        (Some(1), 2, true)
+    );
+    assert!(probe.needs_upgrade());
+    assert!(!probe.conflicts());
+    assert!(probe.differs());
+    assert!(!report.iter().any(SchemaVersion::conflicts));
+
+    let replica = cell
+        .lease
+        .join(&nessa_deployment::SlotId::new("upgrade-restore").unwrap())
+        .await
+        .unwrap();
+    let grant = cell.lease.acquire(&replica).await.unwrap().unwrap();
+    assert!(matches!(
+        upgradable_admin.adopt_restore(&grant, &source).await,
+        Err(AdminError::Mismatch(_))
+    ));
+
+    let unupgradable_layout = SchemaLayout::store_with_steps(
+        probe_schema(&cell.deployment),
+        vec![(probe_v2, Vec::new())],
+        vec![fence],
+    )
+    .unwrap();
+    let unupgradable_admin = PostgresAdministration::new(
+        cell.pool.clone(),
+        cell.deployment.clone(),
+        vec![unupgradable_layout],
+    )
+    .unwrap();
+    let report = unupgradable_admin.schema_report().await.unwrap();
+    let probe = report
+        .iter()
+        .find(|version| version.component == "probe")
+        .unwrap();
+    assert_eq!(
+        (probe.found, probe.expected, probe.upgradable),
+        (Some(1), 2, false)
+    );
+    assert!(!probe.needs_upgrade());
+    assert!(probe.conflicts());
     cell.drop_scratch().await;
 }
 

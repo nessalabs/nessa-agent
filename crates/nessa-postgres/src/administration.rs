@@ -1,10 +1,9 @@
 use crate::{
     error::detail,
-    lease::{self, LEASE, LIVENESS, ROUTE},
-    records,
-    registry::{self, REGISTRY},
-    schema::{self, ensure_in, valid_identifier, VERSIONS},
-    DeploymentSchemas, Fence, Pool, PostgresError, SchemaComponent,
+    layout::{name, quoted, FenceCell, SchemaLayout},
+    lease, records,
+    schema::{self, ensure_in, VERSIONS},
+    DeploymentSchemas, Fence, Pool, PostgresError,
 };
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -16,84 +15,8 @@ use nessa_deployment::{DeploymentId, Fenced, LeaseTerm, StoreIncarnation};
 use std::collections::{BTreeMap, BTreeSet};
 use tokio_postgres::{GenericClient, IsolationLevel, Transaction};
 
-const RECORDS: &str = "event_stream";
 const LOCK_WAIT: &str = "SET LOCAL lock_timeout = '30s'";
 const SCRATCH_NAMES: &str = "SET LOCAL search_path = pg_catalog";
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct FenceCell {
-    pub table: &'static str,
-    pub column: &'static str,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Stamp {
-    component: &'static str,
-    table: &'static str,
-    column: &'static str,
-    expected: i32,
-}
-
-#[derive(Clone, Debug)]
-pub struct SchemaLayout {
-    schema: String,
-    components: Vec<SchemaComponent>,
-    fences: Vec<FenceCell>,
-    liveness: &'static [&'static str],
-    stamp: Option<Stamp>,
-}
-
-impl SchemaLayout {
-    pub fn store(
-        schema: String,
-        components: Vec<SchemaComponent>,
-        fences: Vec<FenceCell>,
-    ) -> Result<Self, PostgresError> {
-        if !valid_identifier(&schema) {
-            return Err(PostgresError::Invalid(format!("schema name {schema:?}")));
-        }
-        Ok(Self {
-            schema,
-            components,
-            fences,
-            liveness: &[],
-            stamp: None,
-        })
-    }
-
-    fn deployment(schemas: &DeploymentSchemas) -> Self {
-        Self {
-            schema: schemas.deployment.clone(),
-            components: vec![LEASE, ROUTE, REGISTRY],
-            fences: vec![registry::FENCE],
-            liveness: &LIVENESS,
-            stamp: None,
-        }
-    }
-
-    fn records(schemas: &DeploymentSchemas) -> Self {
-        Self {
-            schema: schemas.records.clone(),
-            components: Vec::new(),
-            fences: vec![records::FENCE],
-            liveness: &[],
-            stamp: Some(Stamp {
-                component: RECORDS,
-                table: records::STORE_TABLE,
-                column: records::VERSION_COLUMN,
-                expected: records::FORMAT,
-            }),
-        }
-    }
-
-    fn fence(&self, cell: &FenceCell) -> (String, String) {
-        (quoted(&self.schema, cell.table), name(cell.column))
-    }
-
-    pub fn schema(&self) -> &str {
-        &self.schema
-    }
-}
 
 pub struct PostgresAdministration {
     pool: Pool,
@@ -161,14 +84,6 @@ impl FenceCell {
             .iter()
             .any(|(table, column, _, _)| table == self.table && column == self.column)
     }
-}
-
-fn name(identifier: &str) -> String {
-    format!("\"{}\"", identifier.replace('"', "\"\""))
-}
-
-fn quoted(schema: &str, table: &str) -> String {
-    format!("{}.{}", name(schema), name(table))
 }
 
 async fn has_schema(
@@ -266,17 +181,24 @@ fn report(layout: &SchemaLayout, found: Option<&Found>) -> Vec<SchemaVersion> {
     layout
         .components
         .iter()
-        .map(|component| SchemaVersion {
-            schema: layout.schema.clone(),
-            component: component.name,
-            found: version(component.name),
-            expected: component.version,
+        .map(|entry| {
+            let found = version(entry.component.name);
+            SchemaVersion {
+                schema: layout.schema.clone(),
+                component: entry.component.name,
+                found,
+                expected: entry.component.version,
+                upgradable: found.is_some_and(|found| {
+                    schema::can_upgrade(&entry.steps, found, entry.component.version)
+                }),
+            }
         })
         .chain(layout.stamp.map(|stamp| SchemaVersion {
             schema: layout.schema.clone(),
             component: stamp.component,
             found: found.and_then(|found| found.stamp),
             expected: stamp.expected,
+            upgradable: false,
         }))
         .collect()
 }
@@ -477,7 +399,7 @@ impl PostgresAdministration {
                 copied.push((layout, found));
             }
         }
-        if conflicts.iter().any(SchemaVersion::conflicts) {
+        if conflicts.iter().any(SchemaVersion::differs) {
             return Err(AdminError::Mismatch(conflicts).into());
         }
         if writing {
@@ -744,8 +666,8 @@ impl DeploymentAdministration for PostgresAdministration {
                     .await
                     .map_err(unavailable)?;
             }
-            for component in &layout.components {
-                ensure_in(&transaction, &layout.schema, *component, &[], false)
+            for entry in &layout.components {
+                ensure_in(&transaction, &layout.schema, entry.component, &[], false)
                     .await
                     .map_err(unavailable)?;
             }

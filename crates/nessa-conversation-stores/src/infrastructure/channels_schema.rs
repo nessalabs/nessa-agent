@@ -10,7 +10,5 @@ const UPGRADES: [Upgrade; 4] = [
 ];
 
 pub(crate) fn schema() -> Result<Schema, OpenError> {
-    Schema::new(DEFINITION)?
-        .with_upgrades(&UPGRADES)?
-        .starting_again_before(14)
+    Schema::new(DEFINITION)?.with_upgrades(&UPGRADES)
 }

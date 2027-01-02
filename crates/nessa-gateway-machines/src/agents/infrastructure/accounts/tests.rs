@@ -49,8 +49,29 @@ fn seeded() -> (tempfile::TempDir, Connection) {
     (directory, connection)
 }
 
+fn shape(connection: &Connection) -> Vec<(String, String, String, i64, i64)> {
+    connection
+        .prepare(
+            "SELECT t.name, c.name, c.type, c.\"notnull\", c.pk FROM sqlite_schema t \
+             JOIN pragma_table_info(t.name) c WHERE t.type = 'table' ORDER BY t.name, c.cid",
+        )
+        .expect("shape query")
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i64>(3)?,
+                row.get::<_, i64>(4)?,
+            ))
+        })
+        .expect("shape rows")
+        .collect::<Result<Vec<_>, _>>()
+        .expect("shape collect")
+}
+
 #[test]
-fn an_older_store_is_reset_and_a_newer_one_refused() {
+fn an_older_or_newer_store_is_refused_and_left_untouched() {
     let directory = tempfile::tempdir().expect("temporary directory");
     let path = agent_accounts_path(directory.path());
     nessa_local_storage::create_directory(path.parent().expect("parent")).expect("store directory");
@@ -71,28 +92,74 @@ fn an_older_store_is_reset_and_a_newer_one_refused() {
         )
         .expect("work");
     }
-    let reset = open(&path).expect("an older store is reset");
-    let version: i64 = reset
-        .pragma_query_value(None, "user_version", |row| row.get(0))
-        .expect("version");
-    assert_eq!(version, 3);
-    let rows: i64 = reset
-        .query_row("SELECT count(*) FROM agent_accounts", [], |row| row.get(0))
-        .expect("rows");
-    assert_eq!(rows, 0, "a reset store keeps none of the old rows");
-    reset
-        .pragma_update(None, "user_version", 4)
-        .expect("a newer version");
-    drop(reset);
     assert!(matches!(
         open(&path),
-        Err(OpenError::Version { found: 4, .. })
+        Err(OpenError::Version {
+            found: 1,
+            expected: 3
+        })
     ));
+    let still_old = Connection::open(&path).expect("still openable");
+    let rows: i64 = still_old
+        .query_row("SELECT count(*) FROM agent_accounts", [], |row| row.get(0))
+        .expect("rows");
+    assert_eq!(rows, 1);
+    still_old
+        .pragma_update(None, "user_version", 4)
+        .expect("a newer version");
+    drop(still_old);
+    assert!(matches!(
+        open(&path),
+        Err(OpenError::Version {
+            found: 4,
+            expected: 3
+        })
+    ));
+    let still_new = Connection::open(&path).expect("still openable");
+    let rows: i64 = still_new
+        .query_row("SELECT count(*) FROM agent_accounts", [], |row| row.get(0))
+        .expect("rows");
+    assert_eq!(rows, 1);
 }
 
 #[test]
-fn spec_saved_004_version_3_is_never_reset() {
-    assert!(!schema().expect("schema").starts_again(3));
+fn spec_saved_004_version_3_sample_opens_and_matches_fresh_shape() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let path = agent_accounts_path(directory.path());
+    nessa_local_storage::create_directory(path.parent().expect("parent")).expect("store directory");
+    drop(nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap());
+    Connection::open(&path)
+        .expect("open")
+        .execute_batch(include_str!("schema_v3.test.sql"))
+        .expect("seed v3 schema");
+    {
+        let seeded = Connection::open(&path).expect("open seeded");
+        insert(
+            &seeded,
+            "claude",
+            "acct_abcde23456",
+            Some("p1"),
+            "Work",
+            "folder",
+            "active",
+        )
+        .expect("work");
+    }
+    let opened = open(&path).expect("v3 sample opens");
+    let label: String = opened
+        .query_row(
+            "SELECT label FROM agent_accounts WHERE id = 'acct_abcde23456'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("kept row");
+    assert_eq!(label, "Work");
+    let fresh = directory
+        .path()
+        .join("agent-accounts")
+        .join("fresh.sqlite3");
+    let fresh_conn = open(&fresh).expect("fresh opens");
+    assert_eq!(shape(&opened), shape(&fresh_conn));
 }
 
 #[test]

@@ -86,7 +86,6 @@ import { probes as resourceShares } from "./probes/resource-shares.mjs"
 import { probes as guestSession } from "./probes/guest-session.mjs"
 import { probes as orgAttest } from "./probes/org-attest.mjs"
 import { probes as guestBridge } from "./probes/guest-bridge.mjs"
-import { probes as conversationStoreReset } from "./probes/conversation-store-reset.mjs"
 import { probes as remoteHost } from "./probes/remote-host.mjs"
 import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
@@ -325,7 +324,6 @@ const probes = [
   ...guestSession,
   ...orgAttest,
   ...guestBridge,
-  ...conversationStoreReset,
   ...remoteHost,
   ...sshWeb,
   ...hostBundle,

@@ -29,7 +29,6 @@ pub struct Schema {
     version: u32,
     definition: &'static str,
     upgrades: Cow<'static, [Upgrade]>,
-    first_kept: Option<u32>,
     validate: Option<SchemaValidation>,
     admit: Option<Admission>,
 }
@@ -39,7 +38,6 @@ impl Schema {
             version: stated_version(definition).ok_or(OpenError::UnversionedSchema)?,
             definition,
             upgrades: Cow::Borrowed(&[]),
-            first_kept: None,
             validate: None,
             admit: None,
         })
@@ -61,19 +59,6 @@ impl Schema {
             return Err(OpenError::UnversionedSchema);
         }
         Ok(Self { upgrades, ..self })
-    }
-    pub fn starting_again_before(self, first_kept: u32) -> Result<Self, OpenError> {
-        let reached = (self.upgrades.first()).map_or(self.version, |upgrade| upgrade.from);
-        if first_kept != reached {
-            return Err(OpenError::UnversionedSchema);
-        }
-        Ok(Self {
-            first_kept: Some(first_kept),
-            ..self
-        })
-    }
-    pub fn starts_again(&self, found: i64) -> bool {
-        (self.first_kept).is_some_and(|first| found > 0 && found < i64::from(first))
     }
     pub fn with_validation(mut self, validate: fn(&Connection) -> Result<(), OpenError>) -> Self {
         self.validate = Some(validate);

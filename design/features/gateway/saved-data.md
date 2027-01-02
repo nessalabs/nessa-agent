@@ -20,8 +20,8 @@ build's and no step started there, so forgetting a step deleted chats.
   Required scenarios: a-record-a-step-cannot-convert-is-another-version, a-record-too-large-to-hold-is-not-converted
 - **SAVED-003**: A converted record is held to every check a current one is.
   Required scenarios: a-converted-record-is-checked-like-a-current-one
-- **SAVED-004**: A store that starts again on old data does so only below one version stated beside its schema. That version does not move when the schema's does. A schema that no unbroken steps reach from there does not open anything, fresh or old.
-  Required scenarios: only-a-version-before-the-first-kept-one-starts-again, a-new-version-without-its-step-is-refused
+- **SAVED-004**: No store is deleted or started again for its age. A schema whose steps do not chain cleanly to its current version does not open anything, fresh or old, and any store at a version no step reaches is refused with a version error without mutating or deleting the file.
+  Required scenarios: upgrades-must-chain-to-the-schemas-version, an-older-unreached-store-is-refused-and-left-where-it-is
 - **SAVED-005**: A chat saved at record version 5 opens, shows its history and goes on, with a save that was cut off finished first. Version 6 drops the message sent past the queue. A record that holds one, or the stop of one, is another version: no chat in the app ever saved one, and what version 6 asks of a queued turn can't be made up for it.
   Required scenarios: a-chat-saved-at-version-5-opens-shows-and-goes-on, only-a-message-sent-past-the-queue-is-refused
 - **SAVED-006**: A chat saved at record version 6 reads unchanged. Version 7 also saves what a person answered to an agent's question. An answer that doesn't fit the question it answers is refused as damage. A question that closed before then says only that it closed.
@@ -58,24 +58,25 @@ A step changes only its own store or record. A change to the records does not
 raise a table's version. Making a check stricter, so that a record already saved
 fails it, is a change of format and needs a version and a step.
 
-## Where data still starts again
+## No store starts again for its age
 
-These versions are from before launch. Nothing at or above them is deleted for
-its age.
+All four pre-launch store resets have been removed. Every launch store either
+upgrades forward in place from its first kept version or refuses with a version
+error without deleting or mutating the file:
 
 | Store | First version kept |
 | --- | --- |
 | Chats (`metadata.sqlite3`) | 27 |
 | Projects (`channels.sqlite3`) | 14 |
-| Issues | 4 |
-| Agent accounts | 3 |
+| Issues (`issues.sqlite3`) | 4 |
+| Agent accounts (`agent-accounts.sqlite3`) | 3 |
 
 ## Plan
 
 - [x] `records` Steps for chat records, on both ways in.
 - [x] `floors` A fixed first version for each store that starts again.
 - [x] `first-step` The first record step, 5 to 6, with the removal of the immediate message mode ([#2558](https://github.com/nessalabs/nessa-agent/issues/2558)).
-- [ ] `launch` At launch: remove the four resets, and keep one saved sample of every store so a changed table without a new version fails a test.
+- [x] `launch` At launch: remove the four resets, and keep one saved sample of every store so a changed table without a new version fails a test.
 
 Not built, each with what would call for it:
 
@@ -86,5 +87,4 @@ Not built, each with what would call for it:
 
 - `spec_saved_001_*` to `spec_saved_003_*`, and `spec_saved_006_*`, `spec_saved_007_*` and the refusals of SAVED-005, in `crates/nessa-session-records/src/snapshot/steps.rs`.
 - `spec_saved_005_a_chat_saved_at_version_5_*` in `crates/nessa-session-store/tests/session_storage/saved_earlier.rs`, on a database an earlier build wrote.
-- `spec_saved_004_*` in `crates/nessa-data/tests/open.rs`, and the reset tests of each store.
-- [Conversation store reset](../../../docs/state/services/storage/conversation-store-reset.md) models the reset of the chats folder.
+- `crates/nessa-data/tests/open.rs`, `crates/nessa-conversation-stores/tests/conversation/schema_upgrades.rs`, `crates/nessa-issues/tests/infrastructure/store_version.rs`, and `crates/nessa-gateway-machines/src/agents/infrastructure/accounts/tests.rs` verify forward upgrades, saved-sample schema parity, and non-destructive version refusal.

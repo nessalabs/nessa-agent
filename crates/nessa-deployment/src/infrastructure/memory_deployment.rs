@@ -27,6 +27,7 @@ struct Snapshot {
 struct State {
     stores: BTreeMap<String, Store>,
     sources: HashMap<String, Snapshot>,
+    report: Option<Vec<SchemaVersion>>,
 }
 
 pub struct MemoryDeployment {
@@ -46,8 +47,13 @@ impl MemoryDeployment {
                     .map(|name| ((*name).to_owned(), Store::default()))
                     .collect(),
                 sources: HashMap::new(),
+                report: None,
             }),
         }
+    }
+
+    pub fn set_schema_report(&self, versions: Vec<SchemaVersion>) {
+        self.state().report = Some(versions);
     }
 
     pub fn lease(&self) -> &Arc<MemoryLease> {
@@ -115,8 +121,11 @@ fn unavailable(error: std::io::Error) -> AdminError {
 #[async_trait]
 impl DeploymentAdministration for MemoryDeployment {
     async fn schema_report(&self) -> Result<Vec<SchemaVersion>, AdminError> {
-        Ok(self
-            .state()
+        let state = self.state();
+        if let Some(report) = &state.report {
+            return Ok(report.clone());
+        }
+        Ok(state
             .stores
             .keys()
             .map(|name| SchemaVersion {
@@ -124,6 +133,7 @@ impl DeploymentAdministration for MemoryDeployment {
                 component: COMPONENT,
                 found: Some(VERSION),
                 expected: VERSION,
+                upgradable: false,
             })
             .collect())
     }

@@ -5,8 +5,7 @@
     "sites": [
       "crates/nessa-conversation-stores/src/infrastructure/store.rs",
       "crates/nessa-conversation/src/application/ports.rs",
-      "crates/nessa-conversation-stores/src/infrastructure/store/export.rs",
-      "crates/nessa-conversation-stores/src/infrastructure/store_reset.rs"
+      "crates/nessa-conversation-stores/src/infrastructure/store/export.rs"
     ],
     "parts": [
       {
