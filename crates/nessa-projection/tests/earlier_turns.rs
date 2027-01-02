@@ -1,10 +1,13 @@
-use super::tests::{completed_snapshot, projection};
+use super::tests::{completed_snapshot, projection, scheduled};
+use crate::one_turn;
 use crate::projection::{bound_view, earlier_turns, Projection, MAX_VIEW_BYTES};
 use crate::tool_uis::NoMcpToolUis;
 #[allow(unused_imports)]
 use crate::{IntoView, ViewOf};
-use nessa_agent_domain::agent_execution::executions::{ExecutionId, MessageChunk};
-use nessa_agent_domain::agent_execution::prompts::{AnsweredAsk, PromptText, UserMessage};
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, InvocationStage, MessageChunk};
+use nessa_agent_domain::agent_execution::prompts::{
+    AnsweredAsk, MessageSender, PromptText, UserMessage,
+};
 use nessa_agent_ports::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
 use nessa_agent_ports::agent_execution::sessions::SessionSnapshot;
 use nessa_session_view::view::{
@@ -582,4 +585,48 @@ fn turns_are_read_by_their_place() {
     assert_eq!(nearest.messages[0].turn, 0);
     assert!(read(ConversationBound::Turn(60), None).is_none());
     assert!(read(ConversationBound::Turn(3), Some(ConversationBound::Turn(5))).is_none());
+}
+
+#[test]
+fn spec_panelask_020_a_turn_is_read_from_anywhere_in_the_chat_with_what_the_person_last_steered() {
+    let mut snapshot = chat(
+        &(0..60)
+            .map(|turn| format!("reply {turn}"))
+            .collect::<Vec<_>>(),
+    );
+    let ids = |view: &ConversationView| {
+        view.messages
+            .iter()
+            .map(|message| (message.execution_id.clone(), message.steering_offset))
+            .collect::<Vec<_>>()
+    };
+    assert!(view_of(&snapshot)
+        .messages
+        .iter()
+        .all(|m| m.execution_id != "turn-1"));
+    let view = one_turn("conversation", &snapshot, "turn-1").unwrap();
+    assert_eq!(ids(&view), [("turn-1".to_owned(), None)]);
+    assert_eq!(view.messages[0].parts[0].text, "reply 1");
+    for offset in 1..40 {
+        let steered = format!("steer-{offset}");
+        let mut record = scheduled(&steered, InvocationStage::Injected, Some("turn-1"));
+        record.target_event_offset = Some(offset);
+        if offset == 39 {
+            record.request.user_message = record
+                .request
+                .user_message
+                .clone()
+                .sent_by(MessageSender::Internal);
+        }
+        snapshot.invocations.push(record);
+    }
+    let view = one_turn("conversation", &snapshot, "turn-1").unwrap();
+    assert_eq!(
+        ids(&view),
+        [
+            ("turn-1".to_owned(), None),
+            ("steer-38".to_owned(), Some(38))
+        ]
+    );
+    assert!(one_turn("conversation", &snapshot, "never").is_none());
 }

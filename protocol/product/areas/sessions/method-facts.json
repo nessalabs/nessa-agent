@@ -121,6 +121,25 @@
         }
       ]
     },
+    "reviews.retry": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-conversation-stores/tests/conversation/ask_again.rs::spec_panelask_020_pressing_twice_asks_once"
+      ],
+      "errors": [
+        {
+          "group": "reachingAChat"
+        },
+        {
+          "group": "openingAChat"
+        },
+        {
+          "group": "takingATurn"
+        }
+      ],
+      "answeredWithin": "workspaceStart"
+    },
     "turns.remove": {
       "changes": true,
       "repeat": "once",

@@ -1191,6 +1191,7 @@ it("sends each control as its own call, with exactly what it was given", async (
   const { calls, chat, asked } = answeringClient({
     "turns.stop": ({ requestId }) => ({ requestId, stage: "accepted" }),
     "turns.remove": applied,
+    "reviews.retry": applied,
     "reviews.answer": applied,
     "reviews.cancel": applied,
     "sessions.close": applied,
@@ -1205,6 +1206,7 @@ it("sends each control as its own call, with exactly what it was given", async (
   })
   await effects.stop(turn!)
   await effects.remove(turn!)
+  await effects.askAgain(conversationId, "execution")
   await effects.answer(reviewTarget(), "option")
   await effects.cancel(reviewTarget())
   await effects.close(conversationId)
@@ -1220,6 +1222,7 @@ it("sends each control as its own call, with exactly what it was given", async (
   expect(asked).toEqual([
     { method: "turns.stop", params: { ...sent, turnId: "execution" } },
     { method: "turns.remove", params: { ...sent, turnId: "execution" } },
+    { method: "reviews.retry", params: { ...sent, turnId: "execution" } },
     { method: "reviews.answer", params: { ...review, optionId: "option" } },
     {
       method: "reviews.cancel",
@@ -1292,6 +1295,7 @@ it.each([
     const effects = effectsAnswering({
       "sessions.close": refuse,
       "turns.remove": refuse,
+      "reviews.retry": refuse,
       "turns.stop": refuse,
       "reviews.answer": refuse,
       "questions.answer": refuse,
@@ -1310,6 +1314,7 @@ it.each([
       () => effects.close("00000000-0000-4000-8000-000000000001"),
       () => effects.remove(turn),
       () => effects.stop(turn),
+      () => effects.askAgain("00000000-0000-4000-8000-000000000001", "execution"),
       () => effects.answer(reviewTarget(), "option"),
       () => effects.answerQuestion(askTarget(), null),
       () => effects.cancel(reviewTarget()),

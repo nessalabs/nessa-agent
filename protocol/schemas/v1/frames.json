@@ -5,12 +5,7 @@
     "ReqFrame": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "type",
-        "id",
-        "method",
-        "params"
-      ],
+      "required": ["type", "id", "method", "params"],
       "properties": {
         "type": {
           "const": "req",
@@ -36,11 +31,7 @@
     "ResFrame": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "type",
-        "id",
-        "ok"
-      ],
+      "required": ["type", "id", "ok"],
       "properties": {
         "type": {
           "const": "res",
@@ -72,13 +63,9 @@
               "const": true
             }
           },
-          "required": [
-            "payload"
-          ],
+          "required": ["payload"],
           "not": {
-            "required": [
-              "error"
-            ]
+            "required": ["error"]
           }
         },
         {
@@ -87,13 +74,9 @@
               "const": false
             }
           },
-          "required": [
-            "error"
-          ],
+          "required": ["error"],
           "not": {
-            "required": [
-              "payload"
-            ]
+            "required": ["payload"]
           }
         }
       ]
@@ -101,13 +84,7 @@
     "EventFrame": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "type",
-        "event",
-        "payload",
-        "seq",
-        "stateVersion"
-      ],
+      "required": ["type", "event", "payload", "seq", "stateVersion"],
       "properties": {
         "type": {
           "const": "event",

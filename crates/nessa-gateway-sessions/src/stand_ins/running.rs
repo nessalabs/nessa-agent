@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_conversation::application::{ConversationCaller, ConversationModelSelection};
 use nessa_product_values::shapes::SessionErrorCode as Code;
 use nessa_product_values::Applied;
@@ -13,7 +14,7 @@ use nessa_types::agents::AgentId;
 
 use crate::door::Opened;
 use crate::refusals::NotRun;
-use crate::running::{HowItRuns, WaitingTurns};
+use crate::running::{HowItRuns, Pressed, WaitingTurns};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunningChat {
@@ -22,6 +23,8 @@ pub struct RunningChat {
     pub model: ConversationModelId,
     pub mode: ConversationApprovalMode,
     pub waiting: Vec<String>,
+    pub missed: Vec<String>,
+    pub pressed: Vec<(Initiation, bool)>,
     pub context_lost: bool,
     pub sandbox: Option<(u64, ConversationSandboxView)>,
     pub closed: bool,
@@ -40,6 +43,8 @@ impl RunningChat {
             model,
             mode: ConversationApprovalMode::Ask,
             waiting: Vec::new(),
+            missed: Vec::new(),
+            pressed: Vec::new(),
             context_lost: false,
             sandbox: None,
             closed: false,
@@ -258,6 +263,17 @@ impl WaitingTurns for KeptRunning {
             }
             chat.waiting = turns;
             Ok(ConversationReorderOutcome::Applied)
+        })
+    }
+
+    async fn ask_again(&self, by: Pressed, turn: String) -> Result<(), NotRun> {
+        self.on(by.chat, |chat, _| {
+            if chat.missed.contains(&turn) {
+                chat.pressed.push((by.started, by.offers_remember));
+                Ok(())
+            } else {
+                Err(nothing(Code::InvalidRequest))
+            }
         })
     }
 

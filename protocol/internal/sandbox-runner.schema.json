@@ -418,9 +418,21 @@
           "additionalProperties": false,
           "description": "Where this runner's time went before this hello, on its own monotonic clock. The leader records them as wake phases for a first hello (adopted null).",
           "properties": {
-            "setupMs": { "type": "integer", "minimum": 0, "description": "From the runner process's start until it was ready to dial, the restore included." },
-            "restoreMs": { "type": "integer", "minimum": 0, "description": "Fetching and unpacking the snapshot; 0 when there was none or it was already restored." },
-            "dialMs": { "type": "integer", "minimum": 0, "description": "From the moment the runner had no adopted connection until this connection opened." }
+            "setupMs": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "From the runner process's start until it was ready to dial, the restore included."
+            },
+            "restoreMs": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Fetching and unpacking the snapshot; 0 when there was none or it was already restored."
+            },
+            "dialMs": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "From the moment the runner had no adopted connection until this connection opened."
+            }
           },
           "required": ["setupMs", "restoreMs", "dialMs"]
         }
@@ -1261,9 +1273,20 @@
         "sandbox": { "$ref": "#/$defs/SandboxId" },
         "storeIncarnation": { "$ref": "#/$defs/StoreIncarnation" },
         "generation": { "$ref": "#/$defs/Generation" },
-        "exp": { "type": "integer", "minimum": 0, "description": "Unix ms; at most the wake budget after minting." }
+        "exp": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Unix ms; at most the wake budget after minting."
+        }
       },
-      "required": ["deployment", "cell", "sandbox", "storeIncarnation", "generation", "exp"]
+      "required": [
+        "deployment",
+        "cell",
+        "sandbox",
+        "storeIncarnation",
+        "generation",
+        "exp"
+      ]
     },
     "SessionClaims": {
       "type": "object",
@@ -1275,9 +1298,20 @@
         "storeIncarnation": { "$ref": "#/$defs/StoreIncarnation" },
         "generation": { "$ref": "#/$defs/Generation" },
         "instance": { "$ref": "#/$defs/InstanceNonce" },
-        "exp": { "type": "integer", "minimum": 0, "description": "Unix ms; one hour after minting." }
+        "exp": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Unix ms; one hour after minting."
+        }
       },
-      "required": ["deployment", "sandbox", "storeIncarnation", "generation", "instance", "exp"]
+      "required": [
+        "deployment",
+        "sandbox",
+        "storeIncarnation",
+        "generation",
+        "instance",
+        "exp"
+      ]
     }
   }
 }

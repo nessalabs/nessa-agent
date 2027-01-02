@@ -2080,6 +2080,13 @@ pub struct SessionSendParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviewsRetryParams {
+    pub session_id: String,
+    pub request_id: String,
+    pub turn_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TurnsRemoveParams {
     pub session_id: String,
     pub request_id: String,

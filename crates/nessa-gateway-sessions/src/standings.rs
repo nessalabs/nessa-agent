@@ -11,6 +11,10 @@ pub struct Standings {
 }
 
 impl Standings {
+    pub(crate) async fn may_remember(&self, caller: &Caller) -> bool {
+        matches!(self.of(caller).await, Ok(RulePrincipal::Owner))
+    }
+
     pub(crate) async fn of(&self, caller: &Caller) -> Result<RulePrincipal, SharedRefusal> {
         RulePrincipal::current(self.access.as_ref(), self.clock.as_ref(), caller.session())
             .await

@@ -87,6 +87,7 @@ export interface ConversationEffects {
     choices: readonly QuestionChoice[] | null,
   ): Promise<void>
   cancel(target: PermissionTarget): Promise<void>
+  askAgain(conversationId: string, turnId: string): Promise<void>
   pressTimer(conversationId: string, press: TimerPress): Promise<void>
   close(conversationId: string): Promise<void>
   stop(target: ExecutionTarget): Promise<void>

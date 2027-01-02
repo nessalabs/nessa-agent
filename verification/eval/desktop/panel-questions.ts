@@ -4,6 +4,7 @@ import type { Locator, Page } from "playwright"
 import { gatewayHost } from "../src/desktop-host.mjs"
 import type { CheckContext } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
+import { promptTexts } from "./apps.ts"
 import { loadClient } from "../src/person.ts"
 import {
   STEP_MS,
@@ -12,6 +13,8 @@ import {
   setReviewWaitSeconds,
   waitForTurn,
 } from "../turns/turns.ts"
+
+const LONG_LINK = `https://customerservice.example.com/${"opening-hours/".repeat(8)}`
 
 const PANEL_MESSAGES = '[data-slot="chat-tabs-messages"]'
 const PANEL_LIST_ROW = "[data-slot=conversation-history-item]"
@@ -216,7 +219,7 @@ export async function asksAgainAfterAMissedQuestion(
     await agent.queueTurn({
       steps: [asksToRun("npm test", "Tests ran.", "Tests skipped."), { do: "end" }],
     })
-    await type("run the tests")
+    await type(`run the tests of ${LONG_LINK}`)
     await panel.locator(".question-dock").waitFor({ timeout: STEP_MS })
     const skipped = panel.locator("[data-skipped-question]")
     await skipped.waitFor({ timeout: STEP_MS })
@@ -229,16 +232,30 @@ export async function asksAgainAfterAMissedQuestion(
     await agent.queueTurn({
       steps: [asksToRun("npm test", "Tests ran.", "Tests skipped."), { do: "end" }],
     })
+    const sent = panel.locator('[data-slot="chat-message"][data-tone="sent"]')
+    const link = sent.last().getByRole("link")
+    assert.ok(
+      await link.evaluate((drawn) => {
+        const edge = drawn.closest('[data-slot="chat-message"]')?.getBoundingClientRect()
+        return !!edge && drawn.getBoundingClientRect().right <= edge.right
+      }),
+      "a long link stays inside its message",
+    )
+    const before = await sent.count()
     const again = skipped.getByRole("button", { name: "Ask again" })
     await again.click({ timeout: STEP_MS })
     await allowInPanel(panel, "Run this command?")
     await panel.getByText("Tests ran.").first().waitFor({ timeout: STEP_MS })
     assert.equal(await again.count(), 0, "an older missed question offers nothing")
+    assert.equal(await sent.count(), before, "asking again shows no message")
     const { messages } = await client.sessions.get({ sessionId: conversationId })
-    assert.match(
-      messages.at(-1)?.userText ?? "",
-      /^I missed this question: Run this command\? npm test/,
-    )
+    assert.equal(messages.at(-1)?.userText, "")
+    const told = (await agent.frames())
+      .flatMap(({ frame }) => promptTexts(frame))
+      .filter((text) => text.includes("[Missed questions]"))
+      .join("\n")
+    assert.match(told, /did not see these permission questions/)
+    assert.match(told, /npm test/)
   })
 }
 
