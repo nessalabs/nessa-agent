@@ -5,7 +5,7 @@ kind: statechart
 status: implemented
 summary: A usage limit ends the turn; an enabled gateway preference may schedule
   one later continuation.
-sourceRevision: "aa91831b5331d3461969f6a7be723a6d3325f29b"
+sourceRevision: "54a40d797454c8edfebd4a04e72069e47e9d350d"
 parent: sdk-runtime
 sources:
   - crates/nessa-agent-ports/src/agent_execution/agents/error.rs
