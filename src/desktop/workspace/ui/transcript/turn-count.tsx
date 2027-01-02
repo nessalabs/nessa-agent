@@ -2,10 +2,10 @@ import { DiffCounts } from "@nessa-ui/react/diff-file"
 import { openView } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectAtWork } from "../../adapters/store/selectors"
-import { standingTurn, turnWith, type ChangedTurn } from "../../model/changed-turns"
-import { turnOf } from "../../model/message-turn"
+import { turnWith, type ChangedTurn } from "../../model/changed-turns"
+import { turnIdsOf } from "../../model/message-turn"
 import type { TurnMessage } from "../../model/transcript"
-import { useChangedTurns } from "../chrome/changed-turns-source"
+import { useChangedTurns, useStandingTurn } from "../chrome/changed-turns-source"
 import { filesWords } from "./work-words"
 import "./turn-count.css"
 
@@ -14,12 +14,12 @@ export function useEarlierTurn(
   message: TurnMessage | null,
 ): ChangedTurn | null {
   const turns = useChangedTurns(sessionId)
+  const standing = useStandingTurn(sessionId)
   const isWorking = useWorkspaceSelector((state) => selectAtWork(state, sessionId))
-  const place = message ? turnOf(message) : undefined
-  if (!message || !place) return null
-  const turn = turnWith(turns, [place.turnId, ...(message.retriedAs ?? [])])
+  if (!message) return null
+  const turn = turnWith(turns, turnIdsOf(message))
   if (!turn?.changed || turn.changed.files === 0) return null
-  const onCard = !isWorking && standingTurn(turns)?.turn.turnId === turn.turnId
+  const onCard = !isWorking && standing?.turn.turnId === turn.turnId
   return onCard ? null : turn
 }
 

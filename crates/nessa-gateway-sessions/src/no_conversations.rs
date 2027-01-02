@@ -7,8 +7,8 @@ use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_agent_ports::agent_execution::sessions::NoteDelivery;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth_ports::domain::{OrganizationId, Owner, PrincipalId};
-use nessa_changes::application::{FileAnswer, FileRequest, StoredGuide};
-use nessa_changes::domain::{ChangeVersion, KeptTurn, PullName};
+use nessa_changes::application::{ChatTurns, FileAnswer, FileRequest, StoredGuide};
+use nessa_changes::domain::{ChangeVersion, PullName};
 use nessa_contract_sessions::shapes::ProjectIcon;
 use nessa_conversation::application::{
     ChangesFailure, ChannelListing, CompanionKey, ConversationCaller, ConversationChanges,
@@ -502,7 +502,7 @@ impl ChatChanges for NoConversations {
         &self,
         _: &ConversationCaller,
         _: &ConversationId,
-    ) -> Result<Vec<KeptTurn>, ChangesRefused> {
+    ) -> Result<ChatTurns, ChangesRefused> {
         Err(NOT_SERVED)
     }
 

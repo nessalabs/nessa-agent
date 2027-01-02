@@ -9,12 +9,20 @@ import {
 import type { ChangesSource } from "../../application/ports"
 import {
   noTurns,
+  standingTurn,
   stepTurns,
   type ChangedTurn,
+  type StandingTurn,
   type TurnsEvent,
   type TurnsState,
 } from "../../model/changed-turns"
+import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { selectTranscript } from "../../adapters/store/selectors"
+import { latestTurnIds } from "../../model/message-turn"
+import type { Message } from "../../model/transcript"
 import { useFreshReads } from "./fresh-reads"
+
+const stillKeepingMs = 1_000
 
 export class TurnReads {
   private readonly states = new Map<string, TurnsState>()
@@ -37,10 +45,20 @@ export class TurnReads {
     const ticket = this.get(sessionId).issued + 1
     this.apply(sessionId, { kind: "read", ticket })
     this.source.turns(sessionId).then(
-      (turns) => this.apply(sessionId, { kind: "told", ticket, turns }),
+      ({ turns, isKeeping }) => {
+        this.apply(sessionId, { kind: "told", ticket, turns })
+        if (isKeeping) this.askAgain(sessionId, ticket)
+      },
       (error: unknown) =>
         console.warn("What a chat's turns changed could not be read", error),
     )
+  }
+
+  private askAgain(sessionId: string, ticket: number) {
+    setTimeout(() => {
+      const isNewest = this.get(sessionId).issued === ticket
+      if (isNewest && this.listeners.size > 0) this.refresh(sessionId)
+    }, stillKeepingMs)
   }
 
   look(sessionId: string) {
@@ -78,9 +96,19 @@ export function useChangedTurns(sessionId: string): readonly ChangedTurn[] {
   )
 }
 
-export function useFreshTurns(sessionId: string): readonly ChangedTurn[] {
+const noMessages: readonly Message[] = []
+
+export function useStandingTurn(sessionId: string): StandingTurn | null {
+  const turns = useChangedTurns(sessionId)
+  const messages = useWorkspaceSelector(
+    (state) => selectTranscript(state, sessionId)?.messages ?? noMessages,
+  )
+  return useMemo(() => standingTurn(turns, latestTurnIds(messages)), [turns, messages])
+}
+
+export function useFreshStandingTurn(sessionId: string): StandingTurn | null {
   useFreshReads(sessionId, useContext(TurnsContext))
-  return useChangedTurns(sessionId)
+  return useStandingTurn(sessionId)
 }
 
 export function useTurnsReadOnOpen(sessionId: string): readonly ChangedTurn[] {

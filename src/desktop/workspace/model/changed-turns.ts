@@ -4,6 +4,12 @@ export interface ChangedTurn {
   readonly turnId: string
   readonly changed: ChangeTotals | null
   readonly others: number
+  readonly isWhole: boolean
+}
+
+export interface ChatTurns {
+  readonly turns: readonly ChangedTurn[]
+  readonly isKeeping: boolean
 }
 
 export interface TurnsState {
@@ -38,10 +44,17 @@ export interface StandingTurn {
   readonly isEarlier: boolean
 }
 
-export function standingTurn(turns: readonly ChangedTurn[]): StandingTurn | null {
+export const isUnknown = ({ changed, isWhole }: ChangedTurn): boolean =>
+  changed === null || (changed.files === 0 && !isWhole)
+
+export function standingTurn(
+  turns: readonly ChangedTurn[],
+  latest: readonly string[],
+): StandingTurn | null {
+  if (!latest.includes(turns.at(-1)?.turnId ?? "")) return null
   for (let at = turns.length - 1; at >= 0; at--) {
     const turn = turns[at]
-    if (!turn?.changed) return null
+    if (!turn?.changed || isUnknown(turn)) return null
     if (turn.changed.files > 0)
       return {
         turn: { ...turn, changed: turn.changed },

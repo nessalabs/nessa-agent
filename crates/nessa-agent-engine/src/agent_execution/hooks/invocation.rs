@@ -23,6 +23,7 @@ use std::{
     task::Poll,
     time::Duration,
 };
+use tokio::sync::watch;
 
 /// How long a permission-review hook may run before it counts as a failure.
 ///
@@ -366,7 +367,26 @@ impl InvocationHooks {
         Ok(())
     }
 
-    pub(crate) fn before_dispatch(
+    pub(crate) async fn admit<Stop>(
+        &self,
+        session_id: &ExecutionSessionId,
+        request: &ExecutionRequest,
+        evaluation: &EvaluationSuffix,
+        initiation: &Initiation,
+        stopped: &watch::Receiver<Stop>,
+    ) -> Result<(), AgentError> {
+        self.before(session_id, request, evaluation, initiation)?;
+        let steps = self.before_dispatch(session_id, request, evaluation, initiation);
+        let mut stopped = stopped.clone();
+        tokio::select! {
+            biased;
+            _ = stopped.changed() => {}
+            () = finish_dispatch_steps(steps) => {}
+        }
+        Ok(())
+    }
+
+    fn before_dispatch(
         &self,
         session_id: &ExecutionSessionId,
         request: &ExecutionRequest,
@@ -487,7 +507,7 @@ impl InvocationHooks {
     }
 }
 
-pub(crate) async fn finish_dispatch_steps(steps: Vec<DispatchStep>) {
+async fn finish_dispatch_steps(steps: Vec<DispatchStep>) {
     for mut step in steps {
         poll_fn(|context| {
             catch_unwind(AssertUnwindSafe(|| step.as_mut().poll(context)))

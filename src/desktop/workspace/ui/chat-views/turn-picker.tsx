@@ -11,7 +11,7 @@ import {
 import { setChangesTurn } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectTranscript } from "../../adapters/store/selectors"
-import type { ChangedTurn } from "../../model/changed-turns"
+import { isUnknown, type ChangedTurn } from "../../model/changed-turns"
 import { messageAt } from "../../model/message-turn"
 import { messageText, type Message } from "../../model/transcript"
 import "./turn-picker.css"
@@ -73,10 +73,13 @@ export function TurnPicker({
   )
 }
 
-function TurnValue({ turn: { changed } }: { turn: ChangedTurn }) {
+function TurnValue({ turn }: { turn: ChangedTurn }) {
+  const { changed } = turn
   if (changed && changed.files > 0)
     return <DiffCounts additions={changed.additions} deletions={changed.deletions} />
   return (
-    <span className="turn-picker-none">{changed ? "No changes" : "Not tracked"}</span>
+    <span className="turn-picker-none">
+      {isUnknown(turn) ? "Not tracked" : "No changes"}
+    </span>
   )
 }

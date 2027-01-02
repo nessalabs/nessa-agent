@@ -19,7 +19,12 @@ file and going back each add their rules here when they are built.
 - A turn is the message a person or an app sent, with everything steered into it and
   every time it was resumed.
 - Git lists the files of a folder, without those it ignores, and keeps a copy of them
-  that no branch shows. Nobody sees it in `git log`, `git status` or a push.
+  that no branch shows. `git log`, `git status` and a push leave it out. `git log --all`
+  and a push of everything (`--mirror`) include it.
+- A repository inside the chat's repository has its own history. What changes in it is not
+  part of the turn.
+- An edit somebody makes, during the turn, in a file the agent also changed can't be told
+  from the agent's.
 - The files are kept byte for byte. Git's filters are not run: they are programs, and a
   repository's own settings name them.
 - An agent reports the files it edits with its own tools. What a command it ran changed
@@ -36,15 +41,16 @@ file and going back each add their rules here when they are built.
 - **TURNKEEP-001**: The files of the chat's repository are kept right before a turn starts and right after it ends, and the turn's changes are the difference. A message steered into the turn, and a turn resumed after Nessa stopped, belong to the same turn. Files Git ignores are not kept.
   Required scenarios: before-and-after, a-resumed-turn-is-one-turn, a-turn-that-changed-nothing, ignored-files-stay-out, kept-through-the-gateway
   Model rules: gateway-turn-snapshots#StartHasNothingOfTheTurn, gateway-turn-snapshots#EndHasAllOfTheTurn, gateway-turn-snapshots#EndHasNothingLater
-- **TURNKEEP-002**: The agent waits at most two seconds for the files to be kept, and stopping the turn does not wait. A turn that was not kept is told as not kept, never as one that changed nothing. In a folder that is in no repository nothing is kept and nothing is told.
-  Required scenarios: a-slow-folder-does-not-hold-the-turn, a-late-start-is-dropped, a-start-without-an-end, no-repository-no-turns, stop-does-not-wait
+- **TURNKEEP-002**: The agent waits at most two seconds for the files to be kept, and stopping the turn does not wait. A turn that was not kept is told as not kept, never as one that changed nothing. A turn that is still being kept is told as that. In a folder that is in no repository nothing is kept and nothing is told.
+  Required scenarios: a-slow-folder-does-not-hold-the-turn, a-late-start-is-dropped, a-start-without-an-end, no-repository-no-turns, stop-does-not-wait, a-folder-found-late-is-told-as-not-kept, a-resumed-turn-that-did-not-end-is-not-kept
   Model rules: gateway-turn-snapshots#MissingIsNotEmpty
-- **TURNKEEP-003**: Keeping changes nothing a person or the agent can see: not the files, not what is staged, not a branch, not the stash. Files over 20 MiB are left out, and the turn says that not everything was kept.
-  Required scenarios: nothing-else-moves, bytes-stay-as-they-are, a-large-file-is-left-out
+- **TURNKEEP-003**: Keeping changes nothing a person or the agent can see: not the files, not what is staged, not a branch, not the stash. Files over 20 MiB are left out, and a turn in which one changed says that not everything was kept. A file that was there before the turn, and was ignored or left out then, is never told as new.
+  Required scenarios: nothing-else-moves, bytes-stay-as-they-are, a-large-file-is-left-out, a-large-file-nobody-touched-hides-nothing, a-file-that-was-there-before-is-never-told-as-new
 - **TURNKEEP-004**: In a folder others can work in, the turn's changes are only the files its agent reported. The other files that changed meanwhile are told apart, with the chat whose turn changed them when the asker may see that chat, and otherwise without a name.
-  Required scenarios: unreported-files-are-apart, the-other-chat-is-named, two-turns-at-once-in-one-copy, a-name-only-its-owner-sees
+  Required scenarios: unreported-files-are-apart, the-other-chat-is-named, two-turns-at-once-in-one-copy, a-name-only-its-owner-sees, a-turn-in-an-unknown-place-may-share-the-copy, a-turn-resumed-after-a-stop-remembers-who-was-beside-it
+  Model rules: gateway-turn-sharing#NothingOfOthers, gateway-turn-sharing#AloneIsAlone
 - **TURNKEEP-005**: A chat's turns are listed with their counts, and one turn's changes and both sides of its files can be read later, whatever became of the files since. Only the chat's owner reads them.
-  Required scenarios: turns-are-listed, a-turn-reads-the-same-later, only-the-owner-reads
+  Required scenarios: turns-are-listed, a-list-says-that-a-turn-is-still-being-kept, a-turn-reads-the-same-later, only-the-owner-reads
 - **TURNKEEP-006**: The 200 latest turns of a chat are kept. Deleting the chat removes them.
   Required scenarios: old-turns-go, deleting-removes-them
 
@@ -78,7 +84,7 @@ them all.
 
 ## Verification
 
-- `docs/state/tla/services/gateway/TurnSnapshots.tla`, `TurnUndo.tla`
+- `docs/state/tla/services/gateway/TurnSnapshots.tla`, `TurnSharing.tla`, `TurnUndo.tla`
 - `scripts/state-docs/probes/turn-changes.mjs`
 - `crates/nessa-changes/tests/application/turns.rs`
 - `crates/nessa-changes-git/tests/turns.rs`

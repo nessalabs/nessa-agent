@@ -123,7 +123,7 @@ function changesSource() {
   }
   const source: ChangesSource = {
     glance: async () => state.listing,
-    turns: async () => state.turns,
+    turns: async () => ({ turns: state.turns, isKeeping: false }),
     async read(sessionId, turnId) {
       reads.push(turnId === null ? sessionId : `${sessionId} ${turnId}`)
       if (state.refused) throw new Error(state.refused)
@@ -335,6 +335,7 @@ const shownTurn = (turnId: string, files = 1): ChangedTurn => ({
   turnId,
   changed: { files, additions: 5, deletions: 2 },
   others: 0,
+  isWhole: true,
 })
 const picker = () => document.querySelector<HTMLElement>("[data-turn-picker]")
 const openPicker = async () => {
@@ -377,7 +378,10 @@ it("[TURNCARD-003|test|picks-a-turn] shows one turn on its diff and every turn t
 
 it("[TURNCARD-003|test|not-tracked] says that a turn was not tracked and still lets another be picked", async () => {
   const { source, state } = changesSource()
-  state.turns = [shownTurn("one"), { turnId: "two", changed: null, others: 0 }]
+  state.turns = [
+    shownTurn("one"),
+    { turnId: "two", changed: null, others: 0, isWhole: true },
+  ]
   state.listing = { state: "turnNotKept" }
   const { store } = await render(source)
   const view = { kind: "changes", sessionId: "a", turnId: "two" } as const

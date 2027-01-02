@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_changes::application::{ChangesError, FileAnswer, FileRequest, StoredGuide};
-use nessa_changes::domain::{ChangeVersion, KeptTurn, PullName};
+use nessa_changes::application::{ChangesError, ChatTurns, FileAnswer, FileRequest, StoredGuide};
+use nessa_changes::domain::{ChangeVersion, PullName};
 use nessa_conversation::application::{
     ChangesFailure, ConversationCaller, ConversationChanges, ConversationService,
 };
@@ -58,7 +58,7 @@ impl ChatChanges for ServiceChanges {
         &self,
         by: &ConversationCaller,
         chat: &ConversationId,
-    ) -> Result<Vec<KeptTurn>, ChangesRefused> {
+    ) -> Result<ChatTurns, ChangesRefused> {
         let read = self.0.list_kept_turns(by, chat).await;
         read.map_err(not_read)
     }

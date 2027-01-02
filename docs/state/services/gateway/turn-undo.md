@@ -62,6 +62,13 @@ stateDiagram-v2
 What the latest turn *stands* for is the turn's files without the parts that were undone.
 Undoing and redoing change that, never the kept turn itself.
 
+Only a kept turn can be undone. When the latest turn was not kept, nothing offers an undo.
+Going back over a turn that was not kept is refused too: nobody knows what it changed.
+
+In a shared folder the step covers only the files the turn's agent reported. An edit
+somebody made in such a file while the turn ran can't be told from the agent's, and goes
+with it. The state before the step is kept, so Redo brings it back.
+
 Going back sets the later turns aside. They can come back until the next message is
 sent. After that they can be opened as a chat of their own.
 
@@ -71,7 +78,7 @@ sent. After that they can be opened as a chat of their own.
 | --- | --- |
 | What stands of the latest turn, and the last undo | Git, in a ref of the chat beside its turns |
 | A step that is under way | the same place, written before the first file is |
-| Whether a turn runs or may start | the chats' service, which holds the chat meanwhile |
+| Whether a turn runs or may start | the chats' service, which holds every chat that works in the folder meanwhile |
 | The turns that are set aside | the chat's own history |
 
 ## Waits and failures
@@ -90,7 +97,7 @@ sent. After that they can be opened as a chat of their own.
 | `EditsStay` | An edit made after the turn is never overwritten. |
 | `OnlyWhatWasAsked` | A line the change does not touch stays as it is. |
 | `RefusedChangesNothing` | Until the step is written down, no file has changed. |
-| `NoTurnMeanwhile` | No turn runs while files are put back. |
+| `NoTurnMeanwhile` | No turn of any chat runs in the folder while files are put back. |
 | `LaterTurnsComeBackWhole` | Bringing the later turns back gives the files as they were. |
 | `SetAsideEndsWithTheNextMessage` | Once a message is sent, nothing can be brought back over its work. |
 | `AnUnfinishedStepIsKnown` | Files are never left half put back without Nessa knowing. |

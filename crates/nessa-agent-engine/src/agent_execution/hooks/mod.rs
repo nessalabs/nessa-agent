@@ -30,12 +30,11 @@ pub use observations::{
 
 mod invocation;
 
-pub(crate) use invocation::{
-    finish_dispatch_steps, HookFailureKind, PermissionHookThreadGuard, PermissionReviewDecision,
-    PRE_TOOL_HOOK_DEADLINE,
-};
 pub use invocation::{
     DispatchStep, InvocationContext, InvocationHook, InvocationHooks, ToolRefusal, ToolVerdict,
+};
+pub(crate) use invocation::{
+    HookFailureKind, PermissionHookThreadGuard, PermissionReviewDecision, PRE_TOOL_HOOK_DEADLINE,
 };
 pub use nessa_agent_ports::agent_execution::hooks::{HookError, HookFailure};
 

@@ -20,8 +20,8 @@ stands on.
 
 ## Requirements
 
-- **TURNCARD-001**: Once a turn has ended, the card after the last message counts the files of the latest turn that changed any, with its lines. When a later turn changed nothing, the card says that the count is an earlier turn's. Files that others changed meanwhile are counted apart. In a folder the chat shares, the card shows the count without a button to merge. While the chat works there is no card. When the latest turn was not kept, no older turn is counted in its place.
-  Required scenarios: counts-the-latest-turn, a-question-only-turn, others-are-counted-apart, shared-folder, hidden-while-working, not-tracked
+- **TURNCARD-001**: Once a turn has ended, the card after the last message counts the files of the latest turn that changed any, with its lines. When a later turn changed nothing, the card says that the count is an earlier turn's. Files that others changed meanwhile are counted apart. In a folder the chat shares, the card shows the count without a button to merge. While the chat works there is no card. When the latest turn was not kept, or is not listed yet, no older turn is counted in its place.
+  Required scenarios: counts-the-latest-turn, a-question-only-turn, others-are-counted-apart, shared-folder, hidden-while-working, not-tracked, not-listed-yet
 - **TURNCARD-002**: Each earlier turn that changed files has a small count: beside its tools in the detailed view, and under the message when it is pointed at or focused in the compact view. The turn the card counts is not counted a second time.
   Required scenarios: beside-the-tools, under-in-compact, not-twice
 - **TURNCARD-003**: A count opens the changes view on the diff of that turn. There another turn, or all of the chat, can be picked. A turn that was not kept says that it was not tracked, never that it changed nothing.

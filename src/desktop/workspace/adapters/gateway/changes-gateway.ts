@@ -51,7 +51,7 @@ export function changesGateway(
       const { sessions, sessionId: conversationId } = await reach(sessionId)
       return refused(async () => {
         const told = await sessions.listChangeTurns({ sessionId: conversationId })
-        return told.items.map(changedTurn)
+        return { turns: told.items.map(changedTurn), isKeeping: told.keeping }
       })
     },
     async read(sessionId, turnId) {
@@ -85,6 +85,7 @@ function changedTurn(turn: ChangesTurn): ChangedTurn {
     turnId: turn.turnId,
     changed: turn.changed ?? null,
     others: turn.others ?? 0,
+    isWhole: !turn.truncated,
   }
 }
 

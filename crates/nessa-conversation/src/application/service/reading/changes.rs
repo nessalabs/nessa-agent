@@ -8,10 +8,10 @@ use crate::application::{
 };
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_changes::application::{
-    ChangesError, ChangesRead, ChangesService, ComparedWith, FileAnswer, FileRequest, OtherChange,
-    ReadyChange, StoredGuide, TurnFacts,
+    ChangesError, ChangesRead, ChangesService, ChatTurns, ComparedWith, FileAnswer, FileRequest,
+    OtherChange, ReadyChange, StoredGuide, TurnFacts,
 };
-use nessa_changes::domain::{ChangeVersion, KeptTurn, ObjectId, PullChange, PullName};
+use nessa_changes::domain::{ChangeVersion, ObjectId, PullChange, PullName};
 use nessa_conversation_core::ConversationId;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -127,12 +127,12 @@ impl ConversationService {
         &self,
         caller: &ConversationCaller,
         id: &ConversationId,
-    ) -> Result<Vec<KeptTurn>, ChangesFailure> {
+    ) -> Result<ChatTurns, ChangesFailure> {
         self.admit_changes(caller, id, AccessAction::ChangesRead)
             .await?;
         let turns = self.turn_changes().ok_or(ChangesFailure::Unavailable)?;
         let ConversationFolder::Folder(folder) = self.conversation_folder(id).await? else {
-            return Ok(Vec::new());
+            return Ok(ChatTurns::default());
         };
         let kept = turns.turns(&folder, &id.to_string()).await;
         Ok(kept.map_err(ChangesError::from)?)

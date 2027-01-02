@@ -86,11 +86,16 @@ const turns: Readonly<Record<string, Readonly<Record<string, ReadyListing>>>> = 
 export function sampleChanges(): ChangesSource {
   return {
     async turns(sessionId) {
-      return Object.entries(turns[sessionId] ?? {}).map(([turnId, listing]) => ({
-        turnId,
-        changed: listing.totals,
-        others: listing.others?.files ?? 0,
-      }))
+      const kept = Object.entries(turns[sessionId] ?? {})
+      return {
+        turns: kept.map(([turnId, listing]) => ({
+          turnId,
+          changed: listing.totals,
+          others: listing.others?.files ?? 0,
+          isWhole: !listing.truncated,
+        })),
+        isKeeping: false,
+      }
     },
     async glance({ rawId }) {
       return changes[rawId]?.listing ?? { state: "notRepository" }

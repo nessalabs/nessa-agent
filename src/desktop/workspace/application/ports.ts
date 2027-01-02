@@ -93,7 +93,7 @@ import type {
 import type { QuestionFlights } from "./question-flights"
 import type { AccessMode } from "../model/access"
 import type { ChatBase, ProjectBranches } from "../model/chat-base"
-import type { ChangedTurn } from "../model/changed-turns"
+import type { ChatTurns } from "../model/changed-turns"
 import type { KeptDraft, KeptDraftChanges, KeptDrafts } from "../model/kept-draft"
 
 export interface OutgoingMessage {
@@ -308,7 +308,7 @@ export interface DecisionsCallSource {
 
 export interface ChangesSource {
   glance(at: QualifiedEntityId): Promise<ChangesGlance>
-  turns(sessionId: string): Promise<readonly ChangedTurn[]>
+  turns(sessionId: string): Promise<ChatTurns>
   read(sessionId: string, turnId: string | null): Promise<ReadAnswer>
   file(
     sessionId: string,

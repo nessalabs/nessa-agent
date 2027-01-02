@@ -1386,9 +1386,17 @@
             "$ref": "#/$defs/ChangesTurn"
           },
           "description": "At most the latest 200, and fewer when their ids are long."
+        },
+        "earlier": {
+          "type": "boolean",
+          "description": "Older turns are kept that are not among these."
+        },
+        "keeping": {
+          "type": "boolean",
+          "description": "A turn has ended and its files are still being kept, so it is not among these yet; ask again."
         }
       },
-      "required": ["items"]
+      "required": ["items", "earlier", "keeping"]
     },
     "ChangesReadFileParams": {
       "type": "object",

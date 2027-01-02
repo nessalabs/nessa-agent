@@ -1,5 +1,5 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
-use nessa_changes::application::{ChangesError, ChangesRead, FileAnswer, TurnFacts};
+use nessa_changes::application::{ChangesError, ChangesRead, ChatTurns, FileAnswer, TurnFacts};
 use nessa_changes::domain::{
     ChangedFile, ChangedStatus, GuideRefusal, KeptTurn, MAX_KEPT_TURNS, MAX_TEXT_BYTES,
 };
@@ -104,10 +104,14 @@ fn others(turn: &TurnFacts) -> Option<ChangesOthers> {
     })
 }
 
-pub fn turns_result(turns: &[KeptTurn]) -> ChangesListTurnsResult {
-    let mut told = ChangesListTurnsResult { items: Vec::new() };
+pub fn turns_result(of: &ChatTurns) -> ChangesListTurnsResult {
+    let mut told = ChangesListTurnsResult {
+        items: Vec::new(),
+        earlier: false,
+        keeping: of.is_keeping,
+    };
     let mut bytes = json_bytes(&told);
-    for turn in turns.iter().rev().take(MAX_KEPT_TURNS) {
+    for turn in of.turns.iter().rev().take(MAX_KEPT_TURNS) {
         let row = changes_turn(turn);
         bytes += json_bytes(&row) + 1;
         if bytes > MAX_PAGE_BYTES {
@@ -115,6 +119,7 @@ pub fn turns_result(turns: &[KeptTurn]) -> ChangesListTurnsResult {
         }
         told.items.push(row);
     }
+    told.earlier = told.items.len() < of.turns.len();
     told.items.reverse();
     told
 }

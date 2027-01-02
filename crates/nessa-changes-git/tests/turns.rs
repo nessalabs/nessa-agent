@@ -1,7 +1,7 @@
 use super::*;
 use nessa_changes::application::{
     ChangesRead, ChangesService, FileAnswer, FileRequest, FileSide, Opened, OtherChange,
-    ReadyChange, RepositoryReader, TurnChanges, WorkingTurn,
+    ReadyChange, RepositoryReader, TurnChanges, TurnPlace,
 };
 use nessa_changes::plain_guides::{NoGuides, PlainGuides};
 use std::process::Stdio;
@@ -83,13 +83,13 @@ impl Chats {
 
     async fn starts(&self, turn: &TurnName, is_own_copy: bool) {
         let folder = self.path().to_path_buf();
-        let at = WorkingTurn {
-            turn: turn.clone(),
-            execution: format!("run-{}", turn.turn()),
+        let at = TurnPlace {
             folder,
             is_own_copy,
         };
-        self.turns.starts(at).await;
+        let execution = format!("run-{}", turn.turn());
+        let at = std::future::ready(Some(at));
+        self.turns.starts(turn.clone(), execution, at).await;
     }
 
     fn ends(&self, turn: &TurnName, reported: &[&str]) {
@@ -99,7 +99,7 @@ impl Chats {
     }
 
     async fn kept(&self, chat: &str) -> Vec<KeptTurn> {
-        self.turns.turns(self.path(), chat).await.unwrap()
+        self.turns.turns(self.path(), chat).await.unwrap().turns
     }
 
     async fn read(&self, turn: &TurnName) -> ChangesRead {
@@ -426,4 +426,103 @@ async fn a_file_changed_twice_in_one_instant_is_seen() {
         trees.insert(look.tree.to_string());
     }
     assert_eq!(trees.len(), 20);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_turnkeep_003_a_file_that_was_there_before_is_never_told_as_new() {
+    let chats = repository();
+    write(chats.path(), ".env", b"SECRET=1\n");
+    write(chats.path(), "out/deep/made.js", b"1\n");
+    write(chats.path(), ".gitignore", b"*.log\n.env\nout/\n");
+    let large = File::create(chats.path().join("large.bin")).unwrap();
+    large.set_len(MAX_KEPT_FILE_BYTES + 1).unwrap();
+    let turn = name("chat", "one");
+    chats.starts(&turn, false).await;
+    write(chats.path(), ".gitignore", b"*.log\n");
+    write(chats.path(), "new.txt", b"1\n");
+    large.set_len(10).unwrap();
+    chats.ends(&turn, &[".gitignore", "new.txt"]);
+    let kept = chats.kept("chat").await;
+    let kept = kept[0].kept.as_ref().unwrap();
+    assert_eq!((kept.counts.others, kept.is_whole), (0, false));
+    assert_eq!(chats.files(&turn).await, [".gitignore", "new.txt"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_turnkeep_001_keeping_goes_on_after_git_removed_what_nothing_holds() {
+    let chats = repository();
+    write(chats.path(), "open.txt", b"not committed\n");
+    let one = name("chat", "one");
+    chats.starts(&one, true).await;
+    chats.ends(&one, &[]);
+    assert_eq!(chats.kept("chat").await.len(), 1);
+    chats.turns.forget(chats.path(), "chat").await.unwrap();
+    git(chats.path(), &["gc", "-q", "--prune=now"]);
+    let two = name("other", "two");
+    chats.starts(&two, true).await;
+    write(chats.path(), "a.txt", b"two's\n");
+    chats.ends(&two, &[]);
+    assert_eq!(chats.files(&two).await, ["a.txt"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_turnkeep_002_a_resumed_turn_that_did_not_end_is_not_kept() {
+    let chats = repository();
+    let turn = name("chat", "one");
+    chats.starts(&turn, true).await;
+    write(chats.path(), "a.txt", b"first try\n");
+    chats.ends(&turn, &[]);
+    assert!(chats.kept("chat").await[0].kept.is_some());
+    chats.starts(&turn, true).await;
+    write(chats.path(), "b.txt", b"second try\n");
+    let after_a_stop = chats_in(chats.dir);
+    assert_eq!(after_a_stop.read(&turn).await, ChangesRead::TurnNotKept);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_turnkeep_004_a_turn_resumed_after_a_stop_remembers_who_was_beside_it() {
+    let chats = repository();
+    let (one, two) = (name("chat", "one"), name("other", "two"));
+    chats.starts(&one, true).await;
+    chats.starts(&two, true).await;
+    write(chats.path(), "a.txt", b"one's\n");
+    write(chats.path(), "b.txt", b"two's\n");
+    let after_a_stop = chats_in(chats.dir);
+    after_a_stop.starts(&one, true).await;
+    after_a_stop.ends(&one, &["a.txt"]);
+    assert_eq!(after_a_stop.files(&one).await, ["a.txt"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_turnkeep_004_a_rename_by_others_counts_the_same_everywhere() {
+    let chats = repository();
+    let turn = name("chat", "one");
+    chats.starts(&turn, false).await;
+    std::fs::rename(chats.path().join("a.txt"), chats.path().join("c.txt")).unwrap();
+    chats.ends(&turn, &[]);
+    let counted = chats.kept("chat").await[0]
+        .kept
+        .as_ref()
+        .unwrap()
+        .counts
+        .others;
+    let listed = chats.ready(&turn).await.turn.clone().unwrap().others.len();
+    assert_eq!((counted, listed), (2, 2));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_turnkeep_003_a_large_file_nobody_touched_hides_nothing() {
+    let chats = repository();
+    let large = File::create(chats.path().join("large.bin")).unwrap();
+    large.set_len(MAX_KEPT_FILE_BYTES + 1).unwrap();
+    for (turn, grows, is_whole) in [("one", false, true), ("two", true, false)] {
+        let turn = name("chat", turn);
+        chats.starts(&turn, true).await;
+        if grows {
+            large.set_len(MAX_KEPT_FILE_BYTES + 2).unwrap();
+        }
+        chats.ends(&turn, &[]);
+        let kept = chats.kept("chat").await.pop().unwrap().kept.unwrap();
+        assert_eq!((kept.counts.files, kept.is_whole), (0, is_whole));
+    }
 }

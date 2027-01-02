@@ -12,6 +12,7 @@ const controlOf = (document) => (name, expectedRules, before, after) => ({
   mutate: (spec) => replaceExactlyOnce(spec, before, after),
 })
 const snapshots = controlOf("gateway-turn-snapshots")
+const sharing = controlOf("gateway-turn-sharing")
 const undo = controlOf("gateway-turn-undo")
 
 export const probes = [
@@ -38,6 +39,30 @@ export const probes = [
     ["MissingIsNotEmpty"],
     `IsShown(t) == start[t] # None /\\ end[t] # None`,
     `IsShown(t) == t <= turn /\\ phase = "idle"`,
+  ),
+  snapshots(
+    "Keep the earlier end of a turn that is resumed",
+    ["EndHasAllOfTheTurn"],
+    `/\\ end' = [end EXCEPT ![turn] = None]`,
+    `/\\ end' = end`,
+  ),
+  sharing(
+    "Count a turn as alone without asking where the other one works",
+    ["NothingOfOthers"],
+    `AllPlaced(c) == ~Works(Other(c)) \\/ placed[Other(c)]`,
+    `AllPlaced(c) == TRUE`,
+  ),
+  sharing(
+    "Forget a turn that was kept before the other one's folder was known",
+    ["NothingOfOthers"],
+    `  /\\ met' = [met EXCEPT ![Other(c)] = @ \\/ ~AllPlaced(c)]`,
+    `  /\\ met' = met`,
+  ),
+  sharing(
+    "Trust what was seen in memory after Nessa stopped",
+    ["NothingOfOthers"],
+    `Remembers(c) == ~stopped \\/ phase[Other(c)] = "idle"`,
+    `Remembers(c) == TRUE`,
   ),
   undo(
     "Put the files back as they were, whatever was edited since",

@@ -1,17 +1,27 @@
 import type { Feature, State } from "@nessalabs/lightbox"
 import { useEffect, useState } from "react"
 import { Provider } from "react-redux"
+import { workspaceActions } from "../../adapters/store/slice"
 import { loadWorkspace, openSession } from "../../adapters/store/commands"
 import type { ChangesSource, WorkSource } from "../../application/ports"
 import type { ChangeListing } from "../../model/changes"
 import type { ChangedTurn } from "../../model/changed-turns"
 import type { ChatWork, WorkRefusal } from "../../model/chat-work"
+import { emptyTranscript, type Message } from "../../model/transcript"
 import { fakeSource, settle, testStore } from "../../testing"
 import { ChangesProvider } from "../chrome/changes-source"
 import { WorkProvider } from "../chrome/work-source"
 import { WorkCard } from "./work-card"
 
 const sessionId = "c"
+
+const replyOf = (turnId: string): Message => ({
+  id: `${turnId}/reply`,
+  role: "agent",
+  at: 1,
+  turn: 1,
+  parts: [{ kind: "text", text: "Done." }],
+})
 
 function changesOf(files: number, turns: readonly ChangedTurn[]): ChangesSource {
   const listing: ChangeListing = {
@@ -41,7 +51,7 @@ function changesOf(files: number, turns: readonly ChangedTurn[]): ChangesSource 
   }
   return {
     glance: async () => listing,
-    turns: async () => turns,
+    turns: async () => ({ turns, isKeeping: false }),
     read: async () => listing,
     file: async () => ({ state: "binary" }),
     guide: async () => null,
@@ -65,6 +75,15 @@ function Card({
       await made.dispatch(loadWorkspace())
       made.dispatch(openSession({ sessionId }))
       await settle()
+      made.dispatch(
+        workspaceActions.transcriptLoaded({
+          transcript: {
+            ...emptyTranscript(sessionId),
+            revision: 2,
+            messages: [replyOf(turns.at(-1)?.turnId ?? "none")],
+          },
+        }),
+      )
       if (!gone) setStore(made)
     })()
     return () => {
@@ -208,6 +227,7 @@ const turn = (turnId: string, files: number, others = 0): ChangedTurn => ({
   turnId,
   changed: { files, additions: files * 9, deletions: files },
   others,
+  isWhole: true,
 })
 export const LatestTurn = state(notAdded, { turns: [turn("one", 1), turn("two", 3)] })
 export const AfterAQuestion = state(notAdded, {

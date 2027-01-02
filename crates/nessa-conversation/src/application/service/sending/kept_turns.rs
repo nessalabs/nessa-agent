@@ -3,15 +3,13 @@ use super::super::{
     ConversationService,
 };
 use super::named_file_nudge::{calls_in, Call};
-use super::settled_turns::invocation;
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, ExecutionOutcome, Resumption};
 use nessa_agent_domain::agent_execution::tools::{ToolContentView, ToolKind};
 use nessa_agent_engine::agent_execution::hooks::{DispatchStep, InvocationContext, InvocationHook};
 use nessa_agent_ports::agent_execution::{agents::AgentError, hooks::HookError};
-use nessa_changes::application::{TurnChanges, WorkingTurn, START_WAIT};
+use nessa_changes::application::{TurnChanges, TurnPlace};
 use nessa_changes::domain::TurnName;
 use nessa_conversation_core::ConversationId;
-use nessa_timer::clock;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -39,18 +37,18 @@ impl InvocationHook for KeptTurnHook {
         let turns = service.turn_changes()?;
         let conversation = self.conversation.clone();
         let execution = context.request.execution_id.clone();
+        let name = turn_name(&conversation, &execution)?;
         Some(Box::pin(async move {
-            let at = service.working_turn(&conversation, &execution);
-            match clock::timeout(START_WAIT, at).await {
-                Ok(Ok(Some(at))) => turns.starts(at).await,
-                Ok(Ok(None)) => {}
-                Ok(Err(error)) => {
+            let place = async move {
+                let place = service.place_of_turn(&conversation).await;
+                place.unwrap_or_else(|error| {
                     tracing::warn!(conversation_id = %conversation, %error, "a turn's folder could not be read, so its changes are not kept");
-                }
-                Err(_) => {
-                    tracing::warn!(conversation_id = %conversation, "a turn's folder was not read in time, so its changes are not kept");
-                }
-            }
+                    None
+                })
+            };
+            turns
+                .starts(name, execution.as_str().to_owned(), place)
+                .await;
         }))
     }
 
@@ -80,11 +78,10 @@ impl ConversationService {
         self.inner.reading.turns()
     }
 
-    async fn working_turn(
+    async fn place_of_turn(
         &self,
         id: &ConversationId,
-        execution: &ExecutionId,
-    ) -> Result<Option<WorkingTurn>, ConversationError> {
+    ) -> Result<Option<TurnPlace>, ConversationError> {
         let ConversationFolder::Folder(folder) = self.conversation_folder(id).await? else {
             return Ok(None);
         };
@@ -92,9 +89,7 @@ impl ConversationService {
             Some(copies) => copies.folder(&self.copy_holder(id)?)?.as_ref() == Some(&folder),
             None => false,
         };
-        Ok(turn_name(id, execution).map(|turn| WorkingTurn {
-            turn,
-            execution: execution.as_str().to_owned(),
+        Ok(Some(TurnPlace {
             folder,
             is_own_copy,
         }))
@@ -114,8 +109,12 @@ impl ConversationService {
         let Some(history) = self.settled_history(id, &reader).await else {
             return Vec::new();
         };
-        let calls = invocation(&history, execution.as_str()).map(calls_in);
-        let written = calls.iter().flatten().flat_map(written_by);
+        let turn = Resumption::of(execution);
+        let attempts = history
+            .iter()
+            .filter(|record| Resumption::of(&record.request.execution_id).root() == turn.root());
+        let calls: Vec<Call> = attempts.flat_map(calls_in).collect();
+        let written = calls.iter().flat_map(written_by);
         written.map(|path| folder.join(path)).collect()
     }
 

@@ -18,9 +18,9 @@ model:
   config: tla/services/gateway/TurnSnapshots.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2027-01-02T05:26:56.176Z
+  date: 2027-01-02T06:54:15.468Z
   config: tla/services/gateway/TurnSnapshots.cfg
-  modelDigest: 75181b73cbf1b966e347b6a1929ae1a460a908335a86b7b6f04fc9e27fdcd17e
+  modelDigest: 4a9ae9556cfa763c759854d3421cdf3f7b4e7759b85c1d265c30e6a013b9dea2
   states: 1292
   held:
     - TypeOK
@@ -47,6 +47,7 @@ stateDiagram-v2
     Ending --> NotKept: they can't be read
     RunningUnkept --> NotKept: the turn ends
     Running --> Running: Nessa stopped and the turn is resumed
+    Kept --> Running: a turn that was cut off is resumed
     Running --> NotKept: Nessa stopped and nobody resumed it
     Kept --> [*]
     NotKept --> [*]
@@ -68,9 +69,17 @@ last turn's "after".
 | Whether a turn runs, and when it ends | the agent engine, through its invocation hook |
 | Which folder a chat works in | `ConversationService` |
 | Which look runs in a folder | `TurnChanges`, one lock for each folder |
-| Which files the agent said it changed | the chat's own history |
+| Which files the agent said it changed | the chat's own history, every attempt of the turn |
+| Which files were there but not kept, because Git ignores them or they are too large | a list beside the start commit |
 
-Nothing else keeps a copy of these. The window asks each time.
+Nothing else keeps a copy of these. The window asks each time. Whose change it was in a
+copy two chats share is [a chart of its own](turn-sharing.md).
+
+A file that was there before the turn and only could not be kept is never told as new.
+The turn says instead that not everything was kept. So a later undo never deletes it.
+
+Git removes objects that nothing holds after two weeks. The index that makes a look quick
+names such objects, so it is made anew each week, and whenever Git can't use it.
 
 ## Waits and failures
 
@@ -79,7 +88,8 @@ Nothing else keeps a copy of these. The window asks each time.
 | Before the turn, at most two seconds | the folder is large or slow | the turn starts and is not kept |
 | | the person presses Stop | the turn stops, the look is dropped |
 | | Git is missing, or the folder is not in a repository | the turn starts, and nothing is said about it |
-| After the turn | the next message is sent | its "before" waits for this "after", within its two seconds |
+| After the turn | the window asks for the list | after five seconds the list says that a turn is still being kept, and the window asks again |
+| | the next message is sent | its "before" waits for this "after", within its two seconds |
 | | the person edits a file | in the instant before the look, the edit counts as the turn's |
 | | Nessa stops | the turn has a start and no end, so it was not kept |
 | Writing the ref | another look at the same turn wrote it | the ref moves only from what it was read as |
@@ -106,6 +116,7 @@ milliseconds, and a person's edit in that time can count for either side.
 | Control | Breaks |
 | --- | --- |
 | Keep a start that came after the agent began | `StartHasNothingOfTheTurn` |
+| Keep the earlier end of a turn that is resumed | `EndHasAllOfTheTurn` |
 | Look at the end before the turn has ended | `EndHasAllOfTheTurn` |
 | Let the next turn start before the last one's end is kept | `EndHasNothingLater` |
 | Show a turn that was not kept as one that changed nothing | `MissingIsNotEmpty` |

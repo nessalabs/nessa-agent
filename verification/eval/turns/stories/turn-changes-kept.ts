@@ -36,8 +36,8 @@ export default story(
       assert.deepEqual(
         turns.slice(-2).map((each) => [each.turnId, each.state, each.changed]),
         [
-          [first, "ready", { files: 2, additions: 3, deletions: 1 }],
-          [second, "ready", { files: 0, additions: 0, deletions: 0 }],
+          [first, "kept", { files: 2, additions: 3, deletions: 1 }],
+          [second, "kept", { files: 0, additions: 0, deletions: 0 }],
         ],
       )
 

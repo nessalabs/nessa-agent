@@ -12,6 +12,7 @@ const turn = (turnId: string, files: number | null): ChangedTurn => ({
   turnId,
   changed: files === null ? null : { files, additions: files, deletions: 0 },
   others: 0,
+  isWhole: true,
 })
 
 it("[TURNCARD-005|test|newest-read-counts] keeps what the newest read said in every order of three reads", () => {
@@ -50,17 +51,26 @@ it("[TURNCARD-005|test|newest-read-counts] keeps what the newest read said in ev
 })
 
 it("[TURNCARD-001|test|a-question-only-turn] stands on the last turn that changed a file", () => {
-  expect(standingTurn([])).toBeNull()
-  expect(standingTurn([turn("one", 0)])).toBeNull()
-  expect(standingTurn([turn("one", 2), turn("two", 1)])).toMatchObject({
+  expect(standingTurn([], ["one"])).toBeNull()
+  expect(standingTurn([turn("one", 0)], ["one"])).toBeNull()
+  expect(standingTurn([turn("one", 2), turn("two", 1)], ["two"])).toMatchObject({
     turn: { turnId: "two" },
     isEarlier: false,
   })
-  expect(standingTurn([turn("one", 2), turn("two", 0)])).toMatchObject({
+  expect(standingTurn([turn("one", 2), turn("two", 0)], ["two"])).toMatchObject({
     turn: { turnId: "one" },
     isEarlier: true,
   })
-  expect(standingTurn([turn("one", 2), turn("two", null)])).toBeNull()
+  expect(standingTurn([turn("one", 2), turn("two", null)], ["two"])).toBeNull()
+  const leftOut = { ...turn("two", 0), isWhole: false }
+  expect(standingTurn([turn("one", 2), leftOut], ["two"])).toBeNull()
+})
+
+it("[TURNCARD-001|test|not-listed-yet] never stands on an older turn when the latest is not listed", () => {
+  const turns = [turn("one", 2), turn("two", 1)]
+  expect(standingTurn(turns, ["three"])).toBeNull()
+  expect(standingTurn(turns, [])).toBeNull()
+  expect(standingTurn(turns, ["resumed", "two"])).not.toBeNull()
 })
 
 it("finds a turn by any of its ids", () => {

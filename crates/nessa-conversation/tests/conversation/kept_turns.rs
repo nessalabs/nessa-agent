@@ -139,7 +139,7 @@ impl Shared {
             loop {
                 let (by, chat) = (&working.by, &working.chat);
                 let turns = self.service.list_kept_turns(by, chat).await.unwrap();
-                if let Some(turn) = turns.into_iter().next() {
+                if let Some(turn) = turns.turns.into_iter().next() {
                     break turn;
                 }
                 tokio::time::sleep(Duration::from_millis(5)).await;

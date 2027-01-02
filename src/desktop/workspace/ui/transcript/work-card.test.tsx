@@ -20,7 +20,7 @@ import type { ChangeListing } from "../../model/changes"
 import type { ChangedTurn } from "../../model/changed-turns"
 import type { ChatWork, WorkAnswer, WorkChange } from "../../model/chat-work"
 import type { GatewaySnapshot } from "../../model/gateway-id"
-import { emptyTranscript } from "../../model/transcript"
+import { emptyTranscript, type Message } from "../../model/transcript"
 import { fakeSource, settle, testStore } from "../../testing"
 import { ChangesProvider } from "../chrome/changes-source"
 import { WorkProvider } from "../chrome/work-source"
@@ -85,11 +85,21 @@ afterEach(async () => {
   host.remove()
 })
 
+const replyOf = (turnId: string): Message => ({
+  id: `${turnId}/reply`,
+  role: "agent",
+  at: 1,
+  turn: 1,
+  parts: [{ kind: "text", text: "Done." }],
+})
+
 async function shown(work: ChatWork | null, files = 3, services?: ServicesSource) {
   const git = {
     work,
     files,
     turns: [] as readonly ChangedTurn[],
+    isKeeping: false,
+    latest: null as string | null,
     isBroken: false,
     reads: 0,
     slow: async () => {},
@@ -111,7 +121,7 @@ async function shown(work: ChatWork | null, files = 3, services?: ServicesSource
   }
   const changes: ChangesSource = {
     glance: async () => listing(git.files),
-    turns: async () => git.turns,
+    turns: async () => ({ turns: git.turns, isKeeping: git.isKeeping }),
     async read() {
       git.counts += 1
       return listing(git.files)
@@ -131,6 +141,7 @@ async function shown(work: ChatWork | null, files = 3, services?: ServicesSource
           transcript: {
             ...emptyTranscript(sessionId),
             revision,
+            messages: [replyOf(git.latest ?? git.turns.at(-1)?.turnId ?? "none")],
             activity: since === null ? null : { label: "Thinking", since },
           },
         }),
@@ -524,6 +535,7 @@ const changedTurn = (turnId: string, files: number, others = 0): ChangedTurn => 
   turnId,
   changed: { files, additions: files * 4, deletions: files },
   others,
+  isWhole: true,
 })
 
 it("[TURNCARD-001|test|counts-the-latest-turn][TURNCARD-003|test|opens-that-turn] counts the latest turn, not the whole chat, and opens it", async () => {
@@ -564,9 +576,30 @@ it("[TURNCARD-001|test|a-question-only-turn][TURNCARD-001|test|not-tracked] says
   await works(null)
   expect(card()?.textContent).toContain("2 files changed")
   expect(card()?.textContent).toContain("earlier turn")
-  git.turns = [changedTurn("one", 2), { turnId: "two", changed: null, others: 0 }]
+  git.turns = [
+    changedTurn("one", 2),
+    { turnId: "two", changed: null, others: 0, isWhole: true },
+  ]
   await works(1)
   await works(null)
   expect(card()?.textContent).toContain("3 files changed")
   expect(card()?.textContent).not.toContain("earlier turn")
+})
+
+it("[TURNCARD-001|test|not-listed-yet] counts no older turn while the latest is still being kept, and asks again", async () => {
+  const { git, works } = await shown(null)
+  git.turns = [changedTurn("one", 2)]
+  git.latest = "two"
+  git.isKeeping = true
+  await works(1)
+  withFakeTimeouts()
+  await works(null)
+  expect(card()).toBeNull()
+  git.turns = [changedTurn("one", 2), changedTurn("two", 1)]
+  git.isKeeping = false
+  await act(async () => {
+    vi.advanceTimersByTime(1_000)
+    await settle()
+  })
+  expect(card()?.textContent).toContain("1 file changed")
 })

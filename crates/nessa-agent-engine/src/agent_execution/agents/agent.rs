@@ -22,8 +22,8 @@ use crate::agent_execution::executions::{
     ExecutionEvent, ExecutionRequest, ExecutionUpdate, Submitter,
 };
 use crate::agent_execution::hooks::{
-    finish_dispatch_steps, EvaluationSuffix, HookFailureKind, InvocationHook, InvocationHooks,
-    PermissionHookThreadGuard, PermissionReviewDecision, ToolVerdict, PRE_TOOL_HOOK_DEADLINE,
+    EvaluationSuffix, HookFailureKind, InvocationHook, InvocationHooks, PermissionHookThreadGuard,
+    PermissionReviewDecision, ToolVerdict, PRE_TOOL_HOOK_DEADLINE,
 };
 use crate::agent_execution::permissions::{
     ActionContext, ApprovalAttribution, PermissionAnswer, PermissionAnswerFuture,
@@ -1665,7 +1665,6 @@ impl Agent {
         work: &WorkPermit,
     ) -> Result<ExecutionOutcome, AgentError> {
         let mut stop_notice = work.stop_notice();
-        let mut admission = stop_notice.clone();
         let stopped = || Ok(ExecutionOutcome::Cancelled);
         if work.turn_stopped() {
             return self
@@ -1700,24 +1699,12 @@ impl Agent {
             })
             .await
         {
-            Ok((evaluation, initiation)) => evaluation
-                .map_or(Ok(Vec::new()), |evaluation| {
-                    hooks.before(&session_id, &input, &evaluation, &initiation)?;
-                    Ok(hooks.before_dispatch(&session_id, &input, &evaluation, &initiation))
-                })
-                .map(|steps| (initiation, steps)),
+            Ok((Some(evaluation), initiation)) => hooks
+                .admit(&session_id, &input, &evaluation, &initiation, &stop_notice)
+                .await
+                .map(|()| initiation),
+            Ok((None, initiation)) => Ok(initiation),
             Err(error) => Err(AgentError::Storage(error)),
-        };
-        let before_gate = match before_gate {
-            Ok((initiation, steps)) => {
-                tokio::select! {
-                    biased;
-                    _ = admission.changed() => {}
-                    () = finish_dispatch_steps(steps) => {}
-                }
-                Ok(initiation)
-            }
-            Err(error) => Err(error),
         };
         let admitted = before_gate.is_ok();
         if work.turn_stopped() || (!admitted && work.retire_turn()) {

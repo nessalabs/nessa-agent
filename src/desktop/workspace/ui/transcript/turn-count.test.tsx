@@ -2,12 +2,14 @@
 import { act } from "react"
 import type { Root } from "react-dom/client"
 import { Provider } from "react-redux"
+import { workspaceActions } from "../../adapters/store/slice"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import type { ChangesSource } from "../../application/ports"
 import type { ChangedTurn } from "../../model/changed-turns"
-import type { Message as MessageValue } from "../../model/transcript"
+import { emptyTranscript, type Message as MessageValue } from "../../model/transcript"
 import type { TranscriptView } from "../../model/transcript-view"
-import { settle, testStore } from "../../testing"
+import { fakeSource, settle, testStore } from "../../testing"
+import { loadWorkspace, openSession } from "../../adapters/store/commands"
 import { ChangesProvider } from "../chrome/changes-source"
 import { useTurnsReadOnOpen } from "../chrome/changed-turns-source"
 import { clockedRoot } from "./testing/clocked-root"
@@ -49,11 +51,15 @@ const turn = (turnId: string, files: number): ChangedTurn => ({
   turnId,
   changed: { files, additions: 6, deletions: 0 },
   others: 0,
+  isWhole: true,
 })
 
 const changes: ChangesSource = {
   glance: async () => ({ state: "notRepository" }),
-  turns: async () => [turn("one", 2), turn("two", 0), turn("three", 1)],
+  turns: async () => ({
+    turns: [turn("one", 2), turn("two", 0), turn("three", 1)],
+    isKeeping: false,
+  }),
   read: async () => ({ state: "notRepository" }),
   file: async () => ({ state: "binary" }),
   guide: async () => null,
@@ -74,7 +80,14 @@ function Replies({ view }: { view: TranscriptView }) {
 }
 
 async function counts(view: TranscriptView) {
-  const store = testStore()
+  const store = testStore(fakeSource())
+  await store.dispatch(loadWorkspace())
+  store.dispatch(openSession({ sessionId: "a" }))
+  store.dispatch(
+    workspaceActions.transcriptLoaded({
+      transcript: { ...emptyTranscript("a"), revision: 2, messages: [reply("three")] },
+    }),
+  )
   await act(async () => {
     root.render(
       <Provider store={store}>

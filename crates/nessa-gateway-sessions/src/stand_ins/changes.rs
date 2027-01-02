@@ -1,19 +1,19 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::executions::{ExecutionId, Resumption};
 use nessa_changes::application::{
-    BaseFacts, BlobRead, ChangesError, ChangesFuture, ChangesRead, ChangesService, ComparedWith,
-    FileAnswer, FileRequest, GuideStore, Look, Opened, RepositoryReader, RepositoryRoot,
-    SourceError, StoreError, StoreFuture, StoredGuide, Tracked, TrackedRow, TurnChanges, TurnEnd,
-    TurnKeeper, TurnStart, Untracked, UntrackedPath, WorkingTurn, WorktreeKind, WorktreeRead,
+    BaseFacts, BlobRead, ChangesError, ChangesFuture, ChangesRead, ChangesService, ChatTurns,
+    ComparedWith, FileAnswer, FileRequest, GuideStore, Opened, RepositoryReader, RepositoryRoot,
+    SourceError, StoreError, StoreFuture, StoredGuide, Tracked, TurnChanges, TurnPlace, Untracked,
+    UntrackedPath, WorktreeRead,
 };
 use nessa_changes::domain::{
-    blob_id, ChangeVersion, ChangedStatus, KeptFiles, KeptTurn, ObjectFormat, ObjectId, PullName,
-    Push, PushCommand, RepoPath, TurnCounts, TurnName,
+    blob_id, ChangeVersion, ObjectFormat, ObjectId, PullName, Push, PushCommand, RepoPath, TurnName,
 };
+use nessa_changes::plain_turns::PlainTurns;
 use nessa_conversation::application::{ChangesFailure, ConversationCaller, ConversationChanges};
 use nessa_conversation::changes_wire::SchemaGuideShape;
 use nessa_product_values::Applied;
@@ -29,8 +29,6 @@ pub const REPOSITORY: &str = "/workspace";
 struct Held {
     files: BTreeMap<String, Vec<u8>>,
     guides: HashMap<PathBuf, StoredGuide>,
-    trees: HashMap<ObjectId, BTreeMap<String, Vec<u8>>>,
-    turns: BTreeMap<TurnName, KeptTurn>,
     git_fails: Option<SourceError>,
     guides_fail: bool,
 }
@@ -178,161 +176,6 @@ impl RepositoryReader for SmallRepository {
     }
 }
 
-impl TurnKeeper for SmallRepository {
-    fn look<'a>(&'a self, repository: &'a RepositoryRoot) -> ChangesFuture<'a, Look> {
-        let mut held = self.held();
-        let files = held.files.clone();
-        let tree = blob_id(repository.format, format!("{files:?}").as_bytes());
-        held.trees.insert(tree.clone(), files);
-        drop(held);
-        self.told(|_| Look {
-            tree,
-            is_whole: true,
-        })
-    }
-
-    fn keep_start<'a>(
-        &'a self,
-        repository: &'a RepositoryRoot,
-        turn: &'a TurnName,
-        start: TurnStart,
-        look: &'a Look,
-    ) -> ChangesFuture<'a, ()> {
-        let kept = KeptFiles {
-            from: look.tree.clone(),
-            to: look.tree.clone(),
-            everything: None,
-            ended: start.started,
-            counts: TurnCounts::default(),
-            is_whole: look.is_whole,
-        };
-        let noted = self.note_unkept(repository, turn, start);
-        if let Some(turn) = self.held().turns.get_mut(turn) {
-            turn.kept = Some(kept);
-        }
-        noted
-    }
-
-    fn keep_end<'a>(
-        &'a self,
-        _: &'a RepositoryRoot,
-        turn: &'a TurnName,
-        end: TurnEnd,
-        look: &'a Look,
-    ) -> ChangesFuture<'a, ()> {
-        let mut held = self.held();
-        if let Some(from) = held.turns.get(turn).and_then(|turn| turn.kept.clone()) {
-            let changed = changed_between(&held, &from.from, &look.tree);
-            let counts = TurnCounts {
-                files: changed.len() as u64,
-                additions: changed.iter().map(|row| row.additions).sum(),
-                deletions: changed.iter().map(|row| row.deletions).sum(),
-                others: 0,
-            };
-            if let Some(turn) = held.turns.get_mut(turn) {
-                turn.execution = end.execution;
-                turn.kept = Some(KeptFiles {
-                    to: look.tree.clone(),
-                    ended: end.ended,
-                    counts,
-                    ..from
-                });
-            }
-        }
-        drop(held);
-        self.told(|_| ())
-    }
-
-    fn note_unkept<'a>(
-        &'a self,
-        repository: &'a RepositoryRoot,
-        turn: &'a TurnName,
-        start: TurnStart,
-    ) -> ChangesFuture<'a, ()> {
-        let kept = KeptTurn {
-            name: turn.clone(),
-            execution: start.execution,
-            root: repository.root.clone(),
-            started: start.started,
-            kept: None,
-        };
-        self.held().turns.insert(turn.clone(), kept);
-        self.told(|_| ())
-    }
-
-    fn is_started<'a>(
-        &'a self,
-        _: &'a RepositoryRoot,
-        turn: &'a TurnName,
-    ) -> ChangesFuture<'a, bool> {
-        self.told(|held| held.turns.contains_key(turn))
-    }
-
-    fn turns<'a>(
-        &'a self,
-        _: &'a RepositoryRoot,
-        chat: Option<&'a str>,
-    ) -> ChangesFuture<'a, Vec<KeptTurn>> {
-        self.told(|held| {
-            let mut turns: Vec<KeptTurn> = held.turns.values().cloned().collect();
-            turns.retain(|turn| chat.is_none_or(|chat| turn.name.chat() == chat));
-            turns.sort_by_key(|turn| turn.started);
-            turns
-        })
-    }
-
-    fn between<'a>(
-        &'a self,
-        _: &'a RepositoryRoot,
-        from: &'a ObjectId,
-        to: &'a ObjectId,
-    ) -> ChangesFuture<'a, Tracked> {
-        self.told(|held| Tracked {
-            rows: changed_between(held, from, to),
-            ..Tracked::default()
-        })
-    }
-
-    fn forget<'a>(&'a self, _: &'a RepositoryRoot, turns: &'a [TurnName]) -> ChangesFuture<'a, ()> {
-        self.held().turns.retain(|name, _| !turns.contains(name));
-        self.told(|_| ())
-    }
-}
-
-fn changed_between(held: &Held, from: &ObjectId, to: &ObjectId) -> Vec<TrackedRow> {
-    let none = BTreeMap::new();
-    let before = held.trees.get(from).unwrap_or(&none);
-    let after = held.trees.get(to).unwrap_or(&none);
-    let paths: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
-    let id = |bytes: &Vec<u8>| blob_id(ObjectFormat::Sha1, bytes);
-    let lines = |side: Option<&Vec<u8>>| {
-        side.map_or(0, |bytes| {
-            bytes.iter().filter(|byte| **byte == b'\n').count() as u64
-        })
-    };
-    let changed = paths.into_iter().filter_map(|path| {
-        let (old, new) = (before.get(path), after.get(path));
-        (old != new).then(|| TrackedRow {
-            path: RepoPath::parse(path).expect("a path"),
-            old_path: None,
-            status: match (old, new) {
-                (None, _) => ChangedStatus::Added,
-                (_, None) => ChangedStatus::Deleted,
-                _ => ChangedStatus::Modified,
-            },
-            additions: lines(new),
-            deletions: lines(old),
-            binary: false,
-            old_blob: old.map(id),
-            new_blob: new.map(id),
-            kind: WorktreeKind::File,
-            old_mode: old.map_or(0, |_| 0o100_644),
-            new_mode: new.map_or(0, |_| 0o100_644),
-        })
-    });
-    changed.collect()
-}
-
 impl GuideStore for SmallRepository {
     fn guide<'a>(&'a self, root: &'a Path) -> StoreFuture<'a, Option<StoredGuide>> {
         self.guides(|held| held.guides.get(root).cloned())
@@ -370,7 +213,13 @@ impl Default for KeptChanges {
         let repository = Arc::new(SmallRepository::default());
         Self {
             service: repository.service(),
-            turns: TurnChanges::new(repository.clone(), repository.clone()),
+            turns: TurnChanges::new(
+                repository.clone(),
+                Arc::new(PlainTurns::of({
+                    let repository = repository.clone();
+                    move || repository.held().files.clone()
+                })),
+            ),
             repository,
             chats: Mutex::default(),
         }
@@ -408,13 +257,13 @@ impl KeptChanges {
 
     pub async fn turn_starts(&self, chat: &ConversationId, turn: &str) {
         let execution = ExecutionId::new(turn).expect("a turn's id");
-        let at = WorkingTurn {
-            turn: turn_of(chat, &execution),
-            execution: turn.to_owned(),
+        let at = TurnPlace {
             folder: FOLDER.into(),
             is_own_copy: true,
         };
-        self.turns.starts(at).await;
+        let at = std::future::ready(Some(at));
+        let name = turn_of(chat, &execution);
+        self.turns.starts(name, turn.to_owned(), at).await;
     }
 
     pub fn turn_ends(&self, chat: &ConversationId, turn: &str) {
@@ -491,10 +340,10 @@ impl ChatChanges for KeptChanges {
         &self,
         by: &ConversationCaller,
         chat: &ConversationId,
-    ) -> Result<Vec<KeptTurn>, ChangesRefused> {
+    ) -> Result<ChatTurns, ChangesRefused> {
         self.reads()?;
         if self.open(by, chat)? {
-            return Ok(Vec::new());
+            return Ok(ChatTurns::default());
         }
         let read = self.turns.turns(Path::new(FOLDER), &chat.to_string()).await;
         read.map_err(|error| no(ChangesError::from(error)))

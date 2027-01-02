@@ -2638,10 +2638,7 @@ async fn conversations(
         channel_file.clone(),
         Arc::new(nessa_conversation::changes_wire::SchemaGuideShape::new()),
     ));
-    let turns = nessa_changes::application::TurnChanges::new(
-        repository_reader.clone(),
-        repository_reader.clone(),
-    );
+    let turns = nessa_changes::application::TurnChanges::of(repository_reader.clone());
     let project_files = Arc::new(nessa_changes::application::ProjectFiles::new(
         repository_reader,
         changes_service.clone(),

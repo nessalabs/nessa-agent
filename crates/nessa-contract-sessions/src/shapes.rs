@@ -697,6 +697,8 @@ pub struct ChangesTurn {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChangesListTurnsResult {
     pub items: Vec<ChangesTurn>,
+    pub earlier: bool,
+    pub keeping: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

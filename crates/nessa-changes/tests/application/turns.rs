@@ -9,6 +9,8 @@ const FOLDER: &str = "/work";
 struct Folder {
     slow: Mutex<Duration>,
     looks: Mutex<Vec<&'static str>>,
+    owned: Mutex<Vec<OwnFiles>>,
+    started: Mutex<BTreeSet<TurnName>>,
     turns: Mutex<BTreeMap<TurnName, KeptTurn>>,
 }
 
@@ -89,6 +91,8 @@ impl TurnKeeper for Folder {
             Ok(Look {
                 tree: id('a'),
                 is_whole: true,
+                skipped: id('0'),
+                left_out: BTreeSet::new(),
             })
         })
     }
@@ -100,6 +104,7 @@ impl TurnKeeper for Folder {
         _: &'a Look,
     ) -> ChangesFuture<'a, ()> {
         self.looks.lock().unwrap().push("start");
+        self.started.lock().unwrap().insert(turn.clone());
         self.note_unkept(repository, turn, start)
     }
     fn keep_end<'a>(
@@ -110,6 +115,10 @@ impl TurnKeeper for Folder {
         look: &'a Look,
     ) -> ChangesFuture<'a, ()> {
         self.looks.lock().unwrap().push("end");
+        self.owned.lock().unwrap().push(end.own.clone());
+        if !self.started.lock().unwrap().contains(turn) {
+            return done(());
+        }
         let mut turns = self.turns.lock().unwrap();
         turns.get_mut(turn).unwrap().kept = Some(KeptFiles {
             from: id('b'),
@@ -137,11 +146,7 @@ impl TurnKeeper for Folder {
         self.turns.lock().unwrap().insert(turn.clone(), kept);
         done(())
     }
-    fn is_started<'a>(
-        &'a self,
-        _: &'a RepositoryRoot,
-        turn: &'a TurnName,
-    ) -> ChangesFuture<'a, bool> {
+    fn resume<'a>(&'a self, _: &'a RepositoryRoot, turn: &'a TurnName) -> ChangesFuture<'a, bool> {
         done(self.turns.lock().unwrap().contains_key(turn))
     }
     fn turns<'a>(
@@ -156,6 +161,7 @@ impl TurnKeeper for Folder {
         _: &'a RepositoryRoot,
         _: &'a ObjectId,
         _: &'a ObjectId,
+        _: Renames,
     ) -> ChangesFuture<'a, Tracked> {
         done(Tracked::default())
     }
@@ -174,18 +180,22 @@ fn name(turn: &str) -> TurnName {
     TurnName::new("chat", turn).unwrap()
 }
 
-fn working(turn: &str) -> WorkingTurn {
-    WorkingTurn {
-        turn: name(turn),
-        execution: turn.into(),
+fn here() -> TurnPlace {
+    TurnPlace {
         folder: FOLDER.into(),
         is_own_copy: true,
     }
 }
 
+async fn starts(turns: &Arc<TurnChanges>, turn: &str) {
+    let at = std::future::ready(Some(here()));
+    turns.starts(name(turn), turn.into(), at).await;
+}
+
 async fn is_kept(turns: &TurnChanges) -> Vec<(String, bool)> {
     let kept = turns.turns(Path::new(FOLDER), "chat").await.unwrap();
-    kept.iter()
+    kept.turns
+        .iter()
         .map(|kept| (kept.name.turn().to_owned(), kept.kept.is_some()))
         .collect()
 }
@@ -196,7 +206,7 @@ async fn spec_turnkeep_002_a_slow_folder_does_not_hold_the_turn() {
     *folder.slow.lock().unwrap() = Duration::from_secs(60);
     let turns = kept_in(&folder);
     let asked = clock::now();
-    turns.starts(working("one")).await;
+    starts(&turns, "one").await;
     assert_eq!(asked.elapsed(), START_WAIT);
 }
 
@@ -205,7 +215,7 @@ async fn spec_turnkeep_002_a_late_start_is_dropped() {
     let folder = Arc::new(Folder::default());
     *folder.slow.lock().unwrap() = START_WAIT + Duration::from_secs(1);
     let turns = kept_in(&folder);
-    turns.starts(working("one")).await;
+    starts(&turns, "one").await;
     turns.ends(&name("one"), std::future::ready(Vec::new()));
     clock::sleep(Duration::from_secs(20)).await;
     assert!(!folder.looks.lock().unwrap().contains(&"start"));
@@ -216,9 +226,9 @@ async fn spec_turnkeep_001_the_next_start_comes_after_the_last_end() {
     let folder = Arc::new(Folder::default());
     *folder.slow.lock().unwrap() = Duration::from_millis(500);
     let turns = kept_in(&folder);
-    turns.starts(working("one")).await;
+    starts(&turns, "one").await;
     turns.ends(&name("one"), std::future::ready(Vec::new()));
-    turns.starts(working("two")).await;
+    starts(&turns, "two").await;
     let looks = folder.looks.lock().unwrap().join(" ");
     assert_eq!(looks, "looks saw start looks saw end looks saw start");
 }
@@ -227,10 +237,10 @@ async fn spec_turnkeep_001_the_next_start_comes_after_the_last_end() {
 async fn spec_turnkeep_002_an_end_the_next_turn_overtook_is_dropped() {
     let folder = Arc::new(Folder::default());
     let turns = kept_in(&folder);
-    turns.starts(working("one")).await;
+    starts(&turns, "one").await;
     *folder.slow.lock().unwrap() = Duration::from_secs(3);
     turns.ends(&name("one"), std::future::ready(Vec::new()));
-    turns.starts(working("two")).await;
+    starts(&turns, "two").await;
     clock::sleep(Duration::from_secs(20)).await;
     assert!(!folder.looks.lock().unwrap().contains(&"end"));
     assert_eq!(is_kept(&turns).await, [("one".to_owned(), false)]);
@@ -241,7 +251,7 @@ async fn spec_turnkeep_005_a_list_waits_for_the_turn_that_just_ended() {
     let folder = Arc::new(Folder::default());
     *folder.slow.lock().unwrap() = Duration::from_millis(500);
     let turns = kept_in(&folder);
-    turns.starts(working("one")).await;
+    starts(&turns, "one").await;
     assert_eq!(is_kept(&turns).await, []);
     turns.ends(&name("one"), std::future::ready(Vec::new()));
     assert_eq!(is_kept(&turns).await, [("one".to_owned(), true)]);
@@ -253,7 +263,7 @@ async fn spec_turnkeep_006_old_turns_go() {
     let turns = kept_in(&folder);
     for turn in 0..MAX_KEPT_TURNS + 3 {
         let turn = format!("{turn:04}");
-        turns.starts(working(&turn)).await;
+        starts(&turns, &turn).await;
         turns.ends(&name(&turn), std::future::ready(Vec::new()));
     }
     let kept = is_kept(&turns).await;
@@ -264,9 +274,109 @@ async fn spec_turnkeep_006_old_turns_go() {
 async fn a_turn_that_never_ended_does_not_hide_the_next() {
     let folder = Arc::new(Folder::default());
     let turns = kept_in(&folder);
-    turns.starts(working("one")).await;
-    turns.starts(working("two")).await;
+    starts(&turns, "one").await;
+    starts(&turns, "two").await;
     turns.ends(&name("two"), std::future::ready(Vec::new()));
     let expected = [("one".to_owned(), false), ("two".to_owned(), true)];
     assert_eq!(is_kept(&turns).await, expected);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_turnkeep_005_a_list_says_that_a_turn_is_still_being_kept() {
+    let folder = Arc::new(Folder::default());
+    let turns = kept_in(&folder);
+    starts(&turns, "one").await;
+    *folder.slow.lock().unwrap() = END_WAIT + Duration::from_secs(1);
+    turns.ends(&name("one"), std::future::ready(Vec::new()));
+    let told = turns.turns(Path::new(FOLDER), "chat").await.unwrap();
+    assert_eq!((told.turns, told.is_keeping), (Vec::new(), true));
+    let repository = RepositoryRoot {
+        root: FOLDER.into(),
+        format: ObjectFormat::Sha1,
+    };
+    clock::sleep(Duration::from_secs(20)).await;
+    assert!(turns
+        .turn(&repository, &name("one"))
+        .await
+        .unwrap()
+        .is_some());
+    assert_eq!(is_kept(&turns).await, [("one".to_owned(), true)]);
+}
+
+fn only_reported() -> OwnFiles {
+    OwnFiles::Only(BTreeSet::new())
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_turnkeep_004_an_agent_that_did_not_wait_for_its_files_still_shares_the_copy() {
+    let folder = Arc::new(Folder::default());
+    let turns = kept_in(&folder);
+    starts(&turns, "one").await;
+    *folder.slow.lock().unwrap() = Duration::from_secs(3);
+    turns.ends(&name("one"), std::future::ready(Vec::new()));
+    let other = TurnName::new("other", "two").unwrap();
+    let at = std::future::ready(Some(here()));
+    turns.starts(other, "two".into(), at).await;
+    clock::sleep(Duration::from_secs(20)).await;
+    assert_eq!(*folder.owned.lock().unwrap(), [only_reported()]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_turnkeep_004_a_turn_in_an_unknown_place_may_share_the_copy() {
+    let folder = Arc::new(Folder::default());
+    let turns = kept_in(&folder);
+    starts(&turns, "one").await;
+    let other = TurnName::new("other", "two").unwrap();
+    turns
+        .starts(other, "two".into(), std::future::pending())
+        .await;
+    turns.ends(&name("one"), std::future::ready(Vec::new()));
+    clock::sleep(Duration::from_secs(20)).await;
+    assert_eq!(*folder.owned.lock().unwrap(), [only_reported()]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_turnkeep_004_one_turn_after_another_in_a_copy_is_alone_in_it() {
+    let folder = Arc::new(Folder::default());
+    let turns = kept_in(&folder);
+    for turn in ["one", "two"] {
+        starts(&turns, turn).await;
+        turns.ends(&name(turn), std::future::ready(Vec::new()));
+    }
+    assert_eq!(is_kept(&turns).await.len(), 2);
+    assert_eq!(
+        *folder.owned.lock().unwrap(),
+        [OwnFiles::All, OwnFiles::All]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_turnkeep_002_a_folder_found_late_is_told_as_not_kept() {
+    let folder = Arc::new(Folder::default());
+    let turns = kept_in(&folder);
+    let at = async {
+        clock::sleep(START_WAIT + Duration::from_secs(1)).await;
+        Some(here())
+    };
+    turns.starts(name("one"), "one".into(), at).await;
+    turns.ends(&name("one"), std::future::ready(Vec::new()));
+    clock::sleep(Duration::from_secs(20)).await;
+    assert_eq!(is_kept(&turns).await, [("one".to_owned(), false)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_turnkeep_004_a_turn_placed_after_the_other_was_kept_still_met_it() {
+    let folder = Arc::new(Folder::default());
+    let turns = kept_in(&folder);
+    starts(&turns, "one").await;
+    let other = TurnName::new("other", "two").unwrap();
+    let at = async {
+        clock::sleep(Duration::from_secs(10)).await;
+        Some(here())
+    };
+    turns.starts(other.clone(), "two".into(), at).await;
+    turns.ends(&name("one"), std::future::ready(Vec::new()));
+    clock::sleep(Duration::from_secs(5)).await;
+    let met = turns.running.borrow().iter().any(|other| other.met_others);
+    assert!(met);
 }

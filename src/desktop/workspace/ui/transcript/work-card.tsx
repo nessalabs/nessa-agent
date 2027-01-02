@@ -19,8 +19,8 @@ import {
   type WorkRefusal,
   type WorkState,
 } from "../../model/chat-work"
-import { standingTurn, type StandingTurn } from "../../model/changed-turns"
-import { useFreshTurns } from "../chrome/changed-turns-source"
+import type { StandingTurn } from "../../model/changed-turns"
+import { useFreshStandingTurn } from "../chrome/changed-turns-source"
 import { useChanges, type Changes } from "../chrome/changes-source"
 import { useWork } from "../chrome/work-source"
 import { RunApp } from "./run-app"
@@ -40,7 +40,7 @@ const mostNamed = 100
 
 export function WorkCard({ sessionId }: { sessionId: string }) {
   const { state, isWorking, change } = useWork(sessionId)
-  const turn = standingTurn(useFreshTurns(sessionId))
+  const turn = useFreshStandingTurn(sessionId)
   const changes = useChanges(sessionId, { readOnOpen: false })
   const { work, told, latest, over, doing, refused } = state
   const counted = useRef(told)

@@ -535,6 +535,10 @@ export interface ChangesTurn {
 export interface ChangesListTurnsResult {
   /** At most the latest 200, and fewer when their ids are long. */
   items: ChangesTurn[]
+  /** Older turns are kept that are not among these. */
+  earlier: boolean
+  /** A turn has ended and its files are still being kept, so it is not among these yet; ask again. */
+  keeping: boolean
 }
 /** Read one range of one side of a file of a kept listing, to show its diff. version, path, oldBlob and newBlob name a row of that listing, which must be for the session's current root, and the gateway answers from the row it keeps, not from what the request says. A reader asks the ranges in order from offset 0 and joins them; every range is checked against the row, so the joined bytes are one side's bytes. */
 export interface ChangesReadFileParams {

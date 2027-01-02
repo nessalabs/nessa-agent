@@ -88,12 +88,19 @@ NessaStops ==
      \/ phase \in {"starting", "running"} /\ phase' = "running"
   /\ UNCHANGED <<turn, files, wrote, start, end>>
 
+ResumesAfterItsEnd ==
+  /\ phase = "idle" /\ turn = 1 /\ resumes = 0 /\ looking = NoLook
+  /\ phase' = "running"
+  /\ resumes' = 1
+  /\ end' = [end EXCEPT ![turn] = None]
+  /\ UNCHANGED <<turn, files, wrote, looking, start>>
+
 Next ==
   \/ Send \/ Reads \/ KeepStart \/ WaitedLongEnough
   \/ AgentWrites("one")
   \/ PersonWrites
   \/ Ends \/ EndsWhileStartIsRead \/ ThenReadsTheEnd \/ KeepEnd
-  \/ CannotRead \/ NessaStops
+  \/ CannotRead \/ NessaStops \/ ResumesAfterItsEnd
 Spec == Init /\ [][Next]_vars
 
 IsShown(t) == start[t] # None /\ end[t] # None

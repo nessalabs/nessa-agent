@@ -121,7 +121,10 @@ async fn spec_turnkeep_005_a_turn_is_listed_and_read() {
     let changed = json!({ "files": 1, "additions": 2, "deletions": 1 });
     let first = json!({ "turnId": "first", "state": "kept", "changed": changed,
         "others": 0, "truncated": false });
-    assert_eq!(told, json!({ "items": [first] }));
+    assert_eq!(
+        told,
+        json!({ "items": [first], "earlier": false, "keeping": false })
+    );
     let on = |turn: &str| json!({ "sessionId": CHAT, "turnId": turn });
     let read = by::<ChangesList>(&setup.area, on("first")).await.unwrap();
     assert_eq!(read["state"], "ready");

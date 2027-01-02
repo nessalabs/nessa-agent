@@ -25,7 +25,7 @@ function source() {
   let most = 0
   const changes: ChangesSource = {
     glance: async () => ({ state: "notRepository" }),
-    turns: async () => [],
+    turns: async () => ({ turns: [], isKeeping: false }),
     async read() {
       return {
         state: "ready",

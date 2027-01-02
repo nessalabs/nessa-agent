@@ -107,6 +107,7 @@ models link back to the source that owns those decisions.
 - [Add a chat's work to its project](chat-work.md)
 - [Let a chat's agent combine its work](chat-work-combine.md)
 - [Keep what each turn changed](turn-snapshots.md)
+- [Whose change it was, in a copy two chats share](turn-sharing.md)
 - [Undo the latest turn and go back to an earlier one](turn-undo.md) (proposed)
 - [A worktree's own databases](worktree-databases.md)
 - [Setting a worktree's database back](set-back-database.md)

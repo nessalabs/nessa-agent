@@ -110,8 +110,9 @@ pub mod executions {
 /// For a host: watching a turn and refusing its tool calls.
 pub mod hooks {
     pub use nessa_agent_engine::agent_execution::hooks::{
-        HookError, HookFailure, InvocationContext, InvocationHook, InvocationObservationWindow,
-        ObservationKind, PhrasePresence, ProposedToolCall, ToolRefusal, ToolVerdict,
+        DispatchStep, HookError, HookFailure, InvocationContext, InvocationHook,
+        InvocationObservationWindow, ObservationKind, PhrasePresence, ProposedToolCall,
+        ToolRefusal, ToolVerdict,
     };
 }
 

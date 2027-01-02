@@ -248,10 +248,15 @@ it("reads a turn that was not kept apart from one that changed nothing", async (
         { turnId: "one", state: "kept", changed, others: 1, truncated: false },
         { turnId: "two", state: "notKept" },
       ],
+      earlier: false,
+      keeping: true,
     }),
   })
-  expect(await source.turns(conversationId)).toEqual([
-    { turnId: "one", changed, others: 1 },
-    { turnId: "two", changed: null, others: 0 },
-  ])
+  expect(await source.turns(conversationId)).toEqual({
+    turns: [
+      { turnId: "one", changed, others: 1, isWhole: true },
+      { turnId: "two", changed: null, others: 0, isWhole: true },
+    ],
+    isKeeping: true,
+  })
 })

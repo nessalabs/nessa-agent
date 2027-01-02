@@ -3,11 +3,14 @@
 use crate::reader::{blocking, failed, inside, named, spawn_failure, trimmed, Git};
 use crate::GitRepositoryReader;
 use nessa_changes::application::{
-    ChangesFuture, Look, RepositoryRoot, SourceError, Tracked, TurnEnd, TurnKeeper, TurnStart,
+    ChangesFuture, Look, Renames, RepositoryRoot, SourceError, Tracked, TrackedRow, TurnEnd,
+    TurnKeeper, TurnStart,
 };
 use nessa_changes::domain::{
-    KeptFiles, KeptTurn, ObjectId, OwnFiles, RepoPath, TurnCounts, TurnName, MAX_KEPT_FILE_BYTES,
+    blob_id, KeptFiles, KeptTurn, ObjectId, OwnFiles, RepoPath, TurnCounts, TurnName,
+    MAX_KEPT_FILE_BYTES,
 };
+use nessa_timer::clock;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -17,6 +20,8 @@ use std::process::Command;
 
 const KEPT_UNDER: &str = "refs/nessa/turns";
 const KEPT_INDEX: &str = "nessa-turns-index";
+const INDEX_SECONDS: u64 = 7 * 24 * 60 * 60;
+const LEFT_OUT: &str = "left-out";
 const OWN_INDEX: [&str; 4] = [
     "-c",
     "core.splitIndex=false",
@@ -33,6 +38,12 @@ struct Note {
     unkept: Option<bool>,
     #[serde(default = "whole")]
     whole: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    skipped: Option<String>,
+    #[serde(default)]
+    left_out: bool,
+    #[serde(default)]
+    resumed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     end: Option<EndNote>,
 }
@@ -69,6 +80,30 @@ fn went_wrong(error: std::io::Error) -> SourceError {
     SourceError::GitFailed(error.to_string())
 }
 
+fn is_under(paths: &BTreeSet<RepoPath>, path: &RepoPath) -> bool {
+    let path = path.as_str();
+    let folders = path.match_indices('/').map(|(at, _)| &path[..at]);
+    folders
+        .chain([path])
+        .filter_map(RepoPath::parse)
+        .any(|each| paths.contains(&each))
+}
+
+fn index_name() -> String {
+    let since = clock::wall_now().duration_since(std::time::UNIX_EPOCH);
+    let age = since.map_or(0, |since| since.as_secs() / INDEX_SECONDS);
+    format!("{KEPT_INDEX}-{age}")
+}
+
+fn remove_other_indexes(folder: &Path, kept: &Path) {
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(KEPT_INDEX) && !name.ends_with(".lock") && entry.path() != kept {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 fn listed(paths: &BTreeSet<RepoPath>) -> Result<File, SourceError> {
     let mut list = tempfile::tempfile().map_err(went_wrong)?;
     for path in paths {
@@ -90,7 +125,7 @@ fn paths_of(output: &[u8]) -> impl Iterator<Item = Option<RepoPath>> + '_ {
 enum Keeping {
     Take,
     Gone,
-    LeaveOut,
+    LeaveOut(String),
 }
 
 fn keeping(repository: &RepositoryRoot, path: &RepoPath) -> Keeping {
@@ -101,10 +136,12 @@ fn keeping(repository: &RepositoryRoot, path: &RepoPath) -> Keeping {
         return Keeping::Take;
     }
     if !metadata.is_file() {
-        return Keeping::LeaveOut;
+        return Keeping::LeaveOut(String::new());
     }
     if metadata.len() > MAX_KEPT_FILE_BYTES || File::open(full).is_err() {
-        return Keeping::LeaveOut;
+        let changed = metadata.modified().ok();
+        let changed = changed.and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok());
+        return Keeping::LeaveOut(format!("{} {changed:?}", metadata.len()));
     }
     Keeping::Take
 }
@@ -132,7 +169,7 @@ impl Git {
                 .args(["rev-parse", "--absolute-git-dir"]),
         )?;
         let own = PathBuf::from(trimmed(&own));
-        let kept = own.join(KEPT_INDEX);
+        let kept = own.join(index_name());
         let scratch = tempfile::Builder::new()
             .prefix(KEPT_INDEX)
             .suffix(".lock")
@@ -147,10 +184,15 @@ impl Git {
                 copy.and_then(|copy| copy.set_modified(written?))
                     .map_err(went_wrong)?;
             }
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                remove_other_indexes(&own, &kept);
+            }
             Err(error) => return Err(went_wrong(error)),
         }
-        let look = self.look_with(repository, &scratch)?;
+        let look = self.look_with(repository, &scratch).or_else(|_| {
+            let _ = std::fs::remove_file(&scratch);
+            self.look_with(repository, &scratch)
+        })?;
         if scratch.exists() {
             std::fs::rename(&scratch, &kept).map_err(went_wrong)?;
         }
@@ -171,6 +213,8 @@ impl Git {
         )?;
         let mut is_whole = true;
         let mut takes = BTreeSet::new();
+        let mut left_out = BTreeSet::new();
+        let mut skipped = String::new();
         for path in paths_of(&changed).chain(paths_of(&ignored_but_tracked)) {
             let Some(path) = path else {
                 is_whole = false;
@@ -180,7 +224,10 @@ impl Git {
                 Keeping::Take | Keeping::Gone => {
                     takes.insert(path);
                 }
-                Keeping::LeaveOut => is_whole = false,
+                Keeping::LeaveOut(seen) => {
+                    skipped.push_str(&format!("{} {seen}\0", path.as_str()));
+                    left_out.insert(path);
+                }
             }
         }
         if !takes.is_empty() {
@@ -198,9 +245,24 @@ impl Git {
             )?;
         }
         let tree = self.says(self.indexed(repository, index).arg("write-tree"))?;
+        let ignored = self.says(self.indexed(repository, index).args([
+            "ls-files",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
+            "-z",
+        ]))?;
+        let ignored = ignored
+            .split(|byte| *byte == 0)
+            .map(|name| name.strip_suffix(b"/").unwrap_or(name))
+            .filter(|name| !name.is_empty());
+        left_out.extend(ignored.filter_map(named));
         Ok(Look {
             tree: read_id(&tree)?,
             is_whole,
+            skipped: blob_id(repository.format, skipped.as_bytes()),
+            left_out,
         })
     }
 
@@ -266,6 +328,81 @@ impl Git {
         Ok(self.found(repository, &place(turn))?.pop())
     }
 
+    fn keep_left_out(
+        &self,
+        repository: &RepositoryRoot,
+        left_out: &BTreeSet<RepoPath>,
+    ) -> Result<ObjectId, SourceError> {
+        let list = self.says(
+            self.command(&repository.root, Some(repository.format))
+                .args(["hash-object", "-w", "--stdin", "--no-filters"])
+                .stdin(listed(left_out)?),
+        )?;
+        let mut entry = tempfile::tempfile().map_err(went_wrong)?;
+        write!(entry, "100644 blob {}\t{LEFT_OUT}\0", trimmed(&list))
+            .and_then(|()| entry.rewind())
+            .map_err(went_wrong)?;
+        let tree = self.says(
+            self.command(&repository.root, Some(repository.format))
+                .args(["mktree", "-z"])
+                .stdin(entry),
+        )?;
+        self.commit_tree(repository, &read_id(&tree)?, &[], LEFT_OUT)
+    }
+
+    fn left_out_at(
+        &self,
+        repository: &RepositoryRoot,
+        start: &Found,
+    ) -> Result<BTreeSet<RepoPath>, SourceError> {
+        let Some(kept) = start.parents.first().filter(|_| start.note.left_out) else {
+            return Ok(BTreeSet::new());
+        };
+        let list = self.says(
+            self.command(&repository.root, Some(repository.format))
+                .args(["cat-file", "blob", &format!("{kept}:{LEFT_OUT}")]),
+        )?;
+        Ok(paths_of(&list).flatten().collect())
+    }
+
+    fn resume_now(
+        &self,
+        repository: &RepositoryRoot,
+        turn: &TurnName,
+    ) -> Result<bool, SourceError> {
+        let Some(last) = self.one(repository, turn)? else {
+            return Ok(false);
+        };
+        let Some(start) = last.parents.first().filter(|_| last.note.end.is_some()) else {
+            return Ok(true);
+        };
+        let kept = last.note.left_out.then(|| format!("{start}^1"));
+        let kept = kept.map(|kept| {
+            let read = self.says(
+                self.command(&repository.root, Some(repository.format))
+                    .args(["rev-parse", "--verify", &kept]),
+            );
+            read.and_then(|read| read_id(&read))
+        });
+        let kept = kept.transpose()?;
+        let note = Note {
+            resumed: true,
+            end: None,
+            ..last.note
+        };
+        let parents: Vec<&ObjectId> = kept.iter().chain([&last.commit]).collect();
+        let tree = ObjectId::parse(trimmed(
+            &self.says(
+                self.command(&repository.root, Some(repository.format))
+                    .args(["rev-parse", "--verify", &format!("{start}^{{tree}}")]),
+            )?,
+        ));
+        let tree = tree.ok_or_else(|| SourceError::GitFailed("no tree".into()))?;
+        let commit = self.commit_tree(repository, &tree, &parents, &kept_as(&note)?)?;
+        self.point(repository, turn, &commit, Some(&last.commit))?;
+        Ok(true)
+    }
+
     fn start_now(
         &self,
         repository: &RepositoryRoot,
@@ -279,8 +416,14 @@ impl Git {
             started: start.started,
             unkept: look.is_none().then_some(true),
             whole: look.is_none_or(|look| look.is_whole),
+            skipped: look.map(|look| look.skipped.to_string()),
+            left_out: look.is_some_and(|look| !look.left_out.is_empty()),
+            resumed: false,
             end: None,
         };
+        let left_out = look.filter(|look| !look.left_out.is_empty());
+        let left_out = left_out.map(|look| self.keep_left_out(repository, &look.left_out));
+        let left_out = left_out.transpose()?;
         let nothing;
         let tree = match look {
             Some(look) => &look.tree,
@@ -296,7 +439,8 @@ impl Git {
                 &nothing
             }
         };
-        let commit = self.commit_tree(repository, tree, &[], &kept_as(&note)?)?;
+        let parents: Vec<&ObjectId> = left_out.iter().collect();
+        let commit = self.commit_tree(repository, tree, &parents, &kept_as(&note)?)?;
         self.point(repository, turn, &commit, None)
     }
 
@@ -310,21 +454,28 @@ impl Git {
         let Some(before) = self.one(repository, turn)? else {
             return Ok(());
         };
-        if before.note.unkept == Some(true) {
+        if before.note.unkept == Some(true) || before.note.end.is_some() {
             return Ok(());
         }
-        let start = before.parents.first().unwrap_or(&before.commit).clone();
-        let (to, others) = match end.own {
-            OwnFiles::All => (look.tree.clone(), 0),
+        let start = before.commit.clone();
+        let left_out = self.left_out_at(repository, &before)?;
+        let changed = self.between_now(repository, &start, &look.tree, Renames::Apart)?;
+        let (was_there, changed): (Vec<_>, Vec<_>) = changed
+            .rows
+            .into_iter()
+            .partition(|row| row.old_blob.is_none() && is_under(&left_out, &row.path));
+        let (mine, others) = match end.own {
+            OwnFiles::All => (changed, Vec::new()),
             OwnFiles::Only(mut own) => {
-                if !before.parents.is_empty() {
-                    let earlier = self.between_now(repository, &start, &before.commit, false)?;
+                if let Some(earlier) = before.parents.last().filter(|_| before.note.resumed) {
+                    let earlier = self.between_now(repository, &start, earlier, Renames::Apart)?;
                     own.extend(earlier.rows.into_iter().map(|row| row.path));
                 }
-                self.own_tree(repository, &start, &look.tree, &own)?
+                changed.into_iter().partition(|row| own.contains(&row.path))
             }
         };
-        let counted = self.between_now(repository, &start, &to, true)?;
+        let to = self.with_rows(repository, &start, &mine)?;
+        let counted = self.between_now(repository, &start, &to, Renames::Found)?;
         let note = Note {
             execution: end.execution,
             end: Some(EndNote {
@@ -332,33 +483,33 @@ impl Git {
                 files: counted.rows.len() as u64,
                 additions: counted.rows.iter().map(|row| row.additions).sum(),
                 deletions: counted.rows.iter().map(|row| row.deletions).sum(),
-                others,
+                others: others.len() as u64,
             }),
-            whole: before.note.whole && look.is_whole && !counted.left_out,
+            whole: before.note.whole
+                && look.is_whole
+                && before.note.skipped.as_deref() == Some(look.skipped.as_str())
+                && !counted.left_out
+                && was_there.is_empty(),
             ..before.note
         };
         let note = kept_as(&note)?;
-        let everything = match others {
-            0 => None,
-            _ => Some(self.commit_tree(repository, &look.tree, &[&start], &note)?),
+        let everything = if others.is_empty() {
+            None
+        } else {
+            let tree = self.with_rows(repository, &to, &others)?;
+            Some(self.commit_tree(repository, &tree, &[&start], &note)?)
         };
         let parents: Vec<&ObjectId> = std::iter::once(&start).chain(&everything).collect();
         let commit = self.commit_tree(repository, &to, &parents, &note)?;
         self.point(repository, turn, &commit, Some(&before.commit))
     }
 
-    fn own_tree(
+    fn with_rows(
         &self,
         repository: &RepositoryRoot,
         start: &ObjectId,
-        end: &ObjectId,
-        own: &BTreeSet<RepoPath>,
-    ) -> Result<(ObjectId, u64), SourceError> {
-        let changed = self.between_now(repository, start, end, false)?;
-        let (mine, others): (Vec<_>, Vec<_>) = changed
-            .rows
-            .into_iter()
-            .partition(|row| own.contains(&row.path));
+        rows: &[TrackedRow],
+    ) -> Result<ObjectId, SourceError> {
         let scratch = tempfile::tempdir().map_err(went_wrong)?;
         let index = scratch.path().join("index");
         self.says(
@@ -368,7 +519,7 @@ impl Git {
         let none = "0".repeat(repository.format.hex_len());
         let mut list = tempfile::tempfile().map_err(went_wrong)?;
         for is_gone in [true, false] {
-            for row in mine.iter().filter(|row| row.new_blob.is_none() == is_gone) {
+            for row in rows.iter().filter(|row| row.new_blob.is_none() == is_gone) {
                 let blob = row
                     .new_blob
                     .as_ref()
@@ -384,7 +535,7 @@ impl Git {
                 .stdin(list),
         )?;
         let tree = self.says(self.indexed(repository, &index).arg("write-tree"))?;
-        Ok((read_id(&tree)?, others.len() as u64))
+        read_id(&tree)
     }
 
     fn between_now(
@@ -392,12 +543,11 @@ impl Git {
         repository: &RepositoryRoot,
         from: &ObjectId,
         to: &ObjectId,
-        with_renames: bool,
+        renames: Renames,
     ) -> Result<Tracked, SourceError> {
-        let renames: &[&str] = if with_renames {
-            &["-M", "--find-renames=50%", "-l", "1000"]
-        } else {
-            &["--no-renames"]
+        let renames: &[&str] = match renames {
+            Renames::Found => &["-M", "--find-renames=50%", "-l", "1000"],
+            Renames::Apart => &["--no-renames"],
         };
         self.diff(repository, renames, &[from.as_str(), to.as_str()])
     }
@@ -510,13 +660,13 @@ impl TurnKeeper for GitRepositoryReader {
         }))
     }
 
-    fn is_started<'a>(
+    fn resume<'a>(
         &'a self,
         repository: &'a RepositoryRoot,
         turn: &'a TurnName,
     ) -> ChangesFuture<'a, bool> {
         let (git, repository, turn) = (self.0.clone(), repository.clone(), turn.clone());
-        Box::pin(blocking(move || Ok(git.one(&repository, &turn)?.is_some())))
+        Box::pin(blocking(move || git.resume_now(&repository, &turn)))
     }
 
     fn turns<'a>(
@@ -537,11 +687,12 @@ impl TurnKeeper for GitRepositoryReader {
         repository: &'a RepositoryRoot,
         from: &'a ObjectId,
         to: &'a ObjectId,
+        renames: Renames,
     ) -> ChangesFuture<'a, Tracked> {
         let (git, repository) = (self.0.clone(), repository.clone());
         let (from, to) = (from.clone(), to.clone());
         Box::pin(blocking(move || {
-            git.between_now(&repository, &from, &to, true)
+            git.between_now(&repository, &from, &to, renames)
         }))
     }
 
