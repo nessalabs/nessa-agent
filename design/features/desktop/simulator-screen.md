@@ -146,7 +146,7 @@ what the person is doing.
   Required scenarios: touch-comes-back, touch-comes-back-webkit, touch-goes-on, touch-goes-on-webkit
 - **SIMVIEW-014** [test]: A phone that folds is drawn as one solid of two halves around the hinge, in its own shape, and bends as far as the phone says it is open. Only the faces turned to the person are drawn. Closed, Book and Open bend it there, a slider bends it anywhere and says how far in percent. A press on a button or on the slider's line bends it smoothly, a drag follows the hand, and with reduced motion it is there at once. Only the button that was pressed looks chosen while it moves. While it moves the screen shows what was asked. It shows what the phone says once the phone has stayed there half a second, was refused, or said nothing for 4 seconds. A press lands on what is under the pointer at every angle, and only on the screen that is lit and seen. iOS decides which screen is lit, not the angle: when the lit one still faces away a moment after the bend has settled and the slider is let go, the phone turns to it, though never when closed or flat, and the percent stays what the phone says. The other screen goes dark then. iOS fades a screen out before it leaves it and in when it comes, so while the phone bends a picture much darker than the one shown is not drawn, for 0.8 seconds at most. A phone that doesn't fold has none of this. Each half is drawn as large as it is seen, so its text can be read when it is tilted and small.
   Required scenarios: own-shape, bends, slides, latest-angle, touch-lands, lit-side, keeps-its-picture, asks, refused, only-folding, sharp, glides
-- **SIMVIEW-015** [test]: Rotate turns the phone a quarter, one way round. The phone is drawn as it is held, and touches are said as the person sees it.
+- **SIMVIEW-015** [test]: Rotate turns the phone a quarter, one way round. The phone is drawn as it is held, also while it is off, and touches are said as the person sees it.
   Required scenarios: turns, as-held, touch-turned
 - **SIMVIEW-016** [test]: Screenshot puts a picture of the phone, upright as it is seen, into the chat's message box, and says that it did or why not. Nothing is sent by it.
   Required scenarios: added, refused
@@ -164,7 +164,7 @@ what the person is doing.
   Required scenarios: opens, hidden
 - **SIMVIEW-021** [eval]: A person sees the phone in the chat after closing the big view, sees where the agent taps, opens the big view from it, hides it, and has it back after opening the phone from the message box.
   Required scenarios: person-watches-in-the-chat
-- **SIMVIEW-017** [eval]: A person opens a folding phone from a chat, taps its outer screen, bends it open, taps the inner one, turns it, puts a picture and a video of it in the message, sends them, and sees the video play.
+- **SIMVIEW-017** [eval]: A person opens a folding phone from a chat, taps its outer screen, bends it open, taps the inner one, turns it, puts a picture and a video of it in the message, sends them, and sees the video play. In WebKit the check leaves the video out.
   Required scenarios: person-folds-the-phone, folds-webkit
 
 ## Who owns what

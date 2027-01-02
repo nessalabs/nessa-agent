@@ -169,6 +169,8 @@ if (action === "list" && rest[0] === "runtimes") {
   const lists = restarts.at(-1)?.split("launchctl list").length ?? 0
   const home = 41 + restarts.length - (restarts.length > 0 && lists <= 3 ? 1 : 0)
   const reader = log.includes("SIGTERM") ? 52 : 51
+  if (world.lostAfter && restarts.length > 0 && inside.startsWith("notifyutil -g"))
+    refuse("The phone said nothing.", 1)
   if (inside.startsWith("notifyutil -g"))
     process.stdout.write(
       `${inside.split(" ").at(-1)} ${screen.shadowed && !screen.said ? 1 : 0}\n`,

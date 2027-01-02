@@ -824,9 +824,30 @@ it("[SIM-018|test|lifted] lifts a finger that is perhaps down, and tries once mo
   )
   await stuck.step(0, 0.5)
   await expect(stuck.finger.lift()).rejects.toMatchObject({ why: "notDone" })
-  await stuck.finger.lift()
+  await expect(stuck.finger.lift()).rejects.toMatchObject({ why: "notDone" })
   await stuck.finger.lift()
   expect(stuck.sent).toEqual(["begin", "end", "end"])
+})
+
+it("[SIM-018|test|one-finger] refuses the next finger when the one before can't be lifted, and takes the one after it", async () => {
+  const sent: string[] = []
+  const finger = new Finger({
+    screen: async () => ({ width: 400, height: 800 }),
+    send: async (touch) => {
+      const { type } = touch as { type: string }
+      sent.push(type)
+      if (type === "end" && sent.length < 5) throw new NotDone("notDone", "no answer")
+    },
+    wait: () => new Promise(() => {}),
+    now: () => 0,
+  })
+  const at = { x: 0.5, y: 0.5 }
+  await finger.step({ touch: "a", step: 0, at, lifted: false })
+  const next = finger.step({ touch: "b", step: 0, at, lifted: false })
+  await expect(next).rejects.toMatchObject({ why: "notDone" })
+  expect(sent).toEqual(["begin", "end", "end"])
+  await finger.step({ touch: "c", step: 0, at, lifted: false })
+  expect(sent).toEqual(["begin", "end", "end", "begin"])
 })
 
 it("[SIM-018|test|left-down] lifts a finger nobody tells about any more, and one whose step fails", async () => {
@@ -1199,6 +1220,20 @@ it("[SIM-023|test|ready] is ready again when a program that had taken steps lost
   await tap()
   await hands.ready(true)
   expect(programs.map(({ said }) => said.length)).toEqual([2, 1, 1])
+})
+
+it("[SIM-023|test|goes-on] says that the side button may have been pressed when only its lift was refused", async () => {
+  const { hands, answer, programs } = handed()
+  const press = () => hands.send(buttonKind, { button: "lock" })
+  answer("ERROR not taken")
+  await expect(press()).rejects.toMatchObject({ why: "touchOff", isBegun: false })
+  answer("")
+  const half = press()
+  await vi.waitFor(() => expect(programs[1]?.said).toHaveLength(1))
+  programs[1]?.told.line("OK")
+  await vi.waitFor(() => expect(programs[1]?.said).toHaveLength(2))
+  programs[1]?.told.line("ERROR not taken")
+  await expect(half).rejects.toMatchObject({ why: "touchOff", isBegun: true })
 })
 
 it("[SIM-023|test|goes-on] ends the program that refused a lift, so nothing stays down", async () => {

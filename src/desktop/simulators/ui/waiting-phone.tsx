@@ -8,6 +8,7 @@ import type { Pose } from "./use-live-phone"
 import { useFoldSpace } from "./use-fold-space"
 
 const newPose: Pose = { degrees: 0, roll: 0 }
+export const slowWords = "This can take half a minute"
 
 function wordsOf(
   power: PhonePower,
@@ -95,7 +96,7 @@ export function WaitingPhone({
           slow={
             isSlow && power === "starting"
               ? isAlreadyOn
-                ? "This can take half a minute"
+                ? slowWords
                 : "The first start can take a few minutes"
               : undefined
           }
@@ -114,7 +115,7 @@ export function WaitingPhone({
       <UponFold place={place}>{inside}</UponFold>
     </div>
   ) : (
-    <PhoneBody phone={phone} roll={pose.roll}>
+    <PhoneBody phone={phone} size={pose.size} roll={pose.roll}>
       <Upright roll={pose.roll}>{inside}</Upright>
     </PhoneBody>
   )

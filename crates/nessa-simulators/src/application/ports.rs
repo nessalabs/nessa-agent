@@ -43,6 +43,14 @@ impl SimulatorError {
             perhaps_done: true,
         }
     }
+
+    pub(super) fn after_a_change(self) -> Self {
+        match self {
+            Self::TouchOff { .. } => Self::TouchOff { perhaps_done: true },
+            Self::Failed { words, .. } => Self::perhaps(words),
+            other => other,
+        }
+    }
 }
 
 #[async_trait]

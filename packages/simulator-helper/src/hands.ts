@@ -1,4 +1,4 @@
-import { NotDone } from "./asked"
+import { halfDone, NotDone } from "./asked"
 import { consumerPage, keyboardPage, type OwnHand, type Session } from "./own-hand"
 import { buttonKind, keyKind, touchKind, type Input } from "./wire"
 
@@ -87,6 +87,10 @@ export class Hands implements Input {
       return this.serveSim.send(kind, sent)
     const session = await own.open()
     await session.key("down", consumerPage, powerButton)
-    await session.key("up", consumerPage, powerButton)
+    try {
+      await session.key("up", consumerPage, powerButton)
+    } catch (error) {
+      throw halfDone(error)
+    }
   }
 }

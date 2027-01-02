@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import { isOn, isShut, type Side } from "./fold"
 import {
+  aroundPhone,
   extentOf,
   foldSpace,
   isPartSeen,
@@ -61,7 +62,8 @@ it("[SIMVIEW-014|test|own-shape] shows a screen only from its front", () => {
 })
 
 it("[SIMVIEW-014|test|bends] keeps the whole phone in the middle of its box at every angle and while it turns", () => {
-  for (const roll of [0, 30, 90])
+  for (const roll of [0, 30, 45, 70, 90]) {
+    const over = roll % 90 === 0 ? 0 : aroundPhone / 2
     for (let degrees = 0; degrees <= 180; degrees += 4) {
       const { left, right } = spaceAt(degrees, roll)
       const corners = [-1, 1].flatMap((end) =>
@@ -72,12 +74,12 @@ it("[SIMVIEW-014|test|bends] keeps the whole phone in the middle of its box at e
       )
       const most = Math.max(...corners.map(({ x, y }) => Math.hypot(x, y)))
       expect(most).toBeLessThan(Math.hypot(box.width, box.height) / 2)
-      if (roll === 30) continue
       for (const { x, y } of corners) {
-        expect(Math.abs(x)).toBeLessThanOrEqual(box.width / 2 + 0.01)
-        expect(Math.abs(y)).toBeLessThanOrEqual(box.height / 2 + 0.01)
+        expect(Math.abs(x)).toBeLessThanOrEqual(box.width / 2 + over + 0.01)
+        expect(Math.abs(y)).toBeLessThanOrEqual(box.height / 2 + over + 0.01)
       }
     }
+  }
 })
 
 it("[SIMVIEW-014|test|own-shape] is a little wider than one half when closed, for its hinge, and two halves when open", () => {

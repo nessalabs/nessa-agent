@@ -10,6 +10,7 @@ import {
 import { useVisibilityPoll } from "../../../clock"
 import { inputOfKey, type PhoneInput } from "../model/phone-inputs"
 import type { Phone } from "../model/phones"
+import type { PictureSize } from "../application/ports"
 import { isOn, sideOf, uprightPart } from "../model/fold"
 import { placeOnFold } from "../model/fold-space"
 import {
@@ -27,9 +28,10 @@ import type { AgentUse } from "../model/agent-touch"
 import { AgentArrow } from "./agent-arrow"
 import { PhoneBody, Upright } from "./phone-body"
 import { FoldBody, UponFold } from "./fold-body"
-import { PhoneStarting } from "./waiting-phone"
+import { PhoneStarting, slowWords } from "./waiting-phone"
 import type { SimulatorsHere } from "./simulators-context"
 import { useFoldSpace } from "./use-fold-space"
+import { useIsSlow } from "./use-is-slow"
 import type { Pointing } from "./use-pointing"
 import type { SeenFold } from "./use-seen-fold"
 import type { LivePicture } from "./use-picture"
@@ -57,6 +59,7 @@ export function LivePhone({
   onInput,
   onPasted,
   picture,
+  lastSize,
   pointing,
   roll,
   fold: { degrees, isAtRest },
@@ -68,6 +71,7 @@ export function LivePhone({
   onInput: (input: PhoneInput, isRepeat?: boolean) => void
   onPasted: (text: string) => void
   picture: LivePicture
+  lastSize?: PictureSize | undefined
   pointing?: Pointing
   roll: number
   fold: SeenFold
@@ -175,10 +179,11 @@ export function LivePhone({
       <AgentArrow use={agentUse} limits={here.source.limits} />
     </Upright>
   )
-  const first =
-    state.is === "opening" && state.failures === 0 ? (
-      <PhoneStarting words="Getting the picture" />
-    ) : null
+  const isFirst = state.is === "opening" && state.failures === 0
+  const isSlow = useIsSlow(isFirst)
+  const first = isFirst ? (
+    <PhoneStarting words="Getting the picture" slow={isSlow ? slowWords : undefined} />
+  ) : null
   const touch = (children: ReactNode) => (
     <div
       ref={screen}
@@ -225,7 +230,7 @@ export function LivePhone({
       </div>
     )
   return (
-    <PhoneBody phone={phone} size={size} roll={roll}>
+    <PhoneBody phone={phone} size={size ?? lastSize} roll={roll}>
       {touch(
         <>
           <canvas ref={canvas} className="phone-picture" aria-hidden="true" />

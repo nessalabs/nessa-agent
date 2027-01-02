@@ -82,9 +82,8 @@ export class Finger {
     try {
       await this.#tell(held, "end")
     } catch (error) {
-      if (held.isLeft) return
+      if (!held.isLeft) this.#left = held
       held.isLeft = true
-      this.#left = held
       throw error
     }
   }

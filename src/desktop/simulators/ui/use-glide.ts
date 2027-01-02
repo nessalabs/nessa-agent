@@ -26,7 +26,7 @@ export function useGlide(to: number, glide: Glide, isFollowed = false): number {
     let frame = requestAnimationFrame(function step(now) {
       began ??= now
       const ms = now - began
-      isGliding.current = ms < glide.ms
+      isGliding.current = ms < glide.ms && !reducedMotion()
       if (!isGliding.current) last.current = to
       setPassed(isGliding.current ? { from, ms } : undefined)
       if (isGliding.current) frame = requestAnimationFrame(step)

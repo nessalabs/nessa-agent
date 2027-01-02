@@ -21,7 +21,10 @@ const frameAt = (ms: number) =>
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
 vi.stubGlobal("requestAnimationFrame", (each: FrameRequestCallback) => frames.push(each))
 vi.stubGlobal("cancelAnimationFrame", () => frames.splice(0))
-afterEach(() => frames.splice(0))
+afterEach(() => {
+  frames.splice(0)
+  delete document.documentElement.dataset.motion
+})
 
 it("[SIMVIEW-014|test|glides] ends where it was going when the window was too busy to draw the way there", async () => {
   await show(0, folds)
@@ -47,4 +50,18 @@ it("[SIMVIEW-014|test|glides] fades a screen out, and does not switch it", async
   const half = Number(host.textContent)
   expect(half).toBeGreaterThan(0)
   expect(half).toBeLessThan(1)
+})
+
+it("[SIMVIEW-014|test|glides] is there at once when less motion is asked for on the way", async () => {
+  await show(0, folds)
+  await frameAt(0)
+  await frameAt(20_000)
+  await show(180, folds)
+  await frameAt(30_000)
+  await frameAt(30_050)
+  expect(host.textContent).not.toBe("180")
+  document.documentElement.dataset.motion = "reduced"
+  await frameAt(30_060)
+  expect(host.textContent).toBe("180")
+  expect(frames).toHaveLength(0)
 })

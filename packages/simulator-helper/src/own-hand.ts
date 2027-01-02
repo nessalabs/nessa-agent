@@ -47,7 +47,7 @@ const displaysIn = (line: string): readonly Display[] =>
     size: sizeOf(Number(width), Number(height)),
   }))
 
-const notTaken = "not taken"
+const notTaken = "ERROR not taken"
 const letGo = "the phone let go of the touch screen"
 const off = (words: string) => new NotDone("touchOff", words)
 
@@ -160,7 +160,7 @@ export class OwnHand {
               this.#refused = undefined
               return
             }
-            if (!hasTaken || error.message !== notTaken) this.#refused = error
+            if (!hasTaken || line !== notTaken) this.#refused = error
             program.end()
             return over(letGo)
           }

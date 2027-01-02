@@ -1224,6 +1224,20 @@ async fn spec_sim_019_a_repair_says_so_when_touch_is_switched_off_again_at_once(
 }
 
 #[tokio::test]
+async fn spec_sim_019_a_repair_that_cannot_be_checked_may_have_been_done_and_is_not_done_again() {
+    let world = world();
+    world.shows(json!({ "shadowed": true }));
+    world.change(|devices| devices["lostAfter"] = json!(true));
+    for _ in 0..2 {
+        let unsure = world.all.repair(asked("one", "person"), id(ON)).await;
+        let words = "The phone said nothing.";
+        assert_eq!(unsure, Err(SimulatorError::perhaps(words)));
+    }
+    let restarted = format!("simctl spawn {ON} launchctl kickstart");
+    assert_eq!(world.asked(&restarted), 1);
+}
+
+#[tokio::test]
 async fn spec_sim_023_touch_that_is_switched_off_goes_on_by_nessas_own_hand() {
     let world = world();
     world.change(|devices| devices["hand"] = json!(true));

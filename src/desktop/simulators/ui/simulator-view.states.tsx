@@ -18,14 +18,15 @@ export default {
 } satisfies Feature
 
 function Shown({
-  source,
+  make,
   beside,
   uses,
 }: {
-  source: SimulatorsSource
+  make: () => SimulatorsSource
   beside?: string
   uses?: AgentUse
 }) {
+  const [source] = useState(make)
   const [at, setAt] = useState(beside)
   const [agentUse, setAgentUse] = useState<AgentUse>()
   useEffect(() => {
@@ -63,16 +64,19 @@ const never = () => new Promise<never>(() => {})
 
 function showing(
   mac: Partial<PhonesListed> = {},
-  changed: Partial<SimulatorsSource> = {},
+  changed: Partial<SimulatorsSource> | (() => Partial<SimulatorsSource>) = {},
   beside?: string,
   uses?: AgentUse,
   held?: Partial<Held>,
 ): State {
-  const source = { ...sampleSimulators({ after: () => {}, mac, held }), ...changed }
+  const make = () => ({
+    ...sampleSimulators({ after: () => {}, mac, held }),
+    ...(typeof changed === "function" ? changed() : changed),
+  })
   return {
     render: () => (
       <ClockProvider now={() => 0} elapsed={() => 0}>
-        <Shown source={source} beside={beside} uses={uses} />
+        <Shown make={make} beside={beside} uses={uses} />
       </ClockProvider>
     ),
   }
@@ -251,16 +255,18 @@ export const PictureStoppedInApp = showing(
   "17",
 )
 const touchesOnceOff = (phoneId: string, held?: Partial<Held>): State => {
-  let checks = 0
   return {
     ...showing(
       allOn,
-      {
-        input: async () => ({ ok: false, why: "touchOff" }),
-        repair: async () => {
-          checks += 1
-          return checks === 1 ? { ok: true, value: undefined } : never()
-        },
+      () => {
+        let checks = 0
+        return {
+          input: async () => ({ ok: false, why: "touchOff" }),
+          repair: async () => {
+            checks += 1
+            return checks === 1 ? { ok: true, value: undefined } : never()
+          },
+        }
       },
       phoneId,
       undefined,

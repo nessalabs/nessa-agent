@@ -647,6 +647,18 @@ it("[SIMVIEW-024|test|checked-first,says-so] checks a phone that is on before it
   expect(host.querySelector(".phone-starting")).toBeNull()
 })
 
+it("[SIMVIEW-024|test|says-so] says that the first picture can take longer once it does", async () => {
+  const { source, readers } = phones(on("17"))
+  await show(source, "17")
+  expect(host.textContent).toContain("Getting the picture")
+  expect(host.textContent).not.toContain("half a minute")
+  now += 15_000
+  await pass(5_000)
+  expect(host.textContent).toContain("This can take half a minute")
+  await act(async () => readers[0]?.reader.draw(still))
+  expect(host.textContent).not.toContain("half a minute")
+})
+
 it("[SIMVIEW-024|test|checked-first] turns a phone on, then checks it, one after the other", async () => {
   const { source } = phones()
   const did: string[] = []
@@ -887,6 +899,22 @@ it("[SIMVIEW-015|test|turns] turns the phone and draws it as it is held", async 
   ).toBe("90deg")
   await press("Rotate")
   expect(inputs.at(-1)).toEqual({ kind: "turn", to: "portrait_upside_down" })
+})
+
+it("[SIMVIEW-015|test|as-held] keeps the shape of the last picture while the phone is off", async () => {
+  const { source, readers } = phones(on("17"))
+  await show(source, "17")
+  const wide = () =>
+    host
+      .querySelector<HTMLElement>(".phone-body")
+      ?.style.getPropertyValue("--phone-width")
+  await act(async () => readers[0]?.reader.draw(still))
+  await act(async () => drawing?.onSize({ width: 2_622, height: 1_206 }))
+  expect(wide()).toBe("2622")
+  await menuItem("Turn off")
+  await pass(600)
+  expect(the("Start iPhone 17")).toBeDefined()
+  expect(wide()).toBe("2622")
 })
 
 it("[SIMVIEW-016|test|added,refused] puts a picture of the phone in the message and says what became of it", async () => {

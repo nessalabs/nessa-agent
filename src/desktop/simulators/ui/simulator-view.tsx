@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
-import { useElapsed, useNow, useVisibilityPoll } from "../../../clock"
+import { useVisibilityPoll } from "../../../clock"
 import type { AgentUse } from "../model/agent-touch"
 import { elapsedText } from "../../model/elapsed"
 import { filmEnding } from "../model/film"
@@ -20,26 +20,16 @@ import type { SimulatorsHere } from "./simulators-context"
 import "./simulator-view.css"
 import { useFilm } from "./use-film"
 import { useInputs } from "./use-inputs"
+import { useIsSlow } from "./use-is-slow"
 import { usePointing } from "./use-pointing"
 import { useLivePhone, type Pose } from "./use-live-phone"
 import type { LivePicture } from "./use-picture"
 import { usePhone } from "./use-phone"
 import { WaitingPhone } from "./waiting-phone"
 
-const slowMs = 15_000
 const toldMs = 5_000
 
 type ShownPicture = Pick<LivePicture, "state" | "again">
-
-function useIsSlow(isStarting: boolean): boolean {
-  const elapsed = useElapsed()
-  const [since, setSince] = useState<number>()
-  useEffect(() => {
-    setSince(isStarting ? elapsed() : undefined)
-  }, [isStarting, elapsed])
-  useNow(5_000)
-  return since !== undefined && elapsed() - since >= slowMs
-}
 
 function PhoneOn({
   here,
@@ -87,7 +77,11 @@ function PhoneOn({
   })
   const posed = useRef(onPose)
   posed.current = onPose
-  useEffect(() => posed.current({ degrees: seen.degrees, roll }), [seen.degrees, roll])
+  const size = picture.size ?? pose?.size
+  useEffect(
+    () => posed.current({ degrees: seen.degrees, roll, size }),
+    [seen.degrees, roll, size],
+  )
   const { state, again, held, photo, film } = picture
   const filming = useFilm({ roll, begin: film, onFilm: (video) => onFilm?.(video) })
   useEffect(() => onFilming(filming.ms), [filming.ms, onFilming])
@@ -116,6 +110,7 @@ function PhoneOn({
         onInput={press}
         onPasted={paste}
         picture={picture}
+        lastSize={size}
         pointing={pointing}
         roll={roll}
         fold={seen}

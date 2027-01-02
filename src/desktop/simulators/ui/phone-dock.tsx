@@ -102,7 +102,7 @@ export function PhoneDock({
               type="range"
               className="desktop-slider phone-fold-slider"
               aria-label="How far it is open"
-              aria-valuetext={`${percent}%`}
+              aria-valuetext={`${percentOpen(folding.aim)}%`}
               min={0}
               max={flat}
               step={1}

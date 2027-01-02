@@ -9,6 +9,7 @@ import type { FoldScreens } from "../adapters/browser/fold-screens"
 import { openPhoneScene, type PhoneScene } from "../adapters/browser/phone-scene"
 import { isShut, type Side } from "../model/fold"
 import {
+  aroundPhone,
   faceBox,
   innerRound,
   isPartSeen,
@@ -20,8 +21,6 @@ import { dims } from "../model/glide"
 import { isLying } from "../model/held"
 import type { FoldPlace } from "./use-fold-space"
 import { useGlide } from "./use-glide"
-
-const aroundPhone = 72
 
 type Style = CSSProperties & Record<`--${string}`, string | number>
 

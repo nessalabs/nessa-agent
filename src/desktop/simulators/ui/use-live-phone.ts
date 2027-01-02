@@ -3,6 +3,7 @@ import { useVisibilityPoll } from "../../../clock"
 import { flat, sideOf } from "../model/fold"
 import { degreesOf } from "../model/held"
 import type { Phone } from "../model/phones"
+import type { PictureSize } from "../application/ports"
 import type { SimulatorsHere } from "./simulators-context"
 import { useFold } from "./use-fold"
 import { usePicture } from "./use-picture"
@@ -14,6 +15,7 @@ const fadeLookMs = 200
 export interface Pose {
   readonly degrees: number
   readonly roll: number
+  readonly size?: PictureSize | undefined
 }
 
 export function useLivePhone({

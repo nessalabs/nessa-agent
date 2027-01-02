@@ -51,7 +51,10 @@ impl Simulators {
                     .store(repaired.is_err(), Ordering::Relaxed);
                 *phone.helper.lock().await = None;
                 let repaired = match repaired {
-                    Ok(()) => all.touch_stayed_on(&id).await,
+                    Ok(()) => {
+                        let seen = all.touch_stayed_on(&id).await;
+                        seen.map_err(SimulatorError::after_a_change)
+                    }
                     failed => failed,
                 };
                 change.end = Some(match &repaired {
@@ -66,7 +69,8 @@ impl Simulators {
                     ));
                 }
                 let open = all.answers(&id, &phone, false);
-                unless_stopped(&mut taken.stops, true, open).await
+                let open = unless_stopped(&mut taken.stops, true, open).await;
+                open.map_err(SimulatorError::after_a_change)
             }
             .await;
             all.told(&id, phone, done)
