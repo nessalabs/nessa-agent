@@ -223,3 +223,32 @@ async fn spec_panelask_020_a_long_chat_read_from_disk_is_asked_from_its_whole_hi
     assert_eq!(provider.messages.lock().unwrap().len(), 2);
     service.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn spec_panelask_020_a_turn_far_back_in_the_chat_is_still_asked_again() {
+    let (service, provider, id) = a_chat(missed("call", "npm test")).await;
+    for turn in 0..30 {
+        service
+            .submit(
+                id.clone(),
+                caller(),
+                format!("later-{turn}"),
+                SubmittedMessage {
+                    text: "go on".into(),
+                    ..SubmittedMessage::default()
+                },
+                SubmissionMode::Queue,
+            )
+            .await
+            .unwrap();
+        settled(&service, &id).await;
+    }
+    service
+        .ask_again(id.clone(), caller(), "first".into())
+        .await
+        .unwrap();
+    settled(&service, &id).await;
+    let messages = provider.messages.lock().unwrap();
+    assert_eq!(messages.len(), 32);
+    assert!(messages[31].text_str().contains("npm test"));
+}

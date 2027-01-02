@@ -5,6 +5,7 @@ use super::super::{
 use nessa_agent_domain::agent_execution::prompts::MessageSender;
 use nessa_agent_ports::agent_execution::sessions::CommittedSession;
 use nessa_conversation_core::ConversationId;
+use nessa_projection::one_turn;
 use nessa_session_view::ask_again::{ask_again_execution, ask_again_text, missed_questions};
 
 impl ConversationService {
@@ -26,8 +27,10 @@ impl ConversationService {
         if let Some(asked) = asked_before(&committed, &execution) {
             return asked;
         }
-        let projection = self.detached(&id, &committed, &[]);
-        let text = ask_again_text(&missed_questions(projection.view(), &turn))
+        let text = committed
+            .snapshot()
+            .and_then(|snapshot| one_turn(&id.to_string(), snapshot, &turn))
+            .and_then(|view| ask_again_text(&missed_questions(&view, &turn)))
             .ok_or(ConversationError::InvalidInput)?;
         let submitted = self
             .submit_as(
