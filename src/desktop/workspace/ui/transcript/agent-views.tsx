@@ -1,5 +1,6 @@
 import {
   AgentViewCard,
+  loadFactCards,
   newestPage,
   pressOn,
   pressOnItsWay,
@@ -7,6 +8,7 @@ import {
   usePressedTurns,
   type AgentView,
 } from "../../../../conversation"
+import { lazyCode } from "../../../lazy/lazy-code"
 import { KeyAskView } from "../../../secrets"
 import { pressTimer, sendMessage, sendWaits } from "../../adapters/store/commands"
 import {
@@ -25,6 +27,8 @@ import { useViewer } from "../panes/use-viewer"
 import { useKeysHere } from "../use-keys-here"
 import { ToolsAskHere } from "./tools-ask"
 import "./agent-views.css"
+
+lazyCode("Cards with facts", loadFactCards)
 
 const onTheirWay = (outbox: ReturnType<typeof selectOutbox>) =>
   outbox.flatMap((message) =>
