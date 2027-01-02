@@ -91,6 +91,16 @@ describe("the place new chats usually work in", () => {
     expect(chat.bases()).toEqual([undefined])
   })
 
+  it("[BASECHOICE-007|unit|a-pick-stays] keeps a pick of the place that was shown already", async () => {
+    const chat = await newChat(async () => on("main"))
+    await chat.read()
+    chat.store.dispatch(chooseBase({ sessionId: chat.sessionId, from: "main" }))
+    chat.usually(false)
+    expect(chat.from()).toBe("main")
+    await chat.send()
+    expect(chat.bases()).toEqual([{ branch: "main", ownCopy: true }])
+  })
+
   it("[BASECHOICE-007|unit|follows-a-change] follows the setting and the folder's branch until the first message", async () => {
     let current = "main"
     const chat = await newChat(async () => on(current))

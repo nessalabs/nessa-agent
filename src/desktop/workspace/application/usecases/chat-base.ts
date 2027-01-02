@@ -90,7 +90,8 @@ export function baseChosen(
 ): WorkspaceState {
   const shown = baseChoiceOf(state, sessionId)
   if (!shown || !baseIsOpen(state, sessionId)) return state
-  if (shown.from === from && !shown.unread) return state
+  const isPicked = shown === entry(state.baseChoices, sessionId)
+  if (isPicked && shown.from === from) return state
   const { channelId } = shown
   return withBase(state, sessionId, {
     channelId,

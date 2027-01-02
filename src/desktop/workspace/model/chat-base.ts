@@ -21,11 +21,17 @@ export interface ProjectBranches {
 export interface BranchesRead {
   readonly asked: number
   readonly answered: number
+  readonly missed: number
   readonly branches?: ProjectBranches | null
   readonly start?: string
 }
 
-const neverRead: BranchesRead = { asked: 0, answered: 0 }
+const neverRead: BranchesRead = { asked: 0, answered: 0, missed: 0 }
+
+const notWhole = ({ items }: ProjectBranches): ProjectBranches => ({
+  items,
+  whole: false,
+})
 
 export const branchesAsked = (read: BranchesRead = neverRead): BranchesRead => ({
   ...read,
@@ -39,20 +45,23 @@ export function branchesAnswered(
 ): BranchesRead {
   if (ask <= read.answered) return read
   const start = branches?.current
+  const isNewest = ask > read.missed
   return {
     asked: read.asked,
     answered: ask,
-    branches,
+    missed: read.missed,
+    branches: branches && !isNewest ? notWhole(branches) : branches,
     ...(start === undefined ? {} : { start }),
   }
 }
 
 export function branchesMissed(read: BranchesRead, ask: number): BranchesRead {
-  if (ask <= read.answered || !read.branches) return read
+  if (ask <= read.answered || ask <= read.missed) return read
+  const { branches } = read
   return {
     ...read,
-    answered: ask,
-    branches: { items: read.branches.items, whole: false },
+    missed: ask,
+    ...(branches ? { branches: notWhole(branches) } : {}),
   }
 }
 

@@ -27,10 +27,11 @@ it("[BASECHOICE-001|unit|newest-read-counts] holds the newest answer, in every o
     readonly read: BranchesRead
     readonly out: readonly number[]
     readonly newest: number
+    readonly failed: number
   }
   type Step = "ask" | { readonly ask: number; readonly ends: "answered" | "missed" }
   const result = checkReachable<Reads, Step>({
-    initial: { read: branchesAsked(), out: [1], newest: 0 },
+    initial: { read: branchesAsked(), out: [1], newest: 0, failed: 0 },
     actions: ({ read, out }) => [
       ...(read.asked < 4 ? (["ask"] as const) : []),
       ...out.flatMap((ask) => [
@@ -38,14 +39,19 @@ it("[BASECHOICE-001|unit|newest-read-counts] holds the newest answer, in every o
         { ask, ends: "missed" as const },
       ]),
     ],
-    step: ({ read, out, newest }, step) => {
+    step: ({ read, out, newest, failed }, step) => {
       if (step === "ask") {
         const next = branchesAsked(read)
-        return { read: next, out: [...out, next.asked], newest }
+        return { read: next, out: [...out, next.asked], newest, failed }
       }
       const rest = out.filter((each) => each !== step.ask)
       if (step.ends === "missed")
-        return { read: branchesMissed(read, step.ask), out: rest, newest }
+        return {
+          read: branchesMissed(read, step.ask),
+          out: rest,
+          newest,
+          failed: Math.max(failed, step.ask),
+        }
       const branches = {
         items: ["older"],
         current: `b${step.ask}`,
@@ -56,6 +62,7 @@ it("[BASECHOICE-001|unit|newest-read-counts] holds the newest answer, in every o
         read: branchesAnswered(read, step.ask, branches),
         out: rest,
         newest: isLate ? newest : step.ask,
+        failed,
       }
     },
     invariants: [
@@ -66,7 +73,8 @@ it("[BASECHOICE-001|unit|newest-read-counts] holds the newest answer, in every o
       },
       {
         name: "nothing is whole after a newer read failed",
-        check: ({ read, newest }) => !read.branches?.whole || read.answered === newest,
+        check: ({ read, newest, failed }) =>
+          read.branches === undefined || read.branches?.whole === newest > failed,
       },
     ],
   })
