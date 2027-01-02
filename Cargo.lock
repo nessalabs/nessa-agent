@@ -2025,7 +2025,7 @@ dependencies = [
 [[package]]
 name = "event-stream"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/event-stream?rev=d514862bcc4a3f914bd282c023bd80ed89caa3f5#d514862bcc4a3f914bd282c023bd80ed89caa3f5"
+source = "git+https://github.com/nessalabs/event-stream?rev=92f4f0abc74d25f85cd89c0807b71c9e75b25c0d#92f4f0abc74d25f85cd89c0807b71c9e75b25c0d"
 dependencies = [
  "async-trait",
  "fs2",
@@ -7645,6 +7645,7 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "tokio",
+ "tracing",
  "uuid",
 ]
 

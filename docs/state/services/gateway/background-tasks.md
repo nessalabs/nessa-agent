@@ -171,8 +171,11 @@ A nonterminal record found at startup becomes interrupted with unknown cleanup.
 Its command is not rerun, and no exit status or process cleanup is invented.
 Before indexed recovery, the store streams all current records and checks that
 their task, conversation, native call, revision and capacity facts agree with the
-indexed row and original admission audit. Contradictory records prevent opening;
-they are not repaired or silently skipped.
+indexed row and original admission audit. A record that contradicts them or can't be
+read is left as it is stored, counted in the log, and not resumed; the store opens
+with the others. Reading or changing that task is refused, its tool row says so, and
+it keeps the capacity its index says it holds
+([STOREREC-001](../../../../design/features/gateway/store-recovery.md)).
 The task's identity, command and originating conversation remain available, but
 this implementation cannot adopt a surviving process after host loss.
 
@@ -227,3 +230,7 @@ bounded-rule model and its historical `modelCheck` receipt were not refreshed
 or rerun; VM transport and physical cleanup remain outside its stated scope.
 The Markdown references and diagram-detail targets were checked; chart rendering
 was not inspected in a Nessa Docs renderer.
+
+On 2 January 2027 only "An interrupted gateway" was checked again, against
+`8897a6e59973daee3bdbe13b1c325e6ee00e886b`, for entries that can't be read. The
+rest of the page was not, so its checkpoint stays where it was.

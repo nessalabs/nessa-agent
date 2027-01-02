@@ -118,33 +118,47 @@ impl DocHub {
     }
 
     async fn told(&self, organization: &OrganizationId, author: &Author) -> (Told, bool) {
-        let (kind, name) = match author.kind {
+        let (kind, name, cacheable) = match &author.kind {
             AuthorKind::Person => {
                 let name = self.name(organization, &author.person).await;
-                (DocPersonKind::Person, name)
+                let answered = name.is_ok();
+                (DocPersonKind::Person, name.ok().flatten(), answered)
             }
-            AuthorKind::Agent { .. } => (DocPersonKind::Agent, Ok(Some(AGENT.to_owned()))),
-            AuthorKind::Outside if is_guest(&author.person) => (DocPersonKind::Guest, Ok(None)),
-            AuthorKind::Outside => (DocPersonKind::Invited, Ok(None)),
+            AuthorKind::Agent { .. } => (DocPersonKind::Agent, Some(AGENT.to_owned()), true),
+            AuthorKind::Outside { name, agent } => {
+                let kind = if *agent {
+                    DocPersonKind::Agent
+                } else if is_guest(&author.person) {
+                    DocPersonKind::Guest
+                } else {
+                    DocPersonKind::Invited
+                };
+                (kind, outside_name(name.as_deref(), *agent), false)
+            }
         };
-        let answered = name.is_ok();
-        let name = name.ok().flatten();
         let told = Told {
             kind,
             name: name.unwrap_or_else(|| SOMEONE.to_owned()),
             person: author.person.as_str().to_owned(),
         };
-        (told, answered)
+        (told, cacheable)
     }
+}
+
+fn outside_name(name: Option<&str>, agent: bool) -> Option<String> {
+    name.map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .or_else(|| agent.then(|| AGENT.to_owned()))
 }
 
 #[async_trait]
 impl LocalNames for DocHub {
     async fn name_of(&self, organization: &OrganizationId, author: &Author) -> Option<String> {
-        match author.kind {
+        match &author.kind {
             AuthorKind::Person => self.name(organization, &author.person).await.ok()?,
             AuthorKind::Agent { .. } => Some(AGENT.to_owned()),
-            AuthorKind::Outside => None,
+            AuthorKind::Outside { name, agent } => outside_name(name.as_deref(), *agent),
         }
     }
 }

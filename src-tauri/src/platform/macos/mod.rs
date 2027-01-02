@@ -17,7 +17,7 @@ mod window_list;
 use std::{process::Command, thread};
 
 use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
-use tauri::{AppHandle, WebviewWindow};
+use tauri::{App, WebviewWindow};
 
 use crate::host::PanelSize;
 use crate::platform::{Host, TrackpadTap};
@@ -30,15 +30,12 @@ pub(crate) use window_list::{app_window, app_windows, window_number, ListedWindo
 pub struct Macos;
 
 impl Host for Macos {
-    fn configure_app(&self, app: &AppHandle, in_dock: bool) {
-        let policy = if in_dock {
+    fn configure_app(&self, app: &mut App, in_dock: bool) {
+        app.set_activation_policy(if in_dock {
             tauri::ActivationPolicy::Regular
         } else {
             tauri::ActivationPolicy::Accessory
-        };
-        if let Err(error) = app.set_activation_policy(policy) {
-            crate::host_log::warn(format!("could not set the activation policy: {error}"));
-        }
+        });
     }
 
     fn place_overlay(&self, window: &WebviewWindow) {

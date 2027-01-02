@@ -344,7 +344,7 @@ impl LocalConversationStore {
             let links = links?;
             nessa_telemetry::blocking(move || {
                 if let Some(links) = links {
-                    if links.with_current(|| Ok(())).is_err() {
+                    if links.settle().is_err() {
                         tracing::warn!("person attribution reconciliation remains owed");
                     }
                 }

@@ -220,11 +220,12 @@ and reuses a generation only for the complete desired command ([ADR 689](../adr/
 ### Updating the app itself
 
 - `src-tauri/src/updater.rs` asks the release endpoint in `tauri.conf.json`
-  (`plugins.updater`) once per launch, spawned from the end of `main.rs`'s `setup`
+  (`plugins.updater`) when Nessa starts and then again and again, as
+  `design/features/host/updates.md` says, spawned from the end of `main.rs`'s `setup`
   so it cannot delay the panel or first-run setup. Its `offer` is the whole rule
   and is pure: only a newer published version produces anything, while being
   current and a check that did not complete both produce nothing at all. A failed
-  check is expected (an offline machine) and goes to stderr, never to the screen.
+  check is expected (an offline machine) and goes to the log, never to the screen.
 - The panel is the only surface, and the tray has no update item at all. A found
   release is kept in `updater::Announced` and sent to the panel window alone
   (`host::UPDATE_AVAILABLE`); the panel also asks for it on mount through

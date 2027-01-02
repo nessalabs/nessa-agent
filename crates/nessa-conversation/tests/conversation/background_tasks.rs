@@ -344,6 +344,45 @@ async fn background_task_keeps_original_call_and_delivers_one_hidden_continuatio
 }
 
 #[tokio::test]
+async fn spec_storerec_001_a_chat_opens_and_says_its_task_can_not_be_read() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata, tasks, runner) = setup(&root, provider.clone()).await;
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let release = turn(
+        &service,
+        &provider,
+        &target,
+        "first",
+        vec![update("original", "build", "make")],
+    )
+    .await;
+    start(&service, &target, "build", "make").await.unwrap();
+    runner.started.notified().await;
+    release.send(()).unwrap();
+    runner.released.notify_one();
+    wait_delivery(&tasks, &target, "build").await;
+    let before = service.read(target.clone(), caller("view")).await.unwrap();
+    nessa_data::local::rusqlite::Connection::open(root.join("tasks.sqlite3"))
+        .unwrap()
+        .execute("UPDATE tasks SET record = '{}'", [])
+        .unwrap();
+    let view = service.read(target.clone(), caller("view")).await.unwrap();
+    assert_ne!(view.revision, before.revision);
+    let original = view
+        .tools
+        .iter()
+        .find(|tool| tool.tool_id == "original")
+        .unwrap();
+    assert_eq!(original.title, "Background task");
+    assert_eq!(original.status, "failed");
+    assert!(original.details.contains("can't be read"));
+    retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
 async fn ambiguous_calls_and_pre_admission_cancellation_launch_nothing() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");

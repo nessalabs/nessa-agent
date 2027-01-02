@@ -2,8 +2,8 @@ mod ports;
 mod records;
 
 pub use ports::{
-    BackgroundCallMatcher, BackgroundCleanupFailure, BackgroundRun, BackgroundRunner,
-    BackgroundStore, BackgroundTarget, BackgroundTaskError,
+    BackgroundCallMatcher, BackgroundCalls, BackgroundCleanupFailure, BackgroundRun,
+    BackgroundRunner, BackgroundStore, BackgroundTarget, BackgroundTaskError,
 };
 pub use records::{BackgroundRecord, BackgroundSource};
 

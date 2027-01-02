@@ -8,12 +8,13 @@ use nessa_auth_pairing::{
 };
 use nessa_auth_ports::application::ports::Clock;
 use nessa_data::local::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 pub struct LocalPersonLinks {
     connection: Arc<Mutex<Connection>>,
     source: Weak<dyn PairingLinkSource>,
     clock: Arc<dyn Clock>,
+    settled_until: Mutex<Option<u64>>,
 }
 impl LocalPersonLinks {
     pub fn open(
@@ -26,7 +27,22 @@ impl LocalPersonLinks {
             connection: Arc::new(Mutex::new(connection)),
             source: Arc::downgrade(&source),
             clock,
+            settled_until: Mutex::new(None),
         }))
+    }
+
+    pub(super) fn settle(&self) -> Result<(), ConversationError> {
+        let now = self.clock.unix_milliseconds() / 1000;
+        if self.settled().is_some_and(|until| now < until) {
+            return Ok(());
+        }
+        self.with_current(|| Ok(()))
+    }
+
+    fn settled(&self) -> MutexGuard<'_, Option<u64>> {
+        self.settled_until
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(super) fn with_current<T>(
@@ -78,7 +94,7 @@ impl PairingPersonLinks for LocalPersonLinks {
         let connection = self
             .connection
             .lock()
-            .map_err(|_| PersonLinkError::Unavailable)?;
+            .unwrap_or_else(PoisonError::into_inner);
         let found: bool = connection.query_row("SELECT EXISTS(SELECT 1 FROM person_links WHERE organization_id=?1 AND gateway_principal=?2)", params![record.intent().resource().organization_id().as_str(), principal.as_str()], |row| row.get(0)).map_err(unavailable)?;
         if found {
             Err(PersonLinkError::Conflict)
@@ -86,7 +102,11 @@ impl PairingPersonLinks for LocalPersonLinks {
             Ok(())
         }
     }
+    fn owe(&self) {
+        *self.settled() = None;
+    }
     fn reconcile(&self, evidence: &[PairingLinkEvidence]) -> Result<(), PersonLinkError> {
+        *self.settled() = None;
         let observed = self.clock.unix_milliseconds();
         let changes = evidence
             .iter()
@@ -125,7 +145,7 @@ impl PairingPersonLinks for LocalPersonLinks {
         let mut connection = self
             .connection
             .lock()
-            .map_err(|_| PersonLinkError::Unavailable)?;
+            .unwrap_or_else(PoisonError::into_inner);
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(unavailable)?;
@@ -186,6 +206,13 @@ impl PairingPersonLinks for LocalPersonLinks {
             };
             transaction.execute("INSERT INTO person_link_changes (organization_id,gateway_principal,credential_id,invitation,person_before,person_after,cause,initiator_kind,initiator_id,observed_at_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",params![change.organization().as_str(),change.gateway().as_str(),change.credential().as_str(),invitation,before,change.links().then(||change.person().as_str()),cause,kind,id,i64::try_from(observed).map_err(|_|PersonLinkError::Conflict)?]).map_err(unavailable)?;
         }
-        transaction.commit().map_err(unavailable)
+        transaction.commit().map_err(unavailable)?;
+        let next_expiry = evidence
+            .iter()
+            .filter_map(|fact| fact.credential.expires_at())
+            .filter(|expiry| *expiry >= observed / 1000)
+            .min();
+        *self.settled() = Some(next_expiry.unwrap_or(u64::MAX));
+        Ok(())
     }
 }

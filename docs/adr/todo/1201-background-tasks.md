@@ -58,7 +58,7 @@ The ordinary shell tool retains its current behavior. No native shell feature fl
 | T27 | Desktop provides a configured agent PATH | Background execution uses the existing server environment owner |
 | T28 | Export or retirement queues while background start holds admission | One admission owner spans authorization and task admission; no nested read behind a queued writer |
 | T29 | Task identity contract changes | Product schema publishes the bounds and pattern consumed by Rust, MCP and the client |
-| T30 | Stored JSON disagrees with indexed identity or retained state | Refuse restoration and reads before target selection, resumption or capacity decisions |
+| T30 | Stored JSON disagrees with indexed identity or retained state, or can't be read | Refuse restoring, reading and changing that task before target selection or resumption. Keep it as stored with the place its index says it holds, start with the others, and say so on its tool row ([STOREREC-001](../../../design/features/gateway/store-recovery.md)) |
 | T31 | Deletion joins cleanup while export queues before continuation admission | Withdraw pending continuation independently of first process-stop intent; settle delivery without taking another admission read |
 
 Tests belong beside their owning domain, application, infrastructure and public protocol boundaries. Conversation stress covers start, agent turn completion, task completion, one internal continuation and settlement of the original waterfall entry. The real harness spike is supporting evidence only; it does not replace these production tests.

@@ -130,7 +130,7 @@ fn record_and_announce(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn retry_setup_record(
     app: AppHandle,
     deps: State<'_, ShellDeps>,
@@ -237,7 +237,7 @@ fn set_onboarding(settings: &dyn SettingsStore, onboarding: Onboarding) -> io::R
         .map(|_| ())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn chosen_agent(deps: State<'_, ShellDeps>) -> Option<String> {
     deps.settings.load().onboarding.agent
 }

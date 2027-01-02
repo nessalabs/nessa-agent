@@ -140,9 +140,14 @@ impl SqliteEngine {
     }
 
     fn connection(&self) -> Result<MutexGuard<'_, Connection>, SqlError> {
-        self.connection
-            .lock()
-            .map_err(|_| SqlError::Unavailable("a store write panicked".into()))
+        let connection = self.connection.lock().unwrap_or_else(|panicked| {
+            self.connection.clear_poison();
+            panicked.into_inner()
+        });
+        if !connection.is_autocommit() {
+            connection.execute_batch("ROLLBACK")?;
+        }
+        Ok(connection)
     }
 }
 
