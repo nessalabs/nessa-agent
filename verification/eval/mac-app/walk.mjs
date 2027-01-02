@@ -91,11 +91,13 @@ await step("vault", async () => {
     15_000,
   )
   if (code === undefined) throw new Error("no recovery code was shown")
-  mac.press(pid, "AXButton", "saved it")
+  mac.click(named(mac.words(pid), "I’ve saved it"))
   await sleep(1000)
   mac.keys(`keystroke "${code}"`)
   await sleep(500)
   mac.keys("key code 36")
+  await sleep(1000)
+  show("code-typed")
   await until(() => !named(mac.words(pid), "Show it again"), 15_000)
   await until(() => mac.keychain().length > 0, 5000)
   facts.vaultKey = mac.keychain().length > 0
@@ -239,10 +241,14 @@ await step("panel", async () => {
   const { settings, card } = both
   facts.card.settingsMs = settings.at - from
   facts.card.afterSettingsMs = card.at - settings.at
-  facts.card.words = mac
-    .words(card.pid)
-    .filter(({ text }) => /^drag /i.test(text))
-    .map(({ text }) => text)
+  facts.card.words = [
+    ...new Set(
+      mac
+        .words(card.pid)
+        .map(({ text }) => text)
+        .filter((text) => /^drag /i.test(text)),
+    ),
+  ]
   await sleep(1500)
   show("drag-card")
   const swept = Date.now()
