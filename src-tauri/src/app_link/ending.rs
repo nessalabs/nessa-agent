@@ -74,6 +74,10 @@ impl LaunchedApp {
         Self::followed().1
     }
 
+    pub fn is(&self, other: &Self) -> bool {
+        self.0.same_channel(&other.0)
+    }
+
     pub fn running(&self) -> bool {
         self.0.borrow().is_none() && self.0.has_changed().is_ok()
     }

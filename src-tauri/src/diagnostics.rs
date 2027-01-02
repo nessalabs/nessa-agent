@@ -150,17 +150,14 @@ mod tests {
                 told.push(window["label"].as_str().unwrap().to_owned());
             }
         }
-        for capability in [
-            include_str!("../capabilities/default.json"),
-            include_str!("../capabilities/desktop.json"),
-            include_str!("../capabilities/setup.json"),
-            include_str!("../capabilities/call.json"),
-            include_str!("../capabilities/ask.json"),
-            include_str!("../capabilities/card.json"),
-            include_str!("../capabilities/output.json"),
-            include_str!("../capabilities/permission-grant.json"),
-        ] {
-            let capability: serde_json::Value = serde_json::from_str(capability).unwrap();
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/capabilities");
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|kind| kind != "json") {
+                continue;
+            }
+            let capability = std::fs::read_to_string(path).unwrap();
+            let capability: serde_json::Value = serde_json::from_str(&capability).unwrap();
             for window in capability["windows"].as_array().unwrap() {
                 told.push(window.as_str().unwrap().replace('*', "1"));
             }

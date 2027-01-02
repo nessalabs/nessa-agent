@@ -546,7 +546,18 @@ fn previous_path(log: &Path) -> PathBuf {
     log.with_file_name(name)
 }
 
+fn lock_path(log: &Path) -> PathBuf {
+    log.with_extension("log.lock")
+}
+
 fn roll(log: &Path, limit: u64) -> io::Result<Roll> {
+    let turn =
+        nessa_local_storage::open(&lock_path(log), nessa_local_storage::OpenMode::OpenOrCreate)?;
+    turn.lock()?;
+    roll_in_turn(log, limit)
+}
+
+fn roll_in_turn(log: &Path, limit: u64) -> io::Result<Roll> {
     let metadata = match fs::symlink_metadata(log) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Roll::Kept),
         Err(error) => return Err(error),
@@ -802,6 +813,35 @@ mod tests {
     }
 
     #[test]
+    fn spec_hostlog_003_apps_that_start_at_once_roll_a_full_log_once() {
+        for _ in 0..20 {
+            let directory = tempfile::tempdir().expect("temporary directory");
+            let logs = directory.path().join("logs");
+            nessa_local_storage::create_directory(&logs).expect("log folder");
+            let log = logs.join(FILE_NAME);
+            fs::write(&log, vec![b'x'; LIMIT as usize]).expect("a full log");
+
+            let together = std::sync::Barrier::new(4);
+            std::thread::scope(|scope| {
+                for number in 0..4 {
+                    let (logs, together) = (&logs, &together);
+                    scope.spawn(move || {
+                        together.wait();
+                        let mut writer = LogWriter::new();
+                        writer.open(logs).expect("open");
+                        writer
+                            .write_all(format!("app {number}\n").as_bytes())
+                            .expect("write");
+                    });
+                }
+            });
+
+            assert_eq!(read(&previous_path(&log)).len(), LIMIT as usize);
+            assert_eq!(read(&log).lines().count(), 4);
+        }
+    }
+
+    #[test]
     fn spec_hostlog_003_a_log_that_was_deleted_is_made_again() {
         let directory = tempfile::tempdir().expect("temporary directory");
         let mut writer = LogWriter::new();
@@ -828,7 +868,12 @@ mod tests {
 
         let text = read(&log);
         assert_eq!(text.lines().count(), 1, "{text}");
-        for part in ["nessa.crash", "app=\"Nessa Panel\"", "host_log.rs:"] {
+        for part in [
+            "nessa.crash",
+            "app=\"Nessa Panel\"",
+            "thread=",
+            "host_log.rs:",
+        ] {
             assert!(text.contains(part), "{part} is missing: {text}");
         }
         assert!(!text.contains("private"), "{text}");

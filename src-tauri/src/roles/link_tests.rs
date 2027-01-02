@@ -131,9 +131,10 @@ impl LinkListener for Listener {
 
     fn accept(&mut self) -> crate::app_link::Pending<'_, LinkStream> {
         Box::pin(async move {
+            #[allow(deprecated, reason = "Rust 1.89 MSRV; try_update requires Rust 1.95")]
             let refused = self
                 .refuses
-                .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
                     left.checked_sub(1)
                 })
                 .is_ok();
@@ -479,12 +480,40 @@ async fn spec_panelapp_015_a_crashed_panel_is_started_again_and_links() {
 async fn spec_panelapp_015_a_panel_that_was_quit_stays_away() {
     let world = Arc::new(World::new());
     let (nessa, _) = world.nessa("1.0.0", 0);
-    let _ = nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT).await;
 
-    for how in [How::Code(0), How::Signal(15), How::Signal(9)] {
+    for (how, launches) in [(How::Code(0), 1), (How::Signal(15), 2), (How::Signal(9), 3)] {
+        let _ = nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT).await;
         world.launcher.end(how);
         nessa_timer::clock::sleep(Duration::from_secs(120)).await;
+        assert_eq!(world.launcher.launches(), launches);
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_panelapp_015_a_panel_quit_while_a_restart_waits_stays_away() {
+    let world = Arc::new(World::new());
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    let ask = || nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT);
+    *world.launcher.ends_at_once.lock().unwrap() = Some(How::Signal(6));
+    let _ = ask().await;
+
+    *world.launcher.ends_at_once.lock().unwrap() = None;
+    let _ = ask().await;
+    world.launcher.end(How::Code(0));
+    nessa_timer::clock::sleep(Duration::from_secs(120)).await;
+
+    assert_eq!(world.launcher.launches(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_panelapp_015_a_panel_replaced_on_disk_is_not_started_after_a_crash() {
+    let world = Arc::new(World::new());
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    let _ = nessa.ask(Reach::Start, PanelAsk::TrayRect, WAIT).await;
+
+    world.files.before_update.store(true, Ordering::SeqCst);
+    world.launcher.end(How::Signal(6));
+    nessa_timer::clock::sleep(Duration::from_secs(120)).await;
 
     assert_eq!(world.launcher.launches(), 1);
 }
