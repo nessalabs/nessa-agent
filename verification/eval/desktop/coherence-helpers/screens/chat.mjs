@@ -1538,9 +1538,26 @@ export const screens = [
       "src/panel/fixture/chat-preview.tsx",
       "src/conversation/ui/written-screen.tsx",
       "src/conversation/ui/screen-picture.tsx",
-      "src/conversation/ui/screen-picture-boundary.tsx",
+      "src/conversation/ui/late-part-boundary.tsx",
     ],
   })),
+  {
+    name: "panel-weather-failed",
+    page: "/tray-preview.html?weather=landed",
+    ready: "[data-slot='chat-bubble']",
+    size: { width: 420, height: 520 },
+    open: async (page) => {
+      await page.route("**/fact-card.*", (route) => route.abort())
+      await reloadedInTheme(page, "main")
+      await page.locator("[role=alert]").first().waitFor()
+      await page.waitForTimeout(400)
+    },
+    sources: [
+      "src/conversation/ui/fact-card.tsx",
+      "src/conversation/ui/late-part.tsx",
+      "src/conversation/ui/late-part-boundary.tsx",
+    ],
+  },
   {
     name: "panel-work-list",
     page: "/tray-preview.html?work",

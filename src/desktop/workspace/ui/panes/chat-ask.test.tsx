@@ -22,7 +22,7 @@ import { sampleMachineFolders } from "../../../folder-picker/testing"
 import { MachineFoldersContext } from "../../../folder-picker/ui/machine-folders-context"
 import { DecisionsProvider } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "../decisions/decision-answers"
-import { useChatAsk, type ChatAskBox } from "./chat-ask"
+import { useChatAsk, type ChatAskBox } from "./use-chat-ask"
 import { Conversation } from "./conversation"
 
 class Observer {
@@ -377,7 +377,7 @@ it("[WINASK-003|test|sent-before-it-was-asked] a message sent before the questio
   let asking: ChatAskBox | undefined
   const Probe = () => {
     asking = useChatAsk("c", "", () => {})
-    return null
+    return asking.ask?.card
   }
   const { store, source } = await shown({})
   await act(async () =>
@@ -402,7 +402,7 @@ it("[WINASK-003|test|sent-before-it-was-asked] a message sent before the questio
     }),
   )
   await wait(SETTLE_MS)
-  expect(asking?.ask).toBeDefined()
+  expect(asking?.ask?.onEnter).toBeDefined()
   expect(asking?.say("b", true)).toBe("held")
   asking?.onPress()
   let said: string | undefined

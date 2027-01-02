@@ -27,7 +27,7 @@ export { WithScreens } from "./ui/written-screen"
 export { AgentMessageMarkdown } from "./ui/agent-message-markdown"
 export { agentFileRenderers } from "./ui/agent-file-renderers"
 export { UsageLimitCard } from "./ui/usage-limit-card"
-export { AgentViewCard } from "./ui/agent-view"
+export { AgentViewCard, loadFactCards } from "./ui/agent-view"
 export { TextMessagesIcon } from "./ui/text-messages-icon"
 export { stackWhenCrowded } from "./ui/view-actions"
 export { AnsweredCard } from "./ui/answered-card"
@@ -39,7 +39,7 @@ export {
   type EarlierMessage,
   type MessageAnswered,
 } from "./model/message-answer"
-export { letterAt, optionLetter, optionNamed } from "./model/option-letter"
+export { ANSWER_HINT, letterAt, optionLetter, optionNamed } from "./model/option-letter"
 export { askedDecision, ownerQuestion } from "./model/owner-question"
 export { KeyAskCard } from "./ui/key-ask"
 export { MessageEditsProvider, useArrival, usePressedTurns } from "./ui/message-edits"
@@ -211,7 +211,7 @@ export { createSendings } from "./application/sendings"
 export type { KnownPerson } from "./model/recipient"
 export type { SendingEnded } from "./model/sending"
 export { textMessagesThrough } from "./adapters/gateway/text-messages"
-export { PullChecksProvider, type ReadsPullChecks } from "./ui/pull-checks-card"
+export { PullChecksProvider, type ReadsPullChecks } from "./ui/pull-checks-context"
 export { createPullChecks, type PullChecks } from "./application/pull-checks"
 export { readPull } from "./adapters/gateway/pull-checks"
 export { pullFreshMs, type PullRead } from "./model/pull-checks"
@@ -258,25 +258,6 @@ export { takesAccessPick } from "./application/queries/access-pick"
 export { pendingSwitch, shownModel, takesImages } from "./model/model-pick"
 export { shownAccess } from "./model/held-access"
 export { waitsForAnswer } from "./application/queries/waits-for-answer"
-export { ANSWER_HINT, AskCard } from "./ui/ask-card"
-export { useQuestionAsks, type QuestionAsks } from "./ui/use-question-asks"
-export { useSettling } from "./ui/use-settling"
-export {
-  deckAfter,
-  deckDone,
-  deckField,
-  deckWords,
-  deskDeck,
-  deskHolding,
-  emptyQuestionDesk,
-  freshDeck,
-  questionDeskListing,
-  type AskedQuestion,
-  type DeckEvent,
-  type Given,
-  type QuestionDeck,
-  type QuestionDesk,
-} from "./model/question-deck"
 
 export { ClipboardProvider, SendFailure, useClipboardWrite } from "./ui/send-failure"
 

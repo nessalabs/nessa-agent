@@ -166,13 +166,10 @@ export default story(
       const heads = () => page.locator(HEAD).allInnerTexts()
       await waitFor(
         heads,
-        (texts) => texts.some((text) => text.includes("dev-desktop")),
+        (texts) =>
+          texts.map((text) => text.trim()).join() === ["This Mac", "dev-desktop"].join(),
         abort,
-        "the SSH host's projects to be headed by its name",
-      )
-      assert.deepEqual(
-        (await heads()).map((text) => text.trim()),
-        ["This Mac", "dev-desktop"],
+        "each computer's projects to be headed by its name, both connected",
       )
       assert.equal(await side.getByText(MAC_PROJECT, { exact: true }).count(), 1)
       assert.equal(await side.getByText(HOST_PROJECT, { exact: true }).count(), 1)

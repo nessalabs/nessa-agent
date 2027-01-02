@@ -2,17 +2,19 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { conversationImportAllowed } from "./conversation-boundary.mjs"
 
-test("the pure resource contract is public while model and internal paths remain private", () => {
+test("the index, a question's entry and the pure resource contract are public while model and internal paths remain private", () => {
   const from = "src/panel/adapters/attachment-resources.ts"
   for (const path of [
     "../../conversation",
     "../../conversation/index",
+    "../../conversation/ask",
     "../../conversation/resources",
   ])
     assert.equal(conversationImportAllowed(from, path), true, path)
   for (const path of [
     "../../conversation/model",
     "../../conversation/model/attachments",
+    "../../conversation/ask/other",
     "../../conversation/resources/other",
     "../../conversation/application/queries/attachment-resources",
     "../../conversation/adapters/store/slice",

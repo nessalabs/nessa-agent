@@ -24,13 +24,14 @@ import { TimerCard } from "./timer-card"
 import { KeyAskCard } from "./key-ask"
 import { NumberCard } from "./number-card"
 import { PageCard } from "./page-card"
+import { latePart } from "./late-part"
 import { TextMessagesIcon } from "./text-messages-icon"
-import { PullChecksCard } from "./pull-checks-card"
 import { ViewActions } from "./view-actions"
-import { FlightCard } from "./flight-card"
-import { WeatherCard } from "./weather-card"
 import "./agent-view.css"
 import "./message-card.css"
+
+const facts = latePart("card", () => import("./fact-card"))
+export const loadFactCards = facts.load
 
 export const initial = (name: string): string =>
   [...name.replace(/^[^\p{L}\p{N}]+/u, "")][0]?.toLocaleUpperCase() ?? "·"
@@ -228,11 +229,9 @@ export function AgentViewCard({
       <TimerCard view={view} facts={view.timer} disabled={disabled} onTimer={onTimer} />
     )
   if (view.key) return <KeyAskCard view={view} ask={view.key} giving={giving} />
-  if (view.checks)
-    return <PullChecksCard view={view} pull={view.checks} sessionId={sessionId} />
   if (view.figure) return <NumberCard viewId={view.viewId} figure={view.figure} />
-  if (view.weather) return <WeatherCard view={view} weather={view.weather} />
-  if (view.flight) return <FlightCard view={view} flight={view.flight} />
+  if (view.checks || view.weather || view.flight)
+    return <facts.LatePart part={{ view, sessionId }} />
   if (view.page?.file)
     return (
       <PageCard

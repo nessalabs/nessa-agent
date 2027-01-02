@@ -9,7 +9,7 @@ import type { CheckRun, PullFacts, PullRead } from "../model/pull-checks"
 import type { ViewClock } from "../model/view-timer"
 import { AgentViewCard } from "./agent-view"
 import { MessageEditsProvider } from "./message-edits"
-import { PullChecksProvider } from "./pull-checks-card"
+import { PullChecksProvider } from "./pull-checks-context"
 import { AgentPagesProvider, type PageFrame } from "./use-live-page"
 
 export default {
