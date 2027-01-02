@@ -223,9 +223,9 @@ The implementer runs this gate before requesting review:
 - **Every fix is reviewed again.** A fix for an external finding gets the
   same gate before the next external review is requested, and its review asks
   where else the broken rule applies, not only whether this site is fixed.
-- **Break it on purpose.** For a full change, temporarily revert each
-  added/changed code rule one at a time (revert probe under [evidence and closure](#evidence-and-closure))
-  and confirm a test fails; otherwise add a test or remove the dead rule.
+- **Name the test for each rule.** For a full change, name the test that covers
+  each added or changed code rule; add a missing one, or remove the dead rule.
+  Do not remove or break code to show that a test fails.
 - **Defer `sourceRevision` ceremony:** bump state-doc `sourceRevision`
   checkpoints once before marking a pull request ready for review — not as
   separate commits after every micro-fix.
@@ -394,9 +394,9 @@ check cross-field/cross-layer invariants and state which boundaries were tested:
 - Report each finding with severity, exact location, reachable trigger,
   violated contract, expected vs. actual behavior, and minimal repro. Label
   hypotheses; do not infer repo-wide absence from one file.
-- **Revert probes:** verify the revert edit landed (print hunk or assert file
-  changed), confirm the test fails, then restore the file with a fresh mtime so
-  build caches cannot retain the broken object.
+- **Tests see the change happen:** a test of a change asserts the value before
+  the action and after it in the same run, so it fails when nothing happened.
+  Reviewers read the test for this; they do not revert code to prove it.
 - **Boundary & supervision tests:** test both sides of admission, completion,
   and cleanup; preload invalid buffered events before next effect and assert
   downstream call counts stay unchanged; use deterministic gates and controlled
@@ -437,7 +437,7 @@ gh api "repos/nessalabs/nessa-agent/issues?state=closed&labels=miss:stale&per_pa
 | `stale` | Something changed, closed or was replaced while the code waited | After each wait, is this still the thing it started for? |
 | `logic` | It does the wrong thing for an ordinary input or state | What does it do with none, one, two, odd text, and the second time through? |
 | `failure` | A failure, retry, cancel or cleanup is lost, hidden or left half done | If each step fails, who is told, what is left behind, and does a retry work? |
-| `proof` | A check is missing, was not run, or passes with the code broken | Which check fails if this line is reverted, and does it go through the real window? |
+| `proof` | A check is missing, was not run, or passes with the code broken | Which check covers this line, does it see the value before and after, and does it go through the real window? |
 | `coverage` | One place was changed and another that needed it was not | Where else is this shown, listed, opened, moved, restored or deleted? |
 | `limits` | A size, count or page bound is missing, wrong or cuts off silently | What happens at the bound, one past it, and after encoding? |
 | `ui` | Layout, motion, focus, keyboard or wording is off | Does it hold when narrow, by keyboard, with reduced motion, and beside its neighbours? |
@@ -1120,10 +1120,10 @@ under `verification/eval/`, and the contract is
   fixed timeouts outside the clock. Pass the context's `abort` signal to what a
   step waits on, so a check stopped at its area's budget stops.
 - **Prove it bites.** Every invariant has an oracle control, a planted record
-  change it must catch. Every guard a check claims to cover has a mutation the
-  check catches; for Cedar, a row table over `nessa-policy-table`. Before
-  adding a check, show that no existing check catches the same mutants; of two
-  checks that catch exactly the same ones, delete one.
+  change it must catch. A Cedar guard has a row table over
+  `nessa-policy-table`. Before adding a check, show that no existing check
+  covers the same outcome; of two checks that cover exactly the same one,
+  delete one.
 - **Quiet unless it says otherwise.** A story runs without chaos unless its
   invariant states the faults it holds under. A failing model run's shrunk
   trace becomes a deterministic story before its fix merges.
@@ -1134,8 +1134,8 @@ under `verification/eval/`, and the contract is
   it on the floors and runs what it turns on.
 - **A failure is a bug until shown otherwise.** Fix it in the pull request
   that found it, with a test at the layer that owns it, and keep the check.
-- **Review asks** which intent and source, which record, which control, which
-  mutation, why this form, and what it costs in minutes.
+- **Review asks** which intent and source, which record, which control, why this
+  form, and what it costs in minutes.
 
 `pnpm eval` runs the suite (`--only`, `--tier`, `--seed`, `--shard`,
 `--engine`, `--profile`, `--changed-from`). `pnpm test:e2e:chaos` is a short
