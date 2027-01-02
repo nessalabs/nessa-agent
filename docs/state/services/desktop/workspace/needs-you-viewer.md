@@ -17,6 +17,7 @@ sources:
   - src/desktop/workspace/model/chat-ask.ts
   - src/desktop/workspace/model/sent-answer.ts
   - src/desktop/workspace/ui/panes/chat-ask.tsx
+  - src/desktop/workspace/ui/panes/use-chat-ask.tsx
   - src/desktop/workspace/ui/decisions/decision-answers.tsx
   - src/desktop/workspace/ui/decisions/decisions-view.tsx
   - src/desktop/workspace/ui/decisions/decision-doc.tsx
@@ -95,7 +96,8 @@ page.
   viewer show the same half-finished answer. What a pick does to words already
   written is the shared question deck's rule in both places; words it replaces go
   to the chat's message box. The card keeps only which of its questions is in
-  front. It sends without the hold.
+  front. It sends without the hold. Its code loads when something waits; until
+  then `use-chat-ask.tsx` keeps what is sent in the message box.
 - **The answer** is the person's own message in the asking chat. The chat draws
   it as the folded question card instead of a bubble (`sent-answer.ts`), from what
   the gateway kept with the message; until then from what the window expects. The

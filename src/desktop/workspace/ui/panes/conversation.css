@@ -418,3 +418,10 @@
   .desktop-composer {
   animation: none;
 }
+.desktop-composer:has(> .desktop-surface-failure) {
+  flex-wrap: wrap;
+}
+.desktop-composer > .desktop-surface-failure {
+  order: -1;
+  flex: 0 0 100%;
+}
