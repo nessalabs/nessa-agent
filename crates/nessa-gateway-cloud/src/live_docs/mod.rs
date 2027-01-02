@@ -8,6 +8,7 @@ mod person_keys;
 mod socket;
 #[cfg(test)]
 mod tests;
+mod ticket_cors;
 mod wire;
 
 pub use access::ArtifactAccess;

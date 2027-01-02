@@ -1047,3 +1047,127 @@ async fn sql_ticket_redemptions_postgres_prevents_cross_pod_replay() {
     }
     assert_eq!(winners, 1, "exactly one pod may redeem a ticket under race");
 }
+
+#[tokio::test]
+async fn ticket_endpoint_handles_cors_preflight_and_headers_for_allowed_and_refused_origins() {
+    use axum::body::Body;
+    use axum::http::{header, Method, Request};
+    use tower::ServiceExt;
+
+    let (docs, _, _) = setup_docs("hello");
+    let hub = DocHub::new(docs, None);
+    let tickets = Arc::new(BinaryDocTickets::new());
+    let auth = BinaryWsAuth {
+        verifier: Arc::new(TestVerifier {
+            credential_id: CredentialId::new("cred-1").unwrap(),
+            expires_at: None,
+        }),
+        access: Arc::new(TestAccess {
+            snapshot: Mutex::new(sample_snapshot(None)),
+        }),
+        policy: Arc::new(TestPolicy {
+            allow_read: AtomicBool::new(true),
+            allow_change: AtomicBool::new(true),
+        }),
+        clock: Arc::new(TestClock(AtomicU64::new(100))),
+        audience: AudienceId::new("gateway").unwrap(),
+        gateway: gateway_resource(),
+        library: Arc::new(TestLibrary(AtomicBool::new(true))),
+        revisions: None,
+        closing: None,
+        recheck_interval: Duration::from_secs(5),
+    };
+    let app = binary_ws_router(
+        hub,
+        tickets,
+        Some(auth),
+        ServedOrigin::Loopback,
+        Duration::from_secs(5),
+    );
+
+    let allowed_origin = "http://localhost:1420";
+    let preflight = Request::builder()
+        .method(Method::OPTIONS)
+        .uri(LIVE_DOCS_TICKET_PATH)
+        .header(header::ORIGIN, allowed_origin)
+        .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+        .header(header::ACCESS_CONTROL_REQUEST_HEADERS, "authorization")
+        .body(Body::empty())
+        .unwrap();
+    let res = app.clone().oneshot(preflight).await.unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        res.headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .and_then(|v| v.to_str().ok()),
+        Some(allowed_origin)
+    );
+    assert_eq!(
+        res.headers()
+            .get(header::ACCESS_CONTROL_ALLOW_CREDENTIALS)
+            .and_then(|v| v.to_str().ok()),
+        Some("true")
+    );
+    assert_eq!(
+        res.headers()
+            .get(header::ACCESS_CONTROL_ALLOW_METHODS)
+            .and_then(|v| v.to_str().ok()),
+        Some("POST, OPTIONS")
+    );
+    assert_eq!(
+        res.headers()
+            .get(header::ACCESS_CONTROL_ALLOW_HEADERS)
+            .and_then(|v| v.to_str().ok()),
+        Some("authorization, content-type")
+    );
+    assert_eq!(
+        res.headers()
+            .get(header::VARY)
+            .and_then(|v| v.to_str().ok()),
+        Some("origin")
+    );
+
+    let post_req = Request::builder()
+        .method(Method::POST)
+        .uri(LIVE_DOCS_TICKET_PATH)
+        .header(header::ORIGIN, allowed_origin)
+        .header(header::AUTHORIZATION, "Bearer valid-token")
+        .body(Body::empty())
+        .unwrap();
+    let post_res = app.clone().oneshot(post_req).await.unwrap();
+    assert_eq!(post_res.status(), StatusCode::OK);
+    assert_eq!(
+        post_res
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .and_then(|v| v.to_str().ok()),
+        Some(allowed_origin)
+    );
+    assert_eq!(
+        post_res
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_CREDENTIALS)
+            .and_then(|v| v.to_str().ok()),
+        Some("true")
+    );
+    assert_eq!(
+        post_res
+            .headers()
+            .get(header::VARY)
+            .and_then(|v| v.to_str().ok()),
+        Some("origin")
+    );
+
+    let refused_preflight = Request::builder()
+        .method(Method::OPTIONS)
+        .uri(LIVE_DOCS_TICKET_PATH)
+        .header(header::ORIGIN, "https://evil.example")
+        .body(Body::empty())
+        .unwrap();
+    let refused_res = app.oneshot(refused_preflight).await.unwrap();
+    assert_eq!(refused_res.status(), StatusCode::FORBIDDEN);
+    assert!(refused_res
+        .headers()
+        .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+        .is_none());
+}

@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest"
 import { decodeSyncFrame, encodeSyncFrame } from "./gateway/binary-sync-codec"
 import type { BinarySocket } from "./gateway/binary-ws-client"
+import { gatewayDocLink } from "./gateway/doc-link"
 import type { DocClient } from "./gateway/gateway-docs"
 import {
   BINARY_WS_STORAGE_KEY,
+  binaryWsEndpointsOf,
   binaryWsUrlOf,
   docsConnectionFor,
   isBinaryWsEnabled,
@@ -231,6 +233,7 @@ describe("mintBinaryWsEndpoint", () => {
       {
         method: "POST",
         credentials: "include",
+        signal: expect.any(AbortSignal),
         headers: { Authorization: "Bearer tok-1" },
       },
     )
@@ -240,8 +243,66 @@ describe("mintBinaryWsEndpoint", () => {
       {
         method: "POST",
         credentials: "include",
+        signal: expect.any(AbortSignal),
       },
     )
+  })
+
+  it("preserves routing query parameters on both wsUrl and ticketUrl", async () => {
+    expect(
+      binaryWsEndpointsOf("https://edge.example.com/team/session?doc_id=doc-9&org=acme"),
+    ).toEqual({
+      wsUrl: "wss://edge.example.com/ws/live-docs?doc_id=doc-9&org=acme",
+      ticketUrl: "https://edge.example.com/ws/live-docs/ticket?doc_id=doc-9&org=acme",
+    })
+    const fetchFn = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ ticket: "edge-ticket" }), { status: 200 }),
+    ) as unknown as typeof fetch
+    const endpoint = await mintBinaryWsEndpoint({
+      rawUrl: "https://edge.example.com/team/session?doc_id=doc-9&org=acme",
+      fetchFn,
+    })
+    expect(endpoint).toEqual({
+      url: "wss://edge.example.com/ws/live-docs?doc_id=doc-9&org=acme",
+      ticket: "edge-ticket",
+    })
+    expect(fetchFn).toHaveBeenCalledWith(
+      "https://edge.example.com/ws/live-docs/ticket?doc_id=doc-9&org=acme",
+      {
+        method: "POST",
+        credentials: "include",
+        signal: expect.any(AbortSignal),
+      },
+    )
+  })
+
+  it("aborts a stalled ticket request on deadline and returns undefined", async () => {
+    let fireTimeout: (() => void) | undefined
+    const cancel = vi.fn()
+    const after = vi.fn((_ms: number, run: () => void) => {
+      fireTimeout = run
+      return cancel
+    })
+    const fetchFn = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("aborted", "AbortError"))
+          })
+        }),
+    ) as unknown as typeof fetch
+
+    const pending = mintBinaryWsEndpoint({
+      rawUrl: "https://gateway.example.com",
+      fetchFn,
+      timeoutMs: 250,
+      after,
+    })
+    expect(after).toHaveBeenCalledWith(250, expect.any(Function))
+    fireTimeout?.()
+    expect(await pending).toBeUndefined()
+    expect(cancel).toHaveBeenCalledTimes(1)
   })
 
   it("returns undefined on non-2xx, invalid payload, or network error so caller falls back to JSON-RPC", async () => {
@@ -324,6 +385,7 @@ describe("resolveBinaryWsToken", () => {
       {
         method: "POST",
         credentials: "include",
+        signal: expect.any(AbortSignal),
         headers: { Authorization: "Bearer remote-jwt-token" },
       },
     )
@@ -341,5 +403,50 @@ describe("resolveBinaryWsToken", () => {
         bridged: { credentialSource: { load: failing }, stage: "prod" },
       }),
     ).toBeUndefined()
+  })
+})
+
+describe("gatewayDocLink binary socket disposal", () => {
+  it("closes owned binary sockets on unfollow and when connection resolves after stop", async () => {
+    const { control } = fakeControl()
+    const firstSocket = fakeSocket()
+    const firstClose = vi.spyOn(firstSocket, "close")
+    const link = gatewayDocLink({
+      connected: async () =>
+        docsConnectionFor({
+          control,
+          endpoint: { url: "wss://gateway.example.com/ws/live-docs", ticket: "t1" },
+          createSocket: () => firstSocket,
+        }),
+      after: () => () => {},
+      retryMs: 50,
+    })
+    const stopFirst = link.follow(() => {})
+    await Promise.resolve()
+    stopFirst()
+    expect(firstClose).toHaveBeenCalledTimes(1)
+
+    const lateSocket = fakeSocket()
+    const lateClose = vi.spyOn(lateSocket, "close")
+    let resolveLate: ((conn: ReturnType<typeof docsConnectionFor>) => void) | undefined
+    const lateLink = gatewayDocLink({
+      connected: () =>
+        new Promise((resolve) => {
+          resolveLate = resolve
+        }),
+      after: () => () => {},
+      retryMs: 50,
+    })
+    const stopLate = lateLink.follow(() => {})
+    stopLate()
+    resolveLate?.(
+      docsConnectionFor({
+        control,
+        endpoint: { url: "wss://gateway.example.com/ws/live-docs", ticket: "t2" },
+        createSocket: () => lateSocket,
+      }),
+    )
+    await Promise.resolve()
+    expect(lateClose).toHaveBeenCalledTimes(1)
   })
 })

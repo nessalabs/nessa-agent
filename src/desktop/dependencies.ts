@@ -851,7 +851,7 @@ export function createDesktopDependencies(
                 bridged: options.bridged,
                 registryToken: (id) => gatewayRegistry?.bearerToken?.(id),
               })
-              return mod.mintBinaryWsEndpoint({ rawUrl, bearerToken })
+              return mod.mintBinaryWsEndpoint({ rawUrl, bearerToken, after })
             }),
           gateways: docGateways,
           after,

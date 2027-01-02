@@ -324,5 +324,8 @@ export function binaryWsDocsConnection({
         stateHandlers.delete(handler)
       }
     },
+    close: () => {
+      ws.close()
+    },
   }
 }

@@ -37,9 +37,10 @@ export function binaryWsEndpointsOf(
     )
       return undefined
     const secure = parsed.protocol === "https:" || parsed.protocol === "wss:"
+    const search = parsed.search
     return {
-      wsUrl: `${secure ? "wss:" : "ws:"}//${parsed.host}/ws/live-docs`,
-      ticketUrl: `${secure ? "https:" : "http:"}//${parsed.host}/ws/live-docs/ticket`,
+      wsUrl: `${secure ? "wss:" : "ws:"}//${parsed.host}/ws/live-docs${search}`,
+      ticketUrl: `${secure ? "https:" : "http:"}//${parsed.host}/ws/live-docs/ticket${search}`,
     }
   } catch {
     return undefined
@@ -49,6 +50,8 @@ export function binaryWsEndpointsOf(
 export function binaryWsUrlOf(rawUrl: string | undefined): string | undefined {
   return binaryWsEndpointsOf(rawUrl)?.wsUrl
 }
+
+const DEFAULT_TICKET_TIMEOUT_MS = 5_000
 
 export async function resolveBinaryWsToken({
   isLocal,
@@ -89,17 +92,29 @@ export async function mintBinaryWsEndpoint({
   rawUrl,
   bearerToken,
   fetchFn = globalThis.fetch,
+  timeoutMs = DEFAULT_TICKET_TIMEOUT_MS,
+  after,
 }: {
   readonly rawUrl: string | undefined
   readonly bearerToken?: string | undefined
   readonly fetchFn?: typeof fetch
+  readonly timeoutMs?: number
+  readonly after?: (ms: number, run: () => void) => () => void
 }): Promise<BinaryWsEndpoint | undefined> {
   const urls = binaryWsEndpointsOf(rawUrl)
   if (!urls || typeof fetchFn !== "function") return undefined
+  const controller = new AbortController()
+  const cancelTimer = after
+    ? after(timeoutMs, () => controller.abort())
+    : (() => {
+        const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs)
+        return () => globalThis.clearTimeout(timer)
+      })()
   try {
     const response = await fetchFn(urls.ticketUrl, {
       method: "POST",
       credentials: "include",
+      signal: controller.signal,
       ...(bearerToken ? { headers: { Authorization: `Bearer ${bearerToken}` } } : {}),
     })
     if (!response.ok) return undefined
@@ -109,6 +124,8 @@ export async function mintBinaryWsEndpoint({
     return { url: urls.wsUrl, ticket: body.ticket }
   } catch {
     return undefined
+  } finally {
+    cancelTimer()
   }
 }
 
